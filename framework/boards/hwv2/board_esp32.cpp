@@ -11,6 +11,7 @@
 #include "boards/esp32/board_pins.h"
 #include "boards/esp32/mux_esp32.h"
 #include "boards/esp32/power_esp32.h"
+#include "boards/hwv2/codec_es8388.h"
 #include "boards/hwv2/hwv2_layout.h"
 
 namespace {
@@ -61,8 +62,6 @@ bool power_joystick_held(void) {
     return mux_read_settled(HWV2_MUX_JOY_SW, 4) > 2048;
 }
 
-void power_audio_resume(void) { board_speaker_on(g_speaker_on); }
-
 // ---- the card reader (a firmware of its own: no input task) ----
 void board_reader_init(void) { mux_ready(); }
 bool board_reader_joystick(void) { return mux_read_settled(HWV2_MUX_JOY_SW, 4) > 2048; }   // (4 reads: a line that floats must not flicker into a release)
@@ -72,19 +71,46 @@ void board_reader_sensors(void) {               // the switch and the battery, a
     board_battery_sample(mux_read(HWV2_MUX_PWR), mv);
 }
 
-// ---- audio: the speaker's amplifier (the ES8388 is not fitted yet) ----
-void board_audio_enable(void) { speaker_pin(g_speaker_on ? kSpkOn : kSpkShutdown); }
+// ---- audio: the ES8388 codec (codec_es8388.cpp) and the speaker's amplifier ----
+// Until the start is over, the codec stays muted and the amplifier shut down: the codec's power-up (its VMID charging) thumps.
+// The speaker plays the codec's LOUT1, which is also the headphones' left channel: its level cannot be set apart from theirs, so on this board it
+// is only on (any level above 0) or off (HW_SPK_OWN_CHANNEL 0, board_pins.h).
+void board_audio_enable(void) { speaker_pin(kSpkShutdown); }
 
-#ifndef HWV1_CARD_READER
+#ifdef HWV1_CARD_READER
+void board_audio_started(int) {}               // (the card reader plays nothing)
+void board_audio_off(void) { speaker_pin(kSpkShutdown); }
+void board_speaker_on(bool on) { g_speaker_on = on; }
+#else
+bool g_audio_open = false;                     // board_audio_open was called: the start is over
+
+void board_audio_started(int sample_rate) { codec_es8388_start(sample_rate); }
+
 void audio_esp32_open(void);                   // audio_out_esp32.cpp: the audio task's own gate
 
-void board_audio_open(void) { audio_esp32_open(); }
-#endif
+void board_audio_open(void) {
+    if (g_audio_open) return;
+    g_audio_open = true;
+    codec_es8388_mute(false);
+    speaker_pin(g_speaker_on ? kSpkOn : kSpkShutdown);
+    audio_esp32_open();
+}
 
-void board_audio_off(void) { speaker_pin(kSpkShutdown); }
+void board_audio_off(void) {
+    codec_es8388_mute(true);
+    speaker_pin(kSpkShutdown);
+}
 
 void board_speaker_on(bool on) {
     g_speaker_on = on;
-    speaker_pin(on ? kSpkOn : kSpkShutdown);
+    if (g_audio_open) speaker_pin(on ? kSpkOn : kSpkShutdown);
+}
+#endif
+
+void power_audio_resume(void) {
+#ifndef HWV1_CARD_READER
+    if (g_audio_open) codec_es8388_mute(false);
+#endif
+    board_speaker_on(g_speaker_on);
 }
 #endif

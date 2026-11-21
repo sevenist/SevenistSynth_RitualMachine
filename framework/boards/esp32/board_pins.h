@@ -106,13 +106,16 @@
 #elif defined(HWV2)
 // HWV2 = the second prototype, KiCad project GRV-mini (Waveshare ESP32-S3-Pico). Read from the PCB file; "GP" on the schematic = the GPIO number.
 
-// I2S to the ES8388 (its control on the shared I2C bus below). The PCB's net BCK is the codec's MCLK, and its net SCK the bit clock.
+// I2S to the ES8388 (its control on the shared I2C bus below; set up by boards/hwv2/codec_es8388.cpp). The PCB's net BCK is the codec's MCLK,
+// and its net SCK the bit clock (checked against the PCB file 2026-11-21: R33 and RN2 sit between them and the codec).
 #define PIN_I2S_MCLK  15
 #define PIN_I2S_BCLK  17
-#define PIN_I2S_DOUT  18
+#define PIN_I2S_DOUT  18   // the codec's DSDIN
 #define PIN_I2S_LRC   33
-#define PIN_I2S_DIN   34
+#define PIN_I2S_DIN   34   // the codec's ASDOUT (not used: no audio input yet)
+#define HW_I2S_PHILIPS 1   // the codec is set to Philips I2S
 #define PIN_SPK_SD    35   // LM4871 shutdown (HIGH = shut down, LOW = on), through 10 k
+#define HW_SPK_OWN_CHANNEL 0   // the speaker plays LOUT1, the headphones' left channel too: no level of its own, only on / off
 
 // The screen on CN7 (GMT177-10, 1.77" 128 x 160 TFT, ST7735S family) on SPI. CS and reset have no GPIO on rev A: solder jumpers tie CS to
 // ground (JP3), reset to 3.3 V (JP1) and the backlight to 3.3 V (JP2). A reset line for later: REV-B-NOTES.md (GP38); set its number here.

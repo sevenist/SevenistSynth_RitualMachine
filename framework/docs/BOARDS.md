@@ -97,11 +97,13 @@ numbers: `hwv2_layout.h` has the channels by U2's pins. The default environment 
 | `input_esp32.cpp` | the scan task on core 0: the CH32V006 on I2C (0x42, an 8-byte frame with a check byte: the 20 keys, the encoders and their pushes; `hwv2_layout.h` describes it; the CH32V006's own firmware is no longer in this repo), the 8 pots, the joystick and the 4 buttons on the mux, the switch and the battery every 100 ms. A button that reads pushed at the start is ignored until it is seen up (rev A's bodge 1) |
 | `display_panel.cpp` | the GMT177-10 (128 x 160, ST7735S family) on SPI with DMA at 15 MHz: the app's 1-bit frame turned into RGB565, or its colour frame (`display_send_rgb565`, from PSRAM, through the 2 KB DMA buffer) as it is; changed tiles only. No reset line on rev A (a software reset at the start) |
 | `hwv2_leds.cpp` | the chain's order (35 LEDs: the pots, the VU meter, the indicator, the function row, the 4 x 4 as a serpentine) and the VU meter (LEDs 5..10, the board's own: the engine's peak, so it plays without the codec). LED 11 (the indicator) stays off |
-| `board_esp32.cpp` | the power switch, read with the battery on mux channel 7 (switched off, or no battery: 0 V), the joystick for the shared soft power (`boards/esp32/power_esp32.cpp`), the LM4871's shutdown pin, what the card reader reads |
+| `board_esp32.cpp` | the power switch, read with the battery on mux channel 7 (switched off, or no battery: 0 V), the joystick for the shared soft power (`boards/esp32/power_esp32.cpp`), the codec's mute and the LM4871's shutdown pin (both closed until the loading screen ends), what the card reader reads |
+| `codec_es8388.cpp` | the ES8388 (U6) on the shared I2C bus at 0x10, set up for playback once the I2S clocks run (`board_audio_started`): the ESP32 the master, 16-bit Philips I2S, MCLK = 256 fs; the ADC off. OUT1 (the headphones, and the speaker through LOUT1) and OUT2 (CN2) at `HWV2_OUT1_DB` / `HWV2_OUT2_DB` (0 dB by default, 1.5 dB steps). It logs `[CODEC]` at the start |
 | `sd_card.cpp` | the TF card on the 4-bit SDMMC host at 20 MHz (`HWV2_SD_FREQ_KHZ`) |
 
-**Rev A, as of 2026-11-08:** the mux's common pin needs the wire to GP9 (bodge 4: GP38 has no ADC). The ES8388 codec and the MPU-6050 are not fitted, so
-there is no sound yet (the audio runs on I2S all the same). Without a battery the switch reads off on either side, hence `HWV2_USB_STORAGE` = 0 (below).
+**Rev A, as of 2026-11-08:** the mux's common pin needs the wire to GP9 (bodge 4: GP38 has no ADC). The MPU-6050 is not fitted. The ES8388 was fitted on
+2026-11-21 (`codec_es8388.cpp`). The speaker plays LOUT1, the headphones' left channel too, so its level cannot be set apart from theirs: on this board the
+GENERAL page's Spk is on (above 0) or off (`HW_SPK_OWN_CHANNEL` 0). Without a battery the switch reads off on either side, hence `HWV2_USB_STORAGE` = 0 (below).
 **Known fault:** on the user's board the joystick's push also acts as B3 (Shift): most likely a bridge or a floating line between U2's pins 4 and 5
 (B3's and the joystick push's channels, 4 and 5). It is the board's, not the code's; `DEV_SERIAL_CMD` builds log every button's raw reading at each change.
 

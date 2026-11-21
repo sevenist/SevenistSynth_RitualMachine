@@ -5,6 +5,7 @@
 #include <stdint.h>
 void board_power_init(void);      // FIRST thing in setup(): latches the power rail so the board stays on while the firmware has work to finish
 void board_audio_enable(void);    // sets up the DAC's mute pin (muted) and the speaker amplifier's pin
+void board_audio_started(int sample_rate);   // the I2S clocks run (audio_out_esp32.cpp): a board with a codec sets it up now, still muted
 void board_audio_open(void);      // the loading screen has ended: the DAC is unmuted and the audio task's output let through (display_esp32.cpp calls it)
 bool display_esp32_loading(void); // the loading screen is still up (the key LEDs stay dark meanwhile: leds_esp32.cpp)
 void board_audio_off(void);       // DAC muted, speaker amplifier in shutdown (before the power goes, and in the card reader)

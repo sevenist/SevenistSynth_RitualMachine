@@ -70,6 +70,8 @@ void board_audio_enable(void) {
                   PIN_SPK_SD, floating, g_speaker_on ? "LOW (on)" : "HIGH (shutdown)");
 }
 
+void board_audio_started(int) {}               // the PCM5102A needs no setting up
+
 #ifndef HWV1_CARD_READER
 void audio_esp32_open(void);                   // audio_esp32.cpp: the audio task's own gate
 

@@ -222,7 +222,37 @@ void scan_task(void *) {
 }
 }  // namespace
 
+// A reset restarts the ESP32 alone: the scanner and the codec stay powered. One reset in the middle of a read (the serial port's reset, a
+// crash) leaves that device halfway through a byte, holding SDA low, and no transfer works after the start. Up to nine clocks with SDA let go
+// finish its byte; a STOP then frees the bus. (The bus has its own pull-ups, R2 / R16: open drain is enough.)
+static void i2c_bus_recover() {
+    pinMode(PIN_I2C_SDA, INPUT_PULLUP);
+    pinMode(PIN_I2C_SCL, INPUT_PULLUP);
+    delayMicroseconds(10);
+    if (digitalRead(PIN_I2C_SCL) == LOW) { Serial.printf("[I2C] SCL (GPIO %d) is held low: the bus cannot work\n", PIN_I2C_SCL); return; }
+    if (digitalRead(PIN_I2C_SDA) == HIGH) return;
+    digitalWrite(PIN_I2C_SCL, HIGH);
+    pinMode(PIN_I2C_SCL, OUTPUT_OPEN_DRAIN);
+    int clocks = 0;
+    while (clocks < 9 && digitalRead(PIN_I2C_SDA) == LOW) {
+        digitalWrite(PIN_I2C_SCL, LOW); delayMicroseconds(5);
+        digitalWrite(PIN_I2C_SCL, HIGH); delayMicroseconds(5);
+        clocks++;
+    }
+    digitalWrite(PIN_I2C_SDA, HIGH);               // the STOP: SDA low, then high while SCL is high
+    pinMode(PIN_I2C_SDA, OUTPUT_OPEN_DRAIN);
+    digitalWrite(PIN_I2C_SCL, LOW); delayMicroseconds(5);
+    digitalWrite(PIN_I2C_SDA, LOW); delayMicroseconds(5);
+    digitalWrite(PIN_I2C_SCL, HIGH); delayMicroseconds(5);
+    digitalWrite(PIN_I2C_SDA, HIGH); delayMicroseconds(5);
+    pinMode(PIN_I2C_SDA, INPUT_PULLUP);
+    pinMode(PIN_I2C_SCL, INPUT_PULLUP);
+    Serial.printf("[I2C] SDA was held low at the start (a reset in the middle of a transfer): %s after %d clocks\n",
+                  digitalRead(PIN_I2C_SDA) == HIGH ? "freed" : "STILL LOW", clocks);
+}
+
 void input_esp32_init(void) {
+    i2c_bus_recover();
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, HW_I2C_HZ);
     Wire.setTimeOut(10);                       // a bus that hangs must not hold up the pots
     mux_init();

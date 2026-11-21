@@ -40,7 +40,14 @@ TaskHandle_t audio_task;
 audio_render_fn g_render = nullptr;
 int g_rate = 0;
 // The built-in loudspeaker: its LM4871 plays one DAC channel, the left one (user, 2026-10-22), so its level scales that channel.
-// Off is gain 0 and the amplifier shut down (board_speaker_on).
+// Off is gain 0 and the amplifier shut down (board_speaker_on). A board whose speaker shares its channel with other outputs
+// (HW_SPK_OWN_CHANNEL 0) keeps the gain at full: the speaker is only on or off there.
+#ifndef HW_SPK_OWN_CHANNEL
+#define HW_SPK_OWN_CHANNEL 1
+#endif
+#ifndef HW_I2S_PHILIPS
+#define HW_I2S_PHILIPS 0                           // 1 = Philips I2S frames (one bit after the word select), 0 = MSB (left-justified)
+#endif
 constexpr int kSpeakerCh = 0;                      // 0 = left, 1 = right
 std::atomic<int32_t> g_spk_gain{32768};            // Q15, written by the UI, read by the audio task
 int g_spk_pct = -1;                                // UI side: the last level applied
@@ -140,7 +147,7 @@ uint32_t board_audio_stalls(void) { return g_stalls; }
 void board_speaker_level(int pct) {
     if (pct == g_spk_pct) return;
     if ((pct == 0) != (g_spk_pct == 0) || g_spk_pct < 0) board_speaker_on(pct > 0);
-    g_spk_gain.store(pct * 32768 / 100, std::memory_order_relaxed);
+    if (HW_SPK_OWN_CHANNEL) g_spk_gain.store(pct * 32768 / 100, std::memory_order_relaxed);
     Serial.printf("[SPK] %d %%, SD pin (GPIO %d) reads %d\n", pct, PIN_SPK_SD, digitalRead(PIN_SPK_SD));
     g_spk_pct = pct;
 }
@@ -168,13 +175,18 @@ extern "C" bool audio_out_start(audio_render_fn render, int sample_rate) {
     }
     i2s_std_config_t cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(static_cast<uint32_t>(sample_rate)),
+#if HW_I2S_PHILIPS
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+#else
         .slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+#endif
         .gpio_cfg = {.mclk = PIN_I2S_MCLK >= 0 ? static_cast<gpio_num_t>(PIN_I2S_MCLK) : I2S_GPIO_UNUSED, .bclk = static_cast<gpio_num_t>(PIN_I2S_BCLK),
                      .ws = static_cast<gpio_num_t>(PIN_I2S_LRC), .dout = static_cast<gpio_num_t>(PIN_I2S_DOUT), .din = I2S_GPIO_UNUSED,
                      .invert_flags = {false, false, false}},
     };
     i2s_channel_init_std_mode(tx, &cfg);
     i2s_channel_enable(tx);
+    board_audio_started(sample_rate);             // a codec is set up on running clocks (MCLK = 256 x the rate: the default multiple)
     Serial.printf("[AUDIO] running; internal free %u (largest block %u)\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     // Core 1 belongs to the audio task alone; a missed buffer is a click, so it runs above everything else.

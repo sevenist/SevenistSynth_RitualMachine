@@ -417,7 +417,7 @@ The data the UI edits lives elsewhere, as plain structs: `core/rack.h` (the modu
  board control                                   (hal/hal_input.h: the board's own id)
    └─> controls_event()                          the ROLE it plays for this app          core/controls.c, core/boards/map_<board>.h
          ├─ a matrix key ──> the key layout      its function                            core/keymap.c
-         └─ anything else ─> Shift / Mod layers, then the binding table                  app/app_layers.c, core/bindings.c
+         └─ anything else ─> Shift / Mod / Shift + Mod layers, then the binding table     app/app_layers.c, core/bindings.c
                └─> app_run_action()              the action                              app/app_actions.c
                      └─> app_ui_event(ui_event_t)
                            ├─ the browser is open ──> browse_ui_event()                  core/scr_browse.c

@@ -46,7 +46,7 @@ bool app_mods_tab_select(app_t *app, input_event_t e);              // the MODIF
 bool app_curves_tab_knob(app_t *app, input_event_t e);              // the CURVES tab: the X / Y knobs move the selected point
 bool app_learn_push(app_t *app, action_id_t act);                   // while a Learn button waits: the push that assigns, or Back
 void app_learn_poll(app_t *app, uint32_t now);                      // every step: a Learn button was pushed
-int  app_active_layer(const app_t *app);                            // MODL_MOD while Mod is held, else MODL_SHIFT with Shift, else -1 (both sections)
+int  app_active_layer(const app_t *app);                            // MODL_BOTH with Shift and Mod, MODL_MOD with Mod, MODL_SHIFT with Shift, else -1 (both sections)
 
 /* ---------------- app_knobs.c: the knob resolver ---------------- */
 
@@ -60,7 +60,9 @@ typedef struct {
     legend_cell_t cell;                  // what it drives (label, value 0..1, the knob's place, state: -1 nothing, 0 not caught, 1 caught / no catch)
     int8_t        macro;                 // >= 0: it plays (or learns into) this macro: its LED takes the macro's colour
     uint8_t       role;                  // else its LED's role (core/led_roles.h): LR_KNOB, or LR_VOLUME for the master volume
+    int8_t        map_place;             // >= 0: R1..R3 on the RACK map's wide tiles, the module's value in that place (its LED: led_map_knob_shade)
 } knob_drive_t;
+bool app_map_knob(app_t *app, input_event_t e);                     // R1..R3 on the wide RACK map: the values of the module under the cursor
 void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]);
 extern bool app_catch_stale;                                        // the column knobs are to be checked against what they drive
 void app_catch_poll(app_t *app);                                    // every step: the knobs' catch, measured again when stale

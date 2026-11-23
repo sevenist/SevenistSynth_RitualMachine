@@ -176,7 +176,7 @@ static mod_entry_t g_def[MODL_COUNT][CTL_COUNT];        // the defaults: the fil
 
 static mod_entry_t act(uint8_t a, int8_t arg) { return (mod_entry_t){ME_ACTION, a, arg, {MACRO_NONE, 0, 0}}; }
 
-// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod layer starts empty. A board without the
+// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod and Shift + Mod layers start empty. A board without the
 // right-hand macro knobs (the prototype) gets macros 1 and 2 on Shift + column knobs 3 and 4 instead.
 static void set_defaults(void) {
     clear_all();
@@ -230,14 +230,17 @@ void modifiers_prune(const rack_t *rack) {
         }
 }
 
-const char *modifiers_layer_name(int layer) { return layer == MODL_MOD ? "Mod" : "Shift"; }
+const char *modifiers_layer_name(int layer) { return layer == MODL_BOTH ? "Sh+Mod" : layer == MODL_MOD ? "Mod" : "Shift"; }
+const char *modifiers_layer_mark(int layer) { return layer == MODL_BOTH ? "SM" : layer == MODL_MOD ? "M" : "S"; }
+static const char *layer_word(int layer) { return layer == MODL_BOTH ? "shiftmod" : layer == MODL_MOD ? "mod" : "shift"; }
 
 /* ---------------- ui.cfg ----------------
  *   modifiers                     this file holds the layers (every entry not listed keeps its default, modifiers_init)
  *   shift enca act default        Default (written when the default entry is something else)
  *   shift k1 param cfg spk        a Param: cfg <GENERAL setting>, mod <module id> <param index>, glob <param id>, seq <param id>
  *   mod a3 act page+              an Action: a key function word (keys.cfg's words), or a knob word (rows pages value value4 octave volume)
- *   shift joyu act none           None (the control does nothing with this modifier)                                                   */
+ *   shift joyu act none           None (the control does nothing with this modifier)
+ *   shiftmod f2 act menu          the Shift + Mod layer                                                                                */
 
 static void cfg_token(int id, char *out, int n) {
     snprintf(out, (size_t)n, "%s", synth_config_label((cfg_param_id_t)id));
@@ -317,7 +320,7 @@ int modifiers_to_text(char *buf, int cap) {
                 if (!tok) { keymap_fn_token((key_fn_t){e->act, e->arg}, kt, sizeof kt); tok = kt; }
                 snprintf(what, sizeof what, "act %s", tok);
             }
-            n += snprintf(buf + n, (size_t)(cap - n), "%s %s %s\n", l == MODL_MOD ? "mod" : "shift", ct, what);
+            n += snprintf(buf + n, (size_t)(cap - n), "%s %s %s\n", layer_word(l), ct, what);
         }
     return n < cap ? n : cap - 1;
 }
@@ -328,7 +331,8 @@ bool modifiers_from_line(const char *line) {
     char w1[16], w2[16], w3[16];
     int at = 0;
     if (sscanf(line, "%15s %15s %15s %n", w1, w2, w3, &at) != 3 || at == 0) return false;
-    const int layer = !strcmp(w1, "shift") ? MODL_SHIFT : !strcmp(w1, "mod") ? MODL_MOD : -1;
+    int layer = -1;
+    for (int l = 0; l < MODL_COUNT; l++) if (!strcmp(w1, layer_word(l))) layer = l;
     if (layer < 0) return false;
     control_id_t c = CTL_NONE;
     for (int i = 0; i < cand_count(); i++) {

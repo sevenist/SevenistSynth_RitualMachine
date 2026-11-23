@@ -1,16 +1,18 @@
 #pragma once
-// The modifier layers: what a control does while Shift or Mod is held (edited in the MODIFIERS menu tab, scr_mods.c).
+// The modifier layers: what a control does while Shift, Mod, or both are held (edited in the MODIFIERS menu tab, scr_mods.c).
 //
 // Every control (keys included) has one entry per layer:
 //   Default  nothing set: the control does what it does without a modifier, except a column knob, which drives nothing (a popup
-//            says "No target"), and a jump key, which saves its slot. The same for Shift and Mod. What Shift did before the layers
+//            says "No target"), and a jump key, which saves its slot. The same for every layer. What Shift did before the layers
 //            existed (EncA pages, EncB x4, joystick octave / pages, R knobs learn, K1 speaker, K2 volume) are the Shift layer's
 //            starting entries (modifiers_init), shown and editable in the tab; on a board without R knobs Shift + K3 / K4 = macro 1 / 2
 //   Macro    knobs and encoders: "Macro 1..8" plays a macro (ui->macro[], learned with "Learn M1..8"), so any board can reach them
 //   Action   an action + argument (keys, buttons, the joystick: the key functions; knobs and encoders: steps of rows, pages, values ...)
 //   Param    knobs and encoders only: a parameter (macro_t: a module's parameter by module id, a global or sequencer parameter, a GENERAL
 //            setting). Assigned by "learn": the chord Shift + Mod + turning the knob, or the Learn button of the tab
-// When Shift and Mod are both held the Mod layer is used (and Shift + Mod + a knob is the learn chord).
+// Shift and Mod held together use a third layer, Shift + Mod (starts empty). Shift + Mod + turning a knob is also the learn chord: it
+// learns while that knob's Shift + Mod entry is Default, and plays the entry once it has one.
+// While a layer is held, the key LEDs show the role of each key's function in it (app/key_leds.c).
 // Shift and Mod themselves are key functions (core/keymap.h); Mod is not on any built-in layout.
 // The layers are the same for every key layout. They are saved in ui.cfg (core/ui_settings.c) with modifiers_to_text().
 #include <stdbool.h>
@@ -22,7 +24,7 @@
 extern "C" {
 #endif
 
-enum { MODL_SHIFT, MODL_MOD, MODL_COUNT };
+enum { MODL_SHIFT, MODL_MOD, MODL_BOTH, MODL_COUNT };     // MODL_BOTH: Shift and Mod held together
 typedef enum { ME_DEFAULT, ME_ACTION, ME_PARAM } mod_entry_kind_t;
 
 typedef struct {
@@ -47,7 +49,8 @@ void        modifiers_set(int layer, control_id_t c, mod_entry_t e);
 void        modifiers_reset(void);                          // back to the defaults
 unsigned    modifiers_rev(void);                            // changes on every edit (the settings file compares it)
 void        modifiers_prune(const rack_t *rack);            // clears Param entries whose module is no longer in the rack
-const char *modifiers_layer_name(int layer);                // "Shift", "Mod"
+const char *modifiers_layer_name(int layer);                // "Shift", "Mod", "Sh+Mod"
+const char *modifiers_layer_mark(int layer);                // the header's mark: "S", "M", "SM"
 
 // The controls the tab lists, in order (only those the board has); knob = a knob or encoder (can take a Param).
 int          modifiers_ctl_count(void);
@@ -65,7 +68,7 @@ int         modifiers_fn_index(control_id_t c, mod_entry_t e);       // -1 for a
 // "Default", "-", "Page +", "Rows", "FL1 Cut" (a Param needs the rack for its name)
 void        modifiers_entry_name(mod_entry_t e, const rack_t *rack, char *out, int n);
 
-// ui.cfg lines ("shift k1 param cfg vol", "mod a3 act page+", "shift enca act default").
+// ui.cfg lines ("shift k1 param cfg vol", "mod a3 act page+", "shiftmod f2 act menu", "shift enca act default").
 // Only the entries that differ from the defaults are written. from_line returns true when the line was a modifier line (it then replaces
 // that entry); modifiers_from_text_begin() puts every entry back to its default first.
 int  modifiers_to_text(char *buf, int cap);

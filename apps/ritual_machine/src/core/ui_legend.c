@@ -149,8 +149,8 @@ int ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui) {
         u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
         x -= 2;
     }
-    if (ui->layer_held >= 0) {                                            // a modifier held: "S" or "M" inverted (the legend shows its layer)
-        const char *m = ui->layer_held == MODL_MOD ? "M" : "S";
+    if (ui->layer_held >= 0) {                                            // a modifier held: "S", "M" or "SM" inverted (the legend shows its layer)
+        const char *m = modifiers_layer_mark(ui->layer_held);
         const int w = u8g2_GetStrWidth(g, m) + 3, my = y + (h - LEGEND_LINE_H) / 2;
         x -= w;
         u8g2_DrawBox(g, x, my, w, LEGEND_LINE_H);

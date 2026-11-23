@@ -178,7 +178,7 @@ typedef struct {
     float   knob_norm[SYNTH_UI_COL_KNOBS];      // what each col knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
     uint8_t knob_away;                          // bit k: col knob k drives a Shift / Mod target now, not its page row (set by the app): that row hides its catch arrow
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
-    int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD (set by the app)
+    int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
     // MODIFIERS tab (scr_mods.c): the layer and the control shown; learn_req = a Learn button was pressed (the app closes the menu and sets
     // learn_wait: the next push on a page row assigns that row's parameter to learn_layer + learn_ctl, or, with learn_macro >= 0, adds it to
@@ -269,6 +269,15 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 // The RACK map's zoom (ACT_ZOOM, scr_map.c): `steps` levels in (> 0) or out, while the map is on show and no menu is open on it. Returns
 // true when the zoom changed.
 bool synth_ui_map_zoom(synth_ui_t *ui, int steps);
+bool synth_ui_map_can_zoom(const synth_ui_t *ui, int dir);    // the map is on show and its zoom can go that way (the Zoom key LEDs)
+// The RACK map at zoom 1 (wide tiles): a module's tile shows RACK_SHOWN values, and R1..R3 drive those of the module under the cursor.
+// map_shown: the values of module `slot`, place by place (its chosen ones, rack_slot_t.shown, then the defaults; -1 = nothing there),
+// returns the places used. map_knob_slot: the module R1..R3 drive now, -1 when the wide map is not on show or the cursor is not on a module.
+int  synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]);
+int  synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack);
+// The node page (scr_node.c) on a value row: Mod + Select. That value is shown on the module's wide tile (the first free place, else the
+// third), or taken off it when it was there. False: not on a node page's value row. msg: what happened ("R2 Cut", "Cut off the map").
+bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n);
 // The map zoomed out is still moving (its nodes settling): the app draws frames until it stops.
 bool synth_ui_map_animating(const synth_ui_t *ui);
 

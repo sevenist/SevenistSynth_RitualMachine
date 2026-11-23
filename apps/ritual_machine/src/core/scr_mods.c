@@ -1,8 +1,9 @@
-// The MODIFIERS tab of the menu: what a control does while Shift or Mod is held (core/modifiers.h). Layer picks Shift or Mod; Ctrl picks a
-// control (pressing a key or turning a column / right-hand knob does the same, and with Shift or Mod held it picks that layer too); Func gives
+// The MODIFIERS tab of the menu: what a control does while Shift, Mod or both are held (core/modifiers.h). Layer picks Shift, Mod or Sh+Mod;
+// Ctrl picks a control (pressing a key or turning a column / right-hand knob does the same, and with a modifier held it picks that layer too); Func gives
 // it a function; for a parameter, Min / Max (% of its range, Min > Max inverts) and Curve shape the knob's travel (core/curves.h);
 // Learn (knobs only) goes back to the pages and the next push on a row makes that row's parameter the knob's target; Reset
-// puts both layers back to the defaults. The chord Shift + Mod + turning a knob learns too, for the layer shown here.
+// puts every layer back to the defaults. The chord Shift + Mod + turning a knob learns too, for the layer shown here (while that knob's
+// Sh+Mod entry is Default).
 // On the right: the controls with their function in the layer, the selected one highlighted. Saved in ui.cfg by itself (core/ui_settings.c).
 // A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
@@ -18,8 +19,7 @@ static control_id_t cur(const ui_ctx_t *c) {
 
 static void layer_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%s", modifiers_layer_name(c->ui->mods_layer)); }
 static bool layer_adjust(const ui_ctx_t *c, int dir) {
-    (void)dir;
-    c->ui->mods_layer = c->ui->mods_layer == MODL_SHIFT ? MODL_MOD : MODL_SHIFT;
+    c->ui->mods_layer = (c->ui->mods_layer + (dir < 0 ? MODL_COUNT - 1 : 1)) % MODL_COUNT;
     return false;
 }
 

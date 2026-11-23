@@ -2,6 +2,7 @@
 #include "ui_test.h"
 #include "core/led_roles.h"
 #include <stdlib.h>
+#include <string.h>
 
 extern led_color_t ui_stub_led[CTL_COUNT];
 
@@ -32,6 +33,55 @@ TEST(leds_role_of_each_key_function) {
     CHECK_EQ(led_role_of((key_fn_t){ACT_JUMP, 3}), LR_JUMP);
     CHECK_EQ(led_role_of((key_fn_t){ACT_PAGE_MOVE, 1}), LR_NAV);
     CHECK_EQ(led_role_of((key_fn_t){ACT_NONE, 0}), LR_NONE);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_ZOOM, 1}), LR_ZOOM);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_LATCH, 0}), LR_EDIT);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_VALUE_FINE, -1}), LR_EDIT);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_METRONOME, 0}), LR_TEMPO);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_SECTION, 0}), LR_SECTION);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_PAD_MUTE, 0}), LR_PADFN);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_PAD_REC, 0}), LR_REC);
+    CHECK_EQ(led_role_of((key_fn_t){ACT_JOY_MODE, 0}), LR_JOY);
+    for (int i = 0; i < keymap_fn_count(); i++) {                               // only the cursor keys are left on Nav
+        const key_fn_t f = keymap_fn_at(i);
+        if (led_role_of(f) == LR_NAV)
+            CHECK(f.act == ACT_NAV || f.act == ACT_ROW_TOP || f.act == ACT_ROW_MOVE || f.act == ACT_PAGE_MOVE);
+    }
+}
+
+// A role whose name has a space ("Enc A", "Pad fn") is saved as one word and read back.
+TEST(leds_roles_with_a_space_round_trip) {
+    led_roles_init();
+    led_role_set(LR_ENC, (led_role_def_t){{3, 40}, {7, 80}, 0});
+    led_role_set(LR_PADFN, (led_role_def_t){{2, 10}, {5, 90}, 0});
+    static char txt[1024];
+    led_roles_to_text(txt, sizeof txt);
+    CHECK(strstr(txt, "led enca ") != NULL && strstr(txt, "led padfn ") != NULL);
+    led_roles_from_text_begin();
+    for (char *line = strtok(txt, "\n"); line; line = strtok(NULL, "\n")) led_roles_from_line(line);
+    CHECK(led_role(LR_ENC)->idle.color == 3 && led_role(LR_ENC)->active.pct == 80);
+    CHECK(led_role(LR_PADFN)->idle.pct == 10 && led_role(LR_PADFN)->active.color == 5);
+    led_roles_init();
+}
+
+// The new roles' active states: Click lights with the metronome on, Zoom only on the RACK map where it can still go that way.
+TEST(leds_click_and_zoom_keys_show_when_they_act) {
+    ui_fresh();
+    led_roles_init();
+    const control_id_t click = CTL_KEY(4, 1), zin = CTL_KEY(4, 2);
+    keymap_set(4 * KEY_COLS + 1, (key_fn_t){ACT_METRONOME, 0});
+    keymap_set(4 * KEY_COLS + 2, (key_fn_t){ACT_ZOOM, 1});
+    ev_idle(5);
+    CHECK(near_rgb(ui_stub_led[click], 41, 10, 14));                            // Rose 16 %
+    CHECK(near_rgb(ui_stub_led[zin], 16, 0, 51));                               // Indigo 20 %: not on the map
+    ev_tap(click);
+    ev_idle(1);
+    CHECK(ui_app.metronome && near_rgb(ui_stub_led[click], 255, 60, 90));       // the click on: Rose
+    ev_tap(click);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
+    ui_app.ui.map_zoom = 0;
+    ev_idle(1);
+    CHECK(near_rgb(ui_stub_led[zin], 80, 0, 255));                              // the map on show, it can zoom in: Indigo
 }
 
 TEST(leds_keys_follow_their_state) {
@@ -47,6 +97,33 @@ TEST(leds_keys_follow_their_state) {
     CHECK(near_rgb(ui_stub_led[note], 140, 255, 0));
     ev_release(note);
     CHECK(near_rgb(ui_stub_led[note], 94, 0, 140));
+}
+
+// While a modifier is held, a key shows the role of its function in that layer (core/modifiers.h); Default keeps the layout's.
+TEST(leds_keys_show_the_layer_held) {
+    ui_fresh();
+    led_roles_init();
+    const control_id_t note = CTL_KEY(4, 0), other = CTL_KEY(4, 1);              // the Root key, and the next note
+    keymap_set(1 * KEY_COLS + 0, (key_fn_t){ACT_MOD, 0});                       // A1 = Mod
+    const control_id_t mod = CTL_KEY(1, 0);
+    modifiers_set(MODL_SHIFT, note, (mod_entry_t){ME_ACTION, ACT_PLAY, 0, {MACRO_NONE, 0, 0}});
+    modifiers_set(MODL_MOD, note, (mod_entry_t){ME_ACTION, ACT_NONE, 0, {MACRO_NONE, 0, 0}});
+    modifiers_set(MODL_BOTH, note, (mod_entry_t){ME_ACTION, ACT_JUMP, 1, {MACRO_NONE, 0, 0}});
+    ev_idle(5);
+    const led_color_t other0 = ui_stub_led[other];
+    CHECK(near_rgb(ui_stub_led[note], 94, 0, 140));                             // Root
+    ev_press(SHIFT_KEY);
+    CHECK(near_rgb(ui_stub_led[note], 0, 51, 0));                               // Shift: Play's idle green
+    CHECK(near_rgb(ui_stub_led[other], other0.r, other0.g, other0.b));          // Default: unchanged
+    CHECK(near_rgb(ui_stub_led[SHIFT_KEY], 140, 255, 0));                       // the Shift key itself: held
+    ev_press(mod);
+    CHECK(near_rgb(ui_stub_led[note], 40, 0, 22));                              // Shift + Mod: Jump's idle pink
+    CHECK(near_rgb(ui_stub_led[mod], 0, 255, 190));                             // the Mod key: held
+    ev_release(SHIFT_KEY);
+    CHECK(near_rgb(ui_stub_led[note], 0, 0, 0));                                // Mod: None, dark
+    ev_release(mod);
+    CHECK(near_rgb(ui_stub_led[note], 94, 0, 140));                             // back to Root
+    modifiers_init();
 }
 
 TEST(leds_tab_edits_and_previews_a_role) {
@@ -249,7 +326,7 @@ TEST(leds_pots_show_the_layer_while_shift_or_mod_is_held) {
 
 void app_seq_rec_set(app_t *app, bool on);        // app/app_internal.h
 
-// Encoder A (ADR-045): the section, and a recording armed (blinking) or running (lit) in Back's red.
+// Encoder A (ADR-045): the section, and a recording armed (blinking) or running (lit) in Rec's Active red.
 TEST(leds_encoder_a_shows_the_section_and_the_recording) {
     ui_fresh();
     led_roles_init();
@@ -263,11 +340,11 @@ TEST(leds_encoder_a_shows_the_section_and_the_recording) {
     int red = 0, other = 0;
     for (int k = 0; k < 40; k++) {
         ev_idle(1);
-        if (near_rgb(ui_stub_led[CTL_ENC_A], 89, 0, 0)) red++; else other++;
+        if (near_rgb(ui_stub_led[CTL_ENC_A], 255, 0, 0)) red++; else other++;
     }
     CHECK(red > 0 && other > 0);
     ev_tap(CTL_PLAY);                                                               // running: lit
-    for (int k = 0; k < 10; k++) { ev_idle(1); CHECK(near_rgb(ui_stub_led[CTL_ENC_A], 89, 0, 0)); }
+    for (int k = 0; k < 10; k++) { ev_idle(1); CHECK(near_rgb(ui_stub_led[CTL_ENC_A], 255, 0, 0)); }
     ev_tap(CTL_PLAY);
     app_seq_rec_set(&ui_app, false);
     ev_idle(2);

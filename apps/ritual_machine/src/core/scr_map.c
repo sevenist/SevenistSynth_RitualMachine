@@ -132,8 +132,16 @@ static void pick_cancel(synth_ui_t *ui) {
 }
 
 static bool picking(const synth_ui_t *ui);
+static bool map_on_show(const synth_ui_t *ui) {
+    return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && !ui->rack_menu;
+}
+
+bool synth_ui_map_can_zoom(const synth_ui_t *ui, int dir) {
+    return map_on_show(ui) && (dir > 0 ? ui->map_zoom < ZOOM_MAX : ui->map_zoom > ZOOM_MIN);
+}
+
 bool synth_ui_map_zoom(synth_ui_t *ui, int steps) {
-    if (!ui->in_rack || (ui->menu_tab != TAB_RACK && ui->menu_tab != TAB_MAP) || ui->map_at || ui->rack_menu) return false;   // (the map on show)
+    if (!map_on_show(ui)) return false;
     int z = ui->map_zoom + steps;
     z = z < ZOOM_MIN ? ZOOM_MIN : z > ZOOM_MAX ? ZOOM_MAX : z;
     if (z == ui->map_zoom) return false;
@@ -387,6 +395,40 @@ static int main_index(const rack_slot_t *s) {
 }
 static float main_value(const rack_slot_t *s) { const int i = main_index(s); return i >= 0 ? rack_mparam_norm(s, i) : -1.0f; }
 
+// The values a module's wide tile shows, place by place (R1..R3 drive them): the ones chosen on its page (rack_slot_t.shown), then in the
+// free places the main value and the other continuous ones in order, each once. -1: a place with nothing.
+int synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]) {
+    for (int k = 0; k < RACK_SHOWN; k++) out[k] = -1;
+    if (slot < 0 || slot >= rack->count) return 0;
+    const rack_slot_t *s = &rack->slot[slot];
+    const module_type_t t = (module_type_t)s->type;
+    const int count = rack_mparam_count(t);
+    bool used[MOD_PARAM_MAX] = {false};
+    for (int k = 0; k < RACK_SHOWN; k++) {
+        const int p = s->shown[k] - 1;
+        if (p >= 0 && p < count && !used[p] && rack_mparam_is_continuous(t, p)) { out[k] = p; used[p] = true; }
+    }
+    const int first = main_index(s);
+    int next = 0;
+    for (int i = -1; i < count; i++) {
+        const int p = i < 0 ? first : i;
+        if (p < 0 || used[p] || !rack_mparam_is_continuous(t, p)) continue;
+        while (next < RACK_SHOWN && out[next] >= 0) next++;
+        if (next >= RACK_SHOWN) break;
+        out[next] = p;
+        used[p] = true;
+    }
+    int n = 0;
+    for (int k = 0; k < RACK_SHOWN; k++) if (out[k] >= 0) n = k + 1;
+    return n;
+}
+
+int synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack) {
+    if (!map_on_show(ui) || ui->map_zoom != 1 || ui->map_act != MAP_ACT_NONE) return -1;
+    const int node = ui->row - 1;                                // (element i = node i; a module's node is its slot)
+    return node >= 0 && node < rack->count ? node : -1;
+}
+
 /* ---------------- drawing ---------------- */
 
 static gui_rect_t g_view;                // the map's part of the screen (layout -> tile_draw: zoomed out, a node cut at its edges)
@@ -408,28 +450,27 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
         return;
     }
     if (g_zoom > 0) {
-        uw_bar_t bar[4];
-        char lbl[4][8];
+        uw_bar_t bar[RACK_SHOWN];
+        char lbl[RACK_SHOWN][8];
         int k = 0;
         const char *kind = "";
-        if (n->kind == NODE_MODULE) {                          // its values: the main one first, then the other continuous ones in order
+        if (n->kind == NODE_MODULE) {                          // its values (synth_ui_map_shown), each in the colour of the R knob that drives it
+            static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
             const rack_slot_t *s = &c->rack->slot[n->slot];
             const module_type_t t = (module_type_t)s->type;
             kind = rack_type_name(t);
             snprintf(name, sizeof name, "%d", s->id);                // (the number alone, the type beside it in grey)
-            const int first = main_index(s);
-            for (int i = -1; i < rack_mparam_count(t) && k < 4; i++) {
-                const int p = i < 0 ? first : i;
-                if (p < 0 || (i >= 0 && p == first) || !rack_mparam_is_continuous(t, p)) continue;
-                snprintf(lbl[k], sizeof lbl[k], "%s", rack_mparam_label(t, p));
-                bar[k] = (uw_bar_t){lbl[k], rack_mparam_norm(s, p)};
-                k++;
+            int p[RACK_SHOWN];
+            k = synth_ui_map_shown(c->rack, n->slot, p);
+            for (int i = 0; i < k; i++) {
+                snprintf(lbl[i], sizeof lbl[i], "%s", p[i] >= 0 ? rack_mparam_label(t, p[i]) : "");
+                bar[i] = (uw_bar_t){lbl[i], p[i] >= 0 ? rack_mparam_norm(s, p[i]) : -1.0f, knob_col[i]};
             }
         } else if (n->kind == NODE_MIX) {                      // the branches' levels
             kind = "1 + 2";
-            for (int b = 0; b < RACK_BRANCHES && k < 4; b++) {
+            for (int b = 0; b < RACK_BRANCHES && k < RACK_SHOWN; b++) {
                 snprintf(lbl[k], sizeof lbl[k], "Lvl%d", b + 1);
-                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b]};
+                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b], UC_BG};
                 k++;
             }
         } else if (n->kind == NODE_OUT) kind = "the output";

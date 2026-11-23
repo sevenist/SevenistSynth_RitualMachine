@@ -11,7 +11,9 @@ static const struct { const char *name; led_color_t rgb; } palette[LED_PALETTE] 
 };
 enum { P_OFF, P_WHITE, P_RED, P_ORANGE, P_AMBER, P_YELLOW, P_LIME, P_GREEN, P_MINT, P_TEAL, P_SKY, P_BLUE, P_INDIGO, P_VIOLET, P_PINK, P_ROSE };
 
-static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank", "Knob", "Volume", "Enc A", "None"};
+static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank",
+                                                 "Edit", "Zoom", "Tempo", "Section", "Pad fn", "Rec", "Joy XY",
+                                                 "Knob", "Volume", "Enc A", "None"};
 
 #define SH(c, p) ((led_shade_t){(c), (p)})
 // The colours of the first version as they looked on the board (dim when idle, full when active), as palette colour + brightness. That
@@ -31,6 +33,13 @@ static const led_role_def_t defaults[LR_COUNT] = {
     [LR_NAV]    = {SH(P_WHITE, 12),  SH(P_WHITE, 12)},
     [LR_PAD]    = {SH(P_WHITE, 18),  SH(P_AMBER, 100)},
     [LR_BANK]   = {SH(P_SKY, 16),    SH(P_SKY, 100)},
+    [LR_EDIT]   = {SH(P_YELLOW, 16), SH(P_YELLOW, 100)},       // (2026-11-23: these seven were Nav's dim white; Rec borrowed Back's red)
+    [LR_ZOOM]   = {SH(P_INDIGO, 20), SH(P_INDIGO, 100)},
+    [LR_TEMPO]  = {SH(P_ROSE, 16),   SH(P_ROSE, 100)},
+    [LR_SECTION]= {SH(P_SKY, 40),    SH(P_MINT, 60)},          // the synth / Pads, as encoder A
+    [LR_PADFN]  = {SH(P_ORANGE, 16), SH(P_ORANGE, 100)},
+    [LR_REC]    = {SH(P_RED, 20),    SH(P_RED, 100)},
+    [LR_JOY]    = {SH(P_WHITE, 20),  SH(P_VIOLET, 100)},
     [LR_KNOB]   = {SH(P_AMBER, 15),  SH(P_AMBER, 100), 1},      // the pots (ADR-045): dim until caught, the value as saturation
     [LR_VOLUME] = {SH(P_WHITE, 40),  SH(P_GREEN, 100), 1},
     [LR_ENC]    = {SH(P_SKY, 60),    SH(P_MINT, 60)},          // encoder A: the synth / Pads (ADR-045; Pads not Amber, the Knob's: ADR-046 phase 6)
@@ -74,8 +83,15 @@ int led_role_of(key_fn_t f) {
         case ACT_JUMP:   return LR_JUMP;
         case ACT_PAD:    return LR_PAD;
         case ACT_PAD_BANK: return LR_BANK;
+        case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return LR_EDIT;
+        case ACT_ZOOM:   return LR_ZOOM;
+        case ACT_TEMPO: case ACT_TAP: case ACT_METRONOME: return LR_TEMPO;
+        case ACT_SECTION: return LR_SECTION;
+        case ACT_PAD_STOP: case ACT_PAD_SELECT: case ACT_PAD_MUTE: return LR_PADFN;
+        case ACT_PAD_REC: return LR_REC;
+        case ACT_JOY_MODE: return LR_JOY;
         case ACT_NONE:   return LR_NONE;
-        default:         return LR_NAV;                                     // navigation and the other control actions
+        default:         return LR_NAV;                                     // the cursor: Up / Down / Left / Right, Top, Row, Page
     }
 }
 
@@ -87,6 +103,12 @@ led_color_t led_shade_rgb(led_shade_t s) {
     return (led_color_t){(uint8_t)((c.r * p + 50) / 100), (uint8_t)((c.g * p + 50) / 100), (uint8_t)((c.b * p + 50) / 100)};
 }
 
+led_shade_t led_map_knob_shade(int k, bool caught) {
+    static const uint8_t colour[3] = {P_YELLOW, P_PINK, P_SKY};
+    const led_role_def_t *kr = led_role(LR_KNOB);
+    return SH(colour[k < 0 ? 0 : k > 2 ? 2 : k], caught ? kr->active.pct : kr->idle.pct);
+}
+
 led_color_t led_role_rgb(int r, bool active) {
     const led_role_def_t *d = led_role(r);
     return led_shade_rgb(active && led_role_has_active(r) ? d->active : d->idle);
@@ -96,10 +118,10 @@ unsigned led_roles_rev(void) { return g_rev; }
 
 /* ---------------- ui.cfg lines: "led note white 18 orange 100" ---------------- */
 
-static void lower(const char *in, char *out, int n) {
-    int i = 0;
-    for (; in[i] && i < n - 1; i++) out[i] = (char)tolower((unsigned char)in[i]);
-    out[i] = 0;
+static void lower(const char *in, char *out, int n) {             // the file word: lower case, no spaces ("Enc A" -> "enca")
+    int j = 0;
+    for (int i = 0; in[i] && j < n - 1; i++) if (in[i] != ' ') out[j++] = (char)tolower((unsigned char)in[i]);
+    out[j] = 0;
 }
 
 static int find_word(const char *w, const char *(*name)(int), int count) {

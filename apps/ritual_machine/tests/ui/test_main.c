@@ -4,13 +4,14 @@
 #include "ui_test.h"
 #include <stdlib.h>
 
-#define MAX_TESTS 256
+#define MAX_TESTS 1024
 static struct { const char *name; ui_test_fn fn; } tests[MAX_TESTS];
-static int n_tests;
+static int n_tests, n_dropped;
 int ui_test_failures;
 
 void ui_test_register(const char *name, ui_test_fn fn) {
     if (n_tests < MAX_TESTS) { tests[n_tests].name = name; tests[n_tests].fn = fn; n_tests++; }
+    else n_dropped++;                                   // (counted as failures in main: a test that does not run must not pass)
 }
 
 app_t ui_app;
@@ -83,5 +84,6 @@ int main(int argc, char **argv) {
         if (ui_test_failures != before) failed_tests++;
     }
     printf("%d UI tests, %d failed (%d failed checks)\n", run, failed_tests, ui_test_failures);
-    return ui_test_failures != 0;
+    if (n_dropped) printf("FAIL: %d tests were not registered (MAX_TESTS %d in test_main.c is too small)\n", n_dropped, MAX_TESTS);
+    return ui_test_failures != 0 || n_dropped != 0;
 }

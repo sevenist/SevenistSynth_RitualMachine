@@ -39,6 +39,7 @@ extern "C" {
 
 #define RACK_MAX 16                 // slots, shared by the rows (the rack strip of the UI scrolls sideways, see RACK_VIS in ui_internal.h)
 #define RACK_ROWS 3
+#define RACK_SHOWN 3                // the values a module's wide tile shows on the RACK map (R1..R3 drive them there)
 #define RACK_BRANCHES 2             // rows 0 and 1
 #define ROW_M 2                     // the chain on the sum of the branches
 #define RACK_FX_SLOTS 4             // modules per chain of the pads' FX rack
@@ -121,6 +122,8 @@ typedef struct {
     uint8_t loose;       // an audio module outside its row's chain (added from the map's header, cabled by hand): no chain cable in or
                          // out, its neighbours chain past it; where it sits in its row says only whether it runs per voice or once
     float   v[MOD_PARAM_MAX];   // the module's own parameter values (see rack_mparam_*)
+    uint8_t shown[RACK_SHOWN];  // the values its wide tile on the RACK map shows, which R1..R3 drive there: parameter index + 1, 0 = free
+                                // (chosen with Mod + Select on its page; the free places take the defaults: synth_ui_map_shown)
 } rack_slot_t;
 
 /* ---- Cables beyond the chain and a modulator's first target (the user, 2026-11-18: "Audio to"; apps/ritual_machine/docs/UI.md step 12).

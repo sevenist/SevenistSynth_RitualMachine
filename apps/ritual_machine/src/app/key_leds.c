@@ -13,6 +13,12 @@ static led_color_t mix(led_color_t a, led_color_t b, int t256) {    // t256 = 0 
     return (led_color_t){(uint8_t)(a.r + ((b.r - a.r) * t256 >> 8)), (uint8_t)(a.g + ((b.g - a.g) * t256 >> 8)), (uint8_t)(a.b + ((b.b - a.b) * t256 >> 8))};
 }
 
+static bool beat_flash(void) {                               // the clock runs: a flash on every beat, a longer one on beat 1
+    int bar, beat, frac;
+    if (!audio_transport(&bar, &beat, &frac)) return false;
+    return frac < (beat == 1 ? 128 : 64);
+}
+
 // Whether a key's role is in its active state now (see led_roles.h).
 static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
     switch (f.act) {
@@ -20,11 +26,15 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_SHIFT:  return app->in.shift;
         case ACT_MOD:    return app->in.mod;
         case ACT_MENU:   return app->ui.in_rack;
-        case ACT_PLAY: {                                      // the clock runs: a flash on every beat, a longer one on beat 1
-            int bar, beat, frac;
-            if (!audio_transport(&bar, &beat, &frac)) return false;
-            return frac < (beat == 1 ? 128 : 64);
-        }
+        case ACT_PLAY: case ACT_TEMPO: case ACT_TAP: return beat_flash();
+        case ACT_METRONOME: return app->metronome;
+        case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return app->ui.latched;
+        case ACT_ZOOM:   return synth_ui_map_can_zoom(&app->ui, f.arg);
+        case ACT_SECTION: return app->section == SECTION_PADS;
+        case ACT_PAD_SELECT: return app->in.pad_select;
+        case ACT_PAD_MUTE: return app->in.pad_mute;
+        case ACT_PAD_STOP: return app->pads_shown != 0;     // something to stop
+        case ACT_JOY_MODE: return app->ui.joy_xy;
         case ACT_OCTAVE: return f.arg > 0 ? app->in.octave > 0 : app->in.octave < 0;
         case ACT_JUMP:   return synth_ui_jump_ready(&app->ui, &app->rack, f.arg & 7);     // bright: a jump goes somewhere now
         case ACT_PAD:    return (app->pads_shown >> (app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15))) & 1;    // the pad sounds
@@ -70,7 +80,7 @@ static void pot_preview(const app_t *app, bool idle) {
 }
 
 // Encoder A (ADR-045): the section (Enc A's Idle shade in the synth, Active in Pads); a recording armed blinks it, one running lights
-// it, in Back's red as the Rec key: the synth's notes (armed, then with the sequencer running), the pattern's sound, the Pads' capture
+// it, in Rec's Active colour as the Rec key: the synth's notes (armed, then with the sequencer running), the pattern's sound, the Pads' capture
 // and their sequencer's live record.
 static void enc_led(const app_t *app, uint32_t now_ms) {
     const bool pads = app->section == SECTION_PADS;
@@ -78,7 +88,7 @@ static void enc_led(const app_t *app, uint32_t now_ms) {
     const bool recording = (app->rec.armed && app->seq.running) || app->ui.seq_audio || cap == CAPTURE_ST_RECORDING
                            || cap == CAPTURE_ST_FINISHING || (app->ui.pseq_rec && app->pads_run);
     const bool armed = (app->rec.armed && !app->seq.running) || cap == CAPTURE_ST_ARMED || (app->ui.pseq_rec && !app->pads_run);
-    if (recording || (armed && (now_ms / 150) % 2)) controls_led(CTL_ENC_A, led_role_rgb(LR_BACK, true));
+    if (recording || (armed && (now_ms / 150) % 2)) controls_led(CTL_ENC_A, led_role_rgb(LR_REC, true));
     else controls_led(CTL_ENC_A, led_role_rgb(LR_ENC, pads));
 }
 
@@ -86,6 +96,10 @@ static void enc_led(const app_t *app, uint32_t now_ms) {
 // macro's colour, with the value as saturation.
 static led_color_t pot_led(const app_t *app, const knob_drive_t *d) {
     if (d->cell.state < 0) return (led_color_t){0, 0, 0};
+    if (d->map_place >= 0) {                                 // R1..R3 on the wide map: the colour of the bar they drive
+        const led_color_t c = led_shade_rgb(led_map_knob_shade(d->map_place, true));
+        return led_role(LR_KNOB)->value && d->cell.value >= 0.0f ? saturate(c, d->cell.value) : c;
+    }
     if (d->macro >= 0) return macro_shade(app, d->macro, d->cell.state == 1, d->cell.value);
     return pot_color(d->role, d->cell.state == 1, d->cell.value);
 }
@@ -94,6 +108,15 @@ static void pot_leds(app_t *app) {
     knob_drive_t pot[APP_POTS];
     app_knobs_resolve(app, pot);
     for (int i = 0; i < APP_POTS; i++) controls_led(pot[i].ctl, pot_led(app, &pot[i]));
+}
+
+// What a key does now: its layout function, or, while a modifier is held, the Action its entry in that layer gives it (core/modifiers.h;
+// a Default entry keeps the layout's function). Shift and Mod keys stay what they are: they are the modifier held.
+static key_fn_t key_fn_now(const app_t *app, control_id_t ctl, key_fn_t f) {
+    const int layer = app_active_layer(app);
+    if (layer < 0 || f.act == ACT_SHIFT || f.act == ACT_MOD) return f;
+    const mod_entry_t me = modifiers_get(layer, ctl);
+    return me.kind == ME_ACTION ? (key_fn_t){me.act, me.arg} : f;
 }
 
 void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
@@ -111,9 +134,14 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
         for (int c = 0; c < KEY_COLS; c++) {
             if (!controls_key_present(r, c)) continue;
             const control_id_t ctl = (control_id_t)CTL_KEY(r, c);
-            const key_fn_t f = keymap_get(r * KEY_COLS + c);
+            const key_fn_t base = keymap_get(r * KEY_COLS + c);
+            if (preview) {
+                const int role = led_role_of(base);
+                controls_led(ctl, role == app->ui.led_role ? led_role_rgb(role, !preview_idle) : (led_color_t){0, 0, 0});
+                continue;
+            }
+            const key_fn_t f = key_fn_now(app, ctl, base);
             const int role = led_role_of(f);
-            if (preview) { controls_led(ctl, role == app->ui.led_role ? led_role_rgb(role, !preview_idle) : (led_color_t){0, 0, 0}); continue; }
             if (f.act == ACT_PAD && app->ui.pad_steps && app->pbank.pat) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;
@@ -135,10 +163,10 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                     continue;
                 }
             }
-            if (f.act == ACT_PAD_REC) {                      // Rec: dim, blinking while armed, lit while it records (Back's red)
+            if (f.act == ACT_PAD_REC) {                      // Rec: Idle, blinking to Active while armed, Active while it records
                 const int st = app->ui.cap_state;
                 const bool lit = st == CAPTURE_ST_RECORDING || st == CAPTURE_ST_FINISHING || (st == CAPTURE_ST_ARMED && (now_ms / 150) % 2);
-                controls_led(ctl, led_role_rgb(LR_BACK, lit));
+                controls_led(ctl, led_role_rgb(LR_REC, lit));
                 continue;
             }
             controls_led(ctl, led_role_rgb(role, key_active(app, ctl, f)));

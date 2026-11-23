@@ -13,6 +13,9 @@ static canvas_t *g_canvas;
 #define FX  0x35C2E8
 #define UTL 0x8A93A3
 #define OUT 0xFF5A5F
+#define R1 0xFFC800                     // the LED palette's Yellow, Pink and Sky (led_roles.c: led_map_knob_shade), so a screen bar and
+#define R2 0xFF008C                     // the LED of the knob that drives it are the same colour
+#define R3 0x3C78FF
 
 static const uint16_t palette[UC_COUNT] = {
     [UC_BG] = CANVAS_HEX(0x000000), [UC_PANEL] = CANVAS_HEX(0x141A24), [UC_TILE] = CANVAS_HEX(TILE),
@@ -21,6 +24,8 @@ static const uint16_t palette[UC_COUNT] = {
     [UC_UTL] = CANVAS_HEX(UTL), [UC_OUT] = CANVAS_HEX(OUT), [UC_GATE] = CANVAS_HEX(0xFF4FD8),
     [UC_SRC_DIM] = DIM(SRC, TILE), [UC_SHP_DIM] = DIM(SHP, TILE), [UC_MOD_DIM] = DIM(MOD, TILE), [UC_FX_DIM] = DIM(FX, TILE),
     [UC_UTL_DIM] = DIM(UTL, TILE), [UC_OUT_DIM] = DIM(OUT, TILE),
+    [UC_R1] = CANVAS_HEX(R1), [UC_R2] = CANVAS_HEX(R2), [UC_R3] = CANVAS_HEX(R3),
+    [UC_R1_DIM] = DIM(R1, TILE), [UC_R2_DIM] = DIM(R2, TILE), [UC_R3_DIM] = DIM(R3, TILE),
 };
 
 const uint16_t *ui_palette(void) { return palette; }
@@ -45,6 +50,9 @@ ui_colour_t ui_dim(ui_colour_t family) {
         case UC_FX:  return UC_FX_DIM;
         case UC_UTL: return UC_UTL_DIM;
         case UC_OUT: return UC_OUT_DIM;
+        case UC_R1:  return UC_R1_DIM;
+        case UC_R2:  return UC_R2_DIM;
+        case UC_R3:  return UC_R3_DIM;
         default:     return UC_TILE;
     }
 }

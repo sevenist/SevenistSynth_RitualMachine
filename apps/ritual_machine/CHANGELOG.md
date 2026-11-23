@@ -22,6 +22,46 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-23: R1..R3 on the zoomed-in RACK map
+
+- **R1, R2 and R3 drive the selected module on the zoomed-in map.** Zoomed in (zoom 1), each tile shows three values. R1 to R3
+  now set those of the module under the cursor, instead of macros 1 to 3. A popup says the name and the value. Zoomed out, or
+  on any other screen, they play their macros as before.
+- **Each value has its knob's colour:** the first is yellow, the second pink, the third sky blue, on the tile and on the knob's LED.
+  The LED follows the Knob role's brightness and, with Value on, the value as saturation.
+- **Choose what a tile shows: Mod + Select** on a value of the module's page. The first free place takes it, or the third
+  place when all three are taken. Mod + Select on a value already shown takes it off. The page marks a shown value "R1".."R3",
+  and its bar takes that knob's colour. Free places show the defaults: the main value, then the others in order. The choice is
+  saved with the sound (`show` lines).
+- For developers: `rack_slot_t.shown[RACK_SHOWN]`, `synth_ui_map_shown`, `synth_ui_map_knob_slot` (`scr_map.c`),
+  `synth_ui_node_show_toggle` (`scr_node.c`), `app_map_knob` (`app_knobs.c`), `UC_R1..3` (`ui_theme.c`), `led_map_knob_shade`
+  (`led_roles.c`). `uw_bar_t.col` gives a bar its own colour.
+
+## 2026-11-23: a Shift + Mod layer, keys lit as their layer, and LED roles for every key function
+
+- **Shift + Mod is a layer of its own.** Holding both used to give the Mod layer. Now it has its own entries, set in the
+  MODIFIERS tab (Layer: Shift, Mod, Sh+Mod), and the header shows "SM". It starts empty. Shift + Mod + turning a knob still
+  learns, but only for a knob whose Sh+Mod entry is Default. A knob with an entry plays it.
+- **The key LEDs follow the modifier held.** While Shift, Mod or both are held, a key that has an action in that layer lights
+  in the colour of that action's role, a key set to "-" (None) goes dark, and a Default key keeps its colour.
+- **Seven new LED roles** in the LEDS tab, for keys that all shared Nav's dim white. Each one brightens when its key acts:
+  - **Edit** (Latch, Select, Val, Fine, Reset): a value is latched.
+  - **Zoom**: the RACK map is on show and can still zoom that way.
+  - **Tempo** (BPM, Tap, Click): Click lights while the click is on; BPM and Tap flash on the beat.
+  - **Section**: the Pads section.
+  - **Pad fn** (PSel, PMute, Stop): held, or for Stop, a pad is sounding.
+  - **Rec**: the Rec key and encoder A while armed or recording. They used Back's red, which has no bright shade, so the
+    blink could not be seen.
+  - **Joy XY**: XY mode is on.
+  
+  Nav keeps the cursor keys only: Up, Down, Left, Right, Top, Row and Page.
+- **Fixed:** an edited Enc A colour was saved as two words and not read back. Role names are now saved without their spaces
+  (`enca`, `padfn`, `joyxy`).
+- For developers: the UI test runner held at most 256 tests and quietly skipped the rest (there are 261). It now holds 1024,
+  and fails if one is left out.
+- For developers: `MODL_BOTH` in `core/modifiers.h` (ui.cfg word `shiftmod`; `modifiers_layer_mark` gives the header's mark).
+  `app_active_layer` returns it when both are held. `key_fn_now` in `app/key_leds.c` is the function an LED shows.
+
 ## 2026-11-19: a second reverb, Hadamard (HD)
 
 - A new effect for row M (and the Pads' FX chains): **Hadamard**, an eight-line reverb, denser and smoother than a plain Hadamard network:

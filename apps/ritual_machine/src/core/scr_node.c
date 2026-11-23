@@ -6,6 +6,8 @@
 // fits a 128 x 128 screen.
 //   VALUES   the module's picture (as on its first page), then its values as bars (a list: it scrolls). Push latches a value, the joystick or
 //            encoder B changes it, as on the module's own pages. A value a modulator drives shows "~" (and an amber line in colour).
+//            Mod + Select puts the value on the module's wide tile of the map (zoom 1), where R1..R3 drive it, or takes it off
+//            (synth_ui_node_show_toggle); a value on the tile shows "R1".."R3" at the right end of its label.
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
@@ -96,11 +98,35 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     char val[16];
     rack_mparam_format(s, c->arg, val, sizeof val);
     const float frac = rack_mparam_is_continuous(type_of(c), c->arg) ? rack_mparam_norm(s, c->arg) : -1.0f;
-    uw_value_row(g, st, r, rack_mparam_label(type_of(c), c->arg), val, frac, ui_family(type_of(c)),
+    int shown[RACK_SHOWN], k = RACK_SHOWN;                                           // on the map's wide tile: "R1".."R3", the knob's colour
+    synth_ui_map_shown(c->rack, node_of(c), shown);
+    while (k > 0 && shown[k - 1] != c->arg) k--;
+    char label[16];
+    if (k > 0) snprintf(label, sizeof label, "%s R%d", rack_mparam_label(type_of(c), c->arg), k);
+    else snprintf(label, sizeof label, "%s", rack_mparam_label(type_of(c), c->arg));
+    static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
+    uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)),
                  latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, modulated(c, c->arg));
 }
 
 static bool value_adjust(const ui_ctx_t *c, int dir) { return rack_mparam_adjust(slot_of(c), c->arg, dir); }
+
+bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
+    const int slot = ui->map_at - 1, p = ui->row - 1 - E_V0;
+    if (!ui->in_rack || slot < 0 || slot >= rack->count || ui->map_pick || ui->map_page != 0 || p < 0 || p >= VALUES) return false;
+    rack_slot_t *s = &rack->slot[slot];
+    const module_type_t t = (module_type_t)s->type;
+    if (p >= rack_mparam_count(t)) return false;
+    const char *label = rack_mparam_label(t, p);
+    if (!rack_mparam_is_continuous(t, p)) { snprintf(msg, (size_t)n, "%s: not a bar", label); return true; }
+    for (int k = 0; k < RACK_SHOWN; k++)
+        if (s->shown[k] == p + 1) { s->shown[k] = 0; snprintf(msg, (size_t)n, "%s off the map", label); return true; }
+    int k = 0;
+    while (k < RACK_SHOWN - 1 && s->shown[k]) k++;                                 // the first free place, else the last
+    s->shown[k] = (uint8_t)(p + 1);
+    snprintf(msg, (size_t)n, "R%d %s", k + 1, label);
+    return true;
+}
 
 /* ---------------- PORTS ---------------- */
 

@@ -91,6 +91,34 @@ static bool layer_drive(app_t *app, int layer, control_id_t ctl, int col, knob_d
     return true;
 }
 
+// R1..R3 on the wide RACK map: place k of the module under the cursor (synth_ui_map_shown); -1 when the map does not give it one.
+static int map_param(const app_t *app, int k, int *slot) {
+    *slot = synth_ui_map_knob_slot(&app->ui, &app->rack);
+    if (*slot < 0) return -1;
+    int p[RACK_SHOWN];
+    synth_ui_map_shown(&app->rack, *slot, p);
+    return p[k];
+}
+
+bool app_map_knob(app_t *app, input_event_t e) {
+    if (e.kind != IN_VALUE || e.ctl < CTL_KNOB_R1 || e.ctl > CTL_KNOB_R3) return false;
+    const int k = e.ctl - CTL_KNOB_R1;
+    int slot;
+    const int p = map_param(app, k, &slot);
+    if (slot < 0) return false;                                         // not on the wide map: R1..R3 play their macros
+    if (p < 0) return true;                                             // a place with nothing: the knob does nothing here
+    const mapping_t mp = ctl_map_plain((macro_t){MACRO_MODULE, app->rack.slot[slot].id, (uint8_t)p});
+    if (synth_ui_knob_target(&app->ui, &app->params, &app->seq, &app->rack, SYNTH_UI_KNOB_MACRO + k, &mp, e.value)) {
+        audio_set_params(&app->rack, &app->params);
+        app_catch_stale = true;
+    }
+    char name[24], val[16];
+    if (synth_ui_target_describe(&app->params, &app->seq, &app->rack, &mp.t, name, sizeof name, val, sizeof val))
+        popup_info(&app->popup, name, val, 0, audio_millis(), POPUP_INFO_MS);
+    app->dirty = true;
+    return true;
+}
+
 void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
     const int layer = app_active_layer(app);
     const bool pads_screen = in_pads(app) && !app->ui.in_rack;        // (a synth tab over the pads: the synth's screen)
@@ -101,6 +129,7 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
         d->ctl = pot_ctl[i];
         d->macro = -1;
         d->role = LR_KNOB;
+        d->map_place = -1;
         ui_legend_cell_none(&d->cell);
         const int col = i < SYNTH_UI_COL_KNOBS ? i : -1;
         if (layer >= 0 && layer_drive(app, layer, d->ctl, col, d)) continue;
@@ -112,8 +141,20 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
             d->cell.state = 1;
             d->cell.value = app->rack.cfg.volume / 2.0f;
             d->role = LR_VOLUME;
-        } else {                                                        // R1..R3: macros 1..3, set at once (no catch)
+        } else {                                                        // R1..R3: macros 1..3, set at once (no catch) ...
             const int k = i - SYNTH_UI_COL_KNOBS;
+            int slot;
+            const int p = map_param(app, k, &slot);
+            if (slot >= 0) {                                            // ... on the wide map: the module's value in place k
+                if (p >= 0) {
+                    const rack_slot_t *s = &app->rack.slot[slot];
+                    snprintf(d->cell.label, sizeof d->cell.label, "%s", rack_mparam_label((module_type_t)s->type, p));
+                    d->cell.state = 1;
+                    d->cell.value = rack_mparam_norm(s, p);
+                    d->map_place = (int8_t)k;
+                }
+                continue;
+            }
             snprintf(d->cell.label, sizeof d->cell.label, "M%d", k + 1);
             d->cell.state = 1;
             d->cell.value = macro_norm(app, k);

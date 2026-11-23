@@ -35,7 +35,7 @@ void uw_wire(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         /
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small);
 void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
 // A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and a bar (frac < 0: no bar).
-typedef struct { const char *label; float frac; } uw_bar_t;
+typedef struct { const char *label; float frac; ui_colour_t col; } uw_bar_t;   // col: the bar's colour (UC_BG: the tile's family)
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator);
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds

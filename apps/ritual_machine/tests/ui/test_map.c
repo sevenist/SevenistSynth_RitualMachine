@@ -7,6 +7,9 @@
 #include "core/ui_screen.h"
 #include "core/ui_theme.h"
 #include "core/ui_widgets.h"
+#include "core/led_roles.h"
+#include "core/patch.h"
+#include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -944,4 +947,83 @@ TEST(the_strip_names_a_cables_own_parameter_and_a_stale_one_never_crashes) {
     }
     ui_app.ui.row = 0;
     app_draw_frame(&ui_app);
+}
+
+/* ---------------- zoom 1: R1..R3 drive the selected module's three values (rack_slot_t.shown) ---------------- */
+
+extern led_color_t ui_stub_led[CTL_COUNT];
+static bool near_led(led_color_t c, int r, int g, int b) { return abs(c.r - r) <= 3 && abs(c.g - g) <= 3 && abs(c.b - b) <= 3; }
+
+TEST(a_wide_tile_shows_the_chosen_values_then_the_defaults) {
+    map_on_sample_rack();
+    int p[RACK_SHOWN];
+    CHECK_EQ(synth_ui_map_shown(&ui_app.rack, 1, p), 3);                           // the filter: its cutoff first, then in order
+    CHECK(p[0] == MP_FL_CUT && p[1] == MP_FL_RES && p[2] == MP_FL_ENVAMT);
+    ui_app.rack.slot[1].shown[1] = MP_FL_D + 1;                                     // Decay chosen in place 2: the free places take the rest
+    synth_ui_map_shown(&ui_app.rack, 1, p);
+    CHECK(p[0] == MP_FL_CUT && p[1] == MP_FL_D && p[2] == MP_FL_RES);
+    ui_app.rack.slot[1].shown[0] = MP_FL_TYPE + 1;                                  // not a bar value: ignored
+    synth_ui_map_shown(&ui_app.rack, 1, p);
+    CHECK(p[0] == MP_FL_CUT && p[1] == MP_FL_D);
+}
+
+TEST(mod_select_on_a_node_page_puts_a_value_on_the_map_and_takes_it_off) {
+    map_on_sample_rack();
+    keymap_set(1 * KEY_COLS + 0, (key_fn_t){ACT_MOD, 0});                            // A1 = Mod
+    ui_app.ui.map_at = 2;                                                           // the filter's page, on its Decay
+    ui_app.ui.map_page = 0;
+    ui_app.ui.row = 4 + MP_FL_D;
+    ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
+    CHECK_EQ(ui_app.rack.slot[1].shown[0], MP_FL_D + 1);
+    char want[24];
+    snprintf(want, sizeof want, "R1 %s", rack_mparam_label(MOD_FILTER, MP_FL_D));
+    CHECK_STR(ui_app.popup.info.text, want);
+    ui_app.ui.row = 4 + MP_FL_A;
+    ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
+    CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);
+    ui_app.ui.row = 4 + MP_FL_D;                                                    // again on Decay: off
+    ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
+    CHECK_EQ(ui_app.rack.slot[1].shown[0], 0);
+    CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);
+    static char txt[8192];                                                          // kept in the sound
+    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    char line[32];
+    snprintf(line, sizeof line, "show %d 0 %d 0", ui_app.rack.slot[1].id, MP_FL_A + 1);
+    CHECK(strstr(txt, line) != NULL);
+    ui_app.rack.slot[1].shown[1] = 0;
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);
+}
+
+TEST(r_knobs_drive_the_selected_tiles_values_on_the_wide_map) {
+    map_on_sample_rack();
+    ui_app.ui.row = 2;                                                              // the filter
+    const float cut0 = ui_app.rack.slot[1].v[MP_FL_CUT];
+    ev_knob(CTL_KNOB_R1, 0);                                                        // zoom 0: R1 plays macro 1, not the cutoff
+    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
+    CHECK(synth_ui_map_knob_slot(&ui_app.ui, &ui_app.rack) < 0);
+    ui_app.rack.slot[1].v[MP_FL_CUT] = cut0;
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));
+    CHECK_EQ(synth_ui_map_knob_slot(&ui_app.ui, &ui_app.rack), 1);
+    ev_knob(CTL_KNOB_R2, 0);
+    ev_knob(CTL_KNOB_R2, INPUT_VALUE_MAX);                                          // R2: the resonance (place 2)
+    CHECK(rack_mparam_norm(&ui_app.rack.slot[1], MP_FL_RES) > 0.99f);
+    CHECK_EQ(ui_app.rack.slot[1].v[MP_FL_CUT], cut0);
+    ev_idle(2);
+    CHECK(near_led(ui_stub_led[CTL_KNOB_R2], 255, 0, 140));                         // its LED: Pink, the colour of its bar (at the top: full)
+    knob_drive_t pot[APP_POTS];
+    app_knobs_resolve(&ui_app, pot);
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, rack_mparam_label(MOD_FILTER, MP_FL_RES));
+    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));                                       // back to the tiles: the macros again
+    app_knobs_resolve(&ui_app, pot);
+    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 1].map_place, -1);
+    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 1].macro, 1);
+}
+
+TEST(in_colour_the_r_knob_colours_match_their_leds) {
+    CHECK_EQ(ui_rgb(UC_R1), CANVAS_HEX(0xFFC800));
+    CHECK_EQ(ui_rgb(UC_R2), CANVAS_HEX(0xFF008C));
+    CHECK_EQ(ui_rgb(UC_R3), CANVAS_HEX(0x3C78FF));
+    const led_color_t y = led_shade_rgb(led_map_knob_shade(0, true)), p = led_shade_rgb(led_map_knob_shade(1, true)), s = led_shade_rgb(led_map_knob_shade(2, true));
+    CHECK(near_led(y, 0xFF, 0xC8, 0x00) && near_led(p, 0xFF, 0x00, 0x8C) && near_led(s, 0x3C, 0x78, 0xFF));
 }

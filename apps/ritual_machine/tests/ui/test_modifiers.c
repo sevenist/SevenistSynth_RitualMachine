@@ -81,6 +81,59 @@ TEST(modifiers_key_entry_overrides_its_layout_function) {
     CHECK_EQ(ui_app.in.octave, oct + 1);
 }
 
+TEST(modifiers_shift_and_mod_together_have_their_own_layer) {
+    ui_fresh();
+    mod_key();
+    for (int c = 1; c < CTL_COUNT; c++) CHECK(modifiers_get(MODL_BOTH, (control_id_t)c).kind == ME_DEFAULT);   // starts empty
+    const control_id_t k = CTL_KEY(4, 3);
+    modifiers_set(MODL_MOD, k, (mod_entry_t){ME_ACTION, ACT_OCTAVE, -1, {0, 0, 0}});
+    modifiers_set(MODL_BOTH, k, (mod_entry_t){ME_ACTION, ACT_OCTAVE, 1, {0, 0, 0}});
+    const int oct = ui_app.in.octave;
+    ev_press(SHIFT); ev_press(MOD);
+    ev_idle(1);
+    CHECK_EQ(ui_app.ui.layer_held, MODL_BOTH);                         // the header's "SM"
+    CHECK_STR(modifiers_layer_mark(ui_app.ui.layer_held), "SM");
+    ev_tap(k);
+    CHECK_EQ(ui_app.in.octave, oct + 1);                                // the Shift + Mod entry, not Mod's
+    ev_release(SHIFT);
+    ev_tap(k);                                                          // Mod alone again: Mod's entry
+    CHECK_EQ(ui_app.in.octave, oct);
+    ev_release(MOD);
+    CHECK_STR(modifiers_layer_name(MODL_BOTH), "Sh+Mod");
+}
+
+TEST(modifiers_shift_mod_knob_entry_replaces_the_learn_chord) {
+    ui_fresh();
+    mod_key();
+    ui_app.rack.cfg.knob_mode = 1;                                      // Direct: no catch
+    ui_app.ui.page = 0; ui_app.ui.row = 1; ui_app.ui.mods_layer = MODL_SHIFT;
+    modifiers_set(MODL_BOTH, CTL_COL_KNOB_1, (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_CFG, 0, CFGP_VOLUME}});
+    const float vol0 = ui_app.rack.cfg.volume;
+    ev_press(SHIFT); ev_press(MOD);
+    ev_knob(CTL_COL_KNOB_1, INPUT_VALUE_MAX);
+    CHECK(ui_app.rack.cfg.volume > vol0);                               // K2's Shift + Mod entry plays ...
+    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_1).m.prm == CFGP_VOLUME);   // ... and learns nothing into Shift's K2
+    ev_knob(CTL_COL_KNOB_2, 300);                                       // K3 has no Shift + Mod entry: the chord still learns
+    ev_release(MOD); ev_release(SHIFT);
+    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2).kind == ME_PARAM);
+}
+
+TEST(modifiers_tab_layer_row_steps_through_the_three_layers) {
+    ui_fresh();
+    ev_tap(CTL_BTN_1);
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MODS);
+    ui_app.ui.row = 1;                                                  // Layer
+    ui_app.ui.mods_layer = MODL_SHIFT;
+    ev_turn(CTL_ENC_B, 1);
+    CHECK_EQ(ui_app.ui.mods_layer, MODL_MOD);
+    ev_turn(CTL_ENC_B, 1);
+    CHECK_EQ(ui_app.ui.mods_layer, MODL_BOTH);
+    ev_turn(CTL_ENC_B, 1);
+    CHECK_EQ(ui_app.ui.mods_layer, MODL_SHIFT);
+    ev_turn(CTL_ENC_B, -1);
+    CHECK_EQ(ui_app.ui.mods_layer, MODL_BOTH);
+}
+
 TEST(modifiers_learn_chord_assigns_the_row_under_the_cursor) {
     ui_fresh();
     mod_key();
@@ -165,12 +218,14 @@ TEST(modifiers_ui_cfg_round_trip) {
     modifiers_set(MODL_MOD, CTL_KEY(3, 2), (mod_entry_t){ME_ACTION, ACT_NOTE, 7, {0, 0, 0}});
     modifiers_set(MODL_SHIFT, CTL_COL_KNOB_3, (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_MODULE, ui_app.rack.slot[0].id, 1}});
     modifiers_set(MODL_MOD, CTL_COL_KNOB_0, (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_FM, 2, DXV_EG_T3}});
+    modifiers_set(MODL_BOTH, CTL_KEY(0, 1), (mod_entry_t){ME_ACTION, ACT_MENU, 0, {0, 0, 0}});
     mod_entry_t before[MODL_COUNT][CTL_COUNT];
     for (int l = 0; l < MODL_COUNT; l++) for (int c = 1; c < CTL_COUNT; c++) before[l][c] = modifiers_get(l, (control_id_t)c);
     static char txt[STORAGE_FILE_MAX];
     ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
     CHECK(strstr(txt, "shift joyu act default") != NULL);
     CHECK(strstr(txt, "mod k1 param fm 2 10") != NULL);
+    CHECK(strstr(txt, "shiftmod f2 act ") != NULL);
     modifiers_init();
     CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
     int diff = 0;

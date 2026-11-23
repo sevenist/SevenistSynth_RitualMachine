@@ -173,8 +173,9 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
         const float f = bar[i].frac > 1 ? 1 : bar[i].frac;
         const int w = (int)(f * (float)bw + 0.5f);
         if (col) {
-            ui_fill(g, bx, y + 2, bw, 2, ui_dim(family));
-            ui_fill(g, bx, y + 2, w > 0 ? w : 1, 2, family);
+            const ui_colour_t bc = bar[i].col != UC_BG ? bar[i].col : family;
+            ui_fill(g, bx, y + 2, bw, 2, ui_dim(bc));
+            ui_fill(g, bx, y + 2, w > 0 ? w : 1, 2, bc);
         } else {
             u8g2_DrawHLine(g, bx, y + 3, bw);
             if (w > 0) u8g2_DrawBox(g, bx, y + 2, w, 2);

@@ -33,6 +33,8 @@ typedef enum {
     UC_BG, UC_PANEL, UC_TILE, UC_TEXT, UC_DIM, UC_CURSOR, UC_HILITE,
     UC_SRC, UC_SHP, UC_MOD, UC_FX, UC_UTL, UC_OUT, UC_GATE,          // the families (a node's band) and the gate cable
     UC_SRC_DIM, UC_SHP_DIM, UC_MOD_DIM, UC_FX_DIM, UC_UTL_DIM, UC_OUT_DIM,   // the same over a tile, dimmed (a value's bar)
+    UC_R1, UC_R2, UC_R3,                  // the values R1..R3 drive on the RACK map's wide tiles: the colours of their LEDs (led_roles.c)
+    UC_R1_DIM, UC_R2_DIM, UC_R3_DIM,
     UC_COUNT
 } ui_colour_t;
 

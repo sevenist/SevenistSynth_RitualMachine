@@ -80,9 +80,11 @@ void app_learn_poll(app_t *app, uint32_t now) {
     popup_info(&app->popup, t, "Push on a row (Back: cancel)", 0, now, 3 * LEARN_INFO_MS);
 }
 
-/* ---------------- the Shift / Mod layers (core/modifiers.h) ---------------- */
+/* ---------------- the Shift / Mod / Shift + Mod layers (core/modifiers.h) ---------------- */
 
-static int active_layer(const app_t *app) { return app->in.mod ? MODL_MOD : app->in.shift ? MODL_SHIFT : -1; }
+static int active_layer(const app_t *app) {
+    return app->in.shift && app->in.mod ? MODL_BOTH : app->in.mod ? MODL_MOD : app->in.shift ? MODL_SHIFT : -1;
+}
 int app_active_layer(const app_t *app) { return active_layer(app); }
 
 static bool is_col_knob(control_id_t c) { return c >= CTL_COL_KNOB_0 && c <= CTL_COL_KNOB_3; }
@@ -143,9 +145,9 @@ static void run_layer_action(app_t *app, const mod_entry_t *me, input_event_t e)
 bool app_layer_event(app_t *app, input_event_t e) {
     const bool turn = e.kind == IN_VALUE || e.kind == IN_DELTA;
     if (is_col_knob(e.ctl) && e.kind == IN_VALUE) app->ui.knob_val[e.ctl - CTL_COL_KNOB_0] = e.value;
-    if (app->in.shift && app->in.mod && turn && modifiers_ctl_is_knob(e.ctl)) {      // the learn chord, for the layer the MODIFIERS tab shows
-        learn(app, app->ui.mods_layer, e.ctl);
-        return true;
+    if (app->in.shift && app->in.mod && turn && modifiers_ctl_is_knob(e.ctl) && modifiers_get(MODL_BOTH, e.ctl).kind == ME_DEFAULT) {
+        learn(app, app->ui.mods_layer, e.ctl);                               // the learn chord, for the layer the MODIFIERS tab shows
+        return true;                                                         // (a knob with a Shift + Mod entry plays it instead)
     }
     const int layer = active_layer(app);
     if (layer < 0) return false;

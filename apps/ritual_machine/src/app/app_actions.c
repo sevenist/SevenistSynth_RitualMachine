@@ -205,7 +205,14 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             break;
         case ACT_PAGE_MOVE:    ui_event_n(app, n, UI_PAGE_NEXT, UI_PAGE_PREV); set_status(app, b, n); break;
         case ACT_ROW_TOP:      app_ui_event(app, UI_ROW_TOP); break;
-        case ACT_SELECT:       app_ui_event(app, UI_SELECT); break;
+        case ACT_SELECT: {                                  // Mod + Select on a node page's value: on / off the map's wide tile (R1..R3)
+            char msg[32];
+            if (app->in.mod && !app->in.shift && synth_ui_node_show_toggle(&app->ui, &app->rack, msg, sizeof msg)) {
+                popup_info(&app->popup, "MAP", msg, 0, audio_millis(), POPUP_INFO_MS);
+                app->dirty = true;
+            } else app_ui_event(app, UI_SELECT);
+            break;
+        }
         case ACT_MENU:                                      // Shift + Menu (its Shift entry Default): the page list (app_lists.c, ADR-044)
             if (app->ui.br_open) app_browse_close(app, false);  // (the sample browser goes first, nothing chosen)
             if (app->in.shift && !app->in.mod) app_list_open(app, false);

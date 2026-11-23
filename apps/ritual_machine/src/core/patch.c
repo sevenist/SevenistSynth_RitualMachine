@@ -91,6 +91,8 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         add(buf, cap, &n, "mod %d %s %d %d %d %d %d :", s->id, rack_type_code((module_type_t)s->type), s->row, s->para, s->penv, s->tgt_id, s->tgt_param);
         for (int k = 0; k < used && k < MOD_PARAM_MAX; k++) add_f(buf, cap, &n, s->type == MOD_SAMPLER && k == MP_SM_FILE ? 0.0f : s->v[k]);   // (the file: the smp line)
         add(buf, cap, &n, "\n");
+        if (s->shown[0] || s->shown[1] || s->shown[2])                           // the values its wide tile shows (R1..R3 on the map)
+            add(buf, cap, &n, "show %d %d %d %d\n", s->id, s->shown[0], s->shown[1], s->shown[2]);
         char name[AUDIO_NAME_MAX];
         sampler_name(s, name, sizeof name);
         if (name[0]) add(buf, cap, &n, "smp %d %s\n", s->id, name);
@@ -301,6 +303,12 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             mapping_t mp;
             if (sscanf(line, "joy %3s %n", w, &at) != 1 || !at || (strcmp(w, "x") && strcmp(w, "y")) || !mapping_parse(line + at, &mp)) continue;
             joy[w[0] == 'y'] = mp;
+        } else if (word(line, "show")) {
+            int p[RACK_SHOWN];
+            if (sscanf(line, "show %d %d %d %d", &a, &p[0], &p[1], &p[2]) != 4) continue;
+            const int si = rack_find(&r, a);
+            if (si == RACK_NONE) continue;
+            for (int k = 0; k < RACK_SHOWN; k++) r.slot[si].shown[k] = (uint8_t)(p[k] > 0 && p[k] <= MOD_PARAM_MAX ? p[k] : 0);
         } else if (word(line, "chain")) {
             float lv;
             if (sscanf(line, "chain %d %d %f %d", &a, &b, &lv, &c) < 3) continue;
@@ -364,7 +372,7 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     }
     for (int i = 0; i < rack->count; i++) {
         const rack_slot_t *s = &rack->slot[i];
-        H(s->type); H(s->id); H(s->tgt_id); H(s->tgt_param); H(s->row); H(s->para); H(s->penv);
+        H(s->type); H(s->id); H(s->tgt_id); H(s->tgt_param); H(s->row); H(s->para); H(s->penv); H(s->shown);
         if (s->type == MOD_SAMPLER) {                           // its file by name: the catalog index is not the same at the next start
             char name[AUDIO_NAME_MAX];
             sampler_name(s, name, sizeof name);

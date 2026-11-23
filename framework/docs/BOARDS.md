@@ -102,7 +102,7 @@ numbers: `hwv2_layout.h` has the channels by U2's pins. The default environment 
 | `sd_card.cpp` | the TF card on the 4-bit SDMMC host at 20 MHz (`HWV2_SD_FREQ_KHZ`) |
 
 **Rev A, as of 2026-11-08:** the mux's common pin needs the wire to GP9 (bodge 4: GP38 has no ADC). The MPU-6050 is not fitted. The ES8388 was fitted on
-2026-11-21 (`codec_es8388.cpp`). The speaker plays LOUT1, the headphones' left channel too, so its level cannot be set apart from theirs: on this board the
+2026-11-21 (`codec_es8388.cpp`) and plays on the second board (user, 2026-11-23). The speaker plays LOUT1, the headphones' left channel too, so its level cannot be set apart from theirs: on this board the
 GENERAL page's Spk is on (above 0) or off (`HW_SPK_OWN_CHANNEL` 0). Without a battery the switch reads off on either side, hence `HWV2_USB_STORAGE` = 0 (below).
 **Known fault:** on the user's board the joystick's push also acts as B3 (Shift): most likely a bridge or a floating line between U2's pins 4 and 5
 (B3's and the joystick push's channels, 4 and 5). It is the board's, not the code's; `DEV_SERIAL_CMD` builds log every button's raw reading at each change.

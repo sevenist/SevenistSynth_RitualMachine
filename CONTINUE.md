@@ -261,7 +261,8 @@ LEDs dark at power-off ("tested and working"). The bring-up app `apps/HWV2_tests
 CH32V006's firmware) stayed, until the user removed it on 2026-11-10. Committed on `gui-reorg` (the code, then the docs). **Open:**
 - [ ] **The SD card and the card reader on HWV2** (`[env:hwv2_card_reader]`, SDMMC 4-bit): written, not reported on by the user.
 - [ ] **The VU meter** (LEDs 5..10, the engine's peak): written as a placeholder, not reported on; tune its levels (`hwv2_layout.h`) once there is sound.
-- [ ] **The codec** (ES8388): fitted 2026-11-21; its setup written the same day (`boards/hwv2/codec_es8388.cpp`, `board_audio_started`), not flashed yet. To check on the board: the `[CODEC]` line at the start, sound on the headphones, CN2 and the speaker, no thump at power-up; then the levels (`HWV2_OUT1_DB` / `HWV2_OUT2_DB`, the VU meter's thresholds) and the CPU numbers.
+- [x] **The codec** (ES8388): fitted 2026-11-21, its setup written the same day (`boards/hwv2/codec_es8388.cpp`, `board_audio_started`); works on the second board (user, 2026-11-23).
+- [ ] **The codec's levels**: the headphones, CN2 and the speaker each checked, no thump at power-up; `HWV2_OUT1_DB` / `HWV2_OUT2_DB`, the VU meter's thresholds; the CPU numbers with the codec running.
 - [ ] **The joystick push also acts as Shift** on the user's board: a fault between U2's pins 4 and 5 (B3 / JOYS). They repair the board or wait for rev B.
 - [ ] **HWV1 not tried since its input and power code moved to the shared files** (the user: "untested on hwv1"). Flash the default environment and try the keys, pots, switch-off.
 - [ ] **Once a battery stays in HWV2:** the card reader is on in the `hwv2` build since `63e034d` (`HWV2_USB_STORAGE=1`); check `HW_BATT_FULL_SCALE_MV` (computed, 11065) with `power` against a meter.

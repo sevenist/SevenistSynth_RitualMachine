@@ -515,16 +515,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
         }
         return;
     }
-    char val[24];
-    for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
-        float v;
-        const int s = synth_ui_col_knob_state(ui, params, seq, rack, k, &v);
-        if (s < 0) continue;
-        snprintf(cell[k].label, sizeof cell[k].label, "%s", row_text(ui, params, seq, rack, &pg, k + 1, val, sizeof val));
-        cell[k].state = (int8_t)s;
-        cell[k].value = v;
-        cell[k].knob = ui->knob_val[k] >= 0 ? (float)ui->knob_val[k] / (float)INPUT_VALUE_MAX : -1.0f;
-    }
+    (void)params;                                                         // elsewhere K1..K4 play macros: the app's resolver fills them
 }
 
 // Each menu tab's colour (its header's rule, its latched values, its buttons): the sound's in the sources' green, the controls' in the
@@ -631,31 +622,8 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
 
     gui_rect_t row = gui_rect(list.x, list.y + row_top, list.w - 1, row_h);
     for (int i = 0; i < pg.count; i++) {
-        const bool sel = ui->row == i + 1 && ui->latched;               // (filled: the catch chevron is drawn dark on it)
         const char *label = row_text(ui, p, seq, rack, &pg, i + 1, val, sizeof val);
         draw_row(g, st, row, label, val, ui, i + 1);
-        // Catch indicator: a 3x2 px chevron at the right edge of the row when the col knob is not yet caught.
-        // Not while a modifier sends the knob to its Shift / Mod target: the popup shows that catch state.
-        if (i < SYNTH_UI_COL_KNOBS && !(ui->knob_away & (1 << i))) {
-            const int8_t cd = ui->knob_catch_dir[i];
-            if (cd != 0) {
-                const int ax = gui_right(row) - 1;      // right edge of the row (inside the list width)
-                const int ay = row.y + row.h / 2 - 1;  // vertically centred, 2 px tall
-                if (sel) u8g2_SetDrawColor(g, 0); else u8g2_SetDrawColor(g, 1);
-                if (cd > 0) {                           // ► knob needs to go higher (clockwise on HWV1: right)
-                    u8g2_DrawPixel(g, ax - 1, ay + 1);
-                    u8g2_DrawPixel(g, ax - 1, ay);   u8g2_DrawPixel(g, ax,     ay);
-                    u8g2_DrawPixel(g, ax - 1, ay - 1);
-                    
-                } else {                                // ◄ knob needs to go lower (counter-clockwise: left)
-                    
-                    u8g2_DrawPixel(g, ax, ay + 1);   
-                    u8g2_DrawPixel(g, ax, ay);u8g2_DrawPixel(g, ax,     ay - 1);
-                    u8g2_DrawPixel(g, ax, ay - 1);
-                }
-                u8g2_SetDrawColor(g, 1);
-            }
-        }
         row = gui_below(row, row_gap, row_h);
     }
 

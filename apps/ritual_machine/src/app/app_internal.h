@@ -18,6 +18,7 @@
 //   key_leds.c/.h   the LEDs under the keys
 #include "app/app.h"
 #include "core/audio.h"
+#include "core/modifiers.h"
 
 #define LEARN_INFO_MS 2500              // how long a popup about Learn, the latch or Stop all stays
 
@@ -66,6 +67,8 @@ bool app_map_knob(app_t *app, input_event_t e);                     // R1..R3 on
 void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]);
 extern bool app_catch_stale;                                        // the column knobs are to be checked against what they drive
 void app_catch_poll(app_t *app);                                    // every step: the knobs' catch, measured again when stale
+mod_entry_t app_plain_knob_entry(int col);                          // what column knob col does with no modifier: plays macro col + 1
+void app_play_macro(app_t *app, int layer, control_id_t ctl, int macro, input_event_t e);   // a knob plays a macro (layer -1: none held)
 
 /* ---------------- app_actions.c ---------------- */
 

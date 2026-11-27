@@ -184,9 +184,7 @@ TEST(macro_on_a_prototype_col_knob_moves_every_destination) {
     synth_ui_macro_add(&ui_app.ui, 0, &(macro_t){MACRO_FM, 0, DXV_LEVEL});
     synth_ui_macro_add(&ui_app.ui, 0, &(macro_t){MACRO_FM, 4, DXV_LEVEL});
     ui_app.rack.cfg.knob_mode = 1;
-    ev_press(SHIFT);                                                       // Shift + K3 = Macro 1 on the prototype
-    ev_knob(CTL_COL_KNOB_2, INPUT_VALUE_MAX);
-    ev_release(SHIFT);
+    ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);                              // K1 = Macro 1 (every board, 2026-11-27)
     CHECK_EQ(fm()->op[0].level, 99);
     CHECK_EQ(fm()->op[4].level, 99);
     ui_board(false);

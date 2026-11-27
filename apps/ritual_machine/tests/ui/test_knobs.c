@@ -58,10 +58,12 @@ TEST(knobs_leds_and_legend_agree_on_every_screen) {
 
 // The user, 2026-11-08: the layers act in Pads too, and the legend, the LEDs and the header show the layer held there.
 TEST(knobs_the_layer_held_in_pads_is_what_the_knobs_drive) {
-    bind_hwv1();                                                        // the prototype's Shift layer: K1 speaker, K2 volume, K3 / K4 macros 1 / 2
+    bind_hwv1();                                                        // the Shift layer: K1..K4 macros 5..8 (2026-11-27)
     ui_fresh();
     led_roles_init();
     ui_app.rack.cfg.knob_mode = 1;                                      // (Direct: no catch to wait for)
+    const macro_t vol = {MACRO_CFG, 0, CFGP_VOLUME};
+    CHECK(synth_ui_macro_add(&ui_app.ui, 5, &vol));                     // macro 6 (Shift + K2): the volume
     app_set_section(&ui_app, true);
     ev_idle(2);
     const int end = ui_app.pads.pad[pads_ui_pad(&ui_app.ui)].end;
@@ -69,17 +71,15 @@ TEST(knobs_the_layer_held_in_pads_is_what_the_knobs_drive) {
     ev_idle(1);
     knob_drive_t pot[APP_POTS];
     resolve(pot);
-    CHECK_STR(pot[0].cell.label, "Spk");
-    CHECK_STR(pot[1].cell.label, "Vol");
-    CHECK_STR(pot[2].cell.label, "M1");
-    CHECK_EQ(pot[2].macro, 0);
-    CHECK_EQ(pot[1].role, LR_VOLUME);
+    CHECK_STR(pot[0].cell.label, "M5");
+    CHECK_STR(pot[1].cell.label, "M6");
+    CHECK_STR(pot[2].cell.label, "M7");
+    CHECK_EQ(pot[2].macro, 6);
     app_draw_frame(&ui_app);
     CHECK_EQ(ui_app.ui.layer_held, MODL_SHIFT);                         // the Pads header's "S"
-    ev_knob(CTL_COL_KNOB_1, 0);                                         // K2: the volume, not the pad's End
+    ev_knob(CTL_COL_KNOB_1, 0);                                         // K2: macro 6 (the volume), not the pad's End
     ev_idle(1);
-    resolve(pot);
-    CHECK(pot[1].cell.value < 0.05f);
+    CHECK(ui_app.rack.cfg.volume < 0.1f);
     CHECK_EQ(ui_app.pads.pad[pads_ui_pad(&ui_app.ui)].end, end);
     ev_release(CTL_BTN_3);
     ev_idle(1);
@@ -148,14 +148,16 @@ TEST(knobs_a_tab_over_the_pads_darkens_the_column_knobs) {
     CHECK(!dark(ui_stub_led[CURVES_KNOB_X]));
 }
 
-// A column knob's action follows the resolver's answer: a page row turned to its end reads back at that end.
-TEST(knobs_turning_a_page_row_moves_what_the_resolver_reads) {
+// A column knob's action follows the resolver's answer: K2 plays macro 2 (2026-11-27: not the page's row), turned to its end it reads
+// back at that end.
+TEST(knobs_turning_a_column_knob_moves_what_the_resolver_reads) {
     bind_hwv1();
     ui_fresh();
     ui_app.rack.cfg.knob_mode = 1;                                      // (Direct: no catch to wait for)
     knob_drive_t pot[APP_POTS];
     resolve(pot);
-    CHECK_STR(pot[1].cell.label, "Timb");
+    CHECK_STR(pot[1].cell.label, "M2");
+    CHECK_EQ(pot[1].macro, 1);
     ev_knob(CTL_COL_KNOB_1, INPUT_VALUE_MAX);
     ev_idle(2);
     resolve(pot);

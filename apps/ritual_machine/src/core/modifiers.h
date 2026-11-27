@@ -9,9 +9,9 @@
 //   Macro    knobs and encoders: "Macro 1..16" plays a macro (ui->macro[], learned with "Learn M1..16"), so any board can reach them
 //   Action   an action + argument (keys, buttons, the joystick: the key functions; knobs and encoders: steps of rows, pages, values ...)
 //   Param    knobs and encoders only: a parameter (macro_t: a module's parameter by module id, a global or sequencer parameter, a GENERAL
-//            setting). Assigned by "learn": the chord Shift + Mod + turning the knob, or the Learn button of the tab
-// Shift and Mod held together use a third layer, Shift + Mod (starts empty). Shift + Mod + turning a knob is also the learn chord: it
-// learns while that knob's Shift + Mod entry is Default, and plays the entry once it has one.
+//            setting). Assigned by "learn": the Learn button of the tab
+// Shift and Mod held together use a third layer, Shift + Mod. The column knobs start on the layer's macros (Shift 5..8, Mod 9..12,
+// Shift + Mod 13..16; none held: 1..4). There is no learn chord any more (2026-11-27).
 // While a layer is held, the key LEDs show the role of each key's function in it (app/key_leds.c).
 // Shift and Mod themselves are key functions (core/keymap.h); Mod is not on any built-in layout.
 // The layers are the same for every key layout. They are saved in ui.cfg (core/ui_settings.c) with modifiers_to_text().

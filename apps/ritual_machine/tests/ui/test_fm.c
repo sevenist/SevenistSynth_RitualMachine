@@ -113,8 +113,8 @@ TEST(fm_catch_refresh_never_changes_the_patch) {
 TEST(fm_knob_sets_exact_values_with_catch) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
-    ui_app.ui.page = ui_find_page(GLOBAL_PAGE, GP_FM_OP_BASE);
-    ui_app.ui.row = 1;
+    memset(ui_app.ui.macro, 0, sizeof ui_app.ui.macro);                     // K1 plays macro 1: operator 1's level
+    CHECK(synth_ui_macro_add(&ui_app.ui, 0, &(macro_t){MACRO_FM, 0, DXV_LEVEL}));
     ui_app.rack.cfg.knob_mode = 1;                                          // Direct
     ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);
     CHECK_EQ(fm()->op[0].level, 99);
@@ -136,8 +136,16 @@ TEST(fm_row_learned_as_a_shift_target) {
     ui_app.ui.page = ui_find_page(GLOBAL_PAGE, GP_FM_ENV_BASE + 3);
     ui_app.ui.fm_pt = 2;
     ui_app.ui.row = 3;                                                      // Time of point 3 of operator 4
-    ui_app.ui.mods_layer = MODL_SHIFT;
-    ev_press(SHIFT); ev_press(CTL_KEY(1, 0)); ev_knob(CTL_COL_KNOB_2, 200); ev_release(CTL_KEY(1, 0));
+    ui_app.ui.mods_layer = MODL_SHIFT;                                      // learned with the MODIFIERS tab's Learn (no chord since 2026-11-27)
+    ui_app.ui.mods_ctl = CTL_COL_KNOB_2;
+    ui_app.ui.learn_req = true;
+    ev_idle(1);
+    CHECK(ui_app.ui.learn_wait);
+    ui_app.ui.page = ui_find_page(GLOBAL_PAGE, GP_FM_ENV_BASE + 3);
+    ui_app.ui.fm_pt = 2;
+    ui_app.ui.row = 3;
+    ev_tap(CTL_JOY_SW);
+    ev_press(SHIFT);
     const mod_entry_t e = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2);
     CHECK(e.kind == ME_PARAM && e.m.kind == MACRO_FM && e.m.id == 3 && e.m.prm == DXV_EG_T3);
     ui_app.rack.cfg.knob_mode = 1;

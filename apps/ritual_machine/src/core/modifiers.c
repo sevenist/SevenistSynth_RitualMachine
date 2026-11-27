@@ -194,12 +194,12 @@ static mod_entry_t g_def[MODL_COUNT][CTL_COUNT];        // the defaults: the fil
 
 static mod_entry_t act(uint8_t a, int8_t arg) { return (mod_entry_t){ME_ACTION, a, arg, {MACRO_NONE, 0, 0}}; }
 
-// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod and Shift + Mod layers start empty. A board without the
-// right-hand macro knobs (the prototype) gets macros 1 and 2 on Shift + column knobs 3 and 4 instead.
+// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod and Shift + Mod layers start empty. In every layer
+// the column knobs start on that layer's macros: Shift 5..8, Mod 9..12, Shift + Mod 13..16 (no modifier: 1..4, bindings.c).
 static void set_defaults(void) {
     clear_all();
-    g_e[MODL_SHIFT][CTL_COL_KNOB_0] = (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_CFG, 0, CFGP_SPEAKER}};
-    g_e[MODL_SHIFT][CTL_COL_KNOB_1] = (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_CFG, 0, CFGP_VOLUME}};
+    for (int l = 0; l < MODL_COUNT; l++)                              // the column knobs: the layer's 4 macros (2026-11-27)
+        for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) g_e[l][CTL_COL_KNOB_0 + k] = act(ACT_MACRO, (int8_t)(SYNTH_UI_MACRO_LAYER(l) + k));
     g_e[MODL_SHIFT][CTL_ENC_A]      = act(ACT_PAGE_MOVE, 1);
     g_e[MODL_SHIFT][CTL_ENC_B]      = act(ACT_VALUE_ADJUST, 4);
     g_e[MODL_SHIFT][CTL_KNOB_R1]    = act(ACT_MACRO_LEARN, 0);
@@ -210,10 +210,6 @@ static void set_defaults(void) {
     g_e[MODL_SHIFT][CTL_JOY_LEFT]   = act(ACT_VALUE_FINE, -1);       // fine steps of the value (user, 2026-10-07; was Pages: row 0 still changes the page)
     g_e[MODL_SHIFT][CTL_JOY_RIGHT]  = act(ACT_VALUE_FINE, 1);
     g_e[MODL_SHIFT][CTL_JOY_SW]     = act(ACT_JOY_MODE, 0);           // Shift + push: joystick XY mode (user, 2026-10-07)
-    if (!controls_present(CTL_KNOB_R1)) {
-        g_e[MODL_SHIFT][CTL_COL_KNOB_2] = act(ACT_MACRO, 0);
-        g_e[MODL_SHIFT][CTL_COL_KNOB_3] = act(ACT_MACRO, 1);
-    }
 }
 
 void modifiers_init(void) {

@@ -18,7 +18,10 @@ old edit menu ... port the FM and string machine to the new rack menu and more".
 - **Menu / home = the map**, the boot ends on it; **the sequencer (SQ) stays its own view**; **HWV1 too** (no ED there either).
 Plan, one commit per step (host tests + the simulator each time; nothing flashed by me):
 1. [x] 16 macros: the data, the MACROS tab names each one's layer and knob ("M5 Sh+K1"), sounds and ui.cfg (old files fill 1-8); 9-16 start with the colours of 1-8 (16 do not fit the palette).
-2. [ ] K1..K4 play the macros of the layer held; "Macro 1..16" in MODIFIERS; the learn chord and Shift's K1 / K2 defaults removed.
+2. [x] K1..K4 play the macros of the layer held (each layer's entries start on them, editable in MODIFIERS); the learn chord and Shift's K1 / K2
+   defaults removed; the knobs light in their macro's colour and catch its first destination, in the menu too. My choices: the knobs keep
+   their screen's job on the sequencer's step page (Note Len Vel Prob), the CURVES tab's point (K3 / K4) and the Pads screen; a synth tab
+   over the pads leaves them idle, as before. The ED rows' catch arrow and the legend's page rows are gone (no knob drives a row).
 3. [ ] R1..R3: the focused module from every screen; their catch and its indicator (tile bars, node page rows, the legend).
 4. [ ] The node page takes what ED's module pages had: Reset, the pictures, the EG point editor, the motion sequencer's steps.
 5. [ ] The AMP node.

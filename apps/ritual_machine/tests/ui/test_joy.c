@@ -83,9 +83,11 @@ TEST(joy_follows_a_value_set_by_a_knob) {
     ui_fresh();
     ui_app.rack.cfg.knob_mode = 1;                                       // Direct: the knob sets the value at once
     const macro_t a = row_target(1);
+    memset(&ui_app.ui.macro[0], 0, sizeof ui_app.ui.macro[0]);           // K1 plays macro 1: row 1's value (2026-11-27: no page rows)
+    CHECK(synth_ui_macro_add(&ui_app.ui, 0, &a));
     push_on(1);
     ev_press(SHIFT); ev_tap(CTL_JOY_SW); ev_release(SHIFT);
-    ev_knob(CTL_COL_KNOB_0, 300);                                        // the knob of row 1 sets the value while the stick is centred
+    ev_knob(CTL_COL_KNOB_0, 300);                                        // the knob sets the value while the stick is centred
     const float v1 = norm(a);
     ev_knob(CTL_JOY_X, 800);
     CHECK(norm(a) > v1);                                                 // the stick moves around the knob's value ...

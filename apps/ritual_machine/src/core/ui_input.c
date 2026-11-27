@@ -298,45 +298,6 @@ static bool knob_new_position(synth_ui_t *ui, int knob, int key, int value) {
     return true;
 }
 
-// For col knobs: check catch and update knob_catch_dir. Returns true if the knob is caught and knob_set should run.
-// param_pos_out receives the current step index so knob_set can skip the re-walk when already caught.
-static bool knob_check_catch(synth_ui_t *ui, const rack_t *rack, int knob, int value, const knob_drv_t *d) {
-    if (rack->cfg.knob_mode) { ui->knob_catch_dir[knob] = 0; return true; }   // Direct mode: no catch, no arrow
-    if (ui->knob_catch_dir[knob] == 0) return true;    // already caught
-    int total;
-    const int cur = knob_measure(d, &total);
-    const int knob_idx = knob_index(value, total);
-    const int diff = knob_idx - cur;                   // > 0: the knob is above the value, so it has to be turned down
-    const int dir = diff > 0 ? -1 : 1;
-    // Caught on an exact hit, or when the knob has crossed the value since it was last seen (a fast turn skips the exact step).
-    const int prev = ui->knob_catch_dir[knob];
-    if (diff == 0 || (prev != 127 && prev != 0 && prev != dir)) { ui->knob_catch_dir[knob] = 0; return true; }
-    ui->knob_catch_dir[knob] = (int8_t)dir;
-    return false;
-}
-
-typedef struct { synth_ui_t *ui; synth_params_t *params; seq_t *seq; rack_t *rack; const page_t *pg; int row; } row_ctx_t;
-static bool row_step(void *c, int dir) { row_ctx_t *x = c; return page_row_step(x->ui, x->params, x->seq, x->rack, x->pg, x->row, dir); }
-
-// A page row's knob driver: exact for an FM value and a continuous parameter, walking otherwise.
-static knob_drv_t row_drv(row_ctx_t *rc, drv_ctx_t *dc) {
-    fm_ctx_t *fc = &dc->fm;
-    cont_ctx_t *cc = &dc->cont;
-    fm_row_t r;
-    const page_t *pg = rc->pg;
-    if (graph_is_fm(pg->graph)) {
-        if (fm_page_row(rc->ui, pg, rc->row, &r) && !r.selector && r.cfg < 0) { *fc = (fm_ctx_t){&rc->rack->cfg.fm, r.op, r.v}; return fm_drv(fc); }
-    } else if (pg->slot != GLOBAL_PAGE && pg->graph != GRAPH_MS_STEPS && pg->graph != GRAPH_MS_LANE) {
-        rack_slot_t *s = &rc->rack->slot[pg->slot];
-        const int i = pg->graph == GRAPH_EG ? (rc->row >= 2 ? 3 * rc->ui->eg_pt + (rc->row - 2) : -1) : pg->params[rc->row - 1];
-        if (i >= 0 && module_continuous(s, i)) { *cc = (cont_ctx_t){s, i, NULL, 0}; return cont_drv(cc); }
-    } else if (pg->slot == GLOBAL_PAGE && pg->graph != GRAPH_SEQ && pg->graph != GRAPH_SEQ_CFG) {
-        const int id = pg->params[rc->row - 1];
-        if (param_is_continuous((param_id_t)id)) { *cc = (cont_ctx_t){NULL, 0, rc->params, id}; return cont_drv(cc); }
-    }
-    return (knob_drv_t){row_step, rc, NULL, NULL, 0};
-}
-
 // Rows a knob may drive: plain values. Not the ones that select or cycle (targets, motion / sequencer step editors, FM patch, sample file).
 static bool row_is_knobbable(const rack_t *rack, const page_t *pg, int row) {
     if (graph_is_fm(pg->graph)) {                        // not the envelope point selector, not Patch (a walk would load every patch)
@@ -350,21 +311,20 @@ static bool row_is_knobbable(const rack_t *rack, const page_t *pg, int row) {
     return prm != PRM_TGT && prm != PRM_TPRM && prm != PRM_RESET && !(rack->slot[pg->slot].type == MOD_SAMPLER && prm == MP_SM_FILE);
 }
 
-bool synth_ui_knob_row(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int row, int value) {
-    if (row >= 1 && row <= SYNTH_UI_COL_KNOBS) ui->knob_val[row - 1] = value;
-    if (ui->in_rack || row < 1 || row > SYNTH_UI_COL_KNOBS) return false;
+bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack) {
+    if (ui->in_rack) return false;
     page_t pg;
     get_page(ui, rack, ui->page, &pg);
-    if (pg.graph == GRAPH_SEQ) return seq_knob(ui, seq, row - 1, value);             // the step's values, not the page's rows
-    if (row > pg.count || !row_is_knobbable(rack, &pg, row)) return false;
-    if (!knob_new_position(ui, row - 1, ui->page * 8 + row, value)) return false;
-    row_ctx_t c = {ui, params, seq, rack, &pg, row};
-    drv_ctx_t fc;
-    const knob_drv_t d = row_drv(&c, &fc);
-    if (!knob_check_catch(ui, rack, row - 1, value, &d)) return false;
-    knob_set(&d, value);
-    ui->knob_cur[row - 1] = -2;
-    return true;
+    return pg.graph == GRAPH_SEQ;
+}
+
+// K1..K4 play macros 1..4 (the user, 2026-11-27: the knobs no longer drive the page's rows), but on the sequencer's step page, where
+// they set the step's values.
+bool synth_ui_knob_row(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int row, int value) {
+    if (row < 1 || row > SYNTH_UI_COL_KNOBS) return false;
+    ui->knob_val[row - 1] = value;
+    if (synth_ui_knobs_on_screen(ui, rack)) return seq_knob(ui, seq, row - 1, value);
+    return synth_ui_macro_row(ui, params, seq, rack, row, row - 1, value);
 }
 
 static bool volume_step(void *c, int dir) { return synth_config_adjust(&((rack_t *)c)->cfg, CFGP_VOLUME, dir) != CFG_UNCHANGED; }
@@ -789,23 +749,17 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
 }
 
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt) {
-    page_t pg;
-    if (!ui->in_rack) get_page(ui, rack, ui->page, &pg);
     for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
         int8_t dir = 0;
         int key = -1;
         bool have = false;
         const mapping_t *mp = NULL;
         knob_drv_t d;
-        row_ctx_t rc;
         macro_ctx_t mc;
         drv_ctx_t fc;
-        if (!ui->in_rack && ui->knob_val[k] >= 0 && !rack->cfg.knob_mode) {
-            if (tgt && tgt[k].t.kind != MACRO_PAGE_ROW) {
-                if (target_ctx(params, seq, rack, &tgt[k].t, &mc)) { d = target_drv(&mc, &fc); key = target_key(&tgt[k].t); mp = &tgt[k]; have = true; }
-            } else if (k + 1 <= pg.count && row_is_knobbable(rack, &pg, k + 1)) {
-                rc = (row_ctx_t){ui, params, seq, rack, &pg, k + 1}; d = row_drv(&rc, &fc); key = ui->page * 8 + k + 1; have = true;
-            }
+        if (ui->knob_val[k] >= 0 && !rack->cfg.knob_mode && tgt && tgt[k].t.kind != MACRO_PAGE_ROW && tgt[k].t.kind != MACRO_NONE &&
+            target_ctx(params, seq, rack, &tgt[k].t, &mc)) {
+            d = target_drv(&mc, &fc); key = target_key(&tgt[k].t); mp = &tgt[k]; have = true;
         }
         if (have) {
             int total;
@@ -829,25 +783,6 @@ void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, 
         }
         ui->knob_catch_dir[k] = dir;
     }
-}
-
-int synth_ui_col_knob_state(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, float *norm) {
-    *norm = -1.0f;
-    if (ui->in_rack || k < 0 || k >= SYNTH_UI_COL_KNOBS) return -1;
-    page_t pg;
-    get_page(ui, rack, ui->page, &pg);
-    if (k + 1 > pg.count || !row_is_knobbable(rack, &pg, k + 1)) return -1;
-    row_ctx_t rc = {ui, params, seq, rack, &pg, k + 1};
-    drv_ctx_t fc;
-    const knob_drv_t d = row_drv(&rc, &fc);
-    // Direct mode has no catch; a knob not moved yet has caught nothing. The value: read when the driver reads exactly; a walked one
-    // is never measured here (walking moves the value, and this runs every few ms): where the knob is once caught, else what the last
-    // catch refresh measured.
-    const bool caught = rack->cfg.knob_mode || (ui->knob_val[k] >= 0 && ui->knob_catch_dir[k] == 0);
-    if (d.get) *norm = d.get(d.ctx);
-    else if (caught && ui->knob_val[k] >= 0) *norm = (float)ui->knob_val[k] / (float)INPUT_VALUE_MAX;
-    else *norm = ui->knob_norm[k];
-    return caught ? 1 : 0;
 }
 
 // The macros start on the first filter's cutoff and resonance and the first LFO's rate (one destination each), when the rack has them.

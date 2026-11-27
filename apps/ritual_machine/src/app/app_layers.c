@@ -11,7 +11,8 @@
 static void layer_title(int layer, control_id_t ctl, char *out, int n) {
     char cn[8];
     modifiers_ctl_name(ctl, cn, sizeof cn);
-    snprintf(out, (size_t)n, "%s+%s", modifiers_layer_name(layer), cn);
+    if (layer < 0) snprintf(out, (size_t)n, "%s", cn);                     // no modifier held
+    else snprintf(out, (size_t)n, "%s+%s", modifiers_layer_name(layer), cn);
 }
 
 // The parameter under the cursor goes to layer + ctl. False (the popup says so) when the cursor is not on one.
@@ -125,6 +126,19 @@ static void run_param(app_t *app, int layer, const mod_entry_t *me, int macro, i
     app->dirty = true;
 }
 
+void app_play_macro(app_t *app, int layer, control_id_t ctl, int macro, input_event_t e) {
+    if (macro < 0 || macro >= SYNTH_UI_MACROS) return;
+    if (app->ui.macro[macro].n == 0) {
+        char t[24], x[24];
+        layer_title(layer, ctl, t, sizeof t);
+        snprintf(x, sizeof x, "Macro %d: no target", macro + 1);
+        popup_info(&app->popup, t, x, 0, audio_millis(), POPUP_INFO_MS);
+        app->dirty = true;
+        return;
+    }
+    run_param(app, layer, NULL, macro, e);
+}
+
 // An Action entry. An absolute knob turns its travel into steps of INPUT_VALUE_MAX / 32 for the step actions.
 static void run_layer_action(app_t *app, const mod_entry_t *me, input_event_t e) {
     if (me->act == ACT_NONE) return;
@@ -145,24 +159,12 @@ static void run_layer_action(app_t *app, const mod_entry_t *me, input_event_t e)
 bool app_layer_event(app_t *app, input_event_t e) {
     const bool turn = e.kind == IN_VALUE || e.kind == IN_DELTA;
     if (is_col_knob(e.ctl) && e.kind == IN_VALUE) app->ui.knob_val[e.ctl - CTL_COL_KNOB_0] = e.value;
-    if (app->in.shift && app->in.mod && turn && modifiers_ctl_is_knob(e.ctl) && modifiers_get(MODL_BOTH, e.ctl).kind == ME_DEFAULT) {
-        learn(app, app->ui.mods_layer, e.ctl);                               // the learn chord, for the layer the MODIFIERS tab shows
-        return true;                                                         // (a knob with a Shift + Mod entry plays it instead)
-    }
     const int layer = active_layer(app);
     if (layer < 0) return false;
     const mod_entry_t me = modifiers_get(layer, e.ctl);
     if (me.kind == ME_PARAM) { if (turn) run_param(app, layer, &me, -1, e); return true; }
     if (me.kind == ME_ACTION && me.act == ACT_MACRO && me.arg >= 0 && me.arg < SYNTH_UI_MACROS) {   // a macro: its destinations, like a Param
-        if (turn) {
-            if (app->ui.macro[me.arg].n == 0) {
-                char t[24], x[24];
-                layer_title(layer, e.ctl, t, sizeof t);
-                snprintf(x, sizeof x, "Macro %d: no target", me.arg + 1);
-                popup_info(&app->popup, t, x, 0, audio_millis(), POPUP_INFO_MS);
-                app->dirty = true;
-            } else run_param(app, layer, &me, me.arg, e);
-        }
+        if (turn) app_play_macro(app, layer, e.ctl, me.arg, e);
         return true;
     }
     if (me.kind == ME_ACTION) { run_layer_action(app, &me, e); return true; }

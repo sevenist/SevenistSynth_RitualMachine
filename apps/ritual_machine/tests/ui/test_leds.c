@@ -182,17 +182,17 @@ TEST(leds_pots_show_the_catch_as_the_shade_and_the_value_as_saturation) {
     ev_idle(5);
     CHECK(brightest(ui_stub_led[k1]) > 0 && brightest(ui_stub_led[k1]) < 60);       // not moved yet: nothing caught, Away (dim)
     ui_app.rack.cfg.knob_mode = 1;                                                  // Direct: every knob is caught
-    ev_knob(k1, INPUT_VALUE_MAX);
+    ev_knob(k1, INPUT_VALUE_MAX);                                                   // K1 plays macro 1 (the filter's cutoff): its Blue
     ev_idle(5);
-    CHECK(near_rgb(ui_stub_led[k1], 255, 150, 0));                                 // at the top: the full Amber
+    CHECK(near_rgb(ui_stub_led[k1], 0, 0, 255));                                   // at the top: the full Blue
     ev_knob(k1, 0);
     ev_idle(5);
-    CHECK(near_rgb(ui_stub_led[k1], 255, 229, 191));                               // at the bottom: pale
+    CHECK(ui_stub_led[k1].b > 250 && ui_stub_led[k1].r > 150);                     // at the bottom: pale
     led_role_def_t d = *led_role(LR_KNOB);
     d.value = 0;                                                                     // Value off: the shade as it is
     led_role_set(LR_KNOB, d);
     ev_idle(5);
-    CHECK(near_rgb(ui_stub_led[k1], 255, 150, 0));
+    CHECK(near_rgb(ui_stub_led[k1], 0, 0, 255));
     char buf[512];
     led_roles_to_text(buf, (int)sizeof buf);
     CHECK(strstr(buf, "led knob amber 15 amber 100 novalue") != NULL);            // saved, and read back
@@ -208,10 +208,10 @@ TEST(leds_pots_show_the_catch_as_the_shade_and_the_value_as_saturation) {
     ev_knob(CTL_VOLUME, 0);
     ev_idle(5);
     CHECK(ui_stub_led[CTL_VOLUME].r > 150 && ui_stub_led[CTL_VOLUME].g > 250);     // pale green
-    // the menu: the col knobs drive nothing, their LEDs are off
+    // the menu: the col knobs still play their macros
     ev_tap(CTL_BTN_1);
     ev_idle(5);
-    CHECK(near_rgb(ui_stub_led[k1], 0, 0, 0));
+    CHECK(!near_rgb(ui_stub_led[k1], 0, 0, 0));
     // the LEDS tab on Knob: the knobs in its colour, the volume and the keys off
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_LEDS);
     ui_app.ui.row = 1;
@@ -299,19 +299,18 @@ TEST(leds_pots_show_the_layer_while_shift_or_mod_is_held) {
     ui_fresh();
     led_roles_init();
     ui_app.rack.cfg.knob_mode = 1;                                                  // (Direct: no catch to wait for)
-    ev_knob(CTL_COL_KNOB_2, INPUT_VALUE_MAX);
+    ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);
     ev_idle(5);
-    const led_color_t k3 = ui_stub_led[CTL_COL_KNOB_2];
-    CHECK(near_rgb(k3, 255, 150, 0));                                               // its page row: Amber
+    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_0], 0, 0, 255));                       // K1 = macro 1 (the filter's cutoff) at the top: the full Blue
     ev_press(CTL_BTN_3);                                                            // Shift
     ev_idle(1);
-    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_2], 0, 0, 0));                          // K3 has no Shift entry: it drives nothing
-    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_1], 96, 255, 96));                     // K2 + Shift = the volume (at 1 of 2): half-pale Green
+    const led_color_t k1s = ui_stub_led[CTL_COL_KNOB_0];                            // K1 + Shift = macro 5, empty: its Pink, Away (dim)
+    CHECK(!near_rgb(k1s, 0, 0, 0) && brightest(k1s) < 60);
     const led_color_t r1 = ui_stub_led[CTL_KNOB_R1];                                // R1 + Shift = learn into macro 1: its Blue, as pale
     CHECK(r1.b > 250 && r1.r == r1.g && r1.r < r1.b);                               //  as macro 1's value (the first filter's cutoff)
     ev_release(CTL_BTN_3);
     ev_idle(1);
-    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_2], 255, 150, 0));                     // back at once
+    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_0], 0, 0, 255));                       // back at once
     // a Mod entry that plays macro 2 on K3: macro 2's colour (Teal) while Mod is held
     modifiers_set(MODL_MOD, CTL_COL_KNOB_2, (mod_entry_t){ME_ACTION, ACT_MACRO, 1, {MACRO_NONE, 0, 0}});
     ui_app.ui.macro[1].n = 0;

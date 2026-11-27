@@ -13,29 +13,32 @@ static bool same_entry(mod_entry_t a, mod_entry_t b) {
     return true;
 }
 
+static bool is_col_knob(int c) { return c >= CTL_COL_KNOB_0 && c <= CTL_COL_KNOB_3; }
+
 TEST(modifiers_shift_starting_entries) {
     ui_fresh();
-    const mod_entry_t k1 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_0), k2 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_1);
-    CHECK(k1.kind == ME_PARAM && k1.m.kind == MACRO_CFG && k1.m.prm == CFGP_SPEAKER);
-    CHECK(k2.kind == ME_PARAM && k2.m.kind == MACRO_CFG && k2.m.prm == CFGP_VOLUME);
+    for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {                                 // K1..K4: macros 5..8 (2026-11-27; were Spk, Vol)
+        const mod_entry_t e = modifiers_get(MODL_SHIFT, (control_id_t)(CTL_COL_KNOB_0 + k));
+        CHECK(e.kind == ME_ACTION && e.act == ACT_MACRO && e.arg == 4 + k);
+    }
     CHECK(modifiers_get(MODL_SHIFT, CTL_ENC_A).act == ACT_PAGE_MOVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_JOY_UP).act == ACT_OCTAVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_KNOB_R1).act == ACT_MACRO_LEARN);
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2).kind == ME_DEFAULT);           // the simulator has R knobs: K3 stays free
-    for (int c = 1; c < CTL_COUNT; c++) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
+    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c)) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
 }
 
-TEST(modifiers_shift_knobs_drive_volume_and_speaker) {
+TEST(modifiers_shift_and_a_column_knob_play_macros_5_to_8) {
     ui_fresh();
     ui_app.rack.cfg.knob_mode = 1;                                   // Direct: no catch
+    const macro_t vol = {MACRO_CFG, 0, CFGP_VOLUME};
+    CHECK(synth_ui_macro_add(&ui_app.ui, 5, &vol));                  // macro 6: the volume
     ev_press(SHIFT);
+    ev_knob(CTL_COL_KNOB_1, 0);
     const float vol0 = ui_app.rack.cfg.volume;
     ev_knob(CTL_COL_KNOB_1, INPUT_VALUE_MAX);
     CHECK(ui_app.rack.cfg.volume > vol0);
-    ev_knob(CTL_COL_KNOB_0, 0);
-    CHECK_EQ(ui_app.rack.cfg.speaker, 0);
     ev_knob(CTL_COL_KNOB_2, 500);
-    CHECK_STR(ui_app.popup.info.text, "No target");
+    CHECK_STR(ui_app.popup.info.text, "Macro 7: no target");
     ev_release(SHIFT);
 }
 
@@ -44,9 +47,9 @@ TEST(modifiers_mod_matches_shift) {
     mod_key();
     ev_press(MOD);
     CHECK(ui_app.in.mod);
-    ev_knob(CTL_COL_KNOB_2, 700);                                     // Default on a col knob: the same popup as Shift
+    ev_knob(CTL_COL_KNOB_2, 700);                                     // Mod + K3: macro 11, empty: the same popup as Shift
     CHECK_STR(ui_app.popup.info.title, "Mod+K3");
-    CHECK_STR(ui_app.popup.info.text, "No target");
+    CHECK_STR(ui_app.popup.info.text, "Macro 11: no target");
     ev_release(MOD);
     CHECK(!ui_app.in.mod);
     // a jump key saves with Mod as with Shift
@@ -84,7 +87,7 @@ TEST(modifiers_key_entry_overrides_its_layout_function) {
 TEST(modifiers_shift_and_mod_together_have_their_own_layer) {
     ui_fresh();
     mod_key();
-    for (int c = 1; c < CTL_COUNT; c++) CHECK(modifiers_get(MODL_BOTH, (control_id_t)c).kind == ME_DEFAULT);   // starts empty
+    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c)) CHECK(modifiers_get(MODL_BOTH, (control_id_t)c).kind == ME_DEFAULT);   // starts empty (but K1..K4)
     const control_id_t k = CTL_KEY(4, 3);
     modifiers_set(MODL_MOD, k, (mod_entry_t){ME_ACTION, ACT_OCTAVE, -1, {0, 0, 0}});
     modifiers_set(MODL_BOTH, k, (mod_entry_t){ME_ACTION, ACT_OCTAVE, 1, {0, 0, 0}});
@@ -102,20 +105,20 @@ TEST(modifiers_shift_and_mod_together_have_their_own_layer) {
     CHECK_STR(modifiers_layer_name(MODL_BOTH), "Sh+Mod");
 }
 
-TEST(modifiers_shift_mod_knob_entry_replaces_the_learn_chord) {
+TEST(modifiers_a_shift_mod_knob_entry_plays_and_learns_nothing) {
     ui_fresh();
     mod_key();
     ui_app.rack.cfg.knob_mode = 1;                                      // Direct: no catch
     ui_app.ui.page = 0; ui_app.ui.row = 1; ui_app.ui.mods_layer = MODL_SHIFT;
     modifiers_set(MODL_BOTH, CTL_COL_KNOB_1, (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_CFG, 0, CFGP_VOLUME}});
-    const float vol0 = ui_app.rack.cfg.volume;
     ev_press(SHIFT); ev_press(MOD);
+    ev_knob(CTL_COL_KNOB_1, 0);
+    const float vol0 = ui_app.rack.cfg.volume;
     ev_knob(CTL_COL_KNOB_1, INPUT_VALUE_MAX);
     CHECK(ui_app.rack.cfg.volume > vol0);                               // K2's Shift + Mod entry plays ...
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_1).m.prm == CFGP_VOLUME);   // ... and learns nothing into Shift's K2
-    ev_knob(CTL_COL_KNOB_2, 300);                                       // K3 has no Shift + Mod entry: the chord still learns
     ev_release(MOD); ev_release(SHIFT);
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2).kind == ME_PARAM);
+    const mod_entry_t k2 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_1);
+    CHECK(k2.kind == ME_ACTION && k2.act == ACT_MACRO && k2.arg == 5);  // ... and learns nothing into Shift's K2
 }
 
 TEST(modifiers_tab_layer_row_steps_through_the_three_layers) {
@@ -134,24 +137,19 @@ TEST(modifiers_tab_layer_row_steps_through_the_three_layers) {
     CHECK_EQ(ui_app.ui.mods_layer, MODL_BOTH);
 }
 
-TEST(modifiers_learn_chord_assigns_the_row_under_the_cursor) {
+// 2026-11-27: no learn chord. Shift + Mod + a column knob plays that layer's macro (13..16), it learns nothing.
+TEST(modifiers_shift_mod_and_a_column_knob_play_macros_13_to_16_not_learn) {
     ui_fresh();
     mod_key();
     ui_app.ui.page = 0; ui_app.ui.row = 1; ui_app.ui.mods_layer = MODL_SHIFT;
-    page_t pg;
-    get_page(&ui_app.ui, &ui_app.rack, 0, &pg);
+    const mod_entry_t was = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2);
     ev_press(SHIFT); ev_press(MOD);
     ev_knob(CTL_COL_KNOB_2, 300);
-    ev_release(MOD);
-    const mod_entry_t e = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2);
-    CHECK(e.kind == ME_PARAM && e.m.kind == MACRO_MODULE && e.m.id == ui_app.rack.slot[pg.slot].id && e.m.prm == pg.params[0]);
-    const float before = ui_app.rack.slot[pg.slot].v[pg.params[0]];
-    ev_knob(CTL_COL_KNOB_2, 0);
-    ev_knob(CTL_COL_KNOB_2, INPUT_VALUE_MAX);
-    CHECK(ui_app.rack.slot[pg.slot].v[pg.params[0]] != before);     // Shift + K3 drives it now (caught on the way)
-    ev_release(SHIFT);
-    ev_idle(2);
-    CHECK_EQ(ui_app.ui.knob_away, 0);
+    ev_release(MOD); ev_release(SHIFT);
+    const mod_entry_t now = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2);
+    CHECK(now.kind == was.kind && now.act == was.act && now.arg == was.arg);     // nothing learned
+    const mod_entry_t both = modifiers_get(MODL_BOTH, CTL_COL_KNOB_2);
+    CHECK(both.kind == ME_ACTION && both.act == ACT_MACRO && both.arg == 14);   // macro 15
 }
 
 TEST(modifiers_shift_r1_learns_macro_1) {
@@ -196,7 +194,8 @@ TEST(modifiers_learn_button_back_cancels) {
     CHECK(ui_app.ui.learn_wait);
     ev_tap(CTL_BTN_2);
     CHECK(!ui_app.ui.learn_wait);
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_3).kind == ME_DEFAULT);
+    const mod_entry_t k4 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_3);
+    CHECK(k4.kind == ME_ACTION && k4.act == ACT_MACRO && k4.arg == 7);  // its starting entry kept
 }
 
 TEST(modifiers_func_list_keeps_the_settings) {
@@ -260,23 +259,30 @@ TEST(modifiers_deleted_module_target_is_pruned) {
     CHECK(modifiers_get(MODL_MOD, CTL_KNOB_R1).kind == ME_DEFAULT);
 }
 
-TEST(modifiers_prototype_gets_macros_on_k3_k4) {
-    ui_board(true);
-    ui_fresh();
-    const mod_entry_t k3 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2);
-    CHECK(k3.kind == ME_ACTION && k3.act == ACT_MACRO && k3.arg == 0);
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_3).act == ACT_MACRO);
-    CHECK(modifiers_ctl_index(CTL_KNOB_R1) < 0);
-    CHECK(modifiers_ctl_index(CTL_COL_KNOB_0) >= 0);
-    const int slot = rack_find(&ui_app.rack, ui_app.ui.macro[0].d[0].t.id);
-    CHECK(slot != RACK_NONE);
-    const float before = ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm];
-    ev_press(SHIFT); ev_idle(1);
-    CHECK(ui_app.ui.knob_away & 4);
-    for (int v = 0; v <= INPUT_VALUE_MAX; v += 64) ev_knob(CTL_COL_KNOB_2, v);
-    ev_knob(CTL_COL_KNOB_2, INPUT_VALUE_MAX);
-    CHECK(ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm] != before);
-    ev_release(SHIFT);
+// 2026-11-27: K1..K4 play the macros of the layer held: none 1..4 (the binding), Shift 5..8, Mod 9..12, Shift + Mod 13..16 (every board).
+TEST(modifiers_the_column_knobs_play_the_layers_macros) {
+    for (int proto = 0; proto < 2; proto++) {
+        ui_board(proto == 1);
+        ui_fresh();
+        for (int l = 0; l < MODL_COUNT; l++)
+            for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
+                const mod_entry_t e = modifiers_get(l, (control_id_t)(CTL_COL_KNOB_0 + k));
+                CHECK(e.kind == ME_ACTION && e.act == ACT_MACRO && e.arg == SYNTH_UI_MACRO_LAYER(l) + k);
+            }
+        // no modifier: K1 plays macro 1 (its first destination moves, once the knob has caught it on the way)
+        const int slot = rack_find(&ui_app.rack, ui_app.ui.macro[0].d[0].t.id);
+        CHECK(slot != RACK_NONE);
+        const float before = ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm];
+        for (int v = 0; v <= INPUT_VALUE_MAX; v += 64) ev_knob(CTL_COL_KNOB_0, v);
+        ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);
+        CHECK(ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm] != before);
+        // Shift + K1: macro 5, which has no destination: the knob says so, macro 1's parameter stays
+        const float set = ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm];
+        ev_press(SHIFT);
+        ev_knob(CTL_COL_KNOB_0, 0);
+        ev_release(SHIFT);
+        CHECK_EQ(ui_app.rack.slot[slot].v[ui_app.ui.macro[0].d[0].t.prm], set);
+    }
     ui_board(false);
 }
 

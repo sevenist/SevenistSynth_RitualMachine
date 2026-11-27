@@ -45,10 +45,9 @@ static bool layer_target(const app_t *app, const mod_entry_t *me, mapping_t *out
     return true;
 }
 
-// Pot `ctl` with layer `layer` held (col: its column knob index, else -1). False: a Default entry on a pot that keeps its own job with the
+// A pot driven by an entry (col: its column knob index, else -1). False: a Default entry on a pot that keeps its own job with the
 // modifier (R1..R3, the volume); a column knob with a Default entry drives nothing (app_layer_event says "No target").
-static bool layer_drive(app_t *app, int layer, control_id_t ctl, int col, knob_drive_t *d) {
-    const mod_entry_t me = modifiers_get(layer, ctl);
+static bool entry_drive(app_t *app, mod_entry_t me, int col, knob_drive_t *d) {
     legend_cell_t *c = &d->cell;
     if (me.kind == ME_DEFAULT) return col >= 0;
     if (me.kind == ME_ACTION && me.act == ACT_NONE) return true;
@@ -132,10 +131,11 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
         d->map_place = -1;
         ui_legend_cell_none(&d->cell);
         const int col = i < SYNTH_UI_COL_KNOBS ? i : -1;
-        if (layer >= 0 && layer_drive(app, layer, d->ctl, col, d)) continue;
-        if (col >= 0) {                                                 // the screen's: the page row, the step, the point, the pad
+        if (layer >= 0 && entry_drive(app, modifiers_get(layer, d->ctl), col, d)) continue;
+        if (col >= 0) {                                                 // the screen's (the step, the point, the pad), else macros 1..4
             if (pads_screen) app_pads_knob_cell(app, col, &d->cell);
-            else d->cell = page[col];
+            else if (page[col].state >= 0 || synth_ui_knobs_on_screen(&app->ui, &app->rack) || in_pads(app)) d->cell = page[col];
+            else entry_drive(app, app_plain_knob_entry(col), col, d);    // (a synth tab over the pads: idle, the macros are the synth's)
         } else if (d->ctl == CTL_VOLUME) {                              // the master volume (0..2), no catch
             snprintf(d->cell.label, sizeof d->cell.label, "Vol");
             d->cell.state = 1;
@@ -163,6 +163,8 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
     }
 }
 
+mod_entry_t app_plain_knob_entry(int col) { return (mod_entry_t){ME_ACTION, ACT_MACRO, (int8_t)col, {MACRO_NONE, 0, 0}, 0, 0, 0}; }
+
 /* ---------------- the catch of the column knobs ---------------- */
 
 // Every step, before the draw: the column knobs are checked against what they drive when that may have changed.
@@ -178,12 +180,11 @@ void app_catch_poll(app_t *app) {
     if (!app_catch_stale) return;
     app_catch_stale = false;
     mapping_t tgt[SYNTH_UI_COL_KNOBS];
-    app->ui.knob_away = 0;
+    const bool screen = synth_ui_knobs_on_screen(&app->ui, &app->rack);
     for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
-        if (layer < 0) { memset(&tgt[k], 0, sizeof tgt[k]); tgt[k].t.kind = MACRO_PAGE_ROW; continue; }
-        const mod_entry_t me = modifiers_get(layer, (control_id_t)(CTL_COL_KNOB_0 + k));
+        if (layer < 0 && screen) { memset(&tgt[k], 0, sizeof tgt[k]); tgt[k].t.kind = MACRO_PAGE_ROW; continue; }
+        const mod_entry_t me = layer < 0 ? app_plain_knob_entry(k) : modifiers_get(layer, (control_id_t)(CTL_COL_KNOB_0 + k));
         layer_target(app, &me, &tgt[k]);
-        app->ui.knob_away |= (uint8_t)(1 << k);
     }
     synth_ui_catch_refresh(&app->ui, &app->params, &app->seq, &app->rack, tgt);
 }

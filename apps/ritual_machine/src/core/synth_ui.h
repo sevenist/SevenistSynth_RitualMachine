@@ -54,6 +54,7 @@ typedef enum {
 // The macros come in 4 layers of 4 (one per column knob): none held 1..4, Shift 5..8, Mod 9..12, Shift + Mod 13..16 (SYNTH_UI_MACRO_LAYER).
 #define SYNTH_UI_COL_KNOBS    4
 #define SYNTH_UI_MACROS       16
+#define SYNTH_UI_MACRO_LAYER(l) (SYNTH_UI_COL_KNOBS * ((l) + 1))    // the first macro of modifier layer l (MODL_SHIFT 0, MODL_MOD, MODL_BOTH)
 #define SYNTH_UI_KNOB_MACRO   SYNTH_UI_COL_KNOBS
 #define SYNTH_UI_KNOB_VOLUME  (SYNTH_UI_COL_KNOBS + SYNTH_UI_MACROS)
 #define SYNTH_UI_KNOBS        (SYNTH_UI_KNOB_VOLUME + 1)
@@ -177,7 +178,6 @@ typedef struct {
     int     knob_cur[SYNTH_UI_COL_KNOBS];       // step of the driven parameter at the last catch refresh; -1 unknown, -2 the knob itself just set it
     int     knob_val[SYNTH_UI_COL_KNOBS];       // last physical position of each col knob (0..INPUT_VALUE_MAX), -1 = not moved yet
     float   knob_norm[SYNTH_UI_COL_KNOBS];      // what each col knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
-    uint8_t knob_away;                          // bit k: col knob k drives a Shift / Mod target now, not its page row (set by the app): that row hides its catch arrow
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -308,6 +308,7 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 // page row; a macro is given as its first destination); NULL: all drive their page rows.
 #define MACRO_PAGE_ROW 0xFF
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
+bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
 // The knob legend (apps/ritual_machine/docs/DESIGN.md ADR-046, rules R14 / R15; core/ui_legend.c): a zone at the bottom of a tall screen naming what each
 // column knob drives, laid out like the knobs (2 x 2 on HWV1, 1 x 4 on the panel). The screens leave it free; the app fills it and draws it.
 typedef struct {

@@ -35,17 +35,18 @@ TEST(legend_takes_the_layout_of_the_knobs) {
     CHECK_EQ(ui_legend_h(ui_app.display), 0);
 }
 
-TEST(legend_names_the_page_rows_with_their_values) {
+// 2026-11-27: K1..K4 play macros 1..4 on every page (no longer the page's rows): the legend names them, with their first destination's value.
+TEST(legend_names_the_macros_with_their_values) {
     bind_hwv1();
     ui_fresh();
     legend_cell_t c[SYNTH_UI_COL_KNOBS];
-    cells(c);                                                           // OSC 1: Wav (a list: no bar), Timb, Mrph, Lvl
-    CHECK_STR(c[0].label, "Wav");
-    CHECK_STR(c[1].label, "Timb");
-    CHECK_STR(c[2].label, "Mrph");
-    CHECK_STR(c[3].label, "Lvl");
-    CHECK(c[1].value > 0.45f && c[1].value < 0.55f);
-    CHECK(c[3].value > 0.95f);
+    cells(c);                                                           // macros 1..3: the filter's Cut and Res, the LFO's Rate; 4: empty
+    CHECK_STR(c[0].label, "M1");
+    CHECK_STR(c[1].label, "M2");
+    CHECK_STR(c[2].label, "M3");
+    CHECK_STR(c[3].label, "M4");
+    CHECK(c[0].value >= 0.0f && c[0].value <= 1.0f);
+    CHECK(c[3].value < 0.0f);                                           // no destination: no value
     CHECK_EQ(c[1].state, 0);                                            // not moved since the start: nothing caught yet
     ev_knob(CTL_COL_KNOB_1, 200);                                       // away from 0.5: the tick shows where the knob is
     ev_idle(2);
@@ -108,27 +109,26 @@ TEST(legend_shows_the_sequencer_step_and_the_curve_point) {
     cells(c);
     CHECK_STR(c[CURVES_KNOB_X - CTL_COL_KNOB_0].label, "Pt X");
     CHECK_STR(c[CURVES_KNOB_Y - CTL_COL_KNOB_0].label, "Pt Y");
-    CHECK_EQ(c[0].state, -1);
+    CHECK_STR(c[0].label, "M1");                                        // the other two: their macros
 }
 
 TEST(legend_previews_the_layer_held) {
-    bind_hwv1();                                                        // the prototype's Shift layer: K1 speaker, K2 volume, K3 / K4 macros 1 / 2
+    bind_hwv1();                                                        // the Shift layer: K1..K4 macros 5..8
     ui_fresh();
     ev_press(CTL_BTN_3);                                                // Shift
     ev_idle(1);
     legend_cell_t c[SYNTH_UI_COL_KNOBS];
     cells(c);
-    CHECK_STR(c[0].label, "Spk");
-    CHECK_STR(c[1].label, "Vol");
-    CHECK_STR(c[2].label, "M1");
-    CHECK_STR(c[3].label, "M2");
-    CHECK(c[1].value > 0.0f);                                           // the volume, read from the setting
+    CHECK_STR(c[0].label, "M5");
+    CHECK_STR(c[1].label, "M6");
+    CHECK_STR(c[2].label, "M7");
+    CHECK_STR(c[3].label, "M8");
     app_draw_frame(&ui_app);
     CHECK_EQ(ui_app.ui.layer_held, MODL_SHIFT);                         // the header's "S"
     ev_release(CTL_BTN_3);
     ev_idle(1);
     cells(c);
-    CHECK_STR(c[0].label, "Wav");
+    CHECK_STR(c[0].label, "M1");
     app_draw_frame(&ui_app);
     CHECK_EQ(ui_app.ui.layer_held, -1);
 }

@@ -291,6 +291,12 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             break;
         case ACT_PAGE_KNOB:
             if (in_pads(app) && !app->ui.in_rack) { app_pads_knob(app, b->arg, e.value); break; }   // (a tab over the pads: as in the synth)
+            if (in_pads(app)) break;                                            // a synth tab over the pads: the column knobs stay idle
+            if (!synth_ui_knobs_on_screen(&app->ui, &app->rack)) {              // K1..K4: macros 1..4 (2026-11-27)
+                app->ui.knob_val[b->arg - 1] = e.value;
+                app_play_macro(app, -1, e.ctl, b->arg - 1, e);
+                break;
+            }
             {
                 const int k = b->arg - 1;
                 changed = synth_ui_knob_row(&app->ui, &app->params, &app->seq, &app->rack, b->arg, e.value);

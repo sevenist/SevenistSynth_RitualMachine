@@ -423,6 +423,8 @@ int synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]) {
     return n;
 }
 
+static bool mix_on_map(const rack_t *rack) { return synth_type_is_rack(rack->cfg.type) && !rack->fx; }   // (nav_build draws it then)
+
 // The focus: the module the map's cursor is on (any zoom, no action under way), or the module whose node page is open. It stays when the
 // map is left, for R1..R3 on every other screen.
 int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
@@ -432,7 +434,23 @@ int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
         else if (ui->map_act == MAP_ACT_NONE) s = ui->row - 1;
     }
     if (s >= 0 && s < rack->count) ui->focus_id = rack->slot[s].id;
-    return ui->focus_id ? rack_find(rack, ui->focus_id) : RACK_NONE;
+    else if (s == NAV_MIX && mix_on_map(rack)) ui->focus_id = SYNTH_UI_FOCUS_MIX;
+    return ui->focus_id && ui->focus_id != SYNTH_UI_FOCUS_MIX ? rack_find(rack, ui->focus_id) : RACK_NONE;
+}
+
+int synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t) {
+    const int slot = synth_ui_focus_slot(ui, rack);
+    if (ui->focus_id == SYNTH_UI_FOCUS_MIX && mix_on_map(rack)) {              // the MIX: R1 / R2 the branches' levels (pan later)
+        if (k >= RACK_BRANCHES) return 0;
+        *t = (macro_t){MACRO_MIX, (uint8_t)k, 0};
+        return 1;
+    }
+    if (slot < 0) return -1;
+    int p[RACK_SHOWN];
+    synth_ui_map_shown(rack, slot, p);
+    if (k < 0 || k >= RACK_SHOWN || p[k] < 0) return 0;
+    *t = (macro_t){MACRO_MODULE, rack->slot[slot].id, (uint16_t)p[k]};
+    return 1;
 }
 
 int synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack) {
@@ -485,7 +503,9 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
             kind = "1 + 2";
             for (int b = 0; b < RACK_BRANCHES && k < RACK_SHOWN; b++) {
                 snprintf(lbl[k], sizeof lbl[k], "Lvl%d", b + 1);
-                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b], UC_BG, -1.0f};
+                float knob = -1.0f;                                  // focused: R1 / R2 drive them; not caught yet, a tick
+                if (c->ui->focus_id == SYNTH_UI_FOCUS_MIX && synth_ui_r_knob_caught(c->ui, c->rack, b, &knob)) knob = -1.0f;
+                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b], c->ui->focus_id == SYNTH_UI_FOCUS_MIX ? (b ? UC_R2 : UC_R1) : UC_BG, knob};
                 k++;
             }
         } else if (n->kind == NODE_OUT) kind = "the output";

@@ -90,35 +90,32 @@ static bool entry_drive(app_t *app, mod_entry_t me, int col, knob_drive_t *d) {
     return true;
 }
 
-// R1..R3 (2026-11-27): place k of the focused module (synth_ui_map_shown) from every screen of the synth; -1 when it has none there.
-// In the Pads section they play macros 1..3, as before (the synth's modules are not on show there).
-static int map_param(app_t *app, int k, int *slot) {
-    *slot = in_pads(app) ? RACK_NONE : synth_ui_focus_slot(&app->ui, &app->rack);
-    if (*slot < 0) return -1;
-    int p[RACK_SHOWN];
-    synth_ui_map_shown(&app->rack, *slot, p);
-    return p[k];
+// R1..R3 (2026-11-27): place k of the focused module (synth_ui_map_shown), or a branch's level when the focus is the MIX, from every
+// screen of the synth (synth_ui_focus_target: 1 = *t, 0 = nothing there, -1 = no focus). In the Pads section they play macros 1..3, as
+// before (the synth's modules are not on show there): -2.
+static int r_target(app_t *app, int k, macro_t *t) {
+    if (in_pads(app)) return -2;
+    return synth_ui_focus_target(&app->ui, &app->rack, k, t);
 }
 
 bool app_map_knob(app_t *app, input_event_t e) {
     if (e.kind != IN_VALUE || e.ctl < CTL_KNOB_R1 || e.ctl > CTL_KNOB_R3 || in_pads(app)) return false;
     const int k = e.ctl - CTL_KNOB_R1;
-    int slot;
-    const int p = map_param(app, k, &slot);
+    macro_t t;
+    const int got = r_target(app, k, &t);
     char name[24], val[16];
-    if (slot < 0) {                                                     // no module focused yet
+    if (got < 0) {                                                      // no module focused yet
         app->ui.knob_val[SYNTH_UI_COL_KNOBS + k] = e.value;
         snprintf(name, sizeof name, "R%d", k + 1);
         popup_info(&app->popup, name, "Pick a module on the map", 0, audio_millis(), POPUP_INFO_MS);
         app->dirty = true;
         return true;
     }
-    if (p < 0) { app->ui.knob_val[SYNTH_UI_COL_KNOBS + k] = e.value; return true; }   // a place with nothing: the knob does nothing
-    if (synth_ui_r_knob(&app->ui, &app->params, &app->seq, &app->rack, k, slot, p, e.value)) {
+    if (got == 0) { app->ui.knob_val[SYNTH_UI_COL_KNOBS + k] = e.value; return true; }   // a place with nothing: the knob does nothing
+    if (synth_ui_r_knob(&app->ui, &app->params, &app->seq, &app->rack, k, &t, e.value)) {
         audio_set_params(&app->rack, &app->params);
         app_catch_stale = true;
     }
-    const macro_t t = {MACRO_MODULE, app->rack.slot[slot].id, (uint16_t)p};
     const int cd = app->ui.knob_catch_dir[SYNTH_UI_COL_KNOBS + k];
     if (synth_ui_target_describe(&app->params, &app->seq, &app->rack, &t, name, sizeof name, val, sizeof val))
         popup_info(&app->popup, name, val, cd == 1 || cd == -1 ? cd : 0, audio_millis(), POPUP_INFO_MS);   // the way to turn, until caught
@@ -151,14 +148,20 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
             d->role = LR_VOLUME;
         } else {                                                        // R1..R3: macros 1..3, set at once (no catch) ...
             const int k = i - SYNTH_UI_COL_KNOBS;
-            int slot;
-            const int p = map_param(app, k, &slot);
-            if (slot >= 0) {                                            // ... on the wide map: the module's value in place k
-                if (p >= 0) {
+            macro_t t;
+            const int got = r_target(app, k, &t);
+            if (got >= 0) {                                             // ... the focused module's value in place k (or the MIX's level)
+                if (got > 0 && t.kind == MACRO_MIX) {
+                    snprintf(d->cell.label, sizeof d->cell.label, "Lvl%d", t.id + 1);
+                    d->cell.value = app->rack.br_lvl[t.id];
+                } else if (got > 0) {
+                    const int slot = rack_find(&app->rack, t.id), p = t.prm;
                     const rack_slot_t *s = &app->rack.slot[slot];
                     snprintf(d->cell.label, sizeof d->cell.label, "%s", rack_slot_mparam_label(s, p));
-                    d->cell.state = synth_ui_r_knob_caught(&app->ui, &app->rack, k, &d->cell.knob) ? 1 : 0;
                     d->cell.value = p == rack_depth_index((module_type_t)s->type) ? rack_depth_norm(&app->rack, slot) : rack_mparam_norm(s, p);
+                }
+                if (got > 0) {
+                    d->cell.state = synth_ui_r_knob_caught(&app->ui, &app->rack, k, &d->cell.knob) ? 1 : 0;
                     d->map_place = (int8_t)k;
                 }
                 continue;
@@ -187,8 +190,8 @@ void app_catch_poll(app_t *app) {
     }
     static int last_r[SYNTH_UI_R_KNOBS];
     for (int k = 0; k < SYNTH_UI_R_KNOBS; k++) {
-        int slot;
-        const int p = map_param(app, k, &slot), key = slot < 0 || p < 0 ? -1 : app->rack.slot[slot].id * 64 + p;
+        macro_t t;
+        const int key = r_target(app, k, &t) > 0 ? t.kind << 16 | t.id << 8 | t.prm : -1;
         if (key != last_r[k]) { last_r[k] = key; app_catch_stale = true; app->dirty = true; }
     }
     if (!app_catch_stale) return;
@@ -203,9 +206,8 @@ void app_catch_poll(app_t *app) {
     for (int k = 0; k < SYNTH_UI_R_KNOBS; k++) {                       // R1..R3: the focused module's values (none held, not in Pads)
         mapping_t *t = &tgt[SYNTH_UI_COL_KNOBS + k];
         memset(t, 0, sizeof *t);
-        int slot;
-        const int p = layer < 0 ? map_param(app, k, &slot) : -1;
-        if (p >= 0) *t = ctl_map_plain((macro_t){MACRO_MODULE, app->rack.slot[slot].id, (uint16_t)p});
+        macro_t m;
+        if (layer < 0 && r_target(app, k, &m) > 0) *t = ctl_map_plain(m);
     }
     synth_ui_catch_refresh(&app->ui, &app->params, &app->seq, &app->rack, tgt);
 }

@@ -61,9 +61,10 @@ typedef enum {
 #define SYNTH_UI_KNOB_VOLUME  (SYNTH_UI_COL_KNOBS + SYNTH_UI_MACROS)
 #define SYNTH_UI_KNOBS        (SYNTH_UI_KNOB_VOLUME + 1)
 
-typedef enum { MACRO_NONE, MACRO_MODULE, MACRO_GLOBAL, MACRO_SEQ, MACRO_CFG, MACRO_FM, MACRO_MACRO = MAC_KIND_MACRO } macro_kind_t;
+typedef enum { MACRO_NONE, MACRO_MODULE, MACRO_GLOBAL, MACRO_SEQ, MACRO_CFG, MACRO_FM, MACRO_MIX, MACRO_MACRO = MAC_KIND_MACRO } macro_kind_t;
 // MODULE: rack slot id + parameter index in slot.v[]; GLOBAL: param_id_t; SEQ: seq_param_id_t; CFG: cfg_param_id_t;
-// FM: id = operator 0..5 or DX7_GLOBAL_OP, prm = dx7_value_t / DXG_* (core/dx7.h); MACRO: another macro, prm = its index (a macro's
+// FM: id = operator 0..5 or DX7_GLOBAL_OP, prm = dx7_value_t / DXG_* (core/dx7.h); MIX: id = branch 0..1, prm 0 = its level (rack_t.br_lvl;
+// the map's MIX node, 2026-11-27); MACRO: another macro, prm = its index (a macro's
 // destination only: one macro drives another, framework/control/macro.h)
 typedef ctl_target_t macro_t;
 
@@ -181,7 +182,8 @@ typedef struct {
     int     knob_cur[SYNTH_UI_CATCH_KNOBS];       // step of the driven parameter at the last catch refresh; -1 unknown, -2 the knob itself just set it
     int     knob_val[SYNTH_UI_CATCH_KNOBS];       // last physical position of each knob (0..INPUT_VALUE_MAX), -1 = not moved yet
     float   knob_norm[SYNTH_UI_CATCH_KNOBS];      // what each knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
-    uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen
+    uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen;
+                                                  // SYNTH_UI_FOCUS_MIX: the MIX node (R1 / R2: the branches' levels)
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -314,8 +316,10 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
-int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none
-bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int slot, int param, int value);
+#define SYNTH_UI_FOCUS_MIX 0xFF                                     // (no module has that id)
+int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX)
+int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
+bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);
 bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)
 // The knob legend (apps/ritual_machine/docs/DESIGN.md ADR-046, rules R14 / R15; core/ui_legend.c): a zone at the bottom of a tall screen naming what each
 // column knob drives, laid out like the knobs (2 x 2 on HWV1, 1 x 4 on the panel). The screens leave it free; the app fills it and draws it.

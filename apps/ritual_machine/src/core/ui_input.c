@@ -359,6 +359,13 @@ static bool macro_step(void *c, int dir) {
         case MACRO_SEQ:    return seq_param_adjust(x->seq, (seq_param_id_t)x->m.prm, dir);
         case MACRO_CFG:    return synth_config_adjust(&x->rack->cfg, (cfg_param_id_t)x->m.prm, dir) != CFG_UNCHANGED;
         case MACRO_FM:     return dx7_value_adjust(&x->rack->cfg.fm, x->m.id, x->m.prm, dir);
+        case MACRO_MIX: {                                                   // a branch's level, 1 % a step
+            float *v = &x->rack->br_lvl[x->m.id];
+            const float nv = fminf(1.0f, fmaxf(0.0f, roundf(*v * 100.0f + (float)dir) / 100.0f));
+            if (nv == *v) return false;
+            *v = nv;
+            return true;
+        }
         default:           return false;
     }
 }
@@ -369,6 +376,7 @@ static bool target_ctx(synth_params_t *params, seq_t *seq, rack_t *rack, const m
     if (m->kind == MACRO_NONE) return false;
     if (m->kind == MACRO_MODULE && (c->slot = rack_find(rack, m->id)) == RACK_NONE) return false;
     if (m->kind == MACRO_FM && !dx7_value_valid(m->id, m->prm)) return false;
+    if (m->kind == MACRO_MIX && (m->id >= RACK_BRANCHES || !synth_type_is_rack(rack->cfg.type) || rack->fx)) return false;
     if (m->kind == MACRO_MACRO && (!s_ui || mac_of(m) < 0)) return false;
     return true;
 }
@@ -388,8 +396,18 @@ static bool macro_target_step(macro_ctx_t *x, int dir) {      // one step: 1 %
     return p >= 0 && p <= 100 && macro_set(x, (float)p / 100.0f);
 }
 
-// A target's knob driver: exact for an FM value, a continuous parameter and a macro, walking otherwise.
+static float mix_get(void *c) { const macro_ctx_t *x = c; return x->rack->br_lvl[x->m.id]; }
+static bool  mix_set(void *c, float n) {
+    macro_ctx_t *x = c;
+    const float nv = roundf(n * 100.0f) / 100.0f;                           // (whole percent, as the MIX shows it)
+    if (nv == x->rack->br_lvl[x->m.id]) return false;
+    x->rack->br_lvl[x->m.id] = nv;
+    return true;
+}
+
+// A target's knob driver: exact for an FM value, a continuous parameter, a branch's level and a macro, walking otherwise.
 static knob_drv_t target_drv(macro_ctx_t *c, drv_ctx_t *dc) {
+    if (c->m.kind == MACRO_MIX) return (knob_drv_t){NULL, c, mix_get, mix_set, 100};
     if (c->m.kind == MACRO_MACRO) return (knob_drv_t){NULL, c, macro_get, macro_set, KNOB_CONT_STEPS};
     if (c->m.kind == MACRO_FM) { dc->fm = (fm_ctx_t){&c->rack->cfg.fm, c->m.id, c->m.prm}; return fm_drv(&dc->fm); }
     if (c->m.kind == MACRO_MODULE && module_continuous(&c->rack->slot[c->slot], c->m.prm)) {
@@ -456,11 +474,11 @@ bool synth_ui_knob_row_target(synth_ui_t *ui, synth_params_t *params, seq_t *seq
     return col_knob_mapped(ui, rack, k, value, &d, mp);
 }
 
-bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int slot, int param, int value) {
-    if (k < 0 || k >= SYNTH_UI_R_KNOBS || slot < 0 || slot >= rack->count) return false;
+bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value) {
+    if (k < 0 || k >= SYNTH_UI_R_KNOBS) return false;
     const int kk = SYNTH_UI_COL_KNOBS + k;
     ui->knob_val[kk] = value;
-    const mapping_t mp = ctl_map_plain((macro_t){MACRO_MODULE, rack->slot[slot].id, (uint16_t)param});
+    const mapping_t mp = ctl_map_plain(*t);
     macro_ctx_t c;
     if (!target_ctx(params, seq, rack, &mp.t, &c)) return false;
     if (!knob_new_position(ui, kk, target_key(&mp.t), value)) return false;
@@ -555,6 +573,11 @@ bool synth_ui_target_describe(const synth_params_t *params, const seq_t *seq, co
             if (m->id == DX7_GLOBAL_OP) snprintf(name, (size_t)nn, "FM %s", dx7_value_label(m->id, m->prm));
             else                        snprintf(name, (size_t)nn, "OP%d %s", m->id + 1, dx7_value_label(m->id, m->prm));
             if (value) dx7_value_format(&rack->cfg.fm, m->id, m->prm, value, (size_t)nv);
+            return true;
+        case MACRO_MIX:
+            if (m->id >= RACK_BRANCHES) return false;
+            snprintf(name, (size_t)nn, "MIX Lvl%d", m->id + 1);
+            if (value) snprintf(value, (size_t)nv, "%.0f%%", (double)(rack->br_lvl[m->id] * 100.0f));
             return true;
         case MACRO_MACRO: {
             const int k = mac_of(m);

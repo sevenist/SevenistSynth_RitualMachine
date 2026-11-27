@@ -1061,6 +1061,40 @@ TEST(r_knobs_drive_the_focused_module_from_every_screen_with_the_catch) {
     app_set_section(&ui_app, false);
 }
 
+// The user, 2026-11-27: the MIX could not be edited with the knobs. Focused (the map's cursor on it), R1 / R2 drive the branches' levels,
+// with the catch; R3 does nothing there (pan later); the focus stays on the MIX off the map.
+TEST(r1_r2_drive_the_mix_levels_when_the_mix_is_focused) {
+    map_on_sample_rack();
+    ui_app.ui.row = NAV_MIX + 1;                                                    // the cursor on the MIX
+    ev_idle(1);
+    macro_t t;
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);
+    CHECK(t.kind == MACRO_MIX && t.id == 0);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 0);
+    ui_app.rack.br_lvl[0] = 1.0f; ui_app.rack.br_lvl[1] = 1.0f;
+    ev_knob(CTL_KNOB_R1, 0);                                                        // far from 100 %: not caught, nothing moves
+    CHECK_EQ(ui_app.rack.br_lvl[0], 1.0f);
+    CHECK(!synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 0, NULL));
+    for (int v = 0; v <= INPUT_VALUE_MAX; v += 32) ev_knob(CTL_KNOB_R1, v);         // up to it: caught
+    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
+    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 0, NULL));
+    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX / 2);
+    CHECK(fabsf(ui_app.rack.br_lvl[0] - 0.5f) < 0.011f);
+    CHECK_EQ(ui_app.rack.br_lvl[1], 1.0f);                                          // branch 2 untouched
+    CHECK_STR(ui_app.popup.info.title, "MIX Lvl1");
+    knob_drive_t pot[APP_POTS];
+    app_knobs_resolve(&ui_app, pot);
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS].cell.label, "Lvl1");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, "Lvl2");
+    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 2].map_place, -1);                            // R3: nothing there
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                        // its wide tile draws the bars in the R colours
+    app_draw_frame(&ui_app);
+    ui_app.ui.in_rack = false;                                                      // another screen: still the MIX
+    ev_idle(1);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 1, &t), 1);
+    CHECK(t.kind == MACRO_MIX && t.id == 1);
+}
+
 TEST(in_colour_the_r_knob_colours_match_their_leds) {
     CHECK_EQ(ui_rgb(UC_R1), CANVAS_HEX(0xFFC800));
     CHECK_EQ(ui_rgb(UC_R2), CANVAS_HEX(0xFF008C));

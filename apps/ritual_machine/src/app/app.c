@@ -34,8 +34,8 @@ void app_init(app_t *app, u8g2_t *display) {
     app->reset_held = false;
     app->status[0] = 0;
     popup_init(&app->popup);
+    modifiers_init();                   // (before the keys: a key layout carries its modifier layers, core/keymap.h)
     keymap_init();
-    modifiers_init();
     curves_init();
     led_roles_init();
     keymap_load();                      // the simulator has its card at once; the board's card shows up later (app_check_sd)
@@ -266,8 +266,8 @@ bool app_step(app_t *app, input_event_t e) {
     start_poll(app, now);
     app_pads_poll(app, now);
 
-    const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack);
-    if (app->menu_open && !keys_tab && keymap_dirty() && !keymap_save())       // the KEYS tab was left: the key layout goes to the card
+    const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack) || synth_ui_on_mods_tab(&app->ui, &app->rack);
+    if (app->menu_open && !keys_tab && keymap_dirty() && !keymap_save())       // the KEYS / MODIFIERS tab was left: the layouts go to the card
         snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
     app->menu_open = keys_tab;
 

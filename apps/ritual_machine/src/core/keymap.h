@@ -2,9 +2,12 @@
 // What every key of the matrix does (the keys only: knobs, encoders, the joystick and the buttons keep the fixed table of bindings.c).
 //
 // A LAYOUT gives each key one function: a note (semitones above the keyboard's base note, the octave is added) or a control action
-// (Shift, Menu, Back, Play, Octave, the navigation moves). Three layouts are built in (in flash, never changed); the fourth, User, is
-// the user's own: editing a key of a built-in layout copies it into User first. The chosen layout and the User keys are kept in
-// keys.cfg at the root of the TF card (a text file, readable and editable on a PC), saved when the menu closes.
+// (Shift, Menu, Back, Play, Octave, the navigation moves). Three layouts are built in (in flash, never changed); four more, User 1..4,
+// are the user's own (2026-11-27; there was one): editing a key of a built-in layout copies it into the User layout chosen last (User 1
+// at first) and goes there. Each layout carries its modifier layers too (core/modifiers.h: the built-in layouts share one set, each User
+// layout has its own; the built-in one is copied along). The functions "Lay U1".."Lay U4" (ACT_LAYOUT) go to a User layout from a key or
+// a modifier entry. The chosen layout, the User keys and their layers are kept in keys.cfg at the root of the TF card (a text file,
+// readable and editable on a PC), saved when the KEYS or MODIFIERS tab is left or a layout function is used.
 //
 // Edited in the KEYS tab of the menu (scr_keys.c). Holding the top-left function key during the first seconds after power-on resets
 // everything to the first built-in layout (app/app_input.c), so a layout without a Menu key can always be undone.
@@ -19,25 +22,28 @@ extern "C" {
 
 typedef struct { uint8_t act; int8_t arg; } key_fn_t;      // action_id_t + its argument (ACT_NOTE: semitones 0..KEYMAP_NOTE_MAX)
 
-enum { KEYMAP_USER = 3, KEYMAP_LAYOUTS = 4 };              // layouts 0..2 are built in, 3 is the user's
+enum { KEYMAP_USER = 3, KEYMAP_USERS = 4, KEYMAP_LAYOUTS = KEYMAP_USER + KEYMAP_USERS };   // 0..2 built in, 3..6 User 1..4
 #define KEYMAP_NOTE_MAX 47                                  // a key can play base note + 0..47 (four octaves)
 #define KEYMAP_FILE STORAGE_DIR_CONFIG "/keys.cfg"
 #define KEYMAP_RESET_KEY        CTL_KEY(0, 0)               // held at power-on: back to the first built-in layout
 #define KEYMAP_RESET_WINDOW_MS  4000                        // ... when pressed this soon after start (the board's boot delay is not counted)
 #define KEYMAP_RESET_HOLD_MS    2000                        // ... and held this long
 
-void        keymap_init(void);                              // first built-in layout, User = a copy of it, nothing to save
+void        keymap_init(void);                              // first built-in layout, every User = a copy of it, nothing to save
 int         keymap_layout(void);
 const char *keymap_layout_name(int layout);
 void        keymap_select(int layout);
 key_fn_t    keymap_get(int key);                            // key = row * KEY_COLS + col, in the active layout
-void        keymap_set(int key, key_fn_t f);                // switches to User (copying the active layout into it first)
-void        keymap_reset(void);                             // first built-in layout, User = a copy of it, saved at the next keymap_save()
+void        keymap_set(int key, key_fn_t f);                // on a built-in layout: copied into the User layout chosen last first
+int         keymap_copied(void);                            // the User layout (KEYMAP_USER + k) the last keymap_set copied into, -1: none (read once)
+void        keymap_reset(void);                             // first built-in layout, every User = a copy of it (layers too), saved at the next keymap_save()
+// ui.cfg read (the built-in layouts' layers): a keys.cfg of before the User layouts had layers gives each of them those (once).
+void        keymap_layers_loaded(void);
 // The Pads section (core/pads.h): its built-in layout (pads 1..16, banks, Select, Mute, Stop all) replaces the chosen one while it is on;
 // the chosen layout and the User keys stay as they are (and are what keys.cfg saves).
 void        keymap_set_pads(bool on);
 bool        keymap_pads(void);
-bool        keymap_dirty(void);                             // changed since the last load / save
+bool        keymap_dirty(void);                             // changed since the last load / save (a User layout's layers too)
 
 // The card. keymap_load() replaces the state with keys.cfg (false: no card or no file, the state is kept);
 // keymap_save() writes it when it changed (true: written or nothing to do).

@@ -47,6 +47,7 @@ static void ui_event_n(app_t *app, int n, ui_event_t down_or_next, ui_event_t up
     for (int i = 0; i < n && !app->ui.br_req; i++) changed |= synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev);
     if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_RACK); }
     if (changed) audio_set_params(&app->rack, &app->params);
+    ui_messages(app);                                       // (a value stepped may say something: "Copied to User 2")
     app->dirty = true;
     app_catch_stale = true;
 }
@@ -192,6 +193,15 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
             break;
         case ACT_VALUE_RESET:  if (!in_pads(app) || app->ui.in_rack) value_reset(app); break;
+        case ACT_LAYOUT:                                    // a User layout: its keys and its layers, saved at once (keys.cfg)
+            if (b->arg >= 0 && b->arg < KEYMAP_USERS) {
+                keymap_select(KEYMAP_USER + b->arg);
+                if (!keymap_save()) snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
+                popup_info(&app->popup, "LAYOUT", keymap_layout_name(keymap_layout()), 0, audio_millis(), POPUP_INFO_MS);
+                app_catch_stale = true;
+                app->dirty = true;
+            }
+            break;
         case ACT_ZOOM:                                      // (the RACK map on show; elsewhere nothing)
             if (synth_ui_map_zoom(&app->ui, n)) app->dirty = true;
             ui_messages(app);

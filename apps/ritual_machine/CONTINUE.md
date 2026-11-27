@@ -62,7 +62,24 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    reach a value). A held push on a node page value binds the joystick; latched, up / down step four (`EF_PUSH`), as on ED.
    My choices: Back held erasing under a live recording works on the SEQ view (not on the map, where Back navigates); about 30 UI tests
    that drove ED pages now drive node pages (test_cog.c is now the SET page's).
-8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes.
+8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes (and the layouts below).
+
+**2026-11-27 (same branch, asked with step 7): more key layouts, and 4 functions to change layout.** The user's answers: the 3 built-in
+layouts stay read-only and there are User 1..4 (7 in all); a layout carries its keys **and its modifier layers**; the 4 functions pick
+User 1..4. Built (host-tested, not flashed):
+- `keymap.c`: `KEYMAP_USERS` 4, `KEYMAP_LAYOUTS` 7. Editing a key of a built-in layout copies it (its layers too) into the User layout
+  chosen last (User 1 at first), a popup "Copied to User N". keys.cfg: `layout user2`, then per User layout `user N <nearest built-in>`,
+  its keys that differ from it, its layer lines (the file stays small: 4 KB buffer). An old file (`layout user`, keys without a `user`
+  line) is User 1's, and every User layout takes ui.cfg's layers once (`keymap_layers_loaded`).
+- `modifiers.c`: 5 sets (the built-in layouts share set 0, saved in ui.cfg as before; User 1..4 sets 1..4, in keys.cfg). The set in use
+  is the expanded `g_e`; the others keep their differences from the defaults, at most `MODS_DIFFS` 64 each (an edit past that is
+  refused). About 4.5 KB of RAM. `modifiers_user_rev` makes keys.cfg dirty only for a User layout's layers (a card that shows up late
+  must load keys.cfg, not get defaults written over it); `modifiers_init` now runs before `keymap_init` in app_init.
+- `ACT_LAYOUT` (arg 0..3), key functions "Lay U1".."Lay U4" (`layout1`..`layout4`), in the KEYS tab and in a key's MODIFIERS entries;
+  its LED takes the Section role, lit while its layout is on. Using one saves keys.cfg at once; keys.cfg is also saved when the KEYS or
+  MODIFIERS tab is left.
+- My choices: the built-in layouts share one editable set of layers (not three read-only ones), so the layers set up so far stay where
+  they are; the functions are on no key by default (give them one in KEYS or MODIFIERS).
 
 **2026-11-19 (branch `gui-nodes`, uncommitted): a second reverb, Hadamard (HD).** The user asked for the Hadamard matrix reverb on the
 Ritual Machine, with its symmetry broken, N = 8, mutually prime lengths, optimized. Built: engine type `T_HADAMARD` (framework ADR-051

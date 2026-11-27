@@ -1,4 +1,5 @@
 #include "core/keymap.h"
+#include "core/modifiers.h"
 #include "core/controls.h"
 #include "core/seq.h"
 #include "core/card_layout.h"
@@ -64,6 +65,10 @@ static const fn_def_t fns[] = {
     {ACT_VALUE_RESET,  0,         "Reset",  "reset"},         // (appended: the F_* indexes below stay)
     {ACT_ZOOM,         -1,        "Zoom -", "zoom-"},         // the RACK map (synth_ui_map_zoom)
     {ACT_ZOOM,         +1,        "Zoom +", "zoom+"},
+    {ACT_LAYOUT,       0,         "Lay U1", "layout1"},        // a User layout (2026-11-27)
+    {ACT_LAYOUT,       1,         "Lay U2", "layout2"},
+    {ACT_LAYOUT,       2,         "Lay U3", "layout3"},
+    {ACT_LAYOUT,       3,         "Lay U4", "layout4"},
 };
 #define N_FNS ((int)(sizeof fns / sizeof fns[0]))
 
@@ -113,8 +118,8 @@ enum { F_NONE, F_SHIFT, F_MENU, F_BACK, F_PLAY, F_OCT_DN, F_OCT_UP, F_UP, F_DOWN
        F_SECTION = 32, F_BANK_A, F_BANK_B, F_BANK_C, F_BANK_D, F_PAD_STOP, F_PAD_SEL, F_PAD_MUTE, F_PAD_1,
        F_BPM_DN = F_PAD_1 + 16, F_BPM_UP, F_BPM_DN5, F_BPM_UP5, F_TAP, F_CLICK, F_REC };    // (fns[] order)
 
-static const char *const layout_names[KEYMAP_LAYOUTS] = {"Keys 8x4", "Two 4x4", "Notes+Nav", "User"};
-static const char *const layout_toks[KEYMAP_LAYOUTS]  = {"keys8x4", "two4x4", "notesnav", "user"};
+static const char *const layout_names[KEYMAP_LAYOUTS] = {"Keys 8x4", "Two 4x4", "Notes+Nav", "User 1", "User 2", "User 3", "User 4"};
+static const char *const layout_toks[KEYMAP_LAYOUTS]  = {"keys8x4", "two4x4", "notesnav", "user1", "user2", "user3", "user4"};
 
 // The navigation block of "Notes+Nav" (the right half of the note rows, top to bottom): a cursor cross with Latch in the middle.
 static const uint8_t nav_block[4][4] = {
@@ -179,21 +184,32 @@ static void preset_pads(key_fn_t out[KEY_COUNT]) {
 static bool     g_pads;                     // the Pads section is on: its layout replaces the chosen one (not saved, not editable yet)
 static int      g_layout;
 static key_fn_t g_active[KEY_COUNT];        // the keys of g_layout (a built-in one is expanded here)
-static key_fn_t g_user[KEY_COUNT];
+static key_fn_t g_user[KEYMAP_USERS][KEY_COUNT];
+static int      g_last_user;                // the User layout chosen last (0..3): where an edit of a built-in layout goes
+static int      g_copied = -1;              // keymap_copied()
 static bool     g_dirty;
+static unsigned g_mods_rev;                 // the layers' revision at the last load / save (a User layout's are in this file)
+static bool     g_old_file;                 // the file read had no User layers (keys.cfg of before 2026-11-27): ui.cfg's go to each
+
+static bool is_user(int l) { return l >= KEYMAP_USER && l < KEYMAP_LAYOUTS; }
+static int  mods_set(int l) { return is_user(l) ? 1 + l - KEYMAP_USER : 0; }   // its layers (core/modifiers.h)
 
 static void expand(void) {
     if (g_pads) preset_pads(g_active);
-    else if (g_layout == KEYMAP_USER) memcpy(g_active, g_user, sizeof g_active);
+    else if (is_user(g_layout)) memcpy(g_active, g_user[g_layout - KEYMAP_USER], sizeof g_active);
     else preset(g_layout, g_active);
+    modifiers_use_set(mods_set(g_layout));
 }
 
 void keymap_init(void) {
     g_pads = false;
     g_layout = 0;
-    preset(0, g_user);
+    g_last_user = 0;
+    for (int u = 0; u < KEYMAP_USERS; u++) preset(0, g_user[u]);
     expand();
     g_dirty = false;
+    g_old_file = false;
+    g_mods_rev = modifiers_user_rev();
 }
 
 int keymap_layout(void) { return g_layout; }
@@ -205,6 +221,7 @@ const char *keymap_layout_name(int l) { return l >= 0 && l < KEYMAP_LAYOUTS ? la
 void keymap_select(int l) {
     if (l < 0 || l >= KEYMAP_LAYOUTS || l == g_layout) return;
     g_layout = l;
+    if (is_user(l)) g_last_user = l - KEYMAP_USER;
     expand();
     g_dirty = true;
 }
@@ -213,45 +230,96 @@ key_fn_t keymap_get(int key) { return key >= 0 && key < KEY_COUNT ? g_active[key
 
 void keymap_set(int key, key_fn_t f) {
     if (key < 0 || key >= KEY_COUNT) return;
-    if (g_layout != KEYMAP_USER) { memcpy(g_user, g_active, sizeof g_user); g_layout = KEYMAP_USER; }
-    g_user[key] = f;
+    if (!is_user(g_layout)) {                                    // a built-in layout: into the User layout chosen last, its layers along
+        const int u = g_last_user;
+        memcpy(g_user[u], g_active, sizeof g_user[u]);
+        modifiers_copy_set(mods_set(g_layout), 1 + u);
+        g_layout = KEYMAP_USER + u;
+        g_copied = g_layout;
+    }
+    g_user[g_layout - KEYMAP_USER][key] = f;
     expand();
     g_dirty = true;
 }
 
-void keymap_reset(void) { keymap_init(); g_dirty = true; }
-bool keymap_dirty(void) { return g_dirty; }
+int keymap_copied(void) { const int c = g_copied; g_copied = -1; return c; }
+
+void keymap_reset(void) {
+    for (int k = 1; k < MODS_SETS; k++) modifiers_copy_set(0, k);   // (the built-in layouts' layers in every User layout)
+    keymap_init();
+    g_dirty = true;
+}
+bool keymap_dirty(void) { return g_dirty || modifiers_user_rev() != g_mods_rev; }
+
+void keymap_layers_loaded(void) {
+    if (!g_old_file) return;
+    g_old_file = false;
+    for (int u = 0; u < KEYMAP_USERS; u++) modifiers_copy_set(0, 1 + u);
+    g_dirty = true;
+}
 
 /* ---------------- keys.cfg ---------------- */
-//   # SynthCore key layout
-//   layout user
-//   key 0.0 shift            one line per key (User keys only; a built-in layout needs none): row.col and the function word
+//   # SynthCore key layouts
+//   layout user2             the chosen one
+//   user 1 two4x4            then each User layout: the built-in layout it is nearest (the file stays small), its keys that differ
+//   key 0.0 shift            from it (row.col and the function word), then its modifier layers (core/modifiers.h's ui.cfg lines)
 //   key 1.0 note 24          a note: semitones above the base note
+//   shift k1 act macro5      a layer entry that differs from the defaults
+//   user 2 ...
+// A file of before 2026-11-27 ("layout user", its keys without a "user" line) is User 1's; its layers were ui.cfg's (keymap_layers_loaded).
 // Lines that are not understood are skipped, so a file from a later version still loads.
 
 int keymap_to_text(char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# SynthCore key layout (keys.cfg). Layouts: keys8x4 two4x4 notesnav user\nlayout %s\n", layout_toks[g_layout]);
-    for (int k = 0; k < KEY_COUNT && n < cap; k++) {
-        const key_fn_t f = g_user[k];
-        if (f.act == ACT_NOTE) n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d note %d\n", k / KEY_COLS, k % KEY_COLS, f.arg);
-        else                   n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d %s\n", k / KEY_COLS, k % KEY_COLS, fns[keymap_fn_index(f)].tok);
+    int n = snprintf(buf, (size_t)cap, "# SynthCore key layouts (keys.cfg). Layouts: keys8x4 two4x4 notesnav user1 user2 user3 user4\nlayout %s\n",
+                     layout_toks[g_layout]);
+    for (int u = 0; u < KEYMAP_USERS && n < cap; u++) {
+        key_fn_t base[KEY_COUNT], b[KEY_COUNT];                   // the nearest built-in layout
+        int best = 0, best_n = KEY_COUNT + 1;
+        for (int l = 0; l < KEYMAP_USER; l++) {
+            preset(l, b);
+            int d = 0;
+            for (int k = 0; k < KEY_COUNT; k++) d += b[k].act != g_user[u][k].act || b[k].arg != g_user[u][k].arg;
+            if (d < best_n) { best = l; best_n = d; memcpy(base, b, sizeof base); }
+        }
+        n += snprintf(buf + n, (size_t)(cap - n), "user %d %s\n", u + 1, layout_toks[best]);
+        for (int k = 0; k < KEY_COUNT && n < cap; k++) {
+            const key_fn_t f = g_user[u][k];
+            if (f.act == base[k].act && f.arg == base[k].arg) continue;
+            if (f.act == ACT_NOTE) n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d note %d\n", k / KEY_COLS, k % KEY_COLS, f.arg);
+            else                   n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d %s\n", k / KEY_COLS, k % KEY_COLS, fns[keymap_fn_index(f)].tok);
+        }
+        if (n < cap) {                                            // its layers (without the "modifiers" line ui.cfg starts them with)
+            const int at = n;
+            n += modifiers_set_to_text(1 + u, buf + n, cap - n);
+            const char *nl = strchr(buf + at, '\n');
+            if (nl) { const int skip = (int)(nl + 1 - (buf + at)); memmove(buf + at, buf + at + skip, (size_t)(n - at - skip + 1)); n -= skip; }
+        }
     }
     return n < cap ? n : cap - 1;
 }
 
 bool keymap_from_text(const char *txt) {
-    int layout = -1;
-    key_fn_t user[KEY_COUNT];
+    int layout = -1, sec = 0;
+    bool sections = false;
+    static key_fn_t user[KEYMAP_USERS][KEY_COUNT];               // (static: 320 bytes off the stack)
     memcpy(user, g_user, sizeof user);
+    const char *start[KEYMAP_USERS] = {NULL};                     // where each User layout's lines start
     for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
         char w1[16], w2[16], w3[16];
         const int got = sscanf(line, "%15s %15s %15s", w1, w2, w3);
+        int u;
         if (got >= 2 && !strcmp(w1, "layout")) {
             for (int l = 0; l < KEYMAP_LAYOUTS; l++) if (!strcmp(w2, layout_toks[l])) layout = l;
+            if (!strcmp(w2, "user")) layout = KEYMAP_USER;          // (the single User layout of before: User 1)
+        } else if (got >= 2 && !strcmp(w1, "user") && sscanf(w2, "%d", &u) == 1 && u >= 1 && u <= KEYMAP_USERS) {
+            sec = u - 1;
+            sections = true;
+            start[sec] = line;
+            for (int l = 0; got >= 3 && l < KEYMAP_USER; l++) if (!strcmp(w3, layout_toks[l])) preset(l, user[sec]);   // its base
         } else if (got >= 3 && !strcmp(w1, "key")) {
             int r, c;
             if (sscanf(w2, "%d.%d", &r, &c) != 2 || r < 0 || r >= KEY_ROWS || c < 0 || c >= KEY_COLS) continue;
-            key_fn_t *k = &user[r * KEY_COLS + c];
+            key_fn_t *k = &user[sec][r * KEY_COLS + c];
             int at = 0;
             sscanf(line, "%*s %*s %n", &at);
             if (at > 0) keymap_fn_parse(line + at, k);
@@ -259,7 +327,25 @@ bool keymap_from_text(const char *txt) {
     }
     if (layout < 0) return false;                                 // not a key file
     memcpy(g_user, user, sizeof g_user);
+    for (int u = 0; u < KEYMAP_USERS && sections; u++) {          // each User layout's layers: its lines up to the next "user" line
+        if (!start[u]) { modifiers_set_from_text(1 + u, ""); continue; }
+        const char *end = strchr(start[u], '\n');
+        while (end) {
+            char w[8];
+            if (sscanf(end + 1, "%7s", w) == 1 && !strcmp(w, "user")) break;
+            end = strchr(end + 1, '\n');
+        }
+        const int len = end ? (int)(end - start[u]) : (int)strlen(start[u]);
+        modifiers_set_from_text(1 + u, "");
+        const int was = modifiers_set_in_use();
+        modifiers_use_set(1 + u);
+        for (const char *line = start[u]; line && line < start[u] + len; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
+            modifiers_from_line(line);
+        modifiers_use_set(was);
+    }
+    g_old_file = !sections;
     g_layout = layout;
+    if (is_user(layout)) g_last_user = layout - KEYMAP_USER;
     expand();
     return true;
 }
@@ -269,13 +355,15 @@ bool keymap_from_text(const char *txt) {
 bool keymap_load(void) {
     if (storage_read(KEYMAP_FILE, g_buf, STORAGE_FILE_MAX) < 0 || !keymap_from_text(g_buf)) return false;
     g_dirty = false;
+    g_mods_rev = modifiers_user_rev();
     return true;
 }
 
 bool keymap_save(void) {
-    if (!g_dirty) return true;
+    if (!keymap_dirty()) return true;
     const int n = keymap_to_text(g_buf, STORAGE_FILE_MAX);
     if (!storage_write(KEYMAP_FILE, g_buf, n)) return false;
     g_dirty = false;
+    g_mods_rev = modifiers_user_rev();
     return true;
 }

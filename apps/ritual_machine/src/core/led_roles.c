@@ -86,7 +86,7 @@ int led_role_of(key_fn_t f) {
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return LR_EDIT;
         case ACT_ZOOM:   return LR_ZOOM;
         case ACT_TEMPO: case ACT_TAP: case ACT_METRONOME: return LR_TEMPO;
-        case ACT_SECTION: return LR_SECTION;
+        case ACT_SECTION: case ACT_LAYOUT: return LR_SECTION;   // (a layout: as the section, a switch of what the keys do)
         case ACT_PAD_STOP: case ACT_PAD_SELECT: case ACT_PAD_MUTE: return LR_PADFN;
         case ACT_PAD_REC: return LR_REC;
         case ACT_JOY_MODE: return LR_JOY;

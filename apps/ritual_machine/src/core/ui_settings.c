@@ -1,6 +1,7 @@
 #include "core/ui_settings.h"
 #include "core/ui_internal.h"
 #include "core/modifiers.h"
+#include "core/keymap.h"
 #include "core/led_roles.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -59,7 +60,7 @@ int ui_settings_to_text(const synth_ui_t *ui, const rack_t *rack, char *buf, int
         else if (!j->mod_id) n += snprintf(buf + n, (size_t)(cap - n), "jump %d global %d row %d\n", i + 1, j->def, j->row);
         else                 n += snprintf(buf + n, (size_t)(cap - n), "jump %d mod %d type %d def %d row %d\n", i + 1, j->mod_id, j->mod_type, j->def, j->row);
     }
-    if (n < cap) n += modifiers_to_text(buf + n, cap - n);
+    if (n < cap) n += modifiers_set_to_text(0, buf + n, cap - n);   // the built-in key layouts' layers
     if (n < cap) n += led_roles_to_text(buf + n, cap - n);
     return n < cap ? n : cap - 1;
 }
@@ -136,12 +137,15 @@ bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
         led_roles_from_text_begin();
         for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) led_roles_from_line(line);
     }
-    if (mods) {
-        modifiers_from_text_begin();
-        for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) modifiers_from_line(line);
+    if (mods) {                                                 // the built-in key layouts' layers (set 0; a User layout's are in keys.cfg)
+        modifiers_set_from_text(0, txt);
     } else if (legacy) {
+        const int was = modifiers_set_in_use();
+        modifiers_use_set(0);
         for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) modifiers_set(MODL_SHIFT, (control_id_t)(CTL_COL_KNOB_0 + k), old[k]);
+        modifiers_use_set(was);
     }
+    keymap_layers_loaded();                                      // (a keys.cfg of before: its User layouts take these layers)
     synth_ui_jump_resolve(ui, rack);                             // finds their pages now (a slot whose module is not in this rack is dropped)
     return true;
 }

@@ -30,6 +30,7 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_METRONOME: return app->metronome;
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return app->ui.latched;
         case ACT_ZOOM:   return synth_ui_map_can_zoom(&app->ui, f.arg);
+        case ACT_LAYOUT: return keymap_layout() == KEYMAP_USER + f.arg;      // (its layout is the one on)
         case ACT_SECTION: return app->section == SECTION_PADS;
         case ACT_PAD_SELECT: return app->in.pad_select;
         case ACT_PAD_MUTE: return app->in.pad_mute;

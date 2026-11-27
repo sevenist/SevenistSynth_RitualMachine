@@ -1,6 +1,7 @@
-// The KEYS tab of the menu: what every key of the matrix does (core/keymap.h). Layout picks one of the built-in layouts or User; Key picks a
-// key (pressing a key on the board does the same); Func gives it a function (that switches to User); Reset goes back to the first layout.
-// On the right: the list of the keys with their functions, the selected one highlighted. Saved to the card when the menu closes.
+// The KEYS tab of the menu: what every key of the matrix does (core/keymap.h). Layout picks one of the built-in layouts or User 1..4; Key
+// picks a key (pressing a key on the board does the same); Func gives it a function (on a built-in layout: copied into the User layout
+// chosen last, a popup says which); Reset goes back to the first layout. On the right: the list of the keys with their functions, the
+// selected one highlighted. Saved to the card when the tab is left.
 // A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -40,6 +41,8 @@ static bool fn_adjust(const ui_ctx_t *c, int dir) {
     const int count = keymap_fn_count();
     const int i = (keymap_fn_index(keymap_get(c->ui->key_cur)) + dir + count) % count;
     keymap_set(c->ui->key_cur, keymap_fn_at(i));
+    const int to = keymap_copied();
+    if (to >= 0) snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "Copied to %s", keymap_layout_name(to));   // (the app shows it)
     return false;
 }
 

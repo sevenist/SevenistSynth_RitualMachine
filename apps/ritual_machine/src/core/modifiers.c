@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static mod_entry_t g_e[MODL_COUNT][CTL_COUNT];
-static unsigned    g_rev;
+static mod_entry_t g_e[MODL_COUNT][CTL_COUNT];          // the set in use
+static unsigned    g_rev, g_user_rev;                   // every change; a change of a User layout's set (keys.cfg holds those)
 
 /* ---------------- the controls ---------------- */
 
@@ -212,23 +212,93 @@ static void set_defaults(void) {
     g_e[MODL_SHIFT][CTL_JOY_SW]     = act(ACT_JOY_MODE, 0);           // Shift + push: joystick XY mode (user, 2026-10-07)
 }
 
+static bool same(const mod_entry_t *a, const mod_entry_t *b);
+
+// The sets not in use: what differs from the defaults, in layer / control order (lc = layer * CTL_COUNT + control).
+typedef struct { uint8_t lc; mod_entry_t e; } mod_diff_t;
+typedef struct { uint8_t n; mod_diff_t d[MODS_DIFFS]; } mod_set_t;
+_Static_assert(MODL_COUNT * CTL_COUNT <= 256, "lc fits a byte");
+static mod_set_t g_sets[MODS_SETS];
+static int       g_set;                                 // the set in use (g_e)
+
+static int diffs(void) {
+    int n = 0;
+    for (int l = 0; l < MODL_COUNT; l++) for (int c = 0; c < CTL_COUNT; c++) n += !same(&g_e[l][c], &g_def[l][c]);
+    return n;
+}
+static void store(int k) {                              // g_e -> set k
+    mod_set_t *s = &g_sets[k];
+    s->n = 0;
+    for (int l = 0; l < MODL_COUNT; l++)
+        for (int c = 0; c < CTL_COUNT && s->n < MODS_DIFFS; c++)
+            if (!same(&g_e[l][c], &g_def[l][c])) s->d[s->n++] = (mod_diff_t){(uint8_t)(l * CTL_COUNT + c), g_e[l][c]};
+}
+static void load(int k) {                               // set k -> g_e
+    memcpy(g_e, g_def, sizeof g_e);
+    const mod_set_t *s = &g_sets[k];
+    for (int i = 0; i < s->n; i++) g_e[s->d[i].lc / CTL_COUNT][s->d[i].lc % CTL_COUNT] = s->d[i].e;
+}
+static void switch_to(int k) { if (k != g_set) { store(g_set); g_set = k; load(k); } }   // (no revision: the same layers come back)
+static void edited(void) { g_rev++; if (g_set != 0) g_user_rev++; }   // an entry of the set in use changed
+
 void modifiers_init(void) {
     set_defaults();
     memcpy(g_def, g_e, sizeof g_def);
+    memset(g_sets, 0, sizeof g_sets);
+    g_set = 0;
     g_rev++;
 }
 
-void modifiers_reset(void) { modifiers_init(); }
+void modifiers_reset(void) { memcpy(g_e, g_def, sizeof g_e); edited(); }
+unsigned modifiers_user_rev(void) { return g_user_rev; }
+
+void modifiers_use_set(int k) {
+    if (k < 0 || k >= MODS_SETS || k == g_set) return;
+    switch_to(k);
+    g_rev++;
+}
+int modifiers_set_in_use(void) { return g_set; }
+
+void modifiers_copy_set(int from, int to) {
+    if (from < 0 || from >= MODS_SETS || to < 0 || to >= MODS_SETS || from == to) return;
+    store(g_set);
+    g_sets[to] = g_sets[from];
+    if (to == g_set) load(to);
+    g_rev++;
+    if (to != 0) g_user_rev++;
+}
+
+int modifiers_set_to_text(int k, char *buf, int cap) {
+    if (k < 0 || k >= MODS_SETS) { if (cap > 0) buf[0] = 0; return 0; }
+    const int was = g_set;
+    switch_to(k);
+    const int n = modifiers_to_text(buf, cap);
+    switch_to(was);
+    return n;
+}
+
+void modifiers_set_from_text(int k, const char *txt) {
+    if (k < 0 || k >= MODS_SETS) return;
+    const int was = g_set;
+    switch_to(k);
+    modifiers_from_text_begin();
+    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) modifiers_from_line(line);
+    switch_to(was);
+    g_rev++;
+    if (k != 0) g_user_rev++;
+}
 
 mod_entry_t modifiers_get(int layer, control_id_t c) {
     if (layer < 0 || layer >= MODL_COUNT || c <= CTL_NONE || c >= CTL_COUNT) return (mod_entry_t){ME_DEFAULT, ACT_NONE, 0, {MACRO_NONE, 0, 0}};
     return g_e[layer][c];
 }
 
-void modifiers_set(int layer, control_id_t c, mod_entry_t e) {
-    if (layer < 0 || layer >= MODL_COUNT || c <= CTL_NONE || c >= CTL_COUNT) return;
+bool modifiers_set(int layer, control_id_t c, mod_entry_t e) {
+    if (layer < 0 || layer >= MODL_COUNT || c <= CTL_NONE || c >= CTL_COUNT) return false;
+    if (same(&g_e[layer][c], &g_def[layer][c]) && !same(&e, &g_def[layer][c]) && diffs() >= MODS_DIFFS) return false;   // (a set's room)
     g_e[layer][c] = e;
-    g_rev++;
+    edited();
+    return true;
 }
 
 unsigned modifiers_rev(void) { return g_rev; }
@@ -239,7 +309,7 @@ void modifiers_prune(const rack_t *rack) {
             mod_entry_t *e = &g_e[l][c];
             if (e->kind == ME_PARAM && e->m.kind == MACRO_MODULE && rack_find(rack, e->m.id) == RACK_NONE) {
                 *e = (mod_entry_t){ME_DEFAULT, ACT_NONE, 0, {MACRO_NONE, 0, 0}};
-                g_rev++;
+                edited();
             }
         }
 }
@@ -339,7 +409,7 @@ int modifiers_to_text(char *buf, int cap) {
     return n < cap ? n : cap - 1;
 }
 
-void modifiers_from_text_begin(void) { set_defaults(); g_rev++; }
+void modifiers_from_text_begin(void) { set_defaults(); edited(); }
 
 bool modifiers_from_line(const char *line) {
     char w1[16], w2[16], w3[16];
@@ -355,6 +425,7 @@ bool modifiers_from_line(const char *line) {
         if (!strcmp(t, w2)) c = cand_at(i);
     }
     if (c == CTL_NONE) return false;
+    if (same(&g_e[layer][c], &g_def[layer][c]) && diffs() >= MODS_DIFFS) return false;   // (a set's room: a file edited by hand)
     const char *rest = line + at;
     mod_entry_t e = {ME_ACTION, ACT_NONE, 0, {MACRO_NONE, 0, 0}};
     if (!strcmp(w3, "act")) {
@@ -372,6 +443,6 @@ bool modifiers_from_line(const char *line) {
         e = (mod_entry_t){ME_PARAM, ACT_NONE, 0, mp.t, (uint8_t)mapping_min(&mp), (uint8_t)(100 - mapping_max(&mp)), (uint8_t)mp.curve};
     } else return false;
     g_e[layer][c] = e;
-    g_rev++;
+    edited();
     return true;
 }

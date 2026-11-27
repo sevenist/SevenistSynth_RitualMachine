@@ -1,6 +1,7 @@
 // The map (Shift + Menu; apps/ritual_machine/docs/DESIGN.md ADR-044, grouped by view since ADR-046 phase 3): MODES (Synth, Pads), then each view's screens
 // under its heading, EDIT, SEQ, RACK, PERFORM, PRESETS, and SETUP >, a submenu of the machine's settings. The entries follow the section:
-// Edit <-> the pads' grid, Sequencer <-> Steps, Rack <-> Pad FX, the synth's own (Seq setup, Patterns, Sound, Presets) only in the synth;
+// the pads' grid (EDIT: the Pads only, the synth's sound is on its map), Sequencer <-> Steps, Rack <-> Pad FX, the synth's own (Seq setup,
+// Patterns, Sound, Presets) only in the synth;
 // the synth's tabs picked in Pads go to the synth.
 // And the page list (Menu held MENU_LONG_MS, the synth only: in Pads a long press is a short one, user 2026-10-29): the pages of the view on
 // show; a short Menu press acts at its release, as it did at the press.
@@ -57,7 +58,7 @@ static list_entry_t entry_on_show(const app_t *app) {
         case SYNTH_GO_MODS:      return LE_MODS;
         case SYNTH_GO_CURVES:    return LE_CURVES;
         case SYNTH_GO_MACHINE:   return LE_MACHINE;
-        default:                 return LE_EDIT;
+        default:                 return LE_RACK;          // (SYNTH_GO_MAIN: home, the map)
     }
 }
 
@@ -146,6 +147,7 @@ static void open_list(app_t *app, bool setup, list_entry_t want) {
     for (int k = 0; k < n; k++) {
         const list_entry_t e = (list_entry_t)src[k];
         if (in_pads(app) && (e == LE_SEQ_SETUP || e == LE_PATTERNS || e == LE_SOUND || e == LE_PRESETS)) continue;   // the synth's own
+        if (!in_pads(app) && (e == LE_HEAD_EDIT || e == LE_EDIT)) continue;   // (the synth's EDIT view went: its sound is on the map, Rack)
         if (app->list_n && is_heading(e) && is_heading((list_entry_t)app->list_ent[app->list_n - 1])) app->list_n--;   // (an empty heading)
         app->list_ent[app->list_n++] = (uint8_t)e;
     }

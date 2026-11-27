@@ -615,6 +615,7 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
     macro_clear(out);
     if (ui->in_rack) {                                  // the SOUND / MACHINE tab's settings: one that changes live (not Type, Voices: they rebuild)
         const tab_t t = tab_kind(rack, ui->menu_tab);
+        if (t == TAB_RACK) return synth_ui_node_target(ui, rack, out);   // ... the map: a node page's value row
         if (t != TAB_SOUND && t != TAB_MACHINE) return false;
         const int id = t == TAB_SOUND ? scr_general_setting(ui->row) : scr_machine_setting(ui->row);
         if (id < 0 || id == CFGP_TYPE || id == CFGP_VOICES) return false;
@@ -896,21 +897,14 @@ bool ui_page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t
     return page_row_step(ui, params, seq, rack, pg, row, dir);
 }
 bool ui_page_row_flips(const page_t *pg, int row) { return row_flips(pg, row); }
+bool ui_page_row_knobbable(const rack_t *rack, const page_t *pg, int row) { return row >= 1 && row <= pg->count && row_is_knobbable(rack, pg, row); }
 
-// Enter on a page (the joystick's push, encoder B's): the cog opens / closes, a two-state row flips, a value latches / is released.
+// Enter on a page (the joystick's push, encoder B's): a two-state row flips, a value latches / is released.
 static bool page_enter(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack) {
     if (ui->row == 0) return false;
     page_t pg;
     get_page(ui, rack, ui->page, &pg);
-    if (page_has_cog(rack, &pg) && ui->row == pg.count + 1) {         // the cog: the hidden settings, the focus stays on it
-        ui->latched = false;
-        ui->cog_page = ui->cog_page == ui->page ? -1 : ui->page;
-        get_page(ui, rack, ui->page, &pg);
-        ui->row = pg.count + 1;
-        return false;
-    }
     if (ui->row > pg.count) return false;
-    if (pg.slot != GLOBAL_PAGE && pg.params[ui->row - 1] == PRM_RESET) { ui->latched = false; ui->reset_id = rack->slot[pg.slot].id; return false; }   // the app asks
     if (row_flips(&pg, ui->row)) { ui->latched = false; return page_row_step(ui, params, seq, rack, &pg, ui->row, 1); }
     ui->latched = !ui->latched;
     return false;
@@ -932,13 +926,19 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     const bool changed = handle_event(ui, params, seq, rack, e);
     if (ui->page != page || ui->in_rack != menu) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered: its knobs must move again before they write
     if (ui->row != 0) ui->view_sel = false;
+    // The rack's structural edits (rack_dirty) are applied once nothing on the map is under way: its menu closed, no cable choosing its
+    // target, no PICK list (home is the map: the menu is no longer left to apply them, 2026-11-27).
+    if (ui->in_rack && ui->rack_dirty && !ui->rack_menu && ui->map_act == 0 && !ui->map_pick && !rack->fx) {
+        ui->rebuild = true; ui->rack_dirty = false;
+        synth_ui_rebuild_pages(ui, rack);
+    }
     ui_view_note(ui, rack);
     return changed;
 }
 
 // The header's view selector (ADR-046 phase 3: focus levels view > page > element > latch): left / right (and Page - / +) step through the
 // views, each shown where it was left; down or Enter go to the page selector, or to the first row when the view has one page; Back goes
-// home (EDIT). Returns true when it took the event.
+// home (the map). Returns true when it took the event.
 static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     int dir = 0;
     switch (e) {
@@ -953,11 +953,12 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
         }
         case UI_BACK:
             ui->view_sel = false;
-            if (synth_ui_view(ui, rack) != VIEW_EDIT) { synth_ui_view_go(ui, rack, VIEW_EDIT); ui->row = 0; }
+            if (!synth_ui_at_home(ui, rack)) { synth_ui_go_home(ui, rack); ui->row = 0; }
             return true;
         default: ui->view_sel = false; return false;                           // anything else: as from the page selector
     }
-    const view_t v = (view_t)((synth_ui_view(ui, rack) + dir + VIEW_COUNT) % VIEW_COUNT);
+    view_t v = synth_ui_view(ui, rack);
+    do v = (view_t)((v + dir + VIEW_COUNT) % VIEW_COUNT); while (v == VIEW_EDIT);   // (the synth has no EDIT view)
     synth_ui_view_go(ui, rack, v);
     ui->row = 0;
     ui->view_sel = true;
@@ -978,16 +979,19 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         const int slot = e - UI_JUMP_1;
         const jump_slot_t *j = &ui->jump[slot];
         if (!j->valid) return false;
-        if (ui->in_rack && !j->in_rack && ui->rack_dirty) {      // leaving the rack editor: same as closing it with MENU (the slots are resolved again)
-            ui->rebuild = true; ui->rack_dirty = false; synth_ui_rebuild_pages(ui, rack);
-        }
         if (!synth_ui_jump_ready(ui, rack, slot)) return false;  // cleared (its module was deleted) or not shown in this synth type: stay
+        if (j->node >= 0) {                                       // a node page: on its page, the row it was left on
+            const uint8_t row = j->row;
+            synth_ui_open_node(ui, rack, j->node, j->def);
+            if (row >= 3) ui->row = row;                          // (an old slot's row 1..2, the pages' first rows: the first value row)
+            return false;
+        }
+        if (!j->in_rack) ui_leave_menu(ui, rack);                // a main view page: as leaving the menu (the rack's edits applied)
         ui->latched = false;
-        ui->cog_page = -1;
         ui->view_sel = false;
         ui_view_note(ui, rack);
         ui->in_rack = j->in_rack;
-        if (j->in_rack) ui->menu_tab = tab_index_of(rack, (tab_t)j->tab);
+        if (j->in_rack) { ui->menu_tab = tab_index_of(rack, (tab_t)j->tab); ui->map_at = 0; ui->rack_menu = false; }
         else            ui->page = j->at;
         const int rows = rows_on_screen(ui, rack);
         ui->row      = j->row > rows ? rows : j->row;
@@ -997,7 +1001,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     // Every tab of the menu is a declarative screen (ui_screen.h) and gets the events as they are. The main view (pages) has its own handling
     // with the same gestures (ADR-046 phase 2): the joystick moves the row and changes the value, encoder B changes the value, and a push is
     // Enter: it latches a value (filled < >: then up / down step it by four, left / right by one; a push or Back releases it), flips a
-    // two-state row, opens the cog. A push never means "right". The SEQUENCER page keeps its push (a note in / out, a tool run).
+    // two-state row. A push never means "right". The SEQUENCER page keeps its push (a note in / out, a tool run).
     if (!ui->in_rack) {
         const bool seq_page = synth_ui_shows_seq(ui);
         if (seq_page && (e == UI_NAV_UP || e == UI_NAV_DOWN || e == UI_NAV_LEFT || e == UI_NAV_RIGHT) && seq_nav(ui, seq, e)) return false;
@@ -1022,9 +1026,9 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
             return changed;
         }
         if (ui->latched && e == UI_BACK) { ui->latched = false; return false; }   // Back releases first
-        if (e == UI_BACK && ui->cog_page != ui->page) {             // then climbs: a row to the header; the header of the SEQ view home (EDIT)
+        if (e == UI_BACK) {                                         // then climbs: a row to the header; the header home (the map)
             if (ui->row > 0) { ui->row = 0; return false; }
-            if (synth_ui_view(ui, rack) != VIEW_EDIT) synth_ui_view_go(ui, rack, VIEW_EDIT);
+            synth_ui_go_home(ui, rack);
             return false;
         }
         switch (e) {
@@ -1047,12 +1051,12 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         return false;
     }
 
-    // MENU: home (EDIT) <-> the last other view (ADR-046 phase 3; before, the menu's tabs). Leaving the rack's tabs with edits asks the app to
-    // rebuild the synth and regenerates the pages from the new rack.
+    // MENU: home (the map, 2026-11-27) from anywhere; from home, the last other view (ADR-046 phase 3).
     if (e == UI_MENU) {
-        const bool home = synth_ui_view(ui, rack) == VIEW_EDIT;
-        synth_ui_view_go(ui, rack, home ? (view_t)ui->view_last : VIEW_EDIT);
-        ui->row = home ? 1 : 0;
+        if (synth_ui_at_home(ui, rack)) {
+            synth_ui_view_go(ui, rack, (view_t)ui->view_last);
+            ui->row = 1;
+        } else synth_ui_go_home(ui, rack);
         return false;
     }
 
@@ -1061,10 +1065,9 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
         if (e == UI_BACK) {                                      // Back goes up one level and never destroys (ADR-046 rule R10): a latch, the
             if (ui->latched) { ui->latched = false; return false; }          // screen's own (RACK: its cell menu), the focus to the header, then
-            if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // out of the menu (its edits applied)
+            if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // home (the map)
             if (ui->row > 0) { ui->row = 0; return false; }
-            synth_ui_view_go(ui, rack, VIEW_EDIT);                   // (home, as Menu from there)
-            ui->row = 0;
+            if (!synth_ui_at_home(ui, rack)) { synth_ui_go_home(ui, rack); ui->row = 0; }
             return false;
         }
         return screen_event(s, &ctx, e);
@@ -1072,26 +1075,14 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
 
     page_t pg;
     get_page(ui, rack, ui->page, &pg);
-    const bool cog = page_has_cog(rack, &pg);
-    int n = pg.count + (cog ? 1 : 0);                              // a module's first page: its cog is the row after the last one
-    if (e == UI_BACK && ui->cog_page == ui->page) {               // Back closes the hidden settings, the focus back on the cog
-        ui->cog_page = -1;
-        get_page(ui, rack, ui->page, &pg);
-        ui->row = pg.count + 1;
-        return false;
-    }
+    const int n = pg.count;
     switch (e) {
         case UI_DOWN: ui->row = (ui->row + 1) % (n + 1); break;
         case UI_UP:   ui->row = (ui->row + n) % (n + 1); break;
         case UI_LEFT:
         case UI_RIGHT: {
             int dir = e == UI_RIGHT ? 1 : -1;
-            if (ui->row == 0) synth_ui_view_step(ui, rack, dir);     // the page ring of the view (EDIT or SEQ)
-            else if (cog && ui->row == pg.count + 1) {               // the cog (a push, left or right): open / close the hidden settings
-                ui->cog_page = ui->cog_page == ui->page ? -1 : ui->page;
-                get_page(ui, rack, ui->page, &pg);
-                ui->row = pg.count + 1;                              // the focus stays on the cog
-            }
+            if (ui->row == 0) synth_ui_view_step(ui, rack, dir);     // the page ring of the view (SEQ)
             else return page_row_step(ui, params, seq, rack, &pg, ui->row, dir);
             break;
         }

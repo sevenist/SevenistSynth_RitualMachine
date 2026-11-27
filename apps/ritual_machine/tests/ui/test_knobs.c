@@ -36,7 +36,7 @@ TEST(knobs_leds_and_legend_agree_on_every_screen) {
     ui_fresh();
     led_roles_init();
     check_leds_agree("OSC 1");
-    ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);                      // the SEQUENCER: the step's Note / Len / Vel / Prob
+    ui_app.ui.in_rack = false; ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);                      // the SEQUENCER: the step's Note / Len / Vel / Prob
     check_leds_agree("SEQUENCER");
     ui_app.ui.page = 0;
     ev_tap(CTL_BTN_1);                                                  // the menu (RACK): the column knobs drive nothing
@@ -94,7 +94,7 @@ TEST(knobs_sequencer_and_curves_light_their_pots) {
     bind_hwv1();
     ui_fresh();
     led_roles_init();
-    ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);
+    ui_app.ui.in_rack = false; ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);
     ev_idle(3);
     knob_drive_t pot[APP_POTS];
     resolve(pot);
@@ -102,7 +102,7 @@ TEST(knobs_sequencer_and_curves_light_their_pots) {
     CHECK_EQ(pot[0].cell.state, 0);                                     // the step's value: the knob must move first
     CHECK(same(ui_stub_led[CTL_COL_KNOB_0], led_role_rgb(LR_KNOB, false)));
     ui_app.ui.page = 0;
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_CURVES);
     ev_idle(3);
     CHECK(same(ui_stub_led[CURVES_KNOB_X], led_role_rgb(LR_KNOB, true)));

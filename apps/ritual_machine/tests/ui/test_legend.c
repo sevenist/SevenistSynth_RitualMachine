@@ -94,7 +94,7 @@ TEST(a_fast_knob_turn_draws_at_most_one_frame_every_40_ms) {
 TEST(legend_shows_the_sequencer_step_and_the_curve_point) {
     bind_hwv1();
     ui_fresh();
-    ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);                      // GP_SEQ (ui_pages.c)
+    ui_app.ui.in_rack = false; ui_app.ui.page = ui_find_page(GLOBAL_PAGE, 1);                      // GP_SEQ (ui_pages.c)
     legend_cell_t c[SYNTH_UI_COL_KNOBS];
     cells(c);
     CHECK_STR(c[0].label, "Note");

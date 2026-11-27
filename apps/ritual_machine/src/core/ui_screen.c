@@ -116,6 +116,11 @@ bool screen_event(const screen_def_t *s, const ui_ctx_t *c, ui_event_t ev) {
                 if (dir == 'l' || dir == 'r') { header_step(c, dir == 'r' ? 1 : -1); return false; }
             } else {
                 const el_def_t *e = &s->el[cur];
+                if ((dir == 'u' || dir == 'd') && ui->latched && (e->flags & EF_PUSH)) {   // latched: four steps, the focus stays
+                    bool changed = false;
+                    for (int k = 0; k < 4; k++) changed |= adjust_el(s, c, cur, dir == 'u' ? 1 : -1);
+                    return changed;
+                }
                 if (dir == 'l' || dir == 'r') {
                     if (e->kind == EL_DIRECT)
                         return adjust_el(s, c, cur, dir == 'r' ? 1 : -1);

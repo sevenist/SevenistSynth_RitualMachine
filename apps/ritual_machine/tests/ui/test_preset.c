@@ -13,7 +13,7 @@ static uint32_t sound(void) { return patch_hash(&ui_app.rack, &ui_app.params, &u
 
 // The menu on the PRESETS tab, then a push on its row `row` (1 Load, 2 Save, 3 Save as, 4 Init).
 static void preset_button(int row) {
-    if (!ui_app.ui.in_rack) ev_tap(MENU);
+    if (!ui_app.ui.in_rack) ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_PRESET);
     ui_app.ui.row = row;
     ev_tap(CTL_JOY_SW);

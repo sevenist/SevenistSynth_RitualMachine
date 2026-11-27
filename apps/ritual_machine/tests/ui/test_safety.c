@@ -9,7 +9,7 @@
 TEST(safety_back_on_rack_never_deletes_and_goes_up) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ev_tap(MENU);
+    ui_app.ui.in_rack = true;
     ui->menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui->row = 1;                                                        // a cell of branch 1: its first module
     const int count = ui_app.rack.count;
@@ -18,15 +18,15 @@ TEST(safety_back_on_rack_never_deletes_and_goes_up) {
     CHECK(!ui->rack_dirty);
     CHECK_EQ(ui->row, 0);                                               // up: the header
     CHECK(ui->in_rack);
-    ev_tap(BACK);                                                       // up again: out of the menu
-    CHECK(!ui->in_rack);
+    ev_tap(BACK);                                                       // up again: nothing (the map is home)
+    CHECK(synth_ui_at_home(ui, &ui_app.rack) && ui->row == 0);
     CHECK_EQ(ui_app.rack.count, count);
 }
 
 TEST(safety_back_closes_the_cell_menu_first) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ev_tap(MENU);
+    ui_app.ui.in_rack = true;
     ui->menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui->row = 1;
     ev_tap(CTL_JOY_SW);                                                 // the cell's menu
@@ -40,27 +40,27 @@ TEST(safety_back_closes_the_cell_menu_first) {
 TEST(safety_back_in_a_list_tab_goes_to_the_header_then_out) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ev_tap(MENU);
+    ui_app.ui.in_rack = true;
     ui->menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     ui->row = 3;
     ev_tap(BACK);
     CHECK_EQ(ui->row, 0);
     CHECK(ui->in_rack);
-    ev_tap(BACK);
-    CHECK(!ui->in_rack);
+    ev_tap(BACK);                                                       // then home: the map
+    CHECK(synth_ui_at_home(ui, &ui_app.rack));
 }
 
 TEST(safety_pending_rack_edits_are_said_when_applied) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ev_tap(MENU);
+    ui_app.ui.in_rack = true;
     ui->menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     CHECK(rack_delete(&ui_app.rack, ui_app.rack.count - 1));            // an edit waits (the header reads "< RACK* >")
     ui->rack_dirty = true;
     ui->row = 0;
-    ev_tap(BACK);                                                       // leaving the menu applies it
+    ev_tap(BACK);                                                       // the next event with no menu open on the map applies it
     ev_idle(1);
-    CHECK(!ui->in_rack);
+    CHECK(ui->in_rack);
     CHECK(!ui->rack_dirty);
     CHECK_STR(ui_app.popup.info.title, "RACK");
     CHECK_STR(ui_app.popup.info.text, "Applied");

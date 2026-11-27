@@ -18,8 +18,12 @@ TEST(fallbacks_every_synth_verb_by_the_joystick_and_four_keys) {
     ui_board(true);
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    // MOVE / STEP, TOP (up from row 1, then the view selector), PAGE - / + (the header's left / right)
-    ui->page = 0; ui->row = 0;
+    // home: the map (2026-11-27). TOGGLE (Menu: home <-> the last other view, the SEQ view at first), MAP (Shift + Menu), PAGE LIST (Menu held)
+    CHECK(synth_ui_at_home(ui, &ui_app.rack));
+    ev_tap(F_MENU);
+    CHECK(!ui->in_rack && synth_ui_view(ui, &ui_app.rack) == VIEW_SEQ);
+    // MOVE / STEP, TOP (up from row 1, then the view selector), PAGE - / + (the header's left / right): on the SEQ view's SEQ SETUP (rows)
+    ui->page = 1; ui->row = 0;
     ev_tap(CTL_JOY_DOWN);
     CHECK_EQ(ui->row, 1);
     ev_tap(CTL_JOY_UP);
@@ -29,18 +33,27 @@ TEST(fallbacks_every_synth_verb_by_the_joystick_and_four_keys) {
     ev_tap(CTL_JOY_DOWN);
     CHECK(!ui->view_sel && ui->row == 0);
     ev_tap(CTL_JOY_RIGHT);
-    CHECK_EQ(ui->page, 1);
+    CHECK_EQ(ui->page, 2);
     ev_tap(CTL_JOY_LEFT);
-    CHECK_EQ(ui->page, 0);
-    // ADJUST (latch, then left / right), COARSE / FINE (Shift + left / right), RESET (Shift + push latched), BACK
+    CHECK_EQ(ui->page, 1);
+    ev_tap(F_BACK);                                                     // Back at the header: home
+    CHECK(synth_ui_at_home(ui, &ui_app.rack));
+    ev_tap(F_MENU);
+    CHECK(!ui->in_rack);
+    ev_tap(F_MENU);
+    CHECK(synth_ui_at_home(ui, &ui_app.rack));
+    shifted(F_MENU);
+    CHECK(popup_modal(&ui_app.popup) && !strcmp(ui_app.popup.queue[0].title, "MAP"));
+    ev_tap(F_BACK);
+    ev_press(F_MENU); ev_idle(100); ev_release(F_MENU);
+    CHECK(popup_modal(&ui_app.popup) && !strcmp(ui_app.popup.queue[0].title, "RACK"));
+    ev_tap(F_BACK);
+    CHECK(!popup_modal(&ui_app.popup));
+    // ADJUST (latch, then left / right), COARSE / FINE (Shift + left / right), RESET (Shift + push latched), BACK: on a node page
     const int fl = slot_of(MOD_FILTER);
     CHECK(fl >= 0);
-    ui->page = ui_find_page(fl, 0);
-    page_t pg;
-    get_page(ui, &ui_app.rack, ui->page, &pg);
-    int row = 0;
-    for (int i = 0; i < pg.count; i++) if (pg.params[i] == MP_FL_CUT) row = i + 1;
-    ui->row = row;
+    const int row = ui_open_node_row(fl, MP_FL_CUT);
+    CHECK(row > 0);
     float *cut = &ui_app.rack.slot[fl].v[MP_FL_CUT];
     const float c0 = *cut;
     ev_tap(CTL_JOY_SW);
@@ -53,25 +66,10 @@ TEST(fallbacks_every_synth_verb_by_the_joystick_and_four_keys) {
     CHECK(*cut == c0 && ui->latched);                                   // (the startup patch's cutoff is the default)
     ev_tap(F_BACK);
     CHECK(!ui->latched && ui->row == row);
-    ev_tap(F_BACK);
-    CHECK_EQ(ui->row, 0);
-    // ENTER: the cog, and its Reset (asked)
-    ui->row = pg.count + 1;
-    ev_tap(CTL_JOY_SW);
-    CHECK(ui->cog_page == ui->page);
-    ev_tap(F_BACK);
-    // TOGGLE (Menu), MAP (Shift + Menu), PAGE LIST (Menu held)
-    ev_tap(F_MENU);
-    CHECK(ui->in_rack && synth_ui_view(ui, &ui_app.rack) == VIEW_RACK);
-    ev_tap(F_MENU);
-    CHECK(!ui->in_rack);
-    shifted(F_MENU);
-    CHECK(popup_modal(&ui_app.popup) && !strcmp(ui_app.popup.queue[0].title, "MAP"));
-    ev_tap(F_BACK);
-    ev_press(F_MENU); ev_idle(100); ev_release(F_MENU);
-    CHECK(popup_modal(&ui_app.popup) && !strcmp(ui_app.popup.queue[0].title, "EDIT"));
-    ev_tap(F_BACK);
-    CHECK(!popup_modal(&ui_app.popup));
+    ev_tap(F_BACK);                                                     // the node page: back to the map, on the filter
+    CHECK(ui->map_at == 0 && ui->row == fl + 1);
+    ev_tap(F_MENU); ev_tap(F_MENU);                                     // (away and home again: the map's cursor as left)
+    CHECK(synth_ui_at_home(ui, &ui_app.rack) && ui->row == fl + 1);
     // OCTAVE (Shift + up / down), XY (Shift + push, nothing latched)
     const int oct = ui_app.in.octave;
     ui->row = 1;

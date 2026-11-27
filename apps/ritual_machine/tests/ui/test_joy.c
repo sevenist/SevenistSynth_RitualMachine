@@ -7,15 +7,19 @@
 
 static bool same_t(macro_t a, macro_t b) { return a.kind == b.kind && a.id == b.id && a.prm == b.prm; }
 
-// The target of row `row` of page 0 (rows 1..3 are parameters there).
+// Row `row` (1..3: values) of the first oscillator's first page, on its node page (the main view's pages until 2026-11-27).
+static void at_row(int row) {
+    if (ui_app.ui.map_at != 1) synth_ui_open_node(&ui_app.ui, &ui_app.rack, 0, 0);
+    ui_app.ui.row = 4 + row;                                            // (the node page's value rows start at row 5)
+}
 static macro_t row_target(int row) {
     macro_t m;
-    ui_app.ui.page = 0; ui_app.ui.row = row;
+    at_row(row);
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
     return m;
 }
 // A push held on the row (ADR-046 phase 2: the plain push is Enter; held half a second it binds).
-static void push_on(int row) { ui_app.ui.page = 0; ui_app.ui.row = row; ev_press(CTL_JOY_SW); ev_idle(60); ev_release(CTL_JOY_SW); }
+static void push_on(int row) { at_row(row); ev_press(CTL_JOY_SW); ev_idle(60); ev_release(CTL_JOY_SW); }
 static float norm(macro_t m) { return synth_ui_target_norm(&ui_app.params, &ui_app.seq, &ui_app.rack, &m); }
 
 TEST(joy_push_binds_x_then_y_moves_and_swaps) {
@@ -45,7 +49,7 @@ TEST(joy_push_binds_x_then_y_moves_and_swaps) {
     CHECK(mapping_min(&ui_app.ui.joy[1]) == 40 && mapping_max(&ui_app.ui.joy[1]) == 52);
     push_on(1);                                                          // a new one: replaces the older binding (B; C came back on X last)
     CHECK(same_t(ui_app.ui.joy[0].t, c) && same_t(ui_app.ui.joy[1].t, a));
-    ui_app.ui.row = 0;                                                   // not a parameter row: the push keeps its old meaning
+    ui_app.ui.row = 3;                                                   // not a parameter row (the page picker): the push keeps its old meaning
     ev_tap(CTL_JOY_SW);
     CHECK(same_t(ui_app.ui.joy[0].t, c) && same_t(ui_app.ui.joy[1].t, a));
 }
@@ -110,7 +114,7 @@ TEST(joy_range_curve_tab_and_the_patch_text) {
     const macro_t a = row_target(1), b = row_target(2);
     push_on(1); push_on(2);
     ui_app.ui.joy[0] = (mapping_t){a, 0.20f, 0.60f, CURVE_S};
-    ev_tap(CTL_BTN_1);                                                   // the menu, JOY tab: Y shown, then cleared
+    ui_app.ui.in_rack = true;                                                   // the menu, JOY tab: Y shown, then cleared
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_JOY);
     CHECK(ui_app.ui.menu_tab >= 0);
     ui_app.ui.row = 1;                                                   // Axis: X -> Y

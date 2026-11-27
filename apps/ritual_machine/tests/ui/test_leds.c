@@ -70,6 +70,7 @@ TEST(leds_click_and_zoom_keys_show_when_they_act) {
     const control_id_t click = CTL_KEY(4, 1), zin = CTL_KEY(4, 2);
     keymap_set(4 * KEY_COLS + 1, (key_fn_t){ACT_METRONOME, 0});
     keymap_set(4 * KEY_COLS + 2, (key_fn_t){ACT_ZOOM, 1});
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);                        // (away from the map: home is it)
     ev_idle(5);
     CHECK(near_rgb(ui_stub_led[click], 41, 10, 14));                            // Rose 16 %
     CHECK(near_rgb(ui_stub_led[zin], 16, 0, 51));                               // Indigo 20 %: not on the map
@@ -128,7 +129,7 @@ TEST(leds_keys_show_the_layer_held) {
 
 TEST(leds_tab_edits_and_previews_a_role) {
     ui_fresh();
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_LEDS);
     CHECK(ui_app.ui.menu_tab >= 0);
     ui_app.ui.row = 1;                                                          // Role
@@ -151,7 +152,7 @@ TEST(leds_tab_edits_and_previews_a_role) {
     ev_tap(CTL_BTN_1);                                                          // leave the menu: the key shows its idle colour again
     ev_idle(5);
     CHECK(near_rgb(ui_stub_led[SHIFT_KEY], 43, 79, 0));
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_LEDS);
     ui_app.ui.row = 7;                                                          // Reset (after Value)
     ev_tap(CTL_JOY_SW);
@@ -209,7 +210,7 @@ TEST(leds_pots_show_the_catch_as_the_shade_and_the_value_as_saturation) {
     ev_idle(5);
     CHECK(ui_stub_led[CTL_VOLUME].r > 150 && ui_stub_led[CTL_VOLUME].g > 250);     // pale green
     // the menu: the col knobs still play their macros
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ev_idle(5);
     CHECK(!near_rgb(ui_stub_led[k1], 0, 0, 0));
     // the LEDS tab on Knob: the knobs in its colour, the volume and the keys off
@@ -233,7 +234,7 @@ TEST(leds_pots_measuring_never_moves_a_walked_value) {
     const int steps = q->steps;
     ui_app.ui.cursor = steps - 1;
     for (int p = 0; p < ui_app.ui.page_count; p++) {                               // every page, its knobs' LEDs painted many times
-        ui_app.ui.page = p;
+        ui_app.ui.in_rack = false; ui_app.ui.page = p;
         ev_idle(10);
     }
     CHECK_EQ(q->steps, steps);
@@ -256,7 +257,7 @@ TEST(leds_macro_knobs_show_their_macros_colour_set_in_the_macros_tab) {
     CHECK(ui_app.ui.macro[0].n > 0);
     CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_0], 0, 0, 255));
     // the Color row: Blue -> Indigo
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     ui_app.ui.macro_cur = 0;
     ui_app.ui.row = 3;                                                              // Color

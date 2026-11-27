@@ -66,7 +66,8 @@ void app_init(app_t *app, u8g2_t *display) {
     app->ui.history = &app->history;
     memset(&app->render, 0, sizeof app->render);
     app->section = SECTION_SYNTH;
-    app->sec_tab[0] = app->sec_tab[1] = -1;
+    app->sec_tab[0] = (int8_t)app->ui.menu_tab;                       // the synth starts home, on the map (synth_ui_init); Pads on its grid
+    app->sec_tab[1] = -1;
     app->sec_row[0] = app->sec_row[1] = 0;
     app->pads_view_last = VIEW_RACK;
     app->pads_edit_keep = false;
@@ -265,9 +266,10 @@ bool app_step(app_t *app, input_event_t e) {
     start_poll(app, now);
     app_pads_poll(app, now);
 
-    if (app->menu_open && !app->ui.in_rack && keymap_dirty() && !keymap_save())        // the menu was closed: the key layout goes to the card
+    const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack);
+    if (app->menu_open && !keys_tab && keymap_dirty() && !keymap_save())       // the KEYS tab was left: the key layout goes to the card
         snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
-    app->menu_open = app->ui.in_rack;
+    app->menu_open = keys_tab;
 
     if (app->ui.rebuild && in_pads(app)) app->ui.rebuild = false;      // (the synth is built again when its section comes back)
     if (app->ui.rebuild) {              // the rack editor was just left: rebuild the synth from it

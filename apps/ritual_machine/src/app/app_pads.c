@@ -184,7 +184,7 @@ void app_set_section(app_t *app, bool pads) {
     app->ui.in_rack = app->sec_tab[!was] >= 0;
     if (app->ui.in_rack) app->ui.menu_tab = app->sec_tab[!was];
     app->ui.row = app->sec_row[!was];
-    app->ui.latched = false; app->ui.view_sel = false; app->ui.cog_page = -1;
+    app->ui.latched = false; app->ui.view_sel = false;
     for (int c = 0; c < CTL_COUNT; c++) {
         if (app->in.held[c]) audio_note_off(app->in.held[c] - 1);
         app->in.held[c] = 0;

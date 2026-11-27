@@ -104,18 +104,11 @@ bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
             } else if (!strcmp(w2, "tab")) {                             // jump N tab K row R
                 sscanf(line, "%*s %*d %*s %*d row %d", &row);
                 n0.in_rack = true; n0.tab = (uint8_t)b;
-            } else if (!strcmp(w2, "page") || !strcmp(w2, "menu")) {   // the first format stored positions: take what is there now
+            } else if (!strcmp(w2, "menu")) {                            // the first format stored positions: take what is there now
                 sscanf(line, "%*s %*d %*s %*d row %d", &row);
-                if (w2[0] == 'm') {
-                    if (b >= tab_count(rack)) continue;
-                    n0.in_rack = true; n0.tab = (uint8_t)tab_kind(rack, b);
-                } else {
-                    if (b >= ui->page_count) continue;
-                    const int slot = ui->pg_slot[b];
-                    if (slot != GLOBAL_PAGE) { n0.mod_id = rack->slot[slot].id; n0.mod_type = rack->slot[slot].type; }
-                    n0.def = ui->pg_def[b];
-                }
-            } else continue;
+                if (b >= tab_count(rack)) continue;
+                n0.in_rack = true; n0.tab = (uint8_t)tab_kind(rack, b);
+            } else continue;                                             // (that format's "page": the EDIT view's positions, gone)
             if (row < 0 || row > 255) continue;
             n0.row = (uint8_t)row;
             jump[a - 1] = n0;

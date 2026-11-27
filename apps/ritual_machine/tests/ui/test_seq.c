@@ -10,7 +10,7 @@ extern int ui_stub_seq_pos, ui_stub_clock_run, ui_stub_clock_bpm;
 static bool open_page(const char *title) {
     char t[24];
     for (int p = 0; p < ui_app.ui.page_count; p++) {
-        ui_app.ui.page = p;
+        ui_app.ui.in_rack = false; ui_app.ui.page = p;
         ui_page_title(t, sizeof t);
         if (!strcmp(t, title)) { ui_app.ui.row = 0; ev_idle(1); return true; }
     }
@@ -213,23 +213,19 @@ TEST(seq_motion_lanes_keep_sixteen_steps_under_a_long_pattern) {
     synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
     ui_app.seq.steps = 40;
     CHECK_EQ(seq_motion_steps(&ui_app.seq), SEQ_PAGE);
-    bool found = false;
-    char t[24];
-    for (int p = 0; p < ui_app.ui.page_count && !found; p++) {
-        ui_app.ui.page = p;
-        ui_page_title(t, sizeof t);
-        found = strstr(t, " MOTION") != NULL;
-    }
-    CHECK(found);
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, ui_app.rack.count - 1, 0));   // its node page: the steps
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK(strstr(pg.title, " MOTION") != NULL);
     ui_app.ui.ms_step = 0;
-    row_turn(2, -1);                                                     // the lane's Step row: around its 16 steps, not the pattern's 40
+    row_turn(5 + 1, -1);                                                 // the lane's Step row: around its 16 steps, not the pattern's 40
     CHECK_EQ(ui_app.ui.ms_step, SEQ_PAGE - 1);
     ev_tap(CTL_PLAY);
     ui_stub_seq_pos = 37; ev_idle(1);                                    // the playhead: step 37 of the pattern is the lane's step 5
     ev_tap(CTL_PLAY);
     ui_stub_seq_pos = -1;
     ui_app.seq.steps = 5;                                                // a short pattern: the lane has its 5 steps
-    row_turn(2, 1);
+    row_turn(5 + 1, 1);
     CHECK(ui_app.ui.ms_step < 5);
 }
 

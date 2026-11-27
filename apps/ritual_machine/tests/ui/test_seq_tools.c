@@ -7,7 +7,7 @@ extern seq_t ui_stub_seq;                    // tools/ui_stubs.c: the pattern th
 static bool open_page(const char *title) {
     char t[24];
     for (int p = 0; p < ui_app.ui.page_count; p++) {
-        ui_app.ui.page = p;
+        ui_app.ui.in_rack = false; ui_app.ui.page = p;
         ui_page_title(t, sizeof t);
         if (!strcmp(t, title)) { ui_app.ui.row = 0; ev_idle(1); return true; }
     }

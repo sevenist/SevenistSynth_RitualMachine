@@ -32,7 +32,8 @@ static bool learn(app_t *app, int layer, control_id_t ctl) {
     return true;
 }
 
-// While the tab's Learn button waits: a push (Latch / Select) assigns the row under the cursor, Back gives up. True when it took the action.
+// While the tab's Learn button waits: a push (Latch / Select) assigns the row under the cursor, Back gives up. True when it took the action;
+// a push on the map that is not on a value (a node, its menu, the page picker) does what it does, to reach one.
 bool app_learn_push(app_t *app, action_id_t act) {
     if (act == ACT_BACK) {
         app->ui.learn_wait = false;
@@ -42,6 +43,8 @@ bool app_learn_push(app_t *app, action_id_t act) {
         return true;
     }
     if (act != ACT_LATCH && act != ACT_SELECT) return false;
+    macro_t at;
+    if (app->ui.in_rack && !synth_ui_target_at_cursor(&app->ui, &app->rack, &at)) return false;
     if (app->ui.learn_macro >= 0) {                     // the MACROS tab's Learn: the row becomes a destination of that macro
         const int k = app->ui.learn_macro;
         char t[24], name[24];
@@ -66,7 +69,7 @@ bool app_learn_push(app_t *app, action_id_t act) {
     return true;
 }
 
-// A Learn button (MODIFIERS, or MACROS with learn_macro set): back to the pages, the next push on a row assigns it.
+// A Learn button (MODIFIERS, or MACROS with learn_macro set): home (the map), the next push on a node page's value row assigns it.
 void app_learn_poll(app_t *app, uint32_t now) {
     if (!app->ui.learn_req) return;
     app->ui.learn_req = false;
@@ -74,11 +77,12 @@ void app_learn_poll(app_t *app, uint32_t now) {
     app->ui.learn_layer = (uint8_t)app->ui.mods_layer;
     app->ui.learn_ctl = (uint8_t)app->ui.mods_ctl;
     if (in_pads(app)) app_set_section(app, false);              // (learning takes a synth page's row: the synth section)
-    if (app->ui.in_rack) { synth_ui_go(&app->ui, &app->rack, SYNTH_GO_MAIN); app->dirty = true; }   // to the pages, as Menu
+    synth_ui_go_home(&app->ui, &app->rack);                      // the map, as Menu: a node's page holds the values
+    app->dirty = true;
     char t[24];
     if (app->ui.learn_macro >= 0) snprintf(t, sizeof t, "MACRO %d", app->ui.learn_macro + 1);
     else layer_title(app->ui.learn_layer, (control_id_t)app->ui.learn_ctl, t, sizeof t);
-    popup_info(&app->popup, t, "Push on a row (Back: cancel)", 0, now, 3 * LEARN_INFO_MS);
+    popup_info(&app->popup, t, "Push on a value (Back: cancel)", 0, now, 3 * LEARN_INFO_MS);
 }
 
 /* ---------------- the Shift / Mod / Shift + Mod layers (core/modifiers.h) ---------------- */

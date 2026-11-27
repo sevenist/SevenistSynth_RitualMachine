@@ -34,16 +34,13 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(popup_modal(&ui_app.popup));
     CHECK_STR(ui_app.popup.queue[0].title, "MAP");
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "[MODES]|Synth|Pads|[EDIT]|Edit|[SEQ]|Sequencer|Seq setup|Patterns|[RACK]|Rack|Sound|[PERFORM]|Macros|Joy|"
-                   "[PRESETS]|Presets|[SETUP]|Setup >");
+    CHECK_STR(all, "[MODES]|Synth|Pads|[SEQ]|Sequencer|Seq setup|Patterns|[RACK]|Rack|Sound|[PERFORM]|Macros|Joy|"
+                   "[PRESETS]|Presets|[SETUP]|Setup >");                // (no EDIT: the synth's sound is on the map, Rack)
     focused(t, (int)sizeof t);
-    CHECK_STR(t, "Edit");                                               // an EDIT page is on show
+    CHECK_STR(t, "Rack");                                               // it opens on the screen on show: home, the map
     CHECK(ui_list_pick("Rack"));
     CHECK(on_tab(TAB_RACK) && !popup_modal(&ui_app.popup));
-    shift_menu();
-    focused(t, (int)sizeof t);
-    CHECK_STR(t, "Rack");                                               // it opens on the screen on show
-    CHECK(ui_list_pick("Sound"));
+    shift_menu(); CHECK(ui_list_pick("Sound"));
     CHECK(on_tab(TAB_SOUND));
     shift_menu(); CHECK(ui_list_pick("Macros"));
     CHECK(on_tab(TAB_MACROS));
@@ -87,12 +84,9 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     shift_menu();
     ev_tap(CTL_BTN_2);
     CHECK(!popup_modal(&ui_app.popup) && on_tab(TAB_KEYS));
-    // Edit: the EDIT view as it was left; Synth in the synth: nothing moves
-    const int page = ui_app.ui.view_at[VIEW_EDIT];
-    shift_menu(); CHECK(ui_list_pick("Edit"));
-    CHECK(!ui_app.ui.in_rack && ui_app.ui.page == page && synth_ui_view(&ui_app.ui, &ui_app.rack) == VIEW_EDIT);
+    // Synth in the synth: nothing moves
     shift_menu(); CHECK(ui_list_pick("Synth"));
-    CHECK(!ui_app.ui.in_rack && ui_app.ui.page == page);
+    CHECK(on_tab(TAB_KEYS));
 }
 
 TEST(map_in_pads_has_grid_steps_pad_fx_and_opens_perform_and_setup_over_the_pads) {
@@ -126,20 +120,16 @@ TEST(map_in_pads_has_grid_steps_pad_fx_and_opens_perform_and_setup_over_the_pads
     CHECK(ui_app.section == SECTION_PADS && on_tab(TAB_LEDS));
     shift_menu(); CHECK(ui_list_pick("Grid"));
     CHECK(ui_app.section == SECTION_PADS && !ui_app.ui.in_rack);
-    shift_menu(); CHECK(ui_list_pick("Synth"));                         // the synth as it was left: its EDIT view
-    CHECK(ui_app.section == SECTION_SYNTH && !ui_app.ui.in_rack);
+    shift_menu(); CHECK(ui_list_pick("Synth"));                         // the synth as it was left: home, its map
+    CHECK(ui_app.section == SECTION_SYNTH && synth_ui_at_home(&ui_app.ui, &ui_app.rack));
 }
 
 TEST(map_leaving_the_rack_with_edits_rebuilds_as_menu_does) {
     ui_fresh();
     shift_menu(); CHECK(ui_list_pick("Rack"));
+    ui_app.ui.rack_menu = true;                                         // a node's menu open: the edits wait
     ui_app.ui.rack_dirty = true;                                        // (as an insert would)
-    ev_idle(1);
-    shift_menu(); CHECK(ui_list_pick("Edit"));
-    CHECK(!ui_app.ui.in_rack && !ui_app.ui.rack_dirty);
-    shift_menu(); CHECK(ui_list_pick("Rack"));
-    ui_app.ui.rack_dirty = true;
-    shift_menu(); CHECK(ui_list_pick("Sequencer"));                     // a page: the same
+    shift_menu(); CHECK(ui_list_pick("Sequencer"));                     // a page: applied on the way
     CHECK(!ui_app.ui.in_rack && !ui_app.ui.rack_dirty && synth_ui_shows_seq(&ui_app.ui));
 }
 
@@ -155,35 +145,31 @@ static void menu_hold(void) {
 TEST(page_list_on_a_long_menu_press_lists_the_pages_of_the_view_on_show) {
     ui_fresh();
     char t[POPUP_LABEL_LEN], want[24];
-    ev_tap(MENU);                                                       // a short press: the last other view (RACK), at the release
-    CHECK(ui_app.ui.in_rack && !popup_modal(&ui_app.popup));
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));                  // home: the map
+    ev_tap(MENU);                                                       // a short press: the last other view (SEQ at first), at the release
+    CHECK(!ui_app.ui.in_rack && !popup_modal(&ui_app.popup));
     ev_tap(MENU);
-    CHECK(!ui_app.ui.in_rack);
+    CHECK(ui_app.ui.in_rack);
     ev_press(MENU);
     ev_idle(2);
-    CHECK(!ui_app.ui.in_rack && !popup_modal(&ui_app.popup));           // held: nothing yet
+    CHECK(ui_app.ui.in_rack && !popup_modal(&ui_app.popup));            // held: nothing yet
     ev_release(MENU);
-    CHECK(ui_app.ui.in_rack);
-    ev_tap(MENU);
-    ui_app.ui.page = 2;
-    menu_hold();                                                        // EDIT: its pages, none of SEQ's
-    CHECK(popup_modal(&ui_app.popup) && !ui_app.ui.in_rack);           // the release after the list did nothing
-    CHECK_STR(ui_app.popup.queue[0].title, "EDIT");
-    CHECK_EQ(ui_app.popup.queue[0].n_options, ui_app.ui.edit_pages);
-    CHECK_EQ(ui_app.popup.queue[0].focus, 2);                           // on the page on show
+    CHECK(!ui_app.ui.in_rack);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_SOUND);
+    menu_hold();                                                        // RACK: its tabs (the map, SOUND)
+    CHECK(popup_modal(&ui_app.popup) && on_tab(TAB_SOUND));            // the release after the list did nothing
+    CHECK_STR(ui_app.popup.queue[0].title, "RACK");
+    CHECK_EQ(ui_app.popup.queue[0].focus, 1);                           // on the tab on show
     focused(t, (int)sizeof t);
-    synth_ui_page_title(&ui_app.ui, &ui_app.rack, 2, want, (int)sizeof want);
-    CHECK_STR(t, want);
-    CHECK(!ui_list_pick("SEQUENCER"));
-    CHECK(ui_list_pick("AMP ENV"));
-    CHECK(!popup_modal(&ui_app.popup) && ui_app.ui.row == 1);
-    ui_page_title(t, (int)sizeof t);
-    CHECK_STR(t, "AMP ENV");
+    CHECK_STR(t, "SOUND");
+    (void)want;
+    CHECK(ui_list_pick("RACK"));
+    CHECK(!popup_modal(&ui_app.popup) && synth_ui_at_home(&ui_app.ui, &ui_app.rack));
     // Back: nothing changes
-    const int page = ui_app.ui.page;
     menu_hold();
     ev_tap(CTL_BTN_2);
-    CHECK(!popup_modal(&ui_app.popup) && ui_app.ui.page == page);
+    CHECK(!popup_modal(&ui_app.popup) && synth_ui_at_home(&ui_app.ui, &ui_app.rack));
     // SEQ: its three pages
     shift_menu(); CHECK(ui_list_pick("Sequencer"));
     menu_hold();

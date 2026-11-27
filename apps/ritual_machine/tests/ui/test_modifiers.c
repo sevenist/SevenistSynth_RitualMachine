@@ -54,7 +54,7 @@ TEST(modifiers_mod_matches_shift) {
     CHECK(!ui_app.in.mod);
     // a jump key saves with Mod as with Shift
     keymap_set(4 * KEY_COLS + 3, (key_fn_t){ACT_JUMP, 2});
-    ui_app.ui.page = 1; ui_app.ui.row = 1;
+    ui_app.ui.in_rack = false; ui_app.ui.page = 1; ui_app.ui.row = 1;
     ev_press(MOD); ev_tap(CTL_KEY(4, 3)); ev_release(MOD);
     CHECK(ui_app.ui.jump[2].valid);
 }
@@ -63,6 +63,7 @@ TEST(modifiers_layer_action_overrides_the_table) {
     ui_fresh();
     mod_key();
     modifiers_set(MODL_MOD, CTL_ENC_A, (mod_entry_t){ME_ACTION, ACT_PAGE_MOVE, 1, {0, 0, 0}});
+    ui_app.ui.in_rack = false; ui_app.ui.page = 0; ui_app.ui.row = 0;   // (the SEQ view: three pages)
     const int page0 = ui_app.ui.page, row0 = ui_app.ui.row;
     ev_press(MOD); ev_turn(CTL_ENC_A, 1); ev_release(MOD);
     CHECK_EQ(ui_app.ui.page, page0 + 1);
@@ -123,7 +124,7 @@ TEST(modifiers_a_shift_mod_knob_entry_plays_and_learns_nothing) {
 
 TEST(modifiers_tab_layer_row_steps_through_the_three_layers) {
     ui_fresh();
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MODS);
     ui_app.ui.row = 1;                                                  // Layer
     ui_app.ui.mods_layer = MODL_SHIFT;
@@ -154,17 +155,17 @@ TEST(modifiers_shift_mod_and_a_column_knob_play_macros_13_to_16_not_learn) {
 
 TEST(modifiers_shift_r1_learns_macro_1) {
     ui_fresh();
-    ui_app.ui.page = 0; ui_app.ui.row = 2;
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 0, 0));          // the oscillator's node page, its second value
+    ui_app.ui.row = 4 + 2;
     page_t pg;
-    get_page(&ui_app.ui, &ui_app.rack, 0, &pg);
+    ui_node_page_now(&pg);
     ev_press(SHIFT); ev_knob(CTL_KNOB_R1, 400); ev_release(SHIFT);
     CHECK(ui_app.ui.macro[0].n == 2 && ui_app.ui.macro[0].d[1].t.kind == MACRO_MODULE && ui_app.ui.macro[0].d[1].t.prm == pg.params[1]);
 }
 
 TEST(modifiers_tab_selects_and_learn_button_assigns_on_push) {
     ui_fresh();
-    ev_tap(CTL_BTN_1);
-    CHECK(ui_app.ui.in_rack);
+    CHECK(ui_app.ui.in_rack);                                           // (home: the map, in the menu)
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MODS);
     ui_app.ui.row = 0;
     ev_idle(1);
@@ -176,10 +177,11 @@ TEST(modifiers_tab_selects_and_learn_button_assigns_on_push) {
     ui_app.ui.row = 7;                                                  // Learn
     ev_tap(CTL_JOY_SW);
     ev_idle(1);
-    CHECK(!ui_app.ui.in_rack && ui_app.ui.learn_wait);
-    ui_app.ui.page = 0; ui_app.ui.row = 2;
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack) && ui_app.ui.learn_wait);   // home: the map, a node page's value next
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 0, 0));
+    ui_app.ui.row = 4 + 2;
     page_t pg;
-    get_page(&ui_app.ui, &ui_app.rack, 0, &pg);
+    ui_node_page_now(&pg);
     ev_tap(CTL_JOY_SW);
     const mod_entry_t e = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_3);
     CHECK(!ui_app.ui.learn_wait && e.kind == ME_PARAM && e.m.prm == pg.params[1]);

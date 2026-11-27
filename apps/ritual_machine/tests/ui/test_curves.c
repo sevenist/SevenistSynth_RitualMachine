@@ -91,7 +91,7 @@ TEST(curves_saved_by_themselves_and_loaded_at_start) {
 TEST(curves_tab_new_knobs_and_segment) {
     ui_fresh();
     curves_init();
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_CURVES);
     CHECK(ui_app.ui.menu_tab >= 0);
     ui_app.ui.row = 1;                                                      // Curve

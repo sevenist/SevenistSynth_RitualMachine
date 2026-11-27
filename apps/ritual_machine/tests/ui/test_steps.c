@@ -11,7 +11,7 @@ static bool near(float a, float b) { return fabsf(a - b) < 0.0005f; }
 TEST(steps_shift_joystick_left_right_is_fine) {
     ui_fresh();
     CHECK(modifiers_get(MODL_SHIFT, CTL_JOY_RIGHT).act == ACT_VALUE_FINE && modifiers_get(MODL_SHIFT, CTL_JOY_RIGHT).arg == 1);
-    ui_app.ui.page = 0; ui_app.ui.row = 2;
+    CHECK(ui_open_node_row(0, MP_OC_PW) > 0);                           // the oscillator's node page, on its PW
     macro_t m;
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_MODULE && m.prm == MP_OC_PW);
     float *pw = &ui_app.rack.slot[0].v[MP_OC_PW];

@@ -83,8 +83,8 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_HADAMARD] = {hd_pages, 1},
 };
 
-// The hidden settings of a module: rarely used rows, shown in place of its first page's rows while its cog is open (ui->cog_page), then
-// Reset (ADR-046 phase 5). Every module has the cog but the two that draw their first page by hand (motion sequencer, EG).
+// The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has
+// that page but the two whose first page is hand-drawn (motion sequencer, EG).
 static const struct { int n; int p[4]; } mod_hidden[MOD_TYPE_COUNT] = {
     [MOD_OSC] = {3, {MP_OC_QUAL, MP_OC_MUTE, MP_OC_HARM}},   // Harm: the MI models' third control
     [MOD_SPECTRAL] = {3, {MP_SP_HOLD, MP_SP_LO, MP_SP_HI}},   // ADR-040: Freeze's hold, the Gate band
@@ -96,10 +96,6 @@ static const struct { int n; int p[4]; } mod_hidden[MOD_TYPE_COUNT] = {
 int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? mod_hidden[type].n : 0; }
 
 static bool type_has_cog(int type) { return type != MOD_MSEQ && type != MOD_EG; }
-
-bool page_has_cog(const rack_t *rack, const page_t *pg) {
-    return pg->slot != GLOBAL_PAGE && pg->def == 0 && type_has_cog(rack->slot[pg->slot].type);
-}
 
 typedef struct { const char *title; graph_t graph; int count; int params[6]; } gpage_def_t;
 enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT };   // (saved in jump slots: append only)
@@ -116,59 +112,40 @@ static const gpage_def_t global_pages[] = {
     [GP_SEQ_PAT]    = {"PATTERNS",   GRAPH_SEQ_PAT,    PAT_ROWS, {0}},   // rows: Pat, Chain, Len, Slot, Is (see handle_seq_pat)
 };
 
-// Global pages shown after the module pages (modular synth) / the whole list (FM synth). The SEQ view's pages follow every type's EDIT
-// pages, last (ADR-046 phase 3).
+// The synth's own pages on the map's node pages (the AMP's, Strings' voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
 static const uint8_t modular_globals[] = {GP_AMP_ENV, GP_AMP_CRV};
-static const uint8_t fm_globals[]      = {GP_FM};     // the operator pages go after GP_FM
 static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
 static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_CFG, GP_SEQ_PAT};
 
-// The pages of the rack's modules, appended at n. FM / Strings: only row M's effects (their own sound has no rack, ADR-041).
-static int add_module_pages(synth_ui_t *ui, const rack_t *rack, int n) {
-    const bool rack_type = synth_type_is_rack(rack->cfg.type);
-    for (int i = 0; i < rack->count; i++) {
-        int t = rack->slot[i].type;
-        if (!rack_type && (rack->slot[i].row != ROW_M || !rack_is_processor((module_type_t)t))) continue;
-        for (int d = 0; d < mod_pages[t].n && n < SYNTH_UI_MAX_PAGES; d++) {
-            if (mod_pages[t].defs[d].needs_mod && !rack_slot_is_mod(rack, i)) continue;
-            ui->pg_slot[n] = (uint8_t)i; ui->pg_def[n] = (uint8_t)d; n++;
-        }
-    }
-    return n;
-}
-
-// Modular: the modules' pages, then the global ones. FM / Strings: their global pages first, then row M's effects. Then the SEQ view's.
-// The page on show stays in its view (an EDIT page index past the new EDIT pages: the last of them).
+// The main view's pages: the SEQ view's (SEQUENCER, SEQ SETUP, PATTERNS). The sound is edited on the map's node pages (2026-11-27: the
+// EDIT view and its pages are gone; the module and synth pages are the node pages', ui_node_page_list).
 void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
-    const bool was_seq = ui->edit_pages > 0 && ui->page >= ui->edit_pages;
-    const int seq_at = ui->page - ui->edit_pages;
     int n = 0;
-    const bool rack_type = synth_type_is_rack(rack->cfg.type);
-    if (rack_type) n = add_module_pages(ui, rack, n);
-    const uint8_t *gl = modular_globals;
-    int n_gl = (int)sizeof modular_globals;
-    if (synth_type_is_fm(rack->cfg.type)) { gl = fm_globals; n_gl = (int)sizeof fm_globals; }
-    else if (synth_type_is_strings(rack->cfg.type)) { gl = str_globals; n_gl = (int)sizeof str_globals; }
-    for (int d = 0; d < n_gl && n < SYNTH_UI_MAX_PAGES; d++) {
-        ui->pg_slot[n] = GLOBAL_PAGE; ui->pg_def[n] = gl[d]; n++;
-        if (gl[d] != GP_FM) continue;
-        for (int k = 0; k < DX7_OPS && n + 1 < SYNTH_UI_MAX_PAGES; k++) {          // FM: every operator's pages, like a module's
-            ui->pg_slot[n] = GLOBAL_PAGE; ui->pg_def[n] = (uint8_t)(GP_FM_OP_BASE + k); n++;
-            ui->pg_slot[n] = GLOBAL_PAGE; ui->pg_def[n] = (uint8_t)(GP_FM_ENV_BASE + k); n++;
-        }
-    }
-    if (!rack_type) n = add_module_pages(ui, rack, n);
-    ui->edit_pages = n;
-    for (int d = 0; d < (int)sizeof seq_globals && n < SYNTH_UI_MAX_PAGES; d++) { ui->pg_slot[n] = GLOBAL_PAGE; ui->pg_def[n] = seq_globals[d]; n++; }
+    for (int d = 0; d < (int)sizeof seq_globals && n < SYNTH_UI_MAX_PAGES; d++) ui->pg_def[n++] = seq_globals[d];
     ui->page_count = n;
-    ui->cog_page = -1;
-    if (was_seq) ui->page = ui->edit_pages + seq_at;
-    else if (ui->page >= ui->edit_pages) ui->page = ui->edit_pages - 1;
     if (ui->page >= n) ui->page = n - 1;
     if (ui->page < 0) ui->page = 0;
     synth_ui_jump_resolve(ui, rack);
     modifiers_prune(rack);                      // a Shift / Mod knob target whose module was deleted goes back to Default
     synth_ui_macros_prune(ui, rack);            // ... and a macro destination is dropped
+}
+
+// The node whose pages hold the synth's page `def` (the AMP's, the voice's), or -1; and where it is in a node's list (0: not there).
+static int node_of_global(const rack_t *rack, int def) {
+    static const int own[2] = {NAV_AMP, NAV_VOICE};
+    int defs[UI_NODE_PAGES];
+    for (int k = 0; k < 2; k++) {
+        if (!synth_ui_node_has_page(rack, own[k])) continue;
+        const int n = ui_node_page_list(rack, own[k], defs);
+        for (int i = 0; i < n; i++) if (defs[i] == def) return own[k];
+    }
+    return -1;
+}
+static int page_in_list(const rack_t *rack, int node, int def) {
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(rack, node, defs);
+    for (int i = 0; i < n; i++) if (defs[i] == def) return i;
+    return 0;
 }
 
 /* ---------------- jump slots: saved by identity, resolved once per page rebuild ---------------- */
@@ -178,14 +155,22 @@ void synth_ui_jump_save(synth_ui_t *ui, const rack_t *rack, int k) {
     memset(j, 0, sizeof *j);
     j->valid = true;
     j->row = (uint8_t)(ui->row < 0 ? 0 : ui->row);
+    const int node = ui->map_at - 1;
+    if (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && synth_ui_node_has_page(rack, node)) {   // a node's page: the page on show
+        int defs[UI_NODE_PAGES];
+        const int n = ui_node_page_list(rack, node, defs);
+        j->def = (uint8_t)(n > 0 ? defs[ui->map_mpage < n ? ui->map_mpage : 0] : 0);
+        if (node < RACK_MAX) { j->mod_id = rack->slot[node].id; j->mod_type = rack->slot[node].type; }
+        j->node = (int8_t)node;
+        return;
+    }
+    j->node = -1;
     if (ui->in_rack) {
         j->in_rack = true;
         j->tab = (uint8_t)tab_kind(rack, ui->menu_tab);
         j->at = (int16_t)ui->menu_tab;
         return;
     }
-    const int slot = ui->pg_slot[ui->page];
-    if (slot != GLOBAL_PAGE) { j->mod_id = rack->slot[slot].id; j->mod_type = rack->slot[slot].type; }
     j->def = ui->pg_def[ui->page];
     j->at = (int16_t)ui->page;
 }
@@ -195,16 +180,18 @@ void synth_ui_jump_resolve(synth_ui_t *ui, const rack_t *rack) {
     for (int k = 0; k < SYNTH_UI_JUMP_SLOTS; k++) {
         jump_slot_t *j = &ui->jump[k];
         if (!j->valid) continue;
+        j->node = -1;
         if (j->in_rack) { j->at = (int16_t)tab_index_of(rack, (tab_t)j->tab); continue; }
-        int slot = GLOBAL_PAGE;
-        if (j->mod_id) {
+        j->at = -1;
+        if (j->mod_id) {                                              // a module's node page
             const int s = rack_find(rack, j->mod_id);
             if (s == RACK_NONE || rack->slot[s].type != j->mod_type) { j->valid = false; continue; }   // the module is gone: the slot is free again
-            slot = s;
+            j->node = (int8_t)s;
+            continue;
         }
-        j->at = -1;                                                   // the module exists but its pages are not shown (FM, Strings): the slot waits
-        for (int p = 0; p < ui->page_count; p++)
-            if (ui->pg_slot[p] == slot && ui->pg_def[p] == j->def) { j->at = (int16_t)p; break; }
+        j->node = (int8_t)node_of_global(rack, j->def);               // the AMP's or the voice's page (not in this synth type: the slot waits)
+        if (j->node >= 0) continue;
+        for (int p = 0; p < ui->page_count; p++) if (ui->pg_def[p] == j->def) { j->at = (int16_t)p; break; }   // a SEQ view page
     }
 }
 
@@ -212,6 +199,7 @@ bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k) {
     const jump_slot_t *j = &ui->jump[k];
     if (!j->valid) return false;
     if (j->in_rack) return tab_index_of(rack, (tab_t)j->tab) >= 0;             // the tab list follows the synth type at once, so it is looked up here
+    if (j->node >= 0) return synth_ui_node_has_page(rack, j->node);
     return j->at >= 0 && j->at < ui->page_count;
 }
 
@@ -233,15 +221,8 @@ static void global_page(int def, page_t *out) {
 }
 
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
-    int slot = ui->pg_slot[idx], def = ui->pg_def[idx];
-    out->slot = slot; out->def = def;
-    if (slot == GLOBAL_PAGE) {
-        global_page(def, out);
-    } else {                                                                 // its cog open: the hidden settings instead, then Reset
-        const bool set = def == 0 && idx == ui->cog_page && type_has_cog(rack->slot[slot].type);
-        ui_module_page(rack, slot, set ? UI_PAGE_SET : def, out);
-        out->def = def;
-    }
+    (void)rack;
+    global_page(ui->pg_def[idx], out);
 }
 
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out) {
@@ -297,9 +278,8 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->rack_dirty = false; ui->rebuild = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0;
-    ui->view_sel = false; ui->edit_pages = 0; ui->view_last = VIEW_RACK; ui->storage_req = false; ui->reset_id = 0;
+    ui->view_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->reset_id = 0; ui->map_row = 0;
     for (int v = 0; v < VIEW_COUNT; v++) ui->view_at[v] = 0;
-    ui->cog_page = -1;
     ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->eg_pt = 0;
     ui->mods_layer = 0; ui->mods_ctl = CTL_COL_KNOB_0; ui->learn_req = false; ui->learn_wait = false; ui->batt_pct = -1; ui->layer_held = -1;
     ui->learn_macro = -1; ui->macro_cur = 0; ui->macro_dest = 0; ui->macro_link = 0; ui->curve_cur = 0; ui->curve_pt = 0; ui->led_role = 0;
@@ -312,10 +292,12 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     synth_ui_rebuild_pages(ui, rack);
     macros_default(ui, rack);
     for (int k = 0; k < SYNTH_UI_MACROS; k++) ui->macro[k].pos = -1.0f;   // not set since the start
+    ui->in_rack = true;                         // home: the map (2026-11-27)
+    ui->menu_tab = tab_index_of(rack, TAB_RACK);
 }
 
 void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
-    ui->page = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_knob_key = 0; ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_menu = false; ui->cog_page = -1; ui->map_at = 0; ui->map_menu = 0; ui->map_pick = false;
+    ui->page = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_knob_key = 0; ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_menu = false; ui->map_at = 0; ui->map_menu = 0; ui->map_pick = false;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->fm_op = 0; ui->fm_pt = 0; ui->ms_lane = 0; ui->ms_step = 0; ui->eg_pt = 0; ui->smp_tgt = 0; ui->macro_cur = 0; ui->macro_dest = 0;
@@ -323,7 +305,6 @@ void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
     ui->joy_fresh = -1; ui->joy_xy = false;
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
     ui->rack_dirty = false; ui->rebuild = false;
-    ui->view_at[VIEW_EDIT] = 0;
     if (!ui->in_rack) { ui->row = 0; ui->latched = false; ui->view_sel = false; }
     else if (ui->menu_tab >= tab_count(rack)) { ui->menu_tab = 0; ui->row = 0; ui->latched = false; }
     synth_ui_rebuild_pages(ui, rack);
@@ -336,16 +317,16 @@ void synth_ui_sound_new(synth_ui_t *ui, const rack_t *rack) {
     macros_default(ui, rack);
 }
 
-bool synth_ui_shows_seq(const synth_ui_t *ui) {
-    if (ui->in_rack) return false;
-    if (ui->pg_slot[ui->page] == GLOBAL_PAGE) return ui->pg_def[ui->page] == GP_SEQ;
-    return false;       // (the motion page's playhead is drawn from the same ticks: see synth_ui_shows_playhead)
-}
+bool synth_ui_shows_seq(const synth_ui_t *ui) { return !ui->in_rack && ui->pg_def[ui->page] == GP_SEQ; }
 
+// (the motion sequencer's steps on its node page show the playhead too: drawn from the same ticks)
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
     if (synth_ui_shows_seq(ui)) return true;
-    if (ui->in_rack || ui->pg_slot[ui->page] == GLOBAL_PAGE) return false;
-    return mod_pages[rack->slot[ui->pg_slot[ui->page]].type].defs[ui->pg_def[ui->page]].graph == GRAPH_MS_STEPS;
+    const int slot = ui->map_at - 1;
+    if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || slot < 0 || slot >= rack->count) return false;
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(rack, slot, defs), d = ui->map_mpage < n ? defs[ui->map_mpage] : -1;
+    return d >= 0 && d != UI_PAGE_SET && mod_pages[rack->slot[slot].type].defs[d].graph == GRAPH_MS_STEPS;
 }
 
 /* ---------------- menu tabs, grouped by view ----------------
@@ -393,7 +374,7 @@ const char *synth_ui_view_abbr(view_t v) {
 
 view_t synth_ui_view(const synth_ui_t *ui, const rack_t *rack) {
     (void)rack;
-    if (!ui->in_rack) return ui->page >= ui->edit_pages ? VIEW_SEQ : VIEW_EDIT;
+    if (!ui->in_rack) return VIEW_SEQ;
     const int t = (ui->menu_tab % TABS + TABS) % TABS;
     for (int v = VIEW_RACK; v < VIEW_COUNT; v++) if (t >= view_tabs[v].first && t < view_tabs[v].first + view_tabs[v].n) return (view_t)v;
     return VIEW_RACK;
@@ -403,8 +384,8 @@ int synth_ui_view_pages(const synth_ui_t *ui, const rack_t *rack, view_t v, int 
     (void)rack;
     *first = 0;
     switch (v) {
-        case VIEW_EDIT: return ui->edit_pages;
-        case VIEW_SEQ:  *first = ui->edit_pages; return ui->page_count - ui->edit_pages;
+        case VIEW_EDIT: return 0;                                    // (the synth has no EDIT view: the Pads' grid is app_pads.c's)
+        case VIEW_SEQ:  return ui->page_count;
         default:
             if (v < 0 || v >= VIEW_COUNT) return 0;
             *first = view_tabs[v].first;
@@ -417,7 +398,36 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack) {
     int first;
     synth_ui_view_pages(ui, rack, v, &first);
     ui->view_at[v] = (int16_t)((ui->in_rack ? ui->menu_tab : ui->page) - first);
-    if (v != VIEW_EDIT) ui->view_last = (uint8_t)v;
+    if (v != VIEW_RACK) ui->view_last = (uint8_t)v;
+    if (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && !ui->map_at) ui->map_row = (uint8_t)(ui->row < 0 ? 0 : ui->row);   // (the map's cursor)
+}
+
+bool synth_ui_at_home(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK; }
+
+void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack) {
+    ui_view_note(ui, rack);
+    const bool was = synth_ui_at_home(ui, rack);
+    ui->in_rack = true;
+    ui->menu_tab = tab_index_of(rack, TAB_RACK);
+    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    if (!was) ui->row = ui->map_at ? 5 : ui->map_row;           // the map's cursor as it was left (a node page: its first value row)
+    ui_view_note(ui, rack);
+}
+
+bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
+    if (!synth_ui_node_has_page(rack, node)) return false;
+    ui_view_note(ui, rack);
+    ui->in_rack = true;
+    ui->menu_tab = tab_index_of(rack, TAB_RACK);
+    ui->rack_menu = false; ui->map_act = 0; ui->map_pick = false; ui->map_src = 0;
+    ui->map_at = (uint8_t)(node + 1);
+    ui->map_page = 0;
+    ui->map_mpage = (uint8_t)page_in_list(rack, node, def);
+    ui->map_mpage_id = node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : node == NAV_VOICE ? SYNTH_UI_FOCUS_VOICE : rack->slot[node].id;
+    ui->row = 5;                                                  // its first value row (scr_node.c)
+    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui_view_note(ui, rack);
+    return true;
 }
 
 void ui_leave_menu(synth_ui_t *ui, const rack_t *rack) {
@@ -428,14 +438,15 @@ void ui_leave_menu(synth_ui_t *ui, const rack_t *rack) {
 
 bool synth_ui_view_go(synth_ui_t *ui, const rack_t *rack, view_t v) {
     if (v < 0 || v >= VIEW_COUNT) return false;
+    if (v == VIEW_EDIT) { synth_ui_go_home(ui, rack); return true; }   // (home now: the map)
     ui_view_note(ui, rack);
-    ui->latched = false; ui->cog_page = -1; ui->view_sel = false; ui->seq_knob_key = 0;
-    if (v == VIEW_EDIT || v == VIEW_SEQ) ui_leave_menu(ui, rack);       // (a rebuild may change the pages: counted after it)
+    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    if (v == VIEW_SEQ) ui_leave_menu(ui, rack);
     int first;
     const int n = synth_ui_view_pages(ui, rack, v, &first);
     if (n <= 0) return false;
     const int at = ui->view_at[v] < 0 ? 0 : ui->view_at[v] >= n ? n - 1 : ui->view_at[v];
-    if (v == VIEW_EDIT || v == VIEW_SEQ) ui->page = first + at;
+    if (v == VIEW_SEQ) ui->page = first + at;
     else { ui->in_rack = true; ui->menu_tab = first + at; }
     ui_view_note(ui, rack);
     return true;
@@ -445,7 +456,7 @@ void synth_ui_view_page_title(const synth_ui_t *ui, const rack_t *rack, view_t v
     int first;
     const int count = synth_ui_view_pages(ui, rack, v, &first);
     if (i < 0 || i >= count) { if (n > 0) out[0] = 0; return; }
-    if (v == VIEW_EDIT || v == VIEW_SEQ) synth_ui_page_title(ui, rack, first + i, out, n);
+    if (v == VIEW_SEQ) synth_ui_page_title(ui, rack, first + i, out, n);
     else snprintf(out, (size_t)n, "%s", tab_name(tab_kind(rack, first + i)));
 }
 
@@ -453,10 +464,10 @@ bool synth_ui_view_page_go(synth_ui_t *ui, const rack_t *rack, view_t v, int i) 
     int first;
     const int count = synth_ui_view_pages(ui, rack, v, &first);
     if (i < 0 || i >= count) return false;
-    if (v == VIEW_EDIT || v == VIEW_SEQ) return synth_ui_go_page(ui, rack, first + i);
+    if (v == VIEW_SEQ) return synth_ui_go_page(ui, rack, first + i);
     ui_view_note(ui, rack);
     if (!ui->in_rack || ui->menu_tab != first + i) { ui->row = 1; ui->latched = false; }
-    ui->in_rack = true; ui->menu_tab = first + i; ui->cog_page = -1; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui->in_rack = true; ui->menu_tab = first + i; ui->view_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);
     return true;
 }
@@ -466,7 +477,7 @@ void synth_ui_view_step(synth_ui_t *ui, const rack_t *rack, int dir) {
     const int n = synth_ui_view_pages(ui, rack, synth_ui_view(ui, rack), &first);
     if (n <= 0) return;
     if (ui->in_rack) ui->menu_tab = first + ((ui->menu_tab - first + dir) % n + n) % n;
-    else { ui->page = first + ((ui->page - first + dir) % n + n) % n; ui->cog_page = -1; }
+    else ui->page = first + ((ui->page - first + dir) % n + n) % n;
     ui_view_note(ui, rack);
 }
 
@@ -493,11 +504,14 @@ bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out)
 }
 
 bool synth_ui_open_page(synth_ui_t *ui, const rack_t *rack, int slot, int def) {
+    if (slot != GLOBAL_PAGE) return synth_ui_open_node(ui, rack, slot, def);   // a module's page: its node page
+    const int node = node_of_global(rack, def);
+    if (node >= 0) return synth_ui_open_node(ui, rack, node, def);            // the AMP's, the voice's
     ui_view_note(ui, rack);
     ui_leave_menu(ui, rack);                                      // leaving the menu: the same as closing it with MENU
     ui->latched = false; ui->view_sel = false;
     for (int p = 0; p < ui->page_count; p++)
-        if (ui->pg_slot[p] == slot && ui->pg_def[p] == def) { ui->page = p; ui->row = 1; ui_view_note(ui, rack); return true; }
+        if (ui->pg_def[p] == def) { ui->page = p; ui->row = 1; ui_view_note(ui, rack); return true; }
     ui->row = 0;
     return false;
 }
@@ -518,15 +532,11 @@ bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where) {
     if (where == SYNTH_GO_SEQ) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ);
     if (where == SYNTH_GO_SEQ_SETUP) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ_CFG);
     if (where == SYNTH_GO_PATTERNS) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ_PAT);
-    if (where == SYNTH_GO_MAIN) {                                 // the EDIT view as it was left
-        if (synth_ui_view(ui, rack) != VIEW_EDIT) { synth_ui_view_go(ui, rack, VIEW_EDIT); ui->row = 0; }
-        return true;
-    }
+    if (where == SYNTH_GO_MAIN) { synth_ui_go_home(ui, rack); return true; }   // home: the map as it was left
     const int t = tab_index_of(rack, go_tab[where]);
     if (t < 0) return false;
     if (!ui->in_rack || ui->menu_tab != t) { ui->row = 1; ui->latched = false; }
     ui_view_note(ui, rack);
-    ui->cog_page = -1;
     ui->in_rack = true;
     ui->menu_tab = t;
     ui_view_note(ui, rack);
@@ -537,8 +547,6 @@ void synth_ui_page_title(const synth_ui_t *ui, const rack_t *rack, int idx, char
     if (idx < 0 || idx >= ui->page_count) { if (n > 0) out[0] = 0; return; }
     page_t pg;
     get_page(ui, rack, idx, &pg);
-    const size_t len = strlen(pg.title);
-    if (idx == ui->cog_page && len > 4) pg.title[len - 4] = 0;    // its cog is open: the page's own title (" SET" off; a jump closes it)
     snprintf(out, (size_t)n, "%s", pg.title);
 }
 
@@ -551,19 +559,16 @@ bool synth_ui_go_page(synth_ui_t *ui, const rack_t *rack, int idx) {
     ui->page = idx;
     ui->row = 1;
     ui->latched = false;
-    ui->cog_page = -1;
     ui_view_note(ui, rack);
     return true;
 }
 
 synth_go_t synth_ui_where(const synth_ui_t *ui, const rack_t *rack) {
     if (!ui->in_rack) {
-        if (ui->pg_slot[ui->page] != GLOBAL_PAGE) return SYNTH_GO_MAIN;
         switch (ui->pg_def[ui->page]) {
-            case GP_SEQ:     return SYNTH_GO_SEQ;
             case GP_SEQ_CFG: return SYNTH_GO_SEQ_SETUP;
             case GP_SEQ_PAT: return SYNTH_GO_PATTERNS;
-            default:         return SYNTH_GO_MAIN;
+            default:         return SYNTH_GO_SEQ;
         }
     }
     const tab_t t = tab_kind(rack, ui->menu_tab);

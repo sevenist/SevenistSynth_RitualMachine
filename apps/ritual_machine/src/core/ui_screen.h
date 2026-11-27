@@ -40,7 +40,8 @@ enum {
     EF_HIDE_WHEN_DISABLED = 1,           // do not draw the element at all while enabled() is false (default: drawn as "n/a")
     EF_STATIC = 2,                       // a widget that only shows (a label, a picture): the focus and the navigation skip it
     EF_PUSH = 8,                         // a value whose push does more than latch: the push calls adjust(c, 0) (dir 0 = the push), which
-                                         // latches it, flips it or runs it itself, and returns true when a sound value changed
+                                         // latches it, flips it or runs it itself, and returns true when a sound value changed; latched,
+                                         // up / down step it by four (the node page's values, as the main view's pages did)
     EF_SCROLL = 4,                       // one of the rows of a list: those move up together so the focused one is in view (no scroll state:
                                          // it is worked out from the focus), and a row moved above where the list starts is not drawn
 };

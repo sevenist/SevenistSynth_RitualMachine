@@ -50,7 +50,18 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    filter's Cut and Res. The knob legend's and tiles' labels come from `synth_ui_target_short`. My choices: FM's R3 left empty (an
    operator's level means something else in each algorithm; Vol is the master volume); the synth's own pages show their whole title in
    the picker ("OP2 ENV", "AMP ENV": only a module's number is cut). The engine is unchanged.
-7. [ ] ED removed: the views (SQ RK PF PR ST), home = the map, jumps and learn from the node page, HWV1.
+7. [x] ED removed. The main view holds the SEQ view's three pages only (`SYNTH_UI_MAX_PAGES` 3; `pg_slot`, `edit_pages`, the cog and
+   the ED drawing code gone). Views: SQ RK PF PR ST (the selector skips EDIT; EDIT stays the Pads' grid). Home = the map: the boot ends
+   there (`synth_ui_init`), Menu goes home from anywhere and from home to the last other view (SEQ at first), Back at a screen's top goes
+   home (`synth_ui_go_home`, `synth_ui_at_home`; the map's cursor is kept in `ui->map_row`). The rack's structural edits apply once no
+   map menu / cable pick / PICK list is open (synth_ui_handle; they used to wait for the menu to close). Keys are saved when the KEYS tab
+   is left (was: the menu closed). The MAP list has no EDIT in the synth; the Menu LED is lit away from home.
+   `synth_ui_open_page` / `synth_ui_open_node` open node pages (the SOUND tab's FM tree, jumps); jump slots on a node page save its
+   page (`jump_slot_t.node`; the old "jump N mod ..." lines land on the module's node page; the oldest "page" format is dropped).
+   Learn: the Learn button goes home, a push on a node page's value row assigns it, a push elsewhere on the map does its own job (to
+   reach a value). A held push on a node page value binds the joystick; latched, up / down step four (`EF_PUSH`), as on ED.
+   My choices: Back held erasing under a live recording works on the SEQ view (not on the map, where Back navigates); about 30 UI tests
+   that drove ED pages now drive node pages (test_cog.c is now the SET page's).
 8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes.
 
 **2026-11-19 (branch `gui-nodes`, uncommitted): a second reverb, Hadamard (HD).** The user asked for the Hadamard matrix reverb on the

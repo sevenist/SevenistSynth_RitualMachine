@@ -254,97 +254,6 @@ static void draw_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char 
     uw_field(g, st, r, label, val, ui_accent(), ui->row != row ? GUI_PLAIN : ui->latched ? GUI_LATCHED : GUI_FOCUSED, false);
 }
 
-/* ---------------- motion sequencer ---------------- */
-
-// Bars for the selected lane: one column per sequencer step (same geometry as the piano roll), a filled bar for an active step,
-// a single dot at the stored value for an inactive one; bipolar lanes grow from the centre line. Playhead strip, cursor, fields.
-static void draw_ms_steps(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q, const rack_t *r, int slot) {
-    const ms_lane_t *l = &rack_ms_const(r, slot)->lane[ui->ms_lane];
-    const int steps = seq_motion_steps(q);                           // (a longer pattern plays the lane again every SEQ_PAGE steps)
-    const int cell = area.w / steps;
-    const int roll_h = SEQ_ROLL_NOTES * st->roll_pitch_px + 2 * (1 + st->roll_pad);
-    gui_rect_t roll = gui_center_box(gui_rect(area.x, area.y, area.w, roll_h), cell * steps, roll_h);
-    roll.y = area.y;
-    u8g2_DrawFrame(g, roll.x, roll.y, roll.w, roll.h);
-    gui_rect_t inner = gui_inset(roll, 1);
-    const int top = inner.y + 1, bottom = gui_bottom(inner) - 2, mid = (top + bottom) / 2;
-    if (l->bipolar) for (int x = inner.x; x < gui_right(inner); x += 3) u8g2_DrawPixel(g, x, mid);
-    int px = -1, py = 0;
-    for (int s = 0; s < steps; s++) {
-        const int x = inner.x + s * cell;
-        if (s % st->roll_beat == 0 && s > 0 && !l->bipolar) for (int y = inner.y; y < gui_bottom(inner); y += 3) u8g2_DrawPixel(g, x, y);
-        const int y = bottom - (int)l->val[s] * (bottom - top) / 100;
-        const bool on = l->active >> s & 1u;
-        if (on) {
-            const int from = l->bipolar ? mid : bottom;
-            const int y0 = y < from ? y : from, h = (y < from ? from - y : y - from) + 1;
-            u8g2_DrawBox(g, x + 1, y0, cell - 2 < 1 ? 1 : cell - 2, h);
-            if (l->linear && px >= 0) u8g2_DrawLine(g, px, py, x + cell / 2, y);
-            px = x + cell / 2; py = y;
-        } else {
-            u8g2_DrawPixel(g, x + cell / 2, y);
-        }
-    }
-    gui_rect_t strip = gui_below(roll, st->gap, st->strip_h);
-    if (q->running && q->pos >= 0) u8g2_DrawBox(g, inner.x + q->pos % steps * cell + 1, strip.y, cell - 2, strip.h);
-    const int cx = inner.x + ui->ms_step * cell;
-    if (ui->row == 2) u8g2_DrawFrame(g, cx, roll.y, cell + 1, roll.h);
-    else              for (int y = roll.y; y < gui_bottom(roll); y += 2) u8g2_DrawPixel(g, cx + cell / 2, y);
-
-    gui_rect_t fields = gui_below(strip, st->gap, 2 * gui_row_h(g, st) + st->gap);
-    fields.x = area.x; fields.w = area.w;
-    char lane[8], step[16], val[8];
-    snprintf(lane, sizeof lane, "%d/%d", ui->ms_lane + 1, MS_LANES);
-    snprintf(step, sizeof step, "%02d/%02d", ui->ms_step + 1, steps);
-    snprintf(val, sizeof val, "%d%%", l->val[ui->ms_step]);
-    const char *label[4] = {"Lane", "Step", "Val", "On"};
-    const char *value[4] = {lane, step, val, (l->active >> ui->ms_step & 1u) ? "Yes" : "No"};
-    for (int i = 0; i < 4; i++)
-        draw_row(g, st, gui_grid_cell(fields, 2, 2, i, st->gap), label[i], value[i], ui, i + 1);
-}
-
-// Lane settings: Lane, Tgt, Mode, Pol, Dpth (five compact rows) next to the lane's curve.
-static void draw_ms_lane(u8g2_t *g, const gui_style_t *st0, gui_rect_t list, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, const rack_t *r, int slot) {
-    gui_style_t st = *st0;
-    st.padding = 0; st.gap = 0;
-    const ms_lane_t *l = &rack_ms_const(r, slot)->lane[ui->ms_lane];
-    char lane[8], tgt[16], dp[12];
-    snprintf(lane, sizeof lane, "%d/%d", ui->ms_lane + 1, MS_LANES);
-    rack_ms_target_name(r, l, tgt, sizeof tgt);
-    rack_ms_depth_format(r, (ms_lane_t *)l, dp, sizeof dp);
-    const char *label[5] = {"Lane", "Tgt", "Mode", "Pol", "Dpth"};
-    const char *value[5] = {lane, tgt, l->linear ? "Lin" : "Step", l->bipolar ? "Bi" : "Uni", dp};
-    const int row_h = gui_row_h(g, &st);
-    gui_rect_t row = gui_rect(list.x, list.y + st.list_top, list.w - 1, row_h);
-    for (int i = 0; i < 5; i++) {
-        draw_row(g, &st, row, label[i], value[i], ui, i + 1);
-        row = gui_below(row, st.gap, row_h);
-    }
-    draw_ms_curve(g, box, l, seq_motion_steps(q));
-}
-
-/* ---------------- resonator ---------------- */
-
-/* ---------------- multi-stage envelope ---------------- */
-
-// EG page 1: Pt, Time, Lvl, Crv of the selected point next to the shape.
-static void draw_eg_page(u8g2_t *g, const gui_style_t *st, gui_rect_t list, gui_rect_t box, const synth_ui_t *ui, const rack_slot_t *s) {
-    char pt[8], tm[16], lv[16], cv[16];
-    snprintf(pt, sizeof pt, "%d/4", ui->eg_pt + 1);
-    rack_mparam_format(s, 3 * ui->eg_pt, tm, sizeof tm);
-    rack_mparam_format(s, 3 * ui->eg_pt + 1, lv, sizeof lv);
-    rack_mparam_format(s, 3 * ui->eg_pt + 2, cv, sizeof cv);
-    const char *label[4] = {"Pt", "Time", "Lvl", "Crv"};
-    const char *value[4] = {pt, tm, lv, cv};
-    const int row_h = gui_row_h(g, st);
-    gui_rect_t row = gui_rect(list.x, list.y + st->list_top, list.w - 1, row_h);
-    for (int i = 0; i < 4; i++) {
-        draw_row(g, st, row, label[i], value[i], ui, i + 1);
-        row = gui_below(row, st->gap, row_h);
-    }
-    draw_eg_graph(g, box, s, ui->eg_pt);
-}
-
 /* ---------------- samples ---------------- */
 
 /* ---------------- general settings ---------------- */
@@ -393,69 +302,6 @@ static env_params_t module_env(const rack_slot_t *s) {
     if (s->type == MOD_FILTER)
         return (env_params_t){s->v[MP_FL_A], s->v[MP_FL_D], s->v[MP_FL_S], s->v[MP_FL_R], 0, s->v[MP_FL_ACV], s->v[MP_FL_DCV], s->v[MP_FL_RCV]};
     return (env_params_t){s->v[MP_EN_A], s->v[MP_EN_D], s->v[MP_EN_S], s->v[MP_EN_R], s->v[MP_EN_HOLD], s->v[MP_EN_ACV], s->v[MP_EN_DCV], s->v[MP_EN_RCV]};
-}
-
-// A module's page, the right half under the bar (8 px grid): the module's 24 px icon, three info lines under it and, on the first page of a module
-// with hidden settings, the cog in the top-right grid cell (focused: inverted; its row is the one after the last parameter row).
-// A module's picture by its type, for a page that is not the main view's (the MAP tab's node page, scr_node.c): the same drawings as the
-// module's first page below.
-void ui_module_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const rack_slot_t *ms) {
-    switch (ms->type) {
-        case MOD_OSC: {
-            const int gen = rack_wave_id((int)ms->v[MP_OC_WAVE]);
-            if (gen >= OC_FIRST_MI) {
-                char nm[16];
-                rack_mparam_format(ms, MP_OC_WAVE, nm, sizeof nm);
-                draw_mi_preview(g, box, gen - OC_FIRST_MI, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], ms->v[MP_OC_HARM], st->wave_cycles, nm);
-            } else if (gen >= OC_FIRST_ENGINE) draw_engine_preview(g, box, gen - OC_FIRST_ENGINE, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], st->wave_cycles);
-            else draw_wave(g, box, gen, ms->v[MP_OC_PW], st->wave_cycles);
-        } break;
-        case MOD_LFO: {
-            static const int lfo_wave[4] = {WAVE_SINE, WAVE_TRIANGLE, WAVE_SAW_DOWN, WAVE_PULSE};
-            draw_wave(g, box, lfo_wave[(int)ms->v[MP_LF_SHAPE] & 3], 0.5f, st->wave_cycles);
-        } break;
-        case MOD_ENV:     { env_params_t e = module_env(ms); draw_env(g, box, &e); } break;
-        case MOD_EG:      draw_eg_graph(g, box, ms, -1); break;
-        case MOD_COMB:    draw_comb(g, box, ms->v[MP_RS_FB], ms->v[MP_RS_MIX]); break;
-        case MOD_FILTER:  draw_filter(g, box, (int)ms->v[MP_FL_TYPE], ms->v[MP_FL_CUT], ms->v[MP_FL_RES]); break;
-        case MOD_SAT:     draw_sat(g, box, (int)ms->v[MP_SA_MODE], ms->v[MP_SA_DRIVE], ms->v[MP_SA_MIX]); break;
-        case MOD_SAMPLER: {
-            audio_sample_info_t in;
-            const bool have = audio_sample_info((int)ms->v[MP_SM_FILE] - 1, &in);
-            draw_sample_graph(g, box, have ? &in : NULL, (int)ms->v[MP_SM_SLICE] - 1, ms->v[MP_SM_START], ms->v[MP_SM_LOOP] != 1.0f);
-        } break;
-        default:
-            if (rack_is_fx((module_type_t)ms->type)) draw_fx_module(g, box, ms);
-            break;
-    }
-}
-
-static void draw_module_head(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, const rack_t *rack, const page_t *pg, gui_rect_t r) {
-    const rack_slot_t *ms = &rack->slot[pg->slot];
-    gui_draw_sprite(g, ui_module_sprite(ms), r.x + GUI_GRID, r.y);
-    char line[3][24] = {"", "", ""};
-    if (ms->type == MOD_OSC) {                                     // the wave / engine, the tuning, the quality
-        rack_mparam_format(ms, MP_OC_WAVE, line[0], sizeof line[0]);
-        snprintf(line[1], sizeof line[1], "%+dst %+dct", (int)ms->v[MP_OC_COARSE], (int)ms->v[MP_OC_FINE]);
-        char q[12];
-        rack_mparam_format(ms, MP_OC_QUAL, q, sizeof q);
-        snprintf(line[2], sizeof line[2], "Q %s", q);
-    } else {
-        snprintf(line[0], sizeof line[0], "%s", rack_type_name((module_type_t)ms->type));
-    }
-    for (int i = 0; i < 3; i++) gui_draw_text_left(g, st, gui_rect(r.x, r.y + (3 + i) * GUI_GRID, r.w, GUI_GRID), line[i]);
-    if (!page_has_cog(rack, pg)) return;
-    const int cx = r.x + r.w - GUI_GRID, cy = r.y;
-    const bool focus = ui->row == pg->count + 1;
-    const gui_sprite_t *cog = ui_sprite("8/ui_cog");
-    if (cog && focus) gui_draw_sprite_selected(g, cog, cx, cy);
-    else if (cog) gui_draw_sprite(g, cog, cx, cy);
-    else {                                                         // no image yet: a small square with a dot
-        if (focus) u8g2_DrawBox(g, cx, cy, GUI_GRID, GUI_GRID); else u8g2_DrawFrame(g, cx + 1, cy + 1, GUI_GRID - 2, GUI_GRID - 2);
-        u8g2_SetDrawColor(g, focus ? 0 : 1);
-        u8g2_DrawBox(g, cx + 3, cy + 3, 2, 2);
-        u8g2_SetDrawColor(g, 1);
-    }
 }
 
 static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, const page_t *pg, int row,
@@ -587,8 +433,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     if (ui->in_rack) snprintf(title, sizeof title, "%s%s", tab_name(tab_kind(rack, ui->menu_tab)), ui->rack_dirty ? "*" : "");   // "*": structural edits, applied when the rack's tabs are left
     else { get_page(ui, rack, ui->page, &pg); snprintf(title, sizeof title, "%s", pg.title); }
     const view_t view = synth_ui_view(ui, rack);
-    ui_accent_set(ui->in_rack ? tab_accent(tab_kind(rack, ui->menu_tab))
-                              : pg.slot != GLOBAL_PAGE ? ui_family((module_type_t)rack->slot[pg.slot].type) : UC_UTL);
+    ui_accent_set(ui->in_rack ? tab_accent(tab_kind(rack, ui->menu_tab)) : UC_UTL);
     ui_ink(g, ui_accent());                                             // (the rule under the header in the screen's colour)
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
     ui_ink(g, UC_TEXT);
@@ -622,42 +467,14 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
         draw_seq(g, st, screen, ui, seq);
         return;
     }
-    if (pg.graph == GRAPH_MS_STEPS) {
-        draw_ms_steps(g, st, screen, ui, seq, rack, pg.slot);
-        return;
-    }
-    if (pg.graph == GRAPH_EG) {
-        gui_rect_t l3 = gui_take_left(&screen, st->list_w);
-        draw_eg_page(g, st, l3, gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h), ui, &rack->slot[pg.slot]);
-        return;
-    }
-    if (pg.graph == GRAPH_MS_LANE) {
-        gui_rect_t l2 = gui_take_left(&screen, st->list_w);
-        draw_ms_lane(g, st, l2, gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h), ui, seq, rack, pg.slot);
-        return;
-    }
 
-    // left: parameter rows, right: graph box. A module's page (on the 8 px grid): the rows in 8 px rows on the left, the icon / infos (and on its
-    // first page the cog) on the right (draw_module_head), the graph across the full width at the bottom.
-    const rack_slot_t *ms = pg.slot != GLOBAL_PAGE ? &rack->slot[pg.slot] : NULL;
-    gui_rect_t list, box;
-    int row_gap = st->gap, row_top = st->list_top;
-    if (ms) {
-        const gui_rect_t top = gui_take_top(&screen, 6 * GUI_GRID);
-        list = gui_rect(top.x, top.y, top.w / 2, top.h);
-        draw_module_head(g, st, ui, rack, &pg, gui_rect(top.x + top.w / 2, top.y, top.w / 2, top.h));
-        box = screen;
-        row_h = GUI_GRID; row_gap = 0; row_top = 0;
-    } else {
-        list = gui_take_left(&screen, st->list_w);
-        box = gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h);
-    }
-
-    gui_rect_t row = gui_rect(list.x, list.y + row_top, list.w - 1, row_h);
+    // SEQ SETUP, PATTERNS: the rows on the left, the picture on the right
+    const gui_rect_t list = gui_take_left(&screen, st->list_w), box = gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h);
+    gui_rect_t row = gui_rect(list.x, list.y + st->list_top, list.w - 1, row_h);
     for (int i = 0; i < pg.count; i++) {
         const char *label = row_text(ui, p, seq, rack, &pg, i + 1, val, sizeof val);
         draw_row(g, st, row, label, val, ui, i + 1);
-        row = gui_below(row, row_gap, row_h);
+        row = gui_below(row, st->gap, row_h);
     }
 
     // graph of the current page (in colour: a dim frame, the picture in the page's colour)
@@ -691,9 +508,13 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
         case GRAPH_MS_LANE: {
             const int steps = seq ? seq_motion_steps(seq) : MS_STEPS;
             draw_ms_curve(g, box, &rack_ms_const(rack, pg->slot)->lane[ui->ms_lane], steps);
-            if (pg->graph == GRAPH_MS_STEPS) {                                 // the step being edited
+            if (pg->graph == GRAPH_MS_STEPS) {                                 // the step being edited (dotted), the one playing (solid)
                 const int x = box.x + 1 + (2 * ui->ms_step + 1) * (box.w - 2) / (2 * steps);
                 for (int y = box.y + 1; y < box.y + box.h - 1; y += 2) u8g2_DrawPixel(g, x, y);
+                if (seq && seq->running && seq->pos >= 0) {
+                    const int px = box.x + 1 + (2 * (seq->pos % steps) + 1) * (box.w - 2) / (2 * steps);
+                    u8g2_DrawVLine(g, px, box.y + 1, box.h - 2);
+                }
             }
         } break;
         case GRAPH_ENV:     { env_params_t e = module_env(ms); draw_env(g, box, &e); } break;

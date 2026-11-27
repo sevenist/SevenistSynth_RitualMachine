@@ -179,7 +179,7 @@ TEST(fx_modules_have_pages_and_spectral_a_cog) {
 enum { MENU_PARA = MAP_ITEM(7), MENU_PENV = MAP_ITEM(8), MENU_LVL1 = MAP_ITEM(9) };
 
 static int open_rack_tab(void) {
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     return ui_app.ui.menu_tab;
 }

@@ -108,7 +108,8 @@ TEST(macro_learn_adds_dedups_fills_and_removes) {
     // Shift + R1 adds the row under the cursor to macro 1 (it does not replace it)
     ui_fresh();
     const int n0 = ui_app.ui.macro[0].n;
-    ui_app.ui.page = 0; ui_app.ui.row = 2;
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 0, 0));          // a node page's value row
+    ui_app.ui.row = 4 + 2;
     ev_press(SHIFT); ev_knob(CTL_KNOB_R1, 300); ev_knob(CTL_KNOB_R1, 320); ev_release(SHIFT);
     CHECK_EQ(ui_app.ui.macro[0].n, n0 + 1);
 }
@@ -150,7 +151,7 @@ TEST(mapping_saved_on_a_layer_entry) {
 TEST(macros_tab_learn_and_remove) {
     ui_fresh();
     memset(ui_app.ui.macro, 0, sizeof ui_app.ui.macro);
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     CHECK(ui_app.ui.menu_tab >= 0);
     ui_app.ui.row = 1;                                                     // Macro
@@ -159,12 +160,17 @@ TEST(macros_tab_learn_and_remove) {
     ui_app.ui.row = 9;                                                     // Learn (after Value, Color)
     ev_tap(CTL_JOY_SW);
     ev_idle(1);
-    CHECK(!ui_app.ui.in_rack && ui_app.ui.learn_wait && ui_app.ui.learn_macro == 2);
-    ui_app.ui.page = 0; ui_app.ui.row = 1;
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack) && ui_app.ui.learn_wait && ui_app.ui.learn_macro == 2);
+    ev_tap(CTL_JOY_DOWN);                                                  // on the map: a push on a node is not a value, it does its own
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_app.ui.learn_wait && ui_app.ui.rack_menu);                    // (its menu)
+    ev_tap(CTL_JOY_SW);                                                    // Edit: the node page
+    CHECK(ui_app.ui.learn_wait && ui_app.ui.map_at > 0);
+    ui_app.ui.row = 5;
     ev_tap(CTL_JOY_SW);                                                    // the push adds the row
     CHECK_EQ(ui_app.ui.macro[2].n, 1);
     CHECK(!ui_app.ui.learn_wait && ui_app.ui.learn_macro == -1);
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     ui_app.ui.row = 6;                                                     // Min
     ev_turn(CTL_ENC_B, 3);
@@ -203,7 +209,7 @@ TEST(macro_value_row_plays_the_macro_without_a_knob) {
     synth_ui_macro_add(&ui_app.ui, 5, &(macro_t){MACRO_FM, 4, DXV_LEVEL});
     ui_app.ui.macro[5].d[1].min = 1.0f; ui_app.ui.macro[5].d[1].max = 0.0f;   // the second one inverted
     fm()->op[0].level = 40;
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     ui_app.ui.macro_cur = 5;
     ui_app.ui.row = 2;                                                     // Value
@@ -279,7 +285,7 @@ TEST(macros_tab_add_links_another_macro) {
     memset(ui->macro, 0, sizeof ui->macro);
     const macro_t m1 = mac_target(0);
     CHECK(synth_ui_macro_add(ui, 1, &m1));                                 // M2 already drives M1
-    ev_tap(CTL_BTN_1);
+    ui_app.ui.in_rack = true;
     ui->menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
     ui->macro_cur = 0;
     ui->row = 9;                                                           // Add

@@ -44,8 +44,35 @@ void ui_set_type(int synth_type) {
 }
 
 int ui_find_page(int slot, int def) {
-    for (int p = 0; p < ui_app.ui.page_count; p++) if (ui_app.ui.pg_slot[p] == slot && ui_app.ui.pg_def[p] == def) return p;
+    if (slot != GLOBAL_PAGE) return -1;                 // (a module's pages are its node page's: ui_open_node_row)
+    for (int p = 0; p < ui_app.ui.page_count; p++) if (ui_app.ui.pg_def[p] == def) return p;
     return -1;
+}
+
+int ui_open_node_row(int node, int param) {
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(&ui_app.rack, node, defs);
+    for (int k = 0; k < n; k++) {
+        page_t pg;
+        ui_node_page(&ui_app.rack, node, defs[k], &pg);
+        for (int i = 0; i < pg.count; i++) {
+            macro_t t;
+            const bool own = pg.slot == GLOBAL_PAGE && !graph_is_fm(pg.graph) ? pg.params[i] == param
+                           : graph_is_fm(pg.graph) ? ui_page_row_target(&ui_app.ui, &ui_app.rack, &pg, i + 1, &t) && t.kind == MACRO_FM && t.prm == param
+                           : pg.params[i] == param;
+            if (!own) continue;
+            synth_ui_open_node(&ui_app.ui, &ui_app.rack, node, defs[k]);
+            ui_app.ui.row = 5 + i;
+            return ui_app.ui.row;
+        }
+    }
+    return 0;
+}
+
+void ui_node_page_now(page_t *pg) {
+    int defs[UI_NODE_PAGES];
+    const int node = ui_app.ui.map_at - 1, n = ui_node_page_list(&ui_app.rack, node, defs);
+    ui_node_page(&ui_app.rack, node, n > 0 ? defs[ui_app.ui.map_mpage < n ? ui_app.ui.map_mpage : 0] : 0, pg);
 }
 
 void ui_page_title(char *out, int n) {

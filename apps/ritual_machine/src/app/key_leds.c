@@ -25,7 +25,7 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_NOTE:   return app->in.held[ctl] != 0;
         case ACT_SHIFT:  return app->in.shift;
         case ACT_MOD:    return app->in.mod;
-        case ACT_MENU:   return app->ui.in_rack;
+        case ACT_MENU:   return !synth_ui_at_home(&app->ui, &app->rack);   // (lit away from home, the map: Menu goes back there)
         case ACT_PLAY: case ACT_TEMPO: case ACT_TAP: return beat_flash();
         case ACT_METRONOME: return app->metronome;
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return app->ui.latched;

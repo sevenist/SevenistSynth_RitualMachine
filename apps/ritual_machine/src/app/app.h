@@ -153,7 +153,7 @@ typedef struct {
     uint32_t       sd_gen;      // the TF card generation the app has seen (core/audio.h)
     bool           keys_notice; // the "keys reset" screen is up until a key is pressed or released, or a few seconds passed
     uint32_t       keys_notice_ms;
-    bool           menu_open;   // the menu was open at the previous step (closing it saves the key layout)
+    bool           menu_open;   // the KEYS tab was on show at the previous step (leaving it saves the key layout)
     uint32_t       boot_ms;     // when app_init ran: the key-layout reset only works in the first seconds
     int            boot_anim;   // the boot animation while it plays over the UI (app_boot_animation), else GUI_ANIM_INVALID
     bool           started;     // the start is over (the card read, the pads' samples in): the platform was told (display_boot_end)

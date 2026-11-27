@@ -1408,3 +1408,36 @@ TEST(strings_have_a_voice_node_with_its_four_pages_and_the_amp_envelope) {
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_map_screen);
     CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), -1);
 }
+
+/* ---- the EDIT view gone (step 7, 2026-11-27): home is the map, jumps land on node pages ---- */
+
+TEST(the_synth_starts_home_on_the_map) {
+    ui_fresh();
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));
+    CHECK_EQ(ui_app.ui.page_count, 3);                                              // the main view: the SEQ view's pages only
+    CHECK(synth_ui_view(&ui_app.ui, &ui_app.rack) == VIEW_RACK);
+}
+
+TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too) {
+    map_on_sample_rack();
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 1, 1));                      // the filter's FILT ENV
+    ui_app.ui.row = 6;
+    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
+    CHECK(ui_app.ui.jump[0].valid && !ui_app.ui.jump[0].in_rack && ui_app.ui.jump[0].mod_id == ui_app.rack.slot[1].id);
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_AMP, -1));               // the AMP's first page
+    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 1);
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
+    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
+    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_2);
+    ui_node_page_now(&pg);
+    CHECK(ui_app.ui.map_at == NAV_AMP + 1 && !strcmp(pg.title, "AMP ENV"));
+    char line[64];                                                                  // an ui.cfg line of before (the EDIT view's page)
+    snprintf(line, sizeof line, "knob catch\njump 3 mod %d type %d def 0 row 2\n", ui_app.rack.slot[1].id, MOD_FILTER);
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, line));
+    CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 2));
+    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_3);
+    CHECK(ui_app.ui.map_at == 2 && ui_app.ui.row == 5);                             // its node page, on its first value
+}

@@ -161,6 +161,7 @@ TEST(seq_rec_back_held_erases_under_the_playhead_and_undo_brings_it_back) {
     const seq_t before = *q;
     seq_step_t rest;
     seq_step_clear(&rest);
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);                 // (the playhead erases on the SEQ view: Back is the map's own on it)
     // it runs, Rec is not armed: Back is Back
     ev_tap(CTL_PLAY);
     engine_at(4, 10, 4);
@@ -175,6 +176,7 @@ TEST(seq_rec_back_held_erases_under_the_playhead_and_undo_brings_it_back) {
     ev_release(CTL_BTN_2);
     CHECK(!memcmp(q->step, before.step, sizeof before.step));
     // armed and running: the step that plays when Back goes down, then every step the playhead reaches while it is held
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);                 // (the Backs above climbed home: the SEQ view again)
     ev_tap(CTL_PLAY);
     CHECK(q->running && ui_app.rec.armed);
     engine_at(4, 10, 4);

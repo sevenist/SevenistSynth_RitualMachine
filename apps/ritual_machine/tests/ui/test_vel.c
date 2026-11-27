@@ -24,27 +24,22 @@ TEST(velocity_module_is_a_modulator_with_its_page_and_goes_with_the_sound) {
     CHECK_EQ(r->slot[vl].type, MOD_VEL);
     CHECK(rack_slot_is_mod(r, vl));
     synth_ui_rebuild_pages(&ui_app.ui, r);
-    // its page: "<its number> VEL" with Tgt, Prm, Dpth
-    char t[24], want[24];
+    // its node page: "<its number> VEL" with Tgt, Prm, Dpth
+    char want[24];
     snprintf(want, sizeof want, "%d VEL", r->slot[vl].id);
-    bool found = false;
-    for (int p = 0; p < ui_app.ui.page_count && !found; p++) {
-        ui_app.ui.page = p;
-        ui_page_title(t, sizeof t);
-        found = !strcmp(t, want);
-    }
-    CHECK(found);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, vl, 0));
     page_t pg;
-    get_page(&ui_app.ui, r, ui_app.ui.page, &pg);
+    ui_node_page_now(&pg);
+    CHECK_STR(pg.title, want);
     CHECK_EQ(pg.count, 3);
     CHECK_EQ(pg.params[0], PRM_TGT); CHECK_EQ(pg.params[1], PRM_TPRM); CHECK_EQ(pg.params[2], MP_VL_DEPTH);
-    ui_app.ui.row = 1;
+    ui_app.ui.row = 5;
     for (int i = 0; i < 40 && r->slot[vl].tgt_id != osc_id; i++) ev_turn(CTL_ENC_B, 1);     // Tgt: around to the oscillator
     CHECK_EQ(r->slot[vl].tgt_id, osc_id);
-    ui_app.ui.row = 2;
+    ui_app.ui.row = 6;
     for (int i = 0; i < 8 && r->slot[vl].tgt_param != 1; i++) ev_turn(CTL_ENC_B, 1);        // Prm: its level
     CHECK_EQ(r->slot[vl].tgt_param, 1);
-    ui_app.ui.row = 3;
+    ui_app.ui.row = 7;
     const float d0 = r->slot[vl].v[MP_VL_DEPTH];
     ev_turn(CTL_ENC_B, -2);
     CHECK(r->slot[vl].v[MP_VL_DEPTH] < d0);                              // Dpth moves, in the target's unit

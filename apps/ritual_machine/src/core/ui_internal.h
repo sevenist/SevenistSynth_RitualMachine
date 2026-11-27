@@ -80,6 +80,7 @@ bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out)
 // What row `row` (1-based) of a page sets, as a target (a module's value, an FM value, a GENERAL setting, a global or sequencer value);
 // false for a row that is not one (FM's envelope point selector).
 bool ui_page_row_target(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row, macro_t *out);
+bool ui_page_row_knobbable(const rack_t *rack, const page_t *pg, int row);      // a value a knob, a Learn can take (not a selector, Tgt, Reset)
 static inline bool graph_is_fm(graph_t g) { return g == GRAPH_FM || g == GRAPH_FM_OP || g == GRAPH_FM_ENV; }
 
 /* ---- ui_pages.c ---- */
@@ -106,7 +107,6 @@ bool ui_page_row_flips(const page_t *pg, int row);
 int  module_hidden_count(int type);   // how many hidden settings a module type has behind its cog (then Reset; ADR-046 phase 5)
 // A module's pages: rows on the left, the icon / infos on the right, the preview at the bottom (ui_draw.c); the first page also has the cog, the
 // row after the last one. The motion sequencer and the EG draw their first page by hand and have no cog.
-bool page_has_cog(const rack_t *rack, const page_t *pg);
 const gui_sprite_t *ui_module_sprite(const rack_slot_t *s);   // the module's 24 px icon (an oscillator: its wave's, osc_<wave>, when drawn)
 int tab_count(const rack_t *r);
 tab_t tab_kind(const rack_t *r, int idx);
@@ -150,7 +150,6 @@ void draw_reverb_graph(u8g2_t *g, gui_rect_t box, int mix, int decay, int size, 
 void draw_comp_graph(u8g2_t *g, gui_rect_t box, int thr, int ratio, int gain);
 void draw_eq_graph(u8g2_t *g, gui_rect_t box, int low, int mid, int midf, int high);
 void draw_fx_module(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms);
-void ui_module_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const rack_slot_t *ms);   // ui_draw.c: a module's picture by its type (the node page)   // an FX rack module: its effect's sketch, else its name
 void draw_algo(u8g2_t *g, gui_rect_t box, const dx7_patch_t *p, int sel_op);
 void draw_eg_editor(u8g2_t *g, gui_rect_t box, const dx7_op_t *o, int sel);
 

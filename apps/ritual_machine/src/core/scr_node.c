@@ -243,6 +243,14 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
     return ui_page_row_step(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, dir);
 }
 
+bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out) {
+    const int node = ui->map_at - 1, i = ui->row - 1 - E_V0;
+    if (!ui->in_rack || ui->map_pick || ui->map_page != 0 || i < 0 || i >= VALUES || !synth_ui_node_has_page(rack, node)) return false;
+    page_t pg;
+    page_on_show((synth_ui_t *)ui, rack, node, &pg);             // (only settles which page is on show)
+    return ui_page_row_knobbable(rack, &pg, i + 1) && ui_page_row_target(ui, rack, &pg, i + 1, out);
+}
+
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
     const int slot = ui->map_at - 1, i = ui->row - 1 - E_V0;
     if (!ui->in_rack || slot < 0 || slot >= rack->count || ui->map_pick || ui->map_page != 0 || i < 0 || i >= VALUES) return false;

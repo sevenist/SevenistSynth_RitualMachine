@@ -10,6 +10,7 @@
 #include "core/keymap.h"
 #include "core/ui_settings.h"
 #include "core/ui_internal.h"
+#include "core/nav_graph.h"
 
 typedef void (*ui_test_fn)(void);
 void ui_test_register(const char *name, ui_test_fn fn);
@@ -42,6 +43,10 @@ void ev_idle(int steps);                    // app steps without input (popups e
 
 // Helpers.
 void ui_set_type(int synth_type);           // switches the synth type as the GENERAL tab would, then rebuilds the pages
-int  ui_find_page(int slot, int def);       // index of that page, -1 when it is not shown
+int  ui_find_page(int slot, int def);       // index of that main view page (GLOBAL_PAGE: the SEQ view's), -1 when it is not shown
+// A node's page (nav_graph.h: a module's slot, NAV_AMP, NAV_VOICE) on the page holding value `param` (a module's MP_*, a global P_*, an
+// FM value DXV_ / DXG_), the focus on its row; returns that row (ui->row), 0 when the node has no such value.
+int  ui_open_node_row(int node, int param);
+void ui_node_page_now(page_t *pg);           // the node page on show: its page
 void ui_page_title(char *out, int n);       // title of the page on screen
 bool ui_list_pick(const char *name);      // the list popup on screen: the joystick to the option of that name, then its push

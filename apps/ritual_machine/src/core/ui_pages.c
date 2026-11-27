@@ -216,8 +216,17 @@ bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k) {
 }
 
 static void global_page(int def, page_t *out) {
-    const gpage_def_t *g = &global_pages[def];
     out->slot = GLOBAL_PAGE; out->def = def;
+    if (def >= GP_FM_OP_BASE) {                                              // an FM operator's page
+        const bool env = def >= GP_FM_ENV_BASE;
+        const int op = def - (env ? GP_FM_ENV_BASE : GP_FM_OP_BASE);
+        snprintf(out->title, sizeof out->title, env ? "OP%d ENV" : "OP%d", op + 1);
+        out->graph = env ? GRAPH_FM_ENV : GRAPH_FM_OP;
+        out->count = env ? 3 : 4;
+        for (int i = 0; i < 6; i++) out->params[i] = 0;
+        return;
+    }
+    const gpage_def_t *g = &global_pages[def];
     snprintf(out->title, sizeof out->title, "%s", g->title);
     out->graph = g->graph; out->count = g->count;
     for (int i = 0; i < 6; i++) out->params[i] = g->params[i];
@@ -226,14 +235,7 @@ static void global_page(int def, page_t *out) {
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
     int slot = ui->pg_slot[idx], def = ui->pg_def[idx];
     out->slot = slot; out->def = def;
-    if (slot == GLOBAL_PAGE && def >= GP_FM_OP_BASE) {                       // an FM operator's page
-        const bool env = def >= GP_FM_ENV_BASE;
-        const int op = def - (env ? GP_FM_ENV_BASE : GP_FM_OP_BASE);
-        snprintf(out->title, sizeof out->title, env ? "OP%d ENV" : "OP%d", op + 1);
-        out->graph = env ? GRAPH_FM_ENV : GRAPH_FM_OP;
-        out->count = env ? 3 : 4;
-        for (int i = 0; i < 6; i++) out->params[i] = 0;
-    } else if (slot == GLOBAL_PAGE) {
+    if (slot == GLOBAL_PAGE) {
         global_page(def, out);
     } else {                                                                 // its cog open: the hidden settings instead, then Reset
         const bool set = def == 0 && idx == ui->cog_page && type_has_cog(rack->slot[slot].type);
@@ -269,11 +271,18 @@ int ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]) {
     return n;
 }
 
+_Static_assert(1 + 2 * DX7_OPS <= UI_NODE_PAGES && sizeof str_globals <= UI_NODE_PAGES, "the voice's pages fit a node page's list");
 int ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]) {
     if (node >= 0 && node < rack->count) return ui_module_page_list(rack, node, defs);
-    if (node != NAV_AMP) return 0;
-    for (int d = 0; d < (int)sizeof modular_globals; d++) defs[d] = modular_globals[d];   // the AMP: AMP ENV, AMP CURVE
-    return (int)sizeof modular_globals;
+    int n = 0;
+    if (node == NAV_AMP) for (int d = 0; d < (int)sizeof modular_globals; d++) defs[n++] = modular_globals[d];   // the AMP: AMP ENV, AMP CURVE
+    else if (node == NAV_VOICE && synth_type_is_strings(rack->cfg.type))                                            // Strings: its own, AMP ENV
+        for (int d = 0; d < (int)sizeof str_globals; d++) defs[n++] = str_globals[d];
+    else if (node == NAV_VOICE && synth_type_is_fm(rack->cfg.type)) {                                               // FM: FM SYNTH, each operator
+        defs[n++] = GP_FM;
+        for (int k = 0; k < DX7_OPS; k++) { defs[n++] = GP_FM_OP_BASE + k; defs[n++] = GP_FM_ENV_BASE + k; }
+    }
+    return n;
 }
 
 void ui_node_page(const rack_t *rack, int node, int def, page_t *out) {

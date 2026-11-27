@@ -14,8 +14,10 @@
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
-// The AMP's page (2026-11-27: the voices' amp envelope, the global AMP ENV / AMP CURVE pages that were the main view's): VALUES only, its
-// two pages with the envelope's picture; its Atk, Dec, Rel show "R1".."R3" (synth_ui_amp_r_param: fixed, Mod + Select does nothing there).
+// The AMP's page and the voice's (2026-11-27: the synth's own pages that were the main view's): VALUES only. The AMP: AMP ENV and AMP CURVE
+// (the envelope's picture). FM's voice: FM SYNTH (Patch, Algo, Fb, Vol: the operator tree), then each operator's OPn (Lvl, Crs, Fine, Fix:
+// the tree, the operator marked) and OPn ENV (Pt, Lvl, Time: its envelope). Strings': STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV.
+// The values R1..R3 drive show "R1".."R3" (synth_ui_node_r_target: fixed, Mod + Select does nothing there).
 // Back: the map, the cursor on this node.
 //
 // The PICK list: the modulators of the rack (and the oscillators: FM), each with where it goes now; "To" picks which parameter of this module
@@ -36,10 +38,13 @@ enum { K_TITLE, K_TO, K_INFO, K_S0, K_COUNT = K_S0 + SOURCES };
 _Static_assert(SOURCES == RACK_MAX, "one row per module");
 
 static int node_of(const ui_ctx_t *c) { return c->ui->map_at - 1; }                       // also the module's slot (nav_graph.h)
-static bool is_amp(const ui_ctx_t *c) { return node_of(c) == NAV_AMP; }                    // (else a module: screen_shown checks it is one)
+static bool is_amp(const ui_ctx_t *c) { return node_of(c) == NAV_AMP; }
+static bool is_own(const ui_ctx_t *c) { return node_of(c) >= RACK_MAX; }                   // the AMP, the voice (else a module: screen_shown checks)
+static bool is_fm(const ui_ctx_t *c) { return synth_type_is_fm(c->rack->cfg.type); }
+static uint8_t own_key(int node) { return node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : SYNTH_UI_FOCUS_VOICE; }   // (its focus, its pages' key)
 static rack_slot_t *slot_of(const ui_ctx_t *c) { return &c->rack->slot[node_of(c)]; }
 static module_type_t type_of(const ui_ctx_t *c) { return (module_type_t)slot_of(c)->type; }
-static ui_colour_t family_of(const ui_ctx_t *c) { return is_amp(c) ? UC_SHP : ui_family(type_of(c)); }
+static ui_colour_t family_of(const ui_ctx_t *c) { return is_amp(c) ? UC_SHP : is_own(c) ? UC_SRC : ui_family(type_of(c)); }
 
 static const nav_graph_t *graph(const ui_ctx_t *c) {
     static nav_graph_t g;
@@ -51,6 +56,7 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
     if (node == NAV_MIX) snprintf(out, (size_t)n, "MIX");
     else if (node == NAV_OUT) snprintf(out, (size_t)n, "OUT");
     else if (node == NAV_AMP) snprintf(out, (size_t)n, "AMP");
+    else if (node == NAV_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : "STR");
     else rack_slot_name(c->rack, node, out, n);
 }
 
@@ -59,6 +65,7 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
     if (is_amp(c)) { uw_title(g, r, "AMP", "voice amp", UC_SHP); return; }
+    if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "STR", is_fm(c) ? "FM synth" : "strings", UC_SRC); return; }
     char name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
     uw_title(g, r, name, rack_type_name(type_of(c)), ui_family(type_of(c)));
@@ -67,12 +74,12 @@ static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
 static const char *const tab_names[2] = {"VALUES", "PORTS"};
 static bool tabs_adjust(const ui_ctx_t *c, int dir) {
     (void)dir;
-    if (!is_amp(c)) c->ui->map_page = (uint8_t)!c->ui->map_page;                      // (the AMP has no cables to show: VALUES only)
+    if (!is_own(c)) c->ui->map_page = (uint8_t)!c->ui->map_page;                      // (the AMP, the voice: no cables to show, VALUES only)
     return false;
 }
 static void tabs_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
-    uw_tabs(g, r, tab_names, is_amp(c) ? 1 : 2, c->ui->map_page, focused);
+    uw_tabs(g, r, tab_names, is_own(c) ? 1 : 2, c->ui->map_page, focused);
 }
 
 /* ---------------- VALUES ---------------- */
@@ -83,7 +90,7 @@ static bool on_values(const ui_ctx_t *c) { return c->ui->map_page == 0; }
 static int page_index(synth_ui_t *ui, const rack_t *rack, int node, int *count, int *def) {
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, node, defs);
-    const uint8_t key = node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : rack->slot[node].id;
+    const uint8_t key = node >= RACK_MAX ? own_key(node) : rack->slot[node].id;
     if (ui->map_mpage_id != key) { ui->map_mpage_id = key; ui->map_mpage = 0; }
     if (ui->map_mpage >= n) ui->map_mpage = (uint8_t)(n > 0 ? n - 1 : 0);
     if (count) *count = n;
@@ -104,14 +111,14 @@ static int row_param(const page_t *pg, int i) {
     return p >= 0 && p < MOD_PARAM_MAX ? p : -1;
 }
 
-// The page picker: the page's name without the module's number ("FILT ENV"), which of how many.
+// The page picker: the page's name without the module's number ("FILT ENV"; the synth's own pages whole: "OP2 ENV"), which of how many.
 static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)latched;
     page_t pg;
     page_of(c, &pg);
     int n;
     const int i = page_index(c->ui, c->rack, node_of(c), &n, NULL);
-    const char *sp = strchr(pg.title, ' ');
+    const char *sp = pg.slot == GLOBAL_PAGE ? NULL : strchr(pg.title, ' ');
     char title[28], at[8];
     snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
     snprintf(at, sizeof at, "%d/%d", i + 1, n);
@@ -171,18 +178,19 @@ static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(ty
 
 static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
 
-// A row of the synth's own settings (the AMP's): its text, a bar for a continuous one, "R1".."R3" on the values R1..R3 drive (with the tick
-// until caught, while the AMP is the focus).
+// A row of the synth's own settings (the AMP's, the voice's): its text, a bar for a value read exactly (not a list: Wav, Patch), "R1".."R3"
+// on the values R1..R3 drive (with the tick until caught, while the node is the focus).
 static void global_row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, const page_t *pg, gui_state_t state) {
     char v[24], label[16];
     const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, pg, c->arg + 1, v, sizeof v);
-    const param_id_t p = (param_id_t)pg->params[c->arg];
-    int k = RACK_SHOWN;
-    while (k > 0 && synth_ui_amp_r_param(k - 1) != (int)p) k--;
+    macro_t t, rt;
+    const bool has = ui_page_row_target(c->ui, c->rack, pg, c->arg + 1, &t);
+    int k = has ? RACK_SHOWN : 0;
+    while (k > 0 && !(synth_ui_node_r_target(c->rack, node_of(c), k - 1, &rt) && rt.kind == t.kind && rt.id == t.id && rt.prm == t.prm)) k--;
     if (k > 0) snprintf(label, sizeof label, "%s R%d", lab, k); else snprintf(label, sizeof label, "%s", lab);
     float knob = -1.0f;
-    if (k > 0 && c->ui->focus_id == SYNTH_UI_FOCUS_AMP && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
-    const float frac = param_is_continuous(p) ? param_norm(c->params, p) : -1.0f;
+    if (k > 0 && c->ui->focus_id == own_key(node_of(c)) && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
+    const float frac = has ? synth_ui_target_peek(c->params, c->seq, c->rack, &t) : -1.0f;
     uw_value_row(g, st, r, label, v, frac, k > 0 ? knob_col[k - 1] : family_of(c), state, false, knob);
 }
 

@@ -77,18 +77,22 @@ typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX
 // or the envelope point selector (selector). False for a row that is not there. ui may be NULL (the envelope rows then name point 1).
 typedef struct { int op, v, cfg; bool selector; } fm_row_t;
 bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out);
+// What row `row` (1-based) of a page sets, as a target (a module's value, an FM value, a GENERAL setting, a global or sequencer value);
+// false for a row that is not one (FM's envelope point selector).
+bool ui_page_row_target(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row, macro_t *out);
 static inline bool graph_is_fm(graph_t g) { return g == GRAPH_FM || g == GRAPH_FM_OP || g == GRAPH_FM_ENV; }
 
 /* ---- ui_pages.c ---- */
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out);
 // A module's pages for the map's node page (scr_node.c, 2026-11-27): its pages in order (a DEST page only while it modulates), then SET (its
 // hidden settings and Reset: what its cog opens) for a module with a cog. Returns how many; defs[i] = the page def, or UI_PAGE_SET.
-#define UI_NODE_PAGES 8
+#define UI_NODE_PAGES 16                 // (FM's voice: FM SYNTH, then each of the 6 operators and its envelope)
 #define UI_PAGE_SET   0x7F
 int  ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]);
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out);     // def UI_PAGE_SET: the hidden settings, then Reset
-// Any node's pages (nav_graph.h's node numbers): a module's (the two above), or the AMP's (the global AMP ENV and AMP CURVE: their defs
-// are global page defs, out->slot GLOBAL_PAGE). 0 pages: a node with no page.
+// Any node's pages (nav_graph.h's node numbers): a module's (the two above), the AMP's (the global AMP ENV and AMP CURVE) or the voice's
+// (FM: FM SYNTH and each operator's two pages; Strings: its four and AMP ENV): their defs are global page defs, out->slot GLOBAL_PAGE.
+// 0 pages: a node with no page.
 int  ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]);
 void ui_node_page(const rack_t *rack, int node, int def, page_t *out);
 // What a page shows and does, for any page (the main view's and the node page's): its picture in `box`; row `row`'s (1-based) label and

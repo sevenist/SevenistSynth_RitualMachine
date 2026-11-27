@@ -90,8 +90,8 @@ static bool entry_drive(app_t *app, mod_entry_t me, int col, knob_drive_t *d) {
     return true;
 }
 
-// R1..R3 (2026-11-27): place k of the focused module (synth_ui_map_shown), a branch's level when the focus is the MIX, the AMP's Atk /
-// Dec / Rel when it is the AMP, from every screen of the synth (synth_ui_focus_target: 1 = *t, 0 = nothing there, -1 = no focus). In the
+// R1..R3 (2026-11-27): place k of the focused module (synth_ui_map_shown), a branch's level when the focus is the MIX, the AMP's or the
+// voice's values (synth_ui_node_r_target), from every screen of the synth (synth_ui_focus_target: 1 = *t, 0 = nothing there, -1 = no focus). In the
 // Pads section they play macros 1..3, as before (the synth's modules are not on show there): -2.
 static int r_target(app_t *app, int k, macro_t *t) {
     if (in_pads(app)) return -2;
@@ -150,13 +150,10 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
             const int k = i - SYNTH_UI_COL_KNOBS;
             macro_t t;
             const int got = r_target(app, k, &t);
-            if (got >= 0) {                                             // ... the focused module's value in place k (the MIX's level, the AMP's time)
-                if (got > 0 && t.kind == MACRO_MIX) {
-                    snprintf(d->cell.label, sizeof d->cell.label, "Lvl%d", t.id + 1);
-                    d->cell.value = app->rack.br_lvl[t.id];
-                } else if (got > 0 && t.kind == MACRO_GLOBAL) {
-                    snprintf(d->cell.label, sizeof d->cell.label, "%s", param_label((param_id_t)t.prm));
-                    d->cell.value = param_norm(&app->params, (param_id_t)t.prm);
+            if (got >= 0) {                                             // ... the focused module's value in place k (the MIX's, the AMP's, the voice's)
+                if (got > 0 && t.kind != MACRO_MODULE) {
+                    synth_ui_target_short(&app->rack, &t, d->cell.label, (int)sizeof d->cell.label);
+                    d->cell.value = synth_ui_target_peek(&app->params, &app->seq, &app->rack, &t);
                 } else if (got > 0) {
                     const int slot = rack_find(&app->rack, t.id), p = t.prm;
                     const rack_slot_t *s = &app->rack.slot[slot];

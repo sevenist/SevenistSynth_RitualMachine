@@ -542,6 +542,25 @@ int synth_ui_target_reset(synth_params_t *params, seq_t *seq, rack_t *rack, cons
     }
 }
 
+void synth_ui_target_short(const rack_t *rack, const macro_t *m, char *out, int n) {
+    out[0] = 0;
+    switch (m->kind) {
+        case MACRO_GLOBAL: snprintf(out, (size_t)n, "%s", param_label((param_id_t)m->prm)); break;
+        case MACRO_FM:     if (dx7_value_valid(m->id, m->prm)) snprintf(out, (size_t)n, "%s", dx7_value_label(m->id, m->prm)); break;
+        case MACRO_MIX:    snprintf(out, (size_t)n, "Lvl%d", m->id + 1); break;
+        case MACRO_MODULE: {
+            const int slot = rack_find(rack, m->id);
+            if (slot != RACK_NONE) snprintf(out, (size_t)n, "%s", rack_slot_mparam_label(&rack->slot[slot], m->prm));
+            break;
+        }
+        default: {
+            char name[24];
+            if (synth_ui_target_describe(NULL, NULL, rack, m, name, sizeof name, NULL, 0)) snprintf(out, (size_t)n, "%s", name);
+            break;
+        }
+    }
+}
+
 bool synth_ui_target_describe(const synth_params_t *params, const seq_t *seq, const rack_t *rack, const macro_t *m, char *name, int nn, char *value, int nv) {
     switch (m->kind) {
         case MACRO_MODULE: {
@@ -606,13 +625,19 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
     get_page(ui, rack, ui->page, &pg);
     const int row = ui->row;
     if (row < 1 || row > pg.count || !row_is_knobbable(rack, &pg, row)) return false;
+    return ui_page_row_target(ui, rack, &pg, row, out);
+}
+
+bool ui_page_row_target(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row, macro_t *out) {
+    if (row < 1 || row > pg->count) return false;
     fm_row_t r;
-    if (graph_is_fm(pg.graph) && fm_page_row(ui, &pg, row, &r)) {
+    if (graph_is_fm(pg->graph)) {
+        if (!fm_page_row(ui, pg, row, &r) || r.selector) return false;
         *out = r.cfg >= 0 ? (macro_t){MACRO_CFG, 0, (uint8_t)r.cfg} : (macro_t){MACRO_FM, (uint8_t)r.op, (uint8_t)r.v};
-    } else if (pg.slot != GLOBAL_PAGE) {
-        *out = (macro_t){MACRO_MODULE, rack->slot[pg.slot].id, (uint8_t)(pg.graph == GRAPH_EG ? 3 * ui->eg_pt + (row - 2) : pg.params[row - 1])};
-    } else if (pg.graph == GRAPH_SEQ_CFG) *out = (macro_t){MACRO_SEQ, 0, (uint8_t)pg.params[row - 1]};
-    else                                  *out = (macro_t){MACRO_GLOBAL, 0, (uint8_t)pg.params[row - 1]};
+    } else if (pg->slot != GLOBAL_PAGE) {
+        *out = (macro_t){MACRO_MODULE, rack->slot[pg->slot].id, (uint8_t)(pg->graph == GRAPH_EG ? 3 * ui->eg_pt + (row - 2) : pg->params[row - 1])};
+    } else if (pg->graph == GRAPH_SEQ_CFG) *out = (macro_t){MACRO_SEQ, 0, (uint8_t)pg->params[row - 1]};
+    else                                   *out = (macro_t){MACRO_GLOBAL, 0, (uint8_t)pg->params[row - 1]};
     return true;
 }
 

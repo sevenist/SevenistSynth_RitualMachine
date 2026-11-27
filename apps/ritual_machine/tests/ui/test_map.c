@@ -77,10 +77,13 @@ TEST(a_synth_without_branches_has_one_chain_and_no_mix) {
     nav_build(&g, &r);
     CHECK_EQ(g.node[NAV_MIX].kind, NODE_NONE);
     CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);                                  // (FM: its operators have their own envelopes)
-    CHECK_EQ(g.node[0].depth, 0);  CHECK_EQ(g.node[1].depth, 1);
-    CHECK_EQ(g.node[NAV_PLUSM].depth, 2);
+    CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);                               // the FM voice on top, row M under it
+    CHECK_EQ(g.node[NAV_VOICE].depth, 0);
+    CHECK_EQ(g.node[0].depth, 1);  CHECK_EQ(g.node[1].depth, 2);
+    CHECK_EQ(g.node[NAV_PLUSM].depth, 3);
     CHECK_EQ(g.node[NAV_PLUS1].kind, NODE_NONE);                                // no branches: no branch's +
-    CHECK_EQ(g.node[NAV_OUT].depth, 3);
+    CHECK_EQ(g.node[NAV_OUT].depth, 4);
+    CHECK(has_edge(&g, NAV_VOICE, 0, EDGE_AUDIO));
     CHECK(has_edge(&g, 1, NAV_OUT, EDGE_AUDIO));
 }
 
@@ -1300,4 +1303,108 @@ TEST(in_colour_the_r_knob_colours_match_their_leds) {
     CHECK_EQ(ui_rgb(UC_R3), CANVAS_HEX(0x3C78FF));
     const led_color_t y = led_shade_rgb(led_map_knob_shade(0, true)), p = led_shade_rgb(led_map_knob_shade(1, true)), s = led_shade_rgb(led_map_knob_shade(2, true));
     CHECK(near_led(y, 0xFF, 0xC8, 0x00) && near_led(p, 0xFF, 0x00, 0x8C) && near_led(s, 0x3C, 0x78, 0xFF));
+}
+
+/* ---- FM's and Strings' voice node (step 6 of removing ED, 2026-11-27) ---- */
+
+static void map_on(synth_type_t type) {
+    ui_fresh();
+    ui_set_type(type);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
+    ui_app.ui.row = NAV_VOICE + 1;                                                  // the cursor on the voice
+}
+
+TEST(fm_has_a_voice_node_whose_page_holds_the_patch_and_every_operator) {
+    map_on(SYNTH_FM);
+    nav_graph_t g;
+    nav_build(&g, &ui_app.rack);
+    CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);
+    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);
+    ev(UI_LATCH);                                                                   // a push: its page at once
+    CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);
+    int defs[UI_NODE_PAGES];
+    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 1 + 2 * DX7_OPS);   // FM SYNTH, then OPn, OPn ENV for each operator
+    page_t first;
+    ui_node_page(&ui_app.rack, NAV_VOICE, defs[0], &first);
+    CHECK_STR(first.title, "FM SYNTH");
+    CHECK_EQ(defs[1], GP_FM_OP_BASE);
+    CHECK_EQ(defs[2], GP_FM_ENV_BASE);
+    app_draw_frame(&ui_app);
+    ui_app.ui.row = 3;                                                              // the picker: OP1, then OP1 ENV
+    ev(UI_NAV_RIGHT);
+    app_draw_frame(&ui_app);
+    ui_app.ui.row = 5;                                                              // OP1's Lvl
+    const int lvl = ui_app.rack.cfg.fm.op[0].level;
+    ev(UI_LATCH);
+    CHECK(ev(UI_NAV_LEFT));
+    CHECK_EQ(ui_app.rack.cfg.fm.op[0].level, lvl - 1);
+    ui_app.ui.latched = false;
+    ui_app.ui.row = 3;
+    ev(UI_NAV_RIGHT);                                                               // OP1 ENV: Pt picks the point, Lvl edits it
+    page_t pg;
+    ui_node_page(&ui_app.rack, NAV_VOICE, defs[ui_app.ui.map_mpage], &pg);
+    CHECK_STR(pg.title, "OP1 ENV");
+    ui_app.ui.row = 5;
+    ev(UI_LATCH);
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(ui_app.ui.fm_pt, 1);
+    ui_app.ui.latched = false;
+    app_draw_frame(&ui_app);
+    for (int k = 0; k < 1 + 2 * DX7_OPS; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }   // every page draws
+    app_ui_event(&ui_app, UI_BACK);
+    CHECK_EQ(ui_app.ui.map_at, 0);
+    CHECK_EQ(ui_app.ui.row, NAV_VOICE + 1);
+}
+
+TEST(r1_r2_drive_fms_algo_and_feedback_when_its_voice_is_focused) {
+    map_on(SYNTH_FM);
+    ev_idle(1);
+    macro_t t;
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);
+    CHECK(t.kind == MACRO_FM && t.id == DX7_GLOBAL_OP && t.prm == DXG_ALGO);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 1, &t), 1);
+    CHECK(t.kind == MACRO_FM && t.prm == DXG_FB);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 0);            // R3: nothing there
+    ui_app.rack.cfg.fm.feedback = 7;
+    for (int v = INPUT_VALUE_MAX; v >= 0; v -= 32) ev_knob(CTL_KNOB_R2, v);
+    ev_knob(CTL_KNOB_R2, 0);
+    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 1, NULL));
+    CHECK_EQ(ui_app.rack.cfg.fm.feedback, 0);
+    knob_drive_t pot[APP_POTS];
+    app_knobs_resolve(&ui_app, pot);
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS].cell.label, "Algo");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, "Fb");
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));
+    app_draw_frame(&ui_app);
+    CHECK(synth_ui_map_zoom(&ui_app.ui, -2));
+    app_draw_frame(&ui_app);
+}
+
+TEST(strings_have_a_voice_node_with_its_four_pages_and_the_amp_envelope) {
+    map_on(SYNTH_STRINGS);
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
+    int defs[UI_NODE_PAGES];
+    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 5);                 // STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV
+    page_t pg;
+    ui_node_page(&ui_app.rack, NAV_VOICE, defs[4], &pg);
+    CHECK_STR(pg.title, "AMP ENV");
+    for (int k = 0; k < 5; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }
+    ui_app.ui.map_mpage = 0;
+    ui_app.ui.row = 5 + 2;                                                          // STRINGS: Det
+    const float det = ui_app.params.str.detune;
+    ev(UI_LATCH);
+    CHECK(ev(UI_NAV_RIGHT));
+    CHECK(ui_app.params.str.detune > det);
+    ui_app.ui.latched = false;
+    macro_t t;
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);            // R1..R3: Det, the filter's Cut and Res
+    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_STR_DETUNE);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 1);
+    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_STR_FRES);
+    ui_set_type(SYNTH_MODULAR);                                                     // a rack type: no voice node, its page closes
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_map_screen);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), -1);
 }

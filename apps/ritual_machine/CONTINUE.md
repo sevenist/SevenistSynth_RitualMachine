@@ -42,7 +42,14 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    its wide tile shows the three bars. My choices: one AMP for both branches (the engine has one envelope's settings for both amps; two
    tiles would edit the same values); R1..R3 = Atk / Dec / Rel (Sus is a level: on the page), fixed (Mod + Select does nothing there);
    the branches' ends now say "> AMP" in the strip and the graph's menu. The ED pages AMP ENV / AMP CURVE stay until step 7.
-6. [ ] The FM / Strings voice node.
+6. [x] The FM / Strings voice node (`NAV_VOICE`, `NODE_VOICE`, "FM" / "STR", the sources' green): at the top of the map, feeding row M
+   (FM / Strings only). A push opens its page at once: FM = FM SYNTH (Patch Algo Fb Vol, the operator tree), then OPn and OPn ENV for
+   each operator (13 pages, `UI_NODE_PAGES` 8 -> 16); Strings = STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV. The rows are ED's
+   (FM's envelope point selector included); a bar on every value read exactly (`ui_page_row_target` + `synth_ui_target_peek`).
+   Focused (`SYNTH_UI_FOCUS_VOICE`) R1..R3 (`synth_ui_node_r_target`, shared with the AMP): FM Algo, Fb, R3 nothing; Strings Det, the
+   filter's Cut and Res. The knob legend's and tiles' labels come from `synth_ui_target_short`. My choices: FM's R3 left empty (an
+   operator's level means something else in each algorithm; Vol is the master volume); the synth's own pages show their whole title in
+   the picker ("OP2 ENV", "AMP ENV": only a module's number is cut). The engine is unchanged.
 7. [ ] ED removed: the views (SQ RK PF PR ST), home = the map, jumps and learn from the node page, HWV1.
 8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes.
 

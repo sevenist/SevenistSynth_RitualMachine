@@ -185,7 +185,7 @@ typedef struct {
     float   knob_norm[SYNTH_UI_CATCH_KNOBS];      // what each knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
     uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen;
                                                   // SYNTH_UI_FOCUS_MIX: the MIX node (R1 / R2: the branches' levels); SYNTH_UI_FOCUS_AMP:
-                                                  // the AMP node (R1..R3: its Atk, Dec, Rel)
+                                                  // the AMP node, SYNTH_UI_FOCUS_VOICE the FM / Strings voice (synth_ui_node_r_target)
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -309,6 +309,8 @@ float synth_ui_target_peek(synth_params_t *params, seq_t *seq, rack_t *rack, con
 // The target's name ("FL1 Cut", "Vol") and value text (value NULL: the name only, params / seq unused); false when it has none
 // (MACRO_NONE, or its module was deleted).
 bool synth_ui_target_describe(const synth_params_t *params, const seq_t *seq, const rack_t *rack, const macro_t *m, char *name, int nn, char *value, int nv);
+// A short name for a bar or a knob's legend cell: a global value's ("Atk"), an FM value's ("Fb"), a branch's level ("Lvl1"), a module's ("Cut").
+void synth_ui_target_short(const rack_t *rack, const macro_t *m, char *out, int n);
 // The parameter under the cursor as a target (a page row a knob may drive, or a GENERAL tab setting that changes live); false when none.
 bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t *out);
 // Recomputes whether each col knob is in sync with what it drives now. Call after a manual change (page, row, a modifier, a value edited by
@@ -320,8 +322,12 @@ bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
 #define SYNTH_UI_FOCUS_MIX 0xFF                                     // (no module has that id: they are numbered 1..RACK_MAX)
 #define SYNTH_UI_FOCUS_AMP 0xFE
-int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX, the AMP)
-int  synth_ui_amp_r_param(int k);                                      // the AMP's value in place k (its tile's, R(k+1)'s): a param_id_t; -1 none
+#define SYNTH_UI_FOCUS_VOICE 0xFD
+int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX, the AMP, the voice)
+// What R(k+1) drives on the AMP or the voice node (nav_graph.h's NAV_AMP / NAV_VOICE; their wide tile's values, fixed): AMP Atk Dec Rel;
+// FM Algo Fb; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
+bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t);
+bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the AMP / the voice while on the map
 int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
 bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);
 bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)

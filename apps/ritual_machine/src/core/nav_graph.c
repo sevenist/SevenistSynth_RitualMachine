@@ -9,6 +9,7 @@ static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) {
 void nav_build(nav_graph_t *g, const rack_t *r) {
     memset(g, 0, sizeof *g);                                    // NODE_NONE is 0
     const bool branches = synth_type_is_rack(r->cfg.type) && !r->fx;
+    const bool voice = (synth_type_is_fm(r->cfg.type) || synth_type_is_strings(r->cfg.type)) && !r->fx;
     int row_of[RACK_MAX] = {0};                                 // the chain a module is in (everything is row M without branches)
     int d[RACK_ROWS] = {0};                                     // the next depth of each chain
     int n_mod = 0;
@@ -39,12 +40,13 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
     }
     if (room) g->node[NAV_PLUS_MOD] = (nav_node_t){NODE_PLUS, -1, (int8_t)(2 + (n_mod & 1)), (int8_t)(n_mod / 2), (int8_t)(branches ? 0 : ROW_M)};
     const int amp_depth = branches ? (d[0] > d[1] ? d[0] : d[1]) + add : 0, mix_depth = amp_depth + 1;
-    const int m_base = branches ? mix_depth + 1 : 0;            // row M starts under the MIX
+    const int m_base = branches ? mix_depth + 1 : voice ? 1 : 0;   // row M starts under the MIX (under the voice: FM, Strings)
     for (int i = 0; i < r->count && i < RACK_MAX; i++) if (row_of[i] == ROW_M) g->node[i].depth = (int8_t)(g->node[i].depth + m_base);
     if (branches) {
         g->node[NAV_AMP] = (nav_node_t){NODE_AMP, -1, 0, (int8_t)amp_depth, ROW_M};
         g->node[NAV_MIX] = (nav_node_t){NODE_MIX, -1, 0, (int8_t)mix_depth, ROW_M};
     }
+    if (voice) g->node[NAV_VOICE] = (nav_node_t){NODE_VOICE, -1, 0, 0, ROW_M};
     if (room) g->node[NAV_PLUSM] = (nav_node_t){NODE_PLUS, -1, 0, (int8_t)(m_base + d[ROW_M]), ROW_M};
     g->node[NAV_OUT] = (nav_node_t){NODE_OUT, -1, 0, (int8_t)(m_base + d[ROW_M] + add), ROW_M};
     for (int i = 0; i < NAV_NODES; i++) if (g->node[i].kind && g->node[i].depth + 1 > g->rows) g->rows = g->node[i].depth + 1;
@@ -58,6 +60,7 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
         add_edge(g, i, next >= 0 ? next : (row_of[i] == ROW_M ? NAV_OUT : NAV_AMP), EDGE_AUDIO);
     }
     if (branches) { add_edge(g, NAV_AMP, NAV_MIX, EDGE_AUDIO); add_edge(g, NAV_MIX, first_m, EDGE_AUDIO); }
+    if (voice) add_edge(g, NAV_VOICE, first_m, EDGE_AUDIO);
 
     // the modulation cables: a modulator (or an oscillator with a target) to its target; a motion sequencer has one per lane
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
@@ -155,6 +158,9 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
         layer[NAV_AMP] = deep;
         layer[NAV_MIX] = deep + 1;
         top = deep + 2;
+    } else if (g->node[NAV_VOICE].kind == NODE_VOICE) {
+        layer[NAV_VOICE] = 0;
+        top = 1;
     }
     for (int j = 0; j < len[2]; j++) layer[seq[2][j]] = top + j;
     layer[NAV_OUT] = top + len[2];
@@ -180,6 +186,7 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
         LINK(NAV_AMP, NAV_MIX, 0.0f, 1.0f);
         LINK(NAV_MIX, len[2] ? seq[2][0] : NAV_OUT, 0.0f, 1.0f);
     }
+    if (g->node[NAV_VOICE].kind == NODE_VOICE) LINK(NAV_VOICE, len[2] ? seq[2][0] : NAV_OUT, 0.0f, 1.0f);
     if (len[2]) LINK(seq[2][len[2] - 1], NAV_OUT, 0.0f, 1.0f);
     for (int e = 0; e < g->n_edges; e++) {
         const nav_edge_t *ed = &g->edge[e];
@@ -199,7 +206,7 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
         column[i] = -1;
         key[i] = 4 * NAV_NODES + i;
         if (in_chain(nd)) { column[i] = nd->row == 0 ? 0 : nd->row == 1 ? 2 : 1; key[i] = (column[i] + 1) * NAV_NODES + i; }
-        else if (nd->kind == NODE_MIX || nd->kind == NODE_OUT || nd->kind == NODE_AMP) { column[i] = 1; key[i] = 2 * NAV_NODES + i; }
+        else if (nd->kind == NODE_MIX || nd->kind == NODE_OUT || nd->kind == NODE_AMP || nd->kind == NODE_VOICE) { column[i] = 1; key[i] = 2 * NAV_NODES + i; }
     }
     for (int k = 0; k < n; k++)                                 // a modulator pulled to the left of its target goes first
         if (lk[k].dx < 0) key[lk[k].b] = i_min(key[lk[k].b], lk[k].b);

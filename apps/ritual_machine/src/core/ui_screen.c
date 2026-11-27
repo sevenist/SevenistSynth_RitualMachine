@@ -280,9 +280,8 @@ const screen_def_t *screen_for_tab(tab_t t) {
 
 const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t t) {
     if ((t != TAB_RACK && t != TAB_MAP) || !ui->map_at) return screen_for_tab(t);
-    const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, or the AMP
-    const bool amp = node == NAV_AMP && synth_type_is_rack(rack->cfg.type) && !rack->fx;
-    if (node >= rack->count && !amp) return &scr_map_screen;
-    if (amp) return &scr_node_screen;
+    const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, the AMP, the voice
+    if (!synth_ui_node_has_page(rack, node)) return &scr_map_screen;
+    if (node >= RACK_MAX) return &scr_node_screen;
     return ui->map_pick ? &scr_pick_screen : &scr_node_screen;
 }

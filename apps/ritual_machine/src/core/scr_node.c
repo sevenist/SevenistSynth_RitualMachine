@@ -79,37 +79,52 @@ static void pic_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
 
 static bool value_enabled(const ui_ctx_t *c) { return on_values(c) && c->arg < rack_mparam_count(type_of(c)); }
 
-// A modulator drives this value: its target is this module and its parameter has the value's name (the rack names a target's parameters
-// with the same short names as the module's own values).
+// A modulator drives this value: a first target, a motion sequencer's lane or a modulation cable lands on this module, on the parameter
+// that has the value's name (the rack names a target's parameters with the same short names as the module's own values).
 static bool modulated(const ui_ctx_t *c, int i) {
     const rack_t *r = c->rack;
-    const char *label = rack_mparam_label(type_of(c), i);
+    const module_type_t t = type_of(c);
+    const char *label = rack_mparam_label(t, i);
+    const uint8_t id = slot_of(c)->id;
+    if (!label) return false;
     for (int k = 0; k < r->count; k++) {
         const rack_slot_t *m = &r->slot[k];
-        if (k == node_of(c) || !m->tgt_id || m->tgt_id != slot_of(c)->id || !rack_can_target((module_type_t)m->type)) continue;
-        const char *p = rack_param_name(type_of(c), m->tgt_param);
-        if (p && label && !strcmp(p, label)) return true;
+        if (k == node_of(c)) continue;
+        if (m->type == MOD_MSEQ) {
+            const ms_pattern_t *pat = rack_ms_const(r, k);
+            for (int l = 0; pat && l < MS_LANES; l++) if (pat->lane[l].tgt_id == id && !strcmp(rack_param_name(t, pat->lane[l].tgt_param), label)) return true;
+        } else if (rack_can_target((module_type_t)m->type) && m->tgt_id == id && !strcmp(rack_param_name(t, m->tgt_param), label)) return true;
     }
+    for (int k = 0; k < r->n_cables; k++)
+        if (r->cable[k].kind == CABLE_MOD && r->cable[k].to == id && rack_find(r, r->cable[k].from) != RACK_NONE &&
+            !strcmp(rack_param_name(t, r->cable[k].param), label)) return true;
     return false;
 }
+
+static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(type_of(c)); }
 
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     const rack_slot_t *s = slot_of(c);
     char val[16];
     rack_mparam_format(s, c->arg, val, sizeof val);
-    const float frac = rack_mparam_is_continuous(type_of(c), c->arg) ? rack_mparam_norm(s, c->arg) : -1.0f;
+    float frac = rack_mparam_is_continuous(type_of(c), c->arg) ? rack_mparam_norm(s, c->arg) : -1.0f;
+    if (is_depth(c, c->arg)) { rack_depth_format(c->rack, node_of(c), val, sizeof val); frac = rack_depth_norm(c->rack, node_of(c)); }   // as on its own page
+    const char *name = rack_slot_mparam_label(s, c->arg);
     int shown[RACK_SHOWN], k = RACK_SHOWN;                                           // on the map's wide tile: "R1".."R3", the knob's colour
     synth_ui_map_shown(c->rack, node_of(c), shown);
     while (k > 0 && shown[k - 1] != c->arg) k--;
     char label[16];
-    if (k > 0) snprintf(label, sizeof label, "%s R%d", rack_mparam_label(type_of(c), c->arg), k);
-    else snprintf(label, sizeof label, "%s", rack_mparam_label(type_of(c), c->arg));
+    if (k > 0) snprintf(label, sizeof label, "%s R%d", name, k);
+    else snprintf(label, sizeof label, "%s", name);
     static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
     uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)),
                  latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, modulated(c, c->arg));
 }
 
-static bool value_adjust(const ui_ctx_t *c, int dir) { return rack_mparam_adjust(slot_of(c), c->arg, dir); }
+static bool value_adjust(const ui_ctx_t *c, int dir) {
+    if (is_depth(c, c->arg)) return rack_depth_adjust(c->rack, node_of(c), dir);          // Dpth: in the target's unit (as on its own page)
+    return rack_mparam_adjust(slot_of(c), c->arg, dir);
+}
 
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
     const int slot = ui->map_at - 1, p = ui->row - 1 - E_V0;
@@ -131,7 +146,7 @@ bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
 /* ---------------- PORTS ---------------- */
 
 typedef enum { PORT_IN, PORT_OUT, PORT_MOD_IN, PORT_MOD_OUT, PORT_ADD } port_kind_t;
-typedef struct { port_kind_t kind; int other, mod_slot; char left[16], right[40]; ui_colour_t col; } port_t;
+typedef struct { port_kind_t kind; int other, mod_slot; char left[16], right[40]; ui_colour_t col; int cable1; } port_t;   // cable1: rack.cable index + 1 (0: a first target)
 
 static int ports(const ui_ctx_t *c, port_t *p) {
     const nav_graph_t *gr = graph(c);
@@ -158,27 +173,70 @@ static int ports(const ui_ctx_t *c, port_t *p) {
             n++;
         }
     }
-    for (int e = 0; e < gr->n_edges && n < PORTS - 1; e++) {                       // the modulations coming in
-        if (gr->edge[e].kind != EDGE_MOD || gr->edge[e].to != node) continue;
-        const int m = gr->edge[e].from;
-        const rack_slot_t *ms = &r->slot[m];
-        node_name(c, m, who, sizeof who);
-        p[n] = (port_t){PORT_MOD_IN, m, ms->type == MOD_MSEQ ? -1 : m, "", "", UC_MOD};
-        snprintf(p[n].left, sizeof p[n].left, "mod %s", ms->type == MOD_MSEQ ? "lane" : rack_param_name(t, ms->tgt_param));
-        depth[0] = 0;
-        if (ms->type != MOD_MSEQ && rack_depth_index((module_type_t)ms->type) >= 0) rack_depth_format(r, m, depth, sizeof depth);
+    // the modulations, read from the rack (each its own parameter and depth): coming in (first targets, a sequencer's lanes, the cables),
+    // then this module's own (its first target or its lanes, its cables)
+    const uint8_t id = r->slot[node].id;
+    for (int j = 0; j < r->count && n < PORTS - 1; j++) {
+        const rack_slot_t *m = &r->slot[j];
+        if (j == node) continue;
+        node_name(c, j, who, sizeof who);
+        if (m->type == MOD_MSEQ) {
+            const ms_pattern_t *pat = rack_ms_const(r, j);
+            for (int l = 0; pat && l < MS_LANES && n < PORTS - 1; l++) {
+                if (pat->lane[l].tgt_id != id) continue;
+                p[n] = (port_t){PORT_MOD_IN, j, -1, "", "", UC_MOD, 0};
+                snprintf(p[n].left, sizeof p[n].left, "mod %s", rack_param_name(t, pat->lane[l].tgt_param));
+                snprintf(p[n].right, sizeof p[n].right, "<- %s L%d", who, l + 1);
+                n++;
+            }
+        } else if (rack_can_target((module_type_t)m->type) && m->tgt_id == id) {
+            depth[0] = 0;
+            if (rack_depth_index((module_type_t)m->type) >= 0) rack_depth_format(r, j, depth, sizeof depth);
+            p[n] = (port_t){PORT_MOD_IN, j, j, "", "", UC_MOD, 0};
+            snprintf(p[n].left, sizeof p[n].left, "mod %s", rack_param_name(t, m->tgt_param));
+            snprintf(p[n].right, sizeof p[n].right, "<- %s %s", who, depth);
+            n++;
+        }
+    }
+    for (int k = 0; k < r->n_cables && n < PORTS - 1; k++) {
+        const int a = r->cable[k].kind == CABLE_MOD && r->cable[k].to == id ? rack_find(r, r->cable[k].from) : RACK_NONE;
+        if (a == RACK_NONE) continue;
+        node_name(c, a, who, sizeof who);
+        rack_cable_format(r, k, depth, sizeof depth);
+        p[n] = (port_t){PORT_MOD_IN, a, a, "", "", UC_MOD, k + 1};
+        snprintf(p[n].left, sizeof p[n].left, "mod %s", rack_param_name(t, r->cable[k].param));
         snprintf(p[n].right, sizeof p[n].right, "<- %s %s", who, depth);
         n++;
     }
-    for (int e = 0; e < gr->n_edges && n < PORTS - 1; e++) {                       // this module's own modulation cables
-        if (gr->edge[e].kind != EDGE_MOD || gr->edge[e].from != node) continue;
-        const int ti = gr->edge[e].to;
+    const rack_slot_t *s = &r->slot[node];
+    if (s->type == MOD_MSEQ) {
+        const ms_pattern_t *pat = rack_ms_const(r, node);
+        for (int l = 0; pat && l < MS_LANES && n < PORTS - 1; l++) {
+            const int ti = pat->lane[l].tgt_id ? rack_find(r, pat->lane[l].tgt_id) : RACK_NONE;
+            if (ti == RACK_NONE) continue;
+            node_name(c, ti, who, sizeof who);
+            p[n] = (port_t){PORT_MOD_OUT, ti, -1, "mod out", "", UC_MOD, 0};
+            snprintf(p[n].right, sizeof p[n].right, "-> %s %s L%d", who, rack_param_name((module_type_t)r->slot[ti].type, pat->lane[l].tgt_param), l + 1);
+            n++;
+        }
+    } else if (rack_can_target(t) && s->tgt_id && n < PORTS - 1) {
+        const int ti = rack_find(r, s->tgt_id);
+        if (ti != RACK_NONE) {
+            node_name(c, ti, who, sizeof who);
+            depth[0] = 0;
+            if (rack_depth_index(t) >= 0) rack_depth_format(r, node, depth, sizeof depth);
+            p[n] = (port_t){PORT_MOD_OUT, ti, node, "mod out", "", UC_MOD, 0};
+            snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_param_name((module_type_t)r->slot[ti].type, s->tgt_param), depth);
+            n++;
+        }
+    }
+    for (int k = 0; k < r->n_cables && n < PORTS - 1; k++) {
+        const int ti = r->cable[k].kind == CABLE_MOD && r->cable[k].from == id ? rack_find(r, r->cable[k].to) : RACK_NONE;
+        if (ti == RACK_NONE) continue;
         node_name(c, ti, who, sizeof who);
-        const rack_slot_t *s = slot_of(c);
-        p[n] = (port_t){PORT_MOD_OUT, ti, s->type == MOD_MSEQ ? -1 : node, "mod out", "", UC_MOD};
-        depth[0] = 0;
-        if (s->type != MOD_MSEQ && rack_depth_index((module_type_t)s->type) >= 0) rack_depth_format(r, node, depth, sizeof depth);
-        snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, s->type == MOD_MSEQ ? "" : rack_param_name((module_type_t)r->slot[ti].type, s->tgt_param), depth);
+        rack_cable_format(r, k, depth, sizeof depth);
+        p[n] = (port_t){PORT_MOD_OUT, ti, node, "mod out", "", UC_MOD, k + 1};
+        snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_param_name((module_type_t)r->slot[ti].type, r->cable[k].param), depth);
         n++;
     }
     bool any_source = false;                                                       // the PICK list has something to offer
@@ -227,6 +285,7 @@ static void port_activate(const ui_ctx_t *c) {
 static bool port_adjust(const ui_ctx_t *c, int dir) {
     port_t p[PORTS];
     if (c->arg >= ports(c, p) || p[c->arg].mod_slot < 0) return false;
+    if (p[c->arg].cable1) return rack_cable_adjust(c->rack, p[c->arg].cable1 - 1, dir);   // a cable: its own depth
     return rack_depth_adjust(c->rack, p[c->arg].mod_slot, dir);
 }
 

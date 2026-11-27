@@ -538,14 +538,14 @@ bool rack_has_signal(const rack_t *r, int slot) {
 void rack_cycle_target(rack_t *r, int slot, int dir) {
     rack_slot_t *s = &r->slot[slot];
     if (!rack_can_target((module_type_t)s->type)) return;
-    // candidates: 0 = none, then every other module in slot order
+    // candidates: 0 = none, then every other module that takes modulation, in slot order (what the map's Connect offers: rack_mod_can)
     int cur = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;   // slot index or none
     int n = r->count;
     int pos = cur + 1;                     // 0 = none, 1..n = slot+1
     for (int k = 0; k <= n; k++) {
         pos = (pos + dir + n + 1) % (n + 1);
         if (pos == 0) { s->tgt_id = 0; s->tgt_param = 0; depth_reset(r, slot); return; }
-        if (pos - 1 != slot) { s->tgt_id = r->slot[pos - 1].id; s->tgt_param = 0; depth_reset(r, slot); return; }
+        if (pos - 1 != slot && rack_param_count((module_type_t)r->slot[pos - 1].type) > 0) { s->tgt_id = r->slot[pos - 1].id; s->tgt_param = 0; depth_reset(r, slot); return; }
     }
 }
 
@@ -861,6 +861,13 @@ void rack_depth_format(const rack_t *r, int slot, char *out, int n) {
     format_in(i >= 0 ? r->slot[slot].v[i] : 0, unit_of(r, slot), out, n);
 }
 
+float rack_depth_norm(const rack_t *r, int slot) {
+    const int i = rack_depth_index((module_type_t)r->slot[slot].type);
+    const depth_unit_t *u = unit_of(r, slot);
+    const float v = i >= 0 ? r->slot[slot].v[i] : 0, f = (v - u->min) / (u->max - u->min);
+    return f < 0 ? 0 : (f > 1 ? 1 : f);
+}
+
 static void depth_reset(rack_t *r, int slot) {
     const int i = rack_depth_index((module_type_t)r->slot[slot].type);
     if (i >= 0) r->slot[slot].v[i] = unit_of(r, slot)->def;
@@ -942,6 +949,11 @@ void rack_ms_toggle_step(ms_lane_t *l, int step) { l->active ^= (uint16_t)(1u <<
 
 int rack_mparam_count(module_type_t t) { return info[t].nmp; }
 const char *rack_mparam_label(module_type_t t, int i) { return info[t].mp[i].name; }
+
+const char *rack_slot_mparam_label(const rack_slot_t *s, int i) {
+    if (s->type == MOD_OSC && i == MP_OC_PW && rack_wave_id((int)s->v[MP_OC_WAVE]) >= OC_FIRST_ENGINE) return "Timb";
+    return rack_mparam_label((module_type_t)s->type, i);
+}
 
 bool rack_mparam_adjust(rack_slot_t *s, int i, int dir) {
     const float nv = pdesc_step(&info[s->type].mp[i], s->v[i], dir, g_fine_step);    // (an enumeration keeps its steps)

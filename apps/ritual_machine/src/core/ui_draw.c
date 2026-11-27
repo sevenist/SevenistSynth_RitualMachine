@@ -478,8 +478,7 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
             else snprintf(val, (size_t)n, "%s", rack_param_name((module_type_t)rack->slot[ti].type, ms->tgt_param));
         }
     } else if (ms) {
-        label = rack_mparam_label((module_type_t)ms->type, pg->params[i]);
-        if (ms->type == MOD_OSC && pg->params[i] == MP_OC_PW && rack_wave_id((int)ms->v[MP_OC_WAVE]) >= OC_FIRST_ENGINE) label = "Timb";
+        label = rack_slot_mparam_label(ms, pg->params[i]);
         rack_mparam_format(ms, pg->params[i], val, n);
         if (pg->params[i] == rack_depth_index((module_type_t)ms->type)) rack_depth_format(rack, pg->slot, val, n);
         if (ms->type == MOD_SAMPLER && pg->params[i] == MP_SM_FILE) file_label((int)ms->v[MP_SM_FILE] - 1, val, n);

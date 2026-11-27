@@ -148,9 +148,9 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
             if (slot >= 0) {                                            // ... on the wide map: the module's value in place k
                 if (p >= 0) {
                     const rack_slot_t *s = &app->rack.slot[slot];
-                    snprintf(d->cell.label, sizeof d->cell.label, "%s", rack_mparam_label((module_type_t)s->type, p));
+                    snprintf(d->cell.label, sizeof d->cell.label, "%s", rack_slot_mparam_label(s, p));
                     d->cell.state = 1;
-                    d->cell.value = rack_mparam_norm(s, p);
+                    d->cell.value = p == rack_depth_index((module_type_t)s->type) ? rack_depth_norm(&app->rack, slot) : rack_mparam_norm(s, p);
                     d->map_place = (int8_t)k;
                 }
                 continue;

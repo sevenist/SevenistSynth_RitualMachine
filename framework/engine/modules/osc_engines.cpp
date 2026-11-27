@@ -132,9 +132,13 @@ public:
         // trigger check or engine dispatch: one tight loop per engine. The loop around the engines was about 50 cycles per sample.
         bool edge = false;
         if (!varying) for (int i = 0; i < n; i++) if ((gate[i] > 16384) != gate_) { edge = true; break; }
+        // A modulated level (an LFO, an envelope, another oscillator on Lvl): the engine renders at full level, then each sample takes
+        // level + modulation (saturated, as Osc does: a negative level flips the polarity). Unmodulated, the level is applied in the loops.
+        const q15 *ml = p.mod[OSCX_LEVEL];
+        const q15 lv0 = ml ? kUnity : level_;
         if (!varying && !edge) {
             q15 *out = p.out[0];
-            const q15 lv = level_;
+            const q15 lv = lv0;
             switch (engine_) {
                 case OSCX_KARP: for (int i = 0; i < n; i++) out[i] = mul15(sat16(karp()), lv); break;
                 case OSCX_MODAL: for (int i = 0; i < n; i++) out[i] = mul15(sat16(modal(inc, false, i)), lv); break;
@@ -156,6 +160,7 @@ public:
                 case OSCX_FOLEY: for (int i = 0; i < n; i++) out[i] = mul15(sat16(foley(inc)), lv); break;
                 default: for (int i = 0; i < n; i++) out[i] = mul15(sat16(dust()), lv); break;
             }
+            if (ml) apply_level_mod(out, ml, n);
 #if defined(ENGINE_PROFILE) && defined(ARDUINO_ARCH_ESP32)
             g_osc_prof[engine_ < OSCX_ENGINES ? engine_ : 0] += esp_cpu_get_cycle_count() - prof_t0;
 #endif
@@ -188,14 +193,20 @@ public:
                 case OSCX_FOLEY: y = foley(inc); break;
                 default: y = dust(); break;
             }
-            p.out[0][i] = mul15(sat16(y), level_);
+            p.out[0][i] = mul15(sat16(y), lv0);
         }
+        if (ml) apply_level_mod(p.out[0], ml, n);
 #if defined(ENGINE_PROFILE) && defined(ARDUINO_ARCH_ESP32)
         g_osc_prof[engine_ < OSCX_ENGINES ? engine_ : 0] += esp_cpu_get_cycle_count() - prof_t0;
 #endif
     }
 
 private:
+    void apply_level_mod(q15 *out, const q15 *ml, int n) const {
+        const q15 l = level_;
+        for (int i = 0; i < n; i++) out[i] = mul15(out[i], sat16(l + ml[i]));
+    }
+
     /* ---- per block: derived values ---- */
     void prepare(uint32_t inc, q15 timbre, q15 morph) {
         switch (engine_) {

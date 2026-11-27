@@ -197,6 +197,7 @@ const char *rack_param_long(module_type_t t, int p);       // "Cutoff"
 // The module's own editable parameters (what its pages show), stored in slot.v[].
 int         rack_mparam_count(module_type_t t);
 const char *rack_mparam_label(module_type_t t, int i);
+const char *rack_slot_mparam_label(const rack_slot_t *s, int i);   // the same, as this module shows it (an engine's PW is "Timb")
 bool        rack_mparam_adjust(rack_slot_t *s, int i, int dir);                   // true if changed
 // Continuous access for knobs (as param_norm in synth_params.h): 0..1 of the range, of the log range for a logarithmic one; not enumerations.
 // set_norm rounds to the decimals the parameter shows.
@@ -265,6 +266,7 @@ const depth_unit_t *rack_depth_unit(module_type_t target, int param);      // NU
 int  rack_depth_index(module_type_t modulator);                            // slot.v[] index of the modulator's depth, -1 when it has none
 bool rack_depth_adjust(rack_t *r, int slot, int dir);                      // true if changed
 void rack_depth_format(const rack_t *r, int slot, char *out, int n);       // "+12st", "1.50oct", "40%"
+float rack_depth_norm(const rack_t *r, int slot);                         // its place 0..1 in the unit's range (a bar)
 bool rack_ms_depth_adjust(const rack_t *r, int slot, ms_lane_t *l, int dir);
 void rack_ms_depth_format(const rack_t *r, ms_lane_t *l, char *out, int n);
 

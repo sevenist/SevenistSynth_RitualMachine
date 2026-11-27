@@ -463,8 +463,9 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
             int p[RACK_SHOWN];
             k = synth_ui_map_shown(c->rack, n->slot, p);
             for (int i = 0; i < k; i++) {
-                snprintf(lbl[i], sizeof lbl[i], "%s", p[i] >= 0 ? rack_mparam_label(t, p[i]) : "");
-                bar[i] = (uw_bar_t){lbl[i], p[i] >= 0 ? rack_mparam_norm(s, p[i]) : -1.0f, knob_col[i]};
+                snprintf(lbl[i], sizeof lbl[i], "%s", p[i] >= 0 ? rack_slot_mparam_label(s, p[i]) : "");
+                const float v = p[i] < 0 ? -1.0f : p[i] == rack_depth_index(t) ? rack_depth_norm(c->rack, n->slot) : rack_mparam_norm(s, p[i]);
+                bar[i] = (uw_bar_t){lbl[i], v, knob_col[i]};
             }
         } else if (n->kind == NODE_MIX) {                      // the branches' levels
             kind = "1 + 2";

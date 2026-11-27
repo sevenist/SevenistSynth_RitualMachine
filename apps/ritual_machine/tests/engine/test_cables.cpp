@@ -122,6 +122,40 @@ TEST(a_modulator_drives_each_of_its_targets) {
     CHECK_EQ(cables_from(rg, node_of_slot(r, 3), Dst::Param), 2);
 }
 
+// The user, 2026-11-26: "LFO module doesn't seem to work on oscillator volume". The engines and the Mutable models ignored the modulation
+// of their level (only the classic waves read it). An LFO at 4 Hz on Lvl (0.5, +-50 %) must swing the loudness for every kind of generator.
+TEST(an_lfo_on_an_oscillator_level_moves_the_loudness_for_every_kind_of_generator) {
+    const int gens[] = {1, OC_FIRST_ENGINE + OSCX_FM2, OC_FIRST_MI + MI_CSAW, OC_FIRST_MI + MI_P_VA};   // a classic wave, an engine, Braids, Plaits
+    for (int gen : gens) {
+        rack_t r; synth_params_t p;
+        make_rack(r, p);
+        r.slot[0].v[MP_OC_WAVE] = static_cast<float>(rack_wave_pos(gen));
+        r.slot[0].v[MP_OC_LEVEL] = 0.5f;
+        CHECK(rack_insert_row(&r, 3, 0, MOD_LFO));
+        r.slot[3].v[MP_LF_RATE] = 4.0f;
+        CHECK(rack_mod_connect(&r, 3, 0, 1));                           // Lvl
+        r.slot[3].v[MP_LF_DEPTH] = 50.0f;                               // %
+        std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);
+        CHECK_EQ(engine_synth_init(fast.data(), fast.size(), bulk.data(), bulk.size()), 0);
+        engine_synth_build(&r, &p);
+        engine_synth_note_on(57);
+        const int frames = static_cast<int>(1.0 * engine_synth_sample_rate()) / 256 * 256, win = engine_synth_sample_rate() / 50;   // 20 ms windows
+        std::vector<int16_t> buf(static_cast<size_t>(frames) * 2);
+        engine_synth_render(buf.data(), frames);
+        engine_synth_shutdown();
+        double lo = 1e9, hi = 0;
+        for (int w = frames / 4; w + win <= frames; w += win) {
+            double s = 0;
+            for (int i = w; i < w + win; i++) s += static_cast<double>(buf[static_cast<size_t>(i) * 2]) * buf[static_cast<size_t>(i) * 2];
+            const double v = std::sqrt(s / win);
+            lo = std::min(lo, v); hi = std::max(hi, v);
+        }
+        std::printf("    generator %d: rms over 20 ms from %.0f to %.0f\n", gen, lo, hi);
+        CHECK(hi > 100.0);
+        CHECK(hi > 3.0 * lo);
+    }
+}
+
 TEST(the_rack_refuses_a_loop_a_source_input_and_too_many_cables) {
     rack_t r; synth_params_t p;
     make_rack(r, p);

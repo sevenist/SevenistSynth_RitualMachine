@@ -180,6 +180,7 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
     const q15 *mt = p.mod[MI_TIMBRE], *mm = p.mod[MI_MORPH_P], *mh = p.mod[MI_HARM];
     const q15 timbre = clamp_unit(timbre_ + (mt ? mt[0] : 0)), morph = clamp_unit(morph_ + (mm ? mm[0] : 0));
     const q15 harm = clamp_unit(harm_ + (mh ? mh[0] : 0));
+    const q15 *ml = p.mod[MI_LEVEL];      // a modulated level: level + modulation each sample (saturated, as Osc does)
     const ModelDef &d = kModels[model_];
     q15 *out = p.out[0];
     for (int c = 0; c < n; c += kChunk) {
@@ -194,7 +195,8 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
             o->set_parameters(timbre, morph);
             int16_t buf[kChunk];
             o->Render(sync_, buf, static_cast<size_t>(len));
-            for (int i = 0; i < len; i++) out[c + i] = mul15(buf[i], level_);
+            if (ml) for (int i = 0; i < len; i++) out[c + i] = mul15(buf[i], sat16(level_ + ml[c + i]));
+            else for (int i = 0; i < len; i++) out[c + i] = mul15(buf[i], level_);
         } else {
             plaits::EngineParameters ep;
             ep.trigger = d.perc ? (rise ? plaits::TRIGGER_RISING_EDGE : plaits::TRIGGER_LOW) | (gate_ ? plaits::TRIGGER_HIGH : 0)
@@ -209,9 +211,18 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
             if (d.aux) plaits_engine()->Render(ep, nullptr, o, static_cast<size_t>(len), &enveloped);
             else plaits_engine()->Render(ep, o, d.perc ? nullptr : aux, static_cast<size_t>(len), &enveloped);   // a drum skips its other model
             const float g = (d.gain < 0 ? -d.gain : d.gain) * q15_to_float(level_);
-            for (int i = 0; i < len; i++) {
-                const float v = d.gain < 0 ? fdsp::SoftLimit(o[i] * g) : o[i] * g;
-                out[c + i] = sat16(static_cast<int32_t>(v * 32767.0f));
+            if (ml) {
+                const float g1 = d.gain < 0 ? -d.gain : d.gain;
+                for (int i = 0; i < len; i++) {
+                    const float gi = g1 * q15_to_float(sat16(level_ + ml[c + i]));
+                    const float v = d.gain < 0 ? fdsp::SoftLimit(o[i] * gi) : o[i] * gi;
+                    out[c + i] = sat16(static_cast<int32_t>(v * 32767.0f));
+                }
+            } else {
+                for (int i = 0; i < len; i++) {
+                    const float v = d.gain < 0 ? fdsp::SoftLimit(o[i] * g) : o[i] * g;
+                    out[c + i] = sat16(static_cast<int32_t>(v * 32767.0f));
+                }
             }
         }
     }

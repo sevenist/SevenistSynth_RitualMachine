@@ -278,6 +278,34 @@ TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     CHECK_EQ(ui_app.ui.map_page, 1);                                               // ... still on the ports
 }
 
+// The user, 2026-11-26: the RACK map's node page and the module's own pages (EDIT) disagreed. A modulator's Dpth on its node page is in its
+// target's unit, as on its DEST page (it was the raw 0..2 value: one step clamped +2 oct or +50 % to 2), and a modulation cable's row shows
+// and changes that cable's depth, not the modulator's first target's.
+TEST(a_node_page_shows_depths_as_the_module_pages_do_and_each_cable_its_own) {
+    map_on_sample_rack();
+    rack_t *r = &ui_app.rack;
+    CHECK(rack_set_target(r, 3, 1, 0));                                            // LF: the filter's cutoff, +2.00 oct
+    CHECK(rack_mod_connect(r, 3, 0, 1));                                           // and a cable to the first oscillator's Lvl, +50 %
+    CHECK_EQ(r->n_cables, 1);
+    const float first = r->slot[3].v[MP_LF_DEPTH], cable = r->cable[0].amt;
+    ui_app.ui.map_at = 4;                                                          // the LFO's node page, its values
+    ui_app.ui.map_page = 0;
+    ui_app.ui.row = 4 + MP_LF_DEPTH;                                               // Dpth (the first value row is 4)
+    ev(UI_LATCH);
+    CHECK(ev(UI_NAV_RIGHT));
+    ui_app.ui.latched = false;
+    CHECK(r->slot[3].v[MP_LF_DEPTH] > first);                                      // one step of the octave unit up, not clamped to 2
+    CHECK(r->slot[3].v[MP_LF_DEPTH] < first + 0.5f);
+    CHECK_EQ(r->cable[0].amt, cable);
+    ui_app.ui.map_at = 1;                                                          // the oscillator's ports: in --, out -> FL, mod Lvl <- LF, "+"
+    ui_app.ui.map_page = 1;
+    ui_app.ui.row = 23 + 3;
+    const float now = r->slot[3].v[MP_LF_DEPTH];
+    CHECK(ev(UI_NAV_RIGHT));                                                       // its cable's depth, the first target's stays
+    CHECK(r->cable[0].amt > cable);
+    CHECK_EQ(r->slot[3].v[MP_LF_DEPTH], now);
+}
+
 TEST(the_pick_list_connects_a_modulator_to_a_parameter) {
     map_on_sample_rack();
     ui_app.ui.row = 1;                                                             // the first oscillator: its menu, Edit

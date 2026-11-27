@@ -293,7 +293,7 @@ static bool knob_new_position(synth_ui_t *ui, int knob, int key, int value) {
     const bool key_changed = ui->knob_key[knob] != key;
     if (!key_changed && ui->knob_pos[knob] == pos) return false;
     ui->knob_key[knob] = key; ui->knob_pos[knob] = pos;
-    if (knob >= SYNTH_UI_COL_KNOBS) return true;       // macro / volume knobs: no catch
+    if (knob >= SYNTH_UI_CATCH_KNOBS) return true;     // macro / volume knobs: no catch (R1..R3: their slots catch)
     if (key_changed) ui->knob_catch_dir[knob] = 127;   // new parameter: force re-catch (sentinel, resolved on first step_fn call)
     return true;
 }
@@ -454,6 +454,26 @@ bool synth_ui_knob_row_target(synth_ui_t *ui, synth_params_t *params, seq_t *seq
     drv_ctx_t fc;
     const knob_drv_t d = target_drv(&c, &fc);
     return col_knob_mapped(ui, rack, k, value, &d, mp);
+}
+
+bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int slot, int param, int value) {
+    if (k < 0 || k >= SYNTH_UI_R_KNOBS || slot < 0 || slot >= rack->count) return false;
+    const int kk = SYNTH_UI_COL_KNOBS + k;
+    ui->knob_val[kk] = value;
+    const mapping_t mp = ctl_map_plain((macro_t){MACRO_MODULE, rack->slot[slot].id, (uint16_t)param});
+    macro_ctx_t c;
+    if (!target_ctx(params, seq, rack, &mp.t, &c)) return false;
+    if (!knob_new_position(ui, kk, target_key(&mp.t), value)) return false;
+    drv_ctx_t fc;
+    const knob_drv_t d = target_drv(&c, &fc);
+    return col_knob_mapped(ui, rack, kk, value, &d, &mp);
+}
+
+bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob) {
+    const int kk = SYNTH_UI_COL_KNOBS + k;
+    if (knob) *knob = k >= 0 && k < SYNTH_UI_R_KNOBS && ui->knob_val[kk] >= 0 ? (float)ui->knob_val[kk] / (float)INPUT_VALUE_MAX : -1.0f;
+    if (k < 0 || k >= SYNTH_UI_R_KNOBS) return false;
+    return rack->cfg.knob_mode || (ui->knob_val[kk] >= 0 && ui->knob_catch_dir[kk] == 0);
 }
 
 bool synth_ui_knob_target(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int knob, const mapping_t *mp, int value) {
@@ -749,7 +769,7 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
 }
 
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt) {
-    for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
+    for (int k = 0; k < SYNTH_UI_CATCH_KNOBS; k++) {
         int8_t dir = 0;
         int key = -1;
         bool have = false;
@@ -810,7 +830,7 @@ void macros_default(synth_ui_t *ui, const rack_t *rack) {
     }
     if (lf != RACK_NONE) synth_ui_macro_add(ui, 2, &(macro_t){MACRO_MODULE, rack->slot[lf].id, MP_LF_RATE});
     for (int i = 0; i < SYNTH_UI_KNOBS; i++) { ui->knob_key[i] = -1; ui->knob_pos[i] = -1; }
-    for (int i = 0; i < SYNTH_UI_COL_KNOBS; i++) { ui->knob_catch_dir[i] = 127; ui->knob_val[i] = -1; ui->knob_cur[i] = -1; ui->knob_norm[i] = -1.0f; }   // force catch on first touch
+    for (int i = 0; i < SYNTH_UI_CATCH_KNOBS; i++) { ui->knob_catch_dir[i] = 127; ui->knob_val[i] = -1; ui->knob_cur[i] = -1; ui->knob_norm[i] = -1.0f; }   // force catch on first touch
 }
 
 /* ---------------- events ---------------- */

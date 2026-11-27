@@ -85,10 +85,11 @@ TEST(macro_drives_every_destination_through_its_mapping) {
     CHECK(synth_ui_macro_add(&ui_app.ui, 0, &(macro_t){MACRO_FM, 0, DXV_LEVEL}));
     CHECK(synth_ui_macro_add(&ui_app.ui, 0, &(macro_t){MACRO_FM, 1, DXV_LEVEL}));
     ui_app.ui.macro[0].d[1].min = 1.0f; ui_app.ui.macro[0].d[1].max = 0.0f;     // the second goes the other way
-    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
+    ui_app.rack.cfg.knob_mode = 1;                                          // (Direct: no catch)
+    ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);                               // K1 plays M1
     CHECK_EQ(fm()->op[0].level, 99);
     CHECK_EQ(fm()->op[1].level, 0);
-    ev_knob(CTL_KNOB_R1, 0);
+    ev_knob(CTL_COL_KNOB_0, 0);
     CHECK_EQ(fm()->op[0].level, 0);
     CHECK_EQ(fm()->op[1].level, 99);
 }
@@ -244,12 +245,13 @@ TEST(macro_drives_another_macro_down_a_chain) {
     CHECK(!synth_ui_macro_add(ui, 2, &m1));                                // M3 -> M1 would loop
     CHECK(!synth_ui_macro_add(ui, 0, &m1));                                // (itself)
     CHECK(!synth_ui_macro_add(ui, 0, &m2));                                // (already in it)
-    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);                                 // R1 plays M1
+    ui_app.rack.cfg.knob_mode = 1;                                         // (Direct: no catch)
+    ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);                              // K1 plays M1
     CHECK_EQ(ctl_pct(ui->macro[1].pos), 50);
     CHECK_EQ(ctl_pct(ui->macro[2].pos), 50);
     CHECK(fm()->op[0].level >= 48 && fm()->op[0].level <= 51);
     CHECK(fm()->op[1].level >= 48 && fm()->op[1].level <= 51);
-    ev_knob(CTL_KNOB_R1, 0);
+    ev_knob(CTL_COL_KNOB_0, 0);
     CHECK(fm()->op[0].level == 0 && fm()->op[1].level == 0);
     char name[24], val[16];
     CHECK(synth_ui_target_describe(&ui_app.params, &ui_app.seq, &ui_app.rack, &m2, name, sizeof name, val, sizeof val));

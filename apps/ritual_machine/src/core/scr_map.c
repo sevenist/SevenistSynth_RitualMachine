@@ -423,6 +423,18 @@ int synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]) {
     return n;
 }
 
+// The focus: the module the map's cursor is on (any zoom, no action under way), or the module whose node page is open. It stays when the
+// map is left, for R1..R3 on every other screen.
+int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
+    int s = RACK_NONE;
+    if (ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->rack_menu) {
+        if (ui->map_at) s = ui->map_at - 1;
+        else if (ui->map_act == MAP_ACT_NONE) s = ui->row - 1;
+    }
+    if (s >= 0 && s < rack->count) ui->focus_id = rack->slot[s].id;
+    return ui->focus_id ? rack_find(rack, ui->focus_id) : RACK_NONE;
+}
+
 int synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack) {
     if (!map_on_show(ui) || ui->map_zoom != 1 || ui->map_act != MAP_ACT_NONE) return -1;
     const int node = ui->row - 1;                                // (element i = node i; a module's node is its slot)
@@ -465,13 +477,15 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
             for (int i = 0; i < k; i++) {
                 snprintf(lbl[i], sizeof lbl[i], "%s", p[i] >= 0 ? rack_slot_mparam_label(s, p[i]) : "");
                 const float v = p[i] < 0 ? -1.0f : p[i] == rack_depth_index(t) ? rack_depth_norm(c->rack, n->slot) : rack_mparam_norm(s, p[i]);
-                bar[i] = (uw_bar_t){lbl[i], v, knob_col[i]};
+                float knob = -1.0f;                                  // the focused module: R1..R3 drive it; not caught yet, a tick
+                if (p[i] >= 0 && s->id == c->ui->focus_id && synth_ui_r_knob_caught(c->ui, c->rack, i, &knob)) knob = -1.0f;
+                bar[i] = (uw_bar_t){lbl[i], v, knob_col[i], knob};
             }
         } else if (n->kind == NODE_MIX) {                      // the branches' levels
             kind = "1 + 2";
             for (int b = 0; b < RACK_BRANCHES && k < RACK_SHOWN; b++) {
                 snprintf(lbl[k], sizeof lbl[k], "Lvl%d", b + 1);
-                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b], UC_BG};
+                bar[k] = (uw_bar_t){lbl[k], c->rack->br_lvl[b], UC_BG, -1.0f};
                 k++;
             }
         } else if (n->kind == NODE_OUT) kind = "the output";

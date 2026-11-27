@@ -35,7 +35,9 @@ void uw_wire(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         /
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small);
 void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
 // A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and a bar (frac < 0: no bar).
-typedef struct { const char *label; float frac; ui_colour_t col; } uw_bar_t;   // col: the bar's colour (UC_BG: the tile's family)
+// col: the bar's colour (UC_BG: the tile's family). knob >= 0: an R knob drives it and has not caught it yet: the bar is dim and a tick
+// marks where the knob stands (the value is where the bar ends); caught, the bar is in its full colour and has no tick.
+typedef struct { const char *label; float frac; ui_colour_t col; float knob; } uw_bar_t;
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator);
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds
@@ -44,7 +46,7 @@ int  uw_chip_w(u8g2_t *g, const gui_style_t *st, const char *text);             
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family);
 void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, bool focused);
 void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label, const char *value, float frac, ui_colour_t family,
-                  gui_state_t state, bool modulated);                            // frac < 0: no bar (a list value)
+                  gui_state_t state, bool modulated, float knob);   // knob >= 0: a knob not caught yet stands there (a tick)                            // frac < 0: no bar (a list value)
 // A row of a menu or a page in colour (the node page's look): its label left and its value right on a tile; focused: the cursor's frame;
 // latched: the value <between> in the accent, an accent frame; dim: a value that does not apply (n/a). One colour: the drawing kit's
 // field (gui_draw_field_state), as before.

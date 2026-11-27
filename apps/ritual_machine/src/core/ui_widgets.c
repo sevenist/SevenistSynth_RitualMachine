@@ -172,13 +172,20 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
         if (bar[i].frac < 0) continue;
         const float f = bar[i].frac > 1 ? 1 : bar[i].frac;
         const int w = (int)(f * (float)bw + 0.5f);
+        const bool away = bar[i].knob >= 0;
         if (col) {
             const ui_colour_t bc = bar[i].col != UC_BG ? bar[i].col : family;
-            ui_fill(g, bx, y + 2, bw, 2, ui_dim(bc));
-            ui_fill(g, bx, y + 2, w > 0 ? w : 1, 2, bc);
+            ui_fill(g, bx, y + 2, bw, 2, away ? UC_PANEL : ui_dim(bc));
+            ui_fill(g, bx, y + 2, w > 0 ? w : 1, 2, away ? ui_dim(bc) : bc);
         } else {
             u8g2_DrawHLine(g, bx, y + 3, bw);
-            if (w > 0) u8g2_DrawBox(g, bx, y + 2, w, 2);
+            if (w > 0 && !away) u8g2_DrawBox(g, bx, y + 2, w, 2);
+            else if (w > 0) u8g2_DrawPixel(g, bx + w - 1, y + 2);          // (one colour, not caught: the value's end alone)
+        }
+        if (away) {                                                     // where the knob stands
+            const float kf = bar[i].knob > 1 ? 1 : bar[i].knob;
+            const int kx = bx + (int)(kf * (float)(bw - 1) + 0.5f);
+            if (col) ui_fill(g, kx, y, 1, 6, UC_TEXT); else u8g2_DrawVLine(g, kx, y, 6);
         }
     }
     u8g2_SetFont(g, font);
@@ -294,19 +301,21 @@ void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, 
 }
 
 void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label, const char *value, float frac, ui_colour_t family,
-                  gui_state_t state, bool modulated) {
+                  gui_state_t state, bool modulated, float knob) {
     char lab[16];
     snprintf(lab, sizeof lab, "%s%s", label, modulated ? "~" : "");
     if (frac > 1) frac = 1;
     if (!ui_colour(g)) {
         gui_draw_field_state(g, st, r, lab, value, state);
         if (state == GUI_PLAIN && frac > 0) u8g2_DrawHLine(g, r.x, r.y + r.h - 1, (int)(frac * (float)r.w + 0.5f));
+        if (knob >= 0) { u8g2_SetDrawColor(g, 2); u8g2_DrawVLine(g, r.x + (int)((knob > 1 ? 1 : knob) * (float)(r.w - 1) + 0.5f), r.y, r.h); u8g2_SetDrawColor(g, 1); }
         return;
     }
     const int base = baseline_mid(g, r);
     ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
     if (frac > 0) ui_fill(g, r.x, r.y, (int)(frac * (float)r.w + 0.5f), r.h, ui_dim(family));
     if (modulated) ui_fill(g, r.x, r.y + r.h - 2, r.w, 2, UC_MOD);
+    if (knob >= 0) ui_fill(g, r.x + (int)((knob > 1 ? 1 : knob) * (float)(r.w - 1) + 0.5f), r.y, 1, r.h, UC_TEXT);   // a knob not caught yet
     char val[28];
     snprintf(val, sizeof val, state == GUI_LATCHED ? "<%s>" : "%s", value);
     if (!pair_fits(g, r, lab, val)) pair_overflow(g, r, base, lab, val, UC_TEXT, state == GUI_LATCHED ? family : UC_TEXT, state != GUI_PLAIN);

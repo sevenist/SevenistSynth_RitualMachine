@@ -246,14 +246,15 @@ TEST(leds_pots_measuring_never_moves_a_walked_value) {
 TEST(leds_macro_knobs_show_their_macros_colour_set_in_the_macros_tab) {
     ui_fresh();
     led_roles_init();
+    ui_app.rack.cfg.knob_mode = 1;                                                  // (Direct: no catch; K1 plays macro 1 since 2026-11-27)
     for (int a = 0; a < 8; a++)                                                     // 1..8 each its own; 9..16 start as 1..8 (too few colours)
         for (int b = a + 1; b < 8; b++) CHECK(ui_app.ui.macro[a].color != ui_app.ui.macro[b].color);
     for (int a = 8; a < SYNTH_UI_MACROS; a++) CHECK_EQ(ui_app.ui.macro[a].color, ui_app.ui.macro[a - 8].color);
     CHECK_STR(led_palette_name(ui_app.ui.macro[0].color), "Blue");
-    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);                                          // macro 1 at the top: the full Blue
+    ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);                                          // macro 1 at the top: the full Blue
     ev_idle(5);
     CHECK(ui_app.ui.macro[0].n > 0);
-    CHECK(near_rgb(ui_stub_led[CTL_KNOB_R1], 0, 0, 255));
+    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_0], 0, 0, 255));
     // the Color row: Blue -> Indigo
     ev_tap(CTL_BTN_1);
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_MACROS);
@@ -263,7 +264,7 @@ TEST(leds_macro_knobs_show_their_macros_colour_set_in_the_macros_tab) {
     CHECK_STR(led_palette_name(ui_app.ui.macro[0].color), "Indigo");
     ev_tap(CTL_BTN_1);
     ev_idle(5);
-    CHECK(near_rgb(ui_stub_led[CTL_KNOB_R1], 80, 0, 255));
+    CHECK(near_rgb(ui_stub_led[CTL_COL_KNOB_0], 80, 0, 255));
     // saved with the sound, read back; the sound's hash sees it
     const uint32_t h = patch_hash(&ui_app.rack, &ui_app.params, &ui_app.ui);
     static char txt[8192];

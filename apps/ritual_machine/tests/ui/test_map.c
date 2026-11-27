@@ -1023,29 +1023,42 @@ TEST(mod_select_on_a_node_page_puts_a_value_on_the_map_and_takes_it_off) {
     CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);
 }
 
-TEST(r_knobs_drive_the_selected_tiles_values_on_the_wide_map) {
+// The user, 2026-11-27: R1..R3 drive the focused module (the one last selected on the map) from every screen, with the catch, and the
+// tile shows where the knob stands until it has caught the value.
+TEST(r_knobs_drive_the_focused_module_from_every_screen_with_the_catch) {
     map_on_sample_rack();
-    ui_app.ui.row = 2;                                                              // the filter
+    ui_app.ui.row = 2;                                                              // the filter: the focus, at any zoom
     const float cut0 = ui_app.rack.slot[1].v[MP_FL_CUT];
-    ev_knob(CTL_KNOB_R1, 0);                                                        // zoom 0: R1 plays macro 1, not the cutoff
-    ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
-    CHECK(synth_ui_map_knob_slot(&ui_app.ui, &ui_app.rack) < 0);
-    ui_app.rack.slot[1].v[MP_FL_CUT] = cut0;
-    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));
-    CHECK_EQ(synth_ui_map_knob_slot(&ui_app.ui, &ui_app.rack), 1);
-    ev_knob(CTL_KNOB_R2, 0);
-    ev_knob(CTL_KNOB_R2, INPUT_VALUE_MAX);                                          // R2: the resonance (place 2)
+    ev_idle(1);
+    CHECK_EQ(synth_ui_focus_slot(&ui_app.ui, &ui_app.rack), 1);
+    ui_app.rack.slot[1].v[MP_FL_RES] = 0.5f;
+    ev_knob(CTL_KNOB_R2, INPUT_VALUE_MAX);                                          // R2: the resonance (place 2), far from it: not caught
+    CHECK(fabsf(ui_app.rack.slot[1].v[MP_FL_RES] - 0.5f) < 1e-6f);
+    float knob;
+    CHECK(!synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 1, &knob));
+    CHECK(knob > 0.99f);                                                            // the tick: where the knob stands
+    ev_knob(CTL_KNOB_R2, 0);                                                        // across the value: caught, it follows
+    ev_knob(CTL_KNOB_R2, INPUT_VALUE_MAX);
     CHECK(rack_mparam_norm(&ui_app.rack.slot[1], MP_FL_RES) > 0.99f);
+    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 1, NULL));
     CHECK_EQ(ui_app.rack.slot[1].v[MP_FL_CUT], cut0);
     ev_idle(2);
     CHECK(near_led(ui_stub_led[CTL_KNOB_R2], 255, 0, 140));                         // its LED: Pink, the colour of its bar (at the top: full)
     knob_drive_t pot[APP_POTS];
     app_knobs_resolve(&ui_app, pot);
     CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, rack_mparam_label(MOD_FILTER, MP_FL_RES));
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));                                       // back to the tiles: the macros again
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                        // the wide tiles draw it
+    app_draw_frame(&ui_app);
+    ui_app.ui.in_rack = false;                                                      // another screen: still the filter
+    ev_idle(1);
+    ev_knob(CTL_KNOB_R2, 0);
+    CHECK(rack_mparam_norm(&ui_app.rack.slot[1], MP_FL_RES) < 0.01f);
     app_knobs_resolve(&ui_app, pot);
-    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 1].map_place, -1);
+    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 1].map_place, 1);
+    app_set_section(&ui_app, true);                                                 // Pads: R1..R3 play macros 1..3, as before
+    app_knobs_resolve(&ui_app, pot);
     CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 1].macro, 1);
+    app_set_section(&ui_app, false);
 }
 
 TEST(in_colour_the_r_knob_colours_match_their_leds) {

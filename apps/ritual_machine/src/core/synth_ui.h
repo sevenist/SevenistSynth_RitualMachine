@@ -56,6 +56,8 @@ typedef enum {
 #define SYNTH_UI_MACROS       16
 #define SYNTH_UI_MACRO_LAYER(l) (SYNTH_UI_COL_KNOBS * ((l) + 1))    // the first macro of modifier layer l (MODL_SHIFT 0, MODL_MOD, MODL_BOTH)
 #define SYNTH_UI_KNOB_MACRO   SYNTH_UI_COL_KNOBS
+#define SYNTH_UI_R_KNOBS      3                                   // R1..R3: the focused module's 3 values (their knob slots SYNTH_UI_KNOB_MACRO + 0..2)
+#define SYNTH_UI_CATCH_KNOBS  (SYNTH_UI_COL_KNOBS + SYNTH_UI_R_KNOBS)   // the knobs with a catch: K1..K4, then R1..R3
 #define SYNTH_UI_KNOB_VOLUME  (SYNTH_UI_COL_KNOBS + SYNTH_UI_MACROS)
 #define SYNTH_UI_KNOBS        (SYNTH_UI_KNOB_VOLUME + 1)
 
@@ -174,10 +176,12 @@ typedef struct {
     int     joy_tab;                       // JOY tab (scr_joy.c): the axis shown
     int     knob_key[SYNTH_UI_KNOBS];      // what each knob last drove and where it was set (see knob_new_position)
     int     knob_pos[SYNTH_UI_KNOBS];
-    int8_t  knob_catch_dir[SYNTH_UI_COL_KNOBS]; // catch state per col knob: 0 = caught, -1 = turn left to catch, +1 = turn right
-    int     knob_cur[SYNTH_UI_COL_KNOBS];       // step of the driven parameter at the last catch refresh; -1 unknown, -2 the knob itself just set it
-    int     knob_val[SYNTH_UI_COL_KNOBS];       // last physical position of each col knob (0..INPUT_VALUE_MAX), -1 = not moved yet
-    float   knob_norm[SYNTH_UI_COL_KNOBS];      // what each col knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
+    // (K1..K4, then R1..R3: SYNTH_UI_CATCH_KNOBS)
+    int8_t  knob_catch_dir[SYNTH_UI_CATCH_KNOBS]; // catch state per knob: 0 = caught, -1 = turn left to catch, +1 = turn right
+    int     knob_cur[SYNTH_UI_CATCH_KNOBS];       // step of the driven parameter at the last catch refresh; -1 unknown, -2 the knob itself just set it
+    int     knob_val[SYNTH_UI_CATCH_KNOBS];       // last physical position of each knob (0..INPUT_VALUE_MAX), -1 = not moved yet
+    float   knob_norm[SYNTH_UI_CATCH_KNOBS];      // what each knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
+    uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -309,6 +313,10 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 #define MACRO_PAGE_ROW 0xFF
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
+// R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
+int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none
+bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int slot, int param, int value);
+bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)
 // The knob legend (apps/ritual_machine/docs/DESIGN.md ADR-046, rules R14 / R15; core/ui_legend.c): a zone at the bottom of a tall screen naming what each
 // column knob drives, laid out like the knobs (2 x 2 on HWV1, 1 x 4 on the panel). The screens leave it free; the app fills it and draws it.
 typedef struct {

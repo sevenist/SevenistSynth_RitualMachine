@@ -117,8 +117,10 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (k > 0) snprintf(label, sizeof label, "%s R%d", name, k);
     else snprintf(label, sizeof label, "%s", name);
     static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
+    float knob = -1.0f;                                                              // R1..R3 drive it and have not caught it: a tick
+    if (k > 0 && slot_of(c)->id == c->ui->focus_id && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
     uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)),
-                 latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, modulated(c, c->arg));
+                 latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, modulated(c, c->arg), knob);
 }
 
 static bool value_adjust(const ui_ctx_t *c, int dir) {
@@ -348,7 +350,7 @@ static bool to_adjust(const ui_ctx_t *c, int dir) {
 static void to_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     char v[20];
     to_value(c, v, sizeof v);
-    uw_value_row(g, st, r, "To", v, -1.0f, UC_MOD, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, false);
+    uw_value_row(g, st, r, "To", v, -1.0f, UC_MOD, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
 }
 
 // Where a source goes now: "-> FL2 Res", or "free".

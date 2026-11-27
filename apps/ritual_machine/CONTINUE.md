@@ -22,7 +22,10 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    defaults removed; the knobs light in their macro's colour and catch its first destination, in the menu too. My choices: the knobs keep
    their screen's job on the sequencer's step page (Note Len Vel Prob), the CURVES tab's point (K3 / K4) and the Pads screen; a synth tab
    over the pads leaves them idle, as before. The ED rows' catch arrow and the legend's page rows are gone (no knob drives a row).
-3. [ ] R1..R3: the focused module from every screen; their catch and its indicator (tile bars, node page rows, the legend).
+3. [x] R1..R3: the focused module (`ui->focus_id`: the map's cursor at any zoom, or the open node page; kept when the map is left) from every
+   synth screen, its tile's 3 values; the catch (`knob_*[4..6]`); until caught the tile's bar and the node page's row are dim with a white
+   tick where the knob stands (looked at in colour), the popup gives the way to turn. My choices: in the Pads section they still play macros
+   1-3 (the synth's modules are not on show there); no module focused yet: a popup "Pick a module on the map".
 4. [ ] The node page takes what ED's module pages had: Reset, the pictures, the EG point editor, the motion sequencer's steps.
 5. [ ] The AMP node.
 6. [ ] The FM / Strings voice node.

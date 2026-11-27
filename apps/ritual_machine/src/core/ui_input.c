@@ -866,6 +866,12 @@ static bool row_flips(const page_t *pg, int row) {
            (pg->graph == GRAPH_MS_LANE && (row == 3 || row == 4));
 }
 
+bool ui_page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const page_t *pg, int row, int dir) {
+    if ((pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE) && !seq) return false;
+    return page_row_step(ui, params, seq, rack, pg, row, dir);
+}
+bool ui_page_row_flips(const page_t *pg, int row) { return row_flips(pg, row); }
+
 // Enter on a page (the joystick's push, encoder B's): the cog opens / closes, a two-state row flips, a value latches / is released.
 static bool page_enter(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack) {
     if (ui->row == 0) return false;

@@ -142,6 +142,13 @@ bool screen_event(const screen_def_t *s, const ui_ctx_t *c, ui_event_t ev) {
             return false;
         case UI_LATCH:
             if (cur < 0) { if (s->header_push) { s->header_push(c); fix_focus(s, c); } return false; }
+            if ((s->el[cur].flags & EF_PUSH) && s->el[cur].adjust && el_enabled(s, c, cur)) {
+                const ui_ctx_t x = ctx_for(s, c, cur);
+                const bool changed = s->el[cur].adjust(&x, 0);
+                if (s->after_edit) s->after_edit(c);
+                fix_focus(s, c);
+                return changed;
+            }
             if (s->use_latch && s->el[cur].kind == EL_VALUE && el_enabled(s, c, cur)) ui->latched = !ui->latched;
             else if (s->el[cur].kind != EL_VALUE) activate_el(s, c, cur);          // a button, or a selector that opens what it selects
             return false;

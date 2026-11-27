@@ -458,6 +458,39 @@ static void draw_module_head(u8g2_t *g, const gui_style_t *st, const synth_ui_t 
     }
 }
 
+static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, const page_t *pg, int row,
+                            char *val, int n);
+
+// The hand-drawn pages' rows: the EG's point (Pt, Time, Lvl, Crv), the motion sequencer's step (Lane, Step, Val, On) and lane (Lane, Tgt,
+// Mode, Pol, Dpth); every other page through row_text.
+const char *ui_page_row_text(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, const page_t *pg, int row,
+                             char *val, int n) {
+    if (pg->slot != GLOBAL_PAGE && pg->graph == GRAPH_EG) {
+        static const char *const label[4] = {"Pt", "Time", "Lvl", "Crv"};
+        if (row <= 1) snprintf(val, (size_t)n, "%d/4", ui->eg_pt + 1);
+        else rack_mparam_format(&rack->slot[pg->slot], 3 * ui->eg_pt + (row - 2), val, n);
+        return label[(row - 1) & 3];
+    }
+    if (pg->slot != GLOBAL_PAGE && (pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE)) {
+        const ms_lane_t *l = &rack_ms_const(rack, pg->slot)->lane[ui->ms_lane];
+        if (row <= 1) { snprintf(val, (size_t)n, "%d/%d", ui->ms_lane + 1, MS_LANES); return "Lane"; }
+        if (pg->graph == GRAPH_MS_STEPS) {
+            const int steps = seq ? seq_motion_steps(seq) : MS_STEPS;
+            if (row == 2) { snprintf(val, (size_t)n, "%02d/%02d", ui->ms_step + 1, steps); return "Step"; }
+            if (row == 3) { snprintf(val, (size_t)n, "%d%%", l->val[ui->ms_step]); return "Val"; }
+            snprintf(val, (size_t)n, "%s", (l->active >> ui->ms_step & 1u) ? "Yes" : "No");
+            return "On";
+        }
+        switch (row) {
+            case 2: rack_ms_target_name(rack, l, val, n); return "Tgt";
+            case 3: snprintf(val, (size_t)n, "%s", l->linear ? "Lin" : "Step"); return "Mode";
+            case 4: snprintf(val, (size_t)n, "%s", l->bipolar ? "Bi" : "Uni"); return "Pol";
+            default: rack_ms_depth_format(rack, (ms_lane_t *)l, val, n); return "Dpth";
+        }
+    }
+    return row_text(ui, p, seq, rack, pg, row, val, n);
+}
+
 // A page row's label, and its value as text in val (the rows of every page that is a list of values; i = 1..count).
 static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, const page_t *pg, int row,
                             char *val, int n) {
@@ -631,7 +664,14 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     ui_ink(g, UC_DIM);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     ui_ink(g, ui_accent());
-    switch (pg.graph) {
+    ui_page_picture(g, st, box, ui, p, seq, rack, &pg);
+    ui_ink(g, UC_TEXT);
+}
+
+void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq,
+                     const rack_t *rack, const page_t *pg) {
+    const rack_slot_t *ms = pg->slot != GLOBAL_PAGE ? &rack->slot[pg->slot] : NULL;
+    switch (pg->graph) {
         case GRAPH_WAVE:
             if (ms->type == MOD_LFO) {
                 static const int lfo_wave[4] = {WAVE_SINE, WAVE_TRIANGLE, WAVE_SAW_DOWN, WAVE_PULSE};
@@ -646,6 +686,16 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
                 else draw_wave(g, box, gen, ms->v[MP_OC_PW], st->wave_cycles);
             }
             break;
+        case GRAPH_EG:      draw_eg_graph(g, box, ms, ui->eg_pt); break;
+        case GRAPH_MS_STEPS:
+        case GRAPH_MS_LANE: {
+            const int steps = seq ? seq_motion_steps(seq) : MS_STEPS;
+            draw_ms_curve(g, box, &rack_ms_const(rack, pg->slot)->lane[ui->ms_lane], steps);
+            if (pg->graph == GRAPH_MS_STEPS) {                                 // the step being edited
+                const int x = box.x + 1 + (2 * ui->ms_step + 1) * (box.w - 2) / (2 * steps);
+                for (int y = box.y + 1; y < box.y + box.h - 1; y += 2) u8g2_DrawPixel(g, x, y);
+            }
+        } break;
         case GRAPH_ENV:     { env_params_t e = module_env(ms); draw_env(g, box, &e); } break;
         case GRAPH_EG_REL:  draw_eg_graph(g, box, ms, -1); break;
         case GRAPH_COMB:    draw_comb(g, box, ms->v[MP_RS_FB], ms->v[MP_RS_MIX]); break;
@@ -670,9 +720,8 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
         case GRAPH_SEQ_CFG: draw_seq_cfg(g, st, box, seq); break;
         case GRAPH_SEQ_PAT: draw_seq_pat(g, st, box, ui, seq); break;
         case GRAPH_FM:      draw_algo(g, box, &rack->cfg.fm, -1); break;                                   // the operator tree
-        case GRAPH_FM_OP:   draw_algo(g, box, &rack->cfg.fm, pg.def - GP_FM_OP_BASE); break;               // ... with this operator marked
-        case GRAPH_FM_ENV:  draw_eg_editor(g, box, &rack->cfg.fm.op[pg.def - GP_FM_ENV_BASE], ui->fm_pt & 3); break;
+        case GRAPH_FM_OP:   draw_algo(g, box, &rack->cfg.fm, pg->def - GP_FM_OP_BASE); break;               // ... with this operator marked
+        case GRAPH_FM_ENV:  draw_eg_editor(g, box, &rack->cfg.fm.op[pg->def - GP_FM_ENV_BASE], ui->fm_pt & 3); break;
         default: break;
     }
-    ui_ink(g, UC_TEXT);
 }

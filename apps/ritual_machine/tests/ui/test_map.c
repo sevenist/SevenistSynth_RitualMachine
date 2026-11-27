@@ -231,7 +231,7 @@ TEST(the_joystick_walks_the_nodes_and_a_push_opens_the_nodes_page) {
     CHECK_EQ(ui_app.ui.map_at, 1);
     CHECK_EQ(ui_app.ui.map_page, 0);
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_node_screen);
-    CHECK_EQ(ui_app.ui.row, 4);                                                   // the first value row
+    CHECK_EQ(ui_app.ui.row, 5);                                                   // the first value row (under the page picker and the picture)
     CHECK(scr_node_screen.back(&c));                                              // Back: the map, the cursor on that node
     CHECK_EQ(ui_app.ui.map_at, 0);
     CHECK_EQ(ui_app.ui.row, 1);
@@ -254,7 +254,7 @@ TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     ev(UI_LATCH);
     ev(UI_LATCH);
     CHECK_EQ(ui_app.ui.map_at, 2);
-    ui_app.ui.row = 5;                                                             // its second value: the cutoff (element 3 + 1, row + 1)
+    ui_app.ui.row = 6;                                                             // its first page's second row: the cutoff (element 4 + 1, row + 1)
     const float before = ui_app.rack.slot[1].v[MP_FL_CUT];
     ev(UI_LATCH);                                                                  // a push latches it
     CHECK(ui_app.ui.latched);
@@ -266,13 +266,13 @@ TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     CHECK_EQ(ui_app.ui.map_page, 1);
     // its ports: in <- OC1, out -> MIX, the LFO's modulation, "+ modulation"
     int shown = 0;
-    for (int i = 0; i < 10; i++) { const ui_ctx_t x = {&ui_app.ui, &ui_app.rack, i, &ui_app.params, &ui_app.seq}; shown += scr_node_screen.el[23 + i].enabled(&x); }
+    for (int i = 0; i < 10; i++) { const ui_ctx_t x = {&ui_app.ui, &ui_app.rack, i, &ui_app.params, &ui_app.seq}; shown += scr_node_screen.el[10 + i].enabled(&x); }
     CHECK_EQ(shown, 4);
-    ui_app.ui.row = 23 + 3;                                                        // the modulation row: left / right change the LFO's depth
+    ui_app.ui.row = 10 + 3;                                                        // the modulation row: left / right change the LFO's depth
     const float d = ui_app.rack.slot[3].v[rack_depth_index(MOD_LFO)];
     CHECK(ev(UI_NAV_RIGHT));
     CHECK(ui_app.rack.slot[3].v[rack_depth_index(MOD_LFO)] != d);
-    ui_app.ui.row = 23 + 1;                                                        // in <- OC1: a push follows the cable
+    ui_app.ui.row = 10 + 1;                                                        // in <- OC1: a push follows the cable
     ev(UI_LATCH);
     CHECK_EQ(ui_app.ui.map_at, 1);
     CHECK_EQ(ui_app.ui.map_page, 1);                                               // ... still on the ports
@@ -290,7 +290,7 @@ TEST(a_node_page_shows_depths_as_the_module_pages_do_and_each_cable_its_own) {
     const float first = r->slot[3].v[MP_LF_DEPTH], cable = r->cable[0].amt;
     ui_app.ui.map_at = 4;                                                          // the LFO's node page, its values
     ui_app.ui.map_page = 0;
-    ui_app.ui.row = 4 + MP_LF_DEPTH;                                               // Dpth (the first value row is 4)
+    ui_app.ui.row = 5 + MP_LF_DEPTH;                                               // Dpth (its first page: Shape Rate Dpth; the first row is 5)
     ev(UI_LATCH);
     CHECK(ev(UI_NAV_RIGHT));
     ui_app.ui.latched = false;
@@ -299,11 +299,131 @@ TEST(a_node_page_shows_depths_as_the_module_pages_do_and_each_cable_its_own) {
     CHECK_EQ(r->cable[0].amt, cable);
     ui_app.ui.map_at = 1;                                                          // the oscillator's ports: in --, out -> FL, mod Lvl <- LF, "+"
     ui_app.ui.map_page = 1;
-    ui_app.ui.row = 23 + 3;
+    ui_app.ui.row = 10 + 3;
     const float now = r->slot[3].v[MP_LF_DEPTH];
     CHECK(ev(UI_NAV_RIGHT));                                                       // its cable's depth, the first target's stays
     CHECK(r->cable[0].amt > cable);
     CHECK_EQ(r->slot[3].v[MP_LF_DEPTH], now);
+}
+
+/* ---- the node page holds the module's pages (step 4 of removing ED, 2026-11-27) ---- */
+
+static void open_node(int slot) {
+    ui_app.ui.map_at = (uint8_t)(slot + 1);
+    ui_app.ui.map_page = 0;
+    ui_app.ui.map_mpage = 0; ui_app.ui.map_mpage_id = 0;
+    ui_app.ui.latched = false;
+}
+static void node_page(page_t *pg) {
+    int defs[UI_NODE_PAGES];
+    ui_module_page_list(&ui_app.rack, ui_app.ui.map_at - 1, defs);
+    ui_module_page(&ui_app.rack, ui_app.ui.map_at - 1, defs[ui_app.ui.map_mpage], pg);
+}
+
+TEST(a_node_page_turns_through_the_modules_pages_then_its_settings) {
+    map_on_sample_rack();
+    open_node(1);                                                                   // the filter: FILTER, FILT ENV, FILT CRV, SET
+    int defs[UI_NODE_PAGES];
+    CHECK_EQ(ui_module_page_list(&ui_app.rack, 1, defs), 4);
+    CHECK_EQ(defs[3], UI_PAGE_SET);
+    ui_app.ui.row = 3;                                                              // the page picker
+    page_t pg;
+    for (int k = 1; k <= 4; k++) {
+        ev(UI_NAV_RIGHT);
+        node_page(&pg);
+        CHECK_EQ(ui_app.ui.map_mpage, k % 4);
+    }
+    CHECK(strstr(pg.title, "FILTER") != NULL);                                      // round to the first again
+    ev(UI_NAV_LEFT);
+    node_page(&pg);
+    CHECK(pg.count == 2 && pg.params[0] == MP_FL_FMQ && pg.params[1] == PRM_RESET); // SET: FMq, then Reset
+    open_node(0);                                                                   // another module: its first page
+    node_page(&pg);
+    CHECK_EQ(pg.def, 0);
+    CHECK_EQ(ui_module_page_list(&ui_app.rack, 0, defs), 4);                       // OSC, OSC TUNE, OSC DEST (Tgt "--": a plain one), SET
+}
+
+TEST(a_node_pages_set_page_asks_then_resets_the_module) {
+    map_on_sample_rack();
+    rack_slot_t *s = &ui_app.rack.slot[1];
+    rack_t fresh;
+    rack_init_fx(&fresh);
+    CHECK(rack_insert(&fresh, 0, MOD_FILTER));
+    const float cut0 = fresh.slot[0].v[MP_FL_CUT];
+    s->v[MP_FL_CUT] = cut0 * 0.25f;
+    open_node(1);
+    ui_app.ui.map_mpage = 3; ui_app.ui.map_mpage_id = s->id;                        // SET
+    ui_app.ui.row = 5 + 1;                                                          // Reset
+    ev_tap(CTL_JOY_SW);
+    ev_idle(1);
+    CHECK(popup_modal(&ui_app.popup));                                              // asked, No focused
+    ev_tap(CTL_JOY_LEFT);                                                           // Yes
+    ev_tap(CTL_JOY_SW);
+    CHECK(s->v[MP_FL_CUT] == cut0);
+}
+
+TEST(a_node_page_edits_an_egs_points_and_a_motion_sequencers_steps) {
+    map_on_sample_rack();
+    CHECK(rack_insert_row(&ui_app.rack, ui_app.rack.count, 0, MOD_EG));
+    const int eg = ui_app.rack.count - 1;
+    CHECK(rack_insert_row(&ui_app.rack, ui_app.rack.count, 0, MOD_MSEQ));
+    const int ms = ui_app.rack.count - 1;
+    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
+    // the EG: Pt picks the point, Time / Lvl / Crv are that point's
+    open_node(eg);
+    page_t pg;
+    node_page(&pg);
+    CHECK_EQ(pg.graph, GRAPH_EG);
+    ui_app.ui.row = 5;                                                              // Pt
+    ui_app.ui.eg_pt = 0;
+    ev(UI_LATCH); ev(UI_NAV_RIGHT); ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.eg_pt, 1);
+    const float t1 = ui_app.rack.slot[eg].v[3 * 1];
+    ui_app.ui.row = 6;                                                              // Time of point 2
+    ev(UI_LATCH); ev(UI_NAV_RIGHT); ev(UI_LATCH);
+    CHECK(ui_app.rack.slot[eg].v[3 * 1] != t1);
+    char v[24];
+    CHECK_STR(ui_page_row_text(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, &pg, 1, v, sizeof v), "Pt");
+    CHECK_STR(v, "2/4");
+    // the motion sequencer: Step, then a push on On flips the step (a sound change)
+    open_node(ms);
+    node_page(&pg);
+    CHECK_EQ(pg.graph, GRAPH_MS_STEPS);
+    ms_lane_t *l = &rack_ms(&ui_app.rack, ms)->lane[0];
+    ui_app.ui.ms_lane = 0; ui_app.ui.ms_step = 0;
+    ui_app.ui.row = 6;                                                              // Step
+    ev(UI_LATCH); ev(UI_NAV_RIGHT); ev(UI_NAV_RIGHT); ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.ms_step, 2);
+    const bool on = l->active >> 2 & 1u;
+    ui_app.ui.row = 8;                                                              // On: a push flips it, no latch
+    CHECK(ev(UI_LATCH));
+    CHECK_EQ((bool)(l->active >> 2 & 1u), !on);
+    CHECK(!ui_app.ui.latched);
+    ui_app.ui.row = 3;                                                              // the lane's page: Lane Tgt Mode Pol Dpth
+    ev(UI_NAV_RIGHT);
+    node_page(&pg);
+    CHECK_EQ(pg.graph, GRAPH_MS_LANE);
+    CHECK_STR(ui_page_row_text(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, &pg, 4, v, sizeof v), "Pol");
+}
+
+TEST(every_page_of_every_module_draws_on_the_node_page) {
+    map_on_sample_rack();
+    rack_t *r = &ui_app.rack;
+    for (int t = 0; t < MOD_TYPE_COUNT && r->count < RACK_MAX; t++) {
+        const int row = rack_is_audio((module_type_t)t) && (rack_type_shared_only((module_type_t)t) || rack_is_fx((module_type_t)t)) ? ROW_M : 0;
+        rack_insert_row(r, r->count, row, (module_type_t)t);
+    }
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    for (int s = 0; s < r->count; s++) {
+        open_node(s);
+        int defs[UI_NODE_PAGES];
+        const int n = ui_module_page_list(r, s, defs);
+        CHECK(n >= 1);
+        for (int k = 0; k < n; k++) {
+            ui_app.ui.map_mpage = (uint8_t)k; ui_app.ui.map_mpage_id = r->slot[s].id;
+            for (int row = 3; row < 11; row++) { ui_app.ui.row = row; app_draw_frame(&ui_app); }
+        }
+    }
 }
 
 TEST(the_pick_list_connects_a_modulator_to_a_parameter) {
@@ -313,7 +433,7 @@ TEST(the_pick_list_connects_a_modulator_to_a_parameter) {
     ev(UI_LATCH);
     ui_app.ui.map_page = 1;
     // its ports: in --, out -> FL1, "+ modulation"
-    ui_app.ui.row = 23 + 3;
+    ui_app.ui.row = 10 + 3;
     ev(UI_LATCH);
     CHECK(ui_app.ui.map_pick);
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_pick_screen);
@@ -364,7 +484,7 @@ static void colours_on(canvas_t *cv) {
     #undef BAND
     CHECK_EQ(canvas_get(cv, 127, 100), ui_rgb(UC_BG));                             // the background
     ui_app.ui.map_at = 2;                                                          // the filter's page: its title in the shaper's colour
-    ui_app.ui.row = 4;
+    ui_app.ui.row = 5;
     synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
     CHECK_EQ(canvas_get(cv, 1, 18), ui_rgb(UC_SHP));
     ui_colour_attach(NULL);
@@ -1000,16 +1120,17 @@ TEST(mod_select_on_a_node_page_puts_a_value_on_the_map_and_takes_it_off) {
     keymap_set(1 * KEY_COLS + 0, (key_fn_t){ACT_MOD, 0});                            // A1 = Mod
     ui_app.ui.map_at = 2;                                                           // the filter's page, on its Decay
     ui_app.ui.map_page = 0;
-    ui_app.ui.row = 4 + MP_FL_D;
+    ui_app.ui.map_mpage = 1; ui_app.ui.map_mpage_id = ui_app.rack.slot[1].id;     // its FILT ENV page: A D S R
+    ui_app.ui.row = 5 + 1;
     ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
     CHECK_EQ(ui_app.rack.slot[1].shown[0], MP_FL_D + 1);
     char want[24];
     snprintf(want, sizeof want, "R1 %s", rack_mparam_label(MOD_FILTER, MP_FL_D));
     CHECK_STR(ui_app.popup.info.text, want);
-    ui_app.ui.row = 4 + MP_FL_A;
+    ui_app.ui.row = 5 + 0;
     ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
     CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);
-    ui_app.ui.row = 4 + MP_FL_D;                                                    // again on Decay: off
+    ui_app.ui.row = 5 + 1;                                                          // again on Decay: off
     ev_press(CTL_KEY(1, 0)); ev_tap(CTL_ENC_B_SW); ev_release(CTL_KEY(1, 0));
     CHECK_EQ(ui_app.rack.slot[1].shown[0], 0);
     CHECK_EQ(ui_app.rack.slot[1].shown[1], MP_FL_A + 1);

@@ -81,6 +81,20 @@ static inline bool graph_is_fm(graph_t g) { return g == GRAPH_FM || g == GRAPH_F
 
 /* ---- ui_pages.c ---- */
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out);
+// A module's pages for the map's node page (scr_node.c, 2026-11-27): its pages in order (a DEST page only while it modulates), then SET (its
+// hidden settings and Reset: what its cog opens) for a module with a cog. Returns how many; defs[i] = the page def, or UI_PAGE_SET.
+#define UI_NODE_PAGES 8
+#define UI_PAGE_SET   0x7F
+int  ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]);
+void ui_module_page(const rack_t *rack, int slot, int def, page_t *out);     // def UI_PAGE_SET: the hidden settings, then Reset
+// What a page shows and does, for any page (the main view's and the node page's): its picture in `box`; row `row`'s (1-based) label and
+// value text; one step of it (dir +1 / -1; true when a sound value changed); whether a push flips it (two states) instead of latching it.
+void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq,
+                     const rack_t *rack, const page_t *pg);
+const char *ui_page_row_text(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, const page_t *pg, int row,
+                             char *val, int n);
+bool ui_page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const page_t *pg, int row, int dir);
+bool ui_page_row_flips(const page_t *pg, int row);
 int  module_hidden_count(int type);   // how many hidden settings a module type has behind its cog (then Reset; ADR-046 phase 5)
 // A module's pages: rows on the left, the icon / infos on the right, the preview at the bottom (ui_draw.c); the first page also has the cog, the
 // row after the last one. The motion sequencer and the EG draw their first page by hand and have no cog.

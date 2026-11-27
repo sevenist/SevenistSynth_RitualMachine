@@ -802,7 +802,7 @@ static void edit_activate(const ui_ctx_t *c) {                                  
     c->ui->map_at = (uint8_t)(slot + 1);
     c->ui->map_page = 0;
     c->ui->map_pick = false;
-    c->ui->row = 4;                                                                // the node page's first value row (scr_node.c: element 3)
+    c->ui->row = 5;                                                                // the node page's first value row (scr_node.c: element 4)
 }
 
 // The graph's menu (zoomed out) on a module. Mod to: from what can modulate (a modulator, an oscillator: FM; not a motion sequencer, whose

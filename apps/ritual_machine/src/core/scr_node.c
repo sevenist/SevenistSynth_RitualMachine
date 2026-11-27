@@ -4,8 +4,11 @@
 //
 // The node page: the title (the family's colour), then two tabs, VALUES and PORTS: a module's parameters and its cables are split so the page
 // fits a 128 x 128 screen.
-//   VALUES   the module's picture (as on its first page), then its values as bars (a list: it scrolls). Push latches a value, the joystick or
-//            encoder B changes it, as on the module's own pages. A value a modulator drives shows "~" (and an amber line in colour).
+//   VALUES   the module's pages (2026-11-27: what the main view's EDIT pages had, which this page replaces): a row that picks the page
+//            (left / right: "OSC", "OSC TUNE", "OSC DEST" while it modulates, then SET: the hidden settings and Reset), the page's picture,
+//            then its rows, as on the old pages: push latches a value (the joystick or encoder B changes it), flips a two-state row (a motion
+//            sequencer step's On, a lane's Mode / Pol), asks for Reset; the EG's point and the motion sequencer's lane and step are rows.
+//            A value a modulator drives shows "~" (and an amber line in colour).
 //            Mod + Select puts the value on the module's wide tile of the map (zoom 1), where R1..R3 drive it, or takes it off
 //            (synth_ui_node_show_toggle); a value on the tile shows "R1".."R3" at the right end of its label.
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
@@ -22,13 +25,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#define VALUES  20                       // value rows (MOD_PARAM_MAX)
+#define VALUES  6                        // value rows: a page's (page_t.params)
 #define PORTS   10                       // port rows
 #define SOURCES 16                       // PICK rows (RACK_MAX)
 
-enum { E_TITLE, E_TABS, E_PIC, E_V0, E_P0 = E_V0 + VALUES, E_COUNT = E_P0 + PORTS };
+enum { E_TITLE, E_TABS, E_PAGE, E_PIC, E_V0, E_P0 = E_V0 + VALUES, E_COUNT = E_P0 + PORTS };
 enum { K_TITLE, K_TO, K_INFO, K_S0, K_COUNT = K_S0 + SOURCES };
-_Static_assert(VALUES == MOD_PARAM_MAX && SOURCES == RACK_MAX, "one row per parameter, one per module");
+_Static_assert(SOURCES == RACK_MAX, "one row per module");
 
 static int node_of(const ui_ctx_t *c) { return c->ui->map_at - 1; }                       // also the module's slot (nav_graph.h)
 static rack_slot_t *slot_of(const ui_ctx_t *c) { return &c->rack->slot[node_of(c)]; }
@@ -66,18 +69,70 @@ static void tabs_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
 
 static bool on_values(const ui_ctx_t *c) { return c->ui->map_page == 0; }
 
+// The module's page on show: ui->map_mpage of its list (ui_module_page_list), its first when another module's page opens.
+static int page_index(synth_ui_t *ui, const rack_t *rack, int slot, int *count, int *def) {
+    int defs[UI_NODE_PAGES];
+    const int n = ui_module_page_list(rack, slot, defs);
+    if (ui->map_mpage_id != rack->slot[slot].id) { ui->map_mpage_id = rack->slot[slot].id; ui->map_mpage = 0; }
+    if (ui->map_mpage >= n) ui->map_mpage = (uint8_t)(n > 0 ? n - 1 : 0);
+    if (count) *count = n;
+    if (def) *def = n > 0 ? defs[ui->map_mpage] : 0;
+    return ui->map_mpage;
+}
+static void page_on_show(synth_ui_t *ui, const rack_t *rack, int slot, page_t *pg) {
+    int def;
+    page_index(ui, rack, slot, NULL, &def);
+    ui_module_page(rack, slot, def, pg);
+}
+static void page_of(const ui_ctx_t *c, page_t *pg) { page_on_show(c->ui, c->rack, node_of(c), pg); }
+
+// A row that is one of the module's own values (a bar, the R1..R3 marks, "~"), not a selector or a hand-drawn page's row: its index in v[].
+static int row_param(const page_t *pg, int i) {
+    if (pg->graph == GRAPH_EG || pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE || i < 0 || i >= pg->count) return -1;
+    const int p = pg->params[i];
+    return p >= 0 && p < MOD_PARAM_MAX ? p : -1;
+}
+
+// The page picker: the page's name without the module's number ("FILT ENV"), which of how many.
+static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)latched;
+    page_t pg;
+    page_of(c, &pg);
+    int n;
+    const int i = page_index(c->ui, c->rack, node_of(c), &n, NULL);
+    const char *sp = strchr(pg.title, ' ');
+    char title[28], at[8];
+    snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
+    snprintf(at, sizeof at, "%d/%d", i + 1, n);
+    uw_value_row(g, st, r, title, at, -1.0f, ui_family(type_of(c)), focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
+}
+static bool page_adjust(const ui_ctx_t *c, int dir) {
+    int n;
+    page_index(c->ui, c->rack, node_of(c), &n, NULL);
+    if (n > 0) c->ui->map_mpage = (uint8_t)((c->ui->map_mpage + dir + n) % n);
+    c->ui->latched = false;
+    return false;
+}
+
 static void pic_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)focused; (void)latched;
     if (r.h < 12) return;
+    page_t pg;
+    page_of(c, &pg);
     if (ui_colour(g)) ui_fill(g, r.x, r.y, r.w, r.h, UC_PANEL); else u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
     ui_ink(g, ui_family(type_of(c)));
     u8g2_SetClipWindow(g, r.x, r.y, r.x + r.w, r.y + r.h);
-    ui_module_picture(g, st, r, slot_of(c));
+    ui_page_picture(g, st, r, c->ui, c->params, c->seq, c->rack, &pg);
     u8g2_SetMaxClipWindow(g);
     ui_ink(g, UC_TEXT);
 }
 
-static bool value_enabled(const ui_ctx_t *c) { return on_values(c) && c->arg < rack_mparam_count(type_of(c)); }
+static bool value_enabled(const ui_ctx_t *c) {
+    if (!on_values(c)) return false;
+    page_t pg;
+    page_of(c, &pg);
+    return c->arg < pg.count;
+}
 
 // A modulator drives this value: a first target, a motion sequencer's lane or a modulation cable lands on this module, on the parameter
 // that has the value's name (the rack names a target's parameters with the same short names as the module's own values).
@@ -105,35 +160,62 @@ static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(ty
 
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     const rack_slot_t *s = slot_of(c);
+    page_t pg;
+    page_of(c, &pg);
+    const int prm = row_param(&pg, c->arg);
+    const gui_state_t state = latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
+    if (prm < 0) {                                                                   // a selector, Reset, a hand-drawn page's row: its text
+        char v[24];
+        const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, v, sizeof v);
+        uw_value_row(g, st, r, lab, v, -1.0f, ui_family(type_of(c)), state, false, -1.0f);
+        return;
+    }
     char val[16];
-    rack_mparam_format(s, c->arg, val, sizeof val);
-    float frac = rack_mparam_is_continuous(type_of(c), c->arg) ? rack_mparam_norm(s, c->arg) : -1.0f;
-    if (is_depth(c, c->arg)) { rack_depth_format(c->rack, node_of(c), val, sizeof val); frac = rack_depth_norm(c->rack, node_of(c)); }   // as on its own page
-    const char *name = rack_slot_mparam_label(s, c->arg);
+    rack_mparam_format(s, prm, val, sizeof val);
+    float frac = rack_mparam_is_continuous(type_of(c), prm) ? rack_mparam_norm(s, prm) : -1.0f;
+    if (is_depth(c, prm)) { rack_depth_format(c->rack, node_of(c), val, sizeof val); frac = rack_depth_norm(c->rack, node_of(c)); }   // as on its own page
+    if (s->type == MOD_SAMPLER && prm == MP_SM_FILE) ui_page_row_text(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, val, sizeof val);
+    const char *name = rack_slot_mparam_label(s, prm);
     int shown[RACK_SHOWN], k = RACK_SHOWN;                                           // on the map's wide tile: "R1".."R3", the knob's colour
     synth_ui_map_shown(c->rack, node_of(c), shown);
-    while (k > 0 && shown[k - 1] != c->arg) k--;
+    while (k > 0 && shown[k - 1] != prm) k--;
     char label[16];
     if (k > 0) snprintf(label, sizeof label, "%s R%d", name, k);
     else snprintf(label, sizeof label, "%s", name);
     static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
     float knob = -1.0f;                                                              // R1..R3 drive it and have not caught it: a tick
     if (k > 0 && slot_of(c)->id == c->ui->focus_id && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
-    uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)),
-                 latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, modulated(c, c->arg), knob);
+    uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)), state, modulated(c, prm), knob);
 }
 
+// Left / right (dir +1 / -1): one step, as on the old pages (the depth in its target's unit, the sampler's File and Slice kept to what
+// exists, a target cycled). The push (dir 0): Reset asks first (the app: ui->reset_id), a two-state row flips, any other row latches.
 static bool value_adjust(const ui_ctx_t *c, int dir) {
-    if (is_depth(c, c->arg)) return rack_depth_adjust(c->rack, node_of(c), dir);          // Dpth: in the target's unit (as on its own page)
-    return rack_mparam_adjust(slot_of(c), c->arg, dir);
+    page_t pg;
+    page_of(c, &pg);
+    if (c->arg >= pg.count) return false;
+    if (dir == 0) {
+        if (pg.params[c->arg] == PRM_RESET) {                                        // (the SET page's last row)
+            c->ui->latched = false;
+            c->ui->reset_id = slot_of(c)->id;
+            return false;
+        }
+        if (ui_page_row_flips(&pg, c->arg + 1)) { c->ui->latched = false; return ui_page_row_step(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, 1); }
+        c->ui->latched = !c->ui->latched;
+        return false;
+    }
+    return ui_page_row_step(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, dir);
 }
 
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
-    const int slot = ui->map_at - 1, p = ui->row - 1 - E_V0;
-    if (!ui->in_rack || slot < 0 || slot >= rack->count || ui->map_pick || ui->map_page != 0 || p < 0 || p >= VALUES) return false;
+    const int slot = ui->map_at - 1, i = ui->row - 1 - E_V0;
+    if (!ui->in_rack || slot < 0 || slot >= rack->count || ui->map_pick || ui->map_page != 0 || i < 0 || i >= VALUES) return false;
     rack_slot_t *s = &rack->slot[slot];
     const module_type_t t = (module_type_t)s->type;
-    if (p >= rack_mparam_count(t)) return false;
+    page_t pg;
+    page_on_show(ui, rack, slot, &pg);
+    const int p = row_param(&pg, i);
+    if (p < 0) return false;
     const char *label = rack_mparam_label(t, p);
     if (!rack_mparam_is_continuous(t, p)) { snprintf(msg, (size_t)n, "%s: not a bar", label); return true; }
     for (int k = 0; k < RACK_SHOWN; k++)
@@ -302,25 +384,26 @@ static bool node_back(const ui_ctx_t *c) {
 
 #define TITLE_BOX {PL_IN, 0, {0, UN_PX, 0}, {0, UN_PX, 0}, {100, UN_PCT, 0}, {1, UN_ROW, 3}}
 #define TABS_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 1}}
-#define PIC_BOX   {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {30, UN_PCT, 0}}
+#define PAGE_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
+#define PIC_BOX   {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {28, UN_PCT, 0}}
 #define ROW_FIRST {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}          // under the picture
 #define ROW_NEXT  {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {0, UN_SAME, 0}}
 #define PORT_FIRST {PL_BELOW, UI_REF(E_TABS), {0, UN_PX, 0}, {3, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 1}}   // under the tabs
 #define LIST (EF_SCROLL | EF_HIDE_WHEN_DISABLED)
 
-#define VAL(i, box) [E_V0 + i] = {"", EL_VALUE, (uint8_t)(2 + i), 0, 1, NULL, value_adjust, NULL, value_draw, value_enabled, NULL, i, LIST, box}
+#define VAL(i, box) [E_V0 + i] = {"", EL_VALUE, (uint8_t)(3 + i), 0, 1, NULL, value_adjust, NULL, value_draw, value_enabled, NULL, i, LIST | EF_PUSH, box}
 #define PRT(i, box) [E_P0 + i] = {"", EL_DIRECT, (uint8_t)(2 + i), 0, 1, NULL, port_adjust, port_activate, port_draw, port_enabled, NULL, i, LIST, box}
-#define VAL4(i) VAL(i, ROW_NEXT), VAL(i + 1, ROW_NEXT), VAL(i + 2, ROW_NEXT), VAL(i + 3, ROW_NEXT)
 
 static const el_def_t node_el[E_COUNT] = {
     [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
     [E_TABS]  = {"", EL_DIRECT, 1, 0, 1, NULL, tabs_adjust, NULL, tabs_draw, NULL, NULL, 0, 0, TABS_BOX},
+    [E_PAGE]  = {"", EL_DIRECT, 2, 0, 1, NULL, page_adjust, NULL, page_draw, on_values, NULL, 0, EF_HIDE_WHEN_DISABLED, PAGE_BOX},
     [E_PIC]   = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pic_draw, on_values, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, PIC_BOX},
-    VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL4(4), VAL4(8), VAL4(12), VAL4(16),
+    VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
     PRT(0, PORT_FIRST), PRT(1, ROW_NEXT), PRT(2, ROW_NEXT), PRT(3, ROW_NEXT), PRT(4, ROW_NEXT),
     PRT(5, ROW_NEXT), PRT(6, ROW_NEXT), PRT(7, ROW_NEXT), PRT(8, ROW_NEXT), PRT(9, ROW_NEXT),
 };
-_Static_assert(VALUES == 20 && PORTS == 10, "the tables below list them");
+_Static_assert(VALUES == 6 && PORTS == 10, "the tables below list them");
 
 const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, NULL};
 

@@ -229,27 +229,45 @@ void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
         snprintf(out->title, sizeof out->title, "%s", g->title);
         out->graph = g->graph; out->count = g->count;
         for (int i = 0; i < 6; i++) out->params[i] = g->params[i];
-    } else {
-        const mpage_def_t *m = &mod_pages[rack->slot[slot].type].defs[def];
-        snprintf(out->title, sizeof out->title, m->fmt, rack->slot[slot].id);
-        out->graph = m->graph; out->count = m->count;
-        for (int i = 0; i < 6; i++) out->params[i] = m->p[i];
-        const int type = rack->slot[slot].type;
-        if (def == 0 && idx == ui->cog_page && type_has_cog(type)) {                        // its cog is open: the hidden settings instead, then Reset
-            const int n = mod_hidden[type].n;
-            out->count = n + 1;
-            snprintf(out->title, sizeof out->title, m->fmt, rack->slot[slot].id);
-            strncat(out->title, " SET", sizeof out->title - strlen(out->title) - 1);
-            for (int i = 0; i < 6; i++) out->params[i] = i < n ? mod_hidden[type].p[i] : i == n ? PRM_RESET : 0;
-        }
+    } else {                                                                 // its cog open: the hidden settings instead, then Reset
+        const bool set = def == 0 && idx == ui->cog_page && type_has_cog(rack->slot[slot].type);
+        ui_module_page(rack, slot, set ? UI_PAGE_SET : def, out);
+        out->def = def;
     }
+}
+
+void ui_module_page(const rack_t *rack, int slot, int def, page_t *out) {
+    const int type = rack->slot[slot].type;
+    const bool set = def == UI_PAGE_SET;
+    const mpage_def_t *m = &mod_pages[type].defs[set ? 0 : def];
+    out->slot = slot; out->def = def;
+    snprintf(out->title, sizeof out->title, m->fmt, rack->slot[slot].id);
+    out->graph = m->graph; out->count = m->count;
+    for (int i = 0; i < 6; i++) out->params[i] = m->p[i];
+    if (set) {
+        const int n = mod_hidden[type].n;
+        out->count = n + 1;
+        strncat(out->title, " SET", sizeof out->title - strlen(out->title) - 1);
+        for (int i = 0; i < 6; i++) out->params[i] = i < n ? mod_hidden[type].p[i] : i == n ? PRM_RESET : 0;
+    }
+}
+
+int ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]) {
+    const int t = rack->slot[slot].type;
+    int n = 0;
+    for (int d = 0; d < mod_pages[t].n && n < UI_NODE_PAGES - 1; d++) {
+        if (mod_pages[t].defs[d].needs_mod && !rack_slot_is_mod(rack, slot)) continue;
+        defs[n++] = d;
+    }
+    if (type_has_cog(t)) defs[n++] = UI_PAGE_SET;
+    return n;
 }
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_row_back = SEQ_ROW_NOTE; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL;
     ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_OSC;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M; ui->rack_menu = false;
-    ui->map_at = 0; ui->map_page = 0; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
+    ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->rack_dirty = false; ui->rebuild = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0;
     ui->view_sel = false; ui->edit_pages = 0; ui->view_last = VIEW_RACK; ui->storage_req = false; ui->reset_id = 0;

@@ -29,7 +29,12 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    Then (the user, "fix the mix section not being editable with knobs, lvl1 lvl2 only for now", `820fd19`): the MIX can be the focus
    (`SYNTH_UI_FOCUS_MIX`); R1 / R2 drive the branches' levels through a new target kind `MACRO_MIX`; R3 nothing (the pans: later).
    MACRO_MIX is not saved in ui.cfg / sounds (nothing can assign it but R1 / R2).
-4. [ ] The node page takes what ED's module pages had: Reset, the pictures, the EG point editor, the motion sequencer's steps.
+4. [x] The node page's VALUES is the module's own pages, one at a time: a picker row ("< FILT ENV > 2/4", left / right), the page's picture,
+   its rows as on ED (the same code: `ui_module_page`, `ui_page_picture`, `ui_page_row_text`, `ui_page_row_step`); the EG's point and
+   the motion sequencer's lane / step are rows; a push latches, flips a two-state row or asks Reset (`EF_PUSH`: the push is adjust(0)).
+   My choices: the cog became the last page, SET (its hidden rows, then Reset); the old flat list of every value is gone (R1..R3 marks,
+   "~", the tick and Mod + Select stay on the module's own value rows); the motion sequencer's picture is the lane's curve with a dotted
+   line on the step being edited (ED drew bars per step). Looked at in colour and on the one-colour 128 x 128.
 5. [ ] The AMP node.
 6. [ ] The FM / Strings voice node.
 7. [ ] ED removed: the views (SQ RK PF PR ST), home = the map, jumps and learn from the node page, HWV1.

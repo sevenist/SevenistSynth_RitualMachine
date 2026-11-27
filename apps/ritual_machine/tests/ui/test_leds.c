@@ -246,8 +246,9 @@ TEST(leds_pots_measuring_never_moves_a_walked_value) {
 TEST(leds_macro_knobs_show_their_macros_colour_set_in_the_macros_tab) {
     ui_fresh();
     led_roles_init();
-    for (int a = 0; a < SYNTH_UI_MACROS; a++)
-        for (int b = a + 1; b < SYNTH_UI_MACROS; b++) CHECK(ui_app.ui.macro[a].color != ui_app.ui.macro[b].color);
+    for (int a = 0; a < 8; a++)                                                     // 1..8 each its own; 9..16 start as 1..8 (too few colours)
+        for (int b = a + 1; b < 8; b++) CHECK(ui_app.ui.macro[a].color != ui_app.ui.macro[b].color);
+    for (int a = 8; a < SYNTH_UI_MACROS; a++) CHECK_EQ(ui_app.ui.macro[a].color, ui_app.ui.macro[a - 8].color);
     CHECK_STR(led_palette_name(ui_app.ui.macro[0].color), "Blue");
     ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);                                          // macro 1 at the top: the full Blue
     ev_idle(5);

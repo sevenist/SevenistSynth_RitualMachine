@@ -3,7 +3,28 @@
 The app's state, todo and history. Its guide is [docs/DEVELOPING.md](docs/DEVELOPING.md), its decisions [docs/DESIGN.md](docs/DESIGN.md).
 The library's notes, the user's working style and the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 
-## Session todo (updated 2026-11-19)
+## Session todo (updated 2026-11-27)
+
+**2026-11-27 (branch `rack-only`, from `main` at `78a34ec`): the old edit view (ED) goes; the rack map is the only editor.** The user: "ditch the
+old edit menu ... port the FM and string machine to the new rack menu and more". Their decisions (two question rounds):
+- **FM and Strings: one voice node** at the top of the map, feeding row M; its node page holds what ED had (FM: patch, algo, each operator and
+  its envelope; Strings: osc, tone, voice LP, filter). The engine does not change.
+- **The global amp envelope: an AMP node** at the end of each voice path, before the MIX (the per-voice VCA); its page: A D S R, then the curves, Hold.
+- **K1..K4 are macros, 16 of them in 4 layers**: no modifier = macros 1-4, Shift = 5-8, Mod = 9-12, Shift + Mod = 13-16; "Macro 1..16" can be
+  chosen for any knob in the MODIFIERS tab. Shift's old K1 speaker / K2 volume defaults go (speaker stays a key action). The learn chord
+  (Shift + Mod + a knob) goes: learning is the Learn button of the MODIFIERS / SOUND tabs.
+- **R1..R3 drive the focused module** (the module last selected on the map: its tile's 3 values) from every screen, not macros 1-3.
+- **The knob catch works for R1..R3 too**, with an indicator of where the real value sits and when the knob has caught (latched).
+- **Menu / home = the map**, the boot ends on it; **the sequencer (SQ) stays its own view**; **HWV1 too** (no ED there either).
+Plan, one commit per step (host tests + the simulator each time; nothing flashed by me):
+1. [x] 16 macros: the data, the MACROS tab names each one's layer and knob ("M5 Sh+K1"), sounds and ui.cfg (old files fill 1-8); 9-16 start with the colours of 1-8 (16 do not fit the palette).
+2. [ ] K1..K4 play the macros of the layer held; "Macro 1..16" in MODIFIERS; the learn chord and Shift's K1 / K2 defaults removed.
+3. [ ] R1..R3: the focused module from every screen; their catch and its indicator (tile bars, node page rows, the legend).
+4. [ ] The node page takes what ED's module pages had: Reset, the pictures, the EG point editor, the motion sequencer's steps.
+5. [ ] The AMP node.
+6. [ ] The FM / Strings voice node.
+7. [ ] ED removed: the views (SQ RK PF PR ST), home = the map, jumps and learn from the node page, HWV1.
+8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes.
 
 **2026-11-19 (branch `gui-nodes`, uncommitted): a second reverb, Hadamard (HD).** The user asked for the Hadamard matrix reverb on the
 Ritual Machine, with its symmetry broken, N = 8, mutually prime lengths, optimized. Built: engine type `T_HADAMARD` (framework ADR-051

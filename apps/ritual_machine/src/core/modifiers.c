@@ -91,7 +91,8 @@ static const struct { uint8_t act; int8_t arg; const char *name; const char *tok
     {ACT_OCTAVE,        1, "Octave",   "octave"},
     {ACT_VOLUME_STEP,   1, "Volume",   "volume"},
     {ACT_TEMPO,         1, "Tempo",    "tempo"},                // the machine clock's BPM, 1 per step
-    {ACT_MACRO,         0, "Macro 1",  "macro1"},               // plays macro 1..8 (what it drives: learned with "Learn M1..8")
+    // plays macro 1..16 (what it drives: learned with "Learn M1..16")
+    {ACT_MACRO,         0, "Macro 1",  "macro1"},
     {ACT_MACRO,         1, "Macro 2",  "macro2"},
     {ACT_MACRO,         2, "Macro 3",  "macro3"},
     {ACT_MACRO,         3, "Macro 4",  "macro4"},
@@ -99,14 +100,31 @@ static const struct { uint8_t act; int8_t arg; const char *name; const char *tok
     {ACT_MACRO,         5, "Macro 6",  "macro6"},
     {ACT_MACRO,         6, "Macro 7",  "macro7"},
     {ACT_MACRO,         7, "Macro 8",  "macro8"},
-    {ACT_MACRO_LEARN,   0, "Learn M1", "learnm1"},              // adds the parameter under the cursor to macro 1..8
-    {ACT_MACRO_LEARN,   1, "Learn M2", "learnm2"},
-    {ACT_MACRO_LEARN,   2, "Learn M3", "learnm3"},
-    {ACT_MACRO_LEARN,   3, "Learn M4", "learnm4"},
-    {ACT_MACRO_LEARN,   4, "Learn M5", "learnm5"},
-    {ACT_MACRO_LEARN,   5, "Learn M6", "learnm6"},
-    {ACT_MACRO_LEARN,   6, "Learn M7", "learnm7"},
-    {ACT_MACRO_LEARN,   7, "Learn M8", "learnm8"},
+    {ACT_MACRO,         8, "Macro 9",  "macro9"},
+    {ACT_MACRO,         9, "Macro 10", "macro10"},
+    {ACT_MACRO,        10, "Macro 11", "macro11"},
+    {ACT_MACRO,        11, "Macro 12", "macro12"},
+    {ACT_MACRO,        12, "Macro 13", "macro13"},
+    {ACT_MACRO,        13, "Macro 14", "macro14"},
+    {ACT_MACRO,        14, "Macro 15", "macro15"},
+    {ACT_MACRO,        15, "Macro 16", "macro16"},
+    // adds the parameter under the cursor to macro 1..16
+    {ACT_MACRO_LEARN,   0, "Learn M1",  "learnm1"},
+    {ACT_MACRO_LEARN,   1, "Learn M2",  "learnm2"},
+    {ACT_MACRO_LEARN,   2, "Learn M3",  "learnm3"},
+    {ACT_MACRO_LEARN,   3, "Learn M4",  "learnm4"},
+    {ACT_MACRO_LEARN,   4, "Learn M5",  "learnm5"},
+    {ACT_MACRO_LEARN,   5, "Learn M6",  "learnm6"},
+    {ACT_MACRO_LEARN,   6, "Learn M7",  "learnm7"},
+    {ACT_MACRO_LEARN,   7, "Learn M8",  "learnm8"},
+    {ACT_MACRO_LEARN,   8, "Learn M9",  "learnm9"},
+    {ACT_MACRO_LEARN,   9, "Learn M10", "learnm10"},
+    {ACT_MACRO_LEARN,  10, "Learn M11", "learnm11"},
+    {ACT_MACRO_LEARN,  11, "Learn M12", "learnm12"},
+    {ACT_MACRO_LEARN,  12, "Learn M13", "learnm13"},
+    {ACT_MACRO_LEARN,  13, "Learn M14", "learnm14"},
+    {ACT_MACRO_LEARN,  14, "Learn M15", "learnm15"},
+    {ACT_MACRO_LEARN,  15, "Learn M16", "learnm16"},
     {ACT_ZOOM,          1, "Zoom",     "zoom"},                 // the RACK map's zoom, a step per detent (right: in)
 };
 #define N_KNOB_FNS ((int)(sizeof knob_fns / sizeof knob_fns[0]))

@@ -51,8 +51,9 @@ typedef enum {
 } ui_event_t;
 
 // Knobs. Slots 0..3 drive rows 1..4 of the current page, then one per macro (the right-hand knobs play macros 1..3), then the master volume.
+// The macros come in 4 layers of 4 (one per column knob): none held 1..4, Shift 5..8, Mod 9..12, Shift + Mod 13..16 (SYNTH_UI_MACRO_LAYER).
 #define SYNTH_UI_COL_KNOBS    4
-#define SYNTH_UI_MACROS       8
+#define SYNTH_UI_MACROS       16
 #define SYNTH_UI_KNOB_MACRO   SYNTH_UI_COL_KNOBS
 #define SYNTH_UI_KNOB_VOLUME  (SYNTH_UI_COL_KNOBS + SYNTH_UI_MACROS)
 #define SYNTH_UI_KNOBS        (SYNTH_UI_KNOB_VOLUME + 1)
@@ -74,7 +75,7 @@ static inline void mapping_set_max(mapping_t *m, int pct) { m->max = (float)pct 
 // A macro (framework/control/macro.h): one knob, up to SYNTH_UI_MACRO_DESTS parameters or other macros at once, each through its own
 // mapping. Learn adds a destination. color: its LED's, a palette index (core/led_roles.h; ADR-045); pos: where it was last set, 0..1
 // (a knob, the MACROS tab's Value, a macro that drives it), -1 = not since the start or the sound's load (then measured from its first
-// destination); name: unused (the screens say M1..M8).
+// destination); name: unused (the screens say M1..M16).
 #define SYNTH_UI_MACRO_DESTS MAC_DESTS
 typedef mac_t macro_def_t;
 int synth_ui_macro_default_color(int k);    // macro k's colour when nothing chose one (every macro a different one)

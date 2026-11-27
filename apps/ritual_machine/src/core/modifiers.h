@@ -6,7 +6,7 @@
 //            says "No target"), and a jump key, which saves its slot. The same for every layer. What Shift did before the layers
 //            existed (EncA pages, EncB x4, joystick octave / pages, R knobs learn, K1 speaker, K2 volume) are the Shift layer's
 //            starting entries (modifiers_init), shown and editable in the tab; on a board without R knobs Shift + K3 / K4 = macro 1 / 2
-//   Macro    knobs and encoders: "Macro 1..8" plays a macro (ui->macro[], learned with "Learn M1..8"), so any board can reach them
+//   Macro    knobs and encoders: "Macro 1..16" plays a macro (ui->macro[], learned with "Learn M1..16"), so any board can reach them
 //   Action   an action + argument (keys, buttons, the joystick: the key functions; knobs and encoders: steps of rows, pages, values ...)
 //   Param    knobs and encoders only: a parameter (macro_t: a module's parameter by module id, a global or sequencer parameter, a GENERAL
 //            setting). Assigned by "learn": the chord Shift + Mod + turning the knob, or the Learn button of the tab

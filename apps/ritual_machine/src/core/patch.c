@@ -191,7 +191,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     r.cfg.volume = rack->cfg.volume; r.cfg.mono = rack->cfg.mono; r.cfg.speaker = rack->cfg.speaker; r.cfg.knob_mode = rack->cfg.knob_mode;
     synth_params_t p;
     synth_params_default(&p);
-    macro_def_t macro[SYNTH_UI_MACROS];
+    static macro_def_t macro[SYNTH_UI_MACROS];                // (2.5 KB: not on the UI task's stack; a sound loads on the UI thread only)
     mapping_t joy[2];
     memset(macro, 0, sizeof macro);
     for (int k = 0; k < SYNTH_UI_MACROS; k++) { macro[k].color = synth_ui_macro_default_color(k); macro[k].pos = ui->macro[k].pos; }   // (where they were set: kept)

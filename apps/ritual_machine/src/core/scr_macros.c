@@ -1,4 +1,4 @@
-// The MACROS tab of the menu: macros 1..8, each driving up to 8 parameters at once (synth_ui.h: macro_def_t). Macro picks a macro; Value
+// The MACROS tab of the menu: macros 1..16 (4 layers of 4: the column knob and the modifier that plays it are named), each driving up to 8 parameters at once (synth_ui.h: macro_def_t). Macro picks a macro; Value
 // plays it as its knob would, 5 % a step (Shift: 1 %), for a macro no knob plays (ADR-046 phase 5: HWV1 plays 1 and 2 only); Dest
 // picks one of its destinations; Tgt names it; Min / Max (% of the parameter's range, Min > Max inverts) and Curve shape how the knob's
 // travel reaches it (core/curves.h); Add (left / right: what it adds) is Learn, which goes back to the pages where the next push on a row
@@ -139,7 +139,9 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const gui_rect_t box = ui_picture_box(st);
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     char line[32];
-    snprintf(line, sizeof line, "M%d: %d dest", c->ui->macro_cur + 1, mac(c)->n);
+    static const char *const layer[4] = {"", "Sh+", "Mod+", "SM+"};             // who plays it: the layer, the column knob
+    snprintf(line, sizeof line, "M%d %sK%d: %d dest", c->ui->macro_cur + 1, layer[c->ui->macro_cur / SYNTH_UI_COL_KNOBS % 4],
+             c->ui->macro_cur % SYNTH_UI_COL_KNOBS + 1, mac(c)->n);
     const int lh = gui_text_h(g) + 1;
     u8g2_DrawStr(g, box.x + 3, box.y + lh, line);
     const mapping_t *d = dest(c);

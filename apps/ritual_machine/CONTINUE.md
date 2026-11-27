@@ -26,6 +26,9 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    synth screen, its tile's 3 values; the catch (`knob_*[4..6]`); until caught the tile's bar and the node page's row are dim with a white
    tick where the knob stands (looked at in colour), the popup gives the way to turn. My choices: in the Pads section they still play macros
    1-3 (the synth's modules are not on show there); no module focused yet: a popup "Pick a module on the map".
+   Then (the user, "fix the mix section not being editable with knobs, lvl1 lvl2 only for now", `820fd19`): the MIX can be the focus
+   (`SYNTH_UI_FOCUS_MIX`); R1 / R2 drive the branches' levels through a new target kind `MACRO_MIX`; R3 nothing (the pans: later).
+   MACRO_MIX is not saved in ui.cfg / sounds (nothing can assign it but R1 / R2).
 4. [ ] The node page takes what ED's module pages had: Reset, the pictures, the EG point editor, the motion sequencer's steps.
 5. [ ] The AMP node.
 6. [ ] The FM / Strings voice node.

@@ -29,8 +29,9 @@ Two sections, one switch away from each other: a synth and a sampler.
   64 pads; 8 patterns and a chain for each; step and live recording.
 - **Sample tools on the machine**: chop to pads, then trim, normalize, reverse, time-stretch, pitch, Paulstretch and
   lo-fi, with a version history to undo. **Capture** records whatever plays onto a pad: resample, mangle, repeat.
-- **Hands on**: 8 macros, the joystick as an XY controller, Shift and Mod layers for every control, editable key
-  layouts, presets, and a sound that comes back as you left it.
+- **Hands on**: the whole sound edited on one node map, three knobs on the module you picked, 16 macros on four knobs, the
+  joystick as an XY controller, Shift and Mod layers for every control, four key layouts of your own (each with its layers),
+  presets, and a sound that comes back as you left it.
 
 <!-- ![signal flow diagram](../../docs/images/signal_flow.png) -->
 <!-- ![OLED screen pages walkthrough](../../docs/images/oled_pages.png) -->

@@ -377,6 +377,37 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   window in use, bounded by the display. `uw_wire` (its dashes still counted from the real start) and `uw_line` clip first. Test:
 >   `test_map.c` (the crossing point; solid and dashed cables in from the left and the top light only their own path, inside a window).
 >
+> **2026-11-27, branch `rack-only`: the map is the only editor** (ADR-052 in DESIGN.md has the user's decisions and mine; the app's
+> CONTINUE.md each step's details). Sections 3, 4, 5, 7, 11 to 14 below are updated for it.
+>
+> - **16 macros on K1..K4** (`SYNTH_UI_MACROS`, `SYNTH_UI_MACRO_LAYER`): each layer's column-knob entries start on its 4 macros
+>   (`modifiers.c set_defaults`); the plain column knob plays macros 1..4 (`app_play_macro`, `app_plain_knob_entry`) unless the screen
+>   gives it a job (`synth_ui_knobs_on_screen`: the SEQUENCER step, the CURVES point). The learn chord and the page rows of the legend are gone.
+> - **R1..R3 on the focus** (`ui->focus_id`, `synth_ui_focus_slot` / `synth_ui_focus_target` in `scr_map.c`, `synth_ui_r_knob` /
+>   `synth_ui_r_knob_caught` in `ui_input.c`): the map's cursor or the open node page; the MIX (`SYNTH_UI_FOCUS_MIX`, `MACRO_MIX`), the AMP
+>   and the voice (`SYNTH_UI_FOCUS_AMP` / `_VOICE`, `synth_ui_node_r_target`). The catch is in `knob_*[COL + k]` (`SYNTH_UI_CATCH_KNOBS`);
+>   until caught a bar is dim with a white tick (`uw_bar_t.knob`, `uw_value_row`'s `knob`).
+> - **The node page holds the module's pages** (`scr_node.c`): elements `E_PAGE` (the picker), `E_PIC` (`ui_page_picture`), the value rows
+>   (`ui_page_row_text`, `ui_page_row_step`, `ui_page_row_flips`, all ED's own code, now shared). `ui_node_page_list` / `ui_node_page`
+>   give any node's pages: a module's (`ui_module_page_list`, the last one `UI_PAGE_SET`: its hidden settings, then `PRM_RESET`), the AMP's,
+>   the voice's (global page defs). `EF_PUSH` (`ui_screen.h`): a push calls `adjust(c, 0)`, the row's own action; latched, up / down step
+>   four times.
+> - **Two nodes that are not modules** (`nav_graph.h`): `NAV_AMP` (`NODE_AMP`, Modular: both branches into it, it into the MIX) and
+>   `NAV_VOICE` (`NODE_VOICE`, FM / Strings: on top of row M). A push opens their page at once (`open_page` in `scr_map.c`);
+>   `synth_ui_node_has_page` says which nodes have one; `screen_shown` routes them to `scr_node_screen`.
+> - **ED removed**: the main view holds the SEQ view's pages only (`synth_ui_rebuild_pages`; `SYNTH_UI_MAX_PAGES` 3; `pg_slot`,
+>   `edit_pages`, `cog_page`, `page_has_cog` and ED's drawing code gone). Home is the map (`synth_ui_at_home`, `synth_ui_go_home`, the
+>   map's cursor in `ui->map_row`); the boot ends there (`synth_ui_init`). `synth_ui_view_go(VIEW_EDIT)` goes home; the view selector
+>   skips EDIT (the Pads' grid keeps it). `synth_ui_handle` applies `rack_dirty` once no map menu, cable pick or PICK list is open.
+>   `synth_ui_open_page` / `synth_ui_open_node` open node pages; jump slots resolve to a node (`jump_slot_t.node`); Learn and a held push
+>   read a node page's row (`synth_ui_node_target`, `ui_page_row_target`, `ui_page_row_knobbable`).
+> - **Key layouts with their layers** (`keymap.c`, `modifiers.c`): User 1..4 (`KEYMAP_USERS`); five layer sets (`MODS_SETS`: the
+>   built-in layouts' set 0, User 1..4's), the one in use expanded in `g_e`, the others as differences from the defaults
+>   (`MODS_DIFFS`); `modifiers_use_set`, `modifiers_copy_set`, `modifiers_set_to_text` / `_from_text`, `modifiers_user_rev` (keys.cfg's
+>   dirt). `ACT_LAYOUT` ("Lay U1".."Lay U4").
+> - Tests: `test_map.c` (node pages, the AMP, the voice, R1..R3, home, jumps), `test_layouts.c`, `test_cog.c` (now the SET page's); about
+>   30 tests that drove ED pages drive node pages. 284 UI tests. Looked at in colour and on the one-colour 128 x 128. NOT flashed.
+>
 > The UI has **two ways of writing a screen**, and knowing which one a screen uses is the first thing to find out:
 
 - **Declarative** (the newer one): the screen is a table of elements, and one generic piece of code draws it, moves the focus
@@ -458,14 +489,15 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
-| Where we are | `page`, `row`, `latched`, `in_rack`, `menu_tab`, `cog_page` | the main-view page; the focus (0 = the header, 1..n = rows or elements); a value is latched; **the menu is open** (`in_rack`: the name is historical); its tab; the page whose hidden settings are open |
-| The page list | `pg_slot[]`, `pg_def[]`, `page_count` | generated from the rack (section 4) |
+| Where we are | `page`, `row`, `latched`, `in_rack`, `menu_tab`, `view_last`, `map_row` | the main-view page (the SEQ view's); the focus (0 = the header, 1..n = rows or elements); a value is latched; **a tab is on show** (`in_rack`: the name is historical; home, the map, is a tab); its tab; where Menu goes from home; the map's cursor when it was left |
+| The page list | `pg_def[]`, `page_count` | the main view's: SEQUENCER, SEQ SETUP, PATTERNS (section 4) |
+| The map and its node pages | `map_at`, `map_page`, `map_mpage`, `map_mpage_id`, `map_zoom`, `map_menu`, `map_act`, `map_src`, `map_pick`, `focus_id` | the node page open (node + 1), its tab and page; the zoom; the node menu; a cable choosing its target; the PICK list; the focused module (R1..R3) |
 | RACK tab | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll`, `rack_type`, `rack_menu`, `rack_dirty`, `rebuild` | the selected row and each row's cell; the selected module's slot; the scroll; the type Insert adds; the push menu is open; edits waiting / the engine must be rebuilt |
 | Sequencer pages | `cursor`, `seq_voice`, `seq_tool`, `seq_scope`, `seq_msg`, `seq_knob_*`, `bank`, `seq_chain_cur`, `seq_rec` | the step and the note of its chord; the edit tool and what it just did; the step knobs' bookkeeping; the patterns (the app's); Rec armed |
 | Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages |
 | Menu tabs | `smp_cur`, `smp_tgt`, `key_cur`, `mods_layer`, `mods_ctl`, `macro_cur`, `macro_dest`, `macro_link`, `curve_cur`, `curve_pt`, `led_role`, `joy_tab`, `preset_name`, `preset_edited`, `preset_req` | each tab's own selection; the PRESETS tab's request to the app |
-| Learn | `learn_req`, `learn_wait`, `learn_layer`, `learn_ctl`, `learn_macro` | a Learn button was pushed; the next push on a page row assigns it |
-| Knobs and macros | `macro[]`, `knob_key[]`, `knob_pos[]`, `knob_catch_dir[]`, `knob_cur[]`, `knob_val[]`, `knob_away` | the 8 macros; what each knob last drove; the catch state of the four column knobs |
+| Learn | `learn_req`, `learn_wait`, `learn_layer`, `learn_ctl`, `learn_macro` | a Learn button was pushed; the next push on a node page's value assigns it |
+| Knobs and macros | `macro[]`, `knob_key[]`, `knob_pos[]`, `knob_catch_dir[]`, `knob_cur[]`, `knob_val[]`, `knob_norm[]` | the 16 macros; what each knob last drove; the catch state of K1..K4 and R1..R3 (`SYNTH_UI_CATCH_KNOBS`) |
 | Joystick XY | `joy[]`, `joy_prev[]`, `joy_xy`, `joy_fresh`, `joy_next`, `joy_rest[]`, `joy_centre[]`, `joy_wrote[]`, `joy_last[]` | what X and Y drive, XY mode on, and the bookkeeping of a push |
 | Jump slots | `jump[]` | 8 saved locations, stored by what they point at |
 | Pads section | `pads`, `pad_bank`, `pad_cur`, `pad_edit`, `pad_page`, `pad_row`, `pad_latched` | the pads (the app's); the bank and pad selected; grid or editor; the editor's page and its own focus |
@@ -476,29 +508,27 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 `synth_ui_init` sets the starting state; `synth_ui_sound_loaded` / `_new` put the cursors back on something that exists
 after a preset replaced the sound.
 
-## 4. The synth's main view: pages
+## 4. Pages: the node pages' and the main view's
 
-The main view is a list of pages. The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row)
-change the page.
+Since 2026-11-27 (ADR-052) the sound is edited on the map's node pages (`scr_node.c`, the rework log above); the **main view** holds
+the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pages`, `ui_pages.c`; `pg_def[]`, `page_count`,
+`SYNTH_UI_MAX_PAGES` = 3). The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row) change the page.
 
-**The list is generated from the rack** (`synth_ui_rebuild_pages`, `ui_pages.c`), at start and when the menu closes with
-structural edits:
+**A node's pages** (`ui_node_page_list(rack, node, defs)`, `ui_node_page(rack, node, def, &page_t)`):
 
-| Synth type | Pages, in order |
+| Node | Pages, in order |
 | --- | --- |
-| Modular | every module's pages in rack order, then AMP ENV, AMP CURVE, SEQUENCER, SEQ SETUP, PATTERNS |
-| FM | FM SYNTH, then OP1, OP1 ENV .. OP6, OP6 ENV, then SEQUENCER, SEQ SETUP, PATTERNS, then the pages of row M's effects |
-| Strings | STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV, SEQUENCER, SEQ SETUP, PATTERNS, then the pages of row M's effects |
-
-The list is two parallel arrays: `pg_slot[i]` (the rack slot that owns page i, or `GLOBAL_PAGE`) and `pg_def[i]` (which of
-that module type's page definitions, or which global page). At most `SYNTH_UI_MAX_PAGES` = `RACK_MAX` x 4 + 5.
+| a module | its page definitions (`ui_module_page_list`), then **SET** (`UI_PAGE_SET`) for a module with hidden settings |
+| the AMP (Modular) | AMP ENV, AMP CURVE |
+| the voice (FM) | FM SYNTH, then OP1, OP1 ENV .. OP6, OP6 ENV (`UI_NODE_PAGES` = 16) |
+| the voice (Strings) | STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV |
 
 A **module page definition** says what to show:
 
 ```c
 typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs_mod; } mpage_def_t;
 //   fmt        the title; "%d" = the module's instance number ("OSC %d" -> "OSC 2")
-//   graph      which picture goes in the box (GRAPH_WAVE, GRAPH_ENV, GRAPH_FILTER, GRAPH_FX ...), or which hand-written page it is
+//   graph      which picture goes in the box (GRAPH_WAVE, GRAPH_ENV, GRAPH_FILTER, GRAPH_FX ...), or which hand-drawn page it is
 //   count      the number of rows (6 at most)
 //   p[]        for each row, the index of the parameter in the module's slot.v[] (or a pseudo index, below)
 //   needs_mod  only while the module acts as a modulator (no table uses it today)
@@ -506,48 +536,46 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 
 The tables are at the top of `ui_pages.c` (`oc_pages[]`, `fl_pages[]`, `lf_pages[]`, `en_pages[]`, `eg_pages[]`,
 `sm_pages[]`, one per effect ...), tied to module types by `mod_pages[]`. Global pages use `gpage_def_t` in `global_pages[]`
-(`GP_AMP_ENV`, `GP_SEQ` ...). **`GP_*` and `tab_t` values are saved in `ui.cfg` by the jump slots: append, never reorder.**
+(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`, `GP_FM_ENV_BASE + k`). **`GP_*` and `tab_t` values are saved in
+`ui.cfg` by the jump slots: append, never reorder.**
 
-`get_page(ui, rack, idx, &page_t)` turns an entry of the list into a `page_t` (title, graph, row count, parameter indexes,
-slot). Both `synth_ui_handle` and `synth_ui_draw` call it, which is how the two agree on what a page holds.
+`get_page(ui, rack, idx, &page_t)` turns a main-view page into a `page_t`; `ui_module_page` / `ui_node_page` do it for a node's. Every
+page's rows go through the same code: `ui_page_row_text` (label and value), `ui_page_row_step` (one step), `ui_page_row_flips` (a
+two-state row), `ui_page_row_target` (the row as a knob / Learn target), `ui_page_picture` (the picture).
 
 - **Pseudo indexes**: `PRM_TGT` and `PRM_TPRM` are a modulator's target module and parameter (the `... DEST` pages): they
-  live in the slot, not in `slot.v[]`. `page_row_step` (editing) and `synth_ui_draw` (display) both test for them.
-- **The cog**: every module's first page has one (`type_has_cog`: not the motion sequencer's nor the EG's, drawn by hand). It is
-  the row after the last one; a push, left or right on it opens the hidden settings in place of the page's rows
-  (`ui->cog_page`, the title gets " SET"), Back closes them. They are the rarely used settings (`mod_hidden[]`: the oscillator's
+  live in the slot, not in `slot.v[]`. `page_row_step` (editing) and `row_text` (display) both test for them.
+- **SET** (what the cog of the first page opened until 2026-11-27): the rarely used settings (`mod_hidden[]`: the oscillator's
   Qual / Mute / Harm, Spectral's Hold / Lo / Hi, Hadamard's Diff / Mod, the costs: the filter's FMq Hi / Mid / Lo under audio-rate
-  cutoff FM, the reverb's Qual Hi / Lo and Out Mono / Stereo), then **Reset** (`PRM_RESET`, ADR-046 phase 5): a push sets `ui->reset_id`, the
-  app asks (`app_module_reset_ask`), then `rack_slot_reset` puts every value back to its default (the sampler's File kept).
+  cutoff FM, the reverb's Qual Hi / Lo and Out Mono / Stereo), then **Reset** (`PRM_RESET`, ADR-046 phase 5): a push sets
+  `ui->reset_id`, the app asks (`app_module_reset_ask`), then `rack_slot_reset` puts every value back to its default (the sampler's
+  File kept). The motion sequencer and the EG have no SET page (`type_has_cog`).
 - **One value's default**: the action Reset (`ACT_VALUE_RESET`, a key function and a layer entry; Shift + push while a value is
   latched) = `synth_ui_target_reset` on `synth_ui_target_at_cursor`: a module's value (`rack_mparam_reset`) or a global one
   (`param_reset`); the sequencer's, the settings' and FM's values have none.
 
-### How a main-view page is drawn (`synth_ui_draw`, `ui_draw.c`)
+### How a screen is drawn (`synth_ui_draw`, `ui_draw.c`)
 
 1. The style from the display's size, the buffer cleared, the font selected.
 2. **The top bar** (16 px, its last pixel row is the rule): `< TITLE >`, filled when the header has the focus. In the menu the
    tab's icon (`16/tab_<name>`) sits at its left. With joystick XY mode on, the mark `8/ui_xy` sits at its right.
 3. Then one of:
    - the menu is open: `screen_draw` of the tab's screen (section 6);
-   - a hand-written page (section 5): its `draw_*`;
-   - **a module's page** (on the 8 px grid): the rows in the left half, 8 px each, over the first six grid rows; the right half
-     is `draw_module_head` (the module's 24 px icon, three info lines, the cog); the picture takes the full width below;
-   - **a global page**: a list column on the left (`style.list_w`), the picture box on the right (`style.graph`).
-4. Each row is one `gui_draw_field` (label, value, filled when focused). A column knob that has not caught its value yet
-   shows a small chevron at the row's right edge, pointing the way to turn.
-5. The picture, chosen by `page.graph`: `draw_wave`, `draw_env`, `draw_filter`, `draw_fx_module` ... (`ui_graphs.c`). Each
-   receives the box rectangle and scales to it.
+   - the SEQUENCER page: `draw_seq` (section 5);
+   - SEQ SETUP, PATTERNS: a list column on the left (`style.list_w`), the picture box on the right (`style.graph`).
+4. Each row is one `gui_draw_field` (label, value, filled when focused).
+5. The picture, chosen by `page.graph` in `ui_page_picture` (the node page calls it too): `draw_wave`, `draw_env`, `draw_filter`,
+   `draw_fx_module` ... (`ui_graphs.c`). Each receives the box rectangle and scales to it.
 
 The frame is not sent here: `app_draw_frame` adds the popup, then sends.
 
 ### Events in the main view (`synth_ui_handle`, `ui_input.c`)
 
-**Push = Enter** (ADR-046 phase 2): `UI_LATCH` / `UI_SELECT` go to `page_enter`: the cog opens / closes, a two-state row flips
+**Push = Enter** (ADR-046 phase 2): `UI_LATCH` / `UI_SELECT` go to `page_enter`: a two-state row flips
 (`row_flips`: PATTERNS Chain, MOTION On, LANE Mode / Pol), any other row latches (`ui->latched`; drawn filled by `draw_row`).
 Latched, `UI_NAV_UP / DOWN` step the value `LATCH_COARSE` (4) times; Back, a push, encoder A or a page change release it. The
 other events are then **translated**: `UI_NAV_*` become `UI_UP / DOWN / LEFT / RIGHT`, `UI_VALUE_INC / DEC` become
-`UI_RIGHT / LEFT`. On a parameter row the app holds the push back until its release (`app_push_down` / `_up`, `app_input.c`):
+`UI_RIGHT / LEFT`. On a parameter row (a node page's value too) the app holds the push back until its release (`app_push_down` / `_up`, `app_input.c`):
 held `PUSH_LONG_MS` it binds the row to the joystick instead (`app_joy_bind`). The SEQUENCER page takes the joystick and
 its push before that translation (`seq_nav`, then the push: the selected note added / removed, or the tool run on Tool / On):
 there the joystick moves over the notes of the roll, encoder A picks the value on the info lines and encoder B changes it.
@@ -555,19 +583,20 @@ there the joystick moves over the notes of the roll, encoder A picks the value o
 Row editing goes through `page_row_step`, which finds what the row is (a module parameter, a pseudo index, an FM value
 through `fm_page_row`, a sequencer or global parameter) and steps it by one.
 
-## 5. Hand-written pages of the main view
+## 5. Hand-drawn pages
 
-Some pages are not "rows of parameters". `synth_ui_draw` (drawing) and `page_row_step` (editing) pick them by `page.graph`:
+Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_page_row_text` / `ui_page_picture` (any page) and
+`page_row_step` (editing) pick them by `page.graph`; on a node page the hand-drawn pages' selectors are rows like the others:
 
 | Page | Selected by | Drawn by (`ui_draw.c`) | Edited by (`ui_input.c`) |
 | --- | --- | --- | --- |
 | SEQUENCER (piano roll, the info lines: the selected note's values, the tools) | `GRAPH_SEQ` | `draw_seq` (`roll_note`, `seq_info`) | `handle_seq`; the joystick: `seq_nav`; the step knobs: `seq_knob` |
 | SEQ SETUP | `GRAPH_SEQ_CFG` | generic rows + `draw_seq_cfg` | `seq_param_adjust` through `page_row_step` |
 | PATTERNS (patterns and chain) | `GRAPH_SEQ_PAT` | generic rows (`seq_pat_row_text`) + `draw_seq_pat` | `handle_seq_pat` |
-| MOTION n (steps of a lane) | `GRAPH_MS_STEPS` | `draw_ms_steps` | `handle_ms` |
-| MS n LANE | `GRAPH_MS_LANE` | `draw_ms_lane` | `handle_ms` |
-| EG n (the multi-stage envelope's points) | `GRAPH_EG` | `draw_eg_page` | `handle_eg` |
-| FM SYNTH, OPn, OPn ENV | `GRAPH_FM`, `GRAPH_FM_OP`, `GRAPH_FM_ENV` | generic rows (`fm_row_text`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits |
+| MOTION n (a lane's steps: Lane, Step, Val, On) | `GRAPH_MS_STEPS` | node page rows (`ui_page_row_text`) + `draw_ms_curve`, the step edited dotted, the one playing solid | `handle_ms` |
+| MS n LANE (Lane, Tgt, Mode, Pol, Dpth) | `GRAPH_MS_LANE` | node page rows + `draw_ms_curve` | `handle_ms` |
+| EG n (the multi-stage envelope's points: Pt, Time, Lvl, Crv) | `GRAPH_EG` | node page rows + `draw_eg_graph` | `handle_eg` |
+| FM SYNTH, OPn, OPn ENV (the voice node) | `GRAPH_FM`, `GRAPH_FM_OP`, `GRAPH_FM_ENV` | rows (`fm_row_text`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits |
 
 The rows of the sequencer pages are numbered by hand (`SEQ_ROW_*`, `PAT_ROW_*` in `ui_internal.h`), and the numbers in the
 handler and in the drawing must agree. That is what the declarative model replaces.
@@ -633,17 +662,19 @@ menu, call `screen_event` and `screen_draw` yourself, as `scr_pads.c` does for t
 
 ## 7. The menu and its tabs
 
-**Views (ADR-046 phase 3, `ui_pages.c`).** The main view's pages and the menu's tabs are grouped in views (`view_t`): EDIT (the
-pages `0 .. edit_pages - 1`: the patch's), SEQ (the last three pages, `seq_globals`: SEQUENCER, SEQ SETUP, PATTERNS, appended
-after every type's own), RACK (RACK, SOUND), PERFORM (MACROS, JOY), PRESETS, SETUP (KEYS, LEDS, MODIFIERS, CURVES, MACHINE).
+**Views (ADR-046 phase 3, ADR-052; `ui_pages.c`).** The main view's pages and the menu's tabs are grouped in views (`view_t`): SEQ (the
+main view's three pages, `seq_globals`: SEQUENCER, SEQ SETUP, PATTERNS), RACK (RACK = the map, home; SOUND), PERFORM (MACROS, JOY),
+PRESETS, SETUP (KEYS, LEDS, MODIFIERS, CURVES, MACHINE). `VIEW_EDIT` is the Pads' grid only: the synth has no EDIT view (its pages
+count 0, the selector skips it, `synth_ui_view_go(VIEW_EDIT)` goes home).
 `synth_ui_view` says which is on show (`in_rack` still means "a tab is on show"), `synth_ui_view_pages` its pages or tabs,
 `synth_ui_view_go` shows one where it was left (`view_at[]`, kept by `ui_view_note` after every move; leaving the tabs for a
 page applies the rack's edits: `ui_leave_menu`), `synth_ui_view_step` its next page or tab (the page selector, Page - / +).
 The header (`synth_ui_draw`) draws the view's badge (`ui_view_badge`, `ui_legend.c`: two letters in a frame, or a painted
 `16/view_<name>` sprite), "n/N" in the view, the title (`ui_header_title`: "< TITLE >", tighter when it does not fit).
 **Focus levels**: `view_sel` (with row 0) = the badge: up from the page selector, left / right step the views (`view_sel_event`,
-`ui_input.c`), down / Enter go back in (to row 1 when the view has one page), Back goes home. **Menu** (`UI_MENU`) = EDIT <->
-`view_last` (RACK at first). **Back** climbs on the pages too: a latch, the cog, a row to the header, the SEQ view's header home.
+`ui_input.c`), down / Enter go back in (to row 1 when the view has one page), Back goes home. **Menu** (`UI_MENU`) = home (the map,
+`synth_ui_go_home`: its cursor or the node page as left) from anywhere, `view_last` from home (SEQ at first). **Back** climbs on the
+pages and the tabs: a latch, the screen's own `back()` (the map: a menu, a node page), a row to the header, the header home.
 
 Menu (Button 1, or the key function Menu) acts **at its release** (held 0.5 s it opens the page list instead: below). The tabs
 are the same for every synth type (`tab_kind`, `ui_pages.c`; ADR-044 merged GENERAL, SAMPLES and ALGORITHM into SOUND), in view
@@ -656,10 +687,10 @@ them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
-| RACK | `scr_rack.c` | the three rows (FM / Strings: row M only), and the push menu (below) | the rows, their links, a line describing the selection |
+| RACK | `scr_map.c` (the map), `scr_node.c` (a node's page, the PICK list); `scr_rack.c` (the node menu's items, the Pads' FX chains) | the nodes, the node menu, the Add menu | the cables, the strip naming the selection and its cables |
 | PRESETS | `scr_preset.c` | Load, Save, Save as, Init: each only raises `ui->preset_req`, the app does the work | the preset's name, `edited` or `saved` |
 | SOUND | `scr_sound.c` | Type, Patch (FM), Voices, Glide and Legato (Voices 1), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the info box (`draw_synth_info`), the file's overview, or the operator tree |
-| KEYS | `scr_keys.c` | Layout, Key, Func, Reset | the keys with their functions |
+| KEYS | `scr_keys.c` | Layout (3 built in, User 1..4), Key, Func (a built-in layout edited: copied into the User layout chosen last, a popup says which), Reset | the keys with their functions |
 | LEDS | `scr_leds.c` | Role, Idle, Idle %, Active, Act %, Value (the pots' roles), Reset; for Knob the shades read Away / Caught, for Enc A Synth / Pads (ADR-045) | the keys of that role filled, or which pots / encoder A |
 | MODIFIERS | `scr_mods.c` | Layer, Ctrl, Func, Min, Max, Curve, Learn, Reset | the controls with their function in the layer |
 | MACROS | `scr_macros.c` | Macro, Value (the macro played from the tab: `synth_ui_macro_pos`, `macro[k].pos`; ADR-046 phase 5), Color (its LED's, ADR-045), Dest, Tgt, Min, Max, Curve, Add (left / right: Learn, or another macro to drive: `macro_link`; push: do it), Remove | the selected destination's response |
@@ -668,7 +699,8 @@ them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 | MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery |
 
 All but RACK use `ui_layout_column` (a list on the left, the picture on the right) and no latch. Edits that change the
-structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` or `rebuild`; edits
+structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` (applied once no map menu is
+open: `synth_ui_handle`) or `rebuild`; edits
 that are live (volume, an effect's value, FM operator values) return `true` so the app pushes them to the engine at once.
 
 ### The map and the page list (`app/app_lists.c`; DESIGN.md ADR-044, ADR-046 phase 3)
@@ -677,14 +709,14 @@ Both are list popups of the drawing kit (`popup_choose_labels`, `ui/popup.h`: th
 heading is skipped by the focus, a long list scrolls).
 
 - **Shift + Menu: the map** (title MAP), opened on the entry of the screen on show: `MODES` Synth (the synth as it was left),
-  Pads (the grid) / `EDIT` Edit (Pads: Grid) / `SEQ` Sequencer (Pads: Steps), Seq setup, Patterns / `RACK` Rack (Pads: Pad FX),
+  Pads (the grid) / `EDIT` Grid (Pads only) / `SEQ` Sequencer (Pads: Steps), Seq setup, Patterns / `RACK` Rack (Pads: Pad FX),
   Sound / `PERFORM` Macros, Joy / `PRESETS` Presets / `SETUP` Setup >, the submenu Keys, LEDs, Modifiers, Curves, Machine,
   Storage (asks, saves, then `storage_card_reader`, the storage HAL; Back from the submenu = the map on Setup >). The synth's own
   entries (Seq setup, Patterns, Sound, Presets) are left out in Pads, an empty heading too. In Pads the PERFORM and SETUP tabs
   open over the pads (`app_pads_tab`); the others switch to the synth first. The synth's side goes through `synth_ui_go` /
   `synth_ui_where` (`synth_go_t`, `ui_pages.c`).
 - **Menu held `MENU_LONG_MS` (500 ms): the page list** of the view on show (title: the view's name; `synth_ui_view_page_title`
-  / `_go`): EDIT's pages, SEQ's three, a view's tabs; on the one on show; a pick shows it, row 1. **Not in Pads** (the user,
+  / `_go`): SEQ's three pages, a view's tabs; on the one on show; a pick shows it, row 1. **Not in Pads** (the user,
   ADR-044 decision 8): there a long press is a short one. Menu's short press therefore acts at its release (`app_menu_up`,
   called from both release paths of `app_input.c`).
 
@@ -793,11 +825,11 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 
 | Flag (in `synth_ui_t`) | Set when | The app |
 | --- | --- | --- |
-| `rebuild` | the menu closed with structural edits | `audio_build` (`app_step`) |
+| `rebuild` | structural edits applied (no map menu open, a SOUND setting that rebuilds) | `audio_build` (`app_step`) |
 | `rack_dirty` (Pads FX pages) | the chains were edited | sends and saves them (`fx_changed`) |
 | `br_req`, `br_done` | a screen asks for the browser; the browser was answered | opens / closes it, applies the choice (`app_library.c`) |
 | `preset_req` | a button of the PRESETS tab | loads, saves, asks first (`app_preset.c`) |
-| `learn_req` | a Learn button | closes the menu and waits for a push on a row (`app_layers.c`) |
+| `learn_req` | a Learn button | goes home (the map) and waits for a push on a node page's value (`app_layers.c`) |
 | `pad_chop_req` | Chop to pads | asks, then writes the slices (`app_pads.c`) |
 | `pad_render_req`, `pad_ver_changed` | Apply on the EDIT page; Ver / Undo / Redo | runs the job, sends the pad (`app_render.c`) |
 | `pseq_rec_req` | the STEPS screen's Rec field | arms / disarms the live record (`app_pseq.c`) |
@@ -809,24 +841,26 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
   sequencer stepped or an animation ticked *and* the page shows a playhead (`synth_ui_shows_playhead`). Notes and the Shift
   modifier do not redraw. While more input is queued (`input_pending()`) the redraw is owed, not done: every pending note
   and knob turn is handled first.
-- **Knobs do not go through events.** The app calls `synth_ui_knob_row` (the column knobs: rows 1..4 of the current page),
+- **Knobs do not go through events.** The app calls `synth_ui_knob_row` (the column knobs: their macros, or the SEQUENCER step), `synth_ui_r_knob` (R1..R3: the focus),
   `synth_ui_knob_row_target` / `synth_ui_knob_target` (a Shift / Mod target through its mapping), `synth_ui_macro*` (macros),
   `synth_ui_joy_axis` (joystick XY) and `synth_ui_set_volume`. A parameter only knows "one step up / down", so `knob_set`
   walks it to the step that matches the knob's position; continuous parameters are set directly. Rows that select or cycle
   are skipped (`row_is_knobbable`). The catch (a knob is ignored until it crosses the current value) is kept per column knob
-  in `knob_catch_dir[]`; what the player sees is in DEVELOPING.md, the controls table of "Quick start" (row "Column knobs 1..4").
+  in `knob_catch_dir[]` (K1..K4, then R1..R3); what the player sees is in DEVELOPING.md, the controls table of "Quick start".
 - **Parameters are generic**: every parameter set has `*_adjust(dir)`, `*_label`, `*_format`. That is what lets one list
   renderer show any of them and lets the knobs drive any row.
-- **What is saved**: the UI's own settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change); the
+- **What is saved**: the UI's own settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
+  built-in key layouts' layers); the key layouts and the User layouts' layers in `system/config/keys.cfg` (`core/keymap.c`); the
   macros and the joystick's bindings belong to the sound (`core/patch.h`: `synth.cfg` and the presets).
 
 ## 12. Typical changes and where to make them
 
 | I want to... | Change |
 | --- | --- |
-| add a row to a main-view page | the page's `p[]` and `count` in its `*_pages[]` table in `ui_pages.c` (6 rows at most) |
+| add a row to a module's page (its node page) | the page's `p[]` and `count` in its `*_pages[]` table in `ui_pages.c` (6 rows at most) |
 | add a page to a module | a new entry in that module's `*_pages[]` and its count in `mod_pages[]` |
-| hide a rarely used setting behind the cog | `mod_hidden[]` in `ui_pages.c` |
+| put a rarely used setting on a module's SET page | `mod_hidden[]` in `ui_pages.c` |
+| change what R1..R3 drive on the AMP or the voice | `synth_ui_node_r_target` in `scr_map.c` |
 | change a label or a value's format | the module descriptor table in `core/rack.c` (`label`, `unit`, `decimals`) |
 | change what the picture box shows | the picture function for that page's `graph` in `ui_graphs.c` |
 | change a menu tab: add an element, move one, change its text | the element table in that tab's `scr_*.c` (section 6) |
@@ -835,10 +869,10 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 | change the look of a focused / latched element | `gui_draw_field_state`, `gui_draw_button` in `framework/ui/gui.c` (it changes every app) |
 | change fonts, spacing, the list column's width | `gui_default_style` / `gui_style_init` in `framework/ui/gui.c` |
 | change the top bar | the first lines of `synth_ui_draw` (`ui_draw.c`) and of `pads_ui_draw` (`scr_pads.c`) |
-| add a screen that is not a list | a declarative screen (section 6); or the old way: a `graph_t` value, a `draw_*`, a `handle_*` and a branch in `synth_ui_draw` and in `page_row_step` |
+| add a screen that is not a list | a declarative screen (section 6) |
 | change an icon | paint its PNG in `assets/UI_Sprites/`, then build |
 | change the screen size | `DISPLAY_WIDTH` / `DISPLAY_HEIGHT` in `framework/hal/hal_display.h` |
-| change what a button or a knob does | `core/bindings.c`; a matrix key: the key layout (`core/keymap.c`, the KEYS tab); with Shift / Mod: the MODIFIERS tab (`core/modifiers.c`, defaults in `modifiers_init`) |
+| change what a button or a knob does | `core/bindings.c`; a matrix key: the key layout (`core/keymap.c`, the KEYS tab); with Shift / Mod: the MODIFIERS tab (`core/modifiers.c`, defaults in `set_defaults`; each key layout has its set) |
 | give a new board's control a role | `core/boards/map_<board>.h` |
 | raise a message | `popup_info` / `popup_error` / `popup_ask` on `app->popup` ([framework/docs/DRAWING_KIT.md](../../../framework/docs/DRAWING_KIT.md), "Popups") |
 
@@ -849,12 +883,12 @@ From the repo root unless said otherwise.
 - **The simulator**: `.\build.ps1`, `.\run.ps1` (the panel board, 4 key columns); `.\build.ps1 -Board hwv1`,
   `.\run.ps1 -Board hwv1` (the first prototype, 8 key columns). Each board is its own program: build the one you run.
 - **The UI tests**: `.\apps\ritual_machine\tools\build_ui_tests.ps1` (`-Filter fm` for the tests whose name contains the
-  text). They drive the application with control events on stand-ins for the platform (`tools/ui_stubs.c`): no window, no
+  text; `ui_open_node_row(node, param)` opens a node page on a value). They drive the application with control events on stand-ins for the platform (`tools/ui_stubs.c`): no window, no
   sound. The files are `apps/ritual_machine/tests/ui/test_*.c`. **Some address rows by number** (the RACK menu's rows in
-  `test_rows.c`, the EDIT page's in `test_pads.c`): inserting a row in those screens shifts them.
+  `test_rows.c`, the Pads EDIT page's in `test_pads.c`, the node page's value rows from 5): inserting a row in those screens shifts them.
 - **A screen as text**: `apps/ritual_machine/tools/ui_dump.c` prints a frame as ASCII after a script of control events
   (the build line is at the top of the file; `UI_DUMP_SIZE=128x128` for the taller screen). With no argument it shows the
-  main view, then every menu tab of the modular and of the FM synth.
+  map, then every menu tab of the modular and of the FM synth.
 
 ## 13b. The knob legend and the header's marks (`core/ui_legend.c`; DESIGN.md ADR-046)
 
@@ -865,15 +899,15 @@ From the repo root unless said otherwise.
 - **The cells** (`legend_cell_t`: label, value 0..1 for the bar, the knob's place for the catch tick, the state) come from
   **the knob resolver** (`app_knobs_resolve`, `app/app_knobs.c`, ADR-047), the one answer to "what does each pot drive now",
   which the pots' LEDs (`key_leds.c`) and the catch (`app_catch_poll`) read too: a modifier held, its layer's entries (both
-  sections); else the synth's screen `synth_ui_legend` (`ui_draw.c`: the page's rows through `row_text`, the SEQUENCER's Note
-  Len Vel Prob, the CURVES point, nothing on the other menu tabs, over the pads too), Pads `app_pads_knob_cell` (`app_pads.c`,
+  sections); else the synth's screen `synth_ui_legend` (`ui_draw.c`: the SEQUENCER's Note Len Vel Prob, the CURVES point; elsewhere
+  K1..K4 show their macros and R1..R3 the focus's values: `app_knobs_resolve`), Pads `app_pads_knob_cell` (`app_pads.c`,
   next to the knobs' action; a module's values page: `pads_ui_fx_legend`).
 - **The header's marks** at its right end (`ui_header_marks`, both sections, XOR): the battery (`ui->batt_pct`, set by
   `app_power_poll`), the recording mark (`ui->rec_mark`, `REC_MARK_*`, set by `rec_mark` in `app.c`), "S" / "M" while a
   modifier is held (`ui->layer_held`). The synth's pages also show their place ("3/22") at the left; the menu's header reads
   `< RACK* >` while edits wait.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: its cell menu;
-  it returns false when it has nothing to close), the focus to the header, then out of the menu.
+  it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
 ## 14. What is still open
 
@@ -881,8 +915,8 @@ Observations about the current structure, not decisions.
 
 0. **Phase 3 as built leaves**: the jump slots save the synth's places only (a Pads view is not a slot); the page list is not
    offered in Pads; PRESETS is empty in Pads; the 128 x 64 header (badge + counter + title) was not looked at.
-1. **The main view is not declarative.** Its pages still have hand-numbered rows and a `handle_*` far from its `draw_*`. Since
-   ADR-046 its gestures are the menu's (push = Enter, a latch) and the knob legend says what the column knobs drive.
+1. **The main view is not declarative.** Its three SEQ pages still have hand-numbered rows and a `handle_*` far from its `draw_*`;
+   since ADR-052 nothing else is there (the sound's pages are on the node pages, a declarative screen).
 2. **Navigation and layout are not tied together.** On a declarative screen the joystick goes by the `row` / `col` typed in
    the element table (`nav`), while the pixels come from `layout()`. The RACK tab's layout reads the typed numbers back to
    build its grid, so the two agree; the list tabs stack the elements in table order and ignore the numbers, so they agree
@@ -891,11 +925,11 @@ Observations about the current structure, not decisions.
    in the table at all, and `nav` picks the nearest element from the rectangles `layout()` produced.
 3. **Three screens keep their own focus** (the synth's `row` / `latched`, the pad editor's, the FX pages') and lend it to the
    shared code for each call (section 8). It works, and it is easy to get wrong in a new screen.
-4. **Rows are a label and a text.** No bar or other control shows a value; a main-view page holds 6 rows at most.
+4. **A page holds 6 rows at most** (`page_t.params[6]`); on the node page the rows have bars, the main view's are a label and a text.
 5. **Everything is redrawn on every change.** The first prototype's display task sends only the changed tiles, which hides
    most of the cost; the drawing itself is still done whole.
 6. **The pictures are sketches** drawn with u8g2 calls; they scale because they take the box rectangle. There is no shared
    helper for axes, grids or labels.
-7. **Small leftovers**: `in_rack` is the flag of the whole menu, not of the rack; `needs_mod` in `mpage_def_t` is used by no
-   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` because saved jump slots hold the values; the column knobs
-   do not act inside the menu; `gui_style_t` (the library's) still carries this app's page metrics.
+7. **Small leftovers**: `in_rack` is the flag of the whole menu (home included), not of the rack; `needs_mod` in `mpage_def_t` is used by no
+   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` because saved jump slots hold the values;
+   `gui_style_t` (the library's) still carries this app's page metrics.

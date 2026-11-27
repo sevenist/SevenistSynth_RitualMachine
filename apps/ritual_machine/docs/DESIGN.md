@@ -1274,3 +1274,53 @@ caught its row changes no value, so it never asked for a redraw, and the legend'
 since ADR-046 phase 1, not from the resolver). `ACT_PAGE_KNOB` (`app_actions.c`) now redraws on each uncaught move while the legend is
 shown on a screen with a legend zone, the same rate as a caught knob. A layer's knob already redrew, and Pads has no tick. Checked: 216 UI
 tests at 128 and 160 px (`legend_tick_follows_a_knob_that_has_not_caught` counts the frames sent, `ui_stub_frames`); NOT flashed.
+
+### ADR-052: The rack map is the only editor; 16 macros on K1..K4; R1..R3 on the focus; key layouts with their layers (Accepted; user choices of 2026-11-27; built on branch `rack-only`, `83442d6` .. the docs commit; host-tested, NOT flashed)
+
+**Why.** Since the node GUI (GUI_NODES.md, UI.md's rework log) the rack map and its node pages edited the sound, while the main view's
+EDIT pages (ED) did the same in another way, and the two disagreed (the user, 2026-11-26: "inconsistencies between the rack view and edit
+view"). The user: "ditch the old edit menu ... port the FM and string machine to the new rack menu and more".
+
+**Decisions taken by the user** (two rounds of options, 2026-11-27; recorded, not to be re-litigated):
+1. **FM and Strings: one voice node** on the map, feeding row M; its page holds what ED had for them. The engine does not change.
+2. **The global amp envelope: an AMP node** before the MIX.
+3. **K1..K4 are macros, 16 of them in 4 layers**: no modifier = 1-4, Shift = 5-8, Mod = 9-12, Shift + Mod = 13-16; "Macro 1..16" for any
+   knob in the MODIFIERS tab. No learn chord (Shift + Mod + a knob): learning is the Learn button of MODIFIERS / MACROS. Shift's K1 speaker
+   / K2 volume defaults go.
+4. **R1..R3 drive the focused module** (the one last selected on the map) from every screen, with the knob catch and an indicator of where
+   the knob stands until it has caught.
+5. **Home is the map**; the sequencer (SQ) stays its own view; the same on HWV1.
+6. **Key layouts**: the 3 built-in layouts stay read-only, plus User 1..4 (7 in all); a layout carries its keys **and its modifier
+   layers**; 4 functions ("Lay U1".."Lay U4") pick User 1..4, from a key or a modifier entry.
+
+**As built** (one commit per step, `apps/ritual_machine/CONTINUE.md` has each step's details and my choices):
+- **Macros** (`83442d6`, `6f30b0d`): `SYNTH_UI_MACROS` 16, `SYNTH_UI_MACRO_LAYER(l)`; each layer's column knobs start on its 4 macros
+  (`modifiers.c set_defaults`); the MACROS tab names a macro's layer and knob ("M5 Sh+K1"); old sounds and ui.cfg fill 1-8. The knobs keep
+  their screen's job on the SEQUENCER step, the CURVES point and the Pads screen.
+- **R1..R3** (`788793c`, `820fd19`): `ui->focus_id` (the map's cursor at any zoom or the open node page; kept when the map is left),
+  `synth_ui_focus_target`, `synth_ui_r_knob` with the catch in `knob_*[COL + k]`; until caught the tile's bar and the node page's row are
+  dim with a white tick (`uw_bar_t.knob`). The MIX can be the focus (`SYNTH_UI_FOCUS_MIX`, target kind `MACRO_MIX`: the branches' levels).
+- **The node page holds the module's pages** (`9e7e3e3`): a picker row, the page's picture, its rows through ED's own code
+  (`ui_module_page`, `ui_page_picture`, `ui_page_row_text`, `ui_page_row_step`); the EG's point and the motion sequencer's lane / step are
+  rows; the cog became the last page, SET (the hidden settings, then Reset); `EF_PUSH` (a push runs the row's own action).
+- **The AMP node** (`07faa25`, `NAV_AMP`) between the branches and the MIX; **the voice node** (`23f568f`, `NAV_VOICE`) on top of row M for
+  FM / Strings. A push opens their page at once; their pages are the old global pages (`ui_node_page_list` / `ui_node_page`); R1..R3 on
+  fixed values (`synth_ui_node_r_target`: AMP Atk Dec Rel; FM Algo Fb; Strings Det, the filter's Cut and Res).
+- **ED removed** (`d50f11f`): the main view holds the SEQ view's three pages only; the views are SQ RK PF PR ST (EDIT stays the Pads'
+  grid); the boot ends on the map; Menu goes home from anywhere and from home to the last other view; Back at a screen's top goes home
+  (`synth_ui_go_home`, `synth_ui_at_home`). The rack's structural edits apply once no map menu, cable pick or PICK list is open (they
+  waited for the menu to close, which home no longer does); keys.cfg is saved when the KEYS or MODIFIERS tab is left. Jumps and Learn
+  work on node pages (`synth_ui_open_node`, `jump_slot_t.node`, `synth_ui_node_target`).
+- **Key layouts** (`e731bfa`): `KEYMAP_USERS` 4; the built-in layouts share one set of layers (set 0, in ui.cfg as before), each User
+  layout has its own (`modifiers_use_set`, sets 1..4 in keys.cfg). The set in use is expanded, the others keep their differences from the
+  defaults (`MODS_DIFFS` 64 each, about 4.5 KB). `ACT_LAYOUT`.
+
+**Chosen by me** (say if one is wrong): the AMP is one node for both branches (the engine has one envelope's settings for both amps);
+FM's R3 drives nothing; the built-in layouts share one editable set of layers (the layers set up so far stay where they are); an edit
+of a built-in layout's key goes into the User layout chosen last (a popup names it); Back held to erase under a live recording works on the
+SEQ view only (Back navigates on the map); keys.cfg names each User layout's nearest built-in one and lists only its keys that differ
+(the 4 KB settings buffer); an old keys.cfg is User 1's and every User layout takes ui.cfg's layers once.
+
+**Consequences.** One editor, one set of rules: what was learned on ED pages is reached on node pages (the UI tests that drove ED pages
+drive node pages now). The main view is the sequencer. A User layout can carry a whole control setup, switched with one key. Not
+looked at on a board yet: the R1..R3 tick, the AMP / voice tiles on the real screens, the layouts' LEDs.

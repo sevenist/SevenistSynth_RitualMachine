@@ -62,7 +62,9 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    reach a value). A held push on a node page value binds the joystick; latched, up / down step four (`EF_PUSH`), as on ED.
    My choices: Back held erasing under a live recording works on the SEQ view (not on the map, where Back navigates); about 30 UI tests
    that drove ED pages now drive node pages (test_cog.c is now the SET page's).
-8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes (and the layouts below).
+8. [x] Docs: ADR-052 (docs/DESIGN.md, and the repo's index in framework/docs/DESIGN.md: 051 and 052 added, next 053), CHANGELOG
+   (2026-11-27), UI.md (a rework-log entry; sections 3, 4, 5, 7, 11 to 14), DEVELOPING.md (the controls table, key layouts, jumps, layers,
+   views, screens), README.md, notes at the top of GUI_NODES.md and UX_REORGANIZATION.md. **Next: the user tries it on the board.**
 
 **2026-11-27 (same branch, asked with step 7): more key layouts, and 4 functions to change layout.** The user's answers: the 3 built-in
 layouts stay read-only and there are User 1..4 (7 in all); a layout carries its keys **and its modifier layers**; the 4 functions pick

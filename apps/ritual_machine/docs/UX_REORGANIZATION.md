@@ -1,5 +1,8 @@
 # The GUI reorganization: plan and handoff
 
+**Later (2026-11-27, ADR-052):** the EDIT view below is gone. Home is the RACK map, and the sound is edited on its node pages; the views are
+SEQ, RACK, PERFORM, PRESETS, SETUP (EDIT stays the Pads' grid). What follows is the plan as it was.
+
 **Status (2026-10-29, second session): decided** (the user's answers to Q1..Q9 are [DESIGN.md](DESIGN.md) **ADR-046**: design for
 HWV1, push = Enter, JOY to PERFORM, Out / Spk / Knob to SETUP > MACHINE, Back never deletes, **no Relative mode**, a Pads Rec
 list, the extras Bar / Reset / macro Value / **battery in the header**). **Being built on branch `gui-reorg`**: phase 1, then

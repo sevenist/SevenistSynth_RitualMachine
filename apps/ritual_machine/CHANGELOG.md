@@ -22,6 +22,43 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-27: the rack map is the only editor, 16 macros, User 1..4 key layouts
+
+- **The map is home.** The machine starts on the RACK map, and the old EDIT pages are gone: every module, the amp envelope and the
+  FM / Strings voice are edited on the map's node pages. **Menu** goes home from anywhere, and from home back to the screen you
+  left (the sequencer at first). **Back** at the top of a screen goes home too. The sequencer keeps its own view (SQ). The views are
+  now SQ, RK, PF, PR and ST.
+- **A module's node page holds all its pages.** The VALUES tab starts with a page picker ("< FILT ENV > 2/4", left / right): the
+  page's picture, then its values. The EG's points and the motion sequencer's lanes and steps are rows there. The module's rarely used
+  settings and its **Reset** are its last page, SET (they were behind the cog). Latched, up / down still step a value by four; a held
+  push still binds the joystick.
+- **The AMP node:** the voices' amp envelope sits between the branches and the MIX (Modular). A push opens its pages, ENV (A D S R)
+  and CURVE (Hold and the curves).
+- **The voice node:** FM and Strings have one node on top of row M. Its pages are FM SYNTH and each operator with its envelope, or
+  the four Strings pages and AMP ENV.
+- **R1..R3 drive the module you last selected on the map**, from every screen: its tile's three values. On the MIX they set the two
+  branches' levels; on the AMP Atk, Dec, Rel; on FM's voice Algo and Fb; on Strings' voice Det, the filter's Cut and Res. With the
+  knob catch on, the value is dim with a white tick where the knob stands until the knob has caught it, and the popup gives the way
+  to turn.
+- **16 macros.** K1..K4 play macros 1-4; with Shift held 5-8, with Mod 9-12, with Shift + Mod 13-16. "Macro 1..16" can be put on any
+  knob in the MODIFIERS tab. The MACROS tab names each macro's layer and knob ("M5 Sh+K1"). Shift + K1 / K2 no longer set the
+  speaker and the volume (the speaker is still a key action and a MACHINE setting).
+- **Learn** is the Learn button of the MODIFIERS and MACROS tabs (the Shift + Mod + knob chord is gone): it goes to the map, and the
+  next push on a value of a node page takes it. Pushes on the map's nodes and menus still work meanwhile, to reach the value.
+- **Jump keys** save and reopen node pages: the page and the row. Slots saved on the old EDIT pages open the module's node page.
+- **Rack edits are applied as soon as the map's menus are closed** (a popup says "Applied"); before, they waited for the menu to close.
+- **User 1..4 key layouts.** Beside the three built-in layouts there are four of your own. Each User layout has its own keys **and its
+  own Shift / Mod / Shift + Mod layers**. The built-in layouts share one set of layers (yours so far). Editing a key of a built-in
+  layout copies it, with its layers, into the User layout you chose last ("Copied to User 2"). New key functions **Lay U1..U4** go to
+  a User layout: give them a key in KEYS or a modifier entry in MODIFIERS. The layouts are saved in `keys.cfg` when you leave the KEYS
+  or MODIFIERS tab, or use a layout key. An older `keys.cfg` becomes User 1.
+- **Fixed** (`78a34ec`, on `main` before the rest): an LFO on an oscillator's Lvl now moves its volume; a node page shows a
+  modulator's depth in its target's unit and each modulation cable's own depth, as the module's pages did.
+- For developers: ADR-052 ([docs/DESIGN.md](docs/DESIGN.md)) and the log at the top of [docs/UI.md](docs/UI.md). The main view holds the
+  SEQ view's pages only (`SYNTH_UI_MAX_PAGES` 3, no `pg_slot`, no cog); `synth_ui_go_home`, `synth_ui_open_node`, `ui_node_page_list`;
+  `synth_ui_focus_target`, `synth_ui_r_knob`, `synth_ui_node_r_target`; `modifiers_use_set` and the five layer sets; `ACT_LAYOUT`.
+  Nothing of this was flashed by me.
+
 ## 2026-11-23: R1..R3 on the zoomed-in RACK map
 
 - **R1, R2 and R3 drive the selected module on the zoomed-in map.** Zoomed in (zoom 1), each tile shows three values. R1 to R3

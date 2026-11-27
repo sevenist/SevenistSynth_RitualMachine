@@ -1,5 +1,8 @@
 # GUI rework for a bigger node system: a proposal (branch `gui-nodes`)
 
+**Later:** built in steps (UI.md's rework log). On 2026-11-27 (ADR-052) the map became the only editor: the main view's EDIT pages are
+gone, a node page holds the module's pages, the AMP and the FM / Strings voice are nodes, home is the map. The proposal below is as written.
+
 **Status (2026-11-16): a proposal, nothing built, nothing decided.** Written at the user's request ("propose a gui rework to navigate a more
 complex node system ... make it colored, use the new screen of 128*160"). Colour mock-ups of the three levels: [images/gui_nodes_mockup.svg](images/gui_nodes_mockup.svg)
 (each frame is 128 x 160, drawn at 3x). Decisions the user must take are in section 9.

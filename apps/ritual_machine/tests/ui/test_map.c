@@ -32,7 +32,7 @@ static bool has_edge(const nav_graph_t *g, int from, int to, nav_edge_kind_t k) 
     return false;
 }
 
-TEST(the_graph_puts_each_branch_in_a_column_the_mix_under_them_and_the_modulators_aside) {
+TEST(the_graph_puts_each_branch_in_a_column_the_amp_and_the_mix_under_them_and_the_modulators_aside) {
     rack_t r;
     nav_graph_t g;
     sample_rack(&r);
@@ -46,16 +46,20 @@ TEST(the_graph_puts_each_branch_in_a_column_the_mix_under_them_and_the_modulator
     CHECK_EQ(g.node[NAV_PLUS1].col, 0); CHECK_EQ(g.node[NAV_PLUS1].depth, 2);
     CHECK_EQ(g.node[NAV_PLUS2].col, 1); CHECK_EQ(g.node[NAV_PLUS2].depth, 1);
     CHECK_EQ(g.node[NAV_PLUS_MOD].col, 3); CHECK_EQ(g.node[NAV_PLUS_MOD].depth, 0);   // ... the next modulator's
+    CHECK_EQ(g.node[NAV_AMP].kind, NODE_AMP);
+    CHECK_EQ(g.node[NAV_AMP].depth, 3);                                         // under the longer branch and its +
     CHECK_EQ(g.node[NAV_MIX].kind, NODE_MIX);
-    CHECK_EQ(g.node[NAV_MIX].depth, 3);                                         // under the longer branch and its +
-    CHECK_EQ(g.node[4].depth, 4);  CHECK_EQ(g.node[5].depth, 5);                // row M under the MIX
-    CHECK_EQ(g.node[NAV_PLUSM].depth, 6);  CHECK_EQ(g.node[NAV_PLUSM].row, ROW_M);
-    CHECK_EQ(g.node[NAV_OUT].depth, 7);
-    CHECK_EQ(g.rows, 8);
+    CHECK_EQ(g.node[NAV_MIX].depth, 4);                                         // under the AMP
+    CHECK_EQ(g.node[4].depth, 5);  CHECK_EQ(g.node[5].depth, 6);                // row M under the MIX
+    CHECK_EQ(g.node[NAV_PLUSM].depth, 7);  CHECK_EQ(g.node[NAV_PLUSM].row, ROW_M);
+    CHECK_EQ(g.node[NAV_OUT].depth, 8);
+    CHECK_EQ(g.rows, 9);
     CHECK_EQ(g.node[6].kind, NODE_NONE);                                        // no slot 6
     CHECK(has_edge(&g, 0, 1, EDGE_AUDIO));
-    CHECK(has_edge(&g, 1, NAV_MIX, EDGE_AUDIO));
-    CHECK(has_edge(&g, 2, NAV_MIX, EDGE_AUDIO));
+    CHECK(has_edge(&g, 1, NAV_AMP, EDGE_AUDIO));                                // both branches through the voices' amp ...
+    CHECK(has_edge(&g, 2, NAV_AMP, EDGE_AUDIO));
+    CHECK(has_edge(&g, NAV_AMP, NAV_MIX, EDGE_AUDIO));                          // ... into the MIX
+    CHECK(!has_edge(&g, 1, NAV_MIX, EDGE_AUDIO));
     CHECK(has_edge(&g, NAV_MIX, 4, EDGE_AUDIO));
     CHECK(has_edge(&g, 4, 5, EDGE_AUDIO));
     CHECK(has_edge(&g, 5, NAV_OUT, EDGE_AUDIO));
@@ -72,6 +76,7 @@ TEST(a_synth_without_branches_has_one_chain_and_no_mix) {
     rack_add_m(&r, MOD_REVERB);
     nav_build(&g, &r);
     CHECK_EQ(g.node[NAV_MIX].kind, NODE_NONE);
+    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);                                  // (FM: its operators have their own envelopes)
     CHECK_EQ(g.node[0].depth, 0);  CHECK_EQ(g.node[1].depth, 1);
     CHECK_EQ(g.node[NAV_PLUSM].depth, 2);
     CHECK_EQ(g.node[NAV_PLUS1].kind, NODE_NONE);                                // no branches: no branch's +
@@ -688,7 +693,7 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
         for (int d = 0; d < 4; d++) {
             const int to = map_move(at, "udlr"[d]);
             if (to < 0 || seen[to]) continue;
-            CHECK(g.node[to].kind == NODE_MODULE || g.node[to].kind == NODE_MIX || g.node[to].kind == NODE_OUT);
+            CHECK(g.node[to].kind == NODE_MODULE || g.node[to].kind == NODE_MIX || g.node[to].kind == NODE_OUT || g.node[to].kind == NODE_AMP);
             seen[to] = true;
             stack[n++] = to;
         }
@@ -1214,6 +1219,79 @@ TEST(r1_r2_drive_the_mix_levels_when_the_mix_is_focused) {
     ev_idle(1);
     CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 1, &t), 1);
     CHECK(t.kind == MACRO_MIX && t.id == 1);
+}
+
+/* ---- the AMP node: the voices' amp envelope (step 5 of removing ED, 2026-11-27) ---- */
+
+TEST(a_push_on_the_amp_opens_its_page_which_edits_the_voices_envelope) {
+    map_on_sample_rack();
+    nav_graph_t g;
+    nav_build(&g, &ui_app.rack);
+    CHECK_EQ(g.node[NAV_AMP].kind, NODE_AMP);
+    ui_app.ui.row = NAV_AMP + 1;                                                    // the cursor on the AMP: a push, its page (no menu)
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.map_at, NAV_AMP + 1);
+    CHECK(!ui_app.ui.rack_menu);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);
+    CHECK_EQ(ui_app.ui.row, 5);                                                     // on its first value row: Atk
+    int defs[UI_NODE_PAGES];
+    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_AMP, defs), 2);                    // AMP ENV, AMP CURVE
+    const float atk = ui_app.params.amp_env.attack_ms;
+    ev(UI_LATCH);
+    CHECK(ev(UI_NAV_RIGHT));
+    CHECK(ui_app.params.amp_env.attack_ms > atk);
+    ui_app.ui.latched = false;
+    app_draw_frame(&ui_app);
+    ui_app.ui.row = 2;                                                              // the tabs: VALUES only
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(ui_app.ui.map_page, 0);
+    ui_app.ui.row = 3;                                                              // the page picker: AMP CURVE
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(ui_app.ui.map_mpage, 1);
+    const float hold = ui_app.params.amp_env.hold_ms;
+    ui_app.ui.row = 5;                                                              // Hld
+    ev(UI_LATCH);
+    CHECK(ev(UI_NAV_RIGHT));
+    CHECK(ui_app.params.amp_env.hold_ms > hold);
+    ui_app.ui.latched = false;
+    app_draw_frame(&ui_app);
+    char msg[48];
+    CHECK(!synth_ui_node_show_toggle(&ui_app.ui, &ui_app.rack, msg, (int)sizeof msg));   // (its R values are fixed)
+    app_ui_event(&ui_app, UI_BACK);                                                 // Back: the map, the cursor on the AMP
+    CHECK_EQ(ui_app.ui.map_at, 0);
+    CHECK_EQ(ui_app.ui.row, NAV_AMP + 1);
+}
+
+TEST(r1_r3_drive_the_amps_times_when_the_amp_is_focused) {
+    map_on_sample_rack();
+    ui_app.ui.row = NAV_AMP + 1;
+    ev_idle(1);
+    macro_t t;
+    static const int want[3] = {P_AMP_A, P_AMP_D, P_AMP_R};
+    for (int k = 0; k < 3; k++) {
+        CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, k, &t), 1);
+        CHECK(t.kind == MACRO_GLOBAL && t.prm == want[k]);
+    }
+    const float rel = ui_app.params.amp_env.release_ms;
+    for (int v = INPUT_VALUE_MAX; v >= 0; v -= 32) ev_knob(CTL_KNOB_R3, v);         // down from the top: caught on the way, then at 0
+    ev_knob(CTL_KNOB_R3, 0);
+    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 2, NULL));
+    CHECK(ui_app.params.amp_env.release_ms < rel);
+    CHECK_STR(ui_app.popup.info.title, "Rel");
+    knob_drive_t pot[APP_POTS];
+    app_knobs_resolve(&ui_app, pot);
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS].cell.label, "Atk");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, "Dec");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 2].cell.label, "Rel");
+    CHECK_EQ(pot[SYNTH_UI_COL_KNOBS + 2].map_place, 2);
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                        // its wide tile: the three bars
+    app_draw_frame(&ui_app);
+    CHECK(synth_ui_map_zoom(&ui_app.ui, -2));                                       // and a node of the graph zoomed out
+    app_draw_frame(&ui_app);
+    ui_app.ui.in_rack = false;                                                      // another screen: still the AMP
+    ev_idle(1);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);
+    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_AMP_A);
 }
 
 TEST(in_colour_the_r_knob_colours_match_their_leds) {

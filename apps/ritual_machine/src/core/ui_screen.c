@@ -1,6 +1,7 @@
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
 #include "core/ui_theme.h"
+#include "core/nav_graph.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -279,7 +280,9 @@ const screen_def_t *screen_for_tab(tab_t t) {
 
 const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t t) {
     if ((t != TAB_RACK && t != TAB_MAP) || !ui->map_at) return screen_for_tab(t);
-    const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack
-    if (node >= rack->count) return &scr_map_screen;
+    const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, or the AMP
+    const bool amp = node == NAV_AMP && synth_type_is_rack(rack->cfg.type) && !rack->fx;
+    if (node >= rack->count && !amp) return &scr_map_screen;
+    if (amp) return &scr_node_screen;
     return ui->map_pick ? &scr_pick_screen : &scr_node_screen;
 }

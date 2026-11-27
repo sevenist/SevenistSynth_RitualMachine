@@ -14,6 +14,8 @@
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
+// The AMP's page (2026-11-27: the voices' amp envelope, the global AMP ENV / AMP CURVE pages that were the main view's): VALUES only, its
+// two pages with the envelope's picture; its Atk, Dec, Rel show "R1".."R3" (synth_ui_amp_r_param: fixed, Mod + Select does nothing there).
 // Back: the map, the cursor on this node.
 //
 // The PICK list: the modulators of the rack (and the oscillators: FM), each with where it goes now; "To" picks which parameter of this module
@@ -34,8 +36,10 @@ enum { K_TITLE, K_TO, K_INFO, K_S0, K_COUNT = K_S0 + SOURCES };
 _Static_assert(SOURCES == RACK_MAX, "one row per module");
 
 static int node_of(const ui_ctx_t *c) { return c->ui->map_at - 1; }                       // also the module's slot (nav_graph.h)
+static bool is_amp(const ui_ctx_t *c) { return node_of(c) == NAV_AMP; }                    // (else a module: screen_shown checks it is one)
 static rack_slot_t *slot_of(const ui_ctx_t *c) { return &c->rack->slot[node_of(c)]; }
 static module_type_t type_of(const ui_ctx_t *c) { return (module_type_t)slot_of(c)->type; }
+static ui_colour_t family_of(const ui_ctx_t *c) { return is_amp(c) ? UC_SHP : ui_family(type_of(c)); }
 
 static const nav_graph_t *graph(const ui_ctx_t *c) {
     static nav_graph_t g;
@@ -46,6 +50,7 @@ static const nav_graph_t *graph(const ui_ctx_t *c) {
 static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
     if (node == NAV_MIX) snprintf(out, (size_t)n, "MIX");
     else if (node == NAV_OUT) snprintf(out, (size_t)n, "OUT");
+    else if (node == NAV_AMP) snprintf(out, (size_t)n, "AMP");
     else rack_slot_name(c->rack, node, out, n);
 }
 
@@ -53,42 +58,48 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
 
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
+    if (is_amp(c)) { uw_title(g, r, "AMP", "voice amp", UC_SHP); return; }
     char name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
     uw_title(g, r, name, rack_type_name(type_of(c)), ui_family(type_of(c)));
 }
 
 static const char *const tab_names[2] = {"VALUES", "PORTS"};
-static bool tabs_adjust(const ui_ctx_t *c, int dir) { (void)dir; c->ui->map_page = (uint8_t)!c->ui->map_page; return false; }
+static bool tabs_adjust(const ui_ctx_t *c, int dir) {
+    (void)dir;
+    if (!is_amp(c)) c->ui->map_page = (uint8_t)!c->ui->map_page;                      // (the AMP has no cables to show: VALUES only)
+    return false;
+}
 static void tabs_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
-    uw_tabs(g, r, tab_names, 2, c->ui->map_page, focused);
+    uw_tabs(g, r, tab_names, is_amp(c) ? 1 : 2, c->ui->map_page, focused);
 }
 
 /* ---------------- VALUES ---------------- */
 
 static bool on_values(const ui_ctx_t *c) { return c->ui->map_page == 0; }
 
-// The module's page on show: ui->map_mpage of its list (ui_module_page_list), its first when another module's page opens.
-static int page_index(synth_ui_t *ui, const rack_t *rack, int slot, int *count, int *def) {
+// The node's page on show: ui->map_mpage of its list (ui_node_page_list), its first when another node's page opens.
+static int page_index(synth_ui_t *ui, const rack_t *rack, int node, int *count, int *def) {
     int defs[UI_NODE_PAGES];
-    const int n = ui_module_page_list(rack, slot, defs);
-    if (ui->map_mpage_id != rack->slot[slot].id) { ui->map_mpage_id = rack->slot[slot].id; ui->map_mpage = 0; }
+    const int n = ui_node_page_list(rack, node, defs);
+    const uint8_t key = node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : rack->slot[node].id;
+    if (ui->map_mpage_id != key) { ui->map_mpage_id = key; ui->map_mpage = 0; }
     if (ui->map_mpage >= n) ui->map_mpage = (uint8_t)(n > 0 ? n - 1 : 0);
     if (count) *count = n;
     if (def) *def = n > 0 ? defs[ui->map_mpage] : 0;
     return ui->map_mpage;
 }
-static void page_on_show(synth_ui_t *ui, const rack_t *rack, int slot, page_t *pg) {
+static void page_on_show(synth_ui_t *ui, const rack_t *rack, int node, page_t *pg) {
     int def;
-    page_index(ui, rack, slot, NULL, &def);
-    ui_module_page(rack, slot, def, pg);
+    page_index(ui, rack, node, NULL, &def);
+    ui_node_page(rack, node, def, pg);
 }
 static void page_of(const ui_ctx_t *c, page_t *pg) { page_on_show(c->ui, c->rack, node_of(c), pg); }
 
 // A row that is one of the module's own values (a bar, the R1..R3 marks, "~"), not a selector or a hand-drawn page's row: its index in v[].
 static int row_param(const page_t *pg, int i) {
-    if (pg->graph == GRAPH_EG || pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE || i < 0 || i >= pg->count) return -1;
+    if (pg->slot == GLOBAL_PAGE || pg->graph == GRAPH_EG || pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE || i < 0 || i >= pg->count) return -1;
     const int p = pg->params[i];
     return p >= 0 && p < MOD_PARAM_MAX ? p : -1;
 }
@@ -104,7 +115,7 @@ static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     char title[28], at[8];
     snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
     snprintf(at, sizeof at, "%d/%d", i + 1, n);
-    uw_value_row(g, st, r, title, at, -1.0f, ui_family(type_of(c)), focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
+    uw_value_row(g, st, r, title, at, -1.0f, family_of(c), focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
 }
 static bool page_adjust(const ui_ctx_t *c, int dir) {
     int n;
@@ -120,7 +131,7 @@ static void pic_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
     page_t pg;
     page_of(c, &pg);
     if (ui_colour(g)) ui_fill(g, r.x, r.y, r.w, r.h, UC_PANEL); else u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
-    ui_ink(g, ui_family(type_of(c)));
+    ui_ink(g, family_of(c));
     u8g2_SetClipWindow(g, r.x, r.y, r.x + r.w, r.y + r.h);
     ui_page_picture(g, st, r, c->ui, c->params, c->seq, c->rack, &pg);
     u8g2_SetMaxClipWindow(g);
@@ -158,12 +169,30 @@ static bool modulated(const ui_ctx_t *c, int i) {
 
 static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(type_of(c)); }
 
+static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
+
+// A row of the synth's own settings (the AMP's): its text, a bar for a continuous one, "R1".."R3" on the values R1..R3 drive (with the tick
+// until caught, while the AMP is the focus).
+static void global_row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, const page_t *pg, gui_state_t state) {
+    char v[24], label[16];
+    const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, pg, c->arg + 1, v, sizeof v);
+    const param_id_t p = (param_id_t)pg->params[c->arg];
+    int k = RACK_SHOWN;
+    while (k > 0 && synth_ui_amp_r_param(k - 1) != (int)p) k--;
+    if (k > 0) snprintf(label, sizeof label, "%s R%d", lab, k); else snprintf(label, sizeof label, "%s", lab);
+    float knob = -1.0f;
+    if (k > 0 && c->ui->focus_id == SYNTH_UI_FOCUS_AMP && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
+    const float frac = param_is_continuous(p) ? param_norm(c->params, p) : -1.0f;
+    uw_value_row(g, st, r, label, v, frac, k > 0 ? knob_col[k - 1] : family_of(c), state, false, knob);
+}
+
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
-    const rack_slot_t *s = slot_of(c);
     page_t pg;
     page_of(c, &pg);
     const int prm = row_param(&pg, c->arg);
     const gui_state_t state = latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
+    if (pg.slot == GLOBAL_PAGE) { global_row_draw(g, st, c, r, &pg, state); return; }
+    const rack_slot_t *s = slot_of(c);
     if (prm < 0) {                                                                   // a selector, Reset, a hand-drawn page's row: its text
         char v[24];
         const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, v, sizeof v);
@@ -182,7 +211,6 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     char label[16];
     if (k > 0) snprintf(label, sizeof label, "%s R%d", name, k);
     else snprintf(label, sizeof label, "%s", name);
-    static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
     float knob = -1.0f;                                                              // R1..R3 drive it and have not caught it: a tick
     if (k > 0 && slot_of(c)->id == c->ui->focus_id && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
     uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)), state, modulated(c, prm), knob);
@@ -195,7 +223,7 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
     page_of(c, &pg);
     if (c->arg >= pg.count) return false;
     if (dir == 0) {
-        if (pg.params[c->arg] == PRM_RESET) {                                        // (the SET page's last row)
+        if (pg.slot != GLOBAL_PAGE && pg.params[c->arg] == PRM_RESET) {              // (the SET page's last row)
             c->ui->latched = false;
             c->ui->reset_id = slot_of(c)->id;
             return false;

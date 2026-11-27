@@ -38,23 +38,26 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
         g->node[NAV_PLUS2] = (nav_node_t){NODE_PLUS, -1, 1, (int8_t)d[1], 1};
     }
     if (room) g->node[NAV_PLUS_MOD] = (nav_node_t){NODE_PLUS, -1, (int8_t)(2 + (n_mod & 1)), (int8_t)(n_mod / 2), (int8_t)(branches ? 0 : ROW_M)};
-    const int mix_depth = branches ? (d[0] > d[1] ? d[0] : d[1]) + add : 0;
+    const int amp_depth = branches ? (d[0] > d[1] ? d[0] : d[1]) + add : 0, mix_depth = amp_depth + 1;
     const int m_base = branches ? mix_depth + 1 : 0;            // row M starts under the MIX
     for (int i = 0; i < r->count && i < RACK_MAX; i++) if (row_of[i] == ROW_M) g->node[i].depth = (int8_t)(g->node[i].depth + m_base);
-    if (branches) g->node[NAV_MIX] = (nav_node_t){NODE_MIX, -1, 0, (int8_t)mix_depth, ROW_M};
+    if (branches) {
+        g->node[NAV_AMP] = (nav_node_t){NODE_AMP, -1, 0, (int8_t)amp_depth, ROW_M};
+        g->node[NAV_MIX] = (nav_node_t){NODE_MIX, -1, 0, (int8_t)mix_depth, ROW_M};
+    }
     if (room) g->node[NAV_PLUSM] = (nav_node_t){NODE_PLUS, -1, 0, (int8_t)(m_base + d[ROW_M]), ROW_M};
     g->node[NAV_OUT] = (nav_node_t){NODE_OUT, -1, 0, (int8_t)(m_base + d[ROW_M] + add), ROW_M};
     for (int i = 0; i < NAV_NODES; i++) if (g->node[i].kind && g->node[i].depth + 1 > g->rows) g->rows = g->node[i].depth + 1;
 
-    // the audio cables: each chain ends in the MIX (a branch) or the output (row M); the MIX leads into row M
+    // the audio cables: each chain ends in the AMP (a branch: the AMP leads into the MIX) or the output (row M); the MIX leads into row M
     int first_m = NAV_OUT;
     for (int i = 0; i < r->count && i < RACK_MAX; i++) if (row_of[i] == ROW_M) { first_m = i; break; }
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
         if (row_of[i] < 0 || r->slot[i].cut) continue;                          // (a cut chain cable: none)
         const int next = rack_audio_next(r, i);
-        add_edge(g, i, next >= 0 ? next : (row_of[i] == ROW_M ? NAV_OUT : NAV_MIX), EDGE_AUDIO);
+        add_edge(g, i, next >= 0 ? next : (row_of[i] == ROW_M ? NAV_OUT : NAV_AMP), EDGE_AUDIO);
     }
-    if (branches) add_edge(g, NAV_MIX, first_m, EDGE_AUDIO);
+    if (branches) { add_edge(g, NAV_AMP, NAV_MIX, EDGE_AUDIO); add_edge(g, NAV_MIX, first_m, EDGE_AUDIO); }
 
     // the modulation cables: a modulator (or an oscillator with a target) to its target; a motion sequencer has one per lane
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
@@ -141,16 +144,17 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
     int seq[3][NAV_NODES], len[3], layer[NAV_NODES];
     chains(g, seq, len);
 
-    // Heights: from the signal. A branch hangs just above the MIX it feeds (a short one lower down: its cable to the MIX stays short), row M
-    // runs under the MIX, the OUT ends it. A modulator stands at the height of what it modulates (the nearest one with room), the
+    // Heights: from the signal. A branch hangs just above the AMP it feeds (a short one lower down: its cable to the AMP stays short), the
+    // MIX under the AMP, row M runs under the MIX, the OUT ends it. A modulator stands at the height of what it modulates (the nearest one with room), the
     // modulators' "+" under the last modulator.
     for (int i = 0; i < NAV_NODES; i++) layer[i] = -1;
     int top = 0;
     if (g->node[NAV_MIX].kind == NODE_MIX) {
         const int deep = len[0] > len[1] ? len[0] : len[1];
         for (int k = 0; k < 2; k++) for (int j = 0; j < len[k]; j++) layer[seq[k][j]] = deep - len[k] + j;
-        layer[NAV_MIX] = deep;
-        top = deep + 1;
+        layer[NAV_AMP] = deep;
+        layer[NAV_MIX] = deep + 1;
+        top = deep + 2;
     }
     for (int j = 0; j < len[2]; j++) layer[seq[2][j]] = top + j;
     layer[NAV_OUT] = top + len[2];
@@ -172,7 +176,8 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
     #define LINK(a_, b_, dx_, w_) do { if (n < NAV_LINKS) lk[n++] = (link_t){(int8_t)(a_), (int8_t)(b_), (dx_), (w_)}; } while (0)
     for (int k = 0; k < 3; k++) for (int j = 1; j < len[k]; j++) LINK(seq[k][j - 1], seq[k][j], 0.0f, 1.0f);
     if (g->node[NAV_MIX].kind == NODE_MIX) {
-        for (int k = 0; k < 2; k++) if (len[k]) LINK(seq[k][len[k] - 1], NAV_MIX, 0.0f, 1.0f);
+        for (int k = 0; k < 2; k++) if (len[k]) LINK(seq[k][len[k] - 1], NAV_AMP, 0.0f, 1.0f);
+        LINK(NAV_AMP, NAV_MIX, 0.0f, 1.0f);
         LINK(NAV_MIX, len[2] ? seq[2][0] : NAV_OUT, 0.0f, 1.0f);
     }
     if (len[2]) LINK(seq[2][len[2] - 1], NAV_OUT, 0.0f, 1.0f);
@@ -186,7 +191,7 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
     if (last_mod >= 0 && g->node[NAV_PLUS_MOD].kind == NODE_PLUS) LINK(last_mod, NAV_PLUS_MOD, 0.0f, 1.0f);
     #undef LINK
 
-    // The order in a layer, left to right: the modulators of branch 1, branch 1, the MIX and row M, branch 2, the other modulators (the
+    // The order in a layer, left to right: the modulators of branch 1, branch 1, the AMP, the MIX and row M, branch 2, the other modulators (the
     // modulators' "+" on the side of the last modulator). A chain is one straight column: its nodes share one x (column[], -1: a node alone).
     int key[NAV_NODES], column[NAV_NODES];
     for (int i = 0; i < NAV_NODES; i++) {
@@ -194,7 +199,7 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
         column[i] = -1;
         key[i] = 4 * NAV_NODES + i;
         if (in_chain(nd)) { column[i] = nd->row == 0 ? 0 : nd->row == 1 ? 2 : 1; key[i] = (column[i] + 1) * NAV_NODES + i; }
-        else if (nd->kind == NODE_MIX || nd->kind == NODE_OUT) { column[i] = 1; key[i] = 2 * NAV_NODES + i; }
+        else if (nd->kind == NODE_MIX || nd->kind == NODE_OUT || nd->kind == NODE_AMP) { column[i] = 1; key[i] = 2 * NAV_NODES + i; }
     }
     for (int k = 0; k < n; k++)                                 // a modulator pulled to the left of its target goes first
         if (lk[k].dx < 0) key[lk[k].b] = i_min(key[lk[k].b], lk[k].b);

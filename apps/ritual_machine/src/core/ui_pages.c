@@ -3,6 +3,7 @@
 #include "core/ui_screen.h"
 #include "core/modifiers.h"
 #include "core/controls.h"
+#include "core/nav_graph.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -214,6 +215,14 @@ bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k) {
     return j->at >= 0 && j->at < ui->page_count;
 }
 
+static void global_page(int def, page_t *out) {
+    const gpage_def_t *g = &global_pages[def];
+    out->slot = GLOBAL_PAGE; out->def = def;
+    snprintf(out->title, sizeof out->title, "%s", g->title);
+    out->graph = g->graph; out->count = g->count;
+    for (int i = 0; i < 6; i++) out->params[i] = g->params[i];
+}
+
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
     int slot = ui->pg_slot[idx], def = ui->pg_def[idx];
     out->slot = slot; out->def = def;
@@ -225,10 +234,7 @@ void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
         out->count = env ? 3 : 4;
         for (int i = 0; i < 6; i++) out->params[i] = 0;
     } else if (slot == GLOBAL_PAGE) {
-        const gpage_def_t *g = &global_pages[def];
-        snprintf(out->title, sizeof out->title, "%s", g->title);
-        out->graph = g->graph; out->count = g->count;
-        for (int i = 0; i < 6; i++) out->params[i] = g->params[i];
+        global_page(def, out);
     } else {                                                                 // its cog open: the hidden settings instead, then Reset
         const bool set = def == 0 && idx == ui->cog_page && type_has_cog(rack->slot[slot].type);
         ui_module_page(rack, slot, set ? UI_PAGE_SET : def, out);
@@ -261,6 +267,18 @@ int ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]) {
     }
     if (type_has_cog(t)) defs[n++] = UI_PAGE_SET;
     return n;
+}
+
+int ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]) {
+    if (node >= 0 && node < rack->count) return ui_module_page_list(rack, node, defs);
+    if (node != NAV_AMP) return 0;
+    for (int d = 0; d < (int)sizeof modular_globals; d++) defs[d] = modular_globals[d];   // the AMP: AMP ENV, AMP CURVE
+    return (int)sizeof modular_globals;
+}
+
+void ui_node_page(const rack_t *rack, int node, int def, page_t *out) {
+    if (node >= 0 && node < rack->count) ui_module_page(rack, node, def, out);
+    else global_page(def, out);
 }
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {

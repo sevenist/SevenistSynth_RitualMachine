@@ -5,8 +5,10 @@
 //
 // Nodes: node i < RACK_MAX is the module in slot i (kind NODE_NONE when the rack has no such slot); NAV_MIX is the MIX where the two branches
 // meet (Modular only) and NAV_OUT the output; then the empty places where a module can be added (NODE_PLUS, while the rack has room): the end
-// of branch 1, of branch 2, of row M, and the next place among the modulators. So a node's index is also its element number in the screen's table.
-// The grid (col, depth: where the floating layout below starts, and the cell it pulls each node toward): the signal runs down. Branch 1 is column 0 and branch 2 column 1, from the top; the MIX comes under the longer one, then row M's
+// of branch 1, of branch 2, of row M, and the next place among the modulators; then NAV_AMP, the voices' amp envelope (Modular only,
+// 2026-11-27: the global AMP ENV / AMP CURVE settings, one node for both branches' amps), which both branches feed and which feeds the MIX.
+// So a node's index is also its element number in the screen's table.
+// The grid (col, depth: where the floating layout below starts, and the cell it pulls each node toward): the signal runs down. Branch 1 is column 0 and branch 2 column 1, from the top; the AMP and then the MIX come under the longer one, then row M's
 // modules, then OUT, all in column 0. The modulators (not in the audio chain) stand in columns 2 and 3, from the top, two by two. FM and
 // Strings have no branches: their row M chain starts at the top of column 0, and the modules left in the branches (they do not play there) are
 // not on the map. A chain's "+" is under its last module.
@@ -23,15 +25,16 @@ extern "C" {
 #define NAV_PLUS2 (RACK_MAX + 3)        // ... branch 2 (row 1)
 #define NAV_PLUSM (RACK_MAX + 4)        // ... row M
 #define NAV_PLUS_MOD (RACK_MAX + 5)     // the next place among the modulators
-#define NAV_NODES (RACK_MAX + 6)
+#define NAV_AMP   (RACK_MAX + 6)        // the voices' amp envelope, over the MIX
+#define NAV_NODES (RACK_MAX + 7)
 #define NAV_COLS  4
 #define NAV_EDGES 64
 
-typedef enum { NODE_NONE, NODE_MODULE, NODE_MIX, NODE_OUT, NODE_PLUS } nav_kind_t;
+typedef enum { NODE_NONE, NODE_MODULE, NODE_MIX, NODE_OUT, NODE_PLUS, NODE_AMP } nav_kind_t;
 typedef enum { EDGE_AUDIO, EDGE_MOD } nav_edge_kind_t;
 
 typedef struct { uint8_t kind; int8_t slot; int8_t col, depth; int8_t row; int16_t x, y; } nav_node_t;   // slot: the module (NODE_MODULE), else
-    // -1; row: the rack row it is in (a module, a "+"), ROW_M for the MIX and the OUT; col, depth: its cell in the grid above (nav_build);
+    // -1; row: the rack row it is in (a module, a "+"), ROW_M for the AMP, the MIX and the OUT; col, depth: its cell in the grid above (nav_build);
     // x, y: where it floats, the top left of its tile in pixels from the map's top left (nav_place; 0 until then)
 typedef struct { int8_t from, to; uint8_t kind; } nav_edge_t;                         // nodes; a modulation cable runs from the modulator to its target
 

@@ -184,7 +184,8 @@ typedef struct {
     int     knob_val[SYNTH_UI_CATCH_KNOBS];       // last physical position of each knob (0..INPUT_VALUE_MAX), -1 = not moved yet
     float   knob_norm[SYNTH_UI_CATCH_KNOBS];      // what each knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
     uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen;
-                                                  // SYNTH_UI_FOCUS_MIX: the MIX node (R1 / R2: the branches' levels)
+                                                  // SYNTH_UI_FOCUS_MIX: the MIX node (R1 / R2: the branches' levels); SYNTH_UI_FOCUS_AMP:
+                                                  // the AMP node (R1..R3: its Atk, Dec, Rel)
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -317,8 +318,10 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
-#define SYNTH_UI_FOCUS_MIX 0xFF                                     // (no module has that id)
-int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX)
+#define SYNTH_UI_FOCUS_MIX 0xFF                                     // (no module has that id: they are numbered 1..RACK_MAX)
+#define SYNTH_UI_FOCUS_AMP 0xFE
+int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX, the AMP)
+int  synth_ui_amp_r_param(int k);                                      // the AMP's value in place k (its tile's, R(k+1)'s): a param_id_t; -1 none
 int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
 bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);
 bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)

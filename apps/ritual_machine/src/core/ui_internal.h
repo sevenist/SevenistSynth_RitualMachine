@@ -87,6 +87,10 @@ void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out);
 #define UI_PAGE_SET   0x7F
 int  ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]);
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out);     // def UI_PAGE_SET: the hidden settings, then Reset
+// Any node's pages (nav_graph.h's node numbers): a module's (the two above), or the AMP's (the global AMP ENV and AMP CURVE: their defs
+// are global page defs, out->slot GLOBAL_PAGE). 0 pages: a node with no page.
+int  ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]);
+void ui_node_page(const rack_t *rack, int node, int def, page_t *out);
 // What a page shows and does, for any page (the main view's and the node page's): its picture in `box`; row `row`'s (1-based) label and
 // value text; one step of it (dir +1 / -1; true when a sound value changed); whether a push flips it (two states) instead of latching it.
 void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq,

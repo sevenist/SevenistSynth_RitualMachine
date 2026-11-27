@@ -35,7 +35,13 @@ Plan, one commit per step (host tests + the simulator each time; nothing flashed
    My choices: the cog became the last page, SET (its hidden rows, then Reset); the old flat list of every value is gone (R1..R3 marks,
    "~", the tick and Mod + Select stay on the module's own value rows); the motion sequencer's picture is the lane's curve with a dotted
    line on the step being edited (ED drew bars per step). Looked at in colour and on the one-colour 128 x 128.
-5. [ ] The AMP node.
+5. [x] The AMP node (`NAV_AMP`, `NODE_AMP`): one tile between the branches and the MIX (both branches cable into it, it cables into the MIX;
+   Modular only: FM / Strings have none), a push opens its page at once (no menu): AMP ENV (A D S R) and AMP CURVE (Hld, the curves),
+   the envelope's picture, the global rows with bars (`ui_node_page_list` / `ui_node_page`: a node's pages, a module's or the AMP's).
+   Focused (`SYNTH_UI_FOCUS_AMP`) R1..R3 drive Atk, Dec, Rel (`synth_ui_amp_r_param`, MACRO_GLOBAL targets) with the catch and the tick;
+   its wide tile shows the three bars. My choices: one AMP for both branches (the engine has one envelope's settings for both amps; two
+   tiles would edit the same values); R1..R3 = Atk / Dec / Rel (Sus is a level: on the page), fixed (Mod + Select does nothing there);
+   the branches' ends now say "> AMP" in the strip and the graph's menu. The ED pages AMP ENV / AMP CURVE stay until step 7.
 6. [ ] The FM / Strings voice node.
 7. [ ] ED removed: the views (SQ RK PF PR ST), home = the map, jumps and learn from the node page, HWV1.
 8. [ ] Docs: UI.md, DEVELOPING.md's controls, an ADR, CHANGELOG, these notes.

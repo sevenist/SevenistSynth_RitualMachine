@@ -10,10 +10,11 @@
 #   .\build.ps1 -NoSamples      skip the conversion
 #
 # The board: the simulator's panel window is drawn from one board's control table, picked here (framework/boards/desktop/sim_board.h):
-#   .\build.ps1                 the panel (the future prototype: 4 key columns, encoders)   -> build/oled_sim.exe
-#   .\build.ps1 -Board hwv1     the first prototype (8 key columns, 7 endless pots)         -> build/oled_sim_hwv1.exe
+#   .\build.ps1                 the second prototype, HWV2 (the panel's controls; its 128 x 160 colour screen) -> build/oled_sim_hwv2.exe
+#   .\build.ps1 -Board panel    the desktop's own panel (the same controls, a 128 x 128 one-colour screen)    -> build/oled_sim.exe
+#   .\build.ps1 -Board hwv1     the first prototype (8 key columns, 7 endless pots)                           -> build/oled_sim_hwv1.exe
 # Each board has its own objects and its own program: after a change, build the board you run (.\run.ps1 -Board hwv1).
-param([string]$Platform = "sim", [switch]$Clean, [string]$Display = "", [string]$Defs = "", [switch]$NoSamples, [string]$Sd = "", [string]$Board = "panel")   # selects src/platform/<Platform>; -Display 128x128 builds for another screen size, -Defs "-DENGINE_SR=44100" passes engine flags (both with -Clean)
+param([string]$Platform = "sim", [switch]$Clean, [string]$Display = "", [string]$Defs = "", [switch]$NoSamples, [string]$Sd = "", [string]$Board = "hwv2")   # selects src/platform/<Platform>; -Display 128x128 builds for another screen size, -Defs "-DENGINE_SR=44100" passes engine flags (both with -Clean)
 $ErrorActionPreference = "Stop"
 $fw = "../../framework"                 # the library: its engine, the desktop-only helpers (host/), the shared tools
 $lib = "../../lib"                      # third-party code for the desktop build (not versioned: DEVELOPING.md, "Requirements")

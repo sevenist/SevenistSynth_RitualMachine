@@ -2,7 +2,7 @@
 #   .\run.ps1                        the Ritual Machine's simulator
 #   .\run.ps1 -App template          another app of apps/
 #   .\run.ps1 -Board hwv1            the program built for another board (.\build.ps1 -Board hwv1; default: the app's own, the -Board
-#                                    default of its build.ps1: panel for most apps, hwv2 for TechnoGen)
+#                                    default of its build.ps1: hwv2 for the Ritual Machine, SynthLab and TechnoGen, panel for the others)
 # Build first with .\build.ps1 (same -App, same -Board). If the build found the program running it wrote <name>_new.exe: the newer of
 # the two runs.
 param([string]$App = "ritual_machine", [string]$Board = "")

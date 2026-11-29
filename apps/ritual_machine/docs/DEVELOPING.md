@@ -15,7 +15,8 @@ builds in [DEVELOPING.md](../../../DEVELOPING.md) at the root.
 ```powershell
 cd D:\DEV\SevenSynthCore\ui\oled_sim
 .\build.ps1                      # the Ritual Machine's simulator: clean build ~10 s, one changed file ~1.5 s (per-file objects in apps\ritual_machine\build\obj, parallel)
-.\run.ps1                        # runs apps\ritual_machine\build\oled_sim.exe in its folder (its card is sdcard\ there; SDL2.dll from C:\msys64\ucrt64\bin)
+.\run.ps1                        # runs apps\ritual_machine\build\oled_sim_hwv2.exe in its folder (HWV2: its 128 x 160 colour screen; its card is sdcard\ there; SDL2.dll from C:\msys64\ucrt64\bin)
+.\build.ps1 -Board panel         # the desktop's panel: the same controls, a 128 x 128 one-colour screen, build\oled_sim.exe, objects in build\obj
 .\build.ps1 -Board hwv1          # the same program as the first prototype (8 key columns, 7 pots): build\oled_sim_hwv1.exe, objects in build\obj_hwv1
 .\run.ps1 -Board hwv1            # ... and runs it ("The simulated board" below)
 .\test.ps1 -Matrix               # every host test: 237 engine tests (123 the library's, 114 the app's) in six sample-rate / block-size configurations, then the UI tests
@@ -27,7 +28,7 @@ the loop and root note come from the WAV `smpl` chunk, or a note at the end of t
 (`sdcard/system/samples`; the folders of the card layout are made too; **F12** pulls the simulated card out and puts it back). `.\build.ps1 -Sd E:` also sets up the real
 TF card (its folders and `E:\system\samples`). **Card layout** (`hal_storage.h`, `STORAGE_FOLDERS`): `system/samples` (the library), `system/config` (keys.cfg, ui.cfg, synth.cfg ...), `import`, `presets` (the presets, `*.preset`, sub-folders allowed). `-NoSamples` skips the step. See `samples_src/README.txt`.
 
-If `oled_sim.exe` is running, `build.ps1` cannot overwrite it and builds `build\oled_sim_new.exe` instead (close the
+If `oled_sim_hwv2.exe` is running, `build.ps1` cannot overwrite it and builds `build\oled_sim_hwv2_new.exe` instead (close the
 window to get the normal name back; `run.ps1` starts the newer of the two). `.\build.ps1 -Clean` rebuilds everything.
 
 The simulator opens two windows: the **OLED** and a **Panel** drawing the front panel of the board the program was built for. By

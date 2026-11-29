@@ -41,7 +41,7 @@ Each app has its own default board:
 
 | App | Default board | Programs (in `apps/<app>/build/`) |
 | --- | --- | --- |
-| `ritual_machine` | `panel` | `oled_sim.exe`, `oled_sim_hwv1.exe`, `oled_sim_hwv2.exe` |
+| `ritual_machine` | `hwv2` | `oled_sim_hwv2.exe`, `oled_sim.exe` (panel), `oled_sim_hwv1.exe` |
 | `technogen` | `hwv2` | `technogen_hwv2.exe`, `technogen.exe` (panel), `technogen_hwv1.exe` |
 | `synthlab` | `hwv2` | `synthlab_hwv2.exe`, `synthlab.exe` (panel), `synthlab_hwv1.exe` |
 | `template` | `panel` | `template.exe`, `template_hwv1.exe`, `template_hwv2.exe` |
@@ -50,8 +50,9 @@ Each app has its own default board:
 
 ```powershell
 # The Ritual Machine
-.\build.ps1                                   # panel board
+.\build.ps1                                   # HWV2: its 128 x 160 colour screen
 .\run.ps1
+.\build.ps1 -Board panel; .\run.ps1 -Board panel     # the same controls, a 128 x 128 one-colour screen
 .\build.ps1 -Board hwv1; .\run.ps1 -Board hwv1
 
 # TechnoGen (built for HWV2 by default)

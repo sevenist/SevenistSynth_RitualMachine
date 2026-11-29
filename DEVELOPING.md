@@ -48,6 +48,8 @@ oled_sim/
 │  │                        (README.md, CHANGELOG.md, CONTINUE.md, docs/DESIGN.md)
 │  ├─ synthlab/             SYNTHLAB: a workbench for home-made synths, one file each (src/synths/), for the second prototype
 │  │                        (README.md, CHANGELOG.md, CONTINUE.md, docs/SYNTHS.md: the synths' design notebook)
+│  ├─ HWV2_scanner/         the second prototype's key scanner (CH32V006 at I2C 0x42): its firmware and flash.ps1 (the WCH-LinkE)
+│  ├─ HWV2_selftest/        the second prototype's bring-up test: the LED chain, every control and a codec tone, before the real firmware
 │  └─ studio/               SYNTHLAB STUDIO, desktop only: SynthLab's synths with the mouse and the keyboard (knobs, macros, the
 │                           screen's layout editor, the modular patch editor and its exports); build.ps1, presets/ (what it
 │                           saves), exports/ (engine graphs, patches), README.md, CHANGELOG.md, CONTINUE.md

@@ -16,15 +16,17 @@ Two sections, one switch away from each other: a synth and a sampler.
 | --- | --- |
 | **Modular rack** | Up to 16 modules chained freely in two parallel branches and a shared master row. Mono, paraphonic or polyphonic, up to 8 voices. |
 | **Six-op FM** | DX7-style engine: 32 algorithms, 128 patches, every operator editable on the machine. Because why not. |
-| **Strings** | Up to 32 voices. Detuned oscillator pairs, key-tracked low-pass, three-tap ensemble chorus on the bus. |
+| **Strings** | Up to 32 voices. Detuned oscillator pairs, key-tracked low-pass, three-tap ensemble chorus on the bus. One key can play up to 4 voices, each with its own pitch, detune and low-pass offsets. |
 | **Pads** | 64 sample pads in 4 banks, 8 voices, streamed from the TF card. Loops with crossfade, choke groups, starts on the beat, three FX chains. |
 
-- **Oscillators**: 6 classic waves, 9 engines written for it (Karplus string, modal, FM, wavefolder, supersaw, vowel,
-  additive, dust, string machine) and 47 models from Mutable Instruments' Braids and Plaits.
+- **Oscillators**: 6 classic waves, 21 engines written for it (Karplus string, modal, FM, wavefolder, supersaw, vowel,
+  additive, dust, string machine, Gendy, Roessler chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned,
+  wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.
 - **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 10 saturation modes, a comb resonator.
-- **Modulation, at audio rate**: LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity.
+- **Modulation, at audio rate**: LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity,
+  an envelope follower on any audio; every effect's mix is a target too.
 - **Effects**: delay, plate reverb, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator,
-  FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver.
+  FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain.
 - **Sequencers**: 64 steps with chords, velocity, probability and ratchets for the synth; a step sequencer over all
   64 pads; 8 patterns and a chain for each; step and live recording.
 - **Sample tools on the machine**: chop to pads, then trim, normalize, reverse, time-stretch, pitch, Paulstretch and

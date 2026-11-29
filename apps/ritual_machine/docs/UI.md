@@ -521,7 +521,7 @@ the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pag
 | a module | its page definitions (`ui_module_page_list`), then **SET** (`UI_PAGE_SET`) for a module with hidden settings |
 | the AMP (Modular) | AMP ENV, AMP CURVE |
 | the voice (FM) | FM SYNTH, then OP1, OP1 ENV .. OP6, OP6 ENV (`UI_NODE_PAGES` = 16) |
-| the voice (Strings) | STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV |
+| the voice (Strings) | STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV (MULTI has no rows: its Vox and its table are elements of `scr_node.c`) |
 
 A **module page definition** says what to show:
 

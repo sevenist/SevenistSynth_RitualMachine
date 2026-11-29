@@ -278,7 +278,7 @@ ported to it in the board layer only** (`framework/boards/esp32` for what the bo
 `core/controls.c`, the include paths of the app's ESP32 files, the card reader and serial commands made board-agnostic, the UI tests at 160 px). Flashed and tried by the user, one phase at a time: the screen and LEDs, the controls ("the
 firmware works"; both joystick axes inverted since), the power switch and battery ("tested and working"), then the shared soft power and the
 LEDs dark at power-off ("tested and working"). The bring-up app `apps/HWV2_tests` was deleted at their word; `apps/HWV2_scanner` (the
-CH32V006's firmware) stayed, until the user removed it on 2026-11-10. Committed on `gui-reorg` (the code, then the docs). **Open:**
+CH32V006's firmware) stayed, until the user removed it on 2026-11-10 (back since `ffee823`, 2026-11-23; its `flash.ps1` and the bring-up test `apps/HWV2_selftest` since `8d35822`). Committed on `gui-reorg` (the code, then the docs). **Open:**
 - [ ] **The SD card and the card reader on HWV2** (`[env:hwv2_card_reader]`, SDMMC 4-bit): written, not reported on by the user.
 - [ ] **The VU meter** (LEDs 5..10, the engine's peak): written as a placeholder, not reported on; tune its levels (`hwv2_layout.h`) once there is sound.
 - [x] **The codec** (ES8388): fitted 2026-11-21, its setup written the same day (`boards/hwv2/codec_es8388.cpp`, `board_audio_started`); works on the second board (user, 2026-11-23).

@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-11-30: the second prototype's bring-up firmware
+
+- `apps/HWV2_selftest` (new): a freshly assembled GRV-mini's test before the real firmware: the LED walk (a dead LED or a break in the
+  chain), every key, knob, button, encoder and the joystick shown on the LEDs and the serial port with a checklist, the codec playing a
+  test tone (volume, pitch, channels, speaker). Flashed from VS Code; what to read is at the top of its `src/main.cpp`.
+- `apps/HWV2_scanner/flash.ps1` (new): flashes the scanner's last built firmware on the CH32V006 through the WCH-LinkE with PlatformIO's
+  own `wlink`, nothing built (`-Erase`, `-Loop` for one board after another). BOARDS.md and DEVELOPING.md list both.
+
 ## 2026-11-29: an envelope follower, two oscillator engines (Bytebeat, SubH), Gain, Glitch, a key's copies
 
 - `engine/modules/synth_modules.*`: **Follower**, engine types 82 `T_FOLLOW_V` and 83 `T_FOLLOW_G` (parameters `FOL_ATTACK`, `FOL_RELEASE`

@@ -83,6 +83,11 @@ User 1..4. Built (host-tested, not flashed):
 - My choices: the built-in layouts share one editable set of layers (not three read-only ones), so the layers set up so far stay where
   they are; the functions are on no key by default (give them one in KEYS or MODIFIERS).
 
+**Later (the user, 2026-11-29): each sound type gets its own GUI.** FM, Modular and Strings will each have an editor made for it. For now
+FM and Strings share the Modular rack map (the voice node of step 6), which does not suit them: no modulator can be inserted in their
+patch, and setting FM up is still complicated. A plan is to be devised with the user to make editing and seeing the FM synth more
+versatile (and Strings' own GUI after). Not started; nothing decided on the shape yet.
+
 **2026-11-19 (branch `gui-nodes`, uncommitted): a second reverb, Hadamard (HD).** The user asked for the Hadamard matrix reverb on the
 Ritual Machine, with its symmetry broken, N = 8, mutually prime lengths, optimized. Built: engine type `T_HADAMARD` (framework ADR-051
 has the design, the trade-offs and the numbers), rack module `MOD_HADAMARD` (page Mix, Dec, Size, Damp; cog Diff, Mod). Host tests pass

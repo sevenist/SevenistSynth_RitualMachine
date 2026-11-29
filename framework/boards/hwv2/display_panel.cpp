@@ -11,6 +11,7 @@
 #include <driver/spi_master.h>
 #include "boards/esp32/board_pins.h"
 #include "boards/esp32/display_panel.h"
+#include "boards/esp32/leds_esp32.h"
 
 namespace {
 constexpr int kTilesX = DISPLAY_WIDTH / 8, kTilesY = DISPLAY_HEIGHT / 8;
@@ -19,18 +20,37 @@ constexpr int kOffsetX = 0, kOffsetY = 0;       // where the panel's first pixel
 constexpr uint8_t kMadctl = 0x00;               // rotation and colour order: upright, as mounted, RGB (0x08 swaps red and blue)
 // The two colours, as the controller reads them (RGB565, the high byte first).
 constexpr uint16_t kColorOn = 0xFFFF, kColorOff = 0x0000;
+// TEST (2026-11-25), the cold start's white screen: the panel's supply left to settle before the first clock edge (display_panel_init).
+constexpr uint32_t kStartDelayMs = 100;         // try 100 .. 500
+constexpr bool kLedPulse = false;               // the other test: the LEDs lit for a moment before the first setup
+[[maybe_unused]] constexpr uint32_t kLedPulseMs = 50;
 
 spi_device_handle_t lcd;
 u8g2_t u8g2;
 uint8_t buffer[DISPLAY_WIDTH * kTilesY];        // the application's frame
 DMA_ATTR uint16_t pixels[DISPLAY_WIDTH * 8];    // a row of tiles
 
+#ifdef DEV_SERIAL_CMD
+volatile uint32_t g_sends = 0, g_send_errors = 0;   // dev (serial `diag`): transfers ended, and those that failed
+volatile bool g_in_send = false;                // a transfer has started and not ended (a task stuck in it)
+volatile int g_last_error = 0;
+uint32_t g_setups = 0;                          // the panel's setup sequence, run how many times (display_panel_init, `lcd init`)
+#endif
+
 // Blocks this task until the transfer has ended. From internal RAM: the arguments on a task's stack, `pixels`.
 void send(const void *data, size_t bytes) {
     spi_transaction_t t = {};
     t.length = bytes * 8;
     t.tx_buffer = data;
+#ifdef DEV_SERIAL_CMD
+    g_in_send = true;
+    const esp_err_t e = spi_device_transmit(lcd, &t);
+    g_in_send = false;
+    if (e != ESP_OK) { g_send_errors = g_send_errors + 1; g_last_error = e; }
+    g_sends = g_sends + 1;
+#else
     spi_device_transmit(lcd, &t);
+#endif
 }
 
 void command(uint8_t c, const uint8_t *data = nullptr, size_t bytes = 0) {
@@ -111,12 +131,53 @@ uint8_t display_cb(u8x8_t *u8x8, uint8_t msg, uint8_t, void *) {
     if (msg == U8X8_MSG_DISPLAY_SETUP_MEMORY) u8x8_d_helper_display_setup_memory(u8x8, &info);
     return 1;
 }
+
+// The controller's setup. reset: a software reset first (the ESP32 can restart while the panel stays powered: its state back to the
+// power-on one); it turns the display off until DISPON (white). frame: what the panel shows once it is on, in u8g2's layout (NULL: blank).
+// Without the reset, on a panel already set up nothing shows: SLPOUT and DISPON do nothing then, the other commands write what is there.
+void panel_setup(bool reset, const uint8_t *frame) {
+#ifdef DEV_SERIAL_CMD
+    g_setups++;
+#endif
+    const uint8_t pixel_format = 0x05;          // 16 bits a pixel
+    if (reset) {
+        command(0x01);                          // SWRESET
+        delay(150);
+    }
+    command(0x11);                              // SLPOUT
+    delay(120);
+    command(0x3A, &pixel_format, 1);            // COLMOD
+    command(0x36, &kMadctl, 1);                 // MADCTL
+    command(0x20);                              // INVOFF
+    command(0x13);                              // NORON
+    if (!frame) {
+        u8g2_ClearBuffer(&u8g2);
+        frame = buffer;
+    }
+    for (int ty = 0; ty < kTilesY; ty++) send_tiles(frame, 0, ty, kTilesX);    // before DISPON: what is in the panel's memory at power-on is noise
+    command(0x29);                              // DISPON
+}
 }  // namespace
+
+// At a start from the power switch the panel ignores its first setup (a white screen; the transfers end without error), and the same
+// setup sent later takes (2026-11-25). Its supply is the module's 3.3 V, with about 100 uF on it, and RESX is tied to that supply (JP1):
+// no reset pulse. Sent again at the boot animation's end (display_esp32.cpp), without the reset: no flash on a panel that took the first.
+void display_panel_setup_again(bool reset, const uint8_t *frame) { if (lcd) panel_setup(reset, frame); }
+
+#ifdef DEV_SERIAL_CMD
+// dev (serial `diag`): the panel's counters.
+void display_panel_diag(void) {
+    Serial.printf("[CMD] lcd: SPI %s, setups %u, transfers %u (%u failed, last error %d), %s; DC pin reads %d\n", lcd ? "up" : "NOT STARTED",
+                  (unsigned)g_setups, (unsigned)g_sends, (unsigned)g_send_errors, g_last_error, g_in_send ? "A TRANSFER HAS NOT ENDED" : "no transfer stuck",
+                  digitalRead(PIN_LCD_DC));
+}
+#endif
 
 u8g2_t *display_panel_init(void) {
     u8g2_SetupDisplay(&u8g2, display_cb, u8x8_cad_empty, u8x8_byte_empty, u8x8_dummy_cb);
     u8g2_SetupBuffer(&u8g2, buffer, kTilesY, u8g2_ll_hvline_vertical_top_lsb, &u8g2_cb_r0);
 
+    delay(kStartDelayMs);                       // TEST: before the SPI pins are driven, so no edge reaches the panel while its supply rises
     pinMode(PIN_LCD_DC, OUTPUT);
     digitalWrite(PIN_LCD_DC, HIGH);
     spi_bus_config_t bus = {};
@@ -143,18 +204,16 @@ u8g2_t *display_panel_init(void) {
     digitalWrite(PIN_LCD_RST, HIGH);
     delay(120);
 #endif
-    const uint8_t pixel_format = 0x05;          // 16 bits a pixel
-    command(0x01);                              // SWRESET: the ESP32 can restart while the panel stays powered
-    delay(150);
-    command(0x11);                              // SLPOUT
-    delay(120);
-    command(0x3A, &pixel_format, 1);            // COLMOD
-    command(0x36, &kMadctl, 1);                 // MADCTL
-    command(0x20);                              // INVOFF
-    command(0x13);                              // NORON
-    u8g2_ClearBuffer(&u8g2);
-    for (int ty = 0; ty < kTilesY; ty++) send_tiles(buffer, 0, ty, kTilesX);   // what is in the panel's memory at power-on is noise: not shown
-    command(0x29);                              // DISPON
+    // TEST (2026-11-25): after a start from the power switch the panel ignores every setup until the key LEDs have been lit once (serial
+    // probe: kept dark, the setup at the loading screen's end did not take; the screen changed the moment they lit). So: the LEDs lit for a
+    // moment before the first setup. (Not in the card reader's firmware: it has no LED driver.)
+#ifndef HWV1_CARD_READER
+    if (kLedPulse) {
+        leds_esp32_pulse(255, kLedPulseMs);
+        delay(20);
+    }
+#endif
+    panel_setup(true, nullptr);
     return &u8g2;
 }
 

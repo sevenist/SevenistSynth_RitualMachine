@@ -102,9 +102,38 @@ void color_to_mono(const uint16_t *frame, uint8_t *out) {
         }
 }
 
+// The panel's setup again (display_panel.h), showing `frame` (one-colour, u8g2's layout: it becomes what the panel shows) or blank (NULL:
+// the next frame is sent whole). From the task that owns the panel.
+[[maybe_unused]] void panel_setup_again(bool reset, const uint8_t *frame) {
+    display_panel_setup_again(reset, frame);
+    if (frame) {
+        if (frame != sent) memcpy(sent, frame, kBytes);
+        sent_valid = true;
+    } else {
+        sent_valid = false;
+    }
+#if HW_DISPLAY_RGB565
+    sent565_valid = false;
+    sent8_valid = false;
+#endif
+}
+
+#if defined(HWV2) && defined(DEV_SERIAL_CMD)
+volatile int g_setup_asked = 0;                // dev (serial `lcd init` 1, `lcd reset` 2): the panel's setup again, blank, then the whole next frame
+#endif
+
 void display_task(void *) {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);                  // pdTRUE: several frames sent meanwhile = one wake-up, the newest frame
+#if defined(HWV2) && defined(DEV_SERIAL_CMD)
+        if (g_setup_asked && !boot_playing) {
+            const bool reset = g_setup_asked == 2;
+            g_setup_asked = 0;
+            panel_setup_again(reset, nullptr);
+            Serial.printf("[CMD] lcd: setup sent again, %s (a key redraws the screen)\n", reset ? "with SWRESET" : "without SWRESET (as at the boot's end)");
+            continue;
+        }
+#endif
         if (boot_playing || !have_frame) continue;                // (the boot task wakes this one when it is done)
 #if HW_DISPLAY_RGB565
         if (indexed_frame) {
@@ -173,6 +202,7 @@ void display_task(void *) {
 constexpr UBaseType_t kBootPriority = 10;      // the input scan has 8, the card 5, the UI loop and the display task 1
 constexpr uint32_t kBootMaxMs = 12000;         // an application that never reports its start: the screen is its own after this
 constexpr int kBootSetupPct = 30;              // measured: the application exists 1.5 s into a start of 5.1 s
+constexpr uint32_t kSetupAgainMs = 300;        // the loading screen's end -> the panel's setup again (boot_task's end)
 constexpr int kBarW = 96, kBarH = 7, kBarX = (DISPLAY_WIDTH - kBarW) / 2, kBarY = DISPLAY_HEIGHT - 20;   // outline, a gap, 3 pixels of fill
 volatile bool boot_end_asked = false;
 volatile bool loading = true;                  // the loading screen is up: no sound, no key LEDs (user, 2026-10-11)
@@ -241,8 +271,13 @@ void boot_task(void *arg) {
     Serial.printf("[BOOT] animation: %d frames shown (%d in a pass) from %u to %u ms, slowest sent in %u us, the end asked at %u ms%s\n", shown, frames, (unsigned)t0,
                   (unsigned)millis(), (unsigned)worst, (unsigned)asked_ms, boot_end_asked ? "" : " (never: gave up waiting)");
 #endif
-    boot_playing = false;
+    // A panel that missed its setup at the power-on gets it again, showing the last frame; one that took it shows no change
+    // (display_panel.h). After the loading screen's end, which switches the sound and the key LEDs on: on HWV2 a setup sent just before
+    // it did not take, one sent 0.2 s after it did (2026-11-25, starts from the power switch). The panel stays the boot task's until then.
     loading_over();
+    vTaskDelay(pdMS_TO_TICKS(kSetupAgainMs));
+    panel_setup_again(false, work);
+    boot_playing = false;
     heap_caps_free(boot_text);
     boot_text = nullptr;
     xTaskNotifyGive(task);                                        // the application's newest frame, if it has sent one
@@ -394,6 +429,15 @@ extern "C" void display_send_rgb565(const uint16_t *frame) {
 }
 
 #ifndef HWV1_CARD_READER
+#if defined(HWV2) && defined(DEV_SERIAL_CMD)
+// dev (serial `diag`, `lcd init`)
+void display_esp32_diag(void) {
+    Serial.printf("[CMD] display: boot animation %s, end asked %s, loading screen %s (the sound opens when it ends), app frame %s\n",
+                  boot_playing ? "PLAYING" : "over", boot_end_asked ? "yes" : "no", loading ? "UP" : "over", have_frame ? "yes" : "none yet");
+    display_panel_diag();
+}
+void display_esp32_setup_again(bool reset) { g_setup_asked = reset ? 2 : 1; xTaskNotifyGive(task); }
+#endif
 extern "C" void display_boot_config(const display_boot_t *boot) { boot_cfg = boot; }
 extern "C" void display_boot_end(void) {      // the boot task ends at the animation's nearer end
     boot_end_asked = true;

@@ -181,6 +181,11 @@ void scan_buttons() {
     bool changed = false;
     for (Button &b : buttons) {
         b.raw = mux_read_settled(b.channel, 1);
+#ifdef HWV1_DEBUG_INPUT
+        static uint16_t logged[sizeof buttons / sizeof buttons[0]];          // dev: a line that moves without crossing the threshold shows too
+        uint16_t &was = logged[&b - buttons];
+        if (abs((int)b.raw - (int)was) > 1024) { Serial.printf("[INPUT] %s raw %u\n", b.name, (unsigned)b.raw); was = b.raw; }
+#endif
         const bool now = b.raw > 2048;
         if (!b.seen_up) {
             if (now) continue;

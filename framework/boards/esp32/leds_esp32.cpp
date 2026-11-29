@@ -69,6 +69,14 @@ void leds_esp32_blank(void) {
     FastLED[0].setLeds(frame, HW_NUM_LEDS);
     dirty = true;
 }
+void leds_esp32_pulse(uint8_t level, uint32_t ms) {
+    if (!ready) leds_init();
+    for (int i = 0; i < HW_NUM_LEDS; i++) test_frame[i] = CRGB(level, level, level);
+    FastLED[0].setLeds(test_frame, HW_NUM_LEDS);
+    FastLED.show();
+    delay(ms);
+    leds_esp32_blank();                                  // (black, then the application's frame back in place)
+}
 void leds_esp32_test(int index, uint32_t ms) {
     for (int i = 0; i < HW_NUM_LEDS; i++) test_frame[i] = index < 0 ? CRGB(80, 80, 80) : i == index ? CRGB(255, 0, 0) : CRGB::Black;
     FastLED[0].setLeds(test_frame, HW_NUM_LEDS);         // show the test pattern without touching the application's frame

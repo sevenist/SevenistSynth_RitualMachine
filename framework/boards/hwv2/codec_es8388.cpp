@@ -38,6 +38,12 @@ constexpr uint8_t out_reg(int db) { return static_cast<uint8_t>(30 + db * 2 / 3)
 
 bool g_started = false;
 bool g_muted = true;
+#ifdef DEV_SERIAL_CMD
+int g_rate = 0;                                // dev (serial `diag`, `codec start`): the last start's rate, how many, at what time, what stopped it
+int g_tries = 0;
+uint32_t g_try_ms = 0;
+char g_why[96] = "never started";
+#endif
 
 bool put(uint8_t reg, uint8_t v) {
     Wire.beginTransmission(kAddr);
@@ -53,13 +59,35 @@ int get(uint8_t reg) {
     if (Wire.requestFrom(kAddr, static_cast<size_t>(1)) != 1) return -1;
     return Wire.read();
 }
+
+// A line held low (a short to ground, a part stuck in the middle of a transfer): low at every look for 20 ms. One look is not enough: the
+// input task reads the key scanner on this bus from the other core, and both lines go low during its transfers (at a start from the power
+// switch, one look found SDA low and the codec was never set up: no sound until a reset, 2026-11-25).
+bool held_low(int pin) {
+    for (int i = 0; i < 20; i++) {
+        if (digitalRead(pin)) return false;
+        delay(1);
+    }
+    return true;
+}
+
+// Tries for a codec that does not answer yet at a start from the power switch (it powers up with the ESP32): kAttempts, kRetryMs apart.
+constexpr int kAttempts = 5, kRetryMs = 100;
 }  // namespace
 
 bool codec_es8388_start(int sample_rate) {
     if (g_started) return true;
-    if (!digitalRead(PIN_I2C_SDA) || !digitalRead(PIN_I2C_SCL)) {     // a line held low: a transfer could wait for ever, and the start with it
-        Serial.printf("[CODEC] I2C %s held low: the ES8388 is not set up, no sound (a short to ground on the bus?)\n",
-                      !digitalRead(PIN_I2C_SDA) ? "SDA (GPIO 13)" : "SCL (GPIO 14)");
+#ifdef DEV_SERIAL_CMD
+    g_rate = sample_rate;
+    g_tries++;
+    g_try_ms = millis();
+#endif
+    if (held_low(PIN_I2C_SDA) || held_low(PIN_I2C_SCL)) {   // a transfer could wait for ever, and the start with it
+        const bool sda = !digitalRead(PIN_I2C_SDA);
+#ifdef DEV_SERIAL_CMD
+        snprintf(g_why, sizeof g_why, "I2C %s held low", sda ? "SDA" : "SCL");
+#endif
+        Serial.printf("[CODEC] I2C %s held low: the ES8388 is not set up, no sound (a short to ground on the bus?)\n", sda ? "SDA (GPIO 13)" : "SCL (GPIO 14)");
         return false;
     }
     const bool dbl = sample_rate > 50000;           // single speed up to 50 kHz, double above (not tried on the board)
@@ -85,17 +113,34 @@ bool codec_es8388_start(int sample_rate) {
         {CHIPPOWER, 0xF0}, {CHIPPOWER, 0x00},       // restarts the state machine, now on the clocks that run
         {DACPOWER, 0x3C},                           // the DACs and LOUT1 / ROUT1 / LOUT2 / ROUT2 on
     };
-    for (const auto &w : seq)
-        if (!put(w.reg, w.v)) {
-            // what the bus looks like: both lines should rest high, and the scanner answer (0x42). An empty write is a probe (no data).
-            auto answers = [](uint8_t a) { Wire.beginTransmission(a); return Wire.endTransmission() == 0; };
-            Serial.printf("[CODEC] the ES8388 does not answer on I2C (0x%02X, register 0x%02X): no sound. SDA %s, SCL %s; answering: codec 0x10 %s, "
-                          "scanner 0x%02X %s\n", kAddr, w.reg, digitalRead(PIN_I2C_SDA) ? "high" : "LOW", digitalRead(PIN_I2C_SCL) ? "high" : "LOW",
-                          answers(kAddr) ? "yes" : "no", HW_SCANNER_ADDR, answers(HW_SCANNER_ADDR) ? "yes" : "no");
-            return false;
-        }
+    int failed = -1, attempt = 0;                   // the register that did not take (-1: the whole sequence did)
+    for (; attempt < kAttempts; attempt++) {
+        if (attempt) delay(kRetryMs);
+        failed = -1;
+        for (const auto &w : seq)
+            if (!put(w.reg, w.v)) { failed = w.reg; break; }
+        if (failed < 0) break;
+    }
+    if (failed >= 0) {
+        // what the bus looks like: both lines should rest high, and the scanner answer (0x42). An empty write is a probe (no data).
+        auto answers = [](uint8_t a) { Wire.beginTransmission(a); return Wire.endTransmission() == 0; };
+#ifdef DEV_SERIAL_CMD
+        snprintf(g_why, sizeof g_why, "no answer at register 0x%02X (codec probe %s, scanner probe %s)", failed, answers(kAddr) ? "yes" : "no",
+                 answers(HW_SCANNER_ADDR) ? "yes" : "no");
+#endif
+        Serial.printf("[CODEC] the ES8388 does not answer on I2C (0x%02X, register 0x%02X, %d tries): no sound. SDA %s, SCL %s; answering: codec 0x10 %s, "
+                      "scanner 0x%02X %s\n", kAddr, failed, kAttempts, digitalRead(PIN_I2C_SDA) ? "high" : "LOW", digitalRead(PIN_I2C_SCL) ? "high" : "LOW",
+                      answers(kAddr) ? "yes" : "no", HW_SCANNER_ADDR, answers(HW_SCANNER_ADDR) ? "yes" : "no");
+        return false;
+    }
+#ifdef DEV_SERIAL_CMD
+    if (attempt) Serial.printf("[CODEC] answered at try %d\n", attempt + 1);
+#endif
     put(DACCONTROL3, g_muted ? kMuted : kUnmuted);
     g_started = true;
+#ifdef DEV_SERIAL_CMD
+    snprintf(g_why, sizeof g_why, "set up at try %d", attempt + 1);
+#endif
     Serial.printf("[CODEC] ES8388 set up: %d Hz, %s speed, OUT1 %d dB, OUT2 %d dB, %s (read back: DAC format 0x%02X, ratio 0x%02X, power 0x%02X)\n",
                   sample_rate, dbl ? "double" : "single", HWV2_OUT1_DB, HWV2_OUT2_DB, g_muted ? "muted" : "unmuted", get(DACCONTROL1),
                   get(DACCONTROL2), get(DACPOWER));
@@ -106,4 +151,18 @@ void codec_es8388_mute(bool mute) {
     g_muted = mute;
     if (g_started) put(DACCONTROL3, mute ? kMuted : kUnmuted);
 }
+
+#ifdef DEV_SERIAL_CMD
+void codec_es8388_diag(void) {
+    const int power = get(DACPOWER), mute = get(DACCONTROL3);
+    Serial.printf("[CMD] codec: %s, %d tries (the last at %u ms, %d Hz), %s; now: SDA %s, SCL %s, DAC power reg %d, mute reg %d\n",
+                  g_started ? "started" : "NOT STARTED", g_tries, (unsigned)g_try_ms, g_rate, g_why, digitalRead(PIN_I2C_SDA) ? "high" : "LOW",
+                  digitalRead(PIN_I2C_SCL) ? "high" : "LOW", power, mute);
+}
+bool codec_es8388_start_again(void) {
+    if (!g_rate) return false;
+    g_started = false;
+    return codec_es8388_start(g_rate);
+}
+#endif
 #endif

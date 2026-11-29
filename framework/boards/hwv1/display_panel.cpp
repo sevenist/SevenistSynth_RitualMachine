@@ -19,6 +19,8 @@ u8g2_t *display_panel_init(void) {
     return oled.getU8g2();
 }
 
+void display_panel_setup_again(bool, const uint8_t *) {}   // (this panel takes its setup at power-on)
+
 void display_panel_show(const uint8_t *frame, const uint8_t *shown) {
     constexpr int kTilesX = DISPLAY_WIDTH / 8, kTilesY = DISPLAY_HEIGHT / 8;
     u8x8_t *u8x8 = u8g2_GetU8x8(oled.getU8g2());

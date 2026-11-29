@@ -12,6 +12,26 @@ next, the user's working style, known debt and traps.
 For any CPU / memory optimization work on the board, use the project skill `.claude/skills/esp32-optimize/SKILL.md` (the loop that worked: measure with
 `apps/ritual_machine/tools/serial_test.py`, locate, change, host-test, the user flashes, re-measure).
 
+## 2026-11-25: HWV2 white screen and no sound after a start from the power switch (board session; the user flashed from VS Code)
+
+Symptom (second board): switched on (battery or cable), white screen and no sound; a reset from the serial port, fine. The firmware ran in that
+state (`ping`, uptime, battery 7.7 V); the card reader's slot is empty, no strapping pin is wired. Two separate faults, found with the new
+dev command `diag` (HWV2; also `codec start`, `lcd init`, `lcd reset`: apps/ritual_machine/docs/SERIAL_COMMANDS.md):
+
+- **No sound: fixed** (user: "codec started"). `codec_es8388_start` looked at SDA once, found it low (2.8 s into the start) and gave up for good;
+  the input task polls the key scanner on that bus from the other core. Now a line counts as held only when low at every look for 20 ms, and the
+  register sequence is tried 5 times, 100 ms apart. Set up at the first try on the next cold starts.
+- **White screen: worked around.** The panel's setup at the power-on goes out with no SPI error and is ignored; the same sequence (without
+  SWRESET) sent ~0.2 s after the loading screen's end takes, one sent just before that end did not (probe: setups at 7.3 / 10.2 / 17.2 s, the
+  first took). So the boot animation's end now sends it again, 300 ms after `loading_over()` (`display_esp32.cpp`, `kSetupAgainMs`;
+  `display_panel_setup_again`, a no-op on HWV1). User: "screen white until ui appears" = the UI comes up by itself, the boot animation stays white
+  on a cold start. **Cause not known.** The panel's RESX is tied to its supply (JP1, MuxVCC = the module's 3.3 V, ~100 uF on it), CS to ground: no
+  reset pulse at power-on. What the loading screen's end switches on: the key LEDs, the codec's unmute (the speaker stays off: `DEV_SPEAKER_DEFAULT=0`).
+  Guess: the panel's power-on reset does not happen on the slow rail, and something at that moment (the LEDs' current?) resets it. Next test, if
+  wanted: the key LEDs kept dark at the start, does the late setup still take; the real fix is the reset line planned for rev B (REV-B-NOTES.md).
+- Committed 2026-11-29 with the user's own changes (`HWV1_DEBUG_INPUT` in `[env:hwv2]`, `input_esp32.cpp`). Still in as tests:
+  `kStartDelayMs` = 100 and `kLedPulse` (off) in `boards/hwv2/display_panel.cpp`.
+
 ## 2026-11-19: Hadamard, an 8-line FDN reverb (ADR-051), host only
 
 - `engine/modules/fx_hadamard.cpp` (type 81) and its tests `framework/tests/test_hadamard.cpp`; the Ritual Machine's HD module (its

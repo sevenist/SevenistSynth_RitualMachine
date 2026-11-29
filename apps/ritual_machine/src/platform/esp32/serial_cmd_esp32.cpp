@@ -23,6 +23,13 @@
 #if defined(HWV1) || defined(HWV2)
 #include "boards/esp32/leds_esp32.h"
 #endif
+#ifdef HWV2
+#include <esp_system.h>
+#include "boards/hwv2/codec_es8388.h"
+#include "boards/esp32/power_esp32.h"
+void display_esp32_diag(void);                                     // display_esp32.cpp (dev)
+void display_esp32_setup_again(bool reset);
+#endif
 
 extern "C" void audio_dev_dump(int n);
 #ifdef DEV_PERF_STREAM
@@ -627,6 +634,29 @@ void run(char *line) {
     if (!strcmp(line, "dump")) { audio_dev_dump(v); return; }       // dump N: the next N output samples as "[DUMP]" lines (audio_esp32.cpp)
 #ifdef DEV_PERF_STREAM
     if (!strcmp(line, "perf")) { perf_stream_cmd(arg); return; }   // perf [on | off | rate N | pmu off|stalls|cache|insn]: the live stream of tools/perf_view
+#endif
+#ifdef HWV2
+    if (!strcmp(line, "diag")) {                          // diag: why the screen or the sound did not start (reset reason, loading screen, panel transfers, codec, I2C)
+        static const char *const reasons[] = {"unknown", "power-on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
+                                              "other watchdog", "deep sleep", "brownout", "SDIO", "USB", "JTAG", "efuse", "power glitch", "CPU lockup"};
+        const int r = (int)esp_reset_reason();
+        Serial.printf("[CMD] diag: uptime %lu ms, last reset: %s (%d)\n", (unsigned long)millis(), r >= 0 && r < 16 ? reasons[r] : "?", r);
+        display_esp32_diag();
+        codec_es8388_diag();
+        return;
+    }
+    if (!strcmp(line, "lcd") && arg && (!strcmp(arg, "init") || !strcmp(arg, "reset"))) {   // lcd init | reset: the panel's setup again (reset: SWRESET first)
+        display_esp32_setup_again(!strcmp(arg, "reset"));
+        Serial.printf("[CMD] lcd %s: asked of the display task\n", arg);
+        return;
+    }
+    if (!strcmp(line, "codec") && arg && !strcmp(arg, "start")) {   // codec start: the ES8388's setup again (then unmuted if the loading screen is over)
+        const bool ok = codec_es8388_start_again();
+        if (ok) power_audio_resume();
+        Serial.printf("[CMD] codec start: %s\n", ok ? "set up" : "failed");
+        codec_es8388_diag();
+        return;
+    }
 #endif
     if (!strcmp(line, "status")) { Serial.printf("[CMD] status chord %d, uptime %lu ms, free heap %u\n", chord_held, (unsigned long)millis(), (unsigned)ESP.getFreeHeap()); return; }
     Serial.printf("[CMD] unknown '%s'\n", line);

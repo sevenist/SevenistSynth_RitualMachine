@@ -5,4 +5,8 @@
 bool codec_es8388_start(int sample_rate);
 // The DAC's own mute. Called before the start, it is remembered and applied by it.
 void codec_es8388_mute(bool mute);
+#ifdef DEV_SERIAL_CMD
+void codec_es8388_diag(void);                 // dev (serial `diag`): how the start went, and the registers now
+bool codec_es8388_start_again(void);          // dev (serial `codec start`): its setup again (once a start has given its rate)
+#endif
 #endif

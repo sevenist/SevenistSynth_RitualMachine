@@ -8,6 +8,8 @@ extern const lab::Synth synth_kick;
 extern const lab::Synth synth_snare;
 extern const lab::Synth synth_drumlab;
 
+extern const lab::Synth synth_eng_init;
+extern const lab::Synth synth_gen_init;
 // (synths exported from a patch by SynthLab Studio are added above this line)
 #ifdef LAB_STUDIO
 extern lab::Synth synth_modular;                        // apps/studio's: it plays a patch (only the studio builds it)
@@ -21,6 +23,8 @@ const Synth *const kSynths[] = {
     &synth_kick,
     &synth_snare,
     &synth_drumlab,
+    &synth_eng_init,
+    &synth_gen_init,
     // (exported synths: above this line)
 #ifdef LAB_STUDIO
     &synth_modular,

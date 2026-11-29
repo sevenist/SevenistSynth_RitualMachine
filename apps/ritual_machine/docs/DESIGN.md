@@ -586,7 +586,7 @@ both choices were my recommendation):**
    against keeping the one-file-per-step Smp row.
 
 **As built (2026-10-11; 219 engine tests in the 6 configurations (the whole matrix once, then the pads tests again after a fix of the
-new test's thresholds), 102 UI tests, simulator + firmware built, RAM 66.0 %; `apps/ritual_machine/tools/sample_sim_check.cpp` run on the simulator's card
+new test's thresholds), 102 UI tests, simulator + firmware built, RAM 66.0 %; `apps/ritual_machine/tools/sample_sim_check.cpp` (removed 2026-11-30) run on the simulator's card
 of 155 files; flashed and measured the same day, see "On the board" below; NOT tried by the user):**
 - **A sample's name is its path below the samples folder, without ".smp"** ("Drums/Kicks/808 long"), at most 47 characters
   (`AUDIO_NAME_MAX` = `PAD_NAME_MAX` 48; it was 24). pads.cfg, the history and the jobs keep working by name: a version (`name~n`), a

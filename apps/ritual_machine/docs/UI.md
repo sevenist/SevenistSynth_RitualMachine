@@ -60,7 +60,7 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   node's values and ports on one page); the modulation cables overlap when two targets are on the same row; nothing flashed.
 >   (Flashed on HWV2 later that day, before step 3.)
 >
-> **2026-11-17, step 3: colour, the node GUI's widgets, the node page and the PICK list** (the look of `apps/gui_mockup` and its artifact).
+> **2026-11-17, step 3: colour, the node GUI's widgets, the node page and the PICK list** (the look of the mock-up firmware `apps/gui_mockup`, removed 2026-11-30, and its artifact).
 >
 > - **Colour: `core/ui_theme.[ch]`.** On a colour board the platform gives the app the u8g2 of a colour canvas (`framework/ui/canvas.h`)
 >   and attaches it (`ui_colour_attach`): HWV2 (`platform/esp32/main_esp32.cpp`, `HW_DISPLAY_RGB565`, its 40 KB frame in PSRAM; without

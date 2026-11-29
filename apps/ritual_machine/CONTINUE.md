@@ -129,7 +129,7 @@ and its loops were read in the S3's instructions. **Not built by PlatformIO, not
 
 **2026-11-17 (branch `gui-nodes`): the node GUI rework.** Steps 1 to 4 committed (`96143c1`; the oscillator engines of the same
 days apart, `012698a`). Proposal: [docs/GUI_NODES.md](docs/GUI_NODES.md), step log at the top of [docs/UI.md](docs/UI.md), the look's
-reference `apps/gui_mockup`. **Flashed and tried by the user: everything built works.** The panel stays on its reset gamma (2.2); the
+reference `apps/gui_mockup` (removed 2026-11-30). **Flashed and tried by the user: everything built works.** The panel stays on its reset gamma (2.2); the
 UI's background is pure black (as the boot animation's). The user's answers on what is left:
 - [ ] **Palette mode on HWV2** (`UI_COLOUR_MODE=1`, set in platformio.ini, the 160 px desktop window too): build, flash, check the
   colours look the same as RGB565; 80 KB of PSRAM go back to the engine. The user wants a simple UI of about 16 colours (the theme has
@@ -954,7 +954,7 @@ The user decides and I record the reasoning and move on, without re-litigating:
   must fit 4 KB and now stores paths (64 pads with long paths can pass it: the end is cut silently; a file per bank would fix it);
   a folder shows 2048 names / 30 KB of names at most (the card's 1800 use 28 KB); every open of a file searches its folder from the
   start (0.4 s for the last of 1800: ADR-041 "On the board"); a long name is cut at the row's edge; no audition from the SAMPLES tab;
-  `apps/ritual_machine/tools/sample_sim_check.cpp` still expects the old scan at start (not updated, not built by any script).
+  `apps/ritual_machine/tools/sample_sim_check.cpp` was removed on 2026-11-30 (it still expected the old scan and no script built it).
 
 From the session todo (long-term; moved here 2026-10-11):
 

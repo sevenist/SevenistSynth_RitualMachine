@@ -6,7 +6,7 @@ gone, a node page holds the module's pages, the AMP and the FM / Strings voice a
 **Status (2026-11-16): a proposal, nothing built, nothing decided.** Written at the user's request ("propose a gui rework to navigate a more
 complex node system ... make it colored, use the new screen of 128*160"). Colour mock-ups of the three levels: [images/gui_nodes_mockup.svg](images/gui_nodes_mockup.svg)
 (each frame is 128 x 160, drawn at 3x). Decisions the user must take are in section 9.
-The same three frames run on the board in [apps/gui_mockup](../../gui_mockup/platformio.ini): a firmware of one file (`src/main.cpp`) with only the panel driver, the colour canvas and u8g2.
+The same three frames ran on the board in `apps/gui_mockup` (removed 2026-11-30, in git history before it): a firmware of one file (`src/main.cpp`) with only the panel driver, the colour canvas and u8g2.
 
 ## 1. The problem
 

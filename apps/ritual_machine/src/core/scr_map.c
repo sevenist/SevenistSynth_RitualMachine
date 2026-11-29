@@ -1,4 +1,4 @@
-// The RACK tab of the menu: the rack as a map of nodes (apps/ritual_machine/docs/GUI_NODES.md level L0, the look of apps/gui_mockup). It replaced
+// The RACK tab of the menu: the rack as a map of nodes (apps/ritual_machine/docs/GUI_NODES.md level L0). It replaced
 // the strip of three rows (scr_rack.c, which still shows the Pads section's FX chains) on 2026-11-17.
 //
 //   joystick       to the nearest node on that side of the screen (nav_graph.h: nav_move)

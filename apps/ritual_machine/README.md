@@ -47,7 +47,7 @@ From the repo root (the requirements: [DEVELOPING.md](../../DEVELOPING.md), "Req
 .\run.ps1                      # two windows: the screen and the front panel
 .\build.ps1 -Board hwv1; .\run.ps1 -Board hwv1      # the same, drawn as the first prototype
 .\test.ps1                     # every host test (this app's: tests/engine, tests/ui)
-.\upload.ps1                   # build and flash the first prototype (-Env hwv2 for the second); never a bare `pio`
+.\upload.ps1                   # build and flash the second prototype, HWV2 (-Board hwv1 for the first); never a bare `pio`
 ```
 
 ## Its documents

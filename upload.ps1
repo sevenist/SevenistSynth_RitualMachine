@@ -1,19 +1,35 @@
 # Builds an app's firmware and flashes it on the board, from the repo root (PlatformIO's own Upload only works with the app's
 # folder open, the one that holds platformio.ini):
-#   .\upload.ps1                         the Ritual Machine on the board found on USB
-#   .\upload.ps1 -Port COM8              on that port
+#   .\upload.ps1                         the Ritual Machine for HWV2, on the board found on USB
+#   .\upload.ps1 -Board hwv1             for the first prototype (HWV1)
+#   .\upload.ps1 -Port COM12             on that port
 #   .\upload.ps1 -App template           another app of apps/
-#   .\upload.ps1 -Env card_reader        another environment of the app's platformio.ini (the card reader's firmware)
+#   .\upload.ps1 -Env hwv2_card_reader   another environment of the app's platformio.ini (wins over -Board)
 #   .\upload.ps1 -BuildOnly              build, flash nothing
+# -Board picks the environment named after the board (hwv2, hwv1). An app with none builds its default environment (default_envs),
+# unless that one is the other board's: the scanner and the self-test have one board each, the Ritual Machine's HWV1 environment is
+# waveshare_esp32s3_pico.
 # It always uses PlatformIO's own pio.exe (a bare `pio` on PATH can be Python 3.13's, which breaks PlatformIO's environment:
 # framework/docs/BOARDS.md, "ESP32 firmware").
-param([string]$App = "ritual_machine", [string]$Port = "", [string]$Env = "", [switch]$BuildOnly)
+param([string]$App = "ritual_machine", [ValidateSet("hwv1", "hwv2")][string]$Board = "hwv2", [string]$Port = "", [string]$Env = "",
+      [switch]$BuildOnly)
 $pio = "C:\.platformio\penv\Scripts\pio.exe"
 $dir = Join-Path $PSScriptRoot "apps/$App"
 if (-not (Test-Path $pio)) { Write-Host "PlatformIO not found at $pio" -ForegroundColor Red; exit 1 }
 if (-not (Test-Path "$dir/platformio.ini")) { Write-Host "No firmware for '$App': $dir/platformio.ini is missing" -ForegroundColor Red; exit 1 }
-$pioArgs = @("run", "-d", $dir)
-if ($Env) { $pioArgs += @("-e", $Env) }
+if (-not $Env) {
+    $ini = [IO.File]::ReadAllText("$dir/platformio.ini")
+    if ($ini -match "(?m)^\[env:$Board\]") { $Env = $Board }
+    else {
+        $m = [regex]::Match($ini, '(?m)^default_envs\s*=\s*([\w-]+)')
+        $Env = if ($m.Success) { $m.Groups[1].Value } else { "" }
+        if ($Env -match '^hwv\d$' -or -not $Env) {
+            Write-Host "'$App' has no $Board firmware (no [env:$Board] in its platformio.ini)" -ForegroundColor Red; exit 1
+        }
+    }
+}
+Write-Host "apps/$App, environment $Env" -ForegroundColor Cyan
+$pioArgs = @("run", "-d", $dir, "-e", $Env)
 if (-not $BuildOnly) {
     $ports = [System.IO.Ports.SerialPort]::GetPortNames()
     if ($Port -and $ports -notcontains $Port) {

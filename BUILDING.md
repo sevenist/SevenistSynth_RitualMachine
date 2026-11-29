@@ -99,6 +99,7 @@ needs `-Clean`.
 ## The firmware (not `build.ps1`)
 
 The ESP32 firmware is built by PlatformIO from the app's `platformio.ini`. Build it from VS Code with the app's folder open, or with
-`.\upload.ps1 -App <app>` (`-BuildOnly` flashes nothing, `-Port COM8` picks the port, `-Env <env>` picks another environment).
+`.\upload.ps1 -App <app>` (for HWV2; `-Board hwv1` for the first prototype, `-BuildOnly` flashes nothing, `-Port COM12` picks the
+port, `-Env <env>` picks another environment).
 `upload.ps1` always calls PlatformIO's own `C:\.platformio\penv\Scripts\pio.exe`, never a bare `pio`. See [framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32
 firmware and performance work".

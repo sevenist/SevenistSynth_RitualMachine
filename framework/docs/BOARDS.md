@@ -44,7 +44,7 @@ them: `hwv1_layout.h`, `hwv2_layout.h`), and the Ritual Machine maps them onto i
 C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine                  # build (use this pio: another Python's pio recreates the penv and breaks it)
 C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine -t upload        # flash. THE USER flashes the board, Claude never does
 C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py   # measure on COM8 (close any serial monitor first)
-.\upload.ps1 [-Port COM8] [-App template] [-Env card_reader] [-BuildOnly]        # the same from the repo root, with the right pio and a check that the board is there
+.\upload.ps1 -Board hwv1 [-Port COM8] [-App template] [-Env card_reader] [-BuildOnly]   # the same from the repo root (HWV2 without -Board), with the right pio and a check that the board is there
 ```
 
 In VS Code: PlatformIO's own Upload button only appears with the app's folder open (`apps/ritual_machine`, the one that holds
@@ -84,10 +84,11 @@ The app's own: `main_esp32.cpp`, `audio_esp32.cpp`, `samples_esp32.*`, `serial_c
 
 The KiCad project is outside the repo (`D:\PRODUCT DESIGN\PCBWORK\IN PROGRESS\GRV-mini`; its `REV-B-NOTES.md` lists the rev A faults and bodges). Its files
 are KiCad 10: read the wiring from `GRV-mini.kicad_pcb` (the pads' nets), as KiCad 9's `kicad-cli` cannot load them. The mux nets `i0..i15` are not the channel
-numbers: `hwv2_layout.h` has the channels by U2's pins. The default environment is hwv1's, whose pins do not fit this board:
+numbers: `hwv2_layout.h` has the channels by U2's pins. `upload.ps1` builds env `hwv2` by default; PlatformIO's default environment (VS
+Code's) is still hwv1's, whose pins do not fit this board:
 
 ```powershell
-.\upload.ps1 -Env hwv2 -Port COM12                 # the synth (the module's CH343 port; its log prints on the native USB port, COM13 here)
+.\upload.ps1 -Port COM12                           # the synth (the module's CH343 port; its log prints on the native USB port, COM13 here)
 .\upload.ps1 -Env hwv2_card_reader                 # its card reader, in the second slot, once (the synth running, the serial monitor closed)
 ..\HWV2_scanner\flash.ps1 [-Erase] [-Loop]         # a new board: the key scanner (CH32V006, U14) through the WCH-LinkE (build it once from VS Code)
                                                    # then apps/HWV2_selftest from VS Code: LEDs, every control, a codec tone (how to read it: its src/main.cpp)

@@ -2,6 +2,45 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-11-29: an envelope follower, two oscillator engines (Bytebeat, SubH), Gain, Glitch, a key's copies
+
+- `engine/modules/synth_modules.*`: **Follower**, engine types 82 `T_FOLLOW_V` and 83 `T_FOLLOW_G` (parameters `FOL_ATTACK`, `FOL_RELEASE`
+  in ms, `FOL_GAIN` Q8). In 0 is any audio, out 0 its level (0 .. 1, a control signal: `Rate::Control`): a peak detector, one-pole up in the
+  attack time and down in the release time, times the gain, clipped at 1. Integer only (Q30 state, about 6 cycles a sample), no float on
+  the audio path; silent input with a zero level costs a fill.
+- `engine/modules/osc_engines.*`: two more engines, 19 `OSCX_BYTE` and 20 `OSCX_SUBH` (21 in all). **BYTE**: bytebeat, an 8-bit
+  formula of t (8 classics, Timbre picks one, Morph their constant in 16 steps, 0.5 = as published), t at 8 kHz on middle C following
+  the key, restarted at each note, a 10 Hz DC blocker (at half scale, so its overshoot is not clipped inside it). **SUBH**: a square and
+  three squares at f / n (8 divider sets, Timbre; Morph mixes the square into the subs), each band-limited (PolyBLEP), the subs' phases
+  counted from the base's cycles (locked, no drift).
+- `engine/core/module.h`: **ModLine**, a Mix moved by a cable: the base plus the modulation (full scale = the whole range), clamped, as a line
+  over the block from the previous block's end (no zipper; a fast source is read at the block's end). Without a cable the base, a step of
+  0. Every effect with a Mix takes it: Phaser, Flanger, Shifter, Convolver, TunedComb, Delay, Spectral, Chorus (on top of its smoothed
+  gain), Reverb, Hadamard (per pass), Ensemble, Shaper. Their unmodulated output is unchanged (the pinned checksums hold); Delay, Reverb
+  and Hadamard skip their tank at Mix 0 only when no cable comes into it.
+- BYTE's formulas 0 and 4 swapped: Timbre's default (0.5) is the classic `t*(t>>5|t>>8)`.
+- The engine's names follow: the catalog (`modular/engine_adapter.cpp`), the Studio self-test, the Ritual Machine's profile names.
+- Tests: `tests/test_follower.cpp` (3: attack and release times, a sine's peak and the gain's clip, silence), `tests/test_osc_engines.cpp`
+  (3 more: the bytebeat formulas against a reference, a note restarts them, they differ; the subharmonics' mix), `tests/test_mix_mod.cpp`
+  (4: ModLine, each effect's Mix at 0 + a full cable = Mix 1 and at 1 - a full cable = dry, the shifter, no step inside a block).
+- `engine/modules/fx2_modules.*`: **Gain**, engine types 84 `T_GAIN` (stereo, global) and 85 `T_GAIN_V` (mono, per voice): out = in x
+  level x trim (`GAIN_LEVEL` q15, `GAIN_TRIM` in 1/10 dB, +-24 dB). The level's cable: a ModLine for a slow source, every sample for a
+  fast one (amplitude modulation). Level 1 and trim 0 copy the input.
+- `engine/modules/fx2_modules.*`: **Glitch**, engine type 86 `T_GLITCH` (stereo, global): a one-second stereo buffer (`kGlitchMaxMs`, the
+  bulk heap: 192 KB at 48 kHz). While Act (`GLT_ACT` plus its cable, read at the block's end, at least one half) is on: Repeat (the last
+  `GLT_DIV` before Act, looped, the buffer held), Reverse (the same backwards), Stop (the live sound slowed to a halt over the Div, linear
+  interpolation, the last eighth faded). `GLT_DIV` is one of `GLITCH_DIVS` note lengths at `Transport::bpm` (running or not), re-read at
+  each pass. Passes and Act fade over 1.3 ms; `GLT_MIX` (a ModLine), `GLT_DECAY` per pass. Idle it copies the input into the buffer.
+- `modular/engine_adapter.cpp`: the Glitch's Mode and Div names.
+- `engine/core/engine.*`: **a key's copies**: `set_voice_mode(..., max_voices, copies)` (1 .. `kMaxCopies` = 4, Poly): a note-on starts that
+  many voices from the pool, `VoiceState::copy` 0 .. n - 1 (new); the same key retriggers its own copies, a copy never steals one started
+  with it, the key's note-off releases them all; fewer voices than copies: as many as there are. Mono plays one. Default 1: as before.
+- `engine/modules/strings_modules.*`: the Strings voice plays its copy (`StrCopies`, sent with set_blob: per copy a pitch, a detune added
+  to its own, a lowpass cutoff offset, all 1/256 st; n > 1 scales each copy by 1 / sqrt(n)). With n = 1 the output is unchanged.
+- Tests: `tests/test_voices.cpp` (2 more: a key's copies from the pool, retriggered, stolen, released, Mono; more copies than voices),
+  `tests/test_gain_glitch.cpp` (7: Gain's level and trim, a slow and a fast cable; Glitch's Repeat and Reverse against the slice,
+  the Div at another tempo and Dec, Stop's slowing and halt, Act off without a click and the input back bit for bit).
+
 ## 2026-11-19: Hadamard, an 8-line FDN reverb (ADR-051)
 
 - `engine/modules/fx_hadamard.cpp`: engine type 81 `T_HADAMARD`, registered by `register_fx_modules` (parameters `HDM_*` in `fx_modules.h`;

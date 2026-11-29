@@ -98,6 +98,7 @@ struct VoiceState {
     uint32_t age = 0;           // blocks since note-on
     uint32_t release_age = 0;   // blocks since note-off (0 while gate)
     bool done = false;          // set by a sink (VoiceOut) when the voice has gone silent: engine frees it
+    uint8_t copy = 0;           // which of its key's voices this is (Engine::set_voice_mode's copies; 0 = the first, the only one by default)
 };
 
 constexpr int kSendBuses = 2;   // voice buses beyond the two main ones (ProcessCtx.send_l / send_r)
@@ -164,6 +165,31 @@ struct ModRamp {
     // a block read per sample (the source was fast): where it ended, so a later slow block's line starts there
     void note(const q15 *m, int n) { last = m[n - 1]; fresh = false; }
 };
+// A Mix (a 0 .. kUnity value) that a cable moves: its base plus the modulation (full scale = the whole range, the cable's depth already
+// applied), clamped, as a line over the block from where the previous block ended to this block's last sample. No zipper; a fast source
+// is read at the block's end too (a mix needs no audio rate). Without a cable: the base and a step of 0 (false: the module may keep its
+// unmodulated path). Gives the value at the block's first sample and the step per sample, both Q8.
+struct ModLine {
+    int32_t last = 0;
+    bool fresh = true;
+    bool begin(const q15 *m, int32_t base, int n, int32_t *v_q8, int32_t *step_q8) {
+        if (!m) { *v_q8 = base * 256; *step_q8 = 0; fresh = true; return false; }
+        auto at = [base](q15 x) { const int32_t v = base + x; return v < 0 ? 0 : (v > kUnity ? static_cast<int32_t>(kUnity) : v); };
+        const int32_t end = at(m[n - 1]);
+        if (fresh || n < 2) {
+            const int32_t start = at(m[0]);
+            *step_q8 = n > 1 ? ((end - start) * 256) / (n - 1) : 0;
+            *v_q8 = start * 256;
+        } else {
+            *step_q8 = ((end - last) * 256) / n;
+            *v_q8 = last * 256 + *step_q8;
+        }
+        fresh = false;
+        last = end;
+        return true;
+    }
+};
+
 // (a value scaled from a Q8 ramp: (v_q8 / 256) * range / 32768, exact for a whole v)
 inline int32_t mod_scaled_q8(int32_t v_q8, int32_t range) { return static_cast<int32_t>((static_cast<int64_t>(v_q8) * range) >> 23); }
 

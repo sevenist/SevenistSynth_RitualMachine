@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_ELEMENTS 64                 // the pad editor has 19, a node page (scr_node.c) 34, the map (scr_map.c) 56
+#define MAX_ELEMENTS 64                 // the pad editor has 19, a node page (scr_node.c) 35, the map (scr_map.c) 56
 
 // The context for the callbacks of element i: the same, with that element's `arg`.
 static ui_ctx_t ctx_for(const screen_def_t *s, const ui_ctx_t *c, int i) { ui_ctx_t x = *c; x.arg = s->el[i].arg; return x; }
@@ -24,7 +24,7 @@ static bool el_focusable(const screen_def_t *s, const ui_ctx_t *c, int i) {
 /* ---------------- focus navigation ---------------- */
 
 // Spatial move from element `cur` (-1 = the header). dir: 'l', 'r', 'u', 'd'. Returns the new element, -1 for the header, or `cur` when there is nowhere to go.
-static int nav(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) {
+int screen_grid_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) {
     if (cur < 0) {                                              // from the header: down to the first enabled element
         if (dir != 'd') return -1;
         for (int i = 0; i < s->n; i++) if (el_focusable(s, c, i)) return i;
@@ -71,7 +71,7 @@ static int linear(const screen_def_t *s, const ui_ctx_t *c, int row, int step) {
 }
 
 // The joystick's move: the screen's own (`move`), or the grid.
-static int go(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) { return s->move ? s->move(c, cur, dir) : nav(s, c, cur, dir); }
+static int go(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) { return s->move ? s->move(c, cur, dir) : screen_grid_move(s, c, cur, dir); }
 
 /* ---------------- events ---------------- */
 

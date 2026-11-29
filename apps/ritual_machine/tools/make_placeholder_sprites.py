@@ -60,12 +60,15 @@ MODULES = {
     "comp": ("CP", "io"), "delay": ("DL", "io"), "reverb": ("RV", "io"), "chorus": ("CH", "io"), "spectral": ("SP", "io"), "cab": ("CB", "io"),
     "ensemble": ("ES", "io"),
     "vel": ("VL", "o"),      # the Velocity modulator (ADR-042)
+    "follow": ("EF", "io"),  # the envelope follower: audio in, modulation out
+    "gain": ("GN", "io"), "glitch": ("GL", "io"),
 }
 # menu tab -> code (the names of tab_icon() in ui_pages.c)
 # oscillator waves and engines (wave_names in core/rack.c, Wav values 0..24) -> a drawn shape, or a 3-letter code for an engine
 OSC_WAVES = ["sine", "pulse", "sawdn", "sawup", "tri", "noise"]
 OSC_ENGINES = {"karp": "KRP", "modal": "MOD", "fm2": "FM2", "fold": "FLD", "ssaw": "SSW", "vowel": "VOW", "add": "ADD",
-               "dust": "DST", "strng": "STR", "gendy": "GDY", "rossl": "RSL", "ca": "CA", "pulsar": "PLS", "tonew": "TNW", "fof": "FOF", "terra": "TRA", "scan": "SCN", "wind": "WND", "foley": "FLY"}
+               "dust": "DST", "strng": "STR", "gendy": "GDY", "rossl": "RSL", "ca": "CA", "pulsar": "PLS", "tonew": "TNW", "fof": "FOF", "terra": "TRA", "scan": "SCN", "wind": "WND", "foley": "FLY",
+               "byte": "BYT", "subh": "SBH"}
 # the Mutable Instruments models (rack Wav >= OC_FIRST_MI; the icon name is the Wav name in lower case, see ui_module_sprite)
 MI_MODELS = {"csaw": "CSW", "morph": "MRF", "sawsq": "SSQ", "sintri": "STR", "buzz": "BUZ", "sqsub": "SQB", "sawsub": "SWB", "sqsync": "SQY",
              "swsync": "SWY", "toy": "TOY", "zlp": "ZLP", "zpk": "ZPK", "zbp": "ZBP", "zhp": "ZHP", "vosim": "VOS", "fbfm": "FBF", "chaos": "CHS",

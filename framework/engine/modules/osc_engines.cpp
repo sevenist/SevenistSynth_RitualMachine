@@ -71,6 +71,7 @@ public:
         std::memset(ks_, 0, sizeof(int16_t) * kKsLen);
         t_ = &tabs();
         one_hz_ = hz_to_inc(1.0f);
+        bb_dc_.set_corner(10.0f);
         return true;
     }
     ~OscEngines() override { if (heap_) heap_->free(ks_); }
@@ -82,6 +83,8 @@ public:
         // (the Karplus string buffer is not cleared here: trigger() clears it when the string is struck, and no other engine reads it; clearing
         // 4 KB of PSRAM per oscillator at every voice start cost about 1.5 ms of the audio block on the board)
         lp_ = 0; w_ = 0; gate_ = false; fm_ph_ = 0;
+        bb_t_ = 0; bb_fr_ = 0; bb_dc_.reset();
+        sh_c_[0] = sh_c_[1] = sh_c_[2] = 0;
         live_engine_ = -1;                                    // GENDY / CHAOS / CA start from their seeds again
         for (auto &s : sv_) s = SvfStateF{};
         ds_ = SvfStateF{};
@@ -158,6 +161,8 @@ public:
                 case OSCX_SCAN: for (int i = 0; i < n; i++) out[i] = mul15(sat16(scan(inc)), lv); break;
                 case OSCX_WIND: for (int i = 0; i < n; i++) out[i] = mul15(sat16(wind()), lv); break;
                 case OSCX_FOLEY: for (int i = 0; i < n; i++) out[i] = mul15(sat16(foley(inc)), lv); break;
+                case OSCX_BYTE: for (int i = 0; i < n; i++) out[i] = mul15(sat16(bytebeat()), lv); break;
+                case OSCX_SUBH: for (int i = 0; i < n; i++) out[i] = mul15(sat16(subh(inc)), lv); break;
                 default: for (int i = 0; i < n; i++) out[i] = mul15(sat16(dust()), lv); break;
             }
             if (ml) apply_level_mod(out, ml, n);
@@ -191,6 +196,8 @@ public:
                 case OSCX_SCAN: y = scan(inc); break;
                 case OSCX_WIND: y = wind(); break;
                 case OSCX_FOLEY: y = foley(inc); break;
+                case OSCX_BYTE: y = bytebeat(); break;
+                case OSCX_SUBH: y = subh(inc); break;
                 default: y = dust(); break;
             }
             p.out[0][i] = mul15(sat16(y), lv0);
@@ -376,6 +383,25 @@ private:
                 fo_wc_ = w > 0.5f ? 0.5f : w;
                 break;
             }
+            case OSCX_BYTE:
+                bb_f_ = (timbre >> 12) & 7;
+                bb_p_ = static_cast<uint32_t>(morph >> 11);                                            // 0..15, 8 = the formula as published
+                bb_inc_ = static_cast<uint32_t>((static_cast<uint64_t>(inc) * 2003970u) >> 32);        // t per sample, Q16: 8 kHz x f / 261.63 Hz
+                break;
+            case OSCX_SUBH: {
+                static const uint8_t sets[8][3] = {{2, 3, 4}, {2, 4, 8}, {3, 4, 5}, {2, 3, 5}, {3, 5, 7}, {4, 6, 8}, {5, 7, 9}, {2, 8, 16}};
+                const uint8_t *d = sets[(timbre >> 12) & 7];
+                for (int k = 0; k < 3; k++) {
+                    sh_n_[k] = d[k];
+                    sh_rcp_[k] = 0xFFFFFFFFu / d[k];                                                   // one sub cycle in base phase units / n
+                    sh_dt_[k] = static_cast<uint32_t>((static_cast<uint64_t>(inc) * sh_rcp_[k]) >> 32);
+                    if (sh_c_[k] >= d[k]) sh_c_[k] = 0;                                                // (a new set: its counter in range)
+                }
+                // mix: the base square x (1 - m), the three subs x m / 2.2 (their sum peaks at 3), all x 0.65
+                sh_wb_ = static_cast<int32_t>((static_cast<int64_t>(32767 - morph) * 21299) >> 15);
+                sh_ws_ = static_cast<int32_t>((static_cast<int64_t>(morph) * 9681) >> 15);
+                break;
+            }
             default: break;
         }
     }
@@ -399,6 +425,11 @@ private:
             for (int k = 0; k < kModes; k++) { mx_[k] = 0; my_[k] = t_->amp[k] << 15; }          // start in sine phase, at full amplitude
         } else if (engine_ == OSCX_TONEW) {
             tw_ck_ = tw_click_;                                                  // a key click at each note
+        } else if (engine_ == OSCX_BYTE) {
+            bb_t_ = 0; bb_fr_ = 0;                                                // each note plays the formula from t = 0
+            bb_dc_.reset();
+        } else if (engine_ == OSCX_SUBH) {
+            sh_c_[0] = sh_c_[1] = sh_c_[2] = 0;                                   // the subs start together with the square
         } else if (engine_ == OSCX_GENDY || engine_ == OSCX_ROSSL || engine_ == OSCX_CA || engine_ == OSCX_SCAN) {
             init_engine(inc);                                                    // each note starts from the same seed shape (CA: a new random row)
         }
@@ -538,6 +569,47 @@ private:
             sum += harm_amp_[k] * (s >> 14);
         }
         return sum >> 15;
+    }
+
+    // BYTE: t advances at 8 kHz x the key's ratio to middle C (Q16 fraction), the formula's low byte is the sample (8-bit unsigned,
+    // centred), the DC it carries removed (10 Hz). Not band-limited: the steps alias, as the original does at 8 kHz.
+    int32_t bytebeat() {
+        const uint32_t acc = bb_fr_ + bb_inc_;
+        bb_t_ += acc >> 16;
+        bb_fr_ = acc & 0xFFFFu;
+        const uint32_t t = bb_t_, p = bb_p_;
+        const int32_t k = static_cast<int32_t>(p) - 8;
+        uint32_t v;
+        switch (bb_f_) {
+            case 0:  v = t * ((p * 5 + 2) & (t >> 10)); break;                                                    // t*(42&t>>10)
+            case 1:  v = ((t * (5 + (k >> 1))) & (t >> 7)) | ((t * 3) & (t >> 10)); break;                        // (t*5&t>>7)|(t*3&t>>10)
+            case 2:  v = t * (((t >> 12) | (t >> 8)) & ((31 + 4 * p) & (t >> 4))); break;                         // t*(((t>>12)|(t>>8))&(63&t>>4))
+            case 3:  v = ((t >> 6) | t | (t >> ((t >> 16) & 31))) * (2 + p) + ((t >> 11) & 7); break;                    // (t>>6|t|t>>(t>>16))*10+((t>>11)&7)
+            case 4:  v = t * ((t >> (5 + (k >> 2))) | (t >> 8)); break;                                           // t*(t>>5|t>>8), the classic: Timb's default
+            case 5:  v = ((t * ((t >> 8) | (t >> 9))) & (6 * p - 2) & (t >> 8)) ^ ((t & (t >> 13)) | (t >> 6)); break;   // the "crowd"
+            case 6:  v = t * (((t >> 9) | (t >> 13)) & (3 * p + 1) & (t >> 6)); break;                            // t*((t>>9|t>>13)&25&t>>6)
+            default: v = t & (t >> (4 + (p >> 1))); break;                                                        // t&t>>8 (Sierpinski)
+        }
+        // at half scale into the DC blocker: after a long run at one level its output overshoots up to twice the step, which it must
+        // not clip; the gain after it (x 1.4: 0.7 of full scale for the centred wave) leaves the overshoots to the caller's saturation
+        const q15 x = static_cast<q15>((static_cast<int32_t>(v & 255u) - 128) * 128);
+        return (static_cast<int32_t>(bb_dc_.process(x)) * 46000) >> 15;
+    }
+
+    // SUBH: the base square and three squares at f / n. A sub's phase is (its count of base cycles + the base phase) / n, so the subs stay
+    // locked to the base (no drift from a rounded increment); each square is band-limited (PolyBLEP).
+    int32_t subh(uint32_t inc) {
+        const uint32_t prev = ph_[0];
+        ph_[0] += inc;
+        const uint32_t ph = ph_[0];
+        if (ph < prev) for (int k = 0; k < 3; k++) if (++sh_c_[k] >= sh_n_[k]) sh_c_[k] = 0;    // the base wrapped: a sub cycle moves on
+        int32_t subs = 0;
+        for (int k = 0; k < 3; k++) {
+            const uint32_t t = sh_c_[k] * sh_rcp_[k] + static_cast<uint32_t>((static_cast<uint64_t>(ph) * sh_rcp_[k]) >> 32);
+            subs += osc_pulse(t, sh_dt_[k], 0x80000000u);
+        }
+        const int32_t base = osc_pulse(ph, inc, 0x80000000u);
+        return (base * sh_wb_ + subs * sh_ws_) >> 15;
     }
 
     int32_t dust() {
@@ -912,6 +984,12 @@ private:
     float fo_ping_ = 0.0f, fo_crack_env_ = 0.0f, fo_gust_ = 0.5f, fo_gust_t_ = 0.5f;
     uint32_t fo_drop_ = 0, fo_crack_ = 0, fo_pinc_ = 0, fo_pph_ = 0;
     float vwf_[3] = {};
+    // BYTE, SUBH
+    uint32_t bb_t_ = 0, bb_fr_ = 0, bb_inc_ = 0, bb_p_ = 8;
+    int bb_f_ = 0;
+    DcBlocker bb_dc_;
+    uint32_t sh_c_[3] = {}, sh_n_[3] = {2, 3, 4}, sh_rcp_[3] = {}, sh_dt_[3] = {};
+    int32_t sh_wb_ = 10650, sh_ws_ = 4840;
     float ds_gain_ = 32768.0f * 14.0f;
     // state
     uint32_t ph_[kSaws] = {}, fm_ph_ = 0;

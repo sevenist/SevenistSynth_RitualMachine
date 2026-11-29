@@ -3,7 +3,33 @@
 The app's state, todo and history. Its guide is [docs/DEVELOPING.md](docs/DEVELOPING.md), its decisions [docs/DESIGN.md](docs/DESIGN.md).
 The library's notes, the user's working style and the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 
-## Session todo (updated 2026-11-27)
+## Session todo (updated 2026-11-29)
+
+**2026-11-29 (branch `new-modules`, from `main` at `096222f`): new modules from [docs/new_ideas.md](../../docs/new_ideas.md).** The user picked
+the first batch and asked for "the synth the most flexible and still optimized for voice count (cycles per modules)". Their decisions:
+- **Envelope follower (EF), fed by an audio cable** (their choice over "its place in the row" and a Src value). Built: `MOD_FOLLOW`, engine
+  Follower (per voice / global), pages FOLLOW (Atk Rel Gain Dpth) and FOLLOW DEST; either scope, loops one block late (DEVELOPING.md).
+- **Bytebeat and subharmonics as OC engines** (not modules): the Wav list's **SubH** and **Byte**, Timb / Mrph only (no Harm: the engines
+  have two controls, so the bit-depth idea of my proposal is not there; the Shaper's Crush does it). Presets are `patch 2` (old places remapped).
+- **One Glitch module (GL)**: built 2026-11-29 (the user: "do what is best ... make it I'll test it"). Page GLITCH: Mode (Rept / Rev /
+  Stop), Act, Div (1/2 .. 1/64, triplets, at the tempo), Mix; the cog: Dec. One Div for every mode (Stop: the time to halt). Act is a bar
+  (a macro or a modulator turns it on); no momentary key function yet (ask the user if a key is wanted).
+- **Strings MULTI** (the user, 2026-11-29: "a multinote module present by default in string engine sound type ... a table with 3
+  columns, pitch offset, detune offset, low pass offset"): built as a page of the STR node (after STRINGS), Vox 1..4 (default 1), a
+  table of the 4 lines. After the board test (the user: "the table should be the way to edit, do not make a list of parameters", "the
+  text is on black background", "the LP should be greyed out if not activated"): the cells are the page's elements (joystick cell to
+  cell, push latches), drawn as tiles with transparent text, the LP column dim while the voice LP is off. My readings to confirm with the user: Det is an offset of the voice's own Det (the
+  spread of its two oscillators), not a fine tune of the copy; line 1 shows the voice's own Det and LP cutoff; copies at 1 / sqrt(Vox);
+  a page, not a node of its own on the map.
+- **Gain (GN)** instead of the branch MIX level as a target (the user: "a simple gain module will do"): Lvl (a target) and Gain (trim, dB).
+- Host-tested (`test.ps1 -Matrix`); not built for the board, not flashed, not listened to. Not committed.
+- Open: a follower's cost is not in a cost table (about 200 cycles a block by count, not measured); the Studio's catalog does not offer it.
+- Then (the user's answers to my remarks): **a Mix is a modulation target** (every effect with one, the Saturator, the Resonator: done,
+  `ModLine` in the engines); **Byte's default** is the classic formula (done); the board measurements are the user's, today. Asked: the
+  branch MIX level as a target (the user chose a Gain module, done); Harm on Byte (its bit depth): not asked for again, not done.
+- Open: GN and GL costs are estimates (700 / 2500 cycles a block in `rack_fx_load_pct`), not measured on the board. The placeholder tool
+  (`make_placeholder_sprites.py`) wrote 16 PNGs in `assets/UI_Sprites/24/` (GN, GL, EF, VL and 12 oscillator icons that were missing):
+  the user decides whether to keep them (they are not committed; without them the generated sprites show).
 
 **2026-11-27 (branch `rack-only`, from `main` at `78a34ec`): the old edit view (ED) goes; the rack map is the only editor.** The user: "ditch the
 old edit menu ... port the FM and string machine to the new rack menu and more". Their decisions (two question rounds):

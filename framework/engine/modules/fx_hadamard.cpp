@@ -134,15 +134,22 @@ public:
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
-        if (mix_q_ <= 0) {                                       // dry only: the tank skipped, emptied once
+        int32_t mv, ms;                                          // the mix, a line over the block (a cable moves it): set per pass
+        const bool moved = ml_.begin(p.mod[HDM_MIX], mix_q_, ctx.frames, &mv, &ms);
+        if (!moved && mix_q_ <= 0) {                             // dry only: the tank skipped, emptied once
             if (!idle_) { reset(); idle_ = true; }
             for (int i = 0; i < ctx.frames; i++) { p.out[0][i] = p.in[0][i]; p.out[1][i] = p.in[1][i]; }
             return;
         }
         idle_ = false;
-        const float dry_g = 1.f - mix_, wet_g = mix_ * kOutGain * (32768.f / kStore);
+        float dry_g = 1.f - mix_, wet_g = mix_ * kOutGain * (32768.f / kStore);
         for (int i = 0; i + 1 < ctx.frames;) {
             const int n = (ctx.frames - i) / 2 < kSub ? (ctx.frames - i) / 2 : kSub;
+            if (moved) {                                         // (the mix at the middle of this pass)
+                const float m = static_cast<float>(mv + ms * (i + n)) * (1.f / (256.f * 32767.f));
+                dry_g = 1.f - m;
+                wet_g = m * kOutGain * (32768.f / kStore);
+            }
             alignas(16) float b[kRows][kSub];                    // the pass's work: one array, so its loops walk one pointer
             SEC_BEGIN();
             decimate(p.in[0] + i, dl_, b[kXL], n);
@@ -344,6 +351,7 @@ private:
     float dl_[5] = {}, dr_[5] = {}, yl_[3] = {}, yr_[3] = {};
     uint32_t lfo_ph_[2] = {}, lfo_inc_[2] = {};
     float mod_exc_ = 0.f, ap_g_ = 0.7f * 0.8f, mix_ = 0.3f;
+    ModLine ml_;
     int32_t decay_ms_ = 2500, size_ = 22938, damp_ = 13107, mix_q_ = 9830;
     bool idle_ = false;
 };

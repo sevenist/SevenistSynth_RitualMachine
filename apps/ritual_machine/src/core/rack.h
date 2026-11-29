@@ -54,6 +54,9 @@ typedef enum {
     MOD_DELAY, MOD_REVERB, MOD_CHORUS, MOD_SPECTRAL, MOD_CAB, MOD_ENSEMBLE,                   // FX: always shared (rack_type_shared_only)
     MOD_VEL,                                                                                  // a modulator: the note's velocity (user, 2026-10-11)
     MOD_HADAMARD,                                                                             // FX, always shared: the 8-line FDN reverb (2026-11-18)
+    MOD_FOLLOW,                                                                               // a modulator fed by audio cables: an envelope follower (2026-11-29)
+    MOD_GAIN,                                                                                 // FX, cheap: a level a modulator moves (a VCA) and a trim (2026-11-29)
+    MOD_GLITCH,                                                                               // FX, always shared: Repeat / Reverse / Stop while Act is on (2026-11-29)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -61,9 +64,9 @@ typedef enum {
 
 // Parameter indexes (slot.v[i]) per module type. See the descriptor tables in rack.c.
 enum { MP_OC_WAVE, MP_OC_PW, MP_OC_LEVEL, MP_OC_COARSE, MP_OC_FINE, MP_OC_MUTE, MP_OC_DEPTH, MP_OC_MORPH, MP_OC_QUAL, MP_OC_HARM };
-#define OC_FIRST_MI 25         // generator numbers 25.. are the Mutable Instruments models (engine MiOsc, ADR-039; their order is MiModel in mi_osc.h)
-#define OC_WAVE_COUNT 72       // 6 classic waves + 19 engines + 47 models; MP_OC_HARM: the models' third control (Plaits' harmonics)
-#define OC_FIRST_ENGINE 6      // generator numbers 0..5 are the classic waves, 6.. the engines (Karp Modal FM2 Fold SSaw Vowel Add Dust Strng Gendy Rossl CA Pulsar Tonew FOF Terra Scan Wind Foley); PW becomes Timbre, Mrph = morph
+#define OC_FIRST_MI 27         // generator numbers 27.. are the Mutable Instruments models (engine MiOsc, ADR-039; their order is MiModel in mi_osc.h)
+#define OC_WAVE_COUNT 74       // 6 classic waves + 21 engines + 47 models; MP_OC_HARM: the models' third control (Plaits' harmonics)
+#define OC_FIRST_ENGINE 6      // generator numbers 0..5 are the classic waves, 6.. the engines (Karp Modal FM2 Fold SSaw Vowel Add Dust Strng Gendy Rossl CA Pulsar Tonew FOF Terra Scan Wind Foley Byte SubH); PW becomes Timbre, Mrph = morph
                                // MP_OC_QUAL: Blep / Mip / Naive for Saw, Pulse, Tri and the Strng engine (Blep = Mip there)
 enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R, MP_FL_ACV, MP_FL_DCV, MP_FL_RCV, MP_FL_FMQ };
                                // MP_FL_FMQ (its cog): Hi / Mid / Lo, the coefficients under audio-rate cutoff FM every 1 / 2 / 4 samples (engine FLT_FM_Q)
@@ -88,6 +91,14 @@ enum { MP_SP_MODE, MP_SP_SHIFT, MP_SP_AMT, MP_SP_MIX, MP_SP_HOLD, MP_SP_LO, MP_S
 enum { MP_CB_IR, MP_CB_LEN, MP_CB_MIX, MP_CB_LEVEL };
 enum { MP_ES_RATE, MP_ES_DEPTH, MP_ES_SHIM, MP_ES_MIX };
 enum { MP_HD_MIX, MP_HD_DEC, MP_HD_SIZE, MP_HD_DAMP, MP_HD_DIFF, MP_HD_MOD };   // Dec: T60 in seconds; Diff, Mod behind the cog
+// EF (envelope follower): the level of the audio cabled into it (any audio module's, either scope), Atk / Rel in ms, Gain its sensitivity,
+// Dpth like an LFO's. It runs once (shared) when a source or a target of it is shared, else per voice (rack_slot_is_shared).
+enum { MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH };
+// GN (gain): Lvl 0 .. 1 (what a modulator moves: ducking, tremolo, a gate), Gain the trim after it in dB.
+enum { MP_GN_LVL, MP_GN_GAIN };
+// GL (glitch): Mode Repeat / Reverse / Stop, Act 0 / 1 (on from one half: a macro, a key, any modulator), Div a note length at the
+// tempo (1/2 .. 1/64, triplets), Mix; Dec behind the cog (each repeat quieter).
+enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };
 // SM (sampler): File = catalog index + 1 (0 = none), Slc 0 = whole sample / n = slice n, Out values are indexes of the enums in rack.c
 enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE };    // MS: index into rack_t.ms (not editable)
 
@@ -178,6 +189,7 @@ bool rack_is_fx(module_type_t t);                // an FX module
 bool rack_type_shared_only(module_type_t t);     // the heavy FX: always shared (they start their branch's shared part)
 bool rack_type_voice_only(module_type_t t);      // follows the key, so per voice only: the sources and the resonator
 bool rack_is_processor(module_type_t t);         // an audio module that processes the chain (not a source)
+bool rack_takes_audio(module_type_t t);          // audio cables may come into it: a processor, or the envelope follower
 bool rack_can_para(const rack_t *r, int slot);   // a branch processor that may carry the Para switch (not a heavy FX: always shared)
 bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice module after it in the branch)
 int  rack_shared_start(const rack_t *r, int row);   // a branch's first shared slot (Para on, or a heavy FX), RACK_NONE: all per voice
@@ -263,6 +275,7 @@ void rack_ms_toggle_step(ms_lane_t *l, int step);
 // (level, PW), with a range that suits the target; changing the target resets it to a sensible default of the new unit.
 typedef struct { const char *unit; float min, max, step, def; uint8_t decimals; } depth_unit_t;
 const depth_unit_t *rack_depth_unit(module_type_t target, int param);      // NULL when the mapper cannot realise that target
+int rack_mix_param(module_type_t t);        // the target index of a module's Mix (a modulator moves it: the % unit), -1: it has none
 int  rack_depth_index(module_type_t modulator);                            // slot.v[] index of the modulator's depth, -1 when it has none
 bool rack_depth_adjust(rack_t *r, int slot, int dir);                      // true if changed
 void rack_depth_format(const rack_t *r, int slot, char *out, int n);       // "+12st", "1.50oct", "40%"

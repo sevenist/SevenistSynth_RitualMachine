@@ -57,6 +57,10 @@ void uw_button(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label
 void uw_port_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *left, const char *right, ui_colour_t right_c, bool focused);
 void uw_list_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *name, const char *info, ui_colour_t family, bool focused);
 void uw_panel(u8g2_t *g, gui_rect_t r);
+// A cell of a table (the Strings MULTI page): its text centred, transparent over the fill. In colour: on a tile (tile: an editable cell),
+// focused: the cursor's frame, latched: the text <between> in the accent on the highlight, an accent frame; dim: a value that does not act
+// now. One colour: focused framed, latched filled.
+void uw_cell(u8g2_t *g, gui_rect_t r, const char *text, ui_colour_t accent, gui_state_t state, bool dim, bool tile);
 void uw_box(u8g2_t *g, gui_rect_t r);                                            // a picture's frame: dim in colour, plain in one colour
 void uw_text(u8g2_t *g, int x, int baseline, const char *s, ui_colour_t c);      // text in a colour (one colour: plain), transparent over fills
 

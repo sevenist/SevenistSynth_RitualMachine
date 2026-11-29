@@ -14,9 +14,10 @@
 //   a preset            presets/<name>.preset (sub-folders allowed): written by Save / Save as, read by Load. No sequencer.
 //
 // Lines (one thing per line, numbers as %g; unknown lines are skipped, a missing line keeps its default):
-//   patch 1
+//   patch 2                                  the format (a patch 1 file: the OSC's Wav places from before SubH and Byte, moved on reading)
 //   from <edited 0|1> <preset>               state only: the preset the sound came from, and whether it was changed since
 //   type T voices V strvoices S glide G legato L fmpatch F
+//   multi <vox> <pit dt lp> x 3                Strings' MULTI page: voices a key plays, then copies 2..4's offsets (none: one voice a key)
 //   mix <level 1> <pan 1> <level 2> <pan 2>
 //   par <wave> <pw> <volume> <filter type> <cutoff> <resonance> <filter env amount>
 //   amp  A D S R Hold ACurve DCurve RCurve          fenv ... (the same)

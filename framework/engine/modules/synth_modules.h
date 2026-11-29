@@ -56,6 +56,12 @@ enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_CRUSH, SHPM_TUBE, SHPM_TAPE, SHPM_D
 // negative half.  CHEB: Chebyshev T3 + T5 (odd harmonics at an exact ratio).  RECT: full-wave rectifier (octave up).  DECIM: sample-rate
 // reduction by `drive` (1x .. 16x hold) plus the bit depth.  The asymmetric ones go through a DC blocker.
 
+// Follower (envelope follower): in 0 audio (the sum of its cables), out 0 its level, 0 .. 1 (never negative), a control signal. A peak
+// detector: |in| followed in `attack` ms while it rises and `release` ms while it falls (one-pole, the time to 63 %), times `gain`, at
+// most 1. Integer only (Q30 state): about 6 cycles a sample.   attack, release ms (1 .. 5000)   gain Q8 (256 = x1; 16 .. 4096)
+constexpr int T_FOLLOW_V = 82, T_FOLLOW_G = 83;
+enum { FOL_ATTACK, FOL_RELEASE, FOL_GAIN, FOL_N };
+
 // Vca: in 0, out 0 = in * (level + mod[0]).   Const: out 0 = value.   Mult: out = in0 * in1.   Mix4: sum of 4 weighted ins
 enum { VCA_LEVEL };
 enum { CONST_VALUE };

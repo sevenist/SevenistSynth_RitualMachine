@@ -72,6 +72,7 @@ struct Synth {
     bool click = false;                       // the metronome (the transport's click)
     int last_nv = 0, last_glide = 0, last_legato = 0;      // voice count / note handling of the loaded graph (a different count is a rebuild)
     bool last_mono = false;
+    int last_copies = 1;
     bool pads_mode = false;                   // the pads player is loaded instead of the synth (engine_synth_pads_build)
     int32_t pad_events = 0;                   // the counter of the pad events (sampler_modules.h: (n << 8) | pad)
     size_t resident_bytes = 0;                // pad samples kept whole in memory (kPadResidentBudget)
@@ -132,8 +133,9 @@ void send_voice_mode(const rack_t &rack) {
     const bool mono = synth_config_is_mono(&rack.cfg);
     const int glide = synth_config_glide_ms(&rack.cfg);
     const int legato = mono && rack.cfg.legato ? 1 : 0;
-    s.eng.set_voice_mode(mono ? VoiceMode::Mono : VoiceMode::Poly, legato != 0, glide);
-    s.last_mono = mono; s.last_glide = glide; s.last_legato = legato;
+    const int copies = s.cur && s.cur->str ? s.cur->copies.n : 1;          // Strings' MULTI: the voices a key starts
+    s.eng.set_voice_mode(mono ? VoiceMode::Mono : VoiceMode::Poly, legato != 0, glide, 0, copies);
+    s.last_mono = mono; s.last_glide = glide; s.last_legato = legato; s.last_copies = copies;
 }
 
 // The impulse response of Convolver k: computed here (control thread; only when its IR or length changed) and sent in chunks; the module
@@ -149,6 +151,7 @@ void send_conv(const RackGraph &r, int k) {
 
 void send_blob(const RackGraph &r) {
     if (r.fm) s_synth.eng.set_blob(r.dx7_node, &r.fm_patch, sizeof r.fm_patch);
+    if (r.str) s_synth.eng.set_blob(RN_STR, &r.copies, sizeof r.copies);
     for (int i = 0; i < r.ms_count; i++) s_synth.eng.set_blob(r.ms_node[i], &r.ms_blob[i], sizeof(MotionBlob));
     for (int k = 0; k < r.conv_count; k++) send_conv(r, k);
 }
@@ -326,6 +329,7 @@ const char *engine_synth_build_reason(void) { return s_reason; }
 const char *engine_synth_load_error(unsigned *fails) { if (fails) *fails = s_load_fails; return s_load_err; }
 
 unsigned engine_synth_build_count(void) { return s_builds; }
+int engine_synth_active_voices(void) { return s_synth.eng.active_voices(); }
 
 // The samples whose catalog entry was removed (engine_synth_catalog_remove) are unloaded once nothing can read them: every command
 // sent before the removal has reached the audio thread (4 blocks later: a pad pushed on its old settings has started its voice by
@@ -450,8 +454,9 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
             if (n.param[p] != o.param[p]) s.eng.set_param(n.id, p, n.param[p]);
     }
     if (s.cur->fm && std::memcmp(&s.cur->fm_patch, &s.last->fm_patch, sizeof(Dx7Patch)) != 0) send_blob(*s.cur);
+    if (s.cur->str && std::memcmp(&s.cur->copies, &s.last->copies, sizeof(StrCopies)) != 0) s.eng.set_blob(RN_STR, &s.cur->copies, sizeof(StrCopies));
     if (synth_config_is_mono(&rack->cfg) != s.last_mono || synth_config_glide_ms(&rack->cfg) != s.last_glide ||
-        (s.last_mono && (rack->cfg.legato ? 1 : 0) != s.last_legato)) send_voice_mode(*rack);
+        (s.last_mono && (rack->cfg.legato ? 1 : 0) != s.last_legato) || (s.cur->str ? s.cur->copies.n : 1) != s.last_copies) send_voice_mode(*rack);
     for (int i = 0; i < s.cur->ms_count; i++)
         if (std::memcmp(&s.cur->ms_blob[i], &s.last->ms_blob[i], sizeof(MotionBlob)) != 0) s.eng.set_blob(s.cur->ms_node[i], &s.cur->ms_blob[i], sizeof(MotionBlob));
     for (int k = 0; k < s.cur->conv_count; k++)                         // (same graph: the same Convolver nodes in the same order)

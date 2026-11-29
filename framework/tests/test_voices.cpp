@@ -257,3 +257,54 @@ TEST(a_voice_cap_keeps_poly_on_fewer_voices_without_a_reload) {
     rig.run(2);
     CHECK_EQ(rig.eng.active_voices(), 4);
 }
+
+// A key's copies (set_voice_mode's copies; the Strings MULTI page): each key starts that many voices, told 0 .. n - 1 (VoiceState::copy);
+// its key up releases them all; they come from the voice pool, and the same key again retriggers its own copies. Mono plays one.
+TEST(a_key_starts_its_copies_from_the_voice_pool) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    CHECK(rig.eng.set_voice_mode(VoiceMode::Poly, false, 0, 0, 3));
+    rig.run(2);
+    rig.eng.note_on(60);
+    rig.run(2);
+    CHECK_EQ(rig.eng.active_voices(), 3);
+    int seen = 0;
+    for (int v = 0; v < 8; v++) if (rig.eng.voice(v).active) { CHECK_EQ(rig.eng.voice(v).note, 60); seen |= 1 << rig.eng.voice(v).copy; }
+    CHECK_EQ(seen, 7);                                                      // copies 0, 1, 2
+    rig.eng.note_on(60);                                                    // the same key: its own three again
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 3);
+    rig.eng.note_on(64);
+    rig.eng.note_on(67);                                                    // 9 voices wanted, 8 there: the oldest copy is stolen
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 8);
+    int gated64 = 0;
+    for (int v = 0; v < 8; v++) gated64 += rig.eng.voice(v).note == 64 && rig.eng.voice(v).gate;
+    CHECK_EQ(gated64, 3);
+    rig.eng.note_off(64);
+    rig.run(1);
+    for (int v = 0; v < 8; v++) if (rig.eng.voice(v).note == 64) CHECK(!rig.eng.voice(v).gate);
+    rig.eng.all_notes_off();
+    CHECK(rig.eng.set_voice_mode(VoiceMode::Mono, false, 0, 0, 3));         // Mono: one voice, its copy 0
+    rig.run(1);
+    rig.eng.note_on(60);
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 1);
+    CHECK_EQ(rig.eng.voice(0).copy, 0);
+}
+
+// More copies than voices: as many as there are, the key's own first.
+TEST(copies_beyond_the_voice_count_are_cut) {
+    DspRig rig(2);
+    GraphDesc g;
+    sine_patch(rig, g);
+    CHECK(rig.eng.load(g, 2) == Err::Ok);
+    CHECK(rig.eng.set_voice_mode(VoiceMode::Poly, false, 0, 0, 4));
+    rig.run(1);
+    rig.eng.note_on(60);
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 2);
+    CHECK(rig.eng.voice(0).copy + rig.eng.voice(1).copy == 1);
+}

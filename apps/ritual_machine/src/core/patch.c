@@ -4,6 +4,7 @@
 #include "core/audio.h"
 #include "core/led_roles.h"
 #include <ctype.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +55,7 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
                   bool edited, char *buf, int cap) {
     int n = 0;
     const synth_config_t *c = &rack->cfg;
-    add(buf, cap, &n, "# Ritual Machine %s\npatch 1\n", state ? "working state (synth.cfg): the sound as it was left, saved by itself" : "preset");
+    add(buf, cap, &n, "# Ritual Machine %s\npatch 2\n", state ? "working state (synth.cfg): the sound as it was left, saved by itself" : "preset");
     if (state) add(buf, cap, &n, "from %d %s\n", edited ? 1 : 0, preset ? preset : "");
     add(buf, cap, &n, "type %d voices %d strvoices %d glide %d legato %d fmpatch %d\n", c->type, c->voices, c->str_voices, c->glide, c->legato, c->fm_patch);
     {
@@ -69,6 +70,9 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         add_env(buf, cap, &n, "amp", &params->amp_env);
         add_env(buf, cap, &n, "fenv", &params->filter_env);
         add_line(buf, cap, &n, "str", str, 13);
+        const float multi[10] = {st->voices, st->cp_pit[0], st->cp_det[0], st->cp_lp[0], st->cp_pit[1], st->cp_det[1], st->cp_lp[1],
+                                 st->cp_pit[2], st->cp_det[2], st->cp_lp[2]};
+        add_line(buf, cap, &n, "multi", multi, 10);
     }
     if (synth_type_is_fm(c->type)) {
         add(buf, cap, &n, "fm %d", c->fm.algorithm);
@@ -179,11 +183,16 @@ static void rest(const char *s, char *out, int n) {
     out[k] = 0;
 }
 
+// The OSC's Wav is a place in the Wav list (rack.c). Patch 2 (2026-11-29) put SubH after SawSub (11) and Byte after DigMod (65 then):
+// a patch 1 file's place moves up past them.
+static int wave_from_v1(int w) { return w < 12 ? w : w < 66 ? w + 1 : w + 2; }
+
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
 bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char *preset, bool *edited, const char *txt) {
     bool is_patch = false;
-    EACH_LINE(line, txt) if (word(line, "patch")) { is_patch = true; break; }
+    int version = 1;
+    EACH_LINE(line, txt) if (word(line, "patch")) { is_patch = true; sscanf(line, "patch %d", &version); break; }
     if (!is_patch) return false;
 
     rack_t r;
@@ -235,8 +244,18 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         } else if (word(line, "fenv")) {
             read_env(line + 4, &p.filter_env);
         } else if (word(line, "str")) {
-            if (floats(line + 3, v, 13) == 13)
-                p.str = (str_params_t){(uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12]};
+            if (floats(line + 3, v, 13) == 13) {
+                str_params_t *st = &p.str;
+                st->wave = (uint8_t)v[0]; st->osc = (uint8_t)v[1]; st->lp_on = (uint8_t)v[2]; st->ftype = (uint8_t)v[3];
+                st->detune = v[4]; st->mix = v[5]; st->pw = v[6]; st->level = v[7]; st->lp_cut = v[8]; st->lp_env = v[9]; st->lp_key = v[10];
+                st->fcut = v[11]; st->fres = v[12];
+            }
+        } else if (word(line, "multi")) {
+            if (floats(line + 5, v, 10) == 10) {
+                str_params_t *st = &p.str;
+                st->voices = v[0] < 1 ? 1 : v[0] > 4 ? 4 : roundf(v[0]);
+                for (int k = 0; k < 3; k++) { st->cp_pit[k] = v[1 + 3 * k]; st->cp_det[k] = v[2 + 3 * k]; st->cp_lp[k] = v[3 + 3 * k]; }
+            }
         } else if (word(line, "fm")) {
             float fb = 0;
             unsigned rel = 0;
@@ -268,6 +287,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             if (type == MOD_MSEQ && file_pool >= 0 && file_pool < MS_POOL) pool_of[file_pool] = (int)pool;
             for (int k = 0; k < got; k++) s->v[k] = v[k];
             if (type == MOD_MSEQ) s->v[MP_MS_POOL] = pool;
+            if (type == MOD_OSC && version < 2) s->v[MP_OC_WAVE] = (float)wave_from_v1((int)s->v[MP_OC_WAVE]);
             if (type == MOD_SAMPLER) s->v[MP_SM_FILE] = 0;
         } else if (word(line, "smp")) {
             char name[AUDIO_NAME_MAX];

@@ -32,6 +32,7 @@ int  engine_synth_switching(void);                                         // 1 
 void engine_synth_set_osc_engine(int index, int engine);                          // dev: switch the index-th oscillator engine of the loaded graph (the next rack edit may undo it)
 void engine_synth_heap_stats(size_t *fast_used, size_t *fast_cap, size_t *fast_high, size_t *bulk_used, size_t *spilled);   // dev: how full the two heaps are
 unsigned engine_synth_build_count(void);                                           // how many full graph (re)loads happened (a rebuild is slow: tests and diagnostics watch it)
+int engine_synth_active_voices(void);                                              // the voices sounding now (diagnostics, tests: a key with copies holds several)
 void engine_synth_build(const rack_t *rack, const synth_params_t *params);        // structure changed: (re)load the voice graph
 // A sound loaded whole (a preset, the card's sound at the start): as engine_synth_build, but with the fast heap apart from the bulk one
 // the old graph is freed first, so the new one is built in the fast heap (silence while it is built; a rack edit keeps playing).

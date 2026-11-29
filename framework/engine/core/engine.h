@@ -25,6 +25,7 @@ namespace sc {
 // with a stack of held keys (releasing the top key returns to the one below it); `legato` keeps the envelopes running when the pitch changes
 // while a key is held, `glide` slides the pitch (exponential, per block).
 enum class VoiceMode : uint8_t { Poly, Mono };
+constexpr int kMaxCopies = 4;                           // voices one key may start (set_voice_mode's copies)
 
 class Engine {
 public:
@@ -38,7 +39,9 @@ public:
     Err load(const GraphDesc &g, int nvoices = 0);      // [CONTROL]
     // [CONTROL] posted like a note; glide_ms 0 = jump. max_voices (Poly): the allocator uses the first max_voices voices only (0: all of
     // them), a synth's own voice count under the graph's: no reload, no memory change (a voice past it ends as it would).
-    bool set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_voices = 0);
+    // copies (Poly, 1 .. kMaxCopies): the voices one key starts, VoiceState::copy 0 .. copies - 1 (a module plays each copy its own way:
+    // the Strings voice's offsets); they come from the voice pool, so `copies` keys' worth of voices sound for each key. Mono: one voice.
+    bool set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_voices = 0, int copies = 1);
     bool gc();                                          // [CONTROL] false: not now (the audio thread was swapping plans), try again
     bool switching() const { return pending_.load(std::memory_order_acquire) != nullptr; }   // a loaded plan waits for the audio thread
 
@@ -113,7 +116,7 @@ private:
     int find_rec(int id, int type, int nv) const;
     void destroy_rec(Rec &r);
     void run(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx);
-    int alloc_voice(int note);
+    int alloc_voice(int note, int copy);
     void apply(const Command &c);                       // [AUDIO]
     void do_note_on(int note, int velocity127);
     void do_note_off(int note);
@@ -129,6 +132,7 @@ private:
     bool legato_ = false;
     int32_t glide_k_ = 0;                               // q15 fraction of the distance covered per block (0 = jump)
     int voice_cap_ = 0;                                 // audio thread: Poly plays on the first voice_cap_ voices (0: all)
+    int copies_ = 1;                                    // audio thread: the voices a key starts (Poly)
     uint8_t stack_[kMonoStack] = {};                    // held keys, last on top (Mono)
     int stack_n_ = 0;
     Rec rec_[kMaxRecs] = {};

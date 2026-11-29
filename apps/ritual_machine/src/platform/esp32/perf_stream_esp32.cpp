@@ -151,7 +151,7 @@ void send_packet() {
 // The names: the module types (kind 0) as they appear, the oscillator engines (1), the MI models (2), the section counters (3).
 void send_names() {
     static const char *const osc[sc::OSCX_ENGINES] = {"karp", "modal", "fm2", "fold", "ssaw", "vowel", "add", "dust", "str", "gendy",
-                                                      "rossl", "ca", "pulsar", "tonew", "fof", "terra", "scan", "wind", "foley"};
+                                                      "rossl", "ca", "pulsar", "tonew", "fof", "terra", "scan", "wind", "foley", "byte", "subh"};
     static const char *const sec[kSec] = {"reverb in", "reverb mod", "reverb left", "reverb right", "reverb taps", "reverb mix", nullptr, nullptr,
                                           "delay time", "delay reads", "delay lp+write", "delay mix", "spectral analysis", "spectral resynthesis",
                                           "spectral stft+frame", nullptr, "pads grid waits", "pads samplers", "pads filter+mix", "pads block end"};

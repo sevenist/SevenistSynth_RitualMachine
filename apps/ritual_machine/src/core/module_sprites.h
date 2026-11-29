@@ -650,6 +650,90 @@ static const uint8_t spr_mod_hadamard_data[24 * 3] = {
 };
 static const gui_sprite_t spr_mod_hadamard = {24, 24, spr_mod_hadamard_data, 1};
 
+static const uint8_t spr_mod_follow_data[24 * 3] = {
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0xBF, 0xFF, 0xFD,   // X.XXXXXXXXXXXXXXXXXXXX.X
+    0xBF, 0xFF, 0xFD,   // X.XXXXXXXXXXXXXXXXXXXX.X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xBF, 0xCF, 0xF1,   // X.XXXXXXXX..XXXXXXXX...X
+    0xBF, 0xCF, 0xF1,   // X.XXXXXXXX..XXXXXXXX...X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xBF, 0xFC, 0x01,   // X.XXXXXXXXXXXX.........X
+    0xBF, 0xFC, 0x01,   // X.XXXXXXXXXXXX.........X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+};
+static const gui_sprite_t spr_mod_follow = {24, 24, spr_mod_follow_data, 1};
+
+static const uint8_t spr_mod_gain_data[24 * 3] = {
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x8F, 0xCC, 0x0D,   // X...XXXXXX..XX......XX.X
+    0x8F, 0xCC, 0x0D,   // X...XXXXXX..XX......XX.X
+    0xB0, 0x3F, 0x0D,   // X.XX......XXXXXX....XX.X
+    0xB0, 0x3F, 0x0D,   // X.XX......XXXXXX....XX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB3, 0xFC, 0x3D,   // X.XX..XXXXXXXX....XXXX.X
+    0xB3, 0xFC, 0x3D,   // X.XX..XXXXXXXX....XXXX.X
+    0xB0, 0x3C, 0x0D,   // X.XX......XXXX......XX.X
+    0xB0, 0x3C, 0x0D,   // X.XX......XXXX......XX.X
+    0xB0, 0x3C, 0x0D,   // X.XX......XXXX......XX.X
+    0xB0, 0x3C, 0x0D,   // X.XX......XXXX......XX.X
+    0x8F, 0xCC, 0x0D,   // X...XXXXXX..XX......XX.X
+    0x8F, 0xCC, 0x0D,   // X...XXXXXX..XX......XX.X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+};
+static const gui_sprite_t spr_mod_gain = {24, 24, spr_mod_gain_data, 1};
+
+static const uint8_t spr_mod_glitch_data[24 * 3] = {
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x8F, 0xCC, 0x01,   // X...XXXXXX..XX.........X
+    0x8F, 0xCC, 0x01,   // X...XXXXXX..XX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB0, 0x0C, 0x01,   // X.XX........XX.........X
+    0xB3, 0xFC, 0x01,   // X.XX..XXXXXXXX.........X
+    0xB3, 0xFC, 0x01,   // X.XX..XXXXXXXX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0xB0, 0x3C, 0x01,   // X.XX......XXXX.........X
+    0x8F, 0xCF, 0xFD,   // X...XXXXXX..XXXXXXXXXX.X
+    0x8F, 0xCF, 0xFD,   // X...XXXXXX..XXXXXXXXXX.X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+};
+static const gui_sprite_t spr_mod_glitch = {24, 24, spr_mod_glitch_data, 1};
+
 static const uint8_t spr_slot_empty_data[24 * 3] = {
     0x55, 0x55, 0x54,   // .X.X.X.X.X.X.X.X.X.X.X..
     0x80, 0x00, 0x01,   // X......................X

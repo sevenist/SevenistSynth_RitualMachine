@@ -56,9 +56,13 @@ public:
         const int32_t tl = tri_q15(ph_), tr = tri_q15(ph_ + 0x40000000u);
         const int32_t sweep = 4 * 12 * kSemi;
         const int32_t al = coef(center_ + scaled(static_cast<q15>(tl), scaled(depth_, sweep))), ar = coef(center_ + scaled(static_cast<q15>(tr), scaled(depth_, sweep)));
+        int32_t mv, ms;                                                          // the mix, a line over the block (a cable moves it)
+        ml_.begin(p.mod[PHS_MIX], mix_, n, &mv, &ms);
         for (int i = 0; i < n; i++) {
-            p.out[0][i] = run(p.in[0][i], al, zl_, fl_);
-            if constexpr (CH == 2) p.out[1][i] = run(p.in[1][i], ar, zr_, fr_);
+            const int32_t m = mv >> 8;
+            mv += ms;
+            p.out[0][i] = run(p.in[0][i], al, zl_, fl_, m);
+            if constexpr (CH == 2) p.out[1][i] = run(p.in[1][i], ar, zr_, fr_, m);
         }
         ph_ += inc * static_cast<uint32_t>(n);
     }
@@ -69,7 +73,7 @@ private:
         const int64_t g = svf_g(pitch_to_inc(pitch, a4_));
         return static_cast<int32_t>(((g - (1ll << 28)) * (1ll << 30)) / ((1ll << 28) + g));
     }
-    q15 run(q15 x, int32_t a, int32_t *z, int32_t &fbstate) const {
+    q15 run(q15 x, int32_t a, int32_t *z, int32_t &fbstate, int32_t mix) const {
         int32_t v = (static_cast<int32_t>(x) + static_cast<int32_t>((static_cast<int64_t>(fbstate) * fb_) >> 15)) * 256;        // Q23, with the feedback of the last stage
         v = clampi(v, -(1 << 30), (1 << 30));
         for (int s = 0; s < stages_; s++) {
@@ -80,10 +84,11 @@ private:
         fbstate = v >> 8;
         const int32_t wet = v >> 8;
         const int32_t dry = x;
-        return sat16(dry + (((wet - dry) * mix_) >> 15));
+        return sat16(dry + (((wet - dry) * mix) >> 15));
     }
     int32_t rate_ = -12 * kSemi, center_ = 79 * kSemi, stages_ = 6;
     q15 depth_ = 20000, fb_ = 16000, mix_ = 16384;
+    ModLine ml_;
     uint32_t a4_ = 0, one_hz_ = 0, ph_ = 0;
     mutable int32_t zl_[8] = {}, zr_[8] = {};
     mutable int32_t fl_ = 0, fr_ = 0;
@@ -118,17 +123,23 @@ public:
     void process(const ProcessCtx &ctx, const Ports &p) override {
         const uint32_t inc = lfo_inc(rate_, one_hz_);
         const int64_t centre = (static_cast<int64_t>(delay_) * kSampleRate / 16000) << 16;             // Q16 samples
+        int32_t mv, ms;                                                                         // the mix, a line over the block
+        ml_.begin(p.mod[FLG_MIX], mix_, ctx.frames, &mv, &ms);
         if constexpr (CH == 1) {                                                                // per voice: the left channel's path
             for (int i = 0; i < ctx.frames; i++) {
+                const q15 m = static_cast<q15>(mv >> 8);
+                mv += ms;
                 ph_ += inc;
                 const int64_t dl = centre + ((centre * depth_ >> 15) * tri_q15(ph_) >> 15);
                 const q15 inl = p.in[0][i], wl = l_.read_hermite(static_cast<uint32_t>(dl < (3 << 16) ? (3 << 16) : dl));
                 l_.write(sat16(inl + mul15(wl, fb_)));
-                p.out[0][i] = sat16(inl + mul15(wl, mix_));
+                p.out[0][i] = sat16(inl + mul15(wl, m));
             }
             return;
         }
         for (int i = 0; i < ctx.frames; i++) {
+            const q15 m = static_cast<q15>(mv >> 8);
+            mv += ms;
             ph_ += inc;
             const int64_t dl = centre + ((centre * depth_ >> 15) * tri_q15(ph_) >> 15), dr = centre + ((centre * depth_ >> 15) * tri_q15(ph_ + 0x40000000u) >> 15);
             const uint32_t d_l = static_cast<uint32_t>(dl < (3 << 16) ? (3 << 16) : dl), d_r = static_cast<uint32_t>(dr < (3 << 16) ? (3 << 16) : dr);
@@ -136,14 +147,15 @@ public:
             const q15 wl = l_.read_hermite(d_l), wr = r_.read_hermite(d_r);
             l_.write(sat16(inl + mul15(wl, fb_)));
             r_.write(sat16(inr + mul15(wr, fb_)));
-            p.out[0][i] = sat16(inl + mul15(wl, mix_));
-            p.out[1][i] = sat16(inr + mul15(wr, mix_));
+            p.out[0][i] = sat16(inl + mul15(wl, m));
+            p.out[1][i] = sat16(inr + mul15(wr, m));
         }
     }
 private:
     DelayLine l_, r_;
     int32_t rate_ = -12 * kSemi, delay_ = 32, fl_ = 0, fr_ = 0;
     q15 depth_ = 20000, fb_ = 16000, mix_ = 20000;
+    ModLine ml_;
     uint32_t one_hz_ = 0, ph_ = 0;
 };
 
@@ -470,7 +482,11 @@ public:
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
         const uint32_t inc = exp2_scale(one_hz_, clampi(freq_, -6 * 12 * kSemi, 14 * 12 * kSemi) * 256 / 12);
+        int32_t mv, ms;                                                          // the mix, a line over the block (a cable moves it)
+        ml_.begin(p.mod[SFT_MIX], mix_, ctx.frames, &mv, &ms);
         for (int i = 0; i < ctx.frames; i++) {
+            const int32_t m = mv >> 8;
+            mv += ms;
             ph_ += inc;
             const int32_t c = sine(ph_ + 0x40000000u), s = sine(ph_);
             for (int ch = 0; ch < CH; ch++) {
@@ -483,7 +499,7 @@ public:
                     d1_[ch] = x;
                     y = mode_ == 1 ? ((re * c + im * s) >> 15) : ((re * c - im * s) >> 15);
                 }
-                p.out[ch][i] = sat16(x + (((y - x) * mix_) >> 15));
+                p.out[ch][i] = sat16(x + (((y - x) * m) >> 15));
             }
         }
     }
@@ -504,6 +520,7 @@ private:
     int32_t d1_[2] = {};
     int32_t mode_ = 0, freq_ = 12 * kSemi * 7 + 5 * kSemi;
     q15 mix_ = 16384;
+    ModLine ml_;
     uint32_t one_hz_ = 0, ph_ = 0;
 };
 
@@ -621,14 +638,18 @@ public:
         const int w = wp_;
         std::memcpy(hl_ + w, p.in[0], n * sizeof(int16_t));
         std::memcpy(hr_ + w, p.in[1], n * sizeof(int16_t));
+        int32_t mv, ms;                                                          // the mix, a line over the block (a cable moves it)
+        ml_.begin(p.mod[CNV_MIX], mix_, n, &mv, &ms);
         for (int i = 0; i < n; i++) {
+            const int32_t m = mv >> 8;
+            mv += ms;
             const int s = w + i - len + 1, a = s & ~7, off = s & 7;
             int64_t sl, sr;
             conv_dot2(hl_ + a, hr_ + a, ph_ + off * kPh, (off + len + 7) >> 3, sl, sr);
             const int32_t l = hl_[w + i], r = hr_[w + i];
             const int32_t cl = static_cast<int32_t>((sl >> 15) * level_ >> 14), cr = static_cast<int32_t>((sr >> 15) * level_ >> 14);   // level 0.5 = x1
-            p.out[0][i] = sat16(l + (((sat16(cl) - l) * mix_) >> 15));
-            p.out[1][i] = sat16(r + (((sat16(cr) - r) * mix_) >> 15));
+            p.out[0][i] = sat16(l + (((sat16(cl) - l) * m) >> 15));
+            p.out[1][i] = sat16(r + (((sat16(cr) - r) * m) >> 15));
         }
         wp_ = w + n;
     }
@@ -648,6 +669,7 @@ private:
     int16_t pend_[kConvMaxTaps] = {};
     int len_ = 256, wp_ = kPre;                              // wp_: where the next block is written (history before it)
     q15 mix_ = kUnity, level_ = 16384;
+    ModLine ml_;
 };
 
 /* ------------------------------------------------------------------ Comb (tuned resonator, voice scope) */
@@ -684,7 +706,11 @@ public:
         const uint32_t k = svf_g(pitch_to_inc(damp_, a4_));                                          // tan(pi fc / fs) in Q28, used as a one-pole weight
         const int32_t lp = static_cast<int32_t>((static_cast<uint64_t>(k) << 30) / ((1ull << 28) + k) >> 0);   // g / (1 + g) in Q30
         const int32_t norm = 32767 - (fb_ < 0 ? -fb_ : fb_);
+        int32_t mv, ms;                                                          // the mix, a line over the block (a cable moves it)
+        ml_.begin(p.mod[CMB_MIX], mix_, n, &mv, &ms);
         for (int i = 0; i < n; i++) {
+            const int32_t m = mv >> 8;
+            mv += ms;
             const q15 x = p.in[0][i];
             const q15 ya = a_.read_hermite(da);
             lpa_ += static_cast<int32_t>((static_cast<int64_t>(to_q23(ya) - lpa_) * lp) >> 30);
@@ -697,7 +723,7 @@ public:
                 wet = (wet + yb) >> 1;
             }
             const int32_t wn = (wet * norm) >> 14;                                                 // loudness compensation for the feedback gain
-            p.out[0][i] = sat16(x + (((sat16(wn) - x) * mix_) >> 15));
+            p.out[0][i] = sat16(x + (((sat16(wn) - x) * m) >> 15));
         }
     }
 private:
@@ -712,6 +738,189 @@ private:
     uint32_t a4_ = 0;
     int32_t tune_ = 60 * kSemi, damp_ = 110 * kSemi, interval_ = 0, lpa_ = 0, lpb_ = 0;
     q15 fb_ = 26000, mix_ = 16384;
+    ModLine ml_;
+};
+
+/* ------------------------------------------------------------------ Gain */
+
+// Gain and Glitch stay in this unnamed namespace with the others: a class with external linkage makes its in-class SC_HOT bodies comdat
+// functions, whose literal pools the linker places after them in IRAM ("l32r: literal placed after use", the HWV2 link, 2026-11-29).
+template <int CH>
+class Gain : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {CH == 2 ? "Gain" : "GainV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, GAIN_N, false, {"L", "R"}, {"L", "R"},
+            {{"level", kUnity, 0, kUnity}, {"trim", 0, -240, 240}}};
+        return i;
+    }
+    void reset() override { ml_ = ModLine{}; }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case GAIN_LEVEL: lvl_ = clampi(v, 0, kUnity); break;
+            case GAIN_TRIM: trim_ = static_cast<int32_t>(std::lround(4096.0 * std::pow(10.0, clampi(v, -240, 240) / 200.0))); break;   // Q12
+        }
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        const q15 *m = p.mod[GAIN_LEVEL];
+        const int32_t t = trim_;
+        if (!m) {                                                            // a constant gain: level x trim, Q12
+            ml_.fresh = true;
+            const int32_t g = (lvl_ * t + (1 << 14)) >> 15;
+            for (int ch = 0; ch < CH; ch++) {
+                const q15 *in = p.in[ch];
+                q15 *out = p.out[ch];
+                if (g == 4096) { if (out != in) std::memcpy(out, in, sizeof(q15) * n); continue; }
+                for (int i = 0; i < n; i++) out[i] = sat16((in[i] * g + 2048) >> 12);
+            }
+            return;
+        }
+        if (!slow_mod(p, GAIN_LEVEL)) {                                      // a fast source: the level every sample (amplitude modulation)
+            for (int i = 0; i < n; i++) {
+                const int32_t l = clampi(lvl_ + m[i], 0, kUnity);
+                for (int ch = 0; ch < CH; ch++) out_at(p, ch, i, l, t);
+            }
+            ml_.last = clampi(lvl_ + m[n - 1], 0, kUnity);                   // (a slow block after it starts its line here)
+            ml_.fresh = false;
+            return;
+        }
+        int32_t lv, ls;
+        ml_.begin(m, lvl_, n, &lv, &ls);
+        for (int i = 0; i < n; i++) {
+            const int32_t l = lv >> 8;
+            lv += ls;
+            for (int ch = 0; ch < CH; ch++) out_at(p, ch, i, l, t);
+        }
+    }
+private:
+    static inline void out_at(const Ports &p, int ch, int i, int32_t l, int32_t t) {
+        const int32_t y = (p.in[ch][i] * l) >> 15;
+        p.out[ch][i] = t == 4096 ? static_cast<q15>(y) : sat16((y * t + 2048) >> 12);
+    }
+    int32_t lvl_ = kUnity, trim_ = 4096;
+    ModLine ml_;
+};
+
+/* ------------------------------------------------------------------ Glitch */
+
+class Glitch : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Glitch", Scope::Global, 2, 2, GLT_N, false, {"L", "R"}, {"L", "R"},
+            {{"mode", GLTM_REPEAT, 0, GLTM_STOP}, {"act", 0, 0, kUnity}, {"div", 5, 0, GLITCH_DIVS - 1}, {"mix", kUnity, 0, kUnity}, {"decay", 0, 0, kUnity}}};
+        return i;
+    }
+    ~Glitch() override { for (q15 *b : buf_) if (heap_ && b) heap_->free(b); }
+    bool init(Memory &m) override {
+        size_ = kGlitchMaxMs * kSampleRate / 1000;
+        heap_ = m.bulk;
+        for (q15 *&b : buf_) {
+            b = m.bulk->alloc_array<q15>(static_cast<uint32_t>(size_));
+            if (!b) return false;
+        }
+        clear();
+        return true;
+    }
+    void reset() override { clear(); }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case GLT_MODE: mode_ = clampi(v, 0, GLTM_STOP); break;
+            case GLT_ACT: act_ = v; break;
+            case GLT_DIV: div_ = clampi(v, 0, GLITCH_DIVS - 1); break;
+            case GLT_MIX: mix_ = clampi(v, 0, kUnity); break;
+            case GLT_DECAY: decay_ = clampi(v, 0, kUnity); break;
+        }
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        const q15 *ma = p.mod[GLT_ACT];
+        const bool on = act_ + (ma ? ma[n - 1] : 0) >= kUnity / 2;           // (read once a block: Act is a switch)
+        bpm_ = ctx.transport && ctx.transport->bpm > 0 ? ctx.transport->bpm : 120;
+        if (on && !active_) start();
+        active_ = on;
+        int32_t mv, ms;
+        ml_.begin(p.mod[GLT_MIX], mix_, n, &mv, &ms);
+        if (!active_ && xf_ == 0) {                                          // idle: the input through, and into the buffer
+            for (int i = 0; i < n; i++) {
+                const q15 l = p.in[0][i], r = p.in[1][i];
+                buf_[0][w_] = l; buf_[1][w_] = r;
+                if (++w_ == size_) w_ = 0;
+                p.out[0][i] = l; p.out[1][i] = r;
+            }
+            return;
+        }
+        const int fade = fade_len();
+        for (int i = 0; i < n; i++) {
+            const q15 l = p.in[0][i], r = p.in[1][i];
+            int32_t gl, gr;
+            next(gl, gr, l, r, fade);
+            if (active_ ? xf_ < fade : xf_ > 0) xf_ += active_ ? 1 : -1;
+            const int32_t a = ((mv >> 8) * xf_) / fade;                      // the glitch's share: Mix x the Act fade
+            mv += ms;
+            if (a >= kUnity) { p.out[0][i] = sat16(gl); p.out[1][i] = sat16(gr); continue; }   // (all glitch: none of the input leaks)
+            p.out[0][i] = sat16(l + (((gl - l) * a) >> 15));
+            p.out[1][i] = sat16(r + (((gr - r) * a) >> 15));
+        }
+    }
+private:
+    // A Div as samples at the clock's tempo (1/48 beats per division): at most the buffer, at least four fades.
+    int div_len() const {
+        static const uint8_t units[GLITCH_DIVS] = {96, 48, 32, 24, 16, 12, 8, 6, 4, 3};
+        const int64_t len = static_cast<int64_t>(units[div_]) * 60 * kSampleRate / (48 * static_cast<int64_t>(bpm_));
+        return static_cast<int>(len < 4 * fade_len() ? 4 * fade_len() : (len > size_ ? size_ : len));
+    }
+    static constexpr int fade_len() { return kSampleRate / 750 > 8 ? kSampleRate / 750 : 8; }   // (64 samples at 48 kHz: 1.3 ms)
+    void clear() {
+        for (q15 *b : buf_) if (b) std::memset(b, 0, sizeof(q15) * static_cast<size_t>(size_));
+        w_ = 0; active_ = false; xf_ = 0; k_ = 0; ml_ = ModLine{};
+    }
+    void start() {                                                           // Act on: the slice ends here (Repeat, Reverse), or the tape starts slowing
+        run_ = mode_;
+        len_ = div_len();
+        end_ = w_;
+        k_ = 0;
+        pass_g_ = kUnity;
+        lag_ = 0;
+        speed_ = 1 << 24;
+        dspeed_ = (1 << 24) / len_;
+    }
+    int wrap(int i) const { return i < 0 ? i + size_ : (i >= size_ ? i - size_ : i); }
+    // The glitch's sample (gl, gr) for this input sample (l, r). The buffer takes the input while Act is off and in Stop (the tape keeps
+    // running into it); Repeat and Reverse hold it, so their slice stays whole.
+    SC_HOT void next(int32_t &gl, int32_t &gr, q15 l, q15 r, int fade) {
+        if (!active_ || run_ == GLTM_STOP) { buf_[0][w_] = l; buf_[1][w_] = r; if (++w_ == size_) w_ = 0; }
+        if (run_ == GLTM_STOP) {
+            if (speed_ == 0) { gl = gr = 0; return; }
+            lag_ += static_cast<uint32_t>(((1 << 24) - speed_) >> 8);       // the read head falls behind the write head (Q16 samples)
+            speed_ = speed_ > dspeed_ ? speed_ - dspeed_ : 0;
+            const int d = static_cast<int>(lag_ >> 16), f = static_cast<int>((lag_ & 0xffff) >> 1);
+            const int a = wrap(w_ - 1 - d), b = wrap(a - 1);
+            const int32_t g = speed_ >= (1 << 21) ? kUnity : speed_ >> 6;    // (the last eighth fades: no thump at the halt)
+            const int32_t xl = buf_[0][a] + (((buf_[0][b] - buf_[0][a]) * f) >> 15), xr = buf_[1][a] + (((buf_[1][b] - buf_[1][a]) * f) >> 15);
+            gl = (xl * g) >> 15; gr = (xr * g) >> 15;
+            return;
+        }
+        // Repeat / Reverse: sample k_ of the slice [end_ - len_, end_), forwards or backwards, in a window that fades both its ends
+        const int at = run_ == GLTM_REPEAT ? wrap(end_ - len_ + k_) : wrap(end_ - 1 - k_);
+        const int edge = k_ < len_ - 1 - k_ ? k_ : len_ - 1 - k_;
+        const int32_t win = edge >= fade ? pass_g_ : (pass_g_ * edge) / fade;
+        gl = (buf_[0][at] * win) >> 15; gr = (buf_[1][at] * win) >> 15;
+        if (++k_ >= len_) {                                                  // a pass ends: the next, quieter by Dec, at the Div of now
+            k_ = 0;
+            pass_g_ = (pass_g_ * (kUnity - decay_)) >> 15;
+            len_ = div_len();
+        }
+    }
+    Heap *heap_ = nullptr;
+    q15 *buf_[2] = {nullptr, nullptr};
+    int size_ = 0, w_ = 0;
+    int32_t mode_ = GLTM_REPEAT, act_ = 0, div_ = 5, mix_ = kUnity, decay_ = 0, bpm_ = 120;
+    bool active_ = false;
+    int xf_ = 0;                                                             // the Act fade, 0 .. fade_len()
+    int32_t run_ = GLTM_REPEAT, len_ = 1, end_ = 0, k_ = 0, pass_g_ = kUnity;
+    uint32_t lag_ = 0;                                                       // Stop: how far the read head is behind, Q16 samples
+    int32_t speed_ = 1 << 24, dspeed_ = 1;                                   //       its speed (Q24, 1 = the tape's) and its fall per sample
+    ModLine ml_;
 };
 
 }  // namespace
@@ -747,6 +956,9 @@ void register_fx2_modules(Registry &r) {
     r.add(T_SHIFTER_V, type_of<Shifter<1>>());
     r.add(T_CONV, type_of<Convolver>());
     r.add(T_COMB, type_of<TunedComb>());
+    r.add(T_GAIN, type_of<Gain<2>>());
+    r.add(T_GAIN_V, type_of<Gain<1>>());
+    r.add(T_GLITCH, type_of<Glitch>());
 }
 
 }  // namespace sc

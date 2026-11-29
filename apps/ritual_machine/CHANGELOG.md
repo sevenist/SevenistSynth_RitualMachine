@@ -22,6 +22,62 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-29: an envelope follower (EF), two oscillator waves (SubH, Byte), Gain (GN), Glitch (GL), Strings MULTI
+
+- **The envelope follower (EF)**, a new modulator: it follows the level of the audio cabled into it and moves its targets like an LFO
+  (Tgt / Prm / Dpth; a negative depth ducks). Cable any audio module into it on the map (Connect > Audio to): an oscillator, a filter,
+  an effect of row M. Its page: **Atk** (1 .. 500 ms), **Rel** (10 ms .. 5 s), **Gain** (x0.25 .. x8, the sensitivity), **Dpth**; its
+  second page the target. It runs once when it listens to (or moves) something shared, else per voice. It may follow what it moves (its
+  own filter, its own oscillator: a compressor, a self-wah): that cable is one block late.
+- **Two oscillator waves:** **SubH** (after SawSub): a square and three subharmonic squares, Timb picks the dividers (2 3 4, 2 4 8, 3 4 5,
+  2 3 5, 3 5 7, 4 6 8, 5 7 9, 2 8 16), Mrph mixes the square into the subs. **Byte** (after DigMod): bytebeat, 8 formulas (Timb) and
+  their constant (Mrph; the middle is the published one), playing from the start at each note, following the key.
+- Presets and the working state are now `patch 2`: an older file's oscillators keep their wave (the Wav places after SawSub and after
+  DigMod moved up by the two new waves).
+- **Byte's default formula** (Timb in the middle) is the classic `t*(t>>5|t>>8)`, which sounds at once (the first one there stayed
+  silent for a moment at the start of a note).
+- **A Mix can be modulated:** an LFO, an envelope, the follower or any modulator can now move the Mix of the Saturator, the Resonator,
+  Ring / Shift, the Phaser, the Flanger, the Delay, the Reverb, the Chorus, Spectral, Cab / Body, the Ensemble and Hadamard (Tgt / Prm
+  "Mix", Dpth in %; a motion sequencer lane too). Before, those targets could be picked but did nothing. With the follower and a negative
+  depth that ducks an effect under what it listens to, or opens a delay only on the loud notes.
+- **For developers:** rack type `MOD_FOLLOW` (code EF, appended), `rack_takes_audio()`; `rack_graph.cpp` builds the followers before the
+  audio cables (which wire their inputs: send buses for voice sources of a shared one) and gives a follower's cable `delayed` where it
+  closes a loop or reaches the voices from a shared follower. Tests: `tests/engine/test_follower_rack.cpp` (6), `tests/ui/test_preset.c`
+  (the `patch 1` places). The Mix targets: `rack_mix_param()`, `mix_dst()` in `rack_graph.cpp`, effects and the resonator registered as
+  targets; `tests/engine/test_mix_targets.cpp` (3).
+- **Gain (GN)**, a new module: **Lvl** (0 .. 1) and **Gain** (-24 .. +24 dB, a trim after it). Any modulator can move its Lvl (Tgt / Prm
+  "Lvl", Dpth in %): an envelope follower at a negative depth ducks a branch under another (sidechain), an LFO makes a tremolo, an
+  oscillator an amplitude modulation. It goes anywhere an effect goes: in a branch (per voice, or once after a Para point), in row M,
+  in a pads FX chain. Very cheap (about 3 cycles a sample, 5 when modulated).
+- **Glitch (GL)**, a new effect (always shared, like the delay): while **Act** is on it plays, instead of the sound coming in,
+  - **Rept**: the last **Div** of sound before Act, looped (a beat repeat);
+  - **Rev**: that slice backwards, looped;
+  - **Stop**: the sound slowing to a halt over a Div (a tape stop), then silence.
+  Div is a note length at the tempo (1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T, 1/64; at most a second). Changing it while
+  Act is on changes the loop at its next pass (a roll). **Mix** blends it with the sound; **Dec** (behind the cog) makes each repeat
+  quieter. Act is a bar: a macro, a knob of the map or Learn turns it on (from the middle up); any modulator can too (Tgt / Prm "Act": an
+  LFO's square, a motion sequencer lane for glitches on chosen steps, the follower on a hit). Each pass and each switch fades over
+  1.3 ms, so it does not click.
+- **Strings: MULTI**, a page of the STR node (after STRINGS): one key plays up to 4 voices. **Vox** sets how many (1 = as before, the
+  default). Under it the page is a table of the key's voices, and the table is where they are edited (no list of values): line 1 is
+  the voice as its pages set it (its Det, its LP cutoff: shown, not edited there), lines 2..4 the copies, each with a **Pit** offset
+  (-24 .. +24 st), a **Det** offset (-100 .. +100 cents added to the voice's Det, the spread of its two oscillators) and an **LP** offset
+  (-4 .. +4 octaves of the voice lowpass's cutoff). The joystick goes from cell to cell (left / right wrap along a line), push latches
+  a cell and the joystick changes it (up / down by four), encoder B changes the focused cell. The cells are drawn as the node page's
+  values (a tile, the cursor's frame, latched: the value between < >). Copies past Vox are dim; the LP column is dim while the voice LP
+  is off (VOICE LP: its offsets do nothing then). The copies come out of the voice count: with 32 voices and Vox 4, 8 keys sound
+  together (Vox's row says so). With several copies each plays at 1 / sqrt(Vox) of the
+  level, so a key stays about as loud. Mono plays one voice. Presets keep it on a line of their own (`multi`); an older preset plays one
+  voice a key. The offsets start as a wider pair (copy 2: Det +10), an octave up (copy 3) and an octave down (copy 4).
+- **For developers:** rack types `MOD_GAIN` (GN) and `MOD_GLITCH` (GL), appended; `MP_GN_*`, `MP_GL_*`; both are `rack_is_fx`, GL
+  `rack_type_shared_only`. Targets: GN's Lvl (`GAIN_LEVEL`), GL's Act (`GLT_ACT`) and Mix (`rack_mix_param` = 1). Their sprites are
+  generated (`gen_module_sprites.py`). Tests: `tests/engine/test_gain_glitch_rack.cpp` (6: Act, Div, Mode move live, no rebuild); GL in `test_mix_targets.cpp`.
+  MULTI: `str_params_t.voices`, `cp_pit / cp_det / cp_lp`, `P_STR_VOX`, `P_STR_C2_PIT` .. `P_STR_C4_LP` (appended), page `GP_STR_MULTI`
+  (`GRAPH_STR_MULTI`, no rows: its table is elements of the node page, scr_node.c `E_MVOX` .. `E_MC0 + 8`, a cell's `arg` its value;
+  `node_move` wraps a line; `screen_grid_move` is the grid's move, public; `scr_node_first_row`; widget `uw_cell`); `RackGraph.copies`
+  (sent to `RN_STR` with set_blob) and the copies in `send_voice_mode`; `engine_synth_active_voices()`. Tests: `tests/engine/
+  test_strings.cpp` (2 more), `tests/ui/test_multi.c` (4: the joystick through the table, the table inside 128 and 160 px screens).
+
 ## 2026-11-27: the rack map is the only editor, 16 macros, User 1..4 key layouts
 
 - **The map is home.** The machine starts on the RACK map, and the old EDIT pages are gone: every module, the amp envelope and the

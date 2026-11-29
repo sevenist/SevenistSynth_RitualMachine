@@ -40,7 +40,7 @@ TEST(patch_text_round_trip_keeps_the_sound_and_the_machine_settings) {
     static char txt[STORAGE_FILE_MAX];
     const int n = patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt);
     CHECK(n > 0 && n < 2000);                                            // the start sound: well inside a settings file
-    CHECK(strstr(txt, "patch 1\n") != NULL);
+    CHECK(strstr(txt, "patch 2\n") != NULL);
     CHECK(strstr(txt, "seq ") == NULL && strstr(txt, "from ") == NULL);  // a preset: no sequencer, no "from"
     rack_init(&ui_app.rack);                                             // another sound, another volume: the text brings the first back
     synth_params_default(&ui_app.params);
@@ -249,4 +249,22 @@ TEST(a_patch_keeps_its_cables) {
     CHECK_EQ(r->slot[2].loose, 1);
     CHECK_EQ(r->slot[0].loose, 0);
     CHECK_EQ((int)(r->slot[0].out_lvl * 100 + 0.5f), 100);
+}
+
+// Patch 2 added SubH and Byte to the OSC's Wav list: a patch 1 file's oscillators keep their generator.
+TEST(a_patch_1_file_keeps_its_oscillators_generators) {
+    ui_fresh();
+    rack_t *r = &ui_app.rack;
+    // (a place in patch 1 -> the generator it named: SawUp, SawSub, Buzz, DigMod, FbFM)
+    static const struct { int old_pos, generator; } cases[] = {{3, 3}, {11, OC_FIRST_MI + 6}, {12, OC_FIRST_MI + 4}, {65, OC_FIRST_MI + 21}, {66, OC_FIRST_MI + 15}};
+    for (int k = 0; k < (int)(sizeof cases / sizeof cases[0]); k++) {
+        char txt[128];
+        snprintf(txt, sizeof txt, "patch 1\nmod 1 OC 0 0 0 0 0 : %d\n", cases[k].old_pos);
+        CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+        CHECK_EQ(r->count, 1);
+        CHECK_EQ(rack_wave_id((int)r->slot[0].v[MP_OC_WAVE]), cases[k].generator);
+        snprintf(txt, sizeof txt, "patch 2\nmod 1 OC 0 0 0 0 0 : %d\n", cases[k].old_pos);    // patch 2: the place as it is
+        CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+        CHECK_EQ((int)r->slot[0].v[MP_OC_WAVE], cases[k].old_pos);
+    }
 }

@@ -427,6 +427,26 @@ void uw_list_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *nam
     u8g2_SetDrawColor(g, 1);
 }
 
+void uw_cell(u8g2_t *g, gui_rect_t r, const char *text, ui_colour_t accent, gui_state_t state, bool dim, bool tile) {
+    const int base = baseline_mid(g, r);
+    char shown[20];
+    snprintf(shown, sizeof shown, state == GUI_LATCHED ? "<%s>" : "%s", text);
+    const int x = r.x + (r.w - u8g2_GetStrWidth(g, shown)) / 2;
+    if (ui_colour(g)) {
+        if (tile || state != GUI_PLAIN) ui_fill(g, r.x, r.y, r.w, r.h, state == GUI_LATCHED ? UC_HILITE : UC_TILE);
+        uw_text(g, x, base, shown, dim ? UC_DIM : state == GUI_LATCHED ? accent : UC_TEXT);
+        if (state != GUI_PLAIN) { ui_ink(g, state == GUI_LATCHED ? accent : UC_CURSOR); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); }
+        return;
+    }
+    const uint8_t was = g->font_decode.is_transparent;                 // one colour: latched filled, focused framed
+    u8g2_SetFontMode(g, 1);
+    if (state == GUI_LATCHED) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
+    u8g2_DrawStr(g, x, base, shown);
+    u8g2_SetDrawColor(g, 1);
+    if (state == GUI_FOCUSED) u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    u8g2_SetFontMode(g, was);
+}
+
 void uw_box(u8g2_t *g, gui_rect_t r) {
     ui_ink(g, UC_DIM);
     u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);

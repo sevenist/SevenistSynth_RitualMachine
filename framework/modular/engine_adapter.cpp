@@ -33,7 +33,7 @@ const char *const kSkip[] = {"NoteIn", "VoiceOut", "BusIn", "MasterOut", "Sample
 const char *const kOffOn[] = {"Off", "On"};
 const char *const kQuality[] = {"Blep", "Mip", "Naive"};
 const char *const kOscWaves[] = {"Sine", "Saw", "Pulse", "Tri", "Noise", "SawDn"};                         // WAVE_*_
-const char *const kOscxEngines[] = {"Karp", "Modal", "FM2", "Fold", "SSaw", "Vowel", "Add", "Dust", "Strng", "Gendy", "Rossl", "CA", "Pulsar", "Tonew", "FOF", "Terra", "Scan", "Wind", "Foley"};   // OscxEngine
+const char *const kOscxEngines[] = {"Karp", "Modal", "FM2", "Fold", "SSaw", "Vowel", "Add", "Dust", "Strng", "Gendy", "Rossl", "CA", "Pulsar", "Tonew", "FOF", "Terra", "Scan", "Wind", "Foley", "Byte", "SubH"};   // OscxEngine
 const char *const kMiModels[] = {                                                                       // MiModel
     "CSaw", "Morph", "SawSq", "SinTri", "Buzz", "SqSub", "SawSub", "SqSync", "SwSync", "Toy", "ZLP", "ZPk", "ZBP", "ZHP", "Vosim", "FbFM",
     "Chaos", "Kick", "FNoise", "Twin", "Clock", "DigMod", "Morse", "3Saw", "3Sq", "3Tri", "3Sine", "3Ring", "WTbl", "WMap", "WLine", "Cloud",
@@ -55,6 +55,8 @@ const char *const kTremShapes[] = {"Sine", "Tri", "Square"};                    
 const char *const kTremModes[] = {"Trem", "Pan"};
 const char *const kShifter[] = {"Ring", "Up", "Down"};                                                   // fx2_modules.h Shifter
 const char *const kPhaserStages[] = {"2", "4", "6", "8"};                                                // stages 1..4
+const char *const kGlitchModes[] = {"Repeat", "Reverse", "Stop"};                                       // fx2_modules.h GLTM_*
+const char *const kGlitchDivs[] = {"1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64"};   // GLITCH_DIVS
 const char *const kVocBands[] = {"2 bins", "4 bins", "8 bins", "16 bins", "32 bins"};                    // band_log2 1..5
 #define NAMES(a) a, static_cast<int>(sizeof a / sizeof a[0])
 static_assert(sizeof kOscxEngines / sizeof kOscxEngines[0] == sc::OSCX_ENGINES, "a name for each of OscEngines' engines");
@@ -80,6 +82,7 @@ const Names kNames[] = {
     {"Shifter", "mode", NAMES(kShifter)}, {"ShifterV", "mode", NAMES(kShifter)},
     {"Phaser", "stages", NAMES(kPhaserStages)}, {"PhaserV", "stages", NAMES(kPhaserStages)},
     {"Vocoder", "band_log2", NAMES(kVocBands)},
+    {"Glitch", "mode", NAMES(kGlitchModes)}, {"Glitch", "div", NAMES(kGlitchDivs)},
 };
 #undef NAMES
 

@@ -231,18 +231,19 @@ bool Engine::set_blob(int node_id, const void *data, size_t bytes) {
 
 /* ---------------- voices (audio thread) ---------------- */
 
-int Engine::alloc_voice(int note) {
+int Engine::alloc_voice(int note, int copy) {
     int best = -1;
     const int n = voice_cap_ > 0 && voice_cap_ < nvoices_ ? voice_cap_ : nvoices_;     // (a synth's own voice count)
-    for (int v = 0; v < n; v++)                                         // same note: retrigger that voice
-        if (voices_[v].active && voices_[v].note == note) return v;
+    for (int v = 0; v < n; v++)                                         // same note (and copy): retrigger that voice
+        if (voices_[v].active && voices_[v].note == note && voices_[v].copy == copy) return v;
     for (int v = 0; v < n; v++) if (!voices_[v].active) return v;
+    // (a copy never steals one of its own key's copies started with it)
+    auto mine = [&](int v) { return copy > 0 && voices_[v].started && voices_[v].note == note && voices_[v].copy < copy; };
     for (int v = 0; v < n; v++)                                         // steal: longest-released, else oldest
-        if (!voices_[v].gate && (best < 0 || voices_[v].release_age > voices_[best].release_age)) best = v;
+        if (!voices_[v].gate && !mine(v) && (best < 0 || voices_[v].release_age > voices_[best].release_age)) best = v;
     if (best >= 0) return best;
-    best = 0;
-    for (int v = 1; v < n; v++) if (voices_[v].age > voices_[best].age) best = v;
-    return best;
+    for (int v = 0; v < n; v++) if (!mine(v) && (best < 0 || voices_[v].age > voices_[best].age)) best = v;
+    return best < 0 ? 0 : best;
 }
 
 // Mono: the single voice plays the key on top of the stack. With legato (and a key already held) only the pitch changes: the envelopes and the
@@ -282,15 +283,19 @@ void Engine::do_note_on(int note, int velocity127) {
         mono_play(note, vel);
         return;
     }
-    int v = alloc_voice(note);
-    VoiceState &s = voices_[v];
-    s = VoiceState{};
-    s.note = note;
-    s.pitch = s.target_pitch = note * 256;
-    s.velocity = vel;
-    s.gate = true;
-    s.started = true;
-    s.active = true;
+    const int n = voice_cap_ > 0 && voice_cap_ < nvoices_ ? voice_cap_ : nvoices_;
+    const int copies = copies_ < n ? copies_ : n;
+    for (int c = 0; c < copies; c++) {
+        VoiceState &s = voices_[alloc_voice(note, c)];
+        s = VoiceState{};
+        s.note = note;
+        s.pitch = s.target_pitch = note * 256;
+        s.velocity = vel;
+        s.gate = true;
+        s.started = true;
+        s.active = true;
+        s.copy = static_cast<uint8_t>(c);
+    }
 }
 
 void Engine::do_note_off(int note) {
@@ -306,11 +311,12 @@ void Engine::do_note_off(int note) {
         if (voices_[v].active && voices_[v].gate && voices_[v].note == note) voices_[v].gate = false;
 }
 
-bool Engine::set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_voices) {
+bool Engine::set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_voices, int copies) {
     Command c;
     c.type = Cmd::VoiceMode;
     c.node = static_cast<uint8_t>(mode);
     c.idx = legato ? 1 : 0;
+    c.size = static_cast<uint16_t>(copies < 1 ? 1 : (copies > kMaxCopies ? kMaxCopies : copies));
     c.note = static_cast<uint8_t>(max_voices < 0 ? 0 : (max_voices > kMaxVoices ? kMaxVoices : max_voices));
     // the fraction of the remaining distance covered per block, for a time constant of glide_ms: 1 - exp(-block_ms / glide_ms)
     const float block_ms = 1000.0f * kBlock / static_cast<float>(kSampleRate);
@@ -433,6 +439,7 @@ void Engine::apply(const Command &c) {
         legato_ = c.idx != 0;
         glide_k_ = c.value;
         voice_cap_ = c.note;
+        copies_ = c.size >= 1 && c.size <= kMaxCopies ? c.size : 1;
         stack_n_ = 0;
         break;
     case Cmd::SetParam:

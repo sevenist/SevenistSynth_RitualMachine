@@ -99,6 +99,10 @@ bool screen_event(const screen_def_t *s, const ui_ctx_t *c, ui_event_t e);
 
 void screen_draw(const screen_def_t *s, u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area);
 
+// The grid's move (the elements' row / col fields): from element `cur` (-1: the header) towards 'l', 'r', 'u', 'd'; what a screen's own
+// `move` falls back to.
+int screen_grid_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir);
+
 // Resolves the `box` of every element of `el` (n of them) into rect[i], inside `area`; the elements without a box keep their rect.
 void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect);
 
@@ -134,6 +138,8 @@ extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);
+// The focus a node's page opens on (ui->row): its first value row; the MULTI page (its table, no rows): Vox.
+int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
 int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob)
 
 #ifdef __cplusplus

@@ -1,5 +1,5 @@
 #pragma once
-// Oscillator engines (voice scope): one module, nineteen sound generators chosen by `engine`, each with the same three controls
+// Oscillator engines (voice scope): one module, twenty-one sound generators chosen by `engine`, each with the same three controls
 // (pitch, timbre, morph) so a rack oscillator can switch between them. Inspired by the macro-oscillator idea of Mutable Instruments
 // Plaits (parameters named by effect, not by algorithm), implemented from scratch in fixed point.
 //
@@ -23,6 +23,10 @@
 //   SCAN  scanned synthesis: stiffness of the chain   sustain of the chain (damping)
 //   WIND  waveguide reed (clarinet): breath pressure  brightness of the bore (the gate is the breath)
 //   FOLEY ambience: rain / wind / fire / crackle      intensity
+//   BYTE  bytebeat: an 8-bit formula of t        formula (8, stepped)                       the formula's constant (16 steps; 0.5 = the classic)
+//         (t runs at 8 kHz on middle C, follows the key; restarts at each note)
+//   SUBH  subharmonics (Subharmonicon): a square  divider set (8, stepped: 2 3 4 .. 2 8 16)   mix: the square alone -> the three subs
+//         and three squares at f / n, phase-locked to it
 // GENDY, ROSSL, CA, TERRA, SCAN and WIND keep their state in the Karplus string's buffer (the engines never run together). They are for the first-order sound of
 // the idea, not band-limited: GENDY and CA alias at high pitch (CA: harmonics above 32), ROSSL follows the pitch roughly (it is a
 // chaotic orbit, the step is set for the Roessler loop of about 6 time units).
@@ -35,7 +39,7 @@
 
 namespace sc {
 
-enum OscxEngine : int { OSCX_KARP, OSCX_MODAL, OSCX_FM2, OSCX_FOLD, OSCX_SSAW, OSCX_VOWEL, OSCX_ADD, OSCX_DUST, OSCX_STR, OSCX_GENDY, OSCX_ROSSL, OSCX_CA, OSCX_PULSAR, OSCX_TONEW, OSCX_FOF, OSCX_TERRA, OSCX_SCAN, OSCX_WIND, OSCX_FOLEY, OSCX_ENGINES };
+enum OscxEngine : int { OSCX_KARP, OSCX_MODAL, OSCX_FM2, OSCX_FOLD, OSCX_SSAW, OSCX_VOWEL, OSCX_ADD, OSCX_DUST, OSCX_STR, OSCX_GENDY, OSCX_ROSSL, OSCX_CA, OSCX_PULSAR, OSCX_TONEW, OSCX_FOF, OSCX_TERRA, OSCX_SCAN, OSCX_WIND, OSCX_FOLEY, OSCX_BYTE, OSCX_SUBH, OSCX_ENGINES };
 enum { OSCX_ENGINE, OSCX_PITCH, OSCX_TIMBRE, OSCX_MORPH, OSCX_LEVEL, OSCX_PITCH_MOD, OSCX_QUAL, OSCX_N };
 
 constexpr int T_OSCX = 60;

@@ -764,6 +764,10 @@ static void cables_of(const ui_ctx_t *c, int node, cable_item_t *au, int *na, ca
         for (int k = 0; k < r->n_cables; k++)
             if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == id && rack_find(r, r->cable[k].to) != RACK_NONE)
                 add_item(au, na, '>', r, rack_find(r, r->cable[k].to), NULL, -1);
+    } else if (r->slot[slot].type == MOD_FOLLOW) {                                 // a follower: what it listens to
+        for (int k = 0; k < r->n_cables; k++)
+            if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == id && rack_find(r, r->cable[k].from) != RACK_NONE)
+                add_item(au, na, '<', r, rack_find(r, r->cable[k].from), NULL, -1);
     }
     for (int j = 0; j < r->count; j++) {                                           // modulation in: first targets, the cables, a sequencer's lanes
         const rack_slot_t *m = &r->slot[j];

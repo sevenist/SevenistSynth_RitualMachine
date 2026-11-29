@@ -59,7 +59,8 @@ public:
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
-        if (mix_ == 0) {                                                     // no wet signal reaches the output: skip the whole loop (bit-identical)
+        int32_t mv, ms;                                                      // the mix, a line over the block (a cable moves it)
+        if (!ml_.begin(p.mod[DLY_MIX], mix_, ctx.frames, &mv, &ms) && mix_ == 0) {   // no wet signal reaches the output: skip the whole loop (bit-identical)
             if (!idle_) { l_.clear(); r_.clear(); lpl_ = lpr_ = 0; idle_ = true; }     // the lines are emptied once, so a later switch-on does not replay an old tail (the delay time is left alone)
             for (int i = 0; i < ctx.frames; i++) { p.out[0][i] = p.in[0][i]; p.out[1][i] = p.in[1][i]; }
             return;
@@ -83,6 +84,8 @@ public:
             const uint32_t dq = static_cast<uint32_t>(d);
             SEC_MARK(8);                                                                  // delay time
             const q15 inl = p.in[0][i], inr = p.in[1][i];
+            const int32_t m = mv >> 8;
+            mv += ms;
 #if ENGINE_FX_MONO
             const q15 yl = l_.read_hermite(dq), yr = yl;
             lpl_ = lp(lpl_, yl);
@@ -101,8 +104,8 @@ public:
             }
 #endif
             SEC_MARK(10);                                                                 // low-pass + writes
-            p.out[0][i] = sat16(inl + (((static_cast<int32_t>(yl) - inl) * mix_) >> 15));
-            p.out[1][i] = sat16(inr + (((static_cast<int32_t>(yr) - inr) * mix_) >> 15));
+            p.out[0][i] = sat16(inl + (((static_cast<int32_t>(yl) - inl) * m) >> 15));
+            p.out[1][i] = sat16(inr + (((static_cast<int32_t>(yr) - inr) * m) >> 15));
             SEC_MARK(11);                                                                 // dry/wet
         }
     }
@@ -113,6 +116,7 @@ private:
     DelayLine l_, r_;
     int64_t cur_ = to_samples(350 * 16), target_ = to_samples(350 * 16), tmod_ = to_samples(8 * 16);
     q15 fb_ = 12000, mix_ = 16384;
+    ModLine ml_;
     q31 damp_ = kQ31Max / 2, lpl_ = 0, lpr_ = 0;
     bool pingpong_ = false;
     bool idle_ = false;
@@ -162,7 +166,9 @@ public:
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
         q15 wet[kBlock];
-        auto mix = [this](q15 dry, q15 w) { return mix_ == kUnity ? w : sat16(dry + (((static_cast<int32_t>(w) - dry) * mix_) >> 15)); };
+        int32_t mv, ms;                                                  // the mix, a line over the block (a cable moves it)
+        const bool moved = ml_.begin(p.mod[SPX_MIX], mix_, ctx.frames, &mv, &ms);
+        auto mix = [this, moved](q15 dry, q15 w, int32_t m) { return !moved && mix_ == kUnity ? w : sat16(dry + (((static_cast<int32_t>(w) - dry) * m) >> 15)); };
         if (stereo_ && p.in[1] && p.out[1]) {
             q15 mono[kBlock];
             for (int i = 0; i < ctx.frames; i++) mono[i] = static_cast<q15>((static_cast<int32_t>(p.in[0][i]) + p.in[1][i]) >> 1);
@@ -173,8 +179,10 @@ public:
                 const q15 dl = dry_.read(Stft::latency()), dr = dry_r_.read(Stft::latency());
                 dry_.write(p.in[0][i]);
                 dry_r_.write(p.in[1][i]);
-                p.out[0][i] = mix(dl, wet[i]);
-                p.out[1][i] = mix(dr, wet[i]);
+                const int32_t m = mv >> 8;
+                mv += ms;
+                p.out[0][i] = mix(dl, wet[i], m);
+                p.out[1][i] = mix(dr, wet[i], m);
             }
             return;
         }
@@ -182,7 +190,9 @@ public:
         for (int i = 0; i < ctx.frames; i++) {
             const q15 dry = dry_.read(Stft::latency());
             dry_.write(p.in[0][i]);
-            p.out[0][i] = mix(dry, wet[i]);
+            const int32_t m = mv >> 8;
+            mv += ms;
+            p.out[0][i] = mix(dry, wet[i], m);
         }
     }
 private:
@@ -275,6 +285,7 @@ private:
     Noise rng_{0x5EEDu};
     int32_t mode_ = SPXM_THRU;
     q15 amount_ = 4096, mix_ = kUnity;
+    ModLine ml_;
     int lo_bin_ = 0, hi_bin_ = kFftN / 2, hexp_ = 0;
     int64_t ratio_ = 65536;
     bool freeze_ = false, have_hold_ = false, synced_ = false, stereo_ = false;
@@ -377,6 +388,8 @@ public:
             return;
         }
         idle_ = false;
+        int32_t mv, ms;                                                      // a cable on the mix: its line over the block, on top of the knob's
+        const bool moved = ml_.begin(p.mod[CHR_MIX], mix_, ctx.frames, &mv, &ms) && wet_on_;   // smoothed gain (not while a mode fades out)
         for (int i = 0; i < ctx.frames; i++) {
             ph_ += inc_;
             depth_cur_ += (depth_tgt_ - depth_cur_) >> 11;
@@ -389,7 +402,8 @@ public:
             r_.write(inr);
             lpl_ = lp(lpl_, wl);
             lpr_ = lp(lpr_, wr);
-            const int32_t g = static_cast<int32_t>(gain_cur_ >> 8);
+            int32_t g = static_cast<int32_t>(gain_cur_ >> 8);
+            if (moved) { g += (mv >> 8) - mix_; g = g < 0 ? 0 : (g > kUnity ? static_cast<int32_t>(kUnity) : g); mv += ms; }
             p.out[0][i] = sat16(inl + ((to15(lpl_) * g) >> 15));
             p.out[1][i] = sat16(inr + ((to15(lpr_) * g) >> 15));
         }
@@ -401,6 +415,7 @@ private:
     uint32_t ph_ = 0, inc_ = 0;
     q31 lp_ = 0, lpl_ = 0, lpr_ = 0;
     q15 mix_ = 24000;
+    ModLine ml_;
     bool wet_on_ = true;
     bool idle_ = false;
 };
@@ -491,7 +506,9 @@ public:
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
-        if (mix_ == 0) {                                                     // dry only: skip the tank (bit-identical output)
+        int32_t mv, ms;                                                      // the mix, a line over the block (a cable moves it)
+        const bool moved = ml_.begin(p.mod[RVB_MIX], mix_, ctx.frames, &mv, &ms);
+        if (!moved && mix_ == 0) {                                           // dry only: skip the tank (bit-identical output)
             if (!idle_) { reset(); idle_ = true; }                           // emptied once, so switching the mix up later does not release an old tail
             for (int i = 0; i < ctx.frames; i++) { p.out[0][i] = p.in[0][i]; p.out[1][i] = p.in[1][i]; }
             return;
@@ -512,18 +529,19 @@ public:
         }
         // Q16 samples; at most 16 x sc_ (~780 000 at 44.1 kHz): an int32, so the modulation's products are 32 x 32 -> 64 multiplies
         const int32_t exc = static_cast<int32_t>(((16 * sc_) * mod_) >> 15);
-        const int32_t m = static_cast<int32_t>(mix_);
+        q15 mixv[kBlock];                                                                // the mix of each sample
+        for (int k = 0; k < ctx.frames; k++) { mixv[k] = static_cast<q15>(mv >> 8); mv += ms; }
         const q15 *inl = p.in[0], *inr = p.in[1];
         q15 *ol = p.out[0], *orr = p.out[1];
-        auto mixed = [m](q15 dry, int32_t wet) { return sat16(dry + (((wet - dry) * m) >> 15)); };
+        auto mixed = [&mixv](int k, q15 dry, int32_t wet) { return sat16(dry + (((wet - dry) * mixv[k]) >> 15)); };
         auto mono = [](q15 l, q15 r) { return mul15n(static_cast<q15>((l + r) >> 1), 16384); };    // mono, 6 dB of headroom for the tank
         int i = 0;
         if (kDecim0 == 1 && dec == 1) {                                                  // the tank at the sample rate
             for (; i < ctx.frames; i++) {
                 int32_t wl, wr;
                 tank(mono(inl[i], inr[i]), gliding, exc, wl, wr);
-                ol[i] = mixed(inl[i], wl);
-                orr[i] = mixed(inr[i], wr);
+                ol[i] = mixed(i, inl[i], wl);
+                orr[i] = mixed(i, inr[i], wr);
             }
         } else if (dec == 2) {                                                           // at half the rate
             for (; i + 1 < ctx.frames; i += 2) {
@@ -532,8 +550,8 @@ public:
                 tank(xd, gliding, exc, wl, wr);
                 upl1_.run(wl, el, odl);
                 if (stereo_) upr1_.run(wr, er, odr); else { er = el; odr = odl; }
-                ol[i] = mixed(inl[i], sat16(el)); orr[i] = mixed(inr[i], sat16(er));
-                ol[i + 1] = mixed(inl[i + 1], sat16(odl)); orr[i + 1] = mixed(inr[i + 1], sat16(odr));
+                ol[i] = mixed(i, inl[i], sat16(el)); orr[i] = mixed(i, inr[i], sat16(er));
+                ol[i + 1] = mixed(i + 1, inl[i + 1], sat16(odl)); orr[i + 1] = mixed(i + 1, inr[i + 1], sat16(odr));
             }
         } else if (kDecim0 == 2 && dec == 4) {                                           // at a quarter: two half-band stages each way
             for (; i + 3 < ctx.frames; i += 4) {
@@ -551,7 +569,7 @@ public:
                 } else {
                     for (int j = 0; j < 4; j++) z[j] = y[j];
                 }
-                for (int j = 0; j < 4; j++) { ol[i + j] = mixed(inl[i + j], sat16(y[j])); orr[i + j] = mixed(inr[i + j], sat16(z[j])); }
+                for (int j = 0; j < 4; j++) { ol[i + j] = mixed(i + j, inl[i + j], sat16(y[j])); orr[i + j] = mixed(i + j, inr[i + j], sat16(z[j])); }
             }
         }
         for (; i < ctx.frames; i++) { ol[i] = inl[i]; orr[i] = inr[i]; }               // (a block not a multiple of the step: its tail dry)
@@ -673,6 +691,7 @@ private:
     DcBlocker dcl_, dcr_, dco_l_, dco_r_;
     uint32_t ph1_ = 0, ph2_ = 0, inc1_ = 0, inc2_ = 0;
     q31 bw_ = 0, dampl_ = 0, dampr_ = 0, damp_ = 0, bw_coef_ = 0;
+    ModLine ml_;
     q15 el_ = 0, er_ = 0, decay_ = 26000, mod_ = 12000, mix_ = 12000;
     int q_ = 0, decim_ = kDecim0, tank_sr_ = kBaseSR;
     bool stereo_ = !ENGINE_FX_MONO;

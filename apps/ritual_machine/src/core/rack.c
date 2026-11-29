@@ -11,13 +11,13 @@
 typedef param_desc_t mp_t;
 
 // The Wav list, simple to complex (the user's order, 2026-11-16): a Wav value is the position in this list. A generator keeps its own number (OC_FIRST_ENGINE /
-// OC_FIRST_MI below: 0..5 the classic waves, 6..24 the OscEngines engines, 25.. the MiModel order of engine/modules/mi_osc.h): wave_id[Wav] is that number,
+// OC_FIRST_MI below: 0..5 the classic waves, 6..26 the OscEngines engines, 27.. the MiModel order of engine/modules/mi_osc.h): wave_id[Wav] is that number,
 // rack_wave_id() / rack_wave_pos() convert. wave_class gives each entry its type, for a menu to pick from later:
 //   A  one fixed shape               B  blends and simple stacks of basic waves        C  shaped, filtered or table-based, still harmonic
 //   D  formant, physical, percussive E  noise with structure, chaos, stochastic
-static const char *const wave_names[] = {"Sine", "Tri", "SawDn", "SawUp", "Pulse", "Noise", "Tonew", "SinTri", "SawSq", "Morph", "SqSub", "SawSub", "Buzz", "CSaw", "3Sine", "3Tri", "3Sq", "3Saw", "Pulsar", "Chip", "SqSync", "SwSync", "3Ring", "Strng", "SSaw", "ZLP", "ZHP", "ZBP", "ZPk", "Add", "PhDist", "VA", "VAVcf", "Fold", "FM2", "CA", "WTbl", "WLine", "WMap", "Terra", "Terrn", "Toy", "Vowel", "Vosim", "FOF", "Karp", "Kick", "Modal", "Scan", "Wind", "PBass", "PBassS", "BSnare", "PSnare", "PSnrS", "PHat", "PHat2", "Cymbal", "Dust", "FNoise", "Clock", "Twin", "PNoise", "Foley", "Morse", "DigMod", "FbFM", "Rossl", "Chaos", "Gendy", "Grain", "Cloud"};
-static const uint8_t wave_id[] = {0, 4, 2, 3, 1, 5, 19, 28, 27, 26, 30, 31, 29, 25, 51, 50, 49, 48, 18, 60, 32, 33, 52, 14, 10, 35, 38, 37, 36, 12, 61, 62, 63, 9, 8, 17, 53, 55, 54, 21, 65, 34, 11, 39, 20, 6, 42, 7, 22, 23, 66, 67, 58, 68, 69, 70, 71, 57, 13, 43, 45, 44, 59, 24, 47, 46, 40, 16, 41, 15, 64, 56};
-static const char wave_class[] = "AAAAAAABBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDEEEEEEEEEEEEEE";
+static const char *const wave_names[] = {"Sine", "Tri", "SawDn", "SawUp", "Pulse", "Noise", "Tonew", "SinTri", "SawSq", "Morph", "SqSub", "SawSub", "SubH", "Buzz", "CSaw", "3Sine", "3Tri", "3Sq", "3Saw", "Pulsar", "Chip", "SqSync", "SwSync", "3Ring", "Strng", "SSaw", "ZLP", "ZHP", "ZBP", "ZPk", "Add", "PhDist", "VA", "VAVcf", "Fold", "FM2", "CA", "WTbl", "WLine", "WMap", "Terra", "Terrn", "Toy", "Vowel", "Vosim", "FOF", "Karp", "Kick", "Modal", "Scan", "Wind", "PBass", "PBassS", "BSnare", "PSnare", "PSnrS", "PHat", "PHat2", "Cymbal", "Dust", "FNoise", "Clock", "Twin", "PNoise", "Foley", "Morse", "DigMod", "Byte", "FbFM", "Rossl", "Chaos", "Gendy", "Grain", "Cloud"};
+static const uint8_t wave_id[] = {0, 4, 2, 3, 1, 5, 19, 30, 29, 28, 32, 33, 26, 31, 27, 53, 52, 51, 50, 18, 62, 34, 35, 54, 14, 10, 37, 40, 39, 38, 12, 63, 64, 65, 9, 8, 17, 55, 57, 56, 21, 67, 36, 11, 41, 20, 6, 44, 7, 22, 23, 68, 69, 60, 70, 71, 72, 73, 59, 13, 45, 47, 46, 61, 24, 49, 48, 25, 42, 16, 43, 15, 66, 58};
+static const char wave_class[] = "AAAAAAABBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEE";
 static const char *const qual_names[]   = {"Blep", "Mip", "Naive"};
 static const char *const filter_names[] = {"Off", "LP", "BP", "HP", "LP24", "Notch", "LP6", "Ladr", "ChLP", "AP"};
 static const char *const sat_names[]    = {"Tanh", "Clip", "Fold", "Crush", "Tube", "Tape", "Diode", "Cheb", "Rect", "Decim"};
@@ -126,6 +126,8 @@ static const char *const off_on[]     = {"Off", "On"};
 static const char *const ch_modes[]   = {"Off", "I", "II", "I+II"};
 static const char *const sp_modes[]   = {"Thru", "Freeze", "Gate", "Robot", "Whisp", "Pitch"};
 static const char *const cb_names[]   = {"1x12", "4x12", "Bright", "Dark", "Acoust", "Violin", "Drum", "Phone"};
+static const char *const gl_modes[]   = {"Rept", "Rev", "Stop"};
+static const char *const gl_divs[]    = {"1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64"};   // (engine GLITCH_DIVS)
 
 static const mp_t tr_mp[] = {
     [MP_TR_RATE]  = {"Rate", 0.05f, 20, 4, "Hz", PARAM_LOG, NULL, 1.2f, 2, PARAM_TEXT_FIXED},
@@ -209,6 +211,23 @@ static const mp_t hd_mp[] = {
     [MP_HD_DIFF] = {"Diff", 0, 1, 0.8f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_HD_MOD]  = {"Mod", 0, 1, 0.3f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
+static const mp_t ef_mp[] = {
+    [MP_EF_ATK]   = {"Atk", 1, 500, 5, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
+    [MP_EF_REL]   = {"Rel", 10, 5000, 150, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
+    [MP_EF_GAIN]  = {"Gain", 0.25f, 8, 1, "x", PARAM_LOG, NULL, 1.12f, 2, PARAM_TEXT_FIXED},
+    [MP_EF_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t gn_mp[] = {
+    [MP_GN_LVL]  = {"Lvl", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_GN_GAIN] = {"Gain", -24, 24, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
+};
+static const mp_t gl_mp[] = {
+    [MP_GL_MODE] = {"Mode", 0, 2, 0, "", PARAM_ENUM, gl_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_GL_ACT]  = {"Act", 0, 1, 0, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},          // a bar (a macro, Learn, the map's knobs): on from 0.5
+    [MP_GL_DIV]  = {"Div", 0, 9, 5, "", PARAM_ENUM, gl_divs, 1, 0, PARAM_TEXT_FIXED},
+    [MP_GL_MIX]  = {"Mix", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_GL_DEC]  = {"Dec", 0, 1, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
 static const mp_t vel_mp[] = {
     [MP_VL_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
@@ -250,6 +269,12 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_VEL]      = {"VL", "Velocity",    false, true, 1, {"Dpth"},        {"Depth"}, vel_mp, NMP(vel_mp)},
     // The 8-line FDN reverb (engine Hadamard, fx_hadamard.cpp): stereo in and out, about a quarter of the plate's cost (2026-11-18)
     [MOD_HADAMARD] = {"HD", "Hadamard",    true, false, 1, {"Mix"},         {"Mix"}, hd_mp, NMP(hd_mp)},
+    // The envelope follower (engine Follower): audio cables into it, Tgt / Prm / Dpth like an LFO (the user, 2026-11-29: fed by an audio cable)
+    [MOD_FOLLOW]   = {"EF", "Follower",    false, true, 1, {"Dpth"},        {"Depth"}, ef_mp, NMP(ef_mp)},
+    // A level and a trim (engine Gain: about 3 cycles a sample, 5 modulated): per voice, shared, or in a pads FX chain (the user, 2026-11-29)
+    [MOD_GAIN]     = {"GN", "Gain",        true, false, 1, {"Lvl"},         {"Level"}, gn_mp, NMP(gn_mp)},
+    // Repeat / Reverse / Stop on the last second (engine Glitch, 192 KB of buffer at 48 kHz): always shared, Act its switch
+    [MOD_GLITCH]   = {"GL", "Glitch",      true, false, 2, {"Act", "Mix"},  {"Act", "Mix"}, gl_mp, NMP(gl_mp)},
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -289,6 +314,7 @@ int rack_fx_load_pct(const rack_t *fx) {
         [MOD_FLANGER] = 15900, [MOD_COMP] = 8700, [MOD_DELAY] = 8800, [MOD_REVERB] = 26000, [MOD_CHORUS] = 12900, [MOD_SPECTRAL] = 19300,
         [MOD_CAB] = 15600, [MOD_ENSEMBLE] = 17800,
         [MOD_HADAMARD] = 6000,                                   // (an estimate from its instruction count: not measured on the board yet)
+        [MOD_GAIN] = 700, [MOD_GLITCH] = 2500,                   // (estimates, not measured on the board yet)
     };
     uint32_t sum = 45000 + 1400;
     for (int i = 0; i < fx->count; i++) sum += cost[fx->slot[i].type < MOD_TYPE_COUNT ? fx->slot[i].type : 0];
@@ -406,10 +432,11 @@ int rack_audio_next(const rack_t *r, int slot) {
 /* ---------------- rows and Para (ADR-041) ---------------- */
 
 static bool is_source(module_type_t t)        { return t == MOD_OSC || t == MOD_SAMPLER; }
-bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD; }
-bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD; }
+bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH; }
+bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GLITCH; }
 bool rack_type_voice_only(module_type_t t)    { return is_source(t) || t == MOD_COMB; }
 bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && info[t].audio && !is_source(t); }
+bool rack_takes_audio(module_type_t t)        { return rack_is_processor(t) || t == MOD_FOLLOW; }
 
 // A slot that starts its branch's shared part: Para on (a processor that may carry it), or a heavy FX.
 static bool starts_shared(const rack_slot_t *s) {
@@ -424,9 +451,27 @@ int rack_shared_start(const rack_t *r, int row) {
     return RACK_NONE;
 }
 
+// The follower runs once when what it listens to runs once (an audio cable from a shared module, or `extra`: one about to be made), or
+// when one of its targets does (its first, its cables); else per voice. (Its sources and targets are audio modules: no recursion.)
+static bool follower_shared(const rack_t *r, int slot, int extra) {
+    const rack_slot_t *s = &r->slot[slot];
+    if (extra != RACK_NONE && rack_slot_is_shared(r, extra)) return true;
+    for (int k = 0; k < r->n_cables; k++) {
+        const rack_cable_t *c = &r->cable[k];
+        const bool in = c->kind == CABLE_AUDIO;                                  // an audio cable into it, or a modulation cable out of it
+        if ((in ? c->to : c->from) != s->id) continue;
+        const int o = rack_find(r, in ? c->from : c->to);
+        if (o == RACK_NONE || o == slot || !info[r->slot[o].type].audio) continue;
+        if (rack_slot_is_shared(r, o)) return true;
+    }
+    const int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
+    return ti != RACK_NONE && ti != slot && info[r->slot[ti].type].audio && rack_slot_is_shared(r, ti);
+}
+
 bool rack_slot_is_shared(const rack_t *r, int slot) {
     const rack_slot_t *s = &r->slot[slot];
     if (r->fx) return true;
+    if (s->type == MOD_FOLLOW) return follower_shared(r, slot, RACK_NONE);
     if (!info[s->type].audio) {                                                 // a modulator runs where its target runs
         const int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
         return ti != RACK_NONE && ti != slot && info[r->slot[ti].type].audio && rack_slot_is_shared(r, ti);
@@ -617,12 +662,24 @@ static const depth_unit_t du_oct   = {"oct",  -8, 8, 0.25f, 2,  2};
 static const depth_unit_t du_drive = {"oct",  -4, 4, 0.25f, 1,  2};
 static const depth_unit_t du_plain = {"",     -2, 2, 0.05f, 1,  2};      // a target the mapper does not realise
 
+int rack_mix_param(module_type_t t) {
+    switch (t) {
+        case MOD_SAT: case MOD_RING: case MOD_GLITCH: return 1;
+        case MOD_COMB: case MOD_PHASER: case MOD_FLANGER: case MOD_DELAY: case MOD_REVERB: case MOD_CHORUS:
+        case MOD_SPECTRAL: case MOD_CAB: case MOD_ENSEMBLE: case MOD_HADAMARD: return 0;
+        default: return -1;
+    }
+}
+
 const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
+    if (param == rack_mix_param(t)) return &du_pct;                       // a Mix: % of its whole range
     switch (t) {
         case MOD_OSC:     return param == 0 ? &du_pitch : &du_pct;     // (Mrph only exists on the engines: the mapper checks)
         case MOD_SAMPLER: return param == 0 ? &du_pitch : NULL;
         case MOD_FILTER:  return param == 0 ? &du_oct : NULL;
         case MOD_SAT:     return param == 0 ? &du_drive : NULL;
+        case MOD_GAIN:    return param == 0 ? &du_pct : NULL;         // Lvl: % of 0 .. 1
+        case MOD_GLITCH:  return param == 0 ? &du_pct : NULL;         // Act: on while the value and the cable reach 50 %
         default:          return NULL;
     }
 }
@@ -634,6 +691,7 @@ int rack_depth_index(module_type_t t) {
         case MOD_OSC: return MP_OC_DEPTH;
         case MOD_EG:  return MP_EG_DEPTH;
         case MOD_VEL: return MP_VL_DEPTH;
+        case MOD_FOLLOW: return MP_EF_DEPTH;
         default:      return -1;
     }
 }
@@ -684,7 +742,7 @@ int rack_chain_to(const rack_t *r, int slot) {
 
 int rack_audio_ins(const rack_t *r, int slot) {
     int n = 0;
-    const int prev = r->slot[slot].loose ? RACK_NONE : rack_audio_prev(r, slot);
+    const int prev = r->slot[slot].loose || !rack_slot_is_audio(r, slot) ? RACK_NONE : rack_audio_prev(r, slot);   // (a follower: its cables only)
     if (prev != RACK_NONE && !r->slot[prev].cut) n++;
     for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[slot].id;
     return n;
@@ -726,12 +784,28 @@ bool rack_audio_reaches(const rack_t *r, int from, int to) {
     return false;
 }
 
+// A send bus for voice cables into shared module `to`: it has one already, or one of the RACK_SENDS is free.
+static bool send_bus_for(const rack_t *r, int to) {
+    uint8_t used[RACK_CABLES];
+    int nu = 0;
+    for (int k = 0; k < r->n_cables; k++) {
+        const rack_cable_t *c = &r->cable[k];
+        const int a = rack_find(r, c->from), b = rack_find(r, c->to);
+        if (c->kind != CABLE_AUDIO || a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
+        if (c->to == r->slot[to].id) return true;
+        bool seen = false;
+        for (int i = 0; i < nu; i++) seen |= used[i] == c->to;
+        if (!seen) used[nu++] = c->to;
+    }
+    return nu < RACK_SENDS;
+}
+
 bool rack_audio_can(const rack_t *r, int from, int to, char *why, int n) {
     char name[8] = "";
     if (to >= 0 && to < r->count) rack_slot_name(r, to, name, sizeof name);
     if (from < 0 || from >= r->count || to < 0 || to >= r->count || !rack_slot_is_audio(r, from)) return says(why, n, "No audio there", name);
     if (from == to) return says(why, n, "Pick another module", name);
-    if (!rack_is_processor((module_type_t)r->slot[to].type)) return says(why, n, "%s takes no audio", name);
+    if (!rack_takes_audio((module_type_t)r->slot[to].type)) return says(why, n, "%s takes no audio", name);
     if (rack_chain_to(r, from) == to) return says(why, n, "Already cabled to %s", name);
     for (int k = 0; k < r->n_cables; k++)
         if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == r->slot[from].id && r->cable[k].to == r->slot[to].id)
@@ -740,23 +814,19 @@ bool rack_audio_can(const rack_t *r, int from, int to, char *why, int n) {
     if (rack_audio_ins(r, to) >= RACK_AUDIO_MAX) return says(why, n, "%s: 4 audio cables in at most", name);
     if (r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
     if (rack_audio_reaches(r, to, from)) return says(why, n, "%s is before it: a loop", name);
-    const bool fs = rack_slot_is_shared(r, from), ts = rack_slot_is_shared(r, to);
-    if (fs && !ts) return says(why, n, "%s runs per voice: before it", name);
-    if (!fs && ts) {                                                            // a voice module into a shared one: the voices summed on a send bus
-        uint8_t used[RACK_CABLES];
-        int nu = 0;
-        bool have = false;
-        for (int k = 0; k < r->n_cables; k++) {
-            const rack_cable_t *c = &r->cable[k];
-            const int a = rack_find(r, c->from), b = rack_find(r, c->to);
-            if (c->kind != CABLE_AUDIO || a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
-            if (c->to == r->slot[to].id) have = true;
-            bool seen = false;
-            for (int i = 0; i < nu; i++) seen |= used[i] == c->to;
-            if (!seen) used[nu++] = c->to;
+    const bool fs = rack_slot_is_shared(r, from);
+    if (r->slot[to].type == MOD_FOLLOW) {                                       // a follower takes either scope: it runs where they meet
+        bool voice_in = !fs;                                                    // shared, its voice sources come summed on a send bus
+        for (int k = 0; k < r->n_cables && !voice_in; k++) {
+            const int a = rack_find(r, r->cable[k].from);
+            voice_in = r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[to].id && a != RACK_NONE && !rack_slot_is_shared(r, a);
         }
-        if (!have && nu >= RACK_SENDS) return says(why, n, "2 shared modules take voice cables at most", name);
+        if (follower_shared(r, to, from) && voice_in && !send_bus_for(r, to)) return says(why, n, "2 shared modules take voice cables at most", name);
+        return true;
     }
+    const bool ts = rack_slot_is_shared(r, to);
+    if (fs && !ts) return says(why, n, "%s runs per voice: before it", name);
+    if (!fs && ts && !send_bus_for(r, to)) return says(why, n, "2 shared modules take voice cables at most", name);   // the voices summed on a send bus
     return true;
 }
 
@@ -785,6 +855,11 @@ bool rack_mod_can(const rack_t *r, int from, int to, char *why, int n) {
     if (rack_param_count((module_type_t)r->slot[to].type) <= 0) return says(why, n, "%s takes no modulation", name);
     if (rack_mod_targets(r, from) >= RACK_MOD_MAX) return says(why, n, "6 targets at most", name);
     if (r->slot[from].tgt_id && r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
+    if (r->slot[from].type == MOD_FOLLOW && info[r->slot[to].type].audio && rack_slot_is_shared(r, to) && !rack_slot_is_shared(r, from)) {
+        bool voice_in = false;                                                  // a shared target: the follower runs once, its voice sources on a send bus
+        for (int k = 0; k < r->n_cables; k++) voice_in |= r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[from].id;
+        if (voice_in && !send_bus_for(r, from)) return says(why, n, "2 shared modules take voice cables at most", name);
+    }
     return true;
 }
 
@@ -897,8 +972,10 @@ bool rack_ms_target_ok(module_type_t t, int param) {
         case MOD_OSC:    return param < 4;
         case MOD_SAMPLER: return param == 0;
         case MOD_FILTER: return param == 0;
-        case MOD_SAT:    return param == 0;
-        default:         return false;
+        case MOD_SAT:    return param <= 1;
+        case MOD_GAIN:   return param == 0;
+        case MOD_GLITCH: return param <= 1;
+        default:         return param == rack_mix_param(t);
     }
 }
 

@@ -88,8 +88,8 @@ void ui_frame_send(u8g2_t *g) {
 ui_colour_t ui_family(module_type_t t) {
     switch (t) {
         case MOD_OSC: case MOD_SAMPLER: return UC_SRC;
-        case MOD_FILTER: case MOD_SAT: case MOD_COMB: case MOD_EQ: return UC_SHP;
-        case MOD_LFO: case MOD_MSEQ: case MOD_ENV: case MOD_EG: case MOD_VEL: return UC_MOD;
+        case MOD_FILTER: case MOD_SAT: case MOD_COMB: case MOD_EQ: case MOD_GAIN: return UC_SHP;
+        case MOD_LFO: case MOD_MSEQ: case MOD_ENV: case MOD_EG: case MOD_VEL: case MOD_FOLLOW: return UC_MOD;
         default: return UC_FX;
     }
 }

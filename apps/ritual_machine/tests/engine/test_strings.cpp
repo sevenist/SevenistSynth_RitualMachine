@@ -194,3 +194,52 @@ TEST(strings_shared_filter_and_ensemble) {
     CHECK(corr < 0.98);                                                     // the three taps make the channels differ
     CHECK(corr > 0.3);
 }
+
+// MULTI (the user, 2026-11-29): a key plays up to 4 voices, copies 2..4 at their offsets. A copy an octave down puts a voice at half the
+// key's frequency; Vox moves live (no rebuild); with Vox 1 the offsets do nothing.
+TEST(strings_multi_plays_a_keys_copies_at_their_offsets) {
+    StrApp a;
+    a.params.str.wave = STRW_TRI_;
+    a.params.str.detune = 0;
+    a.params.str.mix = 0;
+    a.params.str.cp_pit[0] = -12; a.params.str.cp_det[0] = 0; a.params.str.cp_lp[0] = 0;
+    a.params.str.voices = 1;
+    a.build();
+    auto play = [&]() {
+        engine_synth_note_on(57);                                           // A3, 220 Hz
+        std::vector<double> y = a.run(0.25);
+        engine_synth_note_off(57);
+        a.run(0.2);
+        return y;
+    };
+    const size_t from = static_cast<size_t>(0.1 * engine_synth_sample_rate());
+    const size_t n = static_cast<size_t>(0.043 * engine_synth_sample_rate());   // (43 ms, about 5 periods of 110 Hz, at every rate)
+    const std::vector<double> one = play();
+    const unsigned builds = engine_synth_build_count();
+    a.params.str.voices = 2;
+    a.live();
+    const std::vector<double> two = play();
+    const double one_220 = inharmonic_db(one, from, n, 220.0), two_220 = inharmonic_db(two, from, n, 220.0), two_110 = inharmonic_db(two, from, n, 110.0);
+    std::printf("    off the 220 Hz harmonics: Vox 1 %.1f dB, Vox 2 (copy 2 at -12) %.1f dB; off 110 Hz's %.1f dB; %u rebuilds\n", one_220, two_220, two_110,
+                engine_synth_build_count() - builds);
+    CHECK(one_220 < -30.0);
+    CHECK(two_220 > -10.0);                                                 // a voice at 110 Hz
+    CHECK(two_110 < -30.0);                                                 // ... and nothing else
+    CHECK_EQ(engine_synth_build_count(), builds);
+}
+
+// The voices a key plays come out of the voice count: 8 voices and Vox 4 hold two keys; a third steals.
+TEST(strings_multi_takes_its_copies_from_the_voice_count) {
+    StrApp a;
+    a.params.str.level = 0.3f;
+    a.rack.cfg.str_voices = 8;
+    a.params.str.voices = 4;
+    a.params.str.cp_pit[0] = 7; a.params.str.cp_pit[1] = 12; a.params.str.cp_pit[2] = 19;
+    a.build();
+    for (int k : {40, 47}) engine_synth_note_on(k);
+    a.run(0.05);
+    CHECK_EQ(engine_synth_active_voices(), 8);
+    engine_synth_note_on(52);
+    a.run(0.05);
+    CHECK_EQ(engine_synth_active_voices(), 8);
+}

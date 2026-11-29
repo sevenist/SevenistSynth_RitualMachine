@@ -55,6 +55,13 @@ static const desc_t table[P_COUNT] = {
     [P_STR_FTYPE]      = {{"Typ", 0, FILT_COUNT - 1, 0, "", PARAM_ENUM, filter_names, 1, 0, PARAM_TEXT_FIXED}, F(str.ftype)},
     [P_STR_FCUT]       = {{"Cut", 20, 18000, 0, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED}, F(str.fcut)},
     [P_STR_FRES]       = {{"Res", 0.5f, 10, 0, "", PARAM_LIN, NULL, 0.1f, 1, PARAM_TEXT_FIXED}, F(str.fres)},
+    [P_STR_VOX]        = {{"Vox", 1, 4, 0, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.voices)},
+#define STR_COPY(k, n) /* copy n (2..4) of a key: its offsets */ \
+    [P_STR_C2_PIT + 3 * (k)] = {{"Pit" n, -24, 24, 0, "st", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_pit[k])}, \
+    [P_STR_C2_DET + 3 * (k)] = {{"Det" n, -100, 100, 0, "c", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_det[k])}, \
+    [P_STR_C2_LP + 3 * (k)]  = {{"LP" n, -4, 4, 0, "oct", PARAM_LIN, NULL, 0.25f, 2, PARAM_TEXT_FIXED}, F(str.cp_lp[k])},
+    STR_COPY(0, "2") STR_COPY(1, "3") STR_COPY(2, "4")
+#undef STR_COPY
 };
 
 void synth_params_default(synth_params_t *p) {
@@ -67,7 +74,8 @@ void synth_params_default(synth_params_t *p) {
     p->resonance = 0.7f;
     p->filter_env_amt = 0;
     p->filter_env = (env_params_t){5, 300, 0.0f, 200, 0, 55, 60, 60};
-    p->str = (str_params_t){STRW_SAW_, 1, 0, FILT_LP, 12, 1.0f, 0.5f, 0.5f, 1500, 2.0f, 0.5f, 6000, 0.7f};
+    p->str = (str_params_t){STRW_SAW_, 1, 0, FILT_LP, 12, 1.0f, 0.5f, 0.5f, 1500, 2.0f, 0.5f, 6000, 0.7f,
+                            1, {0, 12, -12}, {10, -6, 6}, {0, -1, 0.5f}};   // MULTI: one voice a key; set up for 2: a wider pair, an octave up, down
 }
 
 bool param_reset(synth_params_t *p, param_id_t id) {

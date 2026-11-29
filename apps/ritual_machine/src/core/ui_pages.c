@@ -60,6 +60,13 @@ static const mpage_def_t cb_pages[] = {{"%d CAB",      GRAPH_FX, 4, {MP_CB_IR, M
 static const mpage_def_t es_pages[] = {{"%d ENSEMBLE", GRAPH_FX, 4, {MP_ES_RATE, MP_ES_DEPTH, MP_ES_SHIM, MP_ES_MIX}}};
 static const mpage_def_t hd_pages[] = {{"%d HADAMARD", GRAPH_FX, 4, {MP_HD_MIX, MP_HD_DEC, MP_HD_SIZE, MP_HD_DAMP}}};
 static const mpage_def_t vl_pages[] = {{"%d VEL", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_VL_DEPTH}}};   // (the box shows its name)
+// envelope follower: its response, then its target (what it listens to: the audio cables into it, made on the map)
+static const mpage_def_t ef_pages[] = {
+    {"%d FOLLOW",      GRAPH_FX, 4, {MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH}},
+    {"%d FOLLOW DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_EF_DEPTH}},
+};
+static const mpage_def_t gn_pages[] = {{"%d GAIN", GRAPH_FX, 2, {MP_GN_LVL, MP_GN_GAIN}}};
+static const mpage_def_t gl_pages[] = {{"%d GLITCH", GRAPH_FX, 4, {MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX}}};
 static const mpage_def_t ms_pages[] = {
     {"%d MOTION",  GRAPH_MS_STEPS, 4, {0}},
     {"%d MS LANE", GRAPH_MS_LANE,  5, {0}},
@@ -81,6 +88,9 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_ENSEMBLE] = {es_pages, 1},
     [MOD_VEL]      = {vl_pages, 1},
     [MOD_HADAMARD] = {hd_pages, 1},
+    [MOD_FOLLOW]   = {ef_pages, 2},
+    [MOD_GAIN]     = {gn_pages, 1},
+    [MOD_GLITCH]   = {gl_pages, 1},
 };
 
 // The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has
@@ -91,6 +101,7 @@ static const struct { int n; int p[4]; } mod_hidden[MOD_TYPE_COUNT] = {
     [MOD_HADAMARD] = {2, {MP_HD_DIFF, MP_HD_MOD}},            // the input diffusion, the two modulated lines
     [MOD_FILTER] = {1, {MP_FL_FMQ}},                          // its cost under audio-rate cutoff FM
     [MOD_REVERB] = {2, {MP_RV_QUAL, MP_RV_OUT}},              // its cost: the tank's rate, one side or both
+    [MOD_GLITCH] = {1, {MP_GL_DEC}},                          // each repeat quieter
 };
 
 int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? mod_hidden[type].n : 0; }
@@ -98,7 +109,7 @@ int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? 
 static bool type_has_cog(int type) { return type != MOD_MSEQ && type != MOD_EG; }
 
 typedef struct { const char *title; graph_t graph; int count; int params[6]; } gpage_def_t;
-enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT };   // (saved in jump slots: append only)
+enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI };   // (saved in jump slots: append only)
 static const gpage_def_t global_pages[] = {
     [GP_AMP_ENV] = {"AMP ENV",   GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},
     [GP_SEQ]     = {"SEQUENCER", GRAPH_SEQ,     SEQ_ROWS, {0}},   // rows: Note, Len, Vel, Prob, Rtch, Tool, On (see handle_seq); the roll: seq_nav
@@ -110,11 +121,13 @@ static const gpage_def_t global_pages[] = {
     [GP_STR_LP]     = {"VOICE LP",   GRAPH_STR_LP,     4, {P_STR_LP, P_STR_LPCUT, P_STR_LPENV, P_STR_LPKEY}},
     [GP_STR_FILTER] = {"STR FILTER", GRAPH_STR_FILTER, 3, {P_STR_FTYPE, P_STR_FCUT, P_STR_FRES}},
     [GP_SEQ_PAT]    = {"PATTERNS",   GRAPH_SEQ_PAT,    PAT_ROWS, {0}},   // rows: Pat, Chain, Len, Slot, Is (see handle_seq_pat)
+    [GP_STR_MULTI]  = {"MULTI",      GRAPH_STR_MULTI,  0, {0}},   // no rows: its table is the page (scr_node.c, MULTI)
 };
 
 // The synth's own pages on the map's node pages (the AMP's, Strings' voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
 static const uint8_t modular_globals[] = {GP_AMP_ENV, GP_AMP_CRV};
-static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
+static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_MULTI, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
+
 static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_CFG, GP_SEQ_PAT};
 
 // The main view's pages: the SEQ view's (SEQUENCER, SEQ SETUP, PATTERNS). The sound is edited on the map's node pages (2026-11-27: the
@@ -424,7 +437,7 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->map_page = 0;
     ui->map_mpage = (uint8_t)page_in_list(rack, node, def);
     ui->map_mpage_id = node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : node == NAV_VOICE ? SYNTH_UI_FOCUS_VOICE : rack->slot[node].id;
-    ui->row = 5;                                                  // its first value row (scr_node.c)
+    ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (MULTI: Vox)
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);
     return true;

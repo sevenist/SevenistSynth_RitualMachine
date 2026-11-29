@@ -1,6 +1,7 @@
 // Oscillator engines: every engine sounds, stays in range, plays the right pitch and responds to timbre / morph the way it says.
 #include <algorithm>
 #include <vector>
+#include "engine/dsp/phase.h"
 #include "rig.h"
 
 using namespace tst;
@@ -383,3 +384,78 @@ TEST(foley_layers_sound_across_the_timbre_and_stay_in_range) {
         CHECK(peak_of(y) < 32767.0);
     }
 }
+
+// BYTE: morph 0.5 plays each formula as published, t at 8 kHz on middle C (the key's increment in fixed point); the output is the
+// formula through the same 10 Hz DC blocker and gain (correlation: the blocker's integer rounding aside, the same).
+TEST(bytebeat_plays_the_published_formula_at_8_khz_on_middle_c) {
+    auto formula = [](int f, uint32_t t) -> uint32_t {
+        switch (f) {
+            case 0: return t * (42 & (t >> 10));
+            case 4: return t * ((t >> 5) | (t >> 8));        // (Timb's default, 0.5)
+            default: return t & (t >> 8);
+        }
+    };
+    for (int f : {0, 4, 7}) {
+        EngineBench b(OSCX_BYTE, f * 4096 + 2048, 16384);
+        std::vector<double> y = b.play(60, 0.5);
+        const size_t from = static_cast<size_t>(0.05 * kSampleRate), to = static_cast<size_t>(0.45 * kSampleRate);
+        // t as the engine steps it: the key's increment (middle C) scaled to 8 kHz in Q16, moved on before each sample
+        const uint32_t inc = pitch_to_inc(60 * 256, inc_a4()), t_inc = static_cast<uint32_t>((static_cast<uint64_t>(inc) * 2003970u) >> 32);
+        const double r = 1.0 - kTwoPi * 10.0 / kSampleRate;                          // the DC blocker
+        std::vector<double> ref(y.size());
+        uint32_t t = 0, fr = 0;
+        double x1 = 0, y1 = 0;
+        for (size_t i = 0; i < y.size(); i++) {
+            const uint32_t acc = fr + t_inc;
+            t += acc >> 16;
+            fr = acc & 0xFFFFu;
+            const double x = static_cast<double>(formula(f, t) & 255u) - 128.0;
+            y1 = x - x1 + r * y1;
+            x1 = x;
+            ref[i] = std::fmax(-32768.0, std::fmin(32767.0, y1 * 128.0 * 46000.0 / 32768.0));   // (its gain, saturated as the engine's)
+        }
+        double my = 0, mr = 0;
+        for (size_t i = from; i < to; i++) { my += y[i]; mr += ref[i]; }
+        my /= static_cast<double>(to - from); mr /= static_cast<double>(to - from);
+        double a = 0, ey = 0, er = 0;
+        for (size_t i = from; i < to; i++) { a += (y[i] - my) * (ref[i] - mr); ey += (y[i] - my) * (y[i] - my); er += (ref[i] - mr) * (ref[i] - mr); }
+        const double c = a / std::sqrt(ey * er + 1e-9);
+        std::printf("    bytebeat formula %d: correlation with the reference %.4f, peak %.0f\n", f, c, peak_of(y));
+        CHECK(c > 0.999);
+        CHECK(peak_of(y) < 32767.0);
+    }
+}
+
+TEST(bytebeat_restarts_at_each_note_and_the_formulas_differ) {
+    EngineBench b(OSCX_BYTE, 2048, 16384);
+    std::vector<double> a = b.play(60, 0.3);
+    b.rig.eng.note_off(60);
+    b.rig.run(DspRig::blocks_for(0.1));
+    std::vector<double> c = b.play(60, 0.3);
+    double d = 0;
+    for (size_t i = 0; i < 2000; i++) d = std::fmax(d, std::fabs(a[i] - c[i]));
+    CHECK(d < 1.0);                                                                  // the same start
+    std::vector<std::vector<double>> outs;
+    for (int f = 0; f < 8; f++) { EngineBench e(OSCX_BYTE, f * 4096 + 2048, 16384); outs.push_back(e.play(60, 0.3)); }
+    for (int f = 0; f < 8; f++) for (int g = f + 1; g < 8; g++) {
+        double diff = 0;
+        for (size_t i = 0; i < outs[f].size(); i++) diff += std::fabs(outs[f][i] - outs[g][i]);
+        CHECK(diff > 1000.0 * static_cast<double>(outs[f].size()) / 100.0);
+    }
+}
+
+// SUBH: morph 0 is the square at f alone; morph 1 the subs alone (set 2 4 8: f / 2, f / 4, f / 8, none of which has a harmonic at f).
+TEST(subharmonics_morph_crosses_from_the_square_to_its_subs) {
+    const double f = 220.0;
+    EngineBench base(OSCX_SUBH, 4096 + 2048, 0), subs(OSCX_SUBH, 4096 + 2048, 32767);
+    std::vector<double> yb = base.play(57, 1.0), ys = subs.play(57, 1.0);
+    const size_t from = static_cast<size_t>(0.2 * kSampleRate), to = static_cast<size_t>(1.0 * kSampleRate);
+    const double b_f = power_at(yb, from, to, f), b_half = power_at(yb, from, to, f / 2);
+    const double s_f = power_at(ys, from, to, f), s_half = power_at(ys, from, to, f / 2), s_eighth = power_at(ys, from, to, f / 8);
+    std::printf("    subh morph 0: f %.0f f/2 %.0f; morph 1: f %.0f f/2 %.0f f/8 %.0f\n", b_f, b_half, s_f, s_half, s_eighth);
+    CHECK(b_f > 1000.0 * b_half);
+    CHECK(s_half > 1000.0 * s_f);
+    CHECK(s_eighth > 1000.0 * s_f);
+    CHECK(peak_of(ys) < 32767.0);
+}
+

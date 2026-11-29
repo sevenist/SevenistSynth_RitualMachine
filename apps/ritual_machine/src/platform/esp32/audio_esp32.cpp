@@ -104,7 +104,7 @@ void report(const audio_out_stats_t *s) {
                         Serial.printf("[SEC] hadamard: in + diffusion %u, line reads %u, matrix + writes %u, out + mix %u\n", (unsigned)(g_sec_prof[20] / nblocks),
                                       (unsigned)(g_sec_prof[22] / nblocks), (unsigned)((g_sec_prof[21] - g_sec_prof[22]) / nblocks), (unsigned)(g_sec_prof[23] / nblocks));
                     for (auto &v : g_sec_prof) v = 0;
-                    static const char *const names[sc::OSCX_ENGINES] = {"karp", "modal", "fm2", "fold", "ssaw", "vowel", "add", "dust", "str", "gendy", "rossl", "ca", "pulsar", "tonew", "fof", "terra", "scan", "wind", "foley"};
+                    static const char *const names[sc::OSCX_ENGINES] = {"karp", "modal", "fm2", "fold", "ssaw", "vowel", "add", "dust", "str", "gendy", "rossl", "ca", "pulsar", "tonew", "fof", "terra", "scan", "wind", "foley", "byte", "subh"};
                     {
                         size_t fu = 0, fc = 0, fh = 0, bu = 0, sp = 0;
                         engine_synth_heap_stats(&fu, &fc, &fh, &bu, &sp);

@@ -1382,16 +1382,16 @@ TEST(r1_r2_drive_fms_algo_and_feedback_when_its_voice_is_focused) {
     app_draw_frame(&ui_app);
 }
 
-TEST(strings_have_a_voice_node_with_its_four_pages_and_the_amp_envelope) {
+TEST(strings_have_a_voice_node_with_its_five_pages_and_the_amp_envelope) {
     map_on(SYNTH_STRINGS);
     ev(UI_LATCH);
     CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
     int defs[UI_NODE_PAGES];
-    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 5);                 // STRINGS, STR TONE, VOICE LP, STR FILTER, AMP ENV
+    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 6);                 // STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
     page_t pg;
-    ui_node_page(&ui_app.rack, NAV_VOICE, defs[4], &pg);
+    ui_node_page(&ui_app.rack, NAV_VOICE, defs[5], &pg);
     CHECK_STR(pg.title, "AMP ENV");
-    for (int k = 0; k < 5; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }
+    for (int k = 0; k < 6; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }
     ui_app.ui.map_mpage = 0;
     ui_app.ui.row = 5 + 2;                                                          // STRINGS: Det
     const float det = ui_app.params.str.detune;

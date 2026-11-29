@@ -13,6 +13,7 @@
 #include "engine/core/graph.h"
 #include "engine/modules/dx7_voice.h"
 #include "engine/modules/motion_seq.h"
+#include "engine/modules/strings_modules.h"
 
 namespace sc {
 
@@ -27,6 +28,8 @@ struct RackGraph {
     static constexpr int kMaxConv = 4;          // Convolver nodes and the IR each one plays (sent as taps with set_blob, see fx2_modules.h)
     int conv_count = 0;
     int conv_node[kMaxConv] = {}, conv_ir[kMaxConv] = {}, conv_len[kMaxConv] = {};
+    bool str = false;                           // the Strings type: its copies' offsets (sent to RN_STR with set_blob), copies.n the voices a key starts
+    StrCopies copies{};
 };
 
 enum RackNode : int {

@@ -226,7 +226,8 @@ That is what lets one generic list renderer show any of them.
 - **Home: the RACK map** (ADR-052; UI.md's rework log). A module's node page holds its pages (a picker row, the picture, the rows, then SET:
   the hidden settings and Reset); the AMP node holds AMP ENV / AMP CURVE, FM's or Strings' voice node their pages. The **main view** holds the SEQ
   view's pages only (SEQUENCER, SEQ SETUP, PATTERNS). The module pages (`ui_module_page_list`): every rack module has its own (OC: `OSC n` + `OSC n TUNE` + `OSC n DEST`; every modulator (OC, LFO, ENV, EG) has a `... DEST` page with Tgt / Prm / Dpth, same as the RACK tab; FL: `FILTER n` + `FILT n ENV`; SA: `SAT n`; LFO: `LFO n`; ENV: `ENV n` + `ENV n CRV` (curves, hold, start); EG: `EG n` (the selected point) + `EG n REL`; RS: `RES n`; FL also has `FILT n CRV`;
-  MS: `MOTION n` + `MS n LANE`; SM: `SMP n`, `SMP n LOOP`, `SMP n SLICE`; VL (the note's velocity as a source): `VEL n`).
+  MS: `MOTION n` + `MS n LANE`; SM: `SMP n`, `SMP n LOOP`, `SMP n SLICE`; VL (the note's velocity as a source): `VEL n`; EF (the envelope follower): `FOLLOW n`
+  (Atk, Rel, Gain, Dpth) + `FOLLOW n DEST`).
   The AMP node's `AMP ENV`, `AMP CURVE`; FM's voice `FM SYNTH` (Patch, Algo, Fb, Vol), then per operator `OPn`, `OPn ENV`; Strings' voice its four and `AMP ENV`.
 - **SOUND tab** (what was GENERAL, ADR-044): **Type** = Modular, FM, Strings (ADR-041; a copy of every voice module per voice), Patch (FM), Voices (**1 = mono**: one real voice, last-note priority; Modular / FM), **Glide** and **Legato** (shown with Voices 1), Vol, Out, **Spk** (built-in loudspeaker: Off, 5..100 % in 5 % steps; ESP32 only, `audio_out_esp32.cpp`: the speaker's LM4871 plays the left DAC channel (`kSpeakerCh`), so the level scales that channel; on the prototype the headphones do not follow it. Off = gain 0 on that channel and the LM4871 shut down: `PIN_SPK_SD` (GPIO 5, its shutdown pin, active high) driven HIGH, LOW when on (`board_speaker_on`; until 2026-10-22 Off pulled it LOW, the LM4871's "on", silent through the gain alone); `[SPK]` on the serial log prints what the pin reads). Only the rows that apply are shown. The default is Modular with 1 voice (mono, ADR-036); the voice count is real: `Engine::load(graph, nvoices)`. Test with `synth_type_is_fm()` / `synth_type_is_rack()` / `synth_config_is_mono()`. Paraphonic is the Para switch on a rack module (RACK tab).
 - **Menu** (Enter): tabs switched with Left/Right on row 0 (the same nine for every synth type since ADR-044). `RACK` (branches 1 and 2, row M = the effects on their sum), `SOUND` (the synth's settings; Modular: a file for a rack sampler, its File row opens the sample browser, `scr_browse.c`; FM: the algorithm), `KEYS` ...
@@ -309,6 +310,28 @@ A note longer than a step rings over the following ones (16 held at most; the sa
   read by `app_seq_load` at start and when the card shows up. The sound's `synth.cfg` and the presets hold no sequencer.
 - **Velocity** reaches a Modular sound through the rack module VL (`MOD_VEL`: Tgt / Prm / Dpth; `rack_graph.cpp`: a cable from the
   note's velocity, no node). FM and Strings use velocity by themselves.
+- **The envelope follower** EF (`MOD_FOLLOW`, 2026-11-29): a modulator that takes audio cables (`rack_takes_audio`; from any audio
+  module, either scope). It runs once (engine `T_FOLLOW_G`) when a source or a target of it is shared (`rack_slot_is_shared`), its voice
+  sources then summed on a send bus (`rack_audio_can` / `rack_mod_can` refuse a third send bus); else per voice (`T_FOLLOW_V`). Not built
+  without a cable in or a target the mapper realises. `rack_graph.cpp` builds it before the audio cables (they wire its input like any
+  module's) and makes a cable of it `delayed` (one block, ~0.7 ms) where it closes a loop (its target's audio reaches a source of it, or
+  is one) or goes from a shared follower to a voice target (the plan's BusLoop); elsewhere direct, so a slow target keeps its
+  once-a-block reading. Tests: `tests/engine/test_follower_rack.cpp`.
+- **A Mix is a modulation target** (2026-11-29): the Saturator's, the Resonator's and every effect's that has one (`rack_mix_param`: SA and
+  RG their second target, RS PH FG DL RV CH SP CB ES HD their first; Comp, Trem and EQ have no Mix target). Depth in % of the whole range
+  (`du_pct`); an MS lane may take it too. `rack_graph.cpp`: `mix_dst` names the engine node's Mix, and every built effect (per voice, the
+  shared stereo node) and the resonator now register as targets (`tgt[]`). The engines read the cable once a block as a line
+  (`ModLine`, framework `core/module.h`), so a fast source is read at the block's end. Tests: `tests/engine/test_mix_targets.cpp`.
+- **Strings MULTI** (2026-11-29): a page of the voice node (`GP_STR_MULTI`, appended to the page defs), not a rack module: the Strings
+  type has no rack slots for its voice. It has no rows (count 0): the node page (scr_node.c) shows its own elements on it instead of the
+  picture and the value rows, Vox (grid row 3) and the table, each copy's cells on grid row 4 + k, columns 0..2, a cell's `arg` its
+  `P_STR_C*` value, placed inside its line by `CELL_BOX`. `node_move` wraps left / right along a line (at a line's end the grid's move
+  would edit the cell); `synth_ui_node_target` gives the focused cell to knobs and macros. The engine side is generic: `Engine::set_voice_mode`'s copies start
+  several voices a key (`VoiceState::copy`); only the Strings voice reads the copy for now (`StrCopies`, a blob: its 16 values are full).
+- **Gain (GN) and Glitch (GL)** (2026-11-29) are effects (`rack_is_fx`): GN cheap (per voice `T_GAIN_V` before a Para point, `T_GAIN`
+  shared), GL shared only (`T_GLITCH`, a one-second buffer in the bulk heap). Their targets: GN's Lvl, GL's Act (on from 50 %: the value
+  plus the cable at the block's end) and Mix, all in %. GL's Act is a continuous value (0 .. 1, step 1) so a macro, Learn and the map's
+  knobs take it. The branch MIX level is not a target: a GN at the end of a branch (after Para: once) is the way to duck it.
 
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20): a
 pattern is a list of hits (`pseq_hit_t`, a 32-bit bit-field: pad, step, level, chance, ratchet, length; `PSEQ_HITS` 160), edited in
@@ -497,7 +520,7 @@ do not appear on the UI. If two runs give identical per-engine numbers after you
 
 - **Sampler in the application: done for one sample per module** (ADR-030). Left: zones (multisample keyboards, velocity layers) in the UI,
   the granular module in the rack, a sampler synth type, saving racks with file *names*. The TF card driver and I/O task exist (untuned: see CONTINUE.md for what to measure).
-- **Motion sequencer: done** (ADR-029). Left for later: more targets (needs mapper support: resonance, mix, modulator rates), a
+- **Motion sequencer: done** (ADR-029). Left for later: more targets (needs mapper support: resonance, modulator rates; the Mix since 2026-11-29), a
   lane copy / clear / randomise helper. (`seq.pos` is the engine's report since ADR-042.)
 - Modulation of resonance and of other modulators in the mapper (the engine can do both: they are cables).
 - LFO sync to the sequencer tempo, key tracking, per-voice phase retrigger options.

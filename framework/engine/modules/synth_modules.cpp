@@ -755,14 +755,16 @@ public:
         } else if (md) {
             rd_.note(md, n);
         }
+        int32_t mv, ms;                                              // the mix, a line over the block (a cable moves it)
+        ml_.begin(p.mod[SHP_MIX], mix_, n, &mv, &ms);
         // (a copy of the sample loop for each way the gain moves: none, a line, per sample; the steady one as before this step)
-        if (slow) run<1>(n, p.in[0], p.out[0], md, gain, gq, dgq);
-        else if (md) run<2>(n, p.in[0], p.out[0], md, gain, 0, 0);
-        else run<0>(n, p.in[0], p.out[0], md, gain, 0, 0);
+        if (slow) run<1>(n, p.in[0], p.out[0], md, gain, gq, dgq, mv, ms);
+        else if (md) run<2>(n, p.in[0], p.out[0], md, gain, 0, 0, mv, ms);
+        else run<0>(n, p.in[0], p.out[0], md, gain, 0, 0, mv, ms);
     }
 private:
     template <int G>
-    SC_HOT void run(int n, const q15 *in, q15 *out, const q15 *md, int32_t gain, int32_t gq, int32_t dgq) {
+    SC_HOT void run(int n, const q15 *in, q15 *out, const q15 *md, int32_t gain, int32_t gq, int32_t dgq, int32_t mv, int32_t ms) {
         for (int i = 0; i < n; i++) {
             if (G == 1) { gain = gq >> 8; gq += dgq; }
             else if (G == 2) gain = gain_q8(drive_ + scaled(md[i], dmod_));
@@ -791,7 +793,9 @@ private:
                     break;
                 }
             }
-            out[i] = mix_ == kUnity ? y : static_cast<q15>(x + (((static_cast<int32_t>(y) - x) * mix_) >> 15));
+            const int32_t m = mv >> 8;
+            mv += ms;
+            out[i] = m == kUnity ? y : static_cast<q15>(x + (((static_cast<int32_t>(y) - x) * m) >> 15));
         }
     }
 private:
@@ -805,6 +809,7 @@ private:
     q15 mix_ = kUnity, hold_ = 0;
     DcBlocker dc_;
     ModRamp rd_;                            // the drive modulation's line (ADR-050)
+    ModLine ml_;                            // the mix's
 };
 
 /* ------------------------------------------------------------------ small utilities */
@@ -904,6 +909,48 @@ private:
     q15 g_[4] = {8192, 8192, 8192, 8192};
 };
 
+/* ------------------------------------------------------------------ Follower */
+
+template <Scope S>
+class Follower : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Follower", S, 1, 1, FOL_N, false, {"in"}, {"env"},
+            {{"attack", 5, 1, 5000}, {"release", 150, 1, 5000}, {"gain", 256, 16, 4096}}, Rate::Control};
+        return i;
+    }
+    void reset() override { env_ = 0; }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case FOL_ATTACK: ca_ = coef(v); break;
+            case FOL_RELEASE: cr_ = coef(v); break;
+            case FOL_GAIN: gain_ = clamp_i32(v, 16, 4096); break;
+        }
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const q15 *x = p.in[0];
+        q15 *y = p.out[0];
+        int32_t e = env_;                                              // Q30: |x| << 15
+        if (x == ctx.silence && e == 0) { for (int i = 0; i < ctx.frames; i++) y[i] = 0; return; }
+        const int32_t ca = ca_, cr = cr_, g = gain_;
+        for (int i = 0; i < ctx.frames; i++) {
+            const int32_t a = (x[i] < 0 ? -static_cast<int32_t>(x[i]) : x[i]) << 15;
+            const int32_t d = a - e;
+            e += mulh(d, d > 0 ? ca : cr) * 2;                         // (a negative step rounds down: the release reaches 0)
+            const int32_t v = ((e >> 15) * g) >> 8;
+            y[i] = static_cast<q15>(v > 32767 ? 32767 : v);
+        }
+        env_ = e;
+    }
+private:
+    // the one-pole's step for a time in ms: 1 - exp(-1 / (ms x fs / 1000)), Q31 (control rate: float)
+    static int32_t coef(int32_t ms) {
+        const float n = static_cast<float>(clamp_i32(ms, 1, 5000)) * (static_cast<float>(kSampleRate) / 1000.0f);
+        return q31_from_f(-std::expm1f(-1.0f / n));
+    }
+    int32_t env_ = 0, ca_ = coef(5), cr_ = coef(150), gain_ = 256;
+};
+
 template <typename T>
 ModuleType type_of() { return module_type_of<T>(); }
 
@@ -929,6 +976,8 @@ void register_synth_modules(Registry &r) {
     r.add(T_SHAPER_G, type_of<Shaper<Scope::Global>>());
     r.add(T_CONST_V, type_of<Const<Scope::Voice>>());
     r.add(T_CONST_G, type_of<Const<Scope::Global>>());
+    r.add(T_FOLLOW_V, type_of<Follower<Scope::Voice>>());
+    r.add(T_FOLLOW_G, type_of<Follower<Scope::Global>>());
 }
 
 }  // namespace sc

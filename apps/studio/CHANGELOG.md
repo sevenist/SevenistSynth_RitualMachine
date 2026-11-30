@@ -2,6 +2,12 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-11-30: the wallet without a cost table
+
+- The modules' cost table (framework/modular/module_costs.h) is empty until the modules are measured again: the PATCH tab's wallet
+  shows "CPU: not measured" and adds nothing up; the voice count is not checked against the budget. The selftest checks the sums only
+  when there is a table.
+
 ## 2026-11-15: switch groups
 
 - **PATCH: switch groups.** A bypass group (On / Bypass: bypassed, its modules do not run and its input goes through), or several

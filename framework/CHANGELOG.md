@@ -2,6 +2,15 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-11-30: clean-up
+
+- `modular/module_costs.h` is empty: the HWV1 table of 2026-11-15 was out of date. Same structs, no rows, `kBoardCost` without its
+  board, date and measured costs (the budget stays), `costs_measured()` to tell. `tools/module_bench` is to measure the modules again
+  and write it. apps/synthlab's bench, which wrote the old one, is removed.
+- `upload.ps1 -Board hwv1 | hwv2`, HWV2 by default. `oled_sim.code-workspace` is now `sevenist.code-workspace` (the HWV2 scanner and
+  self-test as folders, a task for HWV1). `test.ps1` runs the newer of `studio.exe` / `studio_new.exe` (the studio left open).
+- Removed: `apps/gui_mockup` (the node GUI's mock-up, built since), the Ritual Machine's `tools/sample_sim_check.cpp`.
+
 ## 2026-11-30: the second prototype's bring-up firmware
 
 - `apps/HWV2_selftest` (new): a freshly assembled GRV-mini's test before the real firmware: the LED walk (a dead LED or a break in the

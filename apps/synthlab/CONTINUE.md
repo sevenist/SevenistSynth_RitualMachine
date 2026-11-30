@@ -16,10 +16,8 @@ library's notes, the user's working style and the traps of the environment are i
   - The tests play them through the engine (`test_graph_synth`).
   - The default patch at 3 voices measured 57 598 cycles a block with 3 notes, about 2 300 a voice more than the float export.
   - None is in the list yet: the user exports their own.
-- **Benches:**
-  - `hwv1_bench`: the modules, their engine types, the synths in the engine.
-  - `hwv1_bench_rm`: the Ritual Machine's modules alone (linked with the rest, SynthLab's engine has no internal RAM left to start).
-  - Then `tools/module_bench.py --from bench.txt bench_rm.txt --write framework/modular/module_costs.h`.
+- **Benches:** SynthLab's own (`hwv1_bench`, `hwv1_bench_rm`, `tools/module_bench.py`) was removed on 2026-11-30 with the cost table it
+  wrote; the modules are to be measured again with the repo's `tools/module_bench` (framework/modular/module_costs.h).
   - HWV1 uploads on COM9 (its CH343) and prints on COM8 (native USB).
 - On the board now: the normal `hwv1` build.
 

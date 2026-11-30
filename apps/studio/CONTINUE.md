@@ -6,7 +6,7 @@ the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 ## Session todo (updated 2026-11-15)
 
 **Latest (2026-11-15, committed de94e75 .. da059be on `synthlab`):** the cycles wallet and the patch's voice count; the modules
-measured on HWV1 (module_costs.h); Export > Engine writes every module; Export > Engine synth; the merged list (Float / Engine per
+measured on HWV1 (module_costs.h; emptied 2026-11-30, to be measured again); Export > Engine writes every module; Export > Engine synth; the merged list (Float / Engine per
 module); switch groups. The details and the open items are in the dated sections at the end of this file ("the voice count and a
 cycles wallet", "the user's next batch"). **Waiting on the user:**
 - try the PATCH tab's new parts by hand (the wallet, the Float / Engine tabs, the groups);

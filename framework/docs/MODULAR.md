@@ -75,8 +75,10 @@ group as on and a selector's dearest group.
 ### The cycles wallet: what a patch costs on the board
 
 `module_costs.h` holds what each module costs on the board, in CPU cycles per 32-frame block. It also holds the engine's costs: its
-fixed cost, its share per voice, a generated voice's own work, and a modulation cable by curve. All were measured on HWV1 by
-apps/synthlab's bench (its README, "The modules' bench"), which writes the table. `cost.h` adds them up for a patch:
+fixed cost, its share per voice, a generated voice's own work, and a modulation cable by curve. **It is empty for now** (2026-11-30):
+the HWV1 table of 2026-11-15 was out of date and went with the SynthLab bench that wrote it; `tools/module_bench` is to measure the
+modules again and write it. Until then every module counts 0, is reported as not measured, and the wallet shows "not measured".
+`cost.h` adds them up for a patch:
 - each voice pays the VOICE area's modules with their values (a module set to its slowest value costs its worst), their cables and
   the engine's share;
 - the FX area is paid once;

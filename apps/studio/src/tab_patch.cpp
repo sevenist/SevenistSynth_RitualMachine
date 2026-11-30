@@ -449,9 +449,19 @@ void draw_wallet(wg_ctx_t &c, gui_rect_t r) {
     const int fit = mod::voices_in_budget(p, mod::kMaxPatchVoices);
     if (c.hot == sid)
         wg_set_hint(&c, "The synth's voice count on the board (at most %d): %s", mod::kMaxPatchVoices,
+                    !mod::costs_measured() ? "no cost table yet, the budget is not checked" :
                     fit ? (fit >= mod::kMaxPatchVoices ? "the budget fits them all" : "the budget fits fewer (see the bar)") : "the budget does not fit one voice");
 
     const gui_rect_t bar = gui_rect(r.x + 84, r.y + 1, std::max(40, r.w - 84 - 2), r.h - 2);
+    if (!mod::costs_measured()) {                       // no cost table yet (module_costs.h): the bar says so, nothing is added up
+        wg_fill(&c, bar, t.bg);
+        wg_frame(&c, bar, t.line);
+        wg_text_small(&c, bar.x + 4, bar.y + 9, "CPU: not measured", t.text);
+        if (inside(bar, in.x, in.y))
+            wg_set_hint(&c, "No cost table yet: the modules are to be measured on the board again (tools/module_bench, which is to write "
+                            "framework/modular/module_costs.h)");
+        return;
+    }
     const float budget = static_cast<float>(pc.budget ? pc.budget : 1);
     const float used = static_cast<float>(pc.total) / budget;
     const uint16_t col = used > 0.9f ? t.warn : (used > 0.75f ? CANVAS_HEX(0xF5C542) : t.accent);

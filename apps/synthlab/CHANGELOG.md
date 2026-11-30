@@ -2,6 +2,12 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-11-30: the modules' bench removed
+
+- For developers: the environments `hwv2_bench`, `hwv1_bench`, `hwv1_bench_rm`, `src/bench_esp32.cpp` and `tools/module_bench.py` are
+  removed, with the cost table they wrote (framework/modular/module_costs.h, now empty). The repo's `tools/module_bench` (QEMU and the
+  board) is the bench now; the host tests' `bench` stays.
+
 ## 2026-11-15: engine synths
 
 - **A synth can be an engine graph** (`lab::make_graph_synth`, `lab::GraphSynth`: SynthLab Studio's Export > Engine synth writes

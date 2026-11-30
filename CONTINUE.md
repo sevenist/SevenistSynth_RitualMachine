@@ -258,7 +258,8 @@ the decisions are in DESIGN.md, ADR-049 addenda 6 and 7.
   engine type "F<name>": one shared host around its float code, its description made at registration, ids 128..191. Each nulls
   against the modular runner between -66 and -99 dB (`framework/tests/test_modular_types.cpp`; the library's test build now compiles
   modular/catalog, patch, engine_modules).
-- **The modules' cost table** `framework/modular/module_costs.h` is generated from the board by apps/synthlab's bench.
+- **The modules' cost table** `framework/modular/module_costs.h` is empty since 2026-11-30 (the old table and SynthLab's bench removed):
+  to be measured again and written by `tools/module_bench`.
   `framework/modular/cost.h` adds it up for a patch.
 - **Trap found:** an `SC_HOT` function in a class template is instantiated once per template argument, every copy in internal RAM (64
   hosts did not fit). Keep a hot function out of templates, or shared.

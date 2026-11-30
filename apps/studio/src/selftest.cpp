@@ -459,21 +459,13 @@ void test_merged_list() {
     synth_select(0);
 }
 
-// The cycles wallet (framework/modular/cost.h): a patch's cost on the board from the table measured there (module_costs.h), by module,
-// cable and voice; a module at its slowest value costs its worst; the voices the budget fits; the patch's voice count through its text,
-// into the exported synth (its Options) and into the Modular synth (the studio plays it as the board will).
-void test_patch_wallet() {
+// The wallet's sums, from the measured table (module_costs.h): by module, cable and voice; a module at its slowest value costs its
+// worst; the voices the budget fits. Only with a table (none until the modules are measured again: tools/module_bench).
+void wallet_sums(mod::Patch &p, int osc, int out) {
     const mod::BoardCost &b = mod::kBoardCost;
     CHECK(b.budget > 100000 && b.engine_voice > 0 && b.voice_block > 0 && mod::module_cost("Osc") && mod::module_cost("VoiceOut"),
           "the cost table is there (%s, %s: %u cycles a block)", b.board, b.measured, static_cast<unsigned>(b.budget));
 
-    // Note -> Osc -> VoiceOut, no FX: the table's numbers added up
-    mod::Patch p;
-    p.clear();
-    p.add(mod::find_module("Note"), mod::kVoiceArea, 0, 0);
-    const int osc = p.add(mod::find_module("Osc"), mod::kVoiceArea, 140, 0)->id;
-    const int out = p.add(mod::find_module("VoiceOut"), mod::kVoiceArea, 280, 0)->id;
-    p.connect(osc, 0, out, 0, false, 1.f);
     const uint32_t voice = b.engine_voice + b.voice_block + mod::module_cost("Note")->cycles + mod::module_cost("Osc")->cycles +
                            mod::module_cost("VoiceOut")->cycles;
     const mod::PatchCost pc = mod::patch_cost(p, 3);
@@ -522,7 +514,7 @@ void test_patch_wallet() {
     const int fit = mod::voices_in_budget(p, mod::kMaxPatchVoices);
     CHECK(fit >= 1 && mod::patch_cost(p, fit).total <= b.budget && (fit == mod::kMaxPatchVoices || mod::patch_cost(p, fit + 1).total > b.budget),
           "the budget fits %d voice(s) of this patch", fit);
-    // an engine module (RM ...): measured through the adapter (hwv1_bench_rm), counted like the others
+    // an engine module (RM ...): counted like the others when the table has it
     if (const mod::ModuleDef *rm = mod::find_module("RMOsc")) {
         const uint32_t before_rm = mod::patch_cost(p, 1).voice;
         const int id = p.add(rm, mod::kVoiceArea, 0, 300)->id;
@@ -538,6 +530,27 @@ void test_patch_wallet() {
         q.clear();
         q.add(&fake, mod::kVoiceArea, 0, 0);
         CHECK(mod::patch_cost(q, 1).unmeasured == 1, "a module not in the table is reported");
+    }
+}
+
+// The cycles wallet (framework/modular/cost.h): a patch's cost on the board from the table measured there (module_costs.h), or, with
+// no table yet, every module reported as not measured; the patch's voice count through its text, into the exported synth (its Options)
+// and into the Modular synth (the studio plays it as the board will).
+void test_patch_wallet() {
+    const mod::BoardCost &b = mod::kBoardCost;
+    // Note -> Osc -> VoiceOut, no FX
+    mod::Patch p;
+    p.clear();
+    p.add(mod::find_module("Note"), mod::kVoiceArea, 0, 0);
+    const int osc = p.add(mod::find_module("Osc"), mod::kVoiceArea, 140, 0)->id;
+    const int out = p.add(mod::find_module("VoiceOut"), mod::kVoiceArea, 280, 0)->id;
+    p.connect(osc, 0, out, 0, false, 1.f);
+    if (mod::costs_measured()) wallet_sums(p, osc, out);
+    else {
+        const mod::PatchCost pc = mod::patch_cost(p, 3);
+        CHECK(b.budget > 100000 && !mod::module_cost("Osc") && pc.unmeasured == 3 && pc.voice == 0 && pc.total == 0 && pc.engine_total == 0,
+              "no cost table yet: the 3 modules reported as not measured, nothing added up (budget %u cycles a block)",
+              static_cast<unsigned>(b.budget));
     }
 
     // the voice count through the text; an older file: 6; a count out of range: skipped

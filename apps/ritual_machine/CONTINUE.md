@@ -10,9 +10,6 @@ are the ADRs.
 
 ### Built, waiting for the user's try on the board
 
-- [ ] **The Input sound type** (2026-11-30, ADR-053): the SM58 on CN3 through row M, the INPUT page's meter while speaking (Gain 24 dB),
-  Chan L vs L-R, Rec Wet and Dry onto a pad, the Pads section and back (the input off, then on), a heavy row M (HD, RV) with the input
-  on (any dropout: the duplex read pacing the audio task). In the simulator: the PC's microphone (from: user)
 - [ ] **The new modules** (2026-11-29, CHANGELOG): the envelope follower (EF), the OSC's SubH and Byte waves, Gain (GN), Glitch (GL),
   Strings MULTI, a Mix as a modulation target. Host-tested in the six configurations; not listened to. My readings of MULTI to
   confirm: Det is an offset of the voice's own Det (its two oscillators' spread), not a fine tune of the copy; line 1 shows the voice's
@@ -37,6 +34,10 @@ are the ADRs.
   A 4-bit canvas would save 40 KB more, only if the memory is wanted (from: user)
 
 ### Wanted, not started
+
+- [ ] **A guitar on the input needs a preamp** (the user, 2026-11-30, after trying the Input type: "all working"): the codec's inputs
+  are a mic level, low impedance load; a pickup wants about 1 MOhm. Hardware (a buffer before CN3 / CN4, or an outboard preamp), not
+  firmware. Later on the same engine node: the IN module for the other types, the input in the Pads section (ADR-053) (from: user)
 
 - [ ] **Each sound type gets its own GUI** (the user, 2026-11-29): FM first, then Strings (they share the Modular rack map for now: no
   modulator can be inserted in their patch, FM is hard to set up). A plan to devise with the user; nothing decided on the shape (from: user)

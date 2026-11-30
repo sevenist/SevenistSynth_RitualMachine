@@ -1325,7 +1325,7 @@ SEQ view only (Back navigates on the map); keys.cfg names each User layout's nea
 drive node pages now). The main view is the sequencer. A User layout can carry a whole control setup, switched with one key. Not
 looked at on a board yet: the R1..R3 tick, the AMP / voice tiles on the real screens, the layouts' LEDs.
 
-### ADR-053: The Input sound type: the board's input through row M, recorded Wet or Dry (Accepted; user choices of 2026-11-30; built on the `ritual-tab` working tree, host-tested, NOT flashed)
+### ADR-053: The Input sound type: the board's input through row M, recorded Wet or Dry (Accepted; user choices of 2026-11-30; built on branch `input-type`, `afedd4d`; flashed and tried by the user on HWV2 2026-11-30: "all working")
 
 **Why.** The second prototype's ES8388 has two input jacks (CN3 to LIN1 / RIN1, CN4 to LIN2 / RIN2, read from the PCB). The user
 tried an SM58 on CN3 through the bring-up test's loopback (`apps/HWV2_selftest`, 2026-11-30: "the mic works on CN3") and asked for
@@ -1356,5 +1356,6 @@ tried an SM58 on CN3 through the bring-up test's loopback (`apps/HWV2_selftest`,
 
 **Consequences.** One more type through every place that lists them (25 or so: the type checks, the map, the SOUND tab without Voices,
 the info box, presets). The default Gain is 24 dB, for a dynamic mic: a line-level source on the jack will clip until it is lowered.
-Not tried on the board: the duplex I2S under the full synth, the input's noise at 24 dB, the latency heard through headphones, the
-meter's cost. Open: the IN module (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
+Tried on the board by the user (2026-11-30): "all working"; a guitar will need a preamp (its pickup wants a high impedance load the
+codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
+(decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.

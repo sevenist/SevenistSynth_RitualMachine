@@ -48,8 +48,9 @@ C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py 
 ```
 
 In VS Code: PlatformIO's own Upload button only appears with the app's folder open (`apps/ritual_machine`, the one that holds
-`platformio.ini`; open `oled_sim.code-workspace` and pick `ritual_machine` in PlatformIO's status bar). From the repo root use
-**Terminal > Run Task > "Firmware: upload (Ritual Machine)"** (tasks in `oled_sim.code-workspace`; `upload.ps1`).
+`platformio.ini`; open `sevenist.code-workspace` and pick `ritual_machine` in PlatformIO's status bar). From the repo root use
+**Terminal > Run Task > "Firmware: upload (Ritual Machine)"** (HWV2; "Firmware: upload HWV1 (Ritual Machine)" for the first prototype;
+tasks in `sevenist.code-workspace`; `upload.ps1`).
 
 > **Warning: never type a bare `pio`.** `pio` on PATH is `Python313\Scripts\pio.exe` (PlatformIO 6.2.0 installed into the user's Python 3.13). It sees that
 > `C:\.platformio\penv` was made with Python 3.11, tries to recreate it with 3.13, fails (`uv installation via pip failed with exit code 106`) and leaves the penv

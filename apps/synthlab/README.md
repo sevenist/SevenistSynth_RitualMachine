@@ -20,7 +20,7 @@ From the repo root:
 .\apps\synthlab\tools\build_tests.ps1   # its host tests (also run by .\test.ps1): every synth checked, a WAV of each in build/wav/
 ```
 
-The firmware: open `oled_sim.code-workspace` in VS Code, pick the folder `synthlab` in the PlatformIO status bar, build and upload
+The firmware: open `sevenist.code-workspace` in VS Code, pick the folder `synthlab` in the PlatformIO status bar, build and upload
 (environment `hwv2`, or `hwv1` for the first prototype: the engine at 44.1 kHz there). From a shell, only
 `C:\.platformio\penv\Scripts\pio.exe run -d apps/synthlab -e hwv1`, never a bare `pio`. The desktop program drawn as HWV1:
 `.\build.ps1 -App synthlab -Board hwv1`, then `.\run.ps1 -App synthlab -Board hwv1`.

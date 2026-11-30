@@ -27,14 +27,14 @@ Set-Name "README.md" "apps/$From" "apps/$Name"
 Set-Name "README.md" "-App $From" "-App $Name"
 
 # VS Code's workspace lists every app as a folder of its own (the PlatformIO extension builds the folder that holds a platformio.ini).
-$ws = Join-Path $root "oled_sim.code-workspace"
+$ws = Join-Path $root "sevenist.code-workspace"
 $folder = '{ "name": "template", "path": "apps/template" }'
 $search = '"apps/template": true'
 $text = if (Test-Path $ws) { [IO.File]::ReadAllText($ws) } else { "" }
 if ($text.Contains($folder) -and $text.Contains($search)) {
     $text = $text.Replace($folder, "$folder,`n        { `"name`": `"$Name`", `"path`": `"apps/$Name`" }").Replace($search, "$search,`n            `"apps/$Name`": true")
     [IO.File]::WriteAllText($ws, $text)
-} else { Write-Host "oled_sim.code-workspace not updated: add apps/$Name to its folders by hand" -ForegroundColor Yellow }
+} else { Write-Host "sevenist.code-workspace not updated: add apps/$Name to its folders by hand" -ForegroundColor Yellow }
 
 Write-Host "Created apps/$Name" -ForegroundColor Green
 Write-Host "  .\build.ps1 -App $Name        build its desktop program"

@@ -31,7 +31,7 @@ From the repo root:
 .\apps\technogen\tools\build_tests.ps1  # its host tests (also run by .\test.ps1); the screens are written to build/*_view.png
 ```
 
-The firmware: open `oled_sim.code-workspace` in VS Code, pick the folder `technogen` in the PlatformIO status bar, build and upload
+The firmware: open `sevenist.code-workspace` in VS Code, pick the folder `technogen` in the PlatformIO status bar, build and upload
 (environment `hwv2`, the only one). From a shell, only `C:\.platformio\penv\Scripts\pio.exe run -d apps/technogen`, never a bare `pio`.
 
 ## The controls

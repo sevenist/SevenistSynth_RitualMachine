@@ -3,11 +3,13 @@
 // tools/new_project.ps1 adds a new app after the template's two lines.
 {
     "folders": [
-        { "name": "oled_sim", "path": "." },
+        { "name": "sevenist", "path": "." },
         { "name": "ritual_machine", "path": "apps/ritual_machine" },
         { "name": "template", "path": "apps/template" },
         { "name": "technogen", "path": "apps/technogen" },
-        { "name": "synthlab", "path": "apps/synthlab" }
+        { "name": "synthlab", "path": "apps/synthlab" },
+        { "name": "HWV2_scanner", "path": "apps/HWV2_scanner" },
+        { "name": "HWV2_selftest", "path": "apps/HWV2_selftest" }
     ],
     "settings": {
         // An app is open twice (inside the repo and as its own folder): the repo's search leaves it to the app's folder.
@@ -15,16 +17,37 @@
             "apps/ritual_machine": true,
             "apps/template": true,
             "apps/technogen": true,
-            "apps/synthlab": true
+            "apps/synthlab": true,
+            "apps/HWV2_scanner": true,
+            "apps/HWV2_selftest": true
         }
     },
     "extensions": {
         "recommendations": ["pioarduino.pioarduino-ide"]
     },
-    // Terminal > Run Task: the firmware from the repo root (upload.ps1: the board found on USB), the simulator.
+    // Terminal > Run Task: the firmware from the repo root (upload.ps1: HWV2 unless -Board hwv1, the board found on USB), the simulator.
     "tasks": {
         "version": "2.0.0",
         "tasks": [
+            {
+                "label": "Firmware: upload HWV1 (Ritual Machine)",
+                "type": "shell",
+                "command": "powershell",
+                "args": [
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    "${workspaceFolder:sevenist}/upload.ps1",
+                    "-Board",
+                    "hwv1"
+                ],
+                "options": {
+                    "cwd": "${workspaceFolder:sevenist}"
+                },
+                "problemMatcher": [],
+                "group": "build"
+            },
             {
                 "label": "Firmware: upload (Ritual Machine)",
                 "type": "shell",
@@ -34,10 +57,10 @@
                     "-ExecutionPolicy",
                     "Bypass",
                     "-File",
-                    "${workspaceFolder:oled_sim}/upload.ps1"
+                    "${workspaceFolder:sevenist}/upload.ps1"
                 ],
                 "options": {
-                    "cwd": "${workspaceFolder:oled_sim}"
+                    "cwd": "${workspaceFolder:sevenist}"
                 },
                 "problemMatcher": [],
                 "group": "build"
@@ -51,11 +74,11 @@
                     "-ExecutionPolicy",
                     "Bypass",
                     "-File",
-                    "${workspaceFolder:oled_sim}/upload.ps1",
+                    "${workspaceFolder:sevenist}/upload.ps1",
                     "-BuildOnly"
                 ],
                 "options": {
-                    "cwd": "${workspaceFolder:oled_sim}"
+                    "cwd": "${workspaceFolder:sevenist}"
                 },
                 "problemMatcher": [],
                 "group": "build"
@@ -69,10 +92,10 @@
                     "-ExecutionPolicy",
                     "Bypass",
                     "-File",
-                    "${workspaceFolder:oled_sim}/build.ps1"
+                    "${workspaceFolder:sevenist}/build.ps1"
                 ],
                 "options": {
-                    "cwd": "${workspaceFolder:oled_sim}"
+                    "cwd": "${workspaceFolder:sevenist}"
                 },
                 "problemMatcher": [],
                 "group": "build"
@@ -86,10 +109,10 @@
                     "-ExecutionPolicy",
                     "Bypass",
                     "-File",
-                    "${workspaceFolder:oled_sim}/run.ps1"
+                    "${workspaceFolder:sevenist}/run.ps1"
                 ],
                 "options": {
-                    "cwd": "${workspaceFolder:oled_sim}"
+                    "cwd": "${workspaceFolder:sevenist}"
                 },
                 "problemMatcher": []
             }

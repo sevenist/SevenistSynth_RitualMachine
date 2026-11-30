@@ -64,7 +64,7 @@ oled_sim/
 **In the Ritual Machine's guide (`apps/ritual_machine/docs/DEVELOPING.md`) a path without a prefix (`src/core/...`, `tools/...`, `tests/...`, `samples_src/`, `sdcard/`,
 `platformio.ini`) is inside `apps/ritual_machine/`,** and `engine/...`, `hal/...`, `ui/...`, `boards/...` are `framework/...`. An app's folder is a whole
 project: its scripts work from anywhere, and the firmware is built from it (`pio run -d apps/ritual_machine`; there is no
-`platformio.ini` at the repo root any more). **In VS Code open `oled_sim.code-workspace`** (File > Open Workspace from File): it
+`platformio.ini` at the repo root any more). **In VS Code open `sevenist.code-workspace`** (File > Open Workspace from File): it
 lists the repo and every app as a folder of its own, which is what the PlatformIO extension needs to build and flash an app (pick
 the app in its status bar). An app shows twice in the explorer; the repo's search leaves its files to the app's folder.
 

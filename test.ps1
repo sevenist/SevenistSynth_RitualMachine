@@ -36,7 +36,12 @@ if ($LASTEXITCODE -ne 0) { $failed += "synthlab" }
 
 Write-Host "##### SynthLab Studio (apps/studio: --selftest)" -ForegroundColor Cyan
 & (Join-Path $PSScriptRoot "apps/studio/build.ps1")
-if ($LASTEXITCODE -eq 0) { & (Join-Path $PSScriptRoot "apps/studio/build/studio.exe") --selftest }
+if ($LASTEXITCODE -eq 0) {
+    # the newer of studio.exe and studio_new.exe: with the studio open, the build writes the second one (the first is locked)
+    $exe = Get-ChildItem (Join-Path $PSScriptRoot "apps/studio/build/studio*.exe") | Where-Object { $_.BaseName -in "studio", "studio_new" } |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+    & $exe.FullName --selftest
+}
 if ($LASTEXITCODE -ne 0) { $failed += "studio" }
 
 if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')" -ForegroundColor Red; exit 1 }

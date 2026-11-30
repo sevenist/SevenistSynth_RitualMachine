@@ -21,7 +21,6 @@ const char *curve_name(int id);                     // "Lin", "Exp", "Log", "S",
 int         curve_by_name(const char *name);        // case-insensitive; -1 when unknown
 // The curves a mapping can choose: the built-ins, then the user curves that exist. step: the next / previous one from `id`.
 int         curve_count(void);
-int         curve_at(int i);
 int         curve_step(int id, int dir);
 
 /* ---- user curves ---- */
@@ -41,7 +40,6 @@ int   curve_user_add_point(int k, int after);               // a point halfway t
 void  curve_user_remove_point(int k, int i);                // a curve keeps at least 2 points
 void  curve_user_set_point(int k, int i, int x, int y);     // x stays between the neighbours (the points keep their order)
 void  curve_user_set_mode(int k, int i, int mode);
-unsigned curves_rev(void);                                  // changes on every edit
 
 // curves.cfg: "curve 1" then "point X Y lin|step" lines. from_text replaces every user curve (false: not a curve file, nothing changed).
 int  curves_to_text(char *buf, int cap);

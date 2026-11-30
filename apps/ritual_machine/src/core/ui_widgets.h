@@ -41,8 +41,6 @@ typedef struct { const char *label; float frac; ui_colour_t col; float knob; } u
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator);
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds
-void uw_chip(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *text, ui_colour_t c);
-int  uw_chip_w(u8g2_t *g, const gui_style_t *st, const char *text);             // the width a chip needs for its text
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family);
 void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, bool focused);
 void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label, const char *value, float frac, ui_colour_t family,

@@ -185,7 +185,6 @@ void synth_render(int16_t *stereo, int frames) { host.render(stereo, frames); }
 void synth_update() { host.update(); }
 void synth_note_on(int midi_note, int velocity127) { if (host.ready()) eng.note_on(midi_note, velocity127); }
 void synth_note_off(int midi_note) { if (host.ready()) eng.note_off(midi_note); }
-void synth_all_notes_off() { if (host.ready()) eng.all_notes_off(); }
 
 void synth_select(int index) {
     if (index < 0 || index >= lab::kSynthCount) return;

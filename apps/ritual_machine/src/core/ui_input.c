@@ -707,11 +707,6 @@ bool synth_ui_macro_add(synth_ui_t *ui, int k, const macro_t *t) {
     return true;
 }
 
-bool synth_ui_macro_learn(synth_ui_t *ui, const rack_t *rack, int k) {
-    macro_t m;
-    return synth_ui_target_at_cursor(ui, rack, &m) && synth_ui_macro_add(ui, k, &m);
-}
-
 void synth_ui_macro_remove(synth_ui_t *ui, int k, int dest) {
     if (k >= 0 && k < SYNTH_UI_MACROS) mac_remove(&ui->macro[k], dest);
 }

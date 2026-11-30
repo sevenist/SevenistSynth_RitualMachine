@@ -47,7 +47,6 @@ typedef enum { DXP_LEVEL, DXP_COARSE, DXP_FINE, DXP_FIXED, DXP_COUNT } dx7_op_pa
 typedef enum { DXE_LEVEL, DXE_TIME } dx7_eg_field_t;
 
 bool        dx7_op_adjust(dx7_patch_t *p, int op, dx7_op_param_t id, int dir);
-const char *dx7_op_label(dx7_op_param_t id);
 void        dx7_op_format(const dx7_patch_t *p, int op, dx7_op_param_t id, char *out, size_t n);
 
 bool dx7_eg_adjust(dx7_patch_t *p, int op, int point, dx7_eg_field_t field, int dir);
@@ -74,9 +73,8 @@ float       dx7_value_get(const dx7_patch_t *p, int op, int v);
 bool        dx7_value_set(dx7_patch_t *p, int op, int v, float x);
 int         dx7_value_steps(int op, int v);
 
-// Level (0..99) -> linear amplitude (2 at 99, halving every 8 steps) and envelope value.
+// Level (0..99) -> linear amplitude (2 at 99, halving every 8 steps).
 float dx7_amp(int level);
-float dx7_env_value(int level);
 
 #ifdef __cplusplus
 }

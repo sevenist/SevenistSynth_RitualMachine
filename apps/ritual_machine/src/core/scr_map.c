@@ -499,12 +499,6 @@ int synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t)
     return 1;
 }
 
-int synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack) {
-    if (!map_on_show(ui) || ui->map_zoom != 1 || ui->map_act != MAP_ACT_NONE) return -1;
-    const int node = ui->row - 1;                                // (element i = node i; a module's node is its slot)
-    return node >= 0 && node < rack->count ? node : -1;
-}
-
 /* ---------------- drawing ---------------- */
 
 static gui_rect_t g_view;                // the map's part of the screen (layout -> tile_draw: zoomed out, a node cut at its edges)

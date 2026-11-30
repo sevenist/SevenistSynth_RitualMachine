@@ -26,17 +26,11 @@ These are the most groovebox-like. They are just reads from a buffer; 1 s of mon
 
 | Effect | Cost | What it does |
 |---|---|---|
-| **Beat repeat / stutter** | free | Captures a slice locked to the tempo (1/4 to 1/64) and loops it. Per-repeat pitch drop or level decay and a chance knob make it sound more alive. |
-| **Tape stop / spin-up** | free | Reads the buffer at a speed that ramps down to 0, with linear interpolation. A great performance button. |
+| **Spin-up** | free | Glitch's tape stop the other way: the buffer read at a speed that ramps up from 0. Could be a third Glitch mode. |
 | **Reverse delay** | free | Reads chunks backwards, with a short crossfade at each chunk edge. |
 | **Pitch shifter (2 crossfaded taps)** | cheap | The classic delay-line pitch shifter. Much cheaper than SpectralFx's phase-vocoder PITCH mode (the Reverb has no shimmer). Also gives octave-up/down "harmonizer" sounds. |
 | **Dub-delay feedback chain** | cheap | The Delay already damps its feedback; what is missing is a drive stage (and a band-pass) in the loop. Pushing the feedback makes it self-oscillate in a musical way. Could be new Delay parameters rather than a new module. |
 | **Rotary speaker (Leslie)** | cheap | A delay modulated for Doppler, plus amplitude modulation, at two speeds with a ramp between them. |
-
-Notes:
-
-- The repeat grid comes from the tempo (BPM and PPQ give the slice length in samples), not from wall-clock time.
-- Stutter works best on percussive material: drum loops and short vocal hits.
 
 ## Distortion and lo-fi
 
@@ -57,14 +51,12 @@ Half-wave rectification, companding and per-harmonic Chebyshev could be new Shap
 |---|---|---|
 | **Formant / vowel filter** | medium | 2 or 3 bandpass SVFs with one knob that morphs through A-E-I-O-U. Very expressive on drums and bass. (OSCX's VOWEL and FOF are oscillators; this filters any input.) |
 | **Allpass dispersion ("laser")** | cheap | 4 to 16 allpass stages in series smear the pitch on transients: zaps and chirps on kicks and snares. |
-| **Auto-wah** | cheap | An envelope follower drives the existing Filter. |
 | **DJ filter** | cheap | One knob: lowpass to the left, highpass to the right, flat in the middle. Can be a macro on Filter. |
 
 ## Dynamics and rhythm
 
 | Effect | Cost | What it does |
 |---|---|---|
-| **Envelope follower (mod source)** | free | Enables auto-wah, ducking, and side-chaining any parameter. The highest reuse value of anything here. |
 | **Ducker (side-chain pump)** | free | A gain envelope fired by a trigger or the kick, with no detection needed. |
 | **Trance gate** | free | A step-sequenced gain pattern locked to the tempo, with smoothed edges. |
 | **Transient shaper** | cheap | Two envelope followers (fast minus slow) give attack and sustain knobs. |
@@ -74,25 +66,26 @@ Half-wave rectification, companding and per-harmonic Chebyshev could be new Shap
 
 | Generator | Cost | What it does |
 |---|---|---|
-| **Bytebeat** | free | Integer formulas on t, such as `t*(t>>5\|t>>8)`, with 8 presets and 3 parameters. Extremely creative for almost no cost. |
 | **Noise colours** | free | Pink noise (the 3-pole Paul Kellet filter), brown noise, and velvet noise. (Only white noise exists, in Osc, besides the Braids / Plaits noise models.) |
-| **Subharmonic dividers** | free | Square waves at f/2 to f/16, mixed together (Trautonium / Subharmonicon style). Deep, organ-like sound. |
 | **Chaos LFO (logistic map, Lorenz)** | free | Organic drift as a mod source. (At audio rate it exists: OSCX's Rössler, Braids' chaos FM.) |
 | **Turing machine** | free | A looping random shift register with a "lock" knob, as a mod or note source. |
 | **Euclidean rhythm generator** | free | Steps, hits and rotation produce a gate pattern. (The step sequencers have probability and ratchet, not this.) |
 
 ## Done
 
-- **Envelope follower** (2026-11-29): the Ritual Machine's EF module, fed by audio cables (engine Follower, `synth_modules.h`).
-- **Bytebeat** and **subharmonic dividers** (2026-11-29): the OSC's Byte and SubH waves (engine OscEngines `BYTE`, `SUBH`).
-- Next agreed: one **Glitch** module (beat repeat, tape stop, reverse; one buffer; an Act value held by a macro or a key).
+Built on 2026-11-29 (the Ritual Machine's CHANGELOG has the details), so taken out of the tables:
+
+- **Envelope follower**: the EF module, fed by audio cables (engine Follower, `synth_modules.h`). With it, **auto-wah** is a patch
+  (EF onto a Filter's cutoff) and **ducking** too (EF at a negative depth onto a Gain's Lvl).
+- **Bytebeat** and **subharmonic dividers**: the OSC's Byte and SubH waves (engine OscEngines `BYTE`, `SUBH`).
+- **Beat repeat** and **tape stop**: the Glitch module (GL), modes Rept and Stop, held by its Act value.
+- **Gain** (GN): a level a modulator can move (tremolo, sidechain).
 
 ## Where to start
 
-1. **Envelope follower.** It makes many existing modules more useful.
-2. **Beat repeat** and **tape stop.** Performance effects, almost no CPU, a natural fit for a groovebox.
-3. **Bytebeat** and **subharmonic dividers.** Unusual sounds for very little code.
-4. **Formant filter.** The most expressive filter on this list.
+1. **Formant filter.** The most expressive filter on this list.
+2. **Reverse delay** and **spin-up**: Glitch's buffer read backwards, or ramping up; possibly two more Glitch modes.
+3. **Trance gate** and **Euclidean rhythms**: patterns locked to the tempo, cheap, a natural fit for a groovebox.
 
 New modules follow ADR-050 (float32, typed Q15/F32 signals) and get a cost entry for the cycles wallet.
 

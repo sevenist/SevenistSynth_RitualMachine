@@ -224,19 +224,6 @@ void Patch::init_default() {
     connect(room, 0, master, 0, false, 1.f);
 }
 
-void node_title(const Patch &p, int index, char *out, size_t size) {
-    if (index < 0 || index >= p.n_nodes) { std::snprintf(out, size, "?"); return; }
-    const ModuleDef *d = p.node[index].def;
-    int rank = 0, same = 0;
-    for (int i = 0; i < p.n_nodes; i++) {
-        if (p.node[i].def != d) continue;
-        same++;
-        if (i <= index) rank++;
-    }
-    if (same > 1) std::snprintf(out, size, "%s %d", d->name, rank);
-    else std::snprintf(out, size, "%s", d->name);
-}
-
 bool is_macro(const Node &n) { return n.def && !std::strcmp(n.def->name, "Macro"); }
 
 void macro_name(const Node &n, char *out, size_t size) {

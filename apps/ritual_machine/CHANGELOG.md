@@ -29,7 +29,10 @@ on the hardware.
   build of `hwv1` starts from scratch (its build folder has the new name; the old `.pio/build/waveshare_esp32s3_pico` can go).
 - The tools are in folders: `tools/gen` (generators), `tools/board` (serial tests on the prototype), `tools/host` (test builders,
   `ui_dump.c`, `ui_stubs.c`), `tools/release` (`make_release.ps1`). `ui_dump.c` compiles again.
-- Removed: `tools/sample_sim_check.cpp`.
+- Removed: `tools/sample_sim_check.cpp`; 14 functions nothing called (found with the simulator's objects, each checked against the
+  firmware and the tests): `curve_at`, `curves_rev`, `dx7_env_value`, `dx7_op_label`, `keymap_pads`, `pseq_param_label`,
+  `pseq_value_label`, `synth_ui_macro_learn`, `synth_ui_map_knob_slot`, `uw_chip`, `uw_chip_w`, `tab_icon` and `ui_module_sprite`
+  (the menu tabs' and the waves' icons, unused since the EDIT view went), `sim_samples_rescan`.
 
 ## 2026-11-29: an envelope follower (EF), two oscillator waves (SubH, Byte), Gain (GN), Glitch (GL), Strings MULTI
 

@@ -281,9 +281,8 @@ bool synth_ui_map_zoom(synth_ui_t *ui, int steps);
 bool synth_ui_map_can_zoom(const synth_ui_t *ui, int dir);    // the map is on show and its zoom can go that way (the Zoom key LEDs)
 // The RACK map at zoom 1 (wide tiles): a module's tile shows RACK_SHOWN values, and R1..R3 drive those of the module under the cursor.
 // map_shown: the values of module `slot`, place by place (its chosen ones, rack_slot_t.shown, then the defaults; -1 = nothing there),
-// returns the places used. map_knob_slot: the module R1..R3 drive now, -1 when the wide map is not on show or the cursor is not on a module.
+// returns the places used.
 int  synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]);
-int  synth_ui_map_knob_slot(const synth_ui_t *ui, const rack_t *rack);
 // The node page (scr_node.c) on a value row: Mod + Select. That value is shown on the module's wide tile (the first free place, else the
 // third), or taken off it when it was there. False: not on a node page's value row. msg: what happened ("R2 Cut", "Cut off the map").
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n);
@@ -360,8 +359,6 @@ bool synth_ui_macro_row(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack
 // when that reads exactly, for drawing); -1 = no destination or not measurable.
 int  synth_ui_macro_pos(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, bool peek);
 bool synth_ui_macro_step(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_def_t *m, int n);
-// learn: adds the parameter under the cursor to macro k (full range, linear); false when there is none, it is already there or the macro is full.
-bool synth_ui_macro_learn(synth_ui_t *ui, const rack_t *rack, int k);
 bool synth_ui_macro_add(synth_ui_t *ui, int k, const macro_t *t);             // the same for a given target
 void synth_ui_macro_remove(synth_ui_t *ui, int k, int dest);
 void synth_ui_macro_describe(const synth_ui_t *ui, const rack_t *rack, int k, char *out, int n);   // "M1 > FL1 Cut +2"

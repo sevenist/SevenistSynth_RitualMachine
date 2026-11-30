@@ -12,7 +12,6 @@ float       curve_eval(int id, float x) { return crv_eval(&g_bank, id, x); }
 const char *curve_name(int id) { return crv_name(id); }
 int         curve_by_name(const char *name) { return crv_by_name(name); }
 int         curve_count(void) { return crv_count(&g_bank); }
-int         curve_at(int i) { return crv_at(&g_bank, i); }
 int         curve_step(int id, int dir) { return crv_step(&g_bank, id, dir); }
 
 const crv_bank_t *curves_bank(void) { return &g_bank; }
@@ -31,7 +30,6 @@ int      curve_user_add_point(int k, int after) { return crv_user_add_point(&g_b
 void     curve_user_remove_point(int k, int i) { crv_user_remove_point(&g_bank, k, i); }
 void     curve_user_set_point(int k, int i, int x, int y) { crv_user_set_point(&g_bank, k, i, x, y); }
 void     curve_user_set_mode(int k, int i, int mode) { crv_user_set_mode(&g_bank, k, i, mode); }
-unsigned curves_rev(void) { return g_bank.rev; }
 
 /* ---------------- curves.cfg (the library's text, framework/control/curve.h) ---------------- */
 

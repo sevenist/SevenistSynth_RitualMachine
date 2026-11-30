@@ -63,10 +63,8 @@ uint64_t pseq_used(const pseq_pattern_t *p);                     // bit k = pad 
 typedef enum { PSH_LEVEL, PSH_PROB, PSH_RATCHET, PSH_LEN, PSH_COUNT } pseq_value_t;
 bool pseq_hit_adjust(pseq_hit_t *h, pseq_value_t what, int dir);
 void pseq_hit_format(const pseq_hit_t *h, pseq_value_t what, char *out, int n);
-const char *pseq_value_label(pseq_value_t what);                 // "Lvl", "Prob", "Rtch", "Len"
 
 bool        pseq_param_adjust(pseq_pattern_t *p, pseq_param_t k, int dir);
-const char *pseq_param_label(pseq_param_t k);
 void        pseq_param_format(const pseq_pattern_t *p, pseq_param_t k, char *out, int n);
 
 uint32_t pseq_hash(const pseq_pattern_t *p);

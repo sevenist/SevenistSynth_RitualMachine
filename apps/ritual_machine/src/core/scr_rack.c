@@ -64,20 +64,6 @@ static const gui_sprite_t *module_sprite(int type) {
     return art ? art : t[type];
 }
 
-// The icon of a module on its pages: an oscillator shows its wave's, 24/osc_<wave name in lower case>.png ("osc_karp", "osc_3saw"), when that
-// image exists; else the module's.
-const gui_sprite_t *ui_module_sprite(const rack_slot_t *s) {
-    if (s->type == MOD_OSC) {
-        char wave[16], name[24];
-        rack_mparam_format(s, MP_OC_WAVE, wave, sizeof wave);
-        for (char *c = wave; *c; c++) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c - 'A' + 'a');
-        snprintf(name, sizeof name, "24/osc_%s", wave);
-        const gui_sprite_t *art = ui_sprite(name);
-        if (art) return art;
-    }
-    return module_sprite(s->type);
-}
-
 /* ---------------- the cells of a row ---------------- */
 
 // A row's cells: (row M of a rack synth: the MIX first), its modules in slot order, the + cell (while the rack has room), the OUT (a branch:

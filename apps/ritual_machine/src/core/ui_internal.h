@@ -107,11 +107,9 @@ bool ui_page_row_flips(const page_t *pg, int row);
 int  module_hidden_count(int type);   // how many hidden settings a module type has behind its cog (then Reset; ADR-046 phase 5)
 // A module's pages: rows on the left, the icon / infos on the right, the preview at the bottom (ui_draw.c); the first page also has the cog, the
 // row after the last one. The motion sequencer and the EG draw their first page by hand and have no cog.
-const gui_sprite_t *ui_module_sprite(const rack_slot_t *s);   // the module's 24 px icon (an oscillator: its wave's, osc_<wave>, when drawn)
 int tab_count(const rack_t *r);
 tab_t tab_kind(const rack_t *r, int idx);
 const char *tab_name(tab_t t);
-const char *tab_icon(tab_t t);   // the sprite name of the tab's top-bar icon ("16/tab_rack"; ui_sprite() gives NULL until the image exists)
 int tab_rows(tab_t t);
 int tab_index_of(const rack_t *r, tab_t t);       // index of the tab of that kind in the current synth type, -1 = the type has none
 void ui_leave_menu(synth_ui_t *ui, const rack_t *rack);   // to the main view, as Menu: the rack's edits applied (ui->rebuild), the pages made again

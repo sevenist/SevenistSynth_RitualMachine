@@ -42,7 +42,6 @@ void        keymap_layers_loaded(void);
 // The Pads section (core/pads.h): its built-in layout (pads 1..16, banks, Select, Mute, Stop all) replaces the chosen one while it is on;
 // the chosen layout and the User keys stay as they are (and are what keys.cfg saves).
 void        keymap_set_pads(bool on);
-bool        keymap_pads(void);
 bool        keymap_dirty(void);                             // changed since the last load / save (a User layout's layers too)
 
 // The card. keymap_load() replaces the state with keys.cfg (false: no card or no file, the state is kept);

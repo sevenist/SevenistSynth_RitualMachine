@@ -12,7 +12,6 @@
 #include "boards/desktop/sim_card.h"
 int sim_samples_init(void);        // sample_sim.cpp
 void sim_samples_shutdown(void);
-int sim_samples_rescan(void);
 int sim_samples_prepare(int index);
 
 #define FAST_BYTES (6u << 20)

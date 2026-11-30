@@ -12,7 +12,6 @@
 // [CONTROL] everything below is called from one thread, never from the audio thread.
 void synth_note_on(int midi_note, int velocity127 = 100);
 void synth_note_off(int midi_note);
-void synth_all_notes_off();
 void synth_select(int index);                   // lab::kSynths[index] plays: its voice mode, then its values (synth_value)
 int  synth_selected();
 void synth_mode_changed();                      // the selected synth's Options changed (the studio's Modular synth: its voices): sent again

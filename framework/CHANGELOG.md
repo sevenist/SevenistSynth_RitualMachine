@@ -13,6 +13,8 @@ What changed in the library (`framework/`) and in the repo as a whole. Each app 
 - `upload.ps1 -App HWV2_scanner` builds the scanner and flashes it with its `flash.ps1` (`-Erase`, `-Loop`). BUILDING.md lists every
   script ("Scripts"): the four everyday commands at the root, the tools by folder.
 - `boards/esp32/board_pins.h`: HWV1's `HW_CARD_READER_ENV` is `hwv1_card_reader` (the Ritual Machine's environments renamed).
+- Removed, called by nothing: `modular/patch.h` `node_title`; SynthLab's `synth_all_notes_off`. `docs/new_ideas.md`: the ideas built
+  on 2026-11-29 (follower, Byte, SubH, Glitch's repeat and stop, Gain) out of the tables.
 
 ## 2026-11-30: the second prototype's bring-up firmware
 

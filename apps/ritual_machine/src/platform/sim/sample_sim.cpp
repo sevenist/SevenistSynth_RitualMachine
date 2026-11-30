@@ -194,8 +194,6 @@ void sim_samples_shutdown(void) {
     if (g_io.joinable()) g_io.join();
 }
 
-int sim_samples_rescan(void) { if (g_dir.empty()) find_dir(); return engine_synth_sample_count(); }   // (the card has its folders now)
-
 void sim_samples_hide(int index) { engine_synth_catalog_remove(index); }
 
 int sim_samples_prepare(int index) { return convert(index) ? 1 : 0; }

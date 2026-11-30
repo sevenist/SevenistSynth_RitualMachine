@@ -111,9 +111,6 @@ struct Patch {
 
 bool fits_area(const ModuleDef *d, int area);      // its scope allows that area (a Note per voice, the Voices on the sum)
 
-// "Osc 2": the module's name and its rank among the patch's modules of that kind (1 when it is the only one: "Osc").
-void node_title(const Patch &p, int index, char *out, size_t size);
-
 // The Macros: a patch's parameters for the player of the synth made from it (the Macro module, modules.h MacroM).
 constexpr const char *kMacroSection = "MACROS";
 bool is_macro(const Node &n);

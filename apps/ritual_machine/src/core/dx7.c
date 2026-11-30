@@ -9,7 +9,6 @@ void dx7_load_factory(dx7_patch_t *p, int index) {
 }
 
 float dx7_amp(int level)       { return 2.0f * exp2f((float)(level - 99) / 8.0f); }
-float dx7_env_value(int level) { return exp2f((float)(level - 99) / 8.0f); }
 
 /* ---------------- operator parameters ---------------- */
 
@@ -53,11 +52,6 @@ bool dx7_op_adjust(dx7_patch_t *p, int op, dx7_op_param_t id, int dir) {
     }
     default: return false;
     }
-}
-
-const char *dx7_op_label(dx7_op_param_t id) {
-    static const char *const l[DXP_COUNT] = {"Lvl", "Crs", "Fine", "Fix"};
-    return l[id];
 }
 
 void dx7_op_format(const dx7_patch_t *p, int op, dx7_op_param_t id, char *out, size_t n) {

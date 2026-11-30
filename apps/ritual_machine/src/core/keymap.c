@@ -215,7 +215,6 @@ void keymap_init(void) {
 int keymap_layout(void) { return g_layout; }
 
 void keymap_set_pads(bool on) { if (on != g_pads) { g_pads = on; expand(); } }
-bool keymap_pads(void) { return g_pads; }
 const char *keymap_layout_name(int l) { return l >= 0 && l < KEYMAP_LAYOUTS ? layout_names[l] : "?"; }
 
 void keymap_select(int l) {

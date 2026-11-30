@@ -366,13 +366,6 @@ const char *tab_name(tab_t t) {
     return n[t];
 }
 
-const char *tab_icon(tab_t t) {
-    static const char *const n[] = {"16/tab_rack", "16/tab_general", "16/tab_algorithm", "16/tab_operator", "16/tab_envelope", "16/tab_fx",
-                                    "16/tab_samples", "16/tab_keys", "16/tab_modifiers", "16/tab_macros", "16/tab_curves", "16/tab_leds", "16/tab_joy", "16/tab_presets",
-                                    "16/tab_general" /* SOUND: GENERAL's icon until one is painted */, "16/tab_general" /* MACHINE: the same */, "16/tab_rack" /* MAP: the rack's until one is painted */};
-    return n[t];
-}
-
 /* ---------------- views (ADR-046 phase 3) ---------------- */
 
 const char *synth_ui_view_name(view_t v) {

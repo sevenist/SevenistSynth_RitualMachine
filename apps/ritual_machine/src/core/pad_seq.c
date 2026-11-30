@@ -86,11 +86,6 @@ void pseq_hit_format(const pseq_hit_t *h, pseq_value_t what, char *out, int n) {
     }
 }
 
-const char *pseq_value_label(pseq_value_t what) {
-    static const char *const l[PSH_COUNT] = {"Lvl", "Prob", "Rtch", "Len"};
-    return what < PSH_COUNT ? l[what] : "?";
-}
-
 bool pseq_param_adjust(pseq_pattern_t *p, pseq_param_t k, int dir) {
     uint8_t *v = k == PSP_STEPS ? &p->steps : k == PSP_SWING ? &p->swing : k == PSP_RATE ? &p->rate : &p->dir;
     static const int lo[PSP_COUNT] = {1, 0, 0, 0}, hi[PSP_COUNT] = {SEQ_MAX_STEPS, 50, SQR_COUNT - 1, SQD_COUNT - 1}, st[PSP_COUNT] = {1, 5, 1, 1};
@@ -98,11 +93,6 @@ bool pseq_param_adjust(pseq_pattern_t *p, pseq_param_t k, int dir) {
     const bool changed = nv != *v;
     *v = (uint8_t)nv;
     return changed;
-}
-
-const char *pseq_param_label(pseq_param_t k) {
-    static const char *const l[PSP_COUNT] = {"Steps", "Swing", "Rate", "Dir"};
-    return k < PSP_COUNT ? l[k] : "?";
 }
 
 void pseq_param_format(const pseq_pattern_t *p, pseq_param_t k, char *out, int n) {

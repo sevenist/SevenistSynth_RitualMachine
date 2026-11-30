@@ -252,22 +252,6 @@ void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, boo
     u8g2_SetFont(g, font);
 }
 
-int uw_chip_w(u8g2_t *g, const gui_style_t *st, const char *text) {
-    u8g2_SetFont(g, SMALL);
-    const int w = u8g2_GetStrWidth(g, text) + 5;
-    u8g2_SetFont(g, st->font);
-    return w;
-}
-
-void uw_chip(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *text, ui_colour_t c) {
-    ui_ink(g, c);
-    u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
-    ui_ink(g, UC_TEXT);
-    u8g2_SetFont(g, SMALL);
-    uw_text(g, r.x + 2, r.y + r.h - 2, text, c);
-    u8g2_SetFont(g, st->font);
-}
-
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family) {
     const int base = baseline_mid(g, r);
     const int rw = u8g2_GetStrWidth(g, right);

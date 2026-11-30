@@ -296,7 +296,7 @@ TEST(macros_tab_add_links_another_macro) {
     CHECK(!ui->learn_req && ui->macro_link == 0);
     ui->row = 9;
     ev_tap(CTL_JOY_LEFT);
-    CHECK_EQ(ui->macro_link, 8);                                           // from Learn, the other way: M8
+    CHECK_EQ(ui->macro_link, SYNTH_UI_MACROS);                             // from Learn, the other way: the last macro, M16 (MAC_SET_MAX)
     ev_tap(CTL_JOY_RIGHT);
     CHECK_EQ(ui->macro_link, 0);                                           // back to Learn
 }

@@ -33,7 +33,30 @@ void wg_init(wg_ctx_t *c, canvas_t *cv) {
     c->theme = wg_default_theme;
 }
 
+// While a menu is open the widgets see c->in_copy: without the pointer over the menu, the press that closes it, and the keys (the menu's).
+static const wg_input_t *menu_filter(wg_ctx_t *c, const wg_input_t *in) {
+    c->menu_n = 0;
+    c->menu_cy = 2;
+    if (!c->menu_id) return in;
+    c->menu_in = *in;
+    c->in_copy = *in;
+    wg_input_t *w = &c->in_copy;
+    const uint8_t any = WG_BTN_LEFT | WG_BTN_RIGHT | WG_BTN_MIDDLE;
+    const bool over = c->menu_r.w > 0 && inside(c->menu_r, in->x, in->y);
+    if ((in->pressed & any) && !over) {                     // a press outside: closes it, and goes nowhere else
+        c->menu_id = 0;
+        w->pressed = 0;
+        w->double_click = 0;
+        return w;
+    }
+    if (over) { w->x = w->y = -10000; w->pressed = w->released = 0; w->double_click = 0; w->wheel = 0; }
+    w->nkeys = 0;
+    w->text[0] = 0;
+    return w;
+}
+
 void wg_begin(wg_ctx_t *c, const wg_input_t *in) {
+    in = menu_filter(c, in);
     c->in = in;
     c->hot = 0;
     c->focus_seen = false;
@@ -43,7 +66,7 @@ void wg_begin(wg_ctx_t *c, const wg_input_t *in) {
     c->tab_move = 0;
     c->hint[0] = 0;
     for (int i = 0; i < in->nkeys; i++)
-        if (in->keys[i].down && in->keys[i].key == WG_KEY_TAB) c->tab_move += (in->mods & WG_MOD_SHIFT) ? -1 : 1;
+        if (in->keys[i].down && in->keys[i].key == WG_KEY_TAB && !(in->mods & WG_MOD_CTRL)) c->tab_move += (in->mods & WG_MOD_SHIFT) ? -1 : 1;   // (Ctrl+Tab: the app's)
     if (wg_key_pressed(in, WG_KEY_ESC)) c->focus = 0;
     c->dnd_dropped = c->dnd_kind != WG_DND_NONE && (in->released & WG_BTN_LEFT);
     u8g2_SetFontMode(c->g, 1);
@@ -59,9 +82,12 @@ static void draw_dnd(wg_ctx_t *c) {
     wg_text_small(c, box.x + 3, box.y + 8, c->dnd_label, t->bg);
 }
 
+static void draw_menu(wg_ctx_t *c);
+
 void wg_end(wg_ctx_t *c) {
     const wg_input_t *in = c->in;
     if (c->dnd_kind != WG_DND_NONE && !c->dnd_dropped) draw_dnd(c);
+    draw_menu(c);
     if (c->tab_move && c->norder > 0) {                     // Tab: the next / previous widget of this frame's order
         int at = -1;
         for (int i = 0; i < c->norder; i++) if (c->order[i] == c->focus) at = i;
@@ -272,7 +298,7 @@ int wg_knob(wg_ctx_t *c, int id, gui_rect_t r, float *v, const wg_knob_t *k) {
         const float dx = (float)(in->x - cx), dy = (float)(in->y - cy), d = sqrtf(dx * dx + dy * dy);
         c->press_part = (k->ring && ring_v && d >= (float)R + 0.5f && d <= (float)R + 6.f) ? 1 : 0;
         c->press_v = c->press_part ? *ring_v : *v;
-        if (in->double_click && c->press_part == 0) { *v = k->def; c->press_v = k->def; }
+        if ((in->double_click || (in->mods & WG_MOD_CTRL)) && c->press_part == 0) { *v = k->def; c->press_v = k->def; }
     }
     if (active && (in->buttons & WG_BTN_LEFT)) {            // dragging: up = more (relative, Shift finer)
         const float sens = shift(c) ? 0.001f : 0.005f;
@@ -286,7 +312,8 @@ int wg_knob(wg_ctx_t *c, int id, gui_rect_t r, float *v, const wg_knob_t *k) {
             *v = quantize(c->press_v, k->steps);
         }
     }
-    if (c->hot == id && in->wheel && c->active == 0) *v = quantize(*v + (float)in->wheel * step, k->steps);
+    if (c->hot == id && in->wheel && c->active == 0)
+        *v = quantize(*v + (float)in->wheel * step * ((in->mods & WG_MOD_CTRL) ? 10.f : 1.f), k->steps);
     const wg_keys_t keys = wg_focus_keys(c, id);
     if (keys.steps) *v = quantize(*v + (float)keys.steps * step, k->steps);
     if (keys.home) *v = 0.f;
@@ -328,7 +355,7 @@ bool wg_slider(wg_ctx_t *c, int id, gui_rect_t r, float *v, float def, const cha
     const bool active = wg_behavior(c, id, r, true);
     if (active && !was_active) {
         c->press_v = *v;
-        if (in->double_click) { *v = def; c->press_v = def; }
+        if (in->double_click || (in->mods & WG_MOD_CTRL)) { *v = def; c->press_v = def; }
     }
     if (active && (in->buttons & WG_BTN_LEFT)) {
         c->press_v += (float)(in->x - c->press_x) / (float)(r.w > 1 ? r.w : 1) * (shift(c) ? 0.2f : 1.f);
@@ -374,3 +401,106 @@ bool wg_drop_target(wg_ctx_t *c, gui_rect_t r, int kind, int *value) {
 }
 
 bool wg_dragging(const wg_ctx_t *c, int kind) { return c->dnd_kind == kind; }
+
+/* ---------------- a popup menu ---------------- */
+
+#define MENU_ROW 12
+#define MENU_SEP 5
+
+void wg_menu_open(wg_ctx_t *c, int id) {
+    c->menu_id = id;
+    c->menu_r = gui_rect(c->in->x + 2, c->in->y + 2, 0, 0);    // (its size: once its items are known, at wg_end)
+    c->menu_sel = -1;
+    c->menu_pick = -1;
+    c->menu_new = true;
+    c->menu_n = 0;
+    c->menu_cy = 2;
+}
+
+bool wg_menu_is_open(const wg_ctx_t *c, int id) { return c->menu_id != 0 && (id == 0 || c->menu_id == id); }
+void wg_menu_close(wg_ctx_t *c) { c->menu_id = 0; }
+
+static wg_menu_item_t *menu_add(wg_ctx_t *c, int id, int kind, const char *label, const char *keys, bool enabled, bool checked) {
+    if (c->menu_id != id || c->menu_n >= WG_MENU_MAX) return NULL;
+    wg_menu_item_t *it = &c->menu_item[c->menu_n++];
+    snprintf(it->label, sizeof it->label, "%s", label ? label : "");
+    snprintf(it->keys, sizeof it->keys, "%s", keys ? keys : "");
+    it->kind = (uint8_t)kind;
+    it->enabled = enabled && kind == 0;
+    it->checked = checked;
+    it->y = (int16_t)c->menu_cy;
+    it->h = (int16_t)(kind == 1 ? MENU_SEP : MENU_ROW);
+    c->menu_cy += it->h;
+    return it;
+}
+
+bool wg_menu_check(wg_ctx_t *c, int id, const char *label, const char *keys, bool enabled, bool checked) {
+    wg_menu_item_t *it = menu_add(c, id, 0, label, keys, enabled, checked);
+    if (!it) return false;
+    const int i = (int)(it - c->menu_item);
+    bool chosen = false;
+    if (c->menu_pick == i) chosen = it->enabled;           // Enter, last frame
+    const wg_input_t *in = &c->menu_in;
+    const gui_rect_t r = gui_rect(c->menu_r.x + 1, c->menu_r.y + it->y, c->menu_r.w - 2, it->h);
+    if (!c->menu_new && c->menu_r.w > 0 && inside(r, in->x, in->y)) {
+        if (it->enabled) c->menu_sel = i;
+        if ((in->released & (WG_BTN_LEFT | WG_BTN_RIGHT)) && it->enabled) chosen = true;
+    }
+    if (chosen) { c->menu_id = 0; c->menu_pick = -1; }
+    return chosen;
+}
+
+bool wg_menu_item(wg_ctx_t *c, int id, const char *label, const char *keys, bool enabled) { return wg_menu_check(c, id, label, keys, enabled, false); }
+void wg_menu_separator(wg_ctx_t *c, int id) { menu_add(c, id, 1, NULL, NULL, false, false); }
+void wg_menu_title(wg_ctx_t *c, int id, const char *text) { menu_add(c, id, 2, text, NULL, false, false); }
+
+static void draw_menu(wg_ctx_t *c) {
+    if (!c->menu_id) return;
+    const bool fresh = c->menu_new;
+    c->menu_new = false;
+    if (c->menu_n == 0 && !fresh) { c->menu_id = 0; return; }      // nothing added it: what it belonged to is gone
+    const wg_input_t *in = &c->menu_in;
+    if (!fresh) {                                                   // the keys: the arrows, Enter, Esc
+        for (int k = 0; k < in->nkeys; k++) {
+            if (!in->keys[k].down) continue;
+            const int key = in->keys[k].key;
+            if (key == WG_KEY_ESC) { c->menu_id = 0; return; }
+            if (key == WG_KEY_ENTER && c->menu_sel >= 0) c->menu_pick = c->menu_sel;
+            if (key == WG_KEY_UP || key == WG_KEY_DOWN) {
+                const int dir = key == WG_KEY_DOWN ? 1 : -1;
+                for (int n = 0, i = c->menu_sel; n < c->menu_n; n++) {
+                    i = ((i < 0 && dir < 0 ? c->menu_n : i) + dir + c->menu_n) % c->menu_n;
+                    if (c->menu_item[i].enabled) { c->menu_sel = i; break; }
+                }
+            }
+        }
+    }
+    const wg_theme_t *t = &c->theme;
+    int lw = 0, kw = 0;
+    for (int i = 0; i < c->menu_n; i++) {
+        const int a = wg_text_w(c, c->menu_item[i].label, c->menu_item[i].kind == 2), b = wg_text_w(c, c->menu_item[i].keys, true);
+        if (a > lw) lw = a;
+        if (b > kw) kw = b;
+    }
+    const int w = 14 + lw + (kw ? 14 + kw : 0) + 8, h = c->menu_cy + 2;
+    int x = c->menu_r.x, y = c->menu_r.y;
+    if (x + w > c->cv->w - 1) x = c->cv->w - 1 - w;
+    if (y + h > c->cv->h - 1) y = c->cv->h - 1 - h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    c->menu_r = gui_rect(x, y, w, h);
+    wg_fill(c, gui_rect(x + 2, y + 2, w, h), t->bg);               // a shadow
+    wg_fill(c, c->menu_r, t->panel);
+    wg_frame(c, c->menu_r, t->line);
+    for (int i = 0; i < c->menu_n; i++) {
+        const wg_menu_item_t *it = &c->menu_item[i];
+        const gui_rect_t r = gui_rect(x + 1, y + it->y, w - 2, it->h);
+        if (it->kind == 1) { wg_fill(c, gui_rect(r.x + 4, r.y + 2, r.w - 8, 1), t->line); continue; }
+        if (it->kind == 2) { wg_text_small(c, r.x + 5, r.y + 9, it->label, t->accent); continue; }
+        const bool sel = i == c->menu_sel && it->enabled;
+        if (sel) wg_fill(c, r, t->panel2);
+        if (it->checked) wg_fill(c, gui_rect(r.x + 4, r.y + 4, 4, 4), t->accent);
+        wg_text(c, r.x + 12, r.y + 9, it->label, it->enabled ? t->text : t->dim);
+        if (it->keys[0]) wg_text_small(c, r.x + r.w - 5 - wg_text_w(c, it->keys, true), r.y + 9, it->keys, t->dim);
+    }
+}

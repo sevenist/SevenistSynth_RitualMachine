@@ -18,6 +18,8 @@
 #include "modular_synth.h"
 #include "nulltest.h"
 #include "params.h"
+#include "rm_host.h"
+#include "undo.h"
 #include "studio.h"
 #include "synth.h"
 #include "host/png.h"
@@ -1157,7 +1159,7 @@ void test_keys(wg_ctx_t &c) {
     key(WG_KEY_F4, true);
     key(WG_KEY_F4, false);
     CHECK(st.keys_on, "F4 latches KEYS again");
-    in.x = 359; in.y = 12; in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT;      // the button itself
+    in.x = 385; in.y = 12; in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT;      // the button itself
     run_frame(c, in);
     in.buttons = 0; in.pressed = 0; in.released = WG_BTN_LEFT;
     run_frame(c, in);
@@ -1553,6 +1555,311 @@ void test_layout_edit(wg_ctx_t &c) {
     st.sel_el = -1;
     st.tab = kTabSound;
 }
+
+// The popup menu (wg_menu_*): opened at the pointer, chosen by a click or the arrows and Enter, closed by a press outside (which goes
+// nowhere else), by Esc, and when nothing adds its items; the pointer over it is not seen by what is under it.
+void test_menu_widget() {
+    Rig r;
+    int clicks = 0, chosen = -1;
+    bool items = true;
+    const int M = 77;
+    auto frame = [&] {
+        wg_begin(&r.c, &r.in);
+        if (wg_button(&r.c, 5, gui_rect(0, 0, 200, 104), "under", false)) clicks++;
+        if (items && wg_menu_is_open(&r.c, M)) {
+            wg_menu_title(&r.c, M, "TITLE");
+            if (wg_menu_item(&r.c, M, "Alpha", "Ctrl+A", true)) chosen = 0;
+            if (wg_menu_item(&r.c, M, "Beta", "", false)) chosen = 1;
+            wg_menu_separator(&r.c, M);
+            if (wg_menu_item(&r.c, M, "Gamma", "", true)) chosen = 2;
+        }
+        wg_end(&r.c);
+        r.next();
+    };
+    auto open_at = [&](int x, int y) {
+        r.in.x = x; r.in.y = y;
+        wg_begin(&r.c, &r.in);
+        wg_menu_open(&r.c, M);
+        wg_end(&r.c);
+        r.next();
+        frame();                                                        // (drawn once: its size is known)
+    };
+    open_at(10, 10);
+    CHECK(wg_menu_is_open(&r.c, M) && wg_menu_is_open(&r.c, 0) && r.c.menu_r.w > 40, "a menu opens at the pointer (w %d)", r.c.menu_r.w);
+    const gui_rect_t m = r.c.menu_r;
+    r.in.x = m.x + 20; r.in.y = m.y + r.c.menu_item[4].y + 5;
+    frame();
+    CHECK(r.c.hot != 5, "the pointer over the menu: the button under it is not hot");
+    r.in.buttons = WG_BTN_LEFT; r.in.pressed = WG_BTN_LEFT; frame();
+    r.in.buttons = 0; r.in.released = WG_BTN_LEFT; frame();
+    CHECK(chosen == 2 && !wg_menu_is_open(&r.c, 0) && clicks == 0, "a click on Gamma chooses it and closes the menu, the button under it is not pressed (%d, %d)", chosen, clicks);
+    chosen = -1;
+    open_at(10, 10);
+    r.in.x = m.x + 20; r.in.y = m.y + r.c.menu_item[2].y + 5;          // Beta: disabled
+    r.in.buttons = WG_BTN_LEFT; r.in.pressed = WG_BTN_LEFT; frame();
+    r.in.buttons = 0; r.in.released = WG_BTN_LEFT; frame();
+    CHECK(chosen == -1 && wg_menu_is_open(&r.c, M), "a disabled item is not chosen, the menu stays");
+    r.in.x = 190; r.in.y = 100; r.in.buttons = WG_BTN_LEFT; r.in.pressed = WG_BTN_LEFT; frame();
+    r.in.buttons = 0; r.in.released = WG_BTN_LEFT; frame();
+    CHECK(!wg_menu_is_open(&r.c, 0) && clicks == 0, "a press outside closes it and goes nowhere else (%d)", clicks);
+    open_at(10, 10);
+    r.in.x = 190; r.in.y = 100;
+    r.key(WG_KEY_DOWN); r.key(WG_KEY_DOWN); frame();
+    r.key(WG_KEY_ENTER); frame();
+    frame();
+    CHECK(chosen == 2, "Down, Down (over the disabled Beta), Enter: Gamma (%d)", chosen);
+    open_at(10, 10);
+    r.key(WG_KEY_ESC); frame();
+    CHECK(!wg_menu_is_open(&r.c, 0), "Esc closes it");
+    open_at(10, 10);
+    items = false; frame(); items = true;
+    CHECK(!wg_menu_is_open(&r.c, 0), "a frame without its items closes it (what it belonged to is gone)");
+    open_at(190, 100);
+    CHECK(r.c.menu_r.x + r.c.menu_r.w <= 200 && r.c.menu_r.y + r.c.menu_r.h <= 104, "opened in a corner, it stays on the canvas");
+    // a Ctrl+click on a knob: its default
+    float v = 0.9f;
+    wg_knob_t k{};
+    k.def = 0.25f;
+    wg_begin(&r.c, &r.in); wg_menu_close(&r.c); wg_end(&r.c); r.next();
+    r.in.x = 33; r.in.y = 30; r.in.mods = WG_MOD_CTRL; r.in.buttons = WG_BTN_LEFT; r.in.pressed = WG_BTN_LEFT;
+    wg_begin(&r.c, &r.in); wg_knob(&r.c, 9, gui_rect(10, 10, 46, 58), &v, &k); wg_end(&r.c); r.next();
+    r.in.buttons = 0; r.in.released = WG_BTN_LEFT; r.in.mods = 0;
+    wg_begin(&r.c, &r.in); wg_knob(&r.c, 9, gui_rect(10, 10, 46, 58), &v, &k); wg_end(&r.c); r.next();
+    CHECK(near(v, 0.25f, 1e-6f), "a Ctrl+click on a knob sets its default (%g)", (double)v);
+    v = 0.5f;
+    r.in.mods = WG_MOD_CTRL; r.in.wheel = 1;
+    wg_begin(&r.c, &r.in); wg_knob(&r.c, 9, gui_rect(10, 10, 46, 58), &v, &k); wg_end(&r.c); r.next();
+    r.in.mods = 0;
+    CHECK(near(v, 0.6f, 1e-4f), "Ctrl+wheel: ten steps (%g)", (double)v);
+}
+
+// Undo / Redo (undo.h): an edit, once settled, is a step; Ctrl+Z takes it back, Ctrl+Y brings it again; a drag is one step.
+void test_undo(wg_ctx_t &c) {
+    const int kick = 2;
+    synth_select(kick);
+    if (!st.loaded[kick]) load_presets(kick);
+    st.tab = kTabSound;
+    wg_input_t in{};
+    in.x = in.y = -100;
+    auto step = [&] { run_frame(c, in); in.pressed = in.released = 0; in.double_click = 0; in.wheel = 0; in.nkeys = 0; in.mods = 0; };
+    auto ctrl = [&](int k, bool shift) { in.mods = WG_MOD_CTRL | (shift ? WG_MOD_SHIFT : 0); in.nkeys = 1; in.keys[0] = wg_key_t{static_cast<uint16_t>(k), 1, 0}; step(); };
+    int p = 0;
+    while (cur().params[p].curve == lab::Head) p++;
+    step();
+    undo_settle();
+    const float a = value_norm(p);
+    set_value_norm(p, a > 0.5f ? 0.1f : 0.9f);
+    const float b = value_norm(p);
+    in.released = WG_BTN_LEFT;                                          // (the edit's end, as a knob let go)
+    step();
+    CHECK(undo_steps() >= 1, "an edit let go is a step (%d)", undo_steps());
+    ctrl('z', false);
+    CHECK(near(value_norm(p), a, 1e-3f), "Ctrl+Z: the value back (%g, was %g)", (double)value_norm(p), (double)a);
+    ctrl('y', false);
+    CHECK(near(value_norm(p), b, 1e-3f), "Ctrl+Y: the edit again (%g)", (double)value_norm(p));
+    ctrl('z', false);
+    ctrl('z', true);
+    CHECK(near(value_norm(p), b, 1e-3f), "Ctrl+Shift+Z: redo as well (%g)", (double)value_norm(p));
+    // a burst of wheel turns is one step
+    undo_settle();
+    const int before = undo_steps();
+    for (int i = 0; i < 5; i++) { set_value_norm(p, 0.2f + 0.1f * static_cast<float>(i)); in.wheel = 1; step(); }
+    for (int i = 0; i < 25; i++) step();
+    CHECK(undo_steps() == before + 1, "five wheel turns in a row: one step (%d -> %d)", before, undo_steps());
+    ctrl('z', false);
+    set_value_norm(p, a);
+    undo_settle();
+    // the SOUND tab's knob menu (a right click on the first value's knob: 231, 66), its Default
+    st.sound_scroll = 0;
+    set_value_norm(p, 0.9f);
+    in.x = 231; in.y = 66; in.buttons = WG_BTN_RIGHT; in.pressed = WG_BTN_RIGHT; step();
+    in.buttons = 0; in.released = WG_BTN_RIGHT; step();
+    CHECK(wg_menu_is_open(&c, 0), "a right click on a SOUND knob opens its menu");
+    const gui_rect_t m = c.menu_r;
+    in.x = m.x + 20; in.y = m.y + c.menu_item[1].y + 5;                 // its title, then Default
+    in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
+    in.buttons = 0; in.released = WG_BTN_LEFT; step();
+    CHECK(!wg_menu_is_open(&c, 0) && near(synth_value(p), cur().params[p].def, 1e-4f * (cur().params[p].max - cur().params[p].min) + 1e-5f),
+          "its Default sets the default (%g, default %g)", (double)synth_value(p), (double)cur().params[p].def);
+    set_value_norm(p, a);
+    undo_settle();
+}
+
+// The RITUAL tab: the Ritual Machine's presets read and written by its own code, its engine playing them, and the tab driven by the
+// pointer and the keys as a user would (select, copy / paste, move, cables, macros, the menus, randomize, undo).
+void test_ritual(wg_ctx_t &c, const char *shot) {
+    CHECK(rm::ready(), "the Ritual Machine's engine started");
+    if (!rm::ready()) return;
+    std::string where;
+    CHECK(rm::load("Preset 1", where), "the simulator's card has Preset 1 (%s)", where.c_str());
+    rack_t &r = rm::sound().rack;
+    CHECK(r.count == 7, "Preset 1: 7 modules (%d)", r.count);
+    const std::string t1 = rm::to_text(rm::sound());
+    static rm::Sound back;
+    back = rm::sound();
+    CHECK(rm::from_text(back, t1.c_str()) && rm::to_text(back) == t1, "a preset's text read back writes the same text");
+    CHECK(!rm::from_text(back, "not a preset"), "a text that is not a preset is refused");
+    // the engine: a note sounds
+    rm::update();
+    rm::note_on(60);
+    static int16_t buf[2 * 512];
+    int peak = 0;
+    for (int b = 0; b < 40; b++) { rm::render(buf, 512); rm::update(); for (int16_t s : buf) peak = std::max(peak, std::abs(static_cast<int>(s))); }
+    rm::note_off(60);
+    CHECK(peak > 500, "Preset 1 sounds through the board's engine (peak %d)", peak);
+
+    // the tab, driven
+    st.tab = kTabRitual;
+    wg_input_t in{};
+    in.x = in.y = -100;
+    auto step = [&] { run_frame(c, in); in.pressed = in.released = 0; in.double_click = 0; in.wheel = 0; in.nkeys = 0; };
+    auto center = [](gui_rect_t g) { return std::pair<int, int>(g.x + g.w / 2, g.y + g.h / 2); };
+    auto click = [&](gui_rect_t g, int mods) {
+        auto [x, y] = center(g);
+        in.x = x; in.y = y; in.mods = mods; in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
+        in.buttons = 0; in.released = WG_BTN_LEFT; step();
+        in.mods = 0;
+    };
+    auto key = [&](int k, int mods) { in.mods = mods; in.nkeys = 1; in.keys[0] = wg_key_t{static_cast<uint16_t>(k), 1, 0}; step(); in.mods = 0; };
+    auto drag = [&](gui_rect_t from, int tx, int ty, int mods) {
+        auto [x, y] = center(from);
+        in.x = x; in.y = y; in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
+        in.x = x + 8; step();
+        in.x = tx; in.y = ty; in.mods = mods; step();
+        in.buttons = 0; in.released = WG_BTN_LEFT; step();
+        in.mods = 0;
+    };
+    step();
+    step();
+    const int fl = 5;                                                   // Preset 1: 1..4 OC, 5 FL, 6 DL, 7 RV
+    CHECK(ritual_rect(0, fl).w > 0, "the filter's tile is drawn");
+    click(ritual_rect(0, fl), 0);
+    CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == fl, "a click selects the filter");
+    CHECK(ritual_rect(1, 0).w > 0, "its values are knobs in the inspector");
+    click(ritual_rect(0, 6), WG_MOD_CTRL);
+    CHECK(ritual_selection().size() == 2, "Ctrl+click adds the delay to the selection");
+    click(ritual_rect(0, 6), WG_MOD_CTRL);
+    CHECK(ritual_selection().size() == 1, "... and again takes it away");
+    // copy / paste, undo
+    undo_settle();
+    key('c', WG_MOD_CTRL);
+    key('v', WG_MOD_CTRL);
+    CHECK(r.count == 8 && ritual_selection().size() == 1 && ritual_selection()[0] != fl, "Ctrl+C, Ctrl+V: a second filter, selected (%d modules)", r.count);
+    const int copy = ritual_selection().empty() ? 0 : ritual_selection()[0];
+    const int ck = rack_find(&r, copy), fk = rack_find(&r, fl);
+    CHECK(ck == fk + 1 && r.slot[ck].row == 0 && r.slot[ck].type == MOD_FILTER, "pasted right after the filter, in row 1 (%d, %d)", ck, fk);
+    CHECK(fk >= 0 && ck >= 0 && std::memcmp(r.slot[fk].v, r.slot[ck].v, sizeof r.slot[fk].v) == 0, "with the filter's values");
+    in.released = WG_BTN_LEFT; step();
+    key('z', WG_MOD_CTRL);
+    CHECK(r.count == 7, "Ctrl+Z: the paste undone (%d modules)", r.count);
+    key('y', WG_MOD_CTRL);
+    CHECK(r.count == 8, "Ctrl+Y: the paste again");
+    click(ritual_rect(0, copy), 0);
+    key(WG_KEY_DELETE, 0);
+    CHECK(r.count == 7 && rack_find(&r, copy) == RACK_NONE, "Delete removes the selected module");
+    // a module dragged from the list onto row 2
+    const gui_rect_t lane2 = ritual_rect(4, 1);
+    drag(ritual_rect(3, MOD_SAT), lane2.x + 60, lane2.y + lane2.h / 2, 0);
+    int sat = -1;
+    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_SAT) sat = i;
+    CHECK(sat >= 0 && r.slot[sat].row == 1 && r.count == 8, "a saturator dragged from the list onto row 2 lands there (%d)", sat);
+    CHECK(!ritual_selection().empty() && sat >= 0 && ritual_selection()[0] == r.slot[sat].id, "... selected");
+    // moved with Alt+Up to row 1, then a refused move: an oscillator into row M
+    key(WG_KEY_UP, WG_MOD_ALT);
+    sat = -1;
+    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_SAT) sat = i;
+    CHECK(sat >= 0 && r.slot[sat].row == 0, "Alt+Up moves it to row 1");
+    click(ritual_rect(0, 1), 0);
+    const gui_rect_t laneM = ritual_rect(4, ROW_M);
+    drag(ritual_rect(0, 1), laneM.x + 300, laneM.y + laneM.h / 2, 0);
+    CHECK(r.slot[rack_find(&r, 1)].row == 0, "an oscillator dragged to row M is refused (per voice)");
+    // a cable: the LFO-less preset gets one from the list, its handle dragged onto the filter, the menu's first modulation chosen
+    click(ritual_rect(0, fl), 0);
+    drag(ritual_rect(3, MOD_LFO), lane2.x + 300, lane2.y + lane2.h / 2, 0);
+    step();                                                             // (its tile: drawn from the next frame on)
+    int lfo = -1;
+    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_LFO) lfo = r.slot[i].id;
+    CHECK(lfo > 0, "an LFO added");
+    if (lfo > 0) {
+        const gui_rect_t lt = ritual_rect(0, lfo);
+        const gui_rect_t h = gui_rect(lt.x + lt.w - 7, lt.y + lt.h - 9, 6, 6);
+        auto [fx, fy] = center(ritual_rect(0, fl));
+        drag(h, fx, fy, 0);
+        CHECK(wg_menu_is_open(&c, 0), "the LFO's handle dropped on the filter opens the connect menu");
+        const gui_rect_t m = c.menu_r;
+        in.x = m.x + 20; in.y = m.y + c.menu_item[1].y + 5;            // its title, then "Modulate Cutoff"
+        in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
+        in.buttons = 0; in.released = WG_BTN_LEFT; step();
+        const int lk = rack_find(&r, lfo);
+        CHECK(lk >= 0 && r.slot[lk].tgt_id == fl && r.slot[lk].tgt_param == 0, "Modulate Cutoff: the LFO's target is the filter's cutoff (%d %d)", lk >= 0 ? r.slot[lk].tgt_id : -1, lk >= 0 ? r.slot[lk].tgt_param : -1);
+    }
+    // a macro: M3's handle onto the filter's first knob (Type? its first shown value)
+    click(ritual_rect(0, fl), 0);
+    step();
+    const gui_rect_t k1 = ritual_rect(1, 1);                            // its second knob: Cut
+    auto [kx, ky] = center(k1);
+    drag(ritual_rect(2, 2), kx, ky, 0);
+    const mac_t &m3 = rm::sound().ui.macro[2];
+    CHECK(m3.n == 1 && m3.d[0].t.kind == MACRO_MODULE && m3.d[0].t.id == fl && m3.d[0].t.prm == MP_FL_CUT, "M3's handle on the cutoff's knob: M3 drives it (%d)", m3.n);
+    const float cut0 = r.slot[rack_find(&r, fl)].v[MP_FL_CUT];
+    rm::macro_turn(rm::sound(), 2, 1.f);
+    CHECK(r.slot[rack_find(&r, fl)].v[MP_FL_CUT] > cut0, "M3 turned up opens the cutoff (%g -> %g)", (double)cut0, (double)r.slot[rack_find(&r, fl)].v[MP_FL_CUT]);
+    rm::macro_turn(rm::sound(), 2, 0.5f);
+    // a macro past the eighth (the 16 of the board): M12 drives a value too
+    ctl_map_t mp = ctl_map_plain(ctl_target(MACRO_MODULE, fl, MP_FL_RES));
+    CHECK(mac_add(rm::sound().ui.macro, 11, mp) >= 0, "M12 takes a destination");
+    rm::macro_turn(rm::sound(), 11, 0.f);
+    const float res0 = r.slot[rack_find(&r, fl)].v[MP_FL_RES];
+    rm::macro_turn(rm::sound(), 11, 1.f);
+    CHECK(r.slot[rack_find(&r, fl)].v[MP_FL_RES] > res0, "M12 moves the resonance (%g -> %g)", (double)res0, (double)r.slot[rack_find(&r, fl)].v[MP_FL_RES]);
+    // randomize the selection: every value inside its range, the other modules untouched
+    click(ritual_rect(0, fl), 0);
+    const rack_slot_t dl_before = r.slot[rack_find(&r, 6)];
+    const rack_slot_t fl_before = r.slot[rack_find(&r, fl)];
+    key('r', WG_MOD_CTRL);
+    const rack_slot_t &fa = r.slot[rack_find(&r, fl)];
+    CHECK(std::memcmp(fa.v, fl_before.v, sizeof fa.v) != 0, "Ctrl+R: random values for the filter");
+    CHECK(std::memcmp(r.slot[rack_find(&r, 6)].v, dl_before.v, sizeof dl_before.v) == 0, "... and not for the delay");
+    bool in_range = true;
+    for (int i = 0; i < rack_mparam_count(MOD_FILTER); i++) {
+        const param_desc_t *d = rack_mparam_desc(MOD_FILTER, i);
+        if (d && (fa.v[i] < d->min - 1e-4f || fa.v[i] > d->max + 1e-4f)) in_range = false;
+    }
+    CHECK(in_range, "every random value inside its range");
+    // the menus: a right click on a tile, on a knob
+    {
+        auto [x, y] = center(ritual_rect(0, fl));
+        in.x = x; in.y = y; in.buttons = WG_BTN_RIGHT; in.pressed = WG_BTN_RIGHT; step();
+        in.buttons = 0; in.released = WG_BTN_RIGHT; step();
+        CHECK(wg_menu_is_open(&c, 0), "a right click on a tile opens its menu");
+        if (shot) {
+            std::string p = shot;
+            if (p.size() > 4) p.insert(p.size() - 4, "_ritual");
+            png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+        }
+        key(WG_KEY_ESC, 0);
+        CHECK(!wg_menu_is_open(&c, 0), "Esc closes it");
+    }
+    // save as, load back, both cards: the simulator's (a board's card, if one is plugged in, is not written by the test)
+    const std::string keep_drive = rm::card_drive;
+    rm::card_drive.clear();
+    std::snprintf(rm::preset_name, sizeof rm::preset_name, "zz_selftest/one");
+    const std::string saved = rm::to_text(rm::sound());
+    CHECK(rm::save("zz_selftest/one", where), "Save writes the preset (%s)", where.c_str());
+    const std::filesystem::path file = std::filesystem::path(rm::sim_card_dir()) / "presets" / "zz_selftest" / "one.preset";
+    CHECK(std::filesystem::exists(file), "presets/zz_selftest/one.preset on the simulator's card");
+    bool listed = false;
+    for (const auto &n : rm::preset_names()) listed |= n.name == "zz_selftest/one";
+    CHECK(listed, "the preset list has it (with its folder)");
+    rm::init_sound(rm::sound());
+    CHECK(rm::load("zz_selftest/one", where) && rm::to_text(rm::sound()) == saved, "loaded back: the same sound");
+    std::error_code ec;
+    std::filesystem::remove_all(file.parent_path(), ec);
+    rm::card_drive = keep_drive;
+    rm::load("Preset 1", where);
+    st.tab = kTabSound;
+    step();
+}
 }  // namespace
 
 int studio_selftest(wg_ctx_t &c, const char *shot) {
@@ -1580,6 +1887,9 @@ int studio_selftest(wg_ctx_t &c, const char *shot) {
     test_patch_edit(c);
     test_layout_kinds();
     test_layout_edit(c);
+    test_menu_widget();
+    test_undo(c);
+    test_ritual(c, shot);
     std::printf("%s: %d checks, %d failed\n", tst::failures() ? "FAIL" : "PASS", tst::checks(), tst::failures());
     return tst::failures() ? 1 : 0;
 }

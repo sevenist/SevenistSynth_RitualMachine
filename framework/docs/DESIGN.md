@@ -1042,6 +1042,20 @@ Chosen by me while building (say if one is wrong):
     the q15 rounding; 3 send nothing in that chain (Macro, Const at 0, Ring with one input).
   - Next: Export > Engine writes a float module as its F type where the engine has nothing; SynthLab plays an exported engine graph
     (registering only its types); the wrapped modules measured natively on the board; the merged catalog (a choice per function).
+- **Addendum 8 (2026-11-30): the Ritual Machine's presets in the Studio (the RITUAL tab), and desktop ergonomics.** The user asked for
+  a way to make the Ritual Machine's presets quickly, "similar to the studio app", and whether a tab would cost less than an app.
+  - Decision (the user's): **a tab in the Studio**, the Modular type first, Save on **both** cards (the simulator's and the board's in a
+    card reader), a basic Randomize; and "the ergonomics of the app using all mouse clicks, standard navigation, copy paste, shift,
+    ctrl and alt modifiers like any professional software".
+  - Why a tab: the window, the keys that play notes, the file blocks, the macro editing and the widgets were there; a second program
+    would have copied them and drifted. The rack editor, the files and the engine link cost the same either way.
+  - How: the tab links the Ritual Machine's data model (rack, patch text, its C core files, not its screens) and its engine bridge
+    (`rack_graph`, `engine_synth`) as they are, so a preset sounds and is written exactly as on the board. The audio output plays the
+    engine of the tab shown. Three stand-ins replace what only the board's MODIFIERS menu reaches (`rm_host.cpp`).
+  - Undo is generic: each document (a SynthLab synth's sound + layout + patch, the preset) is kept as text when an edit settles; no edit
+    has to declare itself. Menus are the library's (`wg_menu_*`), so the other tabs and apps can use them.
+  - Not done: the CPU estimate of a rack (the Ritual Machine only estimates the pads' FX chains), FM / Strings editing (the user's
+    per-sound-type GUI, later), the motion sequencer's lanes (an MS module's values only).
 
 ### ADR-050: One module system in float32; no FPU-less cores; modulation per block, per sample where a module needs it (Accepted in direction, the user's choices of 2026-11-15; step 0 measured, step 1 in and measured on the board; step 2, typed signals, in on the host 2026-11-16)
 

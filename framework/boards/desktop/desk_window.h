@@ -25,6 +25,10 @@ bool desk_window_is_fullscreen(void);
 void desk_window_present(const uint16_t *rgb565, int stride);
 // The input since the last call. Waits up to wait_ms for something to happen (0: returns at once). in->quit when the window was closed.
 void desk_window_poll(wg_input_t *in, int wait_ms);
+// The system's clipboard, as text (UTF-8): set: false when it could not; get: what it holds, into out (cut to n - 1 bytes), false when it
+// holds no text.
+bool desk_clipboard_set(const char *text);
+bool desk_clipboard_get(char *out, int n);
 
 #ifdef __cplusplus
 }

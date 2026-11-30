@@ -51,6 +51,14 @@ static void sampler_name(const rack_slot_t *s, char *out, int n) {
     if (s->type == MOD_SAMPLER && index >= 0 && audio_sample_info(index, &in)) snprintf(out, (size_t)n, "%s", in.name);
 }
 
+// A macro's colour when nothing chose one (here, not in the UI's files: the patch text and the Studio need it without the screens).
+int synth_ui_macro_default_color(int k) {
+    // Blue, Teal, Violet, Yellow, Pink, Lime, Sky, Orange (led_roles.c's palette; never Red: recording, ADR-046 phase 6). The palette has
+    // too few free colours for 16: macros 9..16 start with the colours of 1..8 (2026-11-27; the MACROS tab's Color row changes any of them).
+    static const uint8_t c[8] = {11, 9, 13, 5, 14, 6, 10, 3};
+    return c[(k % SYNTH_UI_MACROS + SYNTH_UI_MACROS) % SYNTH_UI_MACROS % 8];
+}
+
 int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_ui_t *ui, bool state, const char *preset,
                   bool edited, char *buf, int cap) {
     int n = 0;

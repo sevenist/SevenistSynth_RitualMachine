@@ -10,7 +10,8 @@
 // added (mac_add), so the macros and their links never form a cycle and a chain always ends.
 //
 // The app says what a target is: ctl_target_t is its key (kind: the app's own, 1..0xFD; id; prm), except kind MAC_KIND_MACRO, the
-// library's (prm: the macro's index). The app owns its macros (an array of MAC_MAX) and sets its own targets: mac_apply calls the app's
+// library's (prm: the macro's index). The app owns its macros (an array of MAC_MAX, or longer up to MAC_SET_MAX: the Ritual Machine's 16) and
+// sets its own targets; it only ever names macros of its own array. mac_apply calls the app's
 // function for every destination that is not a macro, with the value as 0..1 of the target's range.
 // The Ritual Machine's macros, joystick and Shift / Mod mappings (core/synth_ui.h) and SynthLab Studio's macros (macros.h) use it.
 #include <stdbool.h>
@@ -22,7 +23,8 @@
 extern "C" {
 #endif
 
-#define MAC_MAX        8                // macros in a set
+#define MAC_MAX        8                // macros in a set (SynthLab's sounds, the Studio's SOUND tab)
+#define MAC_SET_MAX    16               // the most a set may hold: the bounds the functions below check (the Ritual Machine has 16)
 #define MAC_DESTS      8                // destinations of a macro
 #define MAC_NAME       16
 #define MAC_KIND_NONE  0                // no target
@@ -65,7 +67,7 @@ static inline ctl_target_t ctl_target(int kind, int id, int prm) {
 static inline ctl_target_t mac_target(int k) { return ctl_target(MAC_KIND_MACRO, 0, k); }
 static inline bool ctl_target_same(const ctl_target_t *a, const ctl_target_t *b) { return a->kind == b->kind && a->id == b->id && a->prm == b->prm; }
 // The macro a target is (MAC_KIND_MACRO), -1: not a macro.
-static inline int mac_of(const ctl_target_t *t) { return t->kind == MAC_KIND_MACRO && t->prm < MAC_MAX ? (int)t->prm : -1; }
+static inline int mac_of(const ctl_target_t *t) { return t->kind == MAC_KIND_MACRO && t->prm < MAC_SET_MAX ? (int)t->prm : -1; }
 
 // The whole range, linear.
 static inline ctl_map_t ctl_map_plain(ctl_target_t t) {
@@ -103,7 +105,7 @@ static inline int mac_find(const mac_t *m, const ctl_target_t *t) {
 
 // True when macro `from` moves macro `to` through its links (directly or down a chain), or from == to.
 static inline bool mac_reaches(const mac_t *set, int from, int to) {
-    if (from < 0 || from >= MAC_MAX || to < 0 || to >= MAC_MAX) return false;
+    if (from < 0 || from >= MAC_SET_MAX || to < 0 || to >= MAC_SET_MAX) return false;
     unsigned seen = 0, todo = 1u << from;
     while (todo) {
         int k = 0;
@@ -121,14 +123,14 @@ static inline bool mac_reaches(const mac_t *set, int from, int to) {
 
 // Macro k can take a link to macro j: another macro, not one that moves k (that would loop), not there already, room for it.
 static inline bool mac_can_link(const mac_t *set, int k, int j) {
-    if (k < 0 || k >= MAC_MAX || j < 0 || j >= MAC_MAX || mac_reaches(set, j, k)) return false;
+    if (k < 0 || k >= MAC_SET_MAX || j < 0 || j >= MAC_SET_MAX || mac_reaches(set, j, k)) return false;
     const ctl_target_t t = mac_target(j);
     return set[k].n < MAC_DESTS && mac_find(&set[k], &t) < 0;
 }
 
 // Adds `map` to macro k. Returns its index; -1 when it has no target, it is there already, the macro is full, or it would loop.
 static inline int mac_add(mac_t *set, int k, ctl_map_t map) {
-    if (k < 0 || k >= MAC_MAX || map.t.kind == MAC_KIND_NONE) return -1;
+    if (k < 0 || k >= MAC_SET_MAX || map.t.kind == MAC_KIND_NONE) return -1;
     mac_t *m = &set[k];
     if (map.t.kind == MAC_KIND_MACRO) { if (!mac_can_link(set, k, (int)map.t.prm)) return -1; }
     else if (m->n >= MAC_DESTS || mac_find(m, &map.t) >= 0) return -1;
@@ -153,7 +155,7 @@ static inline bool mac__apply(mac_t *set, const crv_bank_t *curves, int k, int f
         v = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
         const int j = mac_of(&d->t);
         if (j < 0) { any |= fn(ctx, &d->t, v); continue; }
-        if (depth >= MAC_MAX) continue;                       // (a loop: never made by mac_add)
+        if (depth >= MAC_SET_MAX) continue;                       // (a loop: never made by mac_add)
         set[j].pos = v;
         mac__apply(set, curves, j, 0, v, fn, ctx, depth + 1);
         any = true;
@@ -163,14 +165,14 @@ static inline bool mac__apply(mac_t *set, const crv_bank_t *curves, int k, int f
 
 // Puts macro k at `pos` (0..1) and moves its destinations, the macros it drives with theirs, in order. True when anything was set.
 static inline bool mac_apply(mac_t *set, const crv_bank_t *curves, int k, float pos, mac_set_fn fn, void *ctx) {
-    if (k < 0 || k >= MAC_MAX) return false;
+    if (k < 0 || k >= MAC_SET_MAX) return false;
     pos = pos < 0.0f ? 0.0f : pos > 1.0f ? 1.0f : pos;
     set[k].pos = pos;
     return mac__apply(set, curves, k, 0, pos, fn, ctx, 0);
 }
 // The same from destination `first` on, the position left alone (the app set the ones before itself: the Ritual Machine's catch).
 static inline bool mac_apply_from(mac_t *set, const crv_bank_t *curves, int k, int first, float pos, mac_set_fn fn, void *ctx) {
-    if (k < 0 || k >= MAC_MAX) return false;
+    if (k < 0 || k >= MAC_SET_MAX) return false;
     return mac__apply(set, curves, k, first, pos, fn, ctx, 0);
 }
 

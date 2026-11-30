@@ -17,15 +17,16 @@ constexpr int kMinW = 800, kMinH = 480, kMaxW = 2040, kMaxH = 1280;
 extern int g_w, g_h;
 constexpr int kBarH = 24, kStatusH = 14;
 
-enum Tab { kTabSound, kTabLayout, kTabPatch };
-enum DndKind { kDndMacro = 1, kDndParam, kDndTitle, kDndModule, kDndJack };
+enum Tab { kTabSound, kTabLayout, kTabPatch, kTabRitual };
+enum DndKind { kDndMacro = 1, kDndParam, kDndTitle, kDndModule, kDndJack, kDndRmType, kDndRmTile, kDndRmOut, kDndRmMacro };
 
 // Widget id families (WG_ID(family, index)).
 enum Family { F_BAR = 1, F_KNOB, F_MACRO, F_HANDLE, F_DEST, F_DEST_X, F_DEST_ED, F_MACRO_ED, F_KIND, F_LAYOUT_BTN, F_PREVIEW, F_LIST, F_INSPECT,
-              F_PALETTE, F_NODE, F_JACK, F_PROW, F_PATCH_BTN, F_CANVAS, F_PINSP, F_PMENU, F_FILE };
+              F_PALETTE, F_NODE, F_JACK, F_PROW, F_PATCH_BTN, F_CANVAS, F_PINSP, F_PMENU, F_FILE,
+              F_RM_PAL, F_RM_TILE, F_RM_OUT, F_RM_KNOB, F_RM_INSP, F_RM_MACRO, F_RM_HANDLE, F_RM_DEST, F_RM_FILE, F_RM_MENU, F_RM_GEN, F_KNOB_MENU };
 
 // What the keyboard types into (st.editing): a macro's name, the patch's, a layout element's text, the sound's name.
-enum EditWhat { kEditMacro = 0, kEditPatch = 1, kEditElText = 2, kEditSound = 3, kEditNode = 4, kEditGroup = 5 };   // kEditGroup: edit_node = a group's id (> 0) or a selector's (-id)
+enum EditWhat { kEditMacro = 0, kEditPatch = 1, kEditElText = 2, kEditSound = 3, kEditNode = 4, kEditGroup = 5, kEditPreset = 6, kEditPresetAs = 7 };   // kEditGroup: edit_node = a group's id (> 0) or a selector's (-id)
 constexpr int kSoundName = 32;                  // a sound's name, its end included
 
 struct State {
@@ -91,6 +92,21 @@ void run_frame(wg_ctx_t &c, const wg_input_t &in);     // one frame of the windo
 void draw_sound(wg_ctx_t &c, gui_rect_t area);
 void draw_layout(wg_ctx_t &c, gui_rect_t area);
 void draw_patch(wg_ctx_t &c, gui_rect_t area);
+void draw_ritual(wg_ctx_t &c, gui_rect_t area);
+// The RITUAL tab's commands (tab_ritual.cpp) that the top bar and the keys reach too.
+void ritual_new();
+void ritual_save();                              // under its name, on both cards
+void ritual_save_as();                           // its name typed first (kEditPresetAs), then saved
+void ritual_named(const std::string &name, bool save);   // the typed name: kept (kEditPreset), or kept and saved (kEditPresetAs)
+void ritual_revert();                            // back to the preset as it is on the card
+// The self-test's view of the RITUAL tab as it was last drawn: what 0 a module's tile (index: its id), 1 the inspector's knob index,
+// 2 macro index's handle, 3 the list's entry of module type index, 4 row index's lane, 5 the AMP (index 1000) or the MIX; the selection.
+gui_rect_t ritual_rect(int what, int index);
+const std::vector<int> &ritual_selection();
+int ritual_macro_selected();
+// The values' clipboard (the system's): a knob's value as text, and a value read back (false: the clipboard holds none).
+void copy_value(const char *label, const char *shown, float norm);
+bool paste_value(float &norm);
 void set_el_text(const std::string &text);       // the LAYOUT tab: the typed text becomes its element's (edit_what 2)
 
 // The patch (tab_patch.cpp): after a change of modules or cables, patch_apply() makes it the Modular synth's (its list, its voices; the

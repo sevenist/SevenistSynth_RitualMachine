@@ -1,14 +1,17 @@
 #ifdef PLATFORM_SIM
-// SynthLab Studio: a desktop program for SynthLab's synths, worked with the mouse and the keyboard. Two tabs: SOUND (every value as a knob,
-// eight macros assigned by dragging) and LAYOUT (the board's screen, arranged by hand). The synths and the engine are SynthLab's
-// (apps/synthlab/src), the widgets the library's (framework/ui/widgets.h), the window boards/desktop/desk_window.h.
+// SynthLab Studio: a desktop program for SynthLab's synths and the Ritual Machine's presets, worked with the mouse and the keyboard. Four
+// tabs: SOUND (every value as a knob, eight macros assigned by dragging), LAYOUT (the board's screen, arranged by hand), PATCH (a synth of
+// modules and cables) and RITUAL (the Ritual Machine's synth, played by its own engine, saved as its presets: tab_ritual.cpp). The
+// synths and their engine are SynthLab's (apps/synthlab/src), the Ritual Machine's its own (rm_host.h), the widgets the library's
+// (framework/ui/widgets.h), the window boards/desktop/desk_window.h. Every edit can be undone (undo.h).
 //
 //   studio.exe                         the window
-//   studio.exe --shot out.png [--tab layout] [--synth N] [--try] [--auto rows|knobs] [--scale N] [--size WxH]   one frame into a PNG
+//   studio.exe --shot out.png [--tab layout|patch|ritual] [--preset name] [--synth N] [--try] [--auto rows|knobs] [--scale N] [--size WxH]   one frame into a PNG
 //   studio.exe --export synth|engine|patch [--patch file.patch]   the PATCH tab's exports of the saved Modular patch (or that file)
 //   studio.exe --selftest              checks the models and the widgets, prints PASS / FAIL
 #define SDL_MAIN_HANDLED
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdarg>
 #include <cstdio>
@@ -37,6 +40,8 @@
 #include "modular_synth.h"
 #include "nulltest.h"
 #include "params.h"
+#include "rm_host.h"
+#include "undo.h"
 #include "studio.h"
 #include "synth.h"
 #include "host/png.h"
@@ -228,6 +233,21 @@ const NoteKey kNoteKeys[] = {
     {'i', 24}, {'9', 25}, {'o', 26}, {'0', 27}, {'p', 28},
 };
 int held_note[128];                             // per key: the note + 1 it started
+std::atomic<bool> g_rm_audio{false};            // the output plays the Ritual Machine's engine (the RITUAL tab), else SynthLab's
+std::atomic<float> g_rm_volume{0.7f};
+
+bool ritual() { return st.tab == kTabRitual; }
+void note_on(int n) { if (ritual()) rm::note_on(n); else synth_note_on(n); }
+void note_off(int n) { if (ritual()) rm::note_off(n); else synth_note_off(n); }
+
+// The audio thread: the engine of the tab shown (the Ritual Machine's at the studio's volume: its own master volume is the board's
+// setting, not the sound's).
+void studio_render(int16_t *out, int frames) {
+    if (!g_rm_audio.load(std::memory_order_relaxed)) { synth_render(out, frames); return; }
+    rm::render(out, frames);
+    const float v = g_rm_volume.load(std::memory_order_relaxed);
+    for (int i = 0; i < 2 * frames; i++) out[i] = static_cast<int16_t>(std::max(-32768.f, std::min(32767.f, out[i] * v)));
+}
 
 void select_synth(int index) {
     index = index < 0 ? lab::kSynthCount - 1 : index >= lab::kSynthCount ? 0 : index;
@@ -246,26 +266,26 @@ void select_synth(int index) {
 
 void play() {
     const lab::Synth &s = cur();
-    if (s.opt.play_bpm > 0) {
+    if (!ritual() && s.opt.play_bpm > 0) {
         if (synth_looping()) synth_loop_stop();
         else synth_loop_start(st.last_note, s.opt.play_bpm);
     } else if (st.hold_note >= 0) {
-        synth_note_off(st.hold_note);
+        note_off(st.hold_note);
         st.hold_note = -1;
     } else {
         st.hold_note = st.last_note;
-        synth_note_on(st.hold_note);
+        note_on(st.hold_note);
     }
 }
 
-bool playing() { return synth_looping() || st.hold_note >= 0; }
+bool playing() { return (!ritual() && synth_looping()) || st.hold_note >= 0; }
 
 // KEYS (the top bar, F4): the computer keyboard plays notes while it is latched. Unlatched, the notes its keys hold are let go.
 void set_keys(bool on) {
     if (!on)
         for (int k = 0; k < 128; k++)
             if (held_note[k]) {
-                if (held_note[k] - 1 != st.hold_note) synth_note_off(held_note[k] - 1);
+                if (held_note[k] - 1 != st.hold_note) note_off(held_note[k] - 1);
                 held_note[k] = 0;
             }
     st.keys_on = on;
@@ -282,12 +302,12 @@ void note_keys(const wg_input_t &in) {
                 if ((in.mods & (WG_MOD_CTRL | WG_MOD_ALT)) || held_note[k.key]) break;
                 const int note = 48 + 12 * st.octave + nk.semi;
                 if (note < 0 || note > 127) break;
-                synth_note_on(note);
+                note_on(note);
                 held_note[k.key] = note + 1;
                 st.last_note = note;
-                synth_loop_note(note);
+                if (!ritual()) synth_loop_note(note);
             } else if (held_note[k.key]) {
-                if (held_note[k.key] - 1 != st.hold_note) synth_note_off(held_note[k.key] - 1);
+                if (held_note[k.key] - 1 != st.hold_note) note_off(held_note[k.key] - 1);
                 held_note[k.key] = 0;
             }
             break;
@@ -295,32 +315,85 @@ void note_keys(const wg_input_t &in) {
     }
 }
 
+// Another tab: the notes the keys hold are let go first (the RITUAL tab plays another engine), the edit of the one left is kept.
+void set_tab(int tab) {
+    if (tab == st.tab) return;
+    undo_settle();
+    const bool keys = st.keys_on;
+    set_keys(false);
+    if (st.hold_note >= 0) { note_off(st.hold_note); st.hold_note = -1; }
+    if (synth_looping()) synth_loop_stop();
+    st.tab = tab;
+    g_rm_audio = tab == kTabRitual;
+    set_keys(keys);
+}
+
+void do_undo(bool redo_it) {
+    if (redo_it ? redo() : undo()) message("%s (%d more to undo, %d to redo)", redo_it ? "Redone" : "Undone", undo_steps(), redo_steps());
+    else message(redo_it ? "Nothing to redo" : "Nothing to undo");
+}
+
+void save_now() {
+    undo_settle();
+    if (ritual()) ritual_save(); else save_presets(synth_selected());
+}
+
+void save_as() {
+    if (ritual()) { ritual_save_as(); return; }
+    std::string path;
+    message(save_sound_as(synth_selected(), path) ? "Saved %s" : "Could not write %s", path.c_str());
+}
+
+void new_document() {
+    if (ritual()) { ritual_new(); return; }
+    new_sound(synth_selected());
+    message("A new sound: every value at its default, no macro (Ctrl+Z: back)");
+}
+
 void global_keys(const wg_input_t &in) {
-    const bool ctrl = (in.mods & WG_MOD_CTRL) != 0;
-    if (wg_key_pressed(&in, WG_KEY_F1)) st.tab = kTabSound;
-    if (wg_key_pressed(&in, WG_KEY_F2)) st.tab = kTabLayout;
-    if (wg_key_pressed(&in, WG_KEY_F3)) st.tab = kTabPatch;
+    const bool ctrl = (in.mods & WG_MOD_CTRL) != 0, shift = (in.mods & WG_MOD_SHIFT) != 0, alt = (in.mods & WG_MOD_ALT) != 0;
+    if (wg_key_pressed(&in, WG_KEY_F1)) set_tab(kTabSound);
+    if (wg_key_pressed(&in, WG_KEY_F2)) set_tab(kTabLayout);
+    if (wg_key_pressed(&in, WG_KEY_F3)) set_tab(kTabPatch);
     if (wg_key_pressed(&in, WG_KEY_F4)) set_keys(!st.keys_on);
     if (wg_key_pressed(&in, WG_KEY_F5) && st.octave > -3) st.octave--;
     if (wg_key_pressed(&in, WG_KEY_F6) && st.octave < 3) st.octave++;
-    if (wg_key_pressed(&in, WG_KEY_F7)) select_synth(synth_selected() - 1);
-    if (wg_key_pressed(&in, WG_KEY_F8)) select_synth(synth_selected() + 1);
-    if (wg_key_pressed(&in, ' ')) play();
-    if (ctrl && wg_key_pressed(&in, 's')) save_presets(synth_selected());
+    if (wg_key_pressed(&in, WG_KEY_F7) && !ritual()) select_synth(synth_selected() - 1);
+    if (wg_key_pressed(&in, WG_KEY_F8) && !ritual()) select_synth(synth_selected() + 1);
+    if (alt && !ctrl) for (int t = 0; t < 4; t++) if (wg_key_pressed(&in, '1' + t)) set_tab(t);     // Alt+1..4: the tabs
+    if (ctrl && wg_key_pressed(&in, WG_KEY_TAB)) set_tab((st.tab + (shift ? 3 : 1)) % 4);            // Ctrl+Tab, Ctrl+Shift+Tab
+    if (wg_key_pressed(&in, ' ') && !ctrl && !alt) play();
+    if (ctrl && wg_key_pressed(&in, 's')) { if (shift) save_as(); else save_now(); }
+    if (ctrl && wg_key_pressed(&in, 'z')) do_undo(shift);
+    if (ctrl && wg_key_pressed(&in, 'y')) do_undo(true);
+    if (ctrl && wg_key_pressed(&in, 'n')) new_document();
     note_keys(in);
 }
 
 // Renaming a macro, the patch or the sound, a layout element's text: the typed text goes into it; Enter keeps it, Esc drops it.
 void edit_keys(const wg_input_t &in) {
+    const bool preset = st.edit_what == kEditPreset || st.edit_what == kEditPresetAs;
     const size_t max = st.edit_what == kEditPatch ? sizeof st.patch.name - 1
                      : st.edit_what == kEditNode ? sizeof st.patch.node[0].name - 1
                      : st.edit_what == kEditElText ? static_cast<size_t>(kMaxText)
-                     : st.edit_what == kEditSound ? static_cast<size_t>(kSoundName - 1) : 15;
-    for (const char *p = in.text; *p; p++)
+                     : st.edit_what == kEditSound ? static_cast<size_t>(kSoundName - 1)
+                     : preset ? static_cast<size_t>(PRESET_NAME_MAX - 1) : 15;
+    std::string typed = in.text;
+    if ((in.mods & WG_MOD_CTRL) && wg_key_pressed(&in, 'v')) {          // Ctrl+V: the clipboard's text, its first line
+        char clip[256];
+        if (desk_clipboard_get(clip, sizeof clip)) typed += std::string(clip).substr(0, std::strcspn(clip, "\r\n"));
+    }
+    for (const char *p = typed.c_str(); *p; p++)
         if (*p >= 32 && *p < 127 && *p != '"' && st.edit_text.size() < max) st.edit_text += *p;
-    if (wg_key_pressed(&in, WG_KEY_BACKSPACE) && !st.edit_text.empty()) st.edit_text.pop_back();
+    if (wg_key_pressed(&in, WG_KEY_BACKSPACE) && !st.edit_text.empty()) {
+        if (in.mods & WG_MOD_CTRL) {                                    // Ctrl+Backspace: the last word
+            while (!st.edit_text.empty() && st.edit_text.back() == ' ') st.edit_text.pop_back();
+            while (!st.edit_text.empty() && st.edit_text.back() != ' ' && st.edit_text.back() != '/') st.edit_text.pop_back();
+        } else st.edit_text.pop_back();
+    }
     if (wg_key_pressed(&in, WG_KEY_ENTER)) {
         if (st.edit_what == kEditElText) { set_el_text(st.edit_text); return; }
+        if (preset) { st.editing = false; ritual_named(st.edit_text, st.edit_what == kEditPresetAs); return; }
         if (st.edit_what == kEditNode) { st.editing = false; rename_macro(st.edit_node, st.edit_text.c_str()); return; }
         if (st.edit_what == kEditGroup) { st.editing = false; rename_group(st.edit_node, st.edit_text.c_str()); return; }
         if (st.edit_what == kEditPatch) std::snprintf(st.patch.name, sizeof st.patch.name, "%s", st.edit_text.c_str());
@@ -335,41 +408,66 @@ void edit_keys(const wg_input_t &in) {
 void draw_bar(wg_ctx_t &c) {
     const wg_theme_t &t = c.theme;
     wg_fill(&c, gui_rect(0, 0, g_w, kBarH), t.panel);
-    if (wg_tab(&c, WG_ID(F_BAR, 0), gui_rect(4, 2, 62, kBarH - 4), "SOUND", st.tab == kTabSound)) st.tab = kTabSound;
-    if (wg_tab(&c, WG_ID(F_BAR, 1), gui_rect(68, 2, 62, kBarH - 4), "LAYOUT", st.tab == kTabLayout)) st.tab = kTabLayout;
-    if (wg_tab(&c, WG_ID(F_BAR, 8), gui_rect(132, 2, 62, kBarH - 4), "PATCH", st.tab == kTabPatch)) st.tab = kTabPatch;
-    if (c.hot == WG_ID(F_BAR, 8)) wg_set_hint(&c, "F3: build the Modular synth from modules and cables");
+    static const char *const names[4] = {"SOUND", "LAYOUT", "PATCH", "RITUAL"};
+    static const char *const hints[4] = {"F1 / Alt+1: the synth's values as knobs, and its macros", "F2 / Alt+2: the board's screen, arranged by hand",
+                                         "F3 / Alt+3: build the Modular synth from modules and cables",
+                                         "Alt+4: the Ritual Machine's synth, played by its own engine, saved as its presets (Ctrl+Tab: the next tab)"};
+    static const int ids[4] = {0, 1, 8, 10};
+    for (int i = 0; i < 4; i++) {
+        if (wg_tab(&c, WG_ID(F_BAR, ids[i]), gui_rect(4 + i * 57, 2, 55, kBarH - 4), names[i], st.tab == i)) set_tab(i);
+        if (c.hot == WG_ID(F_BAR, ids[i])) wg_set_hint(&c, "%s", hints[i]);
+    }
     char text[64];
-    std::snprintf(text, sizeof text, "%s%s", cur().name, st.dirty[synth_selected()] ? " *" : "");
-    const int step = wg_stepper(&c, WG_ID(F_BAR, 2), gui_rect(200, 3, 130, kBarH - 6), text);
-    if (step) select_synth(synth_selected() + step);
-    if (c.hot == WG_ID(F_BAR, 2)) wg_set_hint(&c, "The synth (F7 / F8). Each keeps its own values, macros and layout");
-    if (wg_button(&c, WG_ID(F_BAR, 9), gui_rect(336, 3, 46, kBarH - 6), "KEYS", st.keys_on)) set_keys(!st.keys_on);
+    if (ritual()) {
+        std::snprintf(text, sizeof text, "Ritual Machine%s", rm::preset_dirty ? " *" : "");
+        wg_fill(&c, gui_rect(236, 3, 124, kBarH - 6), t.panel2);
+        wg_text_center(&c, gui_rect(236, 3, 124, kBarH - 6), text, t.text, false);
+    } else {
+        std::snprintf(text, sizeof text, "%s%s", cur().name, st.dirty[synth_selected()] ? " *" : "");
+        const int step = wg_stepper(&c, WG_ID(F_BAR, 2), gui_rect(236, 3, 124, kBarH - 6), text);
+        if (step) select_synth(synth_selected() + step);
+        if (c.hot == WG_ID(F_BAR, 2)) wg_set_hint(&c, "The synth (F7 / F8). Each keeps its own values, macros and layout");
+    }
+    if (wg_button(&c, WG_ID(F_BAR, 9), gui_rect(364, 3, 42, kBarH - 6), "KEYS", st.keys_on)) set_keys(!st.keys_on);
     if (c.hot == WG_ID(F_BAR, 9))
         wg_set_hint(&c, "F4: the computer keyboard plays notes while latched (Z S X D C ... and Q 2 W 3 E ...); now %s", st.keys_on ? "on" : "off");
-    if (wg_button(&c, WG_ID(F_BAR, 3), gui_rect(386, 3, 48, kBarH - 6), cur().opt.play_bpm > 0 ? "LOOP" : "HOLD", playing())) play();
-    if (c.hot == WG_ID(F_BAR, 3)) wg_set_hint(&c, "Space: %s the last note played", cur().opt.play_bpm > 0 ? "loop" : "hold");
+    const bool loops = !ritual() && cur().opt.play_bpm > 0;
+    if (wg_button(&c, WG_ID(F_BAR, 3), gui_rect(410, 3, 42, kBarH - 6), loops ? "LOOP" : "HOLD", playing())) play();
+    if (c.hot == WG_ID(F_BAR, 3)) wg_set_hint(&c, "Space: %s the last note played", loops ? "loop" : "hold");
     std::snprintf(text, sizeof text, "Oct %+d", st.octave);
-    const int o = wg_stepper(&c, WG_ID(F_BAR, 4), gui_rect(438, 3, 66, kBarH - 6), text);
+    const int o = wg_stepper(&c, WG_ID(F_BAR, 4), gui_rect(456, 3, 60, kBarH - 6), text);
     st.octave = std::max(-3, std::min(3, st.octave + o));
     if (c.hot == WG_ID(F_BAR, 4)) wg_set_hint(&c, "Octave (F5 / F6). Notes, with KEYS latched: Z S X D C ... and Q 2 W 3 E ... (the keys' places)");
     std::snprintf(text, sizeof text, "Vol %d%%", static_cast<int>(st.volume * 100.f + 0.5f));
-    if (wg_slider(&c, WG_ID(F_BAR, 5), gui_rect(508, 5, 80, kBarH - 10), &st.volume, 0.7f, text, 0)) synth_set_volume(st.volume);
-    if (wg_button(&c, WG_ID(F_BAR, 6), gui_rect(592, 3, 44, kBarH - 6), "Save", false)) save_presets(synth_selected());
-    if (c.hot == WG_ID(F_BAR, 6)) wg_set_hint(&c, "Ctrl+S: the values, the macros, the layout (and the Modular synth's patch), in %s", st.preset_dir.c_str());
-    if (wg_button(&c, WG_ID(F_BAR, 7), gui_rect(640, 3, 52, kBarH - 6), "Revert", false)) { load_presets(synth_selected()); message("Back to what was saved"); }
-    std::snprintf(text, sizeof text, "voices %d", synth_active_voices());
-    wg_text_small(&c, 700, 15, text, t.dim);
-    wg_text(&c, g_w - 6 - wg_text_w(&c, "STUDIO", false), 16, "STUDIO", t.accent);
+    if (wg_slider(&c, WG_ID(F_BAR, 5), gui_rect(520, 5, 70, kBarH - 10), &st.volume, 0.7f, text, 0)) { synth_set_volume(st.volume); g_rm_volume = st.volume; }
+    if (wg_button(&c, WG_ID(F_BAR, 6), gui_rect(594, 3, 40, kBarH - 6), "Save", false)) save_now();
+    if (c.hot == WG_ID(F_BAR, 6)) {
+        if (ritual()) wg_set_hint(&c, "Ctrl+S: the preset on the simulator's card (and the board's, when one is chosen); Ctrl+Shift+S: save as");
+        else wg_set_hint(&c, "Ctrl+S: the values, the macros, the layout (and the Modular synth's patch), in %s", st.preset_dir.c_str());
+    }
+    if (wg_button(&c, WG_ID(F_BAR, 7), gui_rect(638, 3, 48, kBarH - 6), "Revert", false)) {
+        undo_settle();
+        if (ritual()) ritual_revert(); else { load_presets(synth_selected()); message("Back to what was saved (Ctrl+Z: back again)"); }
+    }
+    if (wg_button(&c, WG_ID(F_BAR, 11), gui_rect(690, 3, 34, kBarH - 6), "Undo", false)) do_undo(false);
+    if (c.hot == WG_ID(F_BAR, 11)) wg_set_hint(&c, "Ctrl+Z: the last edit undone (%d step(s))", undo_steps());
+    if (wg_button(&c, WG_ID(F_BAR, 12), gui_rect(726, 3, 34, kBarH - 6), "Redo", false)) do_undo(true);
+    if (c.hot == WG_ID(F_BAR, 12)) wg_set_hint(&c, "Ctrl+Y or Ctrl+Shift+Z: redone (%d step(s))", redo_steps());
+    std::snprintf(text, sizeof text, "v%d", ritual() ? rm::active_voices() : synth_active_voices());
+    wg_text_small(&c, 766, 15, text, t.dim);
+    if (g_w >= 860) wg_text(&c, g_w - 6 - wg_text_w(&c, "STUDIO", false), 16, "STUDIO", t.accent);
 }
 
 void draw_status(wg_ctx_t &c) {
     const wg_theme_t &t = c.theme;
     const gui_rect_t r = gui_rect(0, g_h - kStatusH, g_w, kStatusH);
     wg_fill(&c, r, t.panel);
-    const char *left = st.editing ? (st.edit_what == 2 ? "Typing its text: Enter keeps, Esc drops" : "Renaming: type, Enter keeps, Esc drops") : (c.hint[0] ? c.hint : (st.message_frames > 0 ? st.message : ""));
+    const char *left = st.editing ? (st.edit_what == kEditElText ? "Typing its text: Enter keeps, Esc drops"
+                                    : st.edit_what == kEditPresetAs ? "Save as: type the preset's name (a/b: in the folder a), Enter saves, Esc drops"
+                                                                    : "Renaming: type (Ctrl+V pastes), Enter keeps, Esc drops")
+                                 : (c.hint[0] ? c.hint : (st.message_frames > 0 ? st.message : ""));
     wg_text_small(&c, 6, r.y + 10, left, st.message_frames > 0 && !c.hint[0] ? t.accent : t.text);
-    const char *help = "Tab focus  arrows edit  Space play  F4 keys  F1/F2/F3 tabs  F7/F8 synth  Ctrl+S save";
+    const char *help = "Ctrl+Z/Y undo/redo  Ctrl+S save  right click: menu  Space play  F4 keys  Ctrl+Tab tabs";
     const int hw = wg_text_w(&c, help, true);
     if (6 + wg_text_w(&c, left, true) + 16 + hw < g_w) wg_text_small(&c, g_w - 6 - hw, r.y + 10, help, t.dim);   // (a long hint takes the line)
     if (st.message_frames > 0) st.message_frames--;
@@ -379,9 +477,10 @@ void draw_status(wg_ctx_t &c) {
 
 void run_frame(wg_ctx_t &c, const wg_input_t &in) {
     // While text is typed the keys are the text's: the widgets get none that frame (Enter would press the focused Done / Rename again).
+    // An open menu takes the keys (wg_menu_*): the app's shortcuts wait until it is closed.
     wg_input_t ui = in;
     if (st.editing) { edit_keys(in); ui.nkeys = 0; ui.text[0] = 0; }
-    else global_keys(in);
+    else if (!wg_menu_is_open(&c, 0)) global_keys(in);
     wg_begin(&c, &ui);
     wg_fill(&c, gui_rect(0, 0, c.cv->w, c.cv->h), c.theme.bg);
     const gui_rect_t area = gui_rect(0, kBarH, g_w, g_h - kBarH - kStatusH);
@@ -389,10 +488,80 @@ void run_frame(wg_ctx_t &c, const wg_input_t &in) {
     if (synth_selected() == modular_index()) patch_sync();
     if (st.tab == kTabSound) draw_sound(c, area);
     else if (st.tab == kTabLayout) draw_layout(c, area);
-    else draw_patch(c, area);
+    else if (st.tab == kTabPatch) draw_patch(c, area);
+    else draw_ritual(c, area);
     draw_bar(c);
     draw_status(c);
     wg_end(&c);
+    rm::update();                               // (the Ritual Machine's sound to its engine, when it changed)
+    undo_input(in, st.editing);
+}
+
+// The values' clipboard: the system's (a knob's value as "label = shown (position)"), and a copy of it here for when there is no window.
+namespace {
+std::string g_value_clip;
+}
+void copy_value(const char *label, const char *shown, float norm) {
+    char t[96];
+    std::snprintf(t, sizeof t, "%s = %s (%.5f)", label, shown, static_cast<double>(norm));
+    g_value_clip = t;
+    desk_clipboard_set(t);
+    message("Copied %s %s (Ctrl+V on another knob pastes it)", label, shown);
+}
+
+bool paste_value(float &norm) {
+    char t[256];
+    std::string s = desk_clipboard_get(t, sizeof t) ? std::string(t) : g_value_clip;
+    const size_t a = s.rfind('('), b = s.rfind(')');
+    const std::string num = a != std::string::npos && b != std::string::npos && b > a ? s.substr(a + 1, b - a - 1) : s;
+    char *end = nullptr;
+    const double v = std::strtod(num.c_str(), &end);
+    if (end == num.c_str() || v < 0.0 || v > 1.0) { message("The clipboard holds no value (copy one with Ctrl+C on a knob)"); return false; }
+    norm = static_cast<float>(v);
+    return true;
+}
+
+// The documents Undo / Redo work on (undo.h): each SynthLab synth (its sound, layout and, the Modular synth, its patch) and the Ritual
+// Machine's preset.
+namespace {
+constexpr int kRitualDoc = 1000;
+const char kPart = '\x1e';                      // (between a document's parts: a byte no file has)
+std::string doc_text(int doc) {
+    if (doc == kRitualDoc) return rm::to_text(rm::sound()) + kPart + rm::preset_name;
+    std::string t = sound_to_text(doc) + kPart + layout_to_text(*lab::kSynths[doc], st.layouts[doc]);
+    if (doc == modular_index()) {
+        static char buf[64 * 1024];
+        const int n = mod::patch_to_text(st.patch, buf, sizeof buf);
+        t += kPart + std::string(buf, static_cast<size_t>(std::max(0, std::min<int>(n, sizeof buf - 1))));
+    }
+    return t;
+}
+void doc_restore(int doc, const std::string &text) {
+    std::vector<std::string> part(1);
+    for (char ch : text) { if (ch == kPart) part.emplace_back(); else part.back() += ch; }
+    if (doc == kRitualDoc) {
+        static rm::Sound fresh;
+        fresh = rm::sound();
+        rm::init_sound(fresh);
+        if (rm::from_text(fresh, part[0].c_str())) rm::sound() = fresh;
+        if (part.size() > 1) std::snprintf(rm::preset_name, sizeof rm::preset_name, "%s", part[1].c_str());
+        rm::preset_dirty = true;
+        return;
+    }
+    if (doc == modular_index() && part.size() > 2) {
+        static mod::Patch p;
+        char err[64];
+        if (mod::patch_from_text(p, part[2].c_str(), err, sizeof err)) { st.patch = p; patch_apply(); }
+    }
+    if (part.size() > 1) layout_from_text(*lab::kSynths[doc], st.layouts[doc], part[1].c_str());
+    sound_defaults(doc);
+    sound_from_text(doc, part[0].c_str());
+    st.dirty[doc] = true;
+}
+}  // namespace
+
+void studio_undo_init() {
+    undo_hooks({[] { return st.tab == kTabRitual ? kRitualDoc : synth_selected(); }, doc_text, doc_restore});
 }
 
 namespace {
@@ -417,11 +586,15 @@ int main(int argc, char **argv) {
     int want_synth = -1;
     bool selftest = false, try_mode = false;
     int auto_style = -1;
-    const char *export_what = nullptr, *patch_file = nullptr, *null_synth = nullptr;
+    const char *export_what = nullptr, *patch_file = nullptr, *null_synth = nullptr, *want_preset = nullptr;
     bool list_modules = false;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
-        else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) { ++i; st.tab = !std::strcmp(argv[i], "layout") ? kTabLayout : !std::strcmp(argv[i], "patch") ? kTabPatch : kTabSound; }
+        else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) {
+            ++i;
+            st.tab = !std::strcmp(argv[i], "layout") ? kTabLayout : !std::strcmp(argv[i], "patch") ? kTabPatch : !std::strcmp(argv[i], "ritual") ? kTabRitual : kTabSound;
+        }
+        else if (!std::strcmp(argv[i], "--preset") && i + 1 < argc) want_preset = argv[++i];
         else if (!std::strcmp(argv[i], "--synth") && i + 1 < argc) want_synth = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--export") && i + 1 < argc) export_what = argv[++i];
         else if (!std::strcmp(argv[i], "--patch") && i + 1 < argc) patch_file = argv[++i];
@@ -440,6 +613,10 @@ int main(int argc, char **argv) {
     void *fast = std::malloc(kFastBytes), *bulk = std::malloc(kBulkBytes);
     if (!fast || !bulk || !synth_init(fast, kFastBytes, bulk, kBulkBytes)) { std::fprintf(stderr, "the synth did not start\n"); return 1; }
     st.preset_dir = base_dir();
+    if (!rm::init(st.preset_dir + "../../ritual_machine/")) std::fprintf(stderr, "the Ritual Machine's engine did not start: the RITUAL tab stays silent\n");
+    if (want_preset) { std::string where; if (!rm::load(want_preset, where)) std::fprintf(stderr, "cannot read the preset %s\n", where.c_str()); }
+    g_rm_audio = st.tab == kTabRitual;
+    studio_undo_init();
     {                                           // the Ritual Machine's modules in the catalog (the families its engine_synth.cpp registers)
         static sc::Registry reg;
         sc::register_builtin_modules(reg);
@@ -502,7 +679,7 @@ int main(int argc, char **argv) {
         return ok ? 0 : 1;
     }
     if (auto_style >= 0) layout_auto(cur(), cur_layout(), auto_style);     // (--auto rows | knobs: the selected synth's layout made again)
-    if (selftest) { const int r = studio_selftest(c, shot); synth_shutdown(); return r; }
+    if (selftest) { const int r = studio_selftest(c, shot); rm::shutdown(); synth_shutdown(); return r; }
 
     if (shot) {                                 // one frame, the pointer outside the window
         wg_input_t in{};
@@ -511,13 +688,15 @@ int main(int argc, char **argv) {
         run_frame(c, in);
         const bool ok = png_write_rgb565(shot, pixels, cv.w, g_h, shot_scale);
         std::printf("%s %s\n", ok ? "wrote" : "could not write", shot);
+        rm::shutdown();
         synth_shutdown();
         return ok ? 0 : 1;
     }
 
     if (!desk_window_open("SynthLab Studio", kMinW, kMinH, kMaxW, kMaxH)) return 1;
     synth_set_volume(st.volume);
-    if (!audio_out_start(synth_render, synth_sample_rate())) std::fprintf(stderr, "no audio output: the studio runs without sound\n");
+    g_rm_volume = st.volume;
+    if (!audio_out_start(studio_render, synth_sample_rate())) std::fprintf(stderr, "no audio output: the studio runs without sound\n");
     wg_input_t in{};
     for (;;) {
         desk_window_poll(&in, 8);
@@ -535,6 +714,7 @@ int main(int argc, char **argv) {
     }
     audio_out_stop();
     desk_window_close();
+    rm::shutdown();
     synth_shutdown();
     std::free(fast);
     std::free(bulk);

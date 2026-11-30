@@ -24,7 +24,7 @@ void storage_set_folders(const char *const *folders, int count) { g_dirs = folde
 void storage_set_moves(const storage_move_t *moves, int count) { g_moves = moves; g_move_n = count; }
 void sim_card_on_folders(void (*fn)(void)) { g_on_folders = fn; }
 
-static char g_root[64];             // "sdcard/", "../sdcard/" ...
+static char g_root[256];            // "sdcard/", "../sdcard/" ... (or the app's: sim_card_set_root)
 static bool g_in;                   // the card is "inserted"
 static unsigned g_gen;
 
@@ -41,6 +41,11 @@ static void find_root(void) {
         if (is_dir(dir)) { base = roots[i]; break; }
     }
     snprintf(g_root, sizeof g_root, "%ssdcard/", base);
+}
+
+void sim_card_set_root(const char *dir) {
+    const size_t n = strlen(dir);
+    snprintf(g_root, sizeof g_root, "%s%s", dir, n && dir[n - 1] != '/' && dir[n - 1] != '\\' ? "/" : "");
 }
 
 void sim_card_path(const char *name, char *out, int n) {
@@ -60,7 +65,7 @@ static void push_event(storage_event_t e) {
 
 static uint8_t missing_folders(void) {
     uint8_t m = 0;
-    char p[128];
+    char p[512];
     for (int i = 0; i < g_dir_n; i++) {
         sim_card_path(g_dirs[i], p, sizeof p);
         if (!is_dir(p)) m |= (uint8_t)(1u << i);
@@ -69,7 +74,7 @@ static uint8_t missing_folders(void) {
 }
 
 static void insert(void) {
-    char root[64];
+    char root[512];
     sim_card_path("", root, sizeof root);
     if (!is_dir(root)) make_dir(root);                  // a fresh checkout: an empty card (the app then asks for the folders)
     g_in = true;
@@ -112,7 +117,7 @@ bool storage_poll_event(storage_event_t *e) {
 
 // Makes the folders that lead to `name` (its parents, not `name` itself).
 static void make_parents(const char *name) {
-    char part[128], p[128];
+    char part[128], p[512];
     for (int i = 0; name[i] && i < (int)sizeof part - 1; i++) {
         if (name[i] != '/') continue;
         memcpy(part, name, (size_t)i);
@@ -129,7 +134,7 @@ void storage_make_folders(void) {
     storage_event_t e = {0};
     e.kind = STORAGE_EV_FOLDERS_DONE;
     if (!g_in) { push_event(e); return; }
-    char a[128], b[128];
+    char a[512], b[512];
     for (int i = 0; i < g_move_n; i++) {
         make_parents(g_moves[i].to);
         sim_card_path(g_moves[i].from, a, sizeof a); sim_card_path(g_moves[i].to, b, sizeof b);
@@ -147,7 +152,7 @@ void storage_make_folders(void) {
 int storage_read(const char *name, char *buf, int cap) {
     start();
     if (!g_in) return -1;
-    char p[256];
+    char p[512];
     sim_card_path(name, p, sizeof p);
     FILE *f = fopen(p, "rb");
     if (!f) return -1;
@@ -160,7 +165,7 @@ int storage_read(const char *name, char *buf, int cap) {
 bool storage_remove(const char *name) {
     start();
     if (!g_in) return false;
-    char p[256];
+    char p[512];
     sim_card_path(name, p, sizeof p);
     return remove(p) == 0;
 }
@@ -168,7 +173,7 @@ bool storage_remove(const char *name) {
 bool storage_write(const char *name, const char *data, int len) {
     start();
     if (!g_in) return false;
-    char p[256];
+    char p[512];
     sim_card_path(name, p, sizeof p);
     FILE *f = fopen(p, "wb");
     if (!f) return false;

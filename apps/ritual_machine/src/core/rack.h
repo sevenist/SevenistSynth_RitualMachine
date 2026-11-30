@@ -31,6 +31,7 @@
 // modulators, no Para); `fx_route` says how the chains follow each other. The pads enter at Dry / A / B / C (pad_t.bus).
 #include <stdbool.h>
 #include <stdint.h>
+#include "control/param.h"
 #include "core/synth_config.h"
 
 #ifdef __cplusplus
@@ -182,6 +183,8 @@ bool rack_insert(rack_t *r, int pos, module_type_t type);   // shifts slots >= p
 bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type);    // the same on `row`, with the row rules (rack_can_insert)
 bool rack_delete(rack_t *r, int pos);                       // clears modulators that targeted it
 bool rack_set_row(rack_t *r, int slot, int row);            // moves a module to another row (same slot order), with the row rules
+bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to place `pos` of the order (counted without it) on `row`, with the row rules
+int  rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms);   // a copy of a module, a new id (see rack.c); its slot or RACK_NONE
 int  rack_add_m(rack_t *r, module_type_t type);             // appends a module to row M (patch setup); its slot, RACK_NONE when refused
 
 // Rows, Para (ADR-041)
@@ -214,6 +217,7 @@ bool        rack_mparam_adjust(rack_slot_t *s, int i, int dir);                 
 // Continuous access for knobs (as param_norm in synth_params.h): 0..1 of the range, of the log range for a logarithmic one; not enumerations.
 // set_norm rounds to the decimals the parameter shows.
 bool        rack_mparam_is_continuous(module_type_t t, int i);
+const param_desc_t *rack_mparam_desc(module_type_t t, int i);     // value i's descriptor (its range, default, choices); NULL: none
 float       rack_mparam_norm(const rack_slot_t *s, int i);
 bool        rack_mparam_set_norm(rack_slot_t *s, int i, float n);
 // Defaults (ADR-046 phase 5): value i, or every value of a module, back to what a new module starts with (the sampler's File, the

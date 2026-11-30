@@ -1,6 +1,7 @@
 # SynthLab Studio
 
-A desktop program for [SynthLab](../synthlab/README.md)'s synths, worked with the mouse and the keyboard. It has three tabs:
+A desktop program for [SynthLab](../synthlab/README.md)'s synths and the [Ritual Machine](../ritual_machine/README.md)'s presets,
+worked with the mouse and the keyboard. It has four tabs:
 
 - **SOUND**: every value of the synth as a knob, grouped by its sections, and eight macros. The macros follow the Ritual Machine's
   model (the library's, `framework/control/macro.h`): a macro is one knob that moves up to 8 values at once, or other macros, which
@@ -14,6 +15,11 @@ A desktop program for [SynthLab](../synthlab/README.md)'s synths, worked with th
   Snare's wires and gate, the hat's metal ...) and the basics (oscillator, envelopes, LFO, filter, EQ, VCA, mixer, delay). A patch
   can be exported as a SynthLab synth (C++ that runs on the board) or as the Ritual Machine engine's graph, with a list of the
   modules the engine still lacks.
+- **RITUAL**: the Ritual Machine's synth (its Modular type) as its rack: rows 1 and 2, the AMP that ends them, the MIX and row M, every
+  module's values as knobs, its 16 macros. It plays through the Ritual Machine's own engine and saves the board's own preset files, on
+  the simulator's card and on the board's card in a card reader.
+
+Every edit of every tab can be undone (Ctrl+Z) and redone (Ctrl+Y). A right click opens a menu wherever there is something to do.
 
 It runs on the desktop only. It uses SynthLab's synths and sound (`apps/synthlab/src`: `lab.h`, `synth.cpp`, `lab_voice.cpp`,
 `synths/`), and the library's drawing kit with its pointer widgets (`framework/ui/widgets.h`). A new synth in SynthLab appears here
@@ -26,6 +32,7 @@ at the next build.
 .\apps\studio\build\studio.exe              # the window: resize it freely, F11 (or Alt+Enter) for full screen; the picture fills it
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
+.\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "Preset 1"   # the RITUAL tab with a preset of the simulator's card
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
@@ -38,15 +45,22 @@ Everywhere:
 | --- | --- |
 | Tab / Shift+Tab | the next / previous control (the focus: a dotted frame) |
 | arrows, Page Up / Down | the focused control's value (Shift: finer); Home / End: its ends; Delete: its default; Enter: a button |
-| Esc | no focus |
+| Esc | no focus (on RITUAL: nothing selected; in a menu: closes it) |
+| Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | undo, redo (the top bar's Undo / Redo). Every edit counts; a drag or a burst of wheel turns is one step; a load, New and Revert too. 200 steps per synth and for the preset |
+| right click | a menu: on a knob (default, copy / paste the value, the macros on it), on RITUAL's modules, rows and macros. In a menu: a click (either button), or the arrows and Enter; Esc or a click outside closes it |
+| Ctrl+C, Ctrl+V over a knob | copy its value, paste one (the system's clipboard: between knobs, between studios) |
+| Ctrl+click on a knob or a slider | its default (as a double click); Ctrl+wheel on a knob: ten steps |
 | F11, Alt+Enter | full screen, and back. The window can also be resized freely: the pixels are scaled by a whole number (the largest that leaves at least 800 x 480), and the tabs use all the room there is, with no border |
 | Space | PLAY: holds the last note, or loops it on a synth with a tempo (the Kick, the Snare, DrumLab) |
 | Z S X D C V G B H N J M , L . ; / and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P | notes, by the keys' places (on AZERTY: W S X D C V ... and A é Z " E ...), while KEYS is latched |
 | F4 | KEYS (the top bar's button): the computer keyboard plays notes, or not (latched at start; unlatching lets the held notes go) |
-| F1 / F2 / F3 | SOUND / LAYOUT / PATCH |
+| F1 / F2 / F3, Alt+1..4 | SOUND / LAYOUT / PATCH (/ RITUAL); Ctrl+Tab, Ctrl+Shift+Tab: the next / previous tab |
 | F5 / F6 | octave down / up |
 | F7 / F8 | the previous / next synth |
 | Ctrl+S | save (Save in the top bar); Revert goes back to what was saved |
+| Ctrl+Shift+S | save as: SOUND the named sound, RITUAL the preset under a name typed then |
+| Ctrl+N | new: SOUND every value at its default, RITUAL one oscillator into a filter |
+| typing a name | Ctrl+V pastes, Backspace (Ctrl: a word), Enter keeps, Esc drops |
 
 The status line at the bottom says what the control under the pointer is and what it does.
 
@@ -56,7 +70,7 @@ The status line at the bottom says what the control under the pointer is and wha
 - A macro: turn its knob. To give it a value, drag the handle (the striped bar under the macro's knob) onto that value's knob.
   With the keyboard: focus the knob, then press Ctrl+1..8 (again: removes it).
 - A knob that the selected macro drives shows the macro's range as a ring in the macro's colour. Drag the ring to move Max (Shift:
-  Min). A right click removes the macro from that knob. The small squares at a knob's top right are the macros that drive it.
+  Min). A right click opens its menu: Default, Copy / Paste value, "Drive with" the selected macro or "Remove from" a macro on it. The small squares at a knob's top right are the macros that drive it.
 - Under the macros: the selected macro's name (Rename), its destinations (click to select, x to remove), the selected one's Min,
   Max and Curve, and its response: the macro's travel left to right, the value bottom to top, the macro's position as a dot.
 - A new destination is placed so that the value does not jump: its range is 30 % wide, around where the value is now.
@@ -189,6 +203,47 @@ The status line at the bottom says what the control under the pointer is and wha
   and the LAYOUT tab work on it. After a change of modules, the macros and the layout keep the values whose module is still
   there.
 
+**RITUAL** (the Ritual Machine's presets)
+
+- **The layout:** on the left the modules (by kind) and the preset's block; in the middle the general settings (Voices, Glide,
+  Legato), the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
+  Shift, with Mod, with both), and the selected macro's destinations.
+- **The rack:** rows 1 and 2 (the branches: their audio modules in chain order, then their modulators), the AMP (the amplitude
+  envelope that ends them), and row M after the MIX (the branches' levels and pans), to the output. Arrows are the chain cables; a
+  dotted line a modulation; a plain line an audio cable beyond the chains. A shared module (Para, row M, a heavy effect) has a tinted
+  frame.
+- **Adding a module:** drag it from the list onto a row (a marker shows where it lands), or double click it / Enter: after the
+  selected module, in its row. A right click on a row's empty ground: Paste here, Select all, Add (the common modules). The rack's
+  rules hold, and a refusal says why: a source runs per voice (rows 1 and 2, not after a row's shared part), a heavy effect runs
+  once on the sum, 16 modules at most.
+- **Selecting:** a click (Ctrl+click adds or takes away, Shift+click a range in the row), a drag on the empty ground (a zone; Ctrl /
+  Shift: added), Ctrl+A, Esc. The AMP and the MIX are selected by a click too.
+- **Moving:** drag a module (or the selection) to a place of any row; Ctrl or Alt held at the drop copies it instead. Alt+Left /
+  Right: one place along its row, Alt+Up / Down: to the next row. The inspector's 1 / 2 / M buttons: its row.
+- **Editing:** Ctrl+C / X / V / D (paste after the selection; the copy keeps its values, its targets and the cables between the copied
+  modules; a target outside the copy is kept when that module is there), Delete or Backspace.
+- **A module's menu (right click):** Cut, Copy, Paste after, Duplicate, Delete; Random values, Vary values, Init values; Move to row
+  1 / 2 / M; Para; Remove its cables.
+- **Cables:** drag the small square on a module's right edge onto another module: a menu says what it can do there (its audio in;
+  "Modulate <value>" for a modulator or an oscillator; a refusal and why). A knob's menu also has "Modulate <value> with" any
+  modulator of the rack, or a new LFO or envelope, cabled at once. The inspector lists a modulator's target (two steppers: the module,
+  the value) and every cable out of the module with its level or depth (x: remove), and an audio module's chain cable (its level, Cut
+  / Join).
+- **Values:** the selected module's as knobs (drag, wheel, arrows; double click or Ctrl+click: default; right click: menu); a
+  modulator's depth in its target's unit. The AMP: the envelope (Atk, Dec, Sus, Rel, Hold, curves). The MIX: each branch's level and
+  pan. With nothing selected: the help, and what the rack holds.
+- **Macros:** turn one; drag the handle under it onto a value's knob (or another macro's: it drives that one). It starts 30 % wide
+  around the value, so nothing jumps; drag the ring around the knob to set Max (Shift: Min). Under the macros: the selected one's
+  destinations (x removes), Min, Max, Curve. A right click on a macro: clear it, set it to 50 %, drive another macro.
+- **Sound design:** Random (Ctrl+R) gives the selection's values (with none selected: every module's) random places in their
+  ranges; Shift+click or Ctrl+Shift+R: a variation, each value moved by up to 15 % of its range. Not the sampler's file, an
+  oscillator's Out, a modulator's target. Init values: the defaults. Ctrl+Z goes back.
+- **The preset:** Rename, New (Ctrl+N), Save (Ctrl+S) under its name, Save as (Ctrl+Shift+S: the name typed, `a/b` for the folder a),
+  the presets of both cards (wheel or arrows, Load), Revert (back to the file). **Card:** the board's TF card in a card reader (a
+  drive with `system/config`), or none. Save writes the preset on the simulator's card and, when a card is chosen, on it too.
+- The computer keyboard, HOLD and the octave play the Ritual Machine's engine while the tab is shown (the bar's v: its voices).
+- FM and Strings presets load and play; their own values (the FM patch, the Strings pages) are edited on the board for now.
+
 ## Files
 
 Saved in `apps/studio/presets/`, one pair per synth. They are plain text, readable and editable by hand:
@@ -209,6 +264,9 @@ longer has is dropped when the file is read.
 The saved sounds: `presets/sounds/<Synth>/<name>.sound`, the same text (the file named after the sound: "Hollow Kick" ->
 `hollow_kick.sound`).
 
+The Ritual Machine's presets (RITUAL): `presets/<name>.preset` on the simulator's card, `apps/ritual_machine/sdcard/` (and on the
+board's card when one is chosen): the board's own format (`apps/ritual_machine/src/core/patch.h`), written and read by its own code.
+
 Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/patches/*.patch`, in the text form of
 [framework/docs/MODULAR.md](../../framework/docs/MODULAR.md) (`node 2 voice Osc 150 20 Wave=2 ...`, `cable 2.Out 3.In 1`,
 `mod 4.Env 3.Cutoff 0.5`).
@@ -217,7 +275,9 @@ Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/
 
 - The board reads a synth's sound (SynthLab, `synthlab/sounds/<Synth>.sound`: one per synth, its values; not its macros yet), not
   the layouts.
-- One layout per synth. No undo (Revert reloads the file).
+- One layout per synth. Undo lives while the studio runs (it is not saved).
+- RITUAL: no CPU estimate of the rack yet (the Ritual Machine estimates only the pads' FX chains); a motion sequencer's lanes and steps
+  are edited on the board (its module's values here); FM and Strings values on the board.
 - The layout's drawing (`layout_draw`) uses u8g2 and the device's 5x7 font only, so the board could use it as it is.
 - Patches: a modulation moves its value once a block (32 samples), by its source's mean; audio-rate modulation goes through
   inputs (an Osc's Pitch and FM, a VCA's CV). A change of modules or cables rebuilds the voices (a note that sounds is cut). The

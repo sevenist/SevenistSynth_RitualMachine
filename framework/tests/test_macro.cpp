@@ -30,7 +30,7 @@ TEST(macro_mapping_range_curve_inverse) {
 }
 
 TEST(macro_destinations_add_once_fill_and_remove) {
-    mac_t set[MAC_MAX] = {};
+    mac_t set[MAC_SET_MAX] = {};
     CHECK_EQ(mac_add(set, 0, ctl_map_plain(value(0))), 0);
     CHECK_EQ(mac_add(set, 0, ctl_map_plain(value(0))), -1);            // there already
     CHECK_EQ(mac_add(set, 0, ctl_map_plain(ctl_target(MAC_KIND_NONE, 0, 0))), -1);
@@ -41,17 +41,17 @@ TEST(macro_destinations_add_once_fill_and_remove) {
     CHECK_EQ(set[0].d[0].t.prm, 1);                                    // the others moved up
     const ctl_target_t t = value(5);
     CHECK_EQ(mac_find(&set[0], &t), 4);
-    CHECK_EQ(mac_add(set, MAC_MAX, ctl_map_plain(value(0))), -1);
+    CHECK_EQ(mac_add(set, MAC_SET_MAX, ctl_map_plain(value(0))), -1);
 }
 
 TEST(macro_links_form_chains_never_loops) {
-    mac_t set[MAC_MAX] = {};
+    mac_t set[MAC_SET_MAX] = {};
     CHECK(mac_add(set, 0, ctl_map_plain(mac_target(1))) >= 0);         // M1 -> M2 -> M3
     CHECK(mac_add(set, 1, ctl_map_plain(mac_target(2))) >= 0);
     CHECK(mac_reaches(set, 0, 2) && !mac_reaches(set, 2, 0));
     CHECK_EQ(mac_add(set, 2, ctl_map_plain(mac_target(0))), -1);       // M3 -> M1: a loop
     CHECK_EQ(mac_add(set, 1, ctl_map_plain(mac_target(1))), -1);       // itself
-    CHECK_EQ(mac_add(set, 0, ctl_map_plain(mac_target(MAC_MAX))), -1); // not a macro of the set
+    CHECK_EQ(mac_add(set, 0, ctl_map_plain(mac_target(MAC_SET_MAX))), -1); // not a macro of any set
     CHECK(mac_can_link(set, 0, 2));                                    // a second way down is fine (not a loop)
     CHECK(!mac_can_link(set, 0, 1));                                   // (there already)
     CHECK(mac_add(set, 3, ctl_map_plain(mac_target(2))) >= 0);         // two macros on one
@@ -61,7 +61,7 @@ TEST(macro_links_form_chains_never_loops) {
 }
 
 TEST(macro_apply_moves_the_chain_in_order) {
-    mac_t set[MAC_MAX] = {};
+    mac_t set[MAC_SET_MAX] = {};
     ctl_map_t half = ctl_map_plain(mac_target(1));
     half.max = 0.5f;
     mac_add(set, 0, ctl_map_plain(value(10)));
@@ -93,4 +93,16 @@ TEST(macro_apply_moves_the_chain_in_order) {
     seen.clear();
     mac_apply(set, nullptr, 0, 1.0f, record, &seen);
     CHECK(seen.size() < 40);
+}
+
+TEST(macro_set_of_sixteen_plays_past_the_eighth) {                    // the Ritual Machine's 16 (MAC_SET_MAX): M9..M16 drive values, link
+    mac_t set[MAC_SET_MAX] = {};
+    std::vector<Seen> seen;
+    CHECK(mac_add(set, 12, ctl_map_plain(value(7))) >= 0);
+    CHECK(mac_add(set, 9, ctl_map_plain(mac_target(12))) >= 0);        // M10 -> M13
+    CHECK_EQ(mac_add(set, 12, ctl_map_plain(mac_target(9))), -1);      // the loop back
+    CHECK(mac_apply(set, nullptr, 9, 0.25f, record, &seen));
+    CHECK_NEAR(set[12].pos, 0.25, 1e-6);
+    CHECK(seen.size() == 1 && seen[0].t.prm == 7);
+    CHECK_NEAR(seen[0].v, 0.25, 1e-6);
 }

@@ -194,4 +194,16 @@ void desk_window_poll(wg_input_t *in, int wait_ms) {
     in->buttons = buttons;
     in->mods = mods_now();
 }
+bool desk_clipboard_set(const char *text) { return SDL_SetClipboardText(text ? text : "") == 0; }
+
+bool desk_clipboard_get(char *out, int n) {
+    if (n <= 0) return false;
+    out[0] = 0;
+    if (!SDL_HasClipboardText()) return false;
+    char *t = SDL_GetClipboardText();
+    if (!t) return false;
+    snprintf(out, (size_t)n, "%s", t);
+    SDL_free(t);
+    return out[0] != 0;
+}
 #endif  // PLATFORM_SIM

@@ -72,7 +72,16 @@ extern const wg_theme_t wg_default_theme;
 /* ---------------- the context ---------------- */
 
 #define WG_ORDER_MAX 512
+#define WG_MENU_MAX  40             // items of a popup menu (wg_menu_*)
 enum { WG_DND_NONE = 0 };           // a payload's kind: the app's own numbers from 1
+
+typedef struct {
+    char    label[40];
+    char    keys[20];               // its shortcut, written on the right ("Ctrl+C")
+    uint8_t kind;                   // 0 an item, 1 a separator, 2 a title
+    bool    enabled, checked;
+    int16_t y, h;                   // in the menu
+} wg_menu_item_t;
 
 typedef struct {
     canvas_t *cv;
@@ -98,6 +107,16 @@ typedef struct {
     char dnd_label[24];
     // the hint of the widget under the pointer (an app shows it in a status line)
     char hint[96];
+    // the popup menu (wg_menu_*): one open at a time. While it is open the widgets get a copy of the input without what the menu takes:
+    // the pointer over the menu, the press that closes it (outside it), and the keys.
+    int  menu_id;                   // the open menu (0: none)
+    gui_rect_t menu_r;              // where it was drawn last frame
+    int  menu_n, menu_cy;           // this frame's items, the height they take
+    int  menu_sel, menu_pick;       // the item under the pointer or the arrows; the one Enter chose (taken next frame)
+    bool menu_new;                  // opened this frame
+    wg_menu_item_t menu_item[WG_MENU_MAX];
+    wg_input_t menu_in;             // the frame's input as it came (the menu's)
+    wg_input_t in_copy;             // ... and as the widgets see it while the menu is open
 } wg_ctx_t;
 
 #define WG_ID(family, index) ((family) * 4096 + (index) + 1)
@@ -141,7 +160,8 @@ bool wg_tab(wg_ctx_t *c, int id, gui_rect_t r, const char *label, bool selected)
 // A value -1 / +1 with arrows on both sides (a list choice): returns the step taken (0: none). Clicks on its halves, the wheel, the keys.
 int  wg_stepper(wg_ctx_t *c, int id, gui_rect_t r, const char *text);
 
-// A knob over a value 0..1 (the app maps it onto the parameter's range). `steps`: the number of distinct values (2.. for a whole-number
+// A knob over a value 0..1 (the app maps it onto the parameter's range). A double click or a Ctrl+click sets its default; the wheel
+// moves it a step (Shift: finer, Ctrl: ten steps). `steps`: the number of distinct values (2.. for a whole-number
 // parameter: the value moves by 1 / (steps - 1)), 0 = continuous. A ring outside the knob shows a range [*ring_a, *ring_b] in
 // ring_color (a macro's span over this parameter): dragging on the ring moves ring_b (Shift: ring_a).
 typedef struct {
@@ -158,7 +178,7 @@ typedef struct {
 } wg_knob_t;
 enum { WG_CHANGED = 1, WG_RING_CHANGED = 2 };
 int  wg_knob(wg_ctx_t *c, int id, gui_rect_t r, float *v, const wg_knob_t *k);     // WG_CHANGED | WG_RING_CHANGED
-// A horizontal slider over 0..1 with its text in it (no label).
+// A horizontal slider over 0..1 with its text in it (no label). A double click or a Ctrl+click: its default.
 bool wg_slider(wg_ctx_t *c, int id, gui_rect_t r, float *v, float def, const char *text, uint16_t color);
 
 // Drag and drop. Call wg_drag_source right after the widget `id` it starts from: once the pointer moved a few pixels with the press, the
@@ -167,6 +187,19 @@ bool wg_slider(wg_ctx_t *c, int id, gui_rect_t r, float *v, float def, const cha
 void wg_drag_source(wg_ctx_t *c, int id, int kind, int value, const char *label);
 bool wg_drop_target(wg_ctx_t *c, gui_rect_t r, int kind, int *value);
 bool wg_dragging(const wg_ctx_t *c, int kind);          // a payload of `kind` is on its way
+
+/* ---------------- a popup menu (a right click's) ----------------
+ * wg_menu_open(c, id) opens menu `id` at the pointer (the app calls it on its right click). Then every frame, while it is open
+ * (wg_menu_is_open), the app adds its items: wg_menu_item returns true the frame one is chosen (a click on it with either button, or the
+ * arrows and Enter); the menu then closes. A press outside it closes it (and goes nowhere else), so does Esc, and so does a frame in
+ * which the app adds no item (what it belonged to is gone). It is drawn above everything at wg_end, kept inside the canvas. */
+void wg_menu_open(wg_ctx_t *c, int id);
+bool wg_menu_is_open(const wg_ctx_t *c, int id);        // id 0: any menu
+void wg_menu_close(wg_ctx_t *c);
+bool wg_menu_item(wg_ctx_t *c, int id, const char *label, const char *keys, bool enabled);
+bool wg_menu_check(wg_ctx_t *c, int id, const char *label, const char *keys, bool enabled, bool checked);   // with a tick when checked
+void wg_menu_separator(wg_ctx_t *c, int id);
+void wg_menu_title(wg_ctx_t *c, int id, const char *text);   // a line of dim text (what the menu is about)
 
 #ifdef __cplusplus
 }

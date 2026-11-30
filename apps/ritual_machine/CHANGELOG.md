@@ -22,6 +22,19 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-30: macros 9..16 play; presets made in the Studio
+
+- **Macros 9..16 (the Mod and Shift + Mod layers) now move their destinations.** The library's macro functions refused any macro past
+  the eighth: those knobs did nothing, and the MACROS tab's Add row offered links to M1..M8 only. It offers all 16 now.
+- **SynthLab Studio's RITUAL tab** edits this synth's presets with the mouse and plays them with this engine (apps/studio/README.md).
+  Its Save writes `presets/<name>.preset` on the simulator's card and on the board's card in a card reader.
+
+For developers:
+- `rack.h`: `rack_move` (a module to another place of the order and row, with the row rules), `rack_insert_slot` (a copy of a module
+  with a new id: the Studio's paste) and `rack_mparam_desc` (a value's descriptor). `synth_ui_macro_default_color` moved from
+  `ui_input.c` to `patch.c` (the patch text needs it without the screens). `tests/ui/test_mappings.c`: the Add row's other way ends on
+  M16.
+
 ## 2026-11-30: clean-up (for developers)
 
 - The firmware's environments are named after the board, and **HWV2 is the default** (in VS Code too): `hwv2`, `hwv2_perf`,

@@ -1,7 +1,7 @@
 // The SOUND tab: the synth's values as knobs, grouped by its sections (they flow left to right, the wheel scrolls), and the eight
 // macros on the left. A macro is assigned by dragging the handle under its knob onto a value's knob (or: a knob focused, Ctrl+1..8);
-// the knob then shows the macro's range as a ring in the macro's colour (dragging the ring moves Max, with Shift Min; a right click
-// removes it). Dropped on another macro's knob, the handle links them: that macro is then driven by this one (and drives its own
+// the knob then shows the macro's range as a ring in the macro's colour (dragging the ring moves Max, with Shift Min). A right click on a
+// value's knob opens its menu (default, copy / paste the value, the macros on it); Ctrl+C / Ctrl+V over a knob copy / paste its value. Dropped on another macro's knob, the handle links them: that macro is then driven by this one (and drives its own
 // values), its ring the same way; a link that would loop back is refused (macros.h). The selected macro's destinations are listed
 // under the macros, with Min, Max, Curve and the response.
 #include <algorithm>
@@ -206,6 +206,37 @@ void draw_macros(wg_ctx_t &c, gui_rect_t area) {
     wg_fill(&c, gui_rect(mx - 2, my - 2, 5, 5), t.text);
 }
 
+int g_menu_param = -1;                          // the value whose menu is open
+int knob_menu_id() { return WG_ID(F_KNOB_MENU, 0); }
+
+void knob_menu(wg_ctx_t &c) {
+    if (!wg_menu_is_open(&c, knob_menu_id())) return;
+    const lab::Synth &s = cur();
+    const int i = g_menu_param, m = knob_menu_id();
+    if (i < 0 || i >= s.n_params) { wg_menu_close(&c); return; }
+    const lab::Param &p = s.params[i];
+    char val[24], title[64], lab[48];
+    pdesc_format(&p, synth_value(i), val, sizeof val);
+    std::snprintf(title, sizeof title, "%s  %s", p.name, val);
+    wg_menu_title(&c, m, title);
+    if (wg_menu_item(&c, m, "Default", "Ctrl+click", true)) synth_set_value(i, p.def);
+    if (wg_menu_item(&c, m, "Copy value", "Ctrl+C", true)) copy_value(p.name, val, value_norm(i));
+    float pv;
+    if (wg_menu_item(&c, m, "Paste value", "Ctrl+V", true) && paste_value(pv)) set_value_norm(i, pv);
+    wg_menu_separator(&c, m);
+    MacroSet &set = st.macros[synth_selected()];
+    const bool has = macro_find(set.m[st.macro_sel], i) >= 0;
+    std::snprintf(lab, sizeof lab, "%s %s", has ? "Remove from" : "Drive with", set.m[st.macro_sel].name);
+    char keys[16];
+    std::snprintf(keys, sizeof keys, "Ctrl+%d", st.macro_sel + 1);
+    if (wg_menu_item(&c, m, lab, keys, true)) assign(st.macro_sel, i, true);
+    for (int k = 0; k < kMacros; k++) {
+        if (k == st.macro_sel || macro_find(set.m[k], i) < 0) continue;
+        std::snprintf(lab, sizeof lab, "Remove from %s", set.m[k].name);
+        if (wg_menu_item(&c, m, lab, "", true)) assign(k, i, true);
+    }
+}
+
 struct Group { int title; std::vector<int> params; };
 
 void draw_values(wg_ctx_t &c, gui_rect_t R) {
@@ -264,12 +295,17 @@ void draw_values(wg_ctx_t &c, gui_rect_t R) {
             if (res & WG_CHANGED) set_value_norm(i, v);
             if (res & WG_RING_CHANGED) { st.dest_sel = di; macro_apply(s, set, st.macro_sel); mark_dirty(); }
             if (c.hot == id && di >= 0)
-                wg_set_hint(&c, "%s %s   %s: %d%%..%d%% (drag the ring; Shift: its start; right click: remove)", p.name, val, sel.name,
+                wg_set_hint(&c, "%s %s   %s: %d%%..%d%% (drag the ring; Shift: its start; right click: menu)", p.name, val, sel.name,
                             static_cast<int>(sel.d[di].min * 100.f + 0.5f), static_cast<int>(sel.d[di].max * 100.f + 0.5f));
             else if (c.hot == id)
-                wg_set_hint(&c, "%s %s   (%g..%g%s%s)  drag, wheel, arrows; double click: default", p.name, val, static_cast<double>(p.min),
+                wg_set_hint(&c, "%s %s   (%g..%g%s%s)  drag, wheel (Ctrl: coarse), arrows; double / Ctrl click: default; right click: menu", p.name, val, static_cast<double>(p.min),
                             static_cast<double>(p.max), p.unit ? " " : "", p.unit ? p.unit : "");
-            if ((in.pressed & WG_BTN_RIGHT) && inside(cell, in.x, in.y) && di >= 0) assign(st.macro_sel, i, true);
+            if ((in.pressed & WG_BTN_RIGHT) && inside(cell, in.x, in.y)) { g_menu_param = i; wg_menu_open(&c, knob_menu_id()); }
+            if ((inside(cell, in.x, in.y) || wg_has_focus(&c, id)) && (in.mods & WG_MOD_CTRL) && !(in.mods & WG_MOD_SHIFT)) {
+                if (wg_key_pressed(&in, 'c')) copy_value(p.name, val, v);
+                float pv;
+                if (wg_key_pressed(&in, 'v') && paste_value(pv)) { set_value_norm(i, pv); message("%s pasted", p.name); }
+            }
             if (wg_has_focus(&c, id) && (in.mods & WG_MOD_CTRL))
                 for (int k = 0; k < kMacros; k++) if (wg_key_pressed(&in, '1' + k)) assign(k, i, true);
             int k;
@@ -324,6 +360,7 @@ void draw_sound(wg_ctx_t &c, gui_rect_t area) {
     draw_macros(c, area);                       // (first: Tab visits the macros, then the values)
     draw_sound_file(c, area);
     draw_values(c, gui_rect(area.x + kPanelW + 2, area.y, area.w - kPanelW - 2, area.h));
+    knob_menu(c);
 }
 
 }  // namespace studio

@@ -3,7 +3,26 @@
 The app's state and todo. Its controls and files are in [README.md](README.md). The library's notes, the user's working style and
 the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 
-## Session todo (updated 2026-11-15)
+## Session todo (updated 2026-11-30)
+
+**Latest (2026-11-30, branch `ritual-tab`, not committed):** the RITUAL tab (the Ritual Machine's presets) and the studio's
+ergonomics (undo / redo everywhere, right click menus, the clipboard, selection, keys). The user's choices: **a tab in the Studio, the
+Modular type first, Save on both cards, a basic Randomize; "the ergonomics of the app using all mouse clicks, standard navigation,
+copy paste, shift, ctrl and alt modifiers like any professional software".** Decisions: framework/docs/DESIGN.md ADR-049 addendum 8.
+Checked: selftest 9776 (the menu widget, undo, the tab driven by the pointer and the keys: select, copy / paste, undo, delete, drag
+from the list, Alt+Up, a refused move, a cable through the connect menu, a macro's handle, M12, Ctrl+R, the tile menu, save / load
+on the card), every host test, the five desktop programs; shots looked at. **Not tried by hand (mouse, keys, sound): the user.**
+Found and fixed on the way: the Ritual Machine's macros 9..16 did nothing (the library's bounds were 8).
+- [ ] The user tries the RITUAL tab by hand; fix what they find.
+- [ ] A rack's CPU estimate (the Ritual Machine has none for the synth's rack: measure the modules, or reuse the wallet's table once
+      it is measured again).
+- [ ] FM and Strings in RITUAL (the user's per-sound-type GUI comes first on the board: one design for both?).
+- [ ] The motion sequencer's lanes and steps in RITUAL; a sampler's file picked from the card's library.
+- [ ] My choices to confirm: Ctrl+click = default on every knob; Ctrl+C / V over a knob = its value, elsewhere = the modules; a new
+      macro destination 30 % wide around the value; Random leaves the oscillators' Out alone; undo per document (a synth, the preset),
+      200 steps, not saved.
+
+## Session todo (2026-11-15)
 
 **Latest (2026-11-15, committed de94e75 .. da059be on `synthlab`):** the cycles wallet and the patch's voice count; the modules
 measured on HWV1 (module_costs.h; emptied 2026-11-30, to be measured again); Export > Engine writes every module; Export > Engine synth; the merged list (Float / Engine per

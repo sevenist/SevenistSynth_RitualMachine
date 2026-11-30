@@ -546,6 +546,49 @@ bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type) {
     return rack_can_insert(r, pos, row, type) && insert_raw(r, pos, row, type);
 }
 
+// A copy of a module (the Studio's paste, duplicate): `src` with a new id at `pos`, on src->row, its values, Para, chain cable and
+// target as they are (the caller makes its target and cables point where they should); a motion sequencer takes a free pattern,
+// a copy of `ms`. Its slot, RACK_NONE when the rack refuses it there.
+int rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms) {
+    if (!src || src->type >= MOD_TYPE_COUNT || !rack_can_insert(r, pos, src->row, (module_type_t)src->type)) return RACK_NONE;
+    int pool = -1;
+    if (src->type == MOD_MSEQ && (pool = ms_pool_free(r)) < 0) return RACK_NONE;
+    int id = 1;
+    while (rack_find(r, id) != RACK_NONE) id++;
+    for (int i = r->count; i > pos; i--) r->slot[i] = r->slot[i - 1];
+    r->slot[pos] = *src;
+    r->slot[pos].id = (uint8_t)id;
+    if (pool >= 0) {
+        r->slot[pos].v[MP_MS_POOL] = (float)pool;
+        if (ms) r->ms[pool] = *ms; else ms_pattern_default(&r->ms[pool]);
+    }
+    r->count++;
+    if (rows_ok(r)) return pos;
+    for (int i = pos; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];   // (its Para made a per-voice module follow a shared start)
+    r->count--;
+    return RACK_NONE;
+}
+
+// Module `slot` to place `pos` of the slot order (counted without it) on `row`, with the row rules. False: refused, nothing changed.
+bool rack_move(rack_t *r, int slot, int pos, int row) {
+    if (slot < 0 || slot >= r->count || pos < 0 || pos >= r->count || row < 0 || row >= RACK_ROWS) return false;
+    if (!r->fx && !synth_type_is_rack(r->cfg.type) && row != ROW_M) return false;   // FM / Strings: row M only
+    const rack_t old = *r;
+    rack_slot_t s = r->slot[slot];
+    for (int i = slot; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];
+    for (int i = r->count - 1; i > pos; i--) r->slot[i] = r->slot[i - 1];
+    s.row = (uint8_t)row;
+    r->slot[pos] = s;
+    bool ok = rows_ok(r);
+    if (ok && r->fx) {                                                       // a chain of the pads: RACK_FX_SLOTS at most
+        int n = 0;
+        for (int i = 0; i < r->count; i++) n += r->slot[i].row == row;
+        ok = n <= RACK_FX_SLOTS;
+    }
+    if (!ok) *r = old;
+    return ok;
+}
+
 int rack_add_m(rack_t *r, module_type_t type) { return rack_insert_row(r, r->count, ROW_M, type) ? r->count - 1 : RACK_NONE; }
 
 bool rack_set_row(rack_t *r, int slot, int row) {
@@ -1038,6 +1081,8 @@ bool rack_mparam_adjust(rack_slot_t *s, int i, int dir) {
     s->v[i] = nv;
     return true;
 }
+
+const param_desc_t *rack_mparam_desc(module_type_t t, int i) { return t < MOD_TYPE_COUNT && i >= 0 && i < info[t].nmp ? &info[t].mp[i] : NULL; }
 
 bool rack_mparam_is_continuous(module_type_t t, int i) { return i >= 0 && i < info[t].nmp && pdesc_is_continuous(&info[t].mp[i]); }
 

@@ -229,7 +229,7 @@ static inline int pset_from_text(const pset_sound_t *s, const char *text, int *d
             ctl_map_t d;
             if (link) {
                 const int j = atoi(w[1]) - 1;
-                d = ctl_map_plain(mac_target(j < 0 ? MAC_MAX : j));
+                d = ctl_map_plain(mac_target(j < 0 || j >= MAC_MAX ? MAC_SET_MAX : j));   // (past the sound's MAC_MAX: no macro of it)
             } else {
                 const int i = pset_find(s->params, s->n, w[1]);
                 if (i < 0 || s->params[i].curve == PARAM_HEAD) { lost++; continue; }

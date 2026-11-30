@@ -2,6 +2,34 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-11-30: the RITUAL tab, and the studio worked like a desktop program
+
+- **RITUAL (Alt+4): the Ritual Machine's presets made on the desktop.** Its synth (the Modular type) as a rack: rows 1 and 2, the AMP
+  that ends them, the MIX and row M, every module's values as knobs, the 16 macros in their 4 layers. It plays through the Ritual
+  Machine's own engine, so a preset sounds as on the board, and its files are the board's (`presets/<name>.preset`, sub-folders
+  allowed), read and written by the board's own code.
+  - Save writes the preset on the simulator's card (`apps/ritual_machine/sdcard/presets/`) and on the board's card when one is in a
+    card reader (the Card stepper; a drive with `system/config`). The list shows both, a preset only on the board's card as "(card)".
+  - Modules: drag one from the list onto a row (a marker shows where it goes), or double click / Enter (after the selection). The
+    rack's rules hold: a refusal says why (a source runs per voice, a heavy effect runs once ...).
+  - Cables: the square on a module's edge, dragged onto another module, opens a menu of what it can do there (audio in, or which
+    value to modulate). A knob's menu: "Modulate <value> with" any modulator, or a new LFO / envelope already cabled.
+  - Random (Ctrl+R): random values for the selection, or every module; Shift / Ctrl+Shift+R: a variation of 15 %. Init values.
+  - FM and Strings presets load and play; their FM / Strings values are edited on the board for now.
+- **Every tab, as a desktop program works:**
+  - **Undo / Redo** (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z; the top bar's buttons): every edit of every tab, up to 200 steps per synth and for
+    the preset; a drag or a burst of wheel turns is one step. A load, New and Revert can be undone too.
+  - **Right click menus**: a module (cut, copy, paste, duplicate, delete, random, rows, Para, cables), a row, a knob (default, copy /
+    paste the value, the macros, modulation), a macro. The SOUND tab's knobs too (a right click used to remove the macro at once).
+  - **Selection**: click, Ctrl+click adds or takes away, Shift+click a range, a drag on the ground selects a zone, Ctrl+A all.
+  - **Clipboard**: Ctrl+C / X / V / D on modules (their values, targets and the cables between them come along); Ctrl+C / Ctrl+V over a
+    knob copy / paste its value through the system's clipboard (another knob, another studio). Ctrl+V pastes into a name being typed,
+    Ctrl+Backspace removes its last word.
+  - **Keys**: Ctrl+S save, Ctrl+Shift+S save as, Ctrl+N new, Ctrl+Tab / Ctrl+Shift+Tab and Alt+1..4 the tabs; on the rack the arrows
+    walk the modules, Alt + arrows move them, Delete, Esc.
+  - **Knobs**: Ctrl+click sets the default (as a double click), Ctrl+wheel moves ten steps.
+- The top bar: the four tabs, Undo and Redo; on RITUAL it shows the Ritual Machine, Save and Revert act on the preset.
+
 ## 2026-11-30: the wallet without a cost table
 
 - The modules' cost table (framework/modular/module_costs.h) is empty until the modules are measured again: the PATCH tab's wallet

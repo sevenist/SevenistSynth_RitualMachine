@@ -2,6 +2,19 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-11-30: menus, the clipboard, 16 macros
+
+- `ui/widgets.h`: a popup menu (`wg_menu_open`, `wg_menu_item`, `wg_menu_check`, `wg_menu_separator`, `wg_menu_title`,
+  `wg_menu_is_open`, `wg_menu_close`): opened at the pointer, chosen with either button or the arrows and Enter, closed by a press outside
+  (which reaches nothing else), Esc, or a frame without its items; the widgets under it do not see the pointer. A knob's or a slider's
+  Ctrl+click sets its default, Ctrl+wheel moves a knob ten steps; Tab with Ctrl held is left to the app (Ctrl+Tab).
+- `boards/desktop/desk_window.h`: `desk_clipboard_set` / `desk_clipboard_get`, the system's clipboard as text.
+- `boards/desktop/sim_card.h`: `sim_card_set_root`, the card's folder for a program that does not run from its app's folder (the
+  Studio: the Ritual Machine's `sdcard/`); its path buffers are longer.
+- **`control/macro.h`: a set may hold 16 macros (`MAC_SET_MAX`).** The functions checked their index against `MAC_MAX` (8), so the
+  Ritual Machine's macros 9..16 (since 2026-11-27) moved nothing when turned and could not be linked. `MAC_MAX` stays 8 (SynthLab's
+  sounds, the Studio's SOUND tab); `preset.h` refuses a link past it. Test: `macro_set_of_sixteen_plays_past_the_eighth`.
+
 ## 2026-11-30: clean-up
 
 - `modular/module_costs.h` is empty: the HWV1 table of 2026-11-15 was out of date. Same structs, no rows, `kBoardCost` without its

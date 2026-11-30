@@ -22,6 +22,15 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: the card's folders list and recording work again on the second prototype
+
+- **The browser found no files and recording refused** ("Busy, no card or no memory") on HWV2: the card was fine, but only 21 KB of
+  PSRAM was free after the start (largest block 18 KB), and the folder list (34 KB) and the recording ring (32 KB) each need one block.
+- **For developers**: `kBulkHeadroomBytes` (`src/platform/esp32/audio_esp32.cpp`), the PSRAM left outside the engine, 128 -> 192 KB
+  (the user's choice over smaller buffers): the engine's bulk heap 1.87 -> 1.80 MB. Measured on HWV2 after the start: 86 788 bytes free,
+  largest block 83 956; the samples folder (1806 entries) listed in 0.4 s. HWV1 (also 2 MB of PSRAM) gets the same; not tried there.
+- Also on HWV2 (library, framework/CHANGELOG.md): the steady crackle since the Input type, from MCLK on the input's clock divider, fixed.
+
 ## 2026-11-30: the Input sound type: the microphone through row M, and recorded (ADR-053)
 
 - **A fourth sound type, Input** (SOUND tab, Type): no voices; the second prototype's input jack (CN3 or CN4) plays through row M's

@@ -31,7 +31,10 @@ constexpr size_t kFastMaxBytes = 256 * 1024;       // no point in taking more th
 // that the screen's redraws load (2026-11-19, the user's choice: the fast heap in internal RAM).
 constexpr size_t kFastMinBytes = 16 * 1024;
 constexpr size_t kFastSpiramBytes = 400 * 1024;    // the fast heap when it has to live in PSRAM
-constexpr size_t kBulkHeadroomBytes = 128 * 1024;  // PSRAM left for the rest of the firmware (sample cache, SD buffers, display)
+// PSRAM left for the rest of the firmware (sample cache, SD buffers, display, the browser's folder list 34 KB and the recording ring 32 KB,
+// each one block). 128 KB until 2026-12-01: HWV2 then had 21 KB free after the start (largest block 18 KB) and could neither list a folder
+// nor record (the user's choice: a bigger headroom, the engine's bulk heap 1.87 -> 1.80 MB).
+constexpr size_t kBulkHeadroomBytes = 192 * 1024;
 constexpr size_t kBulkMaxBytes = 1600 * 1024;      // PSRAM: delay lines, the pre-delay, the spill of the fast heap
 
 // The built-in loudspeaker's level (GENERAL "Spk"): the board applies it to the speaker's channel (board_speaker_level).

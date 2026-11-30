@@ -53,7 +53,8 @@ The open items of the library and the repo, gathered from the session notes on 2
   heap: find room first (the UI's `app_t` is 20 KB of static internal RAM). The Filter still waits ~19 % on code (not found).
 - [ ] **The UI's cost while playing** (HWV2): a page 9.6 ms and the knob legend 2.9 ms of core 0 a frame; the canvas clear and writes
   in PSRAM are what remains of the audio core's +4..5k cycles during redraws (frames are capped at one every 40 ms).
-- [ ] **PSRAM free after the start** on HWV2: 45 764 bytes since the sample bank went to PSRAM (2026-11-19). Watch it.
+- [ ] **PSRAM free after the start** on HWV2: 86 788 bytes (largest block 83 956) since the headroom went 128 -> 192 KB (2026-12-01);
+  it had fallen from 45 764 (2026-11-19) to 21 252, and the browser and recording each need a ~32 KB block. Watch it (`pad mem 0`).
 - [ ] **Failing in the engine matrix** (not the default configuration): `chaos_periodic_at_low_morph_follows_the_pitch_roughly` at 32
   and 96 kHz (library); `every_mi_model_sounds_and_stays_in_range` at 96 kHz / 128 (PNoise peaks at 32767; Ritual Machine).
 - [ ] **A test that fails now and then** (2026-11-30): `pads_and_synth_both_sound_after_many_section_switches` (the Ritual Machine's
@@ -121,12 +122,12 @@ The user decides and I record the reasoning and move on, without re-litigating:
   framework/docs/BOARDS.md, "ESP32 firmware" warning. PyPI's `platformio==6.2.0` reports itself as `6.2.0.post1`, which the pinned
   platform 55.03.312 counts as older: the Core that works is GitHub master (`pip install --no-deps --force-reinstall
   https://github.com/platformio/platformio-core/archive/master.zip` with the penv's python).
-- A profiling build goes through an environment of `platformio.ini` (`hwv2_perf`), not `PLATFORMIO_BUILD_FLAGS` (a flag passed that way
 - **Flashing an older commit**: never check it out in the working copy (VS Code's PlatformIO re-indexes the old default environment in
   the same `.pio` and wipes the build folder and the libraries mid-build, 2026-12-01). Use a `git worktree` outside the workspace
   (the scratchpad), `lib/` **copied** into it (never a junction), and run that worktree's `upload.ps1 -Env hwv2 -Port <port>`; delete
   its folder with a `\\?\` long path afterwards. The I2S setup: with the port both ways, ESP-IDF binds MCLK to the receive side's
   divider (`audio_out_esp32.cpp` puts it back: an unlocked MCLK made the ES8388 crackle).
+- A profiling build goes through an environment of `platformio.ini` (`hwv2_perf`), not `PLATFORMIO_BUILD_FLAGS` (a flag passed that way
   is lost when the user uploads from VS Code); flash the normal build again afterwards.
 - **Never send the serial command `storage` in an unattended session**: it restarts the board into the USB card reader, the serial port
   disappears and only a hand brings it back. Read what a serial command does (`serial_cmd_esp32.cpp`) before sending it. **Tests that

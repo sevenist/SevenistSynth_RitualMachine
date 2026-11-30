@@ -2,6 +2,16 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-01: HWV2's crackle since the audio input (MCLK on the wrong divider)
+
+- **The fault**: since the input's commit (afedd4d), every sound on HWV2 had a steady crackle that grew with the voices; the simulator
+  and SynthLab Studio were clean. Found by flashing older builds (096222f and be11ffb clean, afedd4d not). **The cause**: with the I2S
+  port both ways, the receive channel's setup (ESP-IDF 5.5.5, full duplex) binds MCLK to the receive side's divider
+  (`I2S0.rx_clkm_conf.mclk_sel` read 1 after it): the same frequency, but not locked to the BCLK / LRCK the transmit side makes.
+- **The fix** (`boards/esp32/audio_out_esp32.cpp`): `mclk_sel = 0` after the setup (MCLK from the transmit side's divider). And the
+  receive DMA now runs only while the input is on (the audio task enables and disables it); that alone did not remove the crackle.
+  Tried by the user on HWV2: clean, the Input type still works.
+
 ## 2026-11-30: the audio input (the ES8388's jacks; the Ritual Machine's Input type, its ADR-053)
 
 - `boards/hwv2/codec_es8388.h`: `codec_es8388_input(input, gain_db)` turns the ADC on after the start (jack CN3 = LIN1 / RIN1, CN4 =

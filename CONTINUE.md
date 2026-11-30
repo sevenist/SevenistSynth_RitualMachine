@@ -122,6 +122,11 @@ The user decides and I record the reasoning and move on, without re-litigating:
   platform 55.03.312 counts as older: the Core that works is GitHub master (`pip install --no-deps --force-reinstall
   https://github.com/platformio/platformio-core/archive/master.zip` with the penv's python).
 - A profiling build goes through an environment of `platformio.ini` (`hwv2_perf`), not `PLATFORMIO_BUILD_FLAGS` (a flag passed that way
+- **Flashing an older commit**: never check it out in the working copy (VS Code's PlatformIO re-indexes the old default environment in
+  the same `.pio` and wipes the build folder and the libraries mid-build, 2026-12-01). Use a `git worktree` outside the workspace
+  (the scratchpad), `lib/` **copied** into it (never a junction), and run that worktree's `upload.ps1 -Env hwv2 -Port <port>`; delete
+  its folder with a `\\?\` long path afterwards. The I2S setup: with the port both ways, ESP-IDF binds MCLK to the receive side's
+  divider (`audio_out_esp32.cpp` puts it back: an unlocked MCLK made the ES8388 crackle).
   is lost when the user uploads from VS Code); flash the normal build again afterwards.
 - **Never send the serial command `storage` in an unattended session**: it restarts the board into the USB card reader, the serial port
   disappears and only a hand brings it back. Read what a serial command does (`serial_cmd_esp32.cpp`) before sending it. **Tests that

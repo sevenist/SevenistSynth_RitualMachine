@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <driver/i2s_std.h>
 #include <esp_heap_caps.h>
+#include <soc/i2s_struct.h>
 #include <math.h>
 #include <string.h>
 #include <atomic>
@@ -62,11 +63,13 @@ std::atomic<int32_t> g_peak{0};                    // written by the audio task,
 #endif
 
 #ifdef PIN_I2S_DIN
-// The input: the receive channel's DMA runs from the start (its clocks are the output's), but the audio task reads it only while the input
-// is on. Then that read paces the task (it waits for each new buffer, as the output's write did: the send queue stays as full as it was,
-// so the margin for a slow render is the same). Each buffer goes into a ring that audio_in_read empties, an engine block at a time.
+// The input: the receive channel is set up at the start (its clocks are the output's: see audio_out_start for MCLK), but the audio task
+// enables its DMA only while the input is on, and disables it again after. While on, its read paces the task (it waits for each new buffer, as
+// the output's write did: the send queue stays as full as it was, so the margin for a slow render is the same). Each buffer goes into a
+// ring that audio_in_read empties, an engine block at a time.
 i2s_chan_handle_t rx = nullptr;
 std::atomic<bool> g_in_on{false};                  // written by audio_in_set (control), read by the audio task
+bool g_rx_enabled = false;                         // audio task (and audio_out_stop once the task is gone): the receive DMA runs
 bool g_in_reading = false;                         // audio task: it reads (it dropped what the DMA had kept when it began)
 std::atomic<bool> g_in_dead{false};                // a read timed out: the input reads silence from then on (audio_in_set answers false)
 constexpr uint32_t kInRing = 512;                  // frames: the board's buffers and an engine block of up to 256 (a power of two)
@@ -74,7 +77,16 @@ int16_t g_in_ring[kInRing * 2];
 uint32_t g_in_w = 0, g_in_r = 0;                   // frames written / read since the reading began (audio task only)
 
 void in_receive() {
-    if (!rx || !g_in_on.load(std::memory_order_relaxed) || g_in_dead.load(std::memory_order_relaxed)) { g_in_reading = false; return; }
+    if (!rx || !g_in_on.load(std::memory_order_relaxed) || g_in_dead.load(std::memory_order_relaxed)) {
+        if (g_rx_enabled) { i2s_channel_disable(rx); g_rx_enabled = false; }
+        g_in_reading = false;
+        return;
+    }
+    if (!g_rx_enabled) {
+        if (i2s_channel_enable(rx) != ESP_OK) { g_in_dead.store(true, std::memory_order_relaxed); return; }
+        g_rx_enabled = true;
+        g_in_reading = false;
+    }
     static int16_t blk[kFrames * 2];
     size_t got = 0;
     if (!g_in_reading) {                           // what the DMA kept while no one read would be latency: dropped
@@ -272,11 +284,12 @@ extern "C" bool audio_out_start(audio_render_fn render, int sample_rate) {
     i2s_channel_init_std_mode(tx, &cfg);
 #ifdef PIN_I2S_DIN
     if (i2s_channel_init_std_mode(rx, &cfg) != ESP_OK) { Serial.println("[AUDIO] the I2S input did not start: no audio input"); i2s_del_channel(rx); rx = nullptr; }
+    // MCLK back on the transmit side's divider, the one BCLK and LRCK come from. The receive side's setup (ESP-IDF 5.5.5, full duplex)
+    // binds MCLK to its own divider: same frequency, not locked to LRCK, and the ES8388 then added a steady crackle to every sound that grew
+    // with the signal (HWV2, 2026-11-30, from the input's commit afedd4d; found by flashing older builds, the register read 1 after the setup).
+    I2S0.rx_clkm_conf.mclk_sel = 0;               // (i2s_ll_mclk_bind_to_tx_clk)
 #endif
-    i2s_channel_enable(tx);
-#ifdef PIN_I2S_DIN
-    if (rx) i2s_channel_enable(rx);
-#endif
+    i2s_channel_enable(tx);                       // (the receive channel: enabled by the audio task while the input is on)
     board_audio_started(sample_rate);             // a codec is set up on running clocks (MCLK = 256 x the rate: the default multiple)
     Serial.printf("[AUDIO] running; internal free %u (largest block %u)\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
@@ -288,8 +301,8 @@ extern "C" void audio_out_stop(void) {
     if (audio_task) { vTaskDelete(audio_task); audio_task = nullptr; }
     if (tx) { i2s_channel_disable(tx); i2s_del_channel(tx); tx = nullptr; }
 #ifdef PIN_I2S_DIN
-    if (rx) { i2s_channel_disable(rx); i2s_del_channel(rx); rx = nullptr; }
-    g_in_reading = false;
+    if (rx) { if (g_rx_enabled) i2s_channel_disable(rx); i2s_del_channel(rx); rx = nullptr; }
+    g_rx_enabled = g_in_reading = false;
 #endif
 }
 

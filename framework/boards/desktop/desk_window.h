@@ -18,7 +18,6 @@ extern "C" {
 // smallest size) and never larger than max_w x max_h (the app's canvas; past it the window shows a dark margin). False: no window.
 bool desk_window_open(const char *title, int w, int h, int max_w, int max_h);
 void desk_window_close(void);
-void desk_window_title(const char *title);
 void desk_window_frame(int *w, int *h);     // the frame's size now: draw this much (it changes when the window does)
 void desk_window_fullscreen(bool on);
 bool desk_window_is_fullscreen(void);

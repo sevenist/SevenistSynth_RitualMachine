@@ -94,11 +94,10 @@ run at 128 x 64 and at 128 x 128.
 | `gui_rect(x, y, w, h)` | a rectangle from four numbers |
 | `gui_inset(r, n)` | `r` shrunk by `n` on every side |
 | `gui_take_top(&r, h)`, `gui_take_left(&r, w)` | cuts `h` (or `w`) pixels off `*r` and returns them; `*r` keeps the rest |
-| `gui_below(r, gap, h)`, `gui_above(r, gap, h)` | a rectangle under (over) `r`, same x and width |
-| `gui_right_of(r, gap, w)`, `gui_left_of(r, gap, w)` | a rectangle beside `r`, same y and height |
+| `gui_below(r, gap, h)` | a rectangle under `r`, same x and width |
 | `gui_grid_cell(r, cols, rows, index, gap)` | cell `index` (row by row) of a grid inside `r` |
 | `gui_center_box(r, w, h)` | a `w` x `h` box centred in `r` |
-| `gui_center(r)`, `gui_right(r)`, `gui_bottom(r)` | the centre point; the x just past the right edge; the y just past the bottom |
+| `gui_right(r)`, `gui_bottom(r)` | the x just past the right edge; the y just past the bottom |
 
 A column of rows, and a 4 x 4 grid of cells:
 
@@ -121,7 +120,6 @@ Call `gui_begin(g, st)` first: it selects the style's font, and every measure be
 | `gui_draw_text_centered(g, r, s)` | `s` centred in `r` |
 | `gui_draw_text_left(g, st, r, s)`, `gui_draw_text_right(g, st, r, s)` | `s` at the left (right) edge of `r`, `st->padding` + 1 pixels in, centred vertically |
 | `gui_text_center(g, r, s)` | the baseline point that centres `s` in `r`, for your own `u8g2_DrawStr` |
-| `gui_text_rect(g, s, x, y)` | the box `s` covers when drawn with its baseline at (x, y) |
 
 The kit uses one font, the style's (`u8g2_font_5x7_tr`: 5 x 7 pixels, ASCII only). Nothing clips or wraps a text that is too
 long for its rectangle: shorten it yourself (`"%.9s"`), or set a clip window with `u8g2_SetClipWindow` and clear it with
@@ -206,8 +204,6 @@ static const gui_sprite_t spr_play = {8, 8, spr_play_data, 1, NULL};
 | --- | --- |
 | `gui_draw_sprite(g, &sp, x, y)` | frame 0 with its top left corner at (x, y) |
 | `gui_draw_sprite_frame(g, &sp, frame, x, y)` | one frame of a sheet |
-| `gui_draw_sprite_selected(g, &sp, x, y)` | the sprite dark on a filled box (the selected look) |
-| `gui_draw_sprite_centered(g, &sp, r)` | centred in `r` |
 | `gui_draw_sprite_right(g, st, &sp, r)` | at the right edge of `r` (the style's padding in), centred vertically |
 
 **From PNG files.** The library has no image converter. The Ritual Machine has one that an app can copy:
@@ -227,7 +223,7 @@ int a = gui_anim_add(&spr_eq, 0, 3, 120, true);       // frames 0..3, 120 ms eac
 ...
 if (gui_anim_tick(now_ms)) dirty = true;              // every loop: true when a frame changed
 ...
-gui_anim_draw(g, a, x, y);                            // in the frame
+gui_anim_draw_centered(g, a, r);                      // in the frame
 ...
 gui_anim_remove(a);                                   // when it is no longer shown
 ```
@@ -235,12 +231,11 @@ gui_anim_remove(a);                                   // when it is no longer sh
 | Call | Does |
 | --- | --- |
 | `gui_anim_add(sp, first, last, frame_ms, loop)` | registers one; returns its id, or `GUI_ANIM_INVALID` when all 8 are in use or a frame is outside the sheet. `first` > `last` plays backwards |
-| `gui_anim_add_total(sp, first, last, total_ms, loop)` | the same, the whole range taking `total_ms` |
 | `gui_anim_tick(now_ms)` | advances all of them (`now_ms` must only grow); true when any frame changed |
-| `gui_anim_draw`, `gui_anim_draw_centered`, `gui_anim_draw_right` | draws the current frame |
+| `gui_anim_draw_centered`, `gui_anim_draw_right` | draws the current frame |
 | `gui_anim_finished(id)` | true once a non-looping animation reached its last frame (it stays there until removed) |
-| `gui_anim_restart(id)`, `gui_anim_frame(id)` | back to the first frame; the current frame's index (-1 for a bad id) |
-| `gui_anim_remove(id)`, `gui_anim_clear()` | frees one (safe with `GUI_ANIM_INVALID`); frees all |
+| `gui_anim_frame(id)` | the current frame's index (-1 for a bad id) |
+| `gui_anim_remove(id)` | frees one (safe with `GUI_ANIM_INVALID`) |
 
 Store `GUI_ANIM_INVALID` in the id while nothing plays, so drawing and removing stay safe.
 
@@ -344,7 +339,7 @@ wg_end(&c);                                        // draws what is dragged, mov
 - **A knob's ring:** `wg_knob_t.ring` draws a range `[*ring_a, *ring_b]` outside the knob (a macro's span over this value).
   Dragging on the ring moves `ring_b` (Shift: `ring_a`); the call returns `WG_RING_CHANGED`.
 - **An app's own widget:** `wg_behavior(&c, id, r, focusable)` does the bookkeeping (hot, active, focus); `wg_has_focus`,
-  `wg_hover`, `wg_set_hint` (a line for the status bar).
+  `wg_set_hint` (a line for the status bar).
 - **The input** is `wg_input_t`: the pointer (x, y in the canvas's pixels, buttons, presses, releases, double click, wheel), the
   modifier keys, the keys pressed and released (named keys, and the character keys by their place on a US keyboard), the text
   typed. On the desktop, `boards/desktop/desk_window.h` fills it. Its frame follows the window, resized or full screen (F11): a

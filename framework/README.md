@@ -78,15 +78,15 @@ thread / DMA task (`hal/hal_audio_out.h`).
 The full guide, written for any app: [framework/docs/DRAWING_KIT.md](docs/DRAWING_KIT.md). In short:
 
 `gui_style_t` (font, margin, padding, gap, list column / graph box geometry, piano-roll and rack metrics; default in
-`gui_default_style`, `framework/ui/gui.c`) feeds the helpers: rect layout (`gui_inset`, `gui_center`, `gui_below/above/right_of/left_of`,
+`gui_default_style`, `framework/ui/gui.c`) feeds the helpers: rect layout (`gui_inset`, `gui_below`,
 `gui_take_top/left`, `gui_grid_cell`, `gui_center_box`), text (`gui_text_w/h`, `gui_row_h`, `gui_text_center`,
 `gui_draw_text_centered/left/right`, `gui_draw_field`) and sprites. A sprite is a `gui_sprite_t {w, h, bytes, frames}`: 8 pixels
 per byte, MSB = leftmost, rows padded to whole bytes; add small ones to `core/sprites.h`.
 
 Animations: a sprite can be a sheet (`frames` images stacked vertically, e.g. `spr_eq`).
-`gui_anim_add(&sprite, first, last, frame_ms, loop)` (or `gui_anim_add_total(...)`) returns an id; `first > last` plays
+`gui_anim_add(&sprite, first, last, frame_ms, loop)` returns an id; `first > last` plays
 backwards. Call `gui_anim_tick(now_ms)` from the main loop (true = a frame changed, redraw), draw with
-`gui_anim_draw[_centered|_right]`, and delete with `gui_anim_remove(id)` (also `gui_anim_clear`, `_restart`, `_finished`).
+`gui_anim_draw_centered` / `_right`, and delete with `gui_anim_remove(id)` (also `gui_anim_finished`).
 A non-looping animation stays on its last frame until removed. Up to `GUI_ANIM_MAX` at once. `app_step()` is the reference.
 
 ## Testing

@@ -122,7 +122,6 @@ uint16_t wg_mix(uint16_t a, uint16_t b, int t256);   // a colour between a (t 0)
 
 /* ---------------- state queries ---------------- */
 
-bool wg_hover(const wg_ctx_t *c, gui_rect_t r);        // the pointer is over r (and no other widget holds the pointer)
 // A widget's pointer bookkeeping, for an app's own widget: makes it hot / active / focused as a press over r says. Returns true while
 // it is active. `focusable`: Tab visits it.
 bool wg_behavior(wg_ctx_t *c, int id, gui_rect_t r, bool focusable);

@@ -10,7 +10,7 @@ read by the firmware or the simulator directly.
 | Folder | Size  | For |
 |--------|-------|-----|
 | `24/`  | 24x24 | operators, modules, FX and other large icons (3 x 3 grid cells) |
-| `16/`  | 16x16 | list and menu icons (one top-bar row) |
+| `16/`  | 16x16 | the views' badges in the header (`view_<name>`, none painted yet: the badge shows two letters) |
 | `8/`   | 8x8   | small UI details: arrows, indicators (e.g. `ui_xy`, the joystick XY mode mark) |
 | `64/`  | 64x64 | images, the boot animation (`boot_00.png` ...) |
 
@@ -24,21 +24,19 @@ Names are lower case letters, digits and `_`, and start with a letter. The kind 
 | Prefix  | Meaning | Names the UI looks for |
 |---------|---------|------------------------|
 | `mod_`  | a rack module (24/) | `mod_osc mod_filter mod_sat mod_lfo mod_mseq mod_env mod_sampler mod_eg mod_comb` |
-| `slot_` | rack cells (24/) | `slot_empty slot_out` |
-| `osc_`  | an oscillator wave / engine (24/; the icon of an OSC module's first page, else `mod_osc`) | `osc_sine osc_pulse osc_sawdn osc_sawup osc_tri osc_noise osc_karp osc_modal osc_fm2 osc_fold osc_ssaw osc_vowel osc_add osc_dust osc_strng` |
-| `tab_`  | a menu tab's icon at the left of the top bar (16/) | `tab_rack tab_presets tab_general tab_algorithm tab_fx tab_samples tab_keys tab_modifiers tab_macros tab_curves tab_leds tab_joy` (`tab_operator tab_envelope tab_samples tab_algorithm`: tabs no longer shown; `tab_sound`, the SOUND tab's, is not painted yet: it shows `tab_general`) |
+| `slot_` | rack cells (24/) | `slot_empty slot_out slot_mix` |
+| `view_` | a view's badge at the left of the header (16/) | `view_edit view_seq view_rack view_perform view_presets view_setup` (none painted: two letters in a frame) |
 | `fx_`   | an effect | (to be wired) |
 | `op_`   | FM operators | (to be wired) |
-| `ui_`   | UI details | `ui_xy` (8/), `ui_cog` (8/: the cog of a module's first page; inverted while focused), `ui_sdcard` (64/: the picture of the USB card reader's screen, drawn at the top centre, lit pixels only) |
+| `ui_`   | UI details | `ui_xy` (8/), `ui_para` (8/: a branch's shared start), `ui_sdcard` (64/: the picture of the USB card reader's screen, drawn at the top centre, lit pixels only) |
 
 A name the UI does not look for is converted anyway (ready for the code that will use it). A module or slot without an image keeps the
-generated sprite of `tools/gen/gen_module_sprites.py`, and a tab without an icon shows its name alone, so the art can arrive one file at a time.
+generated sprite of `tools/gen/gen_module_sprites.py`, and a view without a badge shows two letters, so the art can arrive one file at a time.
+(The menu tabs' icons `tab_*`, the waves' `osc_*` and `ui_cog` went on 2026-11-30: nothing drew them since the EDIT view went.)
 
 **Placeholders**: `python tools/gen/make_placeholder_sprites.py` writes a placeholder PNG for every name above that has no file yet (a frame
 with a 2-letter code and the connector stubs), so each one can be opened and painted over. It never overwrites an existing file
 (`--force` does: your art with the same name is lost).
-
-A 16 px tab icon is drawn at (0, 0) over the bar's rule (the bar's last pixel row, y 15): keep its last row transparent.
 
 ## Pixels
 

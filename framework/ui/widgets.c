@@ -151,10 +151,6 @@ uint16_t wg_mix(uint16_t a, uint16_t b, int t) {
 
 /* ---------------- state ---------------- */
 
-bool wg_hover(const wg_ctx_t *c, gui_rect_t r) {
-    return c->active == 0 && c->dnd_kind == WG_DND_NONE && inside(r, c->in->x, c->in->y);
-}
-
 void wg_focusable(wg_ctx_t *c, int id) {
     if (c->norder < WG_ORDER_MAX) c->order[c->norder++] = id;
     if (id == c->focus) c->focus_seen = true;

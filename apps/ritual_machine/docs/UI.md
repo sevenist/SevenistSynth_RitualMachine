@@ -557,8 +557,8 @@ two-state row), `ui_page_row_target` (the row as a knob / Learn target), `ui_pag
 ### How a screen is drawn (`synth_ui_draw`, `ui_draw.c`)
 
 1. The style from the display's size, the buffer cleared, the font selected.
-2. **The top bar** (16 px, its last pixel row is the rule): `< TITLE >`, filled when the header has the focus. In the menu the
-   tab's icon (`16/tab_<name>`) sits at its left. With joystick XY mode on, the mark `8/ui_xy` sits at its right.
+2. **The top bar** (16 px, its last pixel row is the rule): `< TITLE >`, filled when the header has the focus; the view's badge
+   (`16/view_<name>`, else two letters) at its left. With joystick XY mode on, the mark `8/ui_xy` sits at its right.
 3. Then one of:
    - the menu is open: `screen_draw` of the tab's screen (section 6);
    - the SEQUENCER page: `draw_seq` (section 5);
@@ -807,7 +807,7 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 
 - **From PNG files**: `assets/UI_Sprites/<size>/<name>.png` (sizes 8, 16, 24, 64) become `core/ui_sprites_gen.c` / `.h` by
   `tools/gen/gen_ui_sprites.py`, which `build.ps1` and the firmware build run before every build. In code, a sprite is looked up
-  by name: `ui_sprite("16/tab_rack")` returns it, or `NULL` when there is no such image yet. The image rules, the names the
+  by name: `ui_sprite("24/mod_osc")` returns it, or `NULL` when there is no such image yet. The image rules, the names the
   UI looks for and the placeholders are in `assets/UI_Sprites/README.md`.
 - **Every use has a fallback**, so art can arrive one file at a time: a module without an image takes the generated icon of
   `core/module_sprites.h` (`tools/gen/gen_module_sprites.py`: a rounded square with a two-letter code), a tab without an icon

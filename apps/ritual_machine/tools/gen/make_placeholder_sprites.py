@@ -7,8 +7,7 @@ Run from apps/ritual_machine:   python tools/gen/make_placeholder_sprites.py    
 Then build as usual (build.ps1 / PlatformIO convert them). The format: assets/UI_Sprites/README.md.
 
 The placeholders follow the rules of the README: transparent outside the drawing, the module connectors marked by a 1 px stub at their
-fixed points (x, y): mix in (0, 6), mod in (0, 18), the output (23, 18: mix out or mod out), the 16 px top-bar icons with their
-last row transparent (the bar's rule shows through).
+fixed points (x, y): mix in (0, 6), mod in (0, 18), the output (23, 18: mix out or mod out).
 Files are indexed PNGs with a 3-colour palette (0 transparent, 1 black, 2 white), so a pixel editor offers only what the screen can show.
 """
 import os
@@ -62,23 +61,6 @@ MODULES = {
     "vel": ("VL", "o"),      # the Velocity modulator (ADR-042)
     "follow": ("EF", "io"),  # the envelope follower: audio in, modulation out
     "gain": ("GN", "io"), "glitch": ("GL", "io"),
-}
-# menu tab -> code (the names of tab_icon() in ui_pages.c)
-# oscillator waves and engines (wave_names in core/rack.c, Wav values 0..24) -> a drawn shape, or a 3-letter code for an engine
-OSC_WAVES = ["sine", "pulse", "sawdn", "sawup", "tri", "noise"]
-OSC_ENGINES = {"karp": "KRP", "modal": "MOD", "fm2": "FM2", "fold": "FLD", "ssaw": "SSW", "vowel": "VOW", "add": "ADD",
-               "dust": "DST", "strng": "STR", "gendy": "GDY", "rossl": "RSL", "ca": "CA", "pulsar": "PLS", "tonew": "TNW", "fof": "FOF", "terra": "TRA", "scan": "SCN", "wind": "WND", "foley": "FLY",
-               "byte": "BYT", "subh": "SBH"}
-# the Mutable Instruments models (rack Wav >= OC_FIRST_MI; the icon name is the Wav name in lower case, see ui_module_sprite)
-MI_MODELS = {"csaw": "CSW", "morph": "MRF", "sawsq": "SSQ", "sintri": "STR", "buzz": "BUZ", "sqsub": "SQB", "sawsub": "SWB", "sqsync": "SQY",
-             "swsync": "SWY", "toy": "TOY", "zlp": "ZLP", "zpk": "ZPK", "zbp": "ZBP", "zhp": "ZHP", "vosim": "VOS", "fbfm": "FBF", "chaos": "CHS",
-             "kick": "KIK", "fnoise": "FNS", "twin": "TWN", "clock": "CLK", "digmod": "DGM", "morse": "MRS", "3saw": "3SW", "3sq": "3SQ",
-             "3tri": "3TR", "3sine": "3SN", "3ring": "3RG", "wtbl": "WTB", "wmap": "WMP", "wline": "WLN", "cloud": "CLD", "cymbal": "CYM",
-             "bsnare": "BSN", "pnoise": "PNS", "chip": "CHP", "phdist": "PHD", "va": "VA", "vavcf": "VCF", "grain": "GRN", "terrn": "TRN",
-             "pbass": "PBD", "pbasss": "PBS", "psnare": "PSD", "psnrs": "PSS", "phat": "PHH", "phat2": "PH2"}
-TABS = {
-    "rack": "RK", "general": "GN", "algorithm": "AL", "operator": "OP", "envelope": "EV", "fx": "FX", "samples": "SM",
-    "keys": "KY", "modifiers": "MD", "macros": "MC", "curves": "CV", "leds": "LD", "joy": "JY", "presets": "PR",
 }
 
 
@@ -140,47 +122,6 @@ def slot_out():
     return px
 
 
-def wave_y(name, t):
-    """The wave's height at t (0..1 over one period), -1..1."""
-    import math
-    if name == "sine": return math.sin(2 * math.pi * t)
-    if name == "pulse": return 1 if t < 0.5 else -1
-    if name == "sawdn": return 1 - 2 * t
-    if name == "sawup": return 2 * t - 1
-    if name == "tri": return 4 * t - 1 if t < 0.5 else 3 - 4 * t
-    steps = [0.2, -0.8, 0.6, -0.2, 1.0, -0.6, 0.0, 0.8, -1.0]          # noise: fixed random-looking steps, one per pixel column
-    return steps[int(t * 9) % 9]
-
-
-def osc_wave(name):
-    """An oscillator icon with the shape of its wave: two periods, x 3..20, y 7..17 (a vertical line joins the jumps)."""
-    px = canvas(24)
-    box(px, 1, 1, 22, 22)
-    px[6][0] = px[18][0] = px[18][23] = LIT           # mix in, mod in, mix out
-    prev = None
-    for x in range(3, 21):
-        y = 12 - round(wave_y(name, ((x - 3) / 9.0) % 1.0) * 5)
-        if prev is not None:
-            for yy in range(min(prev, y), max(prev, y) + 1): px[yy][x] = LIT
-        px[y][x] = LIT
-        prev = y
-    return px
-
-
-def osc_engine(code):
-    return module(code, "io")
-
-
-COG = ["  #  #  ",              # '#' lit, 'o' off (drawn black), ' ' transparent
-       " ###### ",
-       " ##oo## ",
-       "##oooo##",
-       "##oooo##",
-       " ##oo## ",
-       " ###### ",
-       "  #  #  "]
-
-
 PARA = ["########",              # the Para badge on a branch's shared start (ADR-041)
         "#o###oo#",
         "#o#oo#o#",
@@ -220,13 +161,6 @@ def from_art(art):
     return [[LIT if c == "#" else OFF if c == "o" else CLEAR for c in row] for row in art]
 
 
-def tab_icon(code):
-    px = canvas(16)
-    box(px, 0, 0, 15, 14)                             # row 15 stays transparent: the bar's rule
-    text(px, code, 8, 7)
-    return px
-
-
 def convert():
     n = 0
     for size in SIZES:
@@ -246,11 +180,7 @@ def main():
     force = "--force" in sys.argv
     jobs = [("24/mod_%s" % n, module(c, k)) for n, (c, k) in MODULES.items()]
     jobs += [("24/slot_empty", slot_empty()), ("24/slot_out", slot_out()), ("24/slot_mix", slot_mix())]
-    jobs += [("24/osc_%s" % n, osc_wave(n)) for n in OSC_WAVES]
-    jobs += [("24/osc_%s" % n, osc_engine(c)) for n, c in OSC_ENGINES.items()]
-    jobs += [("24/osc_%s" % n, osc_engine(c)) for n, c in MI_MODELS.items()]
-    jobs += [("16/tab_%s" % n, tab_icon(c)) for n, c in TABS.items()]
-    jobs += [("8/ui_cog", from_art(COG)), ("8/ui_para", from_art(PARA)), ("64/ui_sdcard", sd_card())]
+    jobs += [("8/ui_para", from_art(PARA)), ("64/ui_sdcard", sd_card())]
     wrote = kept = 0
     for name, px in jobs:
         path = os.path.join(ASSETS, name + ".png")

@@ -61,8 +61,6 @@ void desk_window_close(void) {
     texture = NULL; renderer = NULL; window = NULL;
 }
 
-void desk_window_title(const char *title) { if (window) SDL_SetWindowTitle(window, title); }
-
 void desk_window_frame(int *w, int *h) {
     if (w) *w = fw;
     if (h) *h = fh;

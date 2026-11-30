@@ -32,7 +32,8 @@ on the hardware.
 - Removed: `tools/sample_sim_check.cpp`; 14 functions nothing called (found with the simulator's objects, each checked against the
   firmware and the tests): `curve_at`, `curves_rev`, `dx7_env_value`, `dx7_op_label`, `keymap_pads`, `pseq_param_label`,
   `pseq_value_label`, `synth_ui_macro_learn`, `synth_ui_map_knob_slot`, `uw_chip`, `uw_chip_w`, `tab_icon` and `ui_module_sprite`
-  (the menu tabs' and the waves' icons, unused since the EDIT view went), `sim_samples_rescan`.
+  (the menu tabs' and the waves' icons, unused since the EDIT view went), `sim_samples_rescan`. The art nothing drew went too:
+  `16/tab_*.png` (14), `24/osc_*.png` (74), `8/ui_cog.png`, and their entries in `tools/gen/make_placeholder_sprites.py`.
 
 ## 2026-11-29: an envelope follower (EF), two oscillator waves (SubH, Byte), Gain (GN), Glitch (GL), Strings MULTI
 

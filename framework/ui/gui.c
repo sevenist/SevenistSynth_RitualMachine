@@ -28,14 +28,10 @@ void gui_begin(u8g2_t *g, const gui_style_t *st) { u8g2_SetFont(g, st->font); }
 gui_rect_t gui_rect(int x, int y, int w, int h) { return (gui_rect_t){x, y, w, h}; }
 gui_rect_t gui_screen(u8g2_t *g) { return gui_rect(0, 0, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g)); }
 gui_rect_t gui_inset(gui_rect_t r, int n) { return gui_rect(r.x + n, r.y + n, r.w - 2 * n, r.h - 2 * n); }
-gui_point_t gui_center(gui_rect_t r) { return (gui_point_t){r.x + r.w / 2, r.y + r.h / 2}; }
 int gui_right(gui_rect_t r)  { return r.x + r.w; }
 int gui_bottom(gui_rect_t r) { return r.y + r.h; }
 
 gui_rect_t gui_below(gui_rect_t r, int gap, int h)    { return gui_rect(r.x, r.y + r.h + gap, r.w, h); }
-gui_rect_t gui_above(gui_rect_t r, int gap, int h)    { return gui_rect(r.x, r.y - gap - h, r.w, h); }
-gui_rect_t gui_right_of(gui_rect_t r, int gap, int w) { return gui_rect(r.x + r.w + gap, r.y, w, r.h); }
-gui_rect_t gui_left_of(gui_rect_t r, int gap, int w)  { return gui_rect(r.x - gap - w, r.y, w, r.h); }
 
 gui_rect_t gui_take_top(gui_rect_t *r, int h) {
     gui_rect_t t = gui_rect(r->x, r->y, r->w, h);
@@ -73,10 +69,6 @@ static int baseline_in(u8g2_t *g, gui_rect_t r) {
 
 gui_point_t gui_text_center(u8g2_t *g, gui_rect_t r, const char *s) {
     return (gui_point_t){r.x + (r.w - gui_text_w(g, s)) / 2, baseline_in(g, r)};
-}
-
-gui_rect_t gui_text_rect(u8g2_t *g, const char *s, int x, int y) {
-    return gui_rect(x, y - u8g2_GetAscent(g), gui_text_w(g, s), gui_text_h(g));
 }
 
 void gui_draw_text_centered(u8g2_t *g, gui_rect_t r, const char *s) {
@@ -185,22 +177,8 @@ void gui_draw_sprite_frame(u8g2_t *g, const gui_sprite_t *sp, int frame, int x, 
     u8g2_SetBitmapMode(g, mode);
 }
 
-void gui_draw_sprite_selected(u8g2_t *g, const gui_sprite_t *sp, int x, int y) {
-    u8g2_DrawBox(g, (u8g2_uint_t)x, (u8g2_uint_t)y, sp->w, sp->h);
-    u8g2_SetDrawColor(g, 0);
-    u8g2_SetBitmapMode(g, 1);          // transparent: only the 1-bits are drawn (in color 0)
-    gui_draw_sprite_frame(g, sp, 0, x, y);
-    u8g2_SetBitmapMode(g, 0);
-    u8g2_SetDrawColor(g, 1);
-}
-
 void gui_draw_sprite(u8g2_t *g, const gui_sprite_t *sp, int x, int y) {
     gui_draw_sprite_frame(g, sp, 0, x, y);
-}
-
-void gui_draw_sprite_centered(u8g2_t *g, const gui_sprite_t *sp, gui_rect_t r) {
-    gui_rect_t b = gui_center_box(r, sp->w, sp->h);
-    gui_draw_sprite(g, sp, b.x, b.y);
 }
 
 void gui_draw_sprite_right(u8g2_t *g, const gui_style_t *st, const gui_sprite_t *sp, gui_rect_t r) {
@@ -235,20 +213,7 @@ int gui_anim_add(const gui_sprite_t *sp, int first, int last, uint32_t frame_ms,
     return GUI_ANIM_INVALID;      // table full
 }
 
-int gui_anim_add_total(const gui_sprite_t *sp, int first, int last, uint32_t total_ms, bool loop) {
-    int count = (last >= first ? last - first : first - last) + 1;
-    return gui_anim_add(sp, first, last, total_ms / (uint32_t)count, loop);
-}
-
 void gui_anim_remove(int id) { if (anim_get(id)) anims[id].sp = NULL; }
-
-void gui_anim_clear(void) { for (int i = 0; i < GUI_ANIM_MAX; i++) anims[i].sp = NULL; }
-
-void gui_anim_restart(int id) {
-    anim_t *a = anim_get(id);
-    if (!a) return;
-    a->cur = a->first; a->finished = false; a->fresh = true;
-}
 
 bool gui_anim_finished(int id) { anim_t *a = anim_get(id); return a && a->finished; }
 int  gui_anim_frame(int id)    { anim_t *a = anim_get(id); return a ? a->cur : -1; }
@@ -272,11 +237,6 @@ bool gui_anim_tick(uint32_t now_ms) {
         }
     }
     return changed;
-}
-
-void gui_anim_draw(u8g2_t *g, int id, int x, int y) {
-    anim_t *a = anim_get(id);
-    if (a) gui_draw_sprite_frame(g, a->sp, a->cur, x, y);
 }
 
 void gui_anim_draw_centered(u8g2_t *g, int id, gui_rect_t r) {

@@ -68,15 +68,11 @@ void gui_begin(u8g2_t *g, const gui_style_t *st);
 gui_rect_t  gui_rect(int x, int y, int w, int h);
 gui_rect_t  gui_screen(u8g2_t *g);                          // whole display
 gui_rect_t  gui_inset(gui_rect_t r, int n);                 // shrink by n on every side
-gui_point_t gui_center(gui_rect_t r);                       // center point
 int         gui_right(gui_rect_t r);                        // x just past the right edge
 int         gui_bottom(gui_rect_t r);                       // y just past the bottom edge
 
 // Placement relative to another rect (same x / y / size unless given).
 gui_rect_t  gui_below(gui_rect_t r, int gap, int h);
-gui_rect_t  gui_above(gui_rect_t r, int gap, int h);
-gui_rect_t  gui_right_of(gui_rect_t r, int gap, int w);
-gui_rect_t  gui_left_of(gui_rect_t r, int gap, int w);
 
 // Cuts h (or w) pixels off the top (or left) of *r and returns them as a rect.
 gui_rect_t  gui_take_top(gui_rect_t *r, int h);
@@ -96,8 +92,6 @@ int         gui_row_h(u8g2_t *g, const gui_style_t *st);    // text_h + 2*paddin
 
 // Baseline position that centers `s` inside r (use with u8g2_DrawStr).
 gui_point_t gui_text_center(u8g2_t *g, gui_rect_t r, const char *s);
-// Bounding rect of `s` drawn with its baseline at (x, y).
-gui_rect_t  gui_text_rect(u8g2_t *g, const char *s, int x, int y);
 
 void gui_draw_text_centered(u8g2_t *g, gui_rect_t r, const char *s);
 void gui_draw_text_left(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *s);
@@ -139,10 +133,7 @@ typedef struct {
 } gui_sprite_t;
 
 void gui_draw_sprite(u8g2_t *g, const gui_sprite_t *sp, int x, int y);            // frame 0
-// Sprite drawn dark on a filled box (selected look).
-void gui_draw_sprite_selected(u8g2_t *g, const gui_sprite_t *sp, int x, int y);
 void gui_draw_sprite_frame(u8g2_t *g, const gui_sprite_t *sp, int frame, int x, int y);
-void gui_draw_sprite_centered(u8g2_t *g, const gui_sprite_t *sp, gui_rect_t r);
 // Right-aligned inside r (respecting the style padding), vertically centered.
 void gui_draw_sprite_right(u8g2_t *g, const gui_style_t *st, const gui_sprite_t *sp, gui_rect_t r);
 
@@ -152,7 +143,7 @@ void gui_draw_sprite_right(u8g2_t *g, const gui_style_t *st, const gui_sprite_t 
 //
 //   int a = gui_anim_add(&spr_eq, 0, 3, 120, true);   // frames 0..3, 120 ms each, loop
 //   ...each loop:  if (gui_anim_tick(now_ms)) redraw();
-//   ...drawing:    gui_anim_draw(g, a, x, y);
+//   ...drawing:    gui_anim_draw_centered(g, a, r);
 //   ...later:      gui_anim_remove(a);
 //
 // `first` > `last` plays backwards. A non-looping animation stops on its last frame
@@ -162,19 +153,14 @@ void gui_draw_sprite_right(u8g2_t *g, const gui_style_t *st, const gui_sprite_t 
 #define GUI_ANIM_INVALID (-1)
 
 int  gui_anim_add(const gui_sprite_t *sp, int first, int last, uint32_t frame_ms, bool loop);
-// Same, but the whole first..last range takes total_ms.
-int  gui_anim_add_total(const gui_sprite_t *sp, int first, int last, uint32_t total_ms, bool loop);
 
 void gui_anim_remove(int id);       // safe with GUI_ANIM_INVALID / stale ids
-void gui_anim_clear(void);          // remove all
-void gui_anim_restart(int id);      // back to `first` (also re-arms a finished one)
 bool gui_anim_finished(int id);     // true after a non-looping animation reached its end
 int  gui_anim_frame(int id);        // current frame index in the sheet, -1 if invalid
 
 // Advances every animation to now_ms (monotonic). True if any frame changed => redraw.
 bool gui_anim_tick(uint32_t now_ms);
 
-void gui_anim_draw(u8g2_t *g, int id, int x, int y);
 void gui_anim_draw_centered(u8g2_t *g, int id, gui_rect_t r);
 void gui_anim_draw_right(u8g2_t *g, const gui_style_t *st, int id, gui_rect_t r);
 

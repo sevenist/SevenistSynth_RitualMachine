@@ -10,7 +10,7 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 
 > **Rework in progress (branch `gui-nodes`).** The sections below describe the code **as it was before the rework**, except where the
 > log says a part changed. The log is the record of the rework, newest last; when the rework is finished, the whole document is
-> rewritten from it and the log goes away. The plan is [GUI_NODES.md](GUI_NODES.md).
+> rewritten from it and the log goes away. The plan's rules that still hold are section 15.
 >
 > **Rework log**
 >
@@ -34,7 +34,7 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   checks the units and places, and that the boxes give exactly what `ui_layout_column()` and `ui_picture_box()` gave, at 128 x 64, 128 x 128 and 128 x 160.
 > - Not done: the other tabs still use `layout()`; the rack strip, the pages of the main view and the Pads screens are untouched; no colour.
 >
-> **2026-11-17, step 2: the MAP tab, the modular rack as nodes** (GUI_NODES.md level L0, read and move only).
+> **2026-11-17, step 2: the MAP tab, the modular rack as nodes** (level L0, section 15.3; read and move only).
 >
 > - **`core/nav_graph.[ch]`**: the rack as a graph, pure data, rebuilt whenever needed (`nav_build`, 16 modules), no state, no drawing. Node i is
 >   the module in slot i; `NAV_MIX` and `NAV_OUT` follow (so a node's index is also its element number in the screen's table). Layout: the signal
@@ -933,3 +933,131 @@ Observations about the current structure, not decisions.
 7. **Small leftovers**: `in_rack` is the flag of the whole menu (home included), not of the rack; `needs_mod` in `mpage_def_t` is used by no
    table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` because saved jump slots hold the values;
    `gui_style_t` (the library's) still carries this app's page metrics.
+
+## 15. The rules every screen and board follows
+
+Folded in on 2026-11-30 from the two plans that set them (`UX_REORGANIZATION.md`, 2026-10-29, the rules of ADR-046; `GUI_NODES.md`,
+2026-11-16, the node GUI; both removed, in git history before that date). **Since then ADR-052 (2026-11-27) took the EDIT view away**
+(home is the map, the sound is edited on the node pages), put the macros on K1..K4 (16 in 4 layers) and R1..R3 on the focused module:
+where a rule or a table below and ADR-052 differ, ADR-052 wins, and `tests/ui/test_fallbacks.c` is the reference for the fallbacks.
+
+### 15.1 The ruleset (hardware-agnostic)
+
+The UI speaks in **verbs**, never in controls; each board maps its controls to verbs (board table -> roles `controls.c` /
+`map_<board>.h` -> bindings `bindings.c` -> actions `app_actions.c` -> `ui_event_t`). Every verb must work on the smallest board. A
+new screen or board that breaks a rule needs a written exception.
+
+**A. Structure**
+- **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the jump slots, the header and the tests.
+- **R2 Parallel sections**: Synth and Pads have the same view slots in the same order; a slot may be empty, never moved.
+- **R3 Three ways through one map**: step (rings), list (the map popup), jump (slots), all with the same grouping and names.
+- **R4 Three-action reach**: any screen within 3 actions of the section home, on the smallest board.
+- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, jump slots, parameter numbers are appended, never renumbered (they are saved in `ui.cfg`).
+
+**B. Controls and verbs**
+- **R6 Verbs, not controls**: the UI never knows which control was used.
+- **R7 Smallest-board rule**: every verb reachable on Tier 0 (joystick + push + 4 function keys); higher tiers add speed, never features.
+- **R8 Stable vs contextual**: stable controls (Volume, macros, Play, notes, Shift, Mod, Menu, Back) never change meaning with the page;
+  contextual ones (Enc A, Enc B, joystick) always have their meaning shown on screen.
+- **R9 One meaning for push**: push = Enter (open, activate, latch), never a direction.
+- **R10 Back goes up, never destroys**: one level up per press; deleting is an explicit item or a hold with on-screen feedback.
+- **R11 Shift = same control, other job; Mod = user layer**: holding either previews its layer on the legend and the pot LEDs.
+- **R12 Catch only for absolute knobs.** (The plan's Relative mode for endless pots was not built: the user's answer Q8, Catch /
+  Direct stay as they are.)
+- **R13 Declared fallbacks**: an absent control's verb falls back to one table of chords / key functions (15.2), not a workaround per feature.
+
+**C. Screen**
+- **R14 Fixed zones**: header, content, knob legend, toast.
+- **R15 The legend mirrors the hardware**: laid out like the board's knobs, from the board table's `px` / `py`.
+- **R16 One visible focus**; focus (frame) and latch (filled, `< >`) always look different.
+- **R17 The picture follows the focus.**
+- **R18 One monochrome vocabulary**: frame = focus, invert = latched / playing, dotted = modulation / probability, wedge = catch, "n/a" = disabled, "*" = pending.
+
+**D. Feedback**
+- **R19 LEDs speak roles**: one meaning per colour; red only for record and destructive; a hue per section (Enc A).
+- **R20 Blind changes get a toast** (`popup_info`).
+
+**E. Safety and data**
+- **R21 Pending is visible**: structural edits show "*" in the header and apply on leaving by any route.
+- **R22 Ask before destroying**, No focused; one level of undo where the data allows.
+- **R23 Card work shows progress**.
+
+**Capability tiers** (a board's tier follows from its control table; the bindings pick the mapping):
+
+| Tier | Adds | Speeds up |
+| --- | --- | --- |
+| T0 | Joystick + push, 4 function keys, note matrix | everything reachable (R7) |
+| T1 | Pots (K1..K4, Volume) | 4 values per page by hand |
+| T2 | 2 push encoders | linear focus + value without the joystick, Enter / Top on pushes |
+| T3 | Dedicated buttons (Play, Rec, Select, Mute), macro pots, LEDs under controls | performance without modifiers, state at a glance |
+
+**For any new board**: declare each control's kind and place in its table (tier and legend geometry follow); fill the fixed roles
+first (Volume, Enc A / B, K1..K4, R1..R3; leftover pots become macro knobs); check every verb has a gesture or its fallback (15.2); a
+control with an LED takes its role colour.
+
+### 15.2 Verbs and their Tier 0 fallbacks
+
+Every verb has its HWV1 gesture and a Tier 0 one; `tests/ui/test_fallbacks.c` walks them all with only the joystick, its push and the
+4 function keys (plus two note keys for a mapped Tap / BPM). As built 2026-10-30 (ADR-046 phase 5); the macro and learn rows predate
+ADR-052 (macros on K1..K4 in 4 layers, learning by the Learn button only).
+
+| Verb | HWV1 (T1) | Panel (T3) | Tier 0 fallback |
+| --- | --- | --- | --- |
+| MOVE | joystick | joystick | joystick |
+| STEP (linear focus) | P1 | Enc A | joystick up / down |
+| ADJUST | P2 | Enc B | latch, then joystick left / right |
+| COARSE / FINE | Shift + P2 / Shift + joystick left / right | same | Shift + joystick left / right |
+| ENTER | joystick push | same | joystick push |
+| TOP | up from row 1 | Enc A push | up from row 1 |
+| BACK | function key 3 | B2 | function key 3 |
+| TOGGLE / PAGE LIST / MAP | Menu / Menu held / Shift + Menu | same (B1) | same |
+| PAGE - / + | Shift + P1 | Shift + Enc A | header left / right |
+| OCTAVE | Shift + joystick up / down | same | same, or Oct keys |
+| PLAY / REC | Play key / Shift + Play | same | same |
+| XY mode | Shift + joystick push | same | same |
+| RESET TO DEFAULT | Shift + push on a latched value; the action Reset on any key / layer entry; a module: its cog's Reset | same | the same |
+| CLICK / TAP / BPM | the Pads right block's keys; Click in both Rec lists; any layer entry (Tap, BPM +-1 / +-5; Tempo on a knob) | Click in the Rec lists; layer entries | same |
+| PADS: BANK | P2, Bank keys | Enc B, Page | Shift + joystick left / right on the grid |
+| PADS: CAPTURE, LENGTH, PATTERN REC, STEPS | Rec, Shift + Rec, Select + Rec / Play; the Pads Rec list | the Pads Rec list (Shift + Play) | the Pads Rec list |
+| PADS: SELECT, MUTE, STOP ALL | Select / Mute keys; Shift + pad; Shift + Back | Shift + pad; the editor's Mute; Shift + Back | the grid's push (editor), Mute row, Shift + Back |
+
+### 15.3 The map's levels
+
+You never pan a free canvas: you zoom between levels, and at each the joystick moves a cursor between *things*, not pixels (the
+zoom levels built since, -2 .. 1, are in the rework log at the top of this file).
+
+| Level | Shows | Cursor moves between | Push | Back |
+| --- | --- | --- | --- | --- |
+| **L0 MAP** (`scr_map.c`) | the whole patch, laid out by itself, cables drawn and coloured | nodes (follows cables) | the node's page | home: nothing |
+| **L1 NODE** (`scr_node.c`) | one node: its picture, its values, its ports with where each goes | rows (values, ports) | edit / follow the cable | back to the map, cursor kept |
+| **L2 PICK** (`scr_node.c`) | a list: the sources for an input, or the modules to add | list items (grouped, coloured) | confirm | cancel |
+
+Signal flows top to bottom; a modulation cable is dashed and ends in a dot on its target's side, never confused with the audio path.
+A muted or bypassed node is drawn dim (the cable keeps going). The info strip under the map names the node, two of its values and
+its ports as chips, so a cable is read without opening anything.
+
+### 15.4 Colour: what it means, and a rule that never relies on colour alone
+
+Background pure black (`#000000`; a near black showed as a lifted grey on the panel next to the boot animation), text off-white
+(`#E8ECF2`). The palette is built for the ST7735S: saturated, not subtle (its viewing angle is poor, its grey ramp muddy). The
+colours are a theme, one table: `core/ui_theme.[ch]` (`ui_family` gives a module type its family: the Ritual Machine's rack has
+Source, Shaper, Modulator and Effect; every other module type is an Effect).
+
+| Family (tile band) | Colour | Which modules |
+| --- | --- | --- |
+| Source | green `#3DDC84` | Osc, Sampler, Strings, Pads |
+| Shaper | violet `#A87BFF` | Filter, Saturation, Resonator, EQ, Gain |
+| Modulator | amber `#FFB020` | LFO, Envelope, Multi Env, Motion Seq, Velocity, Follower, Macro |
+| Effect | cyan `#35C2E8` | Delay, Reverb, Chorus, Phaser, Flanger, Spectral, Cab, Glitch |
+| Utility | grey `#8A93A3` | Mixer, VCA, Math, Func, Range, Slew (the Studio's modules) |
+| Out | red `#FF5A5F` | VoiceOut, MasterOut |
+
+| Cable | Colour and style |
+| --- | --- |
+| Audio | off-white, solid |
+| Control (continuous modulation) | amber, dashed |
+| Gate / trigger | magenta `#FF4FD8`, dotted |
+
+**Rule:** colour is a second channel, never the only one. Every family also has its label, every cable its dash pattern, every state
+(muted, over budget, selected) a shape or a position as well. The one-colour boards (HWV1, the simulator's 128 x 128 panel) draw the
+same screens with the shapes only (`framework/ui/canvas.h` maps a colour frame to lit / unlit pixels).

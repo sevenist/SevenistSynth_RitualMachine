@@ -1,5 +1,5 @@
 #pragma once
-// The node GUI's widgets (apps/ritual_machine/docs/GUI_NODES.md): what the MAP, NODE and PICK screens are made of.
+// The node GUI's widgets (apps/ritual_machine/docs/UI.md section 15.3): what the MAP, NODE and PICK screens are made of.
 // Each draws itself in a rectangle it is given (a screen's element rect: ui_screen.h places it, by data or by layout()), in colour on a colour
 // board (core/ui_theme.h) and as a high-contrast one-colour replacement elsewhere, saying the same thing:
 //

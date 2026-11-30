@@ -1050,7 +1050,7 @@ Chosen by me while building (say if one is wrong):
 **Why.** The user, 2026-10-29: "you have the role of UX designer, create a plan to reorganize the whole GUI ... without leaving
 current features hidden or lost ... a current and future proof ruleset for creating a new UX for specific hardware". The plan
 (rules R1..R23, the views, the controls per board, where every feature goes, the phases) is
-[UX_REORGANIZATION.md](UX_REORGANIZATION.md) and the claude.ai doc it links. The problems it solves
+UX_REORGANIZATION.md (removed 2026-11-30, in git history; its live rules are UI.md section 15) and the claude.ai doc it linked. The problems it solves
 (P1..P10): two editing models, push with six meanings, invisible knob targets, four routes through two maps, sound / sequencing
 / setup mixed, Synth and Pads not parallel, a destructive Back, hidden pending state, hardware gaps solved case by case, idle
 column knobs in the menu.
@@ -1277,7 +1277,7 @@ tests at 128 and 160 px (`legend_tick_follows_a_knob_that_has_not_caught` counts
 
 ### ADR-052: The rack map is the only editor; 16 macros on K1..K4; R1..R3 on the focus; key layouts with their layers (Accepted; user choices of 2026-11-27; built on branch `rack-only`, `83442d6` .. the docs commit; host-tested, NOT flashed)
 
-**Why.** Since the node GUI (GUI_NODES.md, UI.md's rework log) the rack map and its node pages edited the sound, while the main view's
+**Why.** Since the node GUI (its plan GUI_NODES.md, removed 2026-11-30: UI.md section 15 and the rework log) the rack map and its node pages edited the sound, while the main view's
 EDIT pages (ED) did the same in another way, and the two disagreed (the user, 2026-11-26: "inconsistencies between the rack view and edit
 view"). The user: "ditch the old edit menu ... port the FM and string machine to the new rack menu and more".
 

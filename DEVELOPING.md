@@ -1,12 +1,13 @@
 # Developer guide: the repo
 
 This repo is a library, **the framework** (`framework/`), and the apps built on it (`apps/`). Each part has its own documents,
-next to its code; this guide is what they share: the layout, the requirements, the builds and the firmware's toolchain.
+next to its code; this guide is what they share: the layout and where each part's documents are. The requirements, the scripts
+and the builds are in [BUILDING.md](BUILDING.md).
 
 | Part | Start with | Then |
 | --- | --- | --- |
 | the framework | [framework/README.md](framework/README.md) | [docs/DESIGN.md](framework/docs/DESIGN.md) (the decisions, the index of every ADR), [docs/BOARDS.md](framework/docs/BOARDS.md) (the boards, the ESP32 firmware), [docs/DRAWING_KIT.md](framework/docs/DRAWING_KIT.md), [docs/MODULAR.md](framework/docs/MODULAR.md), [CHANGELOG.md](framework/CHANGELOG.md) |
-| the Ritual Machine | [apps/ritual_machine/README.md](apps/ritual_machine/README.md) | [docs/DEVELOPING.md](apps/ritual_machine/docs/DEVELOPING.md), [docs/UI.md](apps/ritual_machine/docs/UI.md), [docs/SERIAL_COMMANDS.md](apps/ritual_machine/docs/SERIAL_COMMANDS.md), [docs/UX_REORGANIZATION.md](apps/ritual_machine/docs/UX_REORGANIZATION.md), [docs/DESIGN.md](apps/ritual_machine/docs/DESIGN.md), [CHANGELOG.md](apps/ritual_machine/CHANGELOG.md), [CONTINUE.md](apps/ritual_machine/CONTINUE.md) |
+| the Ritual Machine | [apps/ritual_machine/README.md](apps/ritual_machine/README.md) | [docs/DEVELOPING.md](apps/ritual_machine/docs/DEVELOPING.md), [docs/UI.md](apps/ritual_machine/docs/UI.md), [docs/SERIAL_COMMANDS.md](apps/ritual_machine/docs/SERIAL_COMMANDS.md), [docs/DESIGN.md](apps/ritual_machine/docs/DESIGN.md), [CHANGELOG.md](apps/ritual_machine/CHANGELOG.md), [CONTINUE.md](apps/ritual_machine/CONTINUE.md) |
 | TechnoGen | [apps/technogen/README.md](apps/technogen/README.md) | [docs/DESIGN.md](apps/technogen/docs/DESIGN.md), [CHANGELOG.md](apps/technogen/CHANGELOG.md), [CONTINUE.md](apps/technogen/CONTINUE.md) |
 | SynthLab | [apps/synthlab/README.md](apps/synthlab/README.md) | [docs/SYNTHS.md](apps/synthlab/docs/SYNTHS.md), [CHANGELOG.md](apps/synthlab/CHANGELOG.md), [CONTINUE.md](apps/synthlab/CONTINUE.md) |
 | SynthLab Studio | [apps/studio/README.md](apps/studio/README.md) | [CHANGELOG.md](apps/studio/CHANGELOG.md), [CONTINUE.md](apps/studio/CONTINUE.md) |
@@ -42,7 +43,7 @@ oled_sim/
 ├─ apps/
 │  ├─ ritual_machine/       THE RITUAL MACHINE: its own src/ (core, app, platform), tests/, tools/, assets/, build.ps1,
 │  │                        platformio.ini, the simulator's card (sdcard/, samples/, samples_src/), and its documents: README.md,
-│  │                        CHANGELOG.md, CONTINUE.md, docs/ (DEVELOPING.md, UI.md, UX_REORGANIZATION.md, SERIAL_COMMANDS.md, DESIGN.md)
+│  │                        CHANGELOG.md, CONTINUE.md, docs/ (DEVELOPING.md, UI.md, SERIAL_COMMANDS.md, DESIGN.md)
 │  ├─ template/             the starter app: a four-voice synth with a screen and the board's keys, desktop + first prototype (its README.md)
 │  ├─ technogen/            TECHNOGEN: a techno loop generator for the second prototype, seven tracks and a dice, in colour
 │  │                        (README.md, CHANGELOG.md, CONTINUE.md, docs/DESIGN.md)
@@ -56,7 +57,8 @@ oled_sim/
 ├─ tools/new_project.ps1    .\tools\new_project.ps1 my_synth  ->  apps/my_synth, a copy of the template under its own name
 ├─ docs/images/             the pictures of the repo's README.md
 ├─ build.ps1, run.ps1       build / run an app's desktop program from here (-App name; default: ritual_machine; BUILDING.md)
-├─ test.ps1                 every host test: the library's, then the Ritual Machine's engine and UI tests, TechnoGen's, SynthLab's
+├─ test.ps1                 every host test: the library's, then the Ritual Machine's engine and UI tests, TechnoGen's, SynthLab's, the Studio's
+├─ upload.ps1               build and flash an app's firmware (HWV2 by default, -Board hwv1)
 ├─ README.md, DEVELOPING.md, BUILDING.md, CONTINUE.md, GLOSSARY.md, THIRD_PARTY_NOTICES.md   the repo's documents
 └─ lib/                     third-party code for the desktop builds (u8g2, minimp3, amy; not versioned)
 ```
@@ -69,25 +71,14 @@ lists the repo and every app as a folder of its own, which is what the PlatformI
 the app in its status bar). An app shows twice in the explorer; the repo's search leaves its files to the app's folder.
 
 **A new project**: `.\tools\new_project.ps1 my_synth`, then `.\build.ps1 -App my_synth` and `.\run.ps1 -App my_synth`. What each
-file of the new app is and where to change things: its `README.md`. Step 1 of the split (2026-10-13) made the engine the library;
-step 2a (the same day) moved the HAL, the two boards and the drawing kit into `framework/`, so a new app gets a screen, the
-controls, the card's files and the audio output without copying; step 2b (the same day) gave each board its own control table
-(`hal/hal_input.h`: `input_controls()`; the ids: `boards/hwv1/hwv1_controls.h`, `boards/desktop/panel_controls.h`), and the
-Ritual Machine its list of roles with a map per board (`core/controls.h`, `core/boards/map_*.h`: "Change what a control does"
-in its guide); step 2c (the same day) draws the simulator's panel window from a board's table, so the desktop program can be built as
-either board: `.\build.ps1 -Board hwv1` (`framework/docs/BOARDS.md`, "The desktop board"). Still the Ritual Machine's: the declarative screens, the
-bindings, key layouts and layers, the sample library.
+file of the new app is and where to change things: its `README.md`. A new app gets from `framework/` the engine, a screen and the
+drawing kit, the controls (each board's control table: `hal/hal_input.h`, `input_controls()`), the card's files and the audio
+output; the desktop program can be built as any board (`.\build.ps1 -Board hwv1`; `framework/docs/BOARDS.md`, "The desktop
+board"). Still the Ritual Machine's: the declarative screens, the bindings, key layouts and layers, the sample library, its list
+of roles with a map per board (`core/controls.h`, `core/boards/map_*.h`).
 
-## Requirements
+## Requirements, scripts, tests and firmware
 
-MSYS2 UCRT64 (`C:\msys64\ucrt64`) with gcc, g++ and SDL2, and Python 3 for the generator tools.
-`lib/` is not versioned. `lib/u8g2` (https://github.com/olikraus/u8g2, needs `csrc/` and `sys/sdl/common/`) is required; `lib/minimp3` (`minimp3.h`, `minimp3_ex.h` from
-https://github.com/lieff/minimp3, public domain) enables the mp3 import of the simulator's sample folder (optional);
-`lib/amy` (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`) is only read by `apps/ritual_machine/tools/gen/gen_dx7.py` to
-regenerate the DX7 tables.
-
-## Tests and firmware
-
-`.\test.ps1` runs every host test (the library's, then each app's; `-Matrix` for the six sample-rate / block-size configurations).
-An app's firmware is built by PlatformIO from its own `platformio.ini`, from VS Code or with `.\upload.ps1 -App <app>`, **never with
-a bare `pio`**: [framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32 firmware and performance work".
+In [BUILDING.md](BUILDING.md): what to install and copy into `lib/` ("Before the first build"), the four everyday commands and
+every other script ("Scripts"), the boards of the desktop program, and the firmware (`upload.ps1`, **never a bare `pio`**:
+[framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32 firmware and performance work").

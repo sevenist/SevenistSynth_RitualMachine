@@ -34,7 +34,12 @@ The other scripts are tools you run now and then, each documented at its top:
 
 - **MSYS2 UCRT64** in `C:\msys64\ucrt64`, with gcc, g++ and SDL2. The scripts put `C:\msys64\ucrt64\bin` on PATH themselves.
 - **`lib/u8g2`** (https://github.com/olikraus/u8g2, with `csrc/` and `sys/sdl/common/`). `lib/` is not versioned: copy it in.
-- Optional: **`lib/minimp3`**, which the Ritual Machine needs to import `.mp3` samples.
+- Optional: **`lib/minimp3`** (`minimp3.h`, `minimp3_ex.h` from https://github.com/lieff/minimp3, public domain), which the
+  Ritual Machine needs to import `.mp3` samples.
+- Optional: **`lib/amy`** (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`), read only by
+  `apps/ritual_machine/tools/gen/gen_dx7.py` to regenerate the DX7 tables.
+- **Python 3** for the generators: PlatformIO's own (`C:\.platformio\penv\Scripts\python.exe`), which `build.ps1` uses for the sprites.
+- For the firmware: **PlatformIO** (the VS Code extension; its Core in `C:\.platformio`).
 
 The first build also compiles u8g2 and takes about 10 s. After that, only the files that changed are compiled (about 1.5 s for one file).
 

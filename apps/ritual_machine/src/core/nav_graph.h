@@ -1,5 +1,5 @@
 #pragma once
-// The rack as a graph of nodes, for the MAP tab (scr_map.c; apps/ritual_machine/docs/GUI_NODES.md): which node sits where on the map, which
+// The rack as a graph of nodes, for the MAP tab (scr_map.c; apps/ritual_machine/docs/UI.md section 15.3): which node sits where on the map, which
 // cables join them, and where the cursor goes from a node. Pure data and rules, no drawing: rebuilt from the rack whenever it is needed (16
 // modules, so it costs nothing), it keeps no state of its own and is tested on the desktop (tests/ui/test_map.c).
 //

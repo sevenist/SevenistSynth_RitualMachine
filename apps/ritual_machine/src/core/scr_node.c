@@ -1,4 +1,4 @@
-// The MAP tab's node page and PICK list (apps/ritual_machine/docs/GUI_NODES.md levels L1 and L2). A push on a module
+// The MAP tab's node page and PICK list (apps/ritual_machine/docs/UI.md section 15.3, levels L1 and L2). A push on a module
 // of the map (scr_map.c) opens its page; ui_screen.c's screen_shown() shows this screen while ui->map_at names a module, the PICK list while
 // ui->map_pick is set too. Both are declarative screens placed by data: every element has a `box` (ui_screen.h), no layout() code.
 //

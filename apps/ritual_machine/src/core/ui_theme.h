@@ -1,5 +1,5 @@
 #pragma once
-// Colour for the UI (apps/ritual_machine/docs/GUI_NODES.md section 5), on a board whose screen has it.
+// Colour for the UI (apps/ritual_machine/docs/UI.md section 15.4), on a board whose screen has it.
 //
 // The app draws with u8g2 as always. In colour, the platform hands the app the u8g2 of a colour canvas (framework/ui/canvas.h) instead of the
 // display's own, and attaches that canvas here (ui_colour_attach): every u8g2 call then paints the canvas's ink, the theme's text colour on

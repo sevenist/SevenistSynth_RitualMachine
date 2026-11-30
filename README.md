@@ -81,7 +81,7 @@ git clone https://github.com/olikraus/u8g2 lib/u8g2     # the display library, o
 .\run.ps1                      # two windows: the screen and the front panel
 .\build.ps1 -Board hwv1        # the same, drawn as the first prototype
 .\test.ps1                     # the host tests
-pio run -d apps/ritual_machine -t upload                # flash the first prototype
+.\upload.ps1                   # build and flash the firmware (HWV2; -Board hwv1 for the first prototype)
 ```
 
 **Your own synth on the library:**
@@ -95,6 +95,7 @@ pio run -d apps/ritual_machine -t upload                # flash the first protot
 Where to read next:
 
 - [DEVELOPING.md](DEVELOPING.md): the repo for developers, and where each part's documents are.
+- [BUILDING.md](BUILDING.md): the scripts, the builds, the boards and the firmware.
 - [framework/README.md](framework/README.md): the library; [framework/CHANGELOG.md](framework/CHANGELOG.md) has a tour of it.
 - [apps/ritual_machine/README.md](apps/ritual_machine/README.md): the instrument, its guides and its update log.
 - [apps/template/README.md](apps/template/README.md): the starter app, file by file.

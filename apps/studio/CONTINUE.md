@@ -172,8 +172,9 @@ add to the ui a "cycles wallet" to help the designer to budget for voice count".
       (then taken out): 68 512 estimated, 69 408 measured (1.3 %); 6 notes held played 3 voices.
 - [ ] The fast heap the same way (a memory wallet): LabVoice gives each voice the largest Voice of all the synths, so the memory is
       the firmware's, not the patch's alone. To design with the user.
-- [ ] HWV2's budget (48 kHz: 160 000): the table is HWV1's (44.1 kHz). Cycles per block barely depend on the rate; the wallet uses
-      the measured board's budget. A board choice in the wallet, or a bench run on HWV2, when the user asks.
+- [ ] **The cost table is empty since 2026-11-30** (the HWV1 table of 2026-11-15 was out of date; the wallet shows "not measured"):
+      measure the modules on HWV2 with the repo's `tools/module_bench` and make it write `framework/modular/module_costs.h` (both
+      boards run at 44.1 kHz: a budget of 174 149 cycles a block). The selftest's sums come back with the table.
 
 **2026-11-15: the user's next batch** ("both prototypes at 44.1 kHz; optimize the envelopes and the main osc; remove redundant modules,
 keep the optimized or lightweight ones; implement the last remaining modules for the esp32 (hwv1 for now); unify all modules; add a

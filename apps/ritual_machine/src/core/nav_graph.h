@@ -27,7 +27,7 @@ extern "C" {
 #define NAV_PLUSM (RACK_MAX + 4)        // ... row M
 #define NAV_PLUS_MOD (RACK_MAX + 5)     // the next place among the modulators
 #define NAV_AMP   (RACK_MAX + 6)        // the voices' amp envelope, over the MIX
-#define NAV_VOICE (RACK_MAX + 7)        // FM / Strings: the synth's voice, over row M
+#define NAV_VOICE (RACK_MAX + 7)        // FM / Strings: the synth's voice, over row M; Input: the live input
 #define NAV_NODES (RACK_MAX + 8)
 #define NAV_COLS  4
 #define NAV_EDGES 64

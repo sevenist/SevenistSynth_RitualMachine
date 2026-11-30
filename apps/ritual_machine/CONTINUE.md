@@ -10,6 +10,9 @@ are the ADRs.
 
 ### Built, waiting for the user's try on the board
 
+- [ ] **The Input sound type** (2026-11-30, ADR-053): the SM58 on CN3 through row M, the INPUT page's meter while speaking (Gain 24 dB),
+  Chan L vs L-R, Rec Wet and Dry onto a pad, the Pads section and back (the input off, then on), a heavy row M (HD, RV) with the input
+  on (any dropout: the duplex read pacing the audio task). In the simulator: the PC's microphone (from: user)
 - [ ] **The new modules** (2026-11-29, CHANGELOG): the envelope follower (EF), the OSC's SubH and Byte waves, Gain (GN), Glitch (GL),
   Strings MULTI, a Mix as a modulation target. Host-tested in the six configurations; not listened to. My readings of MULTI to
   confirm: Det is an offset of the voice's own Det (its two oscillators' spread), not a fine tune of the copy; line 1 shows the voice's

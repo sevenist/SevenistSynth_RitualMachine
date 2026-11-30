@@ -274,6 +274,11 @@ void draw_synth_info(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const rac
     } else if (synth_type_is_strings(rack->cfg.type)) {
         gui_draw_text_centered(g, gui_below(r, st->gap + 2, rh), "pads, chords");
         gui_draw_text_centered(g, gui_below(r, st->gap + 2 + 2 * rh, rh), "2 osc/voice");
+    } else if (synth_type_is_input(rack->cfg.type)) {
+        gui_draw_text_centered(g, gui_below(r, st->gap + 2, rh), "audio in");
+        gui_draw_text_centered(g, gui_below(r, st->gap + 2 + 2 * rh, rh), "-> row M FX");
+        gui_draw_text_centered(g, gui_below(r, st->gap + 2 + 4 * rh, rh), "no voices");
+        return;
     } else {
         snprintf(buf, sizeof buf, "%d modules", rack->count);
         gui_draw_text_centered(g, gui_below(r, st->gap + 2, rh), buf);
@@ -538,6 +543,7 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
             else gui_draw_text_centered(g, gui_rect(box.x, box.y + box.h / 2 - 4, box.w, 9), "off");
             break;
         case GRAPH_STR_FILTER: draw_filter(g, box, p->str.ftype, p->str.fcut, p->str.fres); break;
+        case GRAPH_INPUT:   draw_input_meter(g, box); break;
         case GRAPH_SEQ_CFG: draw_seq_cfg(g, st, box, seq); break;
         case GRAPH_SEQ_PAT: draw_seq_pat(g, st, box, ui, seq); break;
         case GRAPH_FM:      draw_algo(g, box, &rack->cfg.fm, -1); break;                                   // the operator tree

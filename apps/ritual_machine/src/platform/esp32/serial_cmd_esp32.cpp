@@ -319,6 +319,7 @@ void run(char *line) {
         if (!strcmp(name, "startup")) rack_init_startup(&g_app->rack);
         else if (!strcmp(name, "sampler")) rack_init_sampler(&g_app->rack, a, b);
         else if (!strcmp(name, "strings")) g_app->rack.cfg.type = SYNTH_STRINGS;          // the Strings type, current pages and effects (ADR-037)
+        else if (!strcmp(name, "input")) g_app->rack.cfg.type = SYNTH_INPUT;              // the Input type: the board's input through row M (ADR-053)
         else if (!strcmp(name, "para")) {                 // patch para N V: N Strng oscillators (spread in detune / octave) into one filter with Para on, V voices
             const int n = a < 1 ? 4 : (a > 8 ? 8 : a);
             rack_clear(&g_app->rack);

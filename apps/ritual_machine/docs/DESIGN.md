@@ -1324,3 +1324,37 @@ SEQ view only (Back navigates on the map); keys.cfg names each User layout's nea
 **Consequences.** One editor, one set of rules: what was learned on ED pages is reached on node pages (the UI tests that drove ED pages
 drive node pages now). The main view is the sequencer. A User layout can carry a whole control setup, switched with one key. Not
 looked at on a board yet: the R1..R3 tick, the AMP / voice tiles on the real screens, the layouts' LEDs.
+
+### ADR-053: The Input sound type: the board's input through row M, recorded Wet or Dry (Accepted; user choices of 2026-11-30; built on the `ritual-tab` working tree, host-tested, NOT flashed)
+
+**Why.** The second prototype's ES8388 has two input jacks (CN3 to LIN1 / RIN1, CN4 to LIN2 / RIN2, read from the PCB). The user
+tried an SM58 on CN3 through the bring-up test's loopback (`apps/HWV2_selftest`, 2026-11-30: "the mic works on CN3") and asked for
+"audio in the ritual machine": a sound type that is "a modular fx chain with audio input and recording capabilities".
+
+**Decisions taken by the user** (one round of options, 2026-11-30; recorded, not to be re-litigated):
+1. **A sound type of its own, Input**, next to Modular / FM / Strings (not an IN module in the rack): no voices, the input feeds row M
+   the way FM's and Strings' voices do, and row M is its effect chain. (An IN module for any type, a sidechain for the follower, can
+   come later on the same engine node.)
+2. **Recording: a Dry / Wet choice**: Wet records what is heard (after row M), Dry the input itself (to process later with the pads'
+   EDIT tools). The existing recorder (Capture) does it either way.
+3. **The Synth section only for now**: the Pads section turns the input off; a recording goes onto a pad or into the library.
+4. **The simulator plays the PC's microphone** (SDL's capture device).
+
+**As built.**
+- The library (framework/CHANGELOG.md, 2026-11-30): a builtin engine node `AudioIn` (`T_AUDIO_IN`: Chan, Level, Tap) that reads the
+  platform's reader (`set_audio_in`), and a Tap switch on `MasterOut`: Dry moves the recording tap from the master to the AudioIn. A HAL
+  `hal/hal_audio_in.h` (`audio_in_set` on the control thread, `audio_in_read` inside the render). On a board with `PIN_I2S_DIN` (HWV2)
+  the I2S port runs both ways; the audio task reads the input only while it is on, and then that read paces the task (the send queue
+  stays as full as it was: the same margin for a slow render), latency one 64-frame buffer plus the output's queue. The codec's ADC is
+  set up by `board_audio_in` (I2C, the UI's core) and powered down when the input goes off. HWV1 has no input.
+- This app: `SYNTH_INPUT`; its settings `params.in` (Jack, Gain, Chan, Lvl, Rec) on one node page, INPUT, the voice node IN on the map
+  (`synth_type_has_voice`); R1 / R2 = Lvl, Gain. The Gain is applied in the codec's 3 dB steps (`in_gain_db`). The page's graph is the
+  input's level (`audio_input_peak`, the raw input before Lvl), redrawn 8 times a second while the page shows (a frame costs HWV2's
+  core 0 about 25 ms). The engine keeps one silent voice (the keys play nothing). Shift + Play opens the Input type's own Rec list
+  (Record, Record at a sound, 1 / 2 / 4 / 8 bars, Click), then the destination list of the pattern's recording. The platforms switch
+  the input with the type (`input_follow`), off in the Pads section.
+
+**Consequences.** One more type through every place that lists them (25 or so: the type checks, the map, the SOUND tab without Voices,
+the info box, presets). The default Gain is 24 dB, for a dynamic mic: a line-level source on the jack will clip until it is lowered.
+Not tried on the board: the duplex I2S under the full synth, the input's noise at 24 dB, the latency heard through headphones, the
+meter's cost. Open: the IN module (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.

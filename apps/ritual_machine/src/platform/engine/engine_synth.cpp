@@ -749,6 +749,8 @@ int engine_synth_sample_onsets(int index, uint32_t *frames, uint16_t *strength, 
 }
 
 void engine_synth_render(int16_t *stereo, int frames) { s_synth.host.render(stereo, frames); }
+void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }
+int engine_synth_input_peak(void) { return sc::audio_in_peak(); }
 
 int engine_synth_sample_count(void) { return ready() ? s_synth.cat_n : 0; }
 

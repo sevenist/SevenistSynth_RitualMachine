@@ -19,6 +19,9 @@ static const char *const filter_names[] = {"Off", "LP", "BP", "HP", "LP24", "Not
 static const char *const str_wave_names[] = {"Saw", "Pulse", "Tri"};
 static const char *const str_osc_names[]  = {"Naive", "Mip"};
 static const char *const off_on_names[]   = {"Off", "On"};
+static const char *const in_jack_names[]  = {"In 1", "In 2"};
+static const char *const in_chan_names[]  = {"L", "R", "L+R", "L-R", "Stereo"};
+static const char *const in_rec_names[]   = {"Wet", "Dry"};
 
 #define F(field) offsetof(synth_params_t, field)
 
@@ -62,6 +65,11 @@ static const desc_t table[P_COUNT] = {
     [P_STR_C2_LP + 3 * (k)]  = {{"LP" n, -4, 4, 0, "oct", PARAM_LIN, NULL, 0.25f, 2, PARAM_TEXT_FIXED}, F(str.cp_lp[k])},
     STR_COPY(0, "2") STR_COPY(1, "3") STR_COPY(2, "4")
 #undef STR_COPY
+    [P_IN_JACK]        = {{"Jack", 0, 1, 0, "", PARAM_ENUM, in_jack_names, 1, 0, PARAM_TEXT_FIXED}, F(in.jack)},
+    [P_IN_GAIN]        = {{"Gain", 0, 24, 0, "dB", PARAM_LIN, NULL, 3, 0, PARAM_TEXT_FIXED}, F(in.gain)},
+    [P_IN_CHAN]        = {{"Chan", 0, IN_CH_COUNT - 1, 0, "", PARAM_ENUM, in_chan_names, 1, 0, PARAM_TEXT_FIXED}, F(in.chan)},
+    [P_IN_LEVEL]       = {{"Lvl", 0, 4, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, F(in.level)},
+    [P_IN_REC]         = {{"Rec", 0, IN_REC_COUNT - 1, 0, "", PARAM_ENUM, in_rec_names, 1, 0, PARAM_TEXT_FIXED}, F(in.rec)},
 };
 
 void synth_params_default(synth_params_t *p) {
@@ -76,6 +84,7 @@ void synth_params_default(synth_params_t *p) {
     p->filter_env = (env_params_t){5, 300, 0.0f, 200, 0, 55, 60, 60};
     p->str = (str_params_t){STRW_SAW_, 1, 0, FILT_LP, 12, 1.0f, 0.5f, 0.5f, 1500, 2.0f, 0.5f, 6000, 0.7f,
                             1, {0, 12, -12}, {10, -6, 6}, {0, -1, 0.5f}};   // MULTI: one voice a key; set up for 2: a wider pair, an octave up, down
+    p->in = (in_params_t){0, IN_CH_L, IN_REC_WET, 24, 1.0f};   // In 1, the plug's tip, a dynamic mic's gain (an SM58 on CN3, 2026-11-30)
 }
 
 bool param_reset(synth_params_t *p, param_id_t id) {

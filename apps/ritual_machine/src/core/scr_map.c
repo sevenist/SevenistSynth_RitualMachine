@@ -384,7 +384,7 @@ static void node_label(const ui_ctx_t *c, int node, char *out, int n) {
     if (nd->kind == NODE_MIX) snprintf(out, (size_t)n, "MIX");
     else if (nd->kind == NODE_OUT) snprintf(out, (size_t)n, "OUT");
     else if (nd->kind == NODE_AMP) snprintf(out, (size_t)n, "AMP");
-    else if (nd->kind == NODE_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : "STR");
+    else if (nd->kind == NODE_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : synth_type_is_input(c->rack->cfg.type) ? "IN" : "STR");
     else if (nd->kind == NODE_PLUS) snprintf(out, (size_t)n, "+");
     else if (nd->kind == NODE_MODULE) rack_slot_name(c->rack, nd->slot, out, n);
     else out[0] = 0;
@@ -447,7 +447,7 @@ int synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]) {
 
 static bool mix_on_map(const rack_t *rack) { return synth_type_is_rack(rack->cfg.type) && !rack->fx; }   // (nav_build draws it, and the AMP, then)
 static bool voice_on_map(const rack_t *rack) {                                      // (... and the voice, for FM / Strings)
-    return (synth_type_is_fm(rack->cfg.type) || synth_type_is_strings(rack->cfg.type)) && !rack->fx;
+    return synth_type_has_voice(rack->cfg.type) && !rack->fx;
 }
 
 bool synth_ui_node_has_page(const rack_t *rack, int node) {
@@ -456,12 +456,14 @@ bool synth_ui_node_has_page(const rack_t *rack, int node) {
 
 // The AMP's and the voice's values on their wide tile, R1..R3's (fixed: the rest is on their page). The AMP: the envelope's times (Sus is a
 // level). FM: Algo and Fb (an operator's values depend on the algorithm). Strings: Det, then the filter's Cut and Res (the voice LP can be off).
+// Input: Lvl and Gain (the jack, the channel and Rec are choices: its page).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t) {
     if (k < 0 || k >= RACK_SHOWN || !synth_ui_node_has_page(rack, node) || node < RACK_MAX) return false;
     static const uint8_t amp[RACK_SHOWN] = {P_AMP_A, P_AMP_D, P_AMP_R}, str[RACK_SHOWN] = {P_STR_DETUNE, P_STR_FCUT, P_STR_FRES};
-    static const uint8_t fm[RACK_SHOWN] = {DXG_ALGO, DXG_FB, 0};
+    static const uint8_t fm[RACK_SHOWN] = {DXG_ALGO, DXG_FB, 0}, in[RACK_SHOWN] = {P_IN_LEVEL, P_IN_GAIN, 0};
     if (node == NAV_AMP) *t = (macro_t){MACRO_GLOBAL, 0, amp[k]};
     else if (synth_type_is_strings(rack->cfg.type)) *t = (macro_t){MACRO_GLOBAL, 0, str[k]};
+    else if (synth_type_is_input(rack->cfg.type)) { if (k >= 2) return false; *t = (macro_t){MACRO_GLOBAL, 0, in[k]}; }
     else if (k < 2) *t = (macro_t){MACRO_FM, DX7_GLOBAL_OP, fm[k]};
     else return false;
     return true;
@@ -818,7 +820,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         if (nd->kind == NODE_MIX) snprintf(l1, sizeof l1, "MIX of 1 + 2");
         else if (nd->kind == NODE_OUT) snprintf(l1, sizeof l1, "OUT");
         else if (nd->kind == NODE_AMP) snprintf(l1, sizeof l1, "AMP: the voices' envelope");
-        else if (nd->kind == NODE_VOICE) snprintf(l1, sizeof l1, "%s", synth_type_is_fm(rk->cfg.type) ? "FM: patch, operators" : "Strings: the voices");
+        else if (nd->kind == NODE_VOICE) snprintf(l1, sizeof l1, "%s", synth_type_is_fm(rk->cfg.type) ? "FM: patch, operators" : synth_type_is_input(rk->cfg.type) ? "Input: jack, gain, level" : "Strings: the voices");
         else if (nd->kind == NODE_PLUS) plus_text(node, l1, l2, sizeof l1);
         else rack_describe(rk, nd->slot, l1, sizeof l1);
         ports(c, node, in, out, mod, sizeof in);

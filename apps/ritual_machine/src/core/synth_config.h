@@ -17,6 +17,7 @@ typedef enum {
     SYNTH_MODULAR,      // built from the rack: two branches and row M
     SYNTH_FM,           // DX7-style 6-operator FM with the patch editor; its voices feed row M
     SYNTH_STRINGS,      // thin voices for pads and big chords, up to 32 (ADR-037); its pages are in synth_params (P_STR_*); its voices feed row M
+    SYNTH_INPUT,        // the audio input (ADR-053): no voices, the board's input feeds row M (its FX chain); its page is in synth_params (P_IN_*)
     SYNTH_TYPE_COUNT
 } synth_type_t;
 
@@ -62,9 +63,13 @@ void         synth_config_format(const synth_config_t *c, cfg_param_id_t id, cha
 const char  *synth_type_name(synth_type_t t);
 static inline bool synth_type_is_fm(uint8_t t)   { return t == SYNTH_FM; }
 static inline bool synth_type_is_strings(uint8_t t) { return t == SYNTH_STRINGS; }
+static inline bool synth_type_is_input(uint8_t t) { return t == SYNTH_INPUT; }
 static inline bool synth_type_is_rack(uint8_t t) { return t == SYNTH_MODULAR; }   // built from the module rack (branches; every type has row M)
+// The type has a voice node of its own over row M (FM, Strings, Input: nav_graph.h NAV_VOICE), and no branches.
+static inline bool synth_type_has_voice(uint8_t t) { return t == SYNTH_FM || t == SYNTH_STRINGS || t == SYNTH_INPUT; }
 
 // What the audio layer needs: how many voices the engine builds, whether they play mono (Voices = 1, Modular / FM), the glide time in ms (0 = off).
+// Input: one voice that plays nothing (the keys sound no note), not mono.
 int          synth_config_voices(const synth_config_t *c);
 bool         synth_config_is_mono(const synth_config_t *c);
 int          synth_config_glide_ms(const synth_config_t *c);

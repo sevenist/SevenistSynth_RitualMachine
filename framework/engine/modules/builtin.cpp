@@ -1,4 +1,6 @@
 #include "engine/modules/builtin.h"
+#include <atomic>
+#include <cstring>
 #include "engine/sampler/capture.h"
 #include "engine/dsp/block.h"
 
@@ -109,16 +111,18 @@ private:
 class MasterOut : public Module {
 public:
     const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"MasterOut", Scope::Global, 2, 0, 3, true, {"L", "R"}, {},
-                                     {{"level", kUnity, 0, kUnity}, {"boost", 0, 0, 1}, {"mono", 0, 0, 1}}};
+        static const ModuleInfo i = {"MasterOut", Scope::Global, 2, 0, 4, true, {"L", "R"}, {},
+                                     {{"level", kUnity, 0, kUnity}, {"boost", 0, 0, 1}, {"mono", 0, 0, 1}, {"tap", 1, 0, 1}}};
         return i;
     }
     // level: q15 gain; boost = 1 doubles it (saturating), so the master volume reaches 2.0; mono = 1 sends (L + R) / 2 to both outputs.
     // A new gain is reached by a linear ramp over one block: the volume knob moves in 5 % steps, applied at once they were audible as zipper noise.
+    // tap = 0: the recording tap is fed elsewhere (an AudioIn's dry input).
     void set_param(int idx, int32_t v) override {
-        if (idx == 0) level_ = static_cast<q15>(v);
-        else if (idx == 1) boost_ = v != 0;
-        else if (idx == 2) mono_ = v != 0;
+        if (idx == MO_LEVEL) level_ = static_cast<q15>(v);
+        else if (idx == MO_BOOST) boost_ = v != 0;
+        else if (idx == MO_MONO) mono_ = v != 0;
+        else if (idx == MO_TAP) { tap_on_ = v != 0; return; }
         target_ = boost_ ? 2 * static_cast<int32_t>(level_) : level_;     // q15 gain, up to 2.0
         if (first_) { gain_ = target_; }
     }
@@ -128,7 +132,7 @@ public:
         const int n = ctx.frames;
         // a recording takes what comes in, before the volume (feed is in flash: called only while the tap is armed or recording)
         const CaptureTap::State ts = tap_.state();
-        if (ts == CaptureTap::Armed || ts == CaptureTap::Recording) tap_.feed(l, r, n, ctx.transport, ctx.seq);
+        if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(l, r, n, ctx.transport, ctx.seq);
         if (gain_ == target_) {                                               // the volume still (the usual case): one gain
             if (mono_) steady<true>(l, r, ctx.out_l, ctx.out_r, n, gain_);
             else steady<false>(l, r, ctx.out_l, ctx.out_r, n, gain_);
@@ -166,8 +170,62 @@ private:
     }
     CaptureTap &tap_ = capture_tap();
     q15 level_ = kUnity;
-    bool boost_ = false, mono_ = false, first_ = true;
+    bool boost_ = false, mono_ = false, first_ = true, tap_on_ = true;
     int32_t target_ = kUnity, gain_ = kUnity;                                 // q15 gain (0..65534): the set one, and where the ramp is
+};
+
+std::atomic<AudioInReader> g_audio_in{nullptr};
+std::atomic<int32_t> g_audio_in_peak{0};
+
+class AudioIn : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"AudioIn", Scope::Global, 0, 2, 3, false, {}, {"L", "R"},
+                                     {{"chan", AIN_LEFT, 0, AIN_CHAN_COUNT - 1}, {"level", kAudioInUnity, 0, 4 * kAudioInUnity}, {"tap", 0, 0, 1}}};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        if (idx == AIN_CHAN) chan_ = static_cast<int>(v);
+        else if (idx == AIN_LEVEL) level_ = v;
+        else if (idx == AIN_TAP) tap_on_ = v != 0;
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        q15 *ol = p.out[0], *orr = p.out[1];
+        const AudioInReader read = g_audio_in.load(std::memory_order_acquire);
+        if (read) read(buf_, n);
+        else std::memset(buf_, 0, sizeof(int16_t) * 2 * static_cast<size_t>(n));
+        int32_t pk = 0;
+        for (int i = 0; i < 2 * n; i++) { const int32_t a = buf_[i] < 0 ? -static_cast<int32_t>(buf_[i]) : buf_[i]; if (a > pk) pk = a; }
+        if (pk > g_audio_in_peak.load(std::memory_order_relaxed)) g_audio_in_peak.store(pk, std::memory_order_relaxed);
+        const int32_t g = level_;
+        switch (chan_) {
+            case AIN_STEREO:
+                for (int i = 0; i < n; i++) { ol[i] = gain(buf_[2 * i], g); orr[i] = gain(buf_[2 * i + 1], g); }
+                break;
+            case AIN_RIGHT:
+                for (int i = 0; i < n; i++) ol[i] = orr[i] = gain(buf_[2 * i + 1], g);
+                break;
+            case AIN_SUM:
+                for (int i = 0; i < n; i++) ol[i] = orr[i] = gain((buf_[2 * i] + buf_[2 * i + 1]) >> 1, g);
+                break;
+            case AIN_DIFF:
+                for (int i = 0; i < n; i++) ol[i] = orr[i] = gain((buf_[2 * i] - buf_[2 * i + 1]) >> 1, g);
+                break;
+            default:
+                for (int i = 0; i < n; i++) ol[i] = orr[i] = gain(buf_[2 * i], g);
+                break;
+        }
+        const CaptureTap::State ts = tap_.state();
+        if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(ol, orr, n, ctx.transport, ctx.seq);
+    }
+private:
+    SC_INLINE static q15 gain(int32_t x, int32_t g) { return sat16((x * g + (1 << 11)) >> 12); }
+    CaptureTap &tap_ = capture_tap();
+    alignas(16) int16_t buf_[2 * kBlock] = {};
+    int chan_ = AIN_LEFT;
+    int32_t level_ = kAudioInUnity;
+    bool tap_on_ = false;
 };
 
 template <typename T>
@@ -175,11 +233,15 @@ ModuleType type_of() { return module_type_of<T>(); }
 
 }  // namespace
 
+void set_audio_in(AudioInReader reader) { g_audio_in.store(reader, std::memory_order_release); }
+int audio_in_peak() { return g_audio_in_peak.exchange(0, std::memory_order_relaxed); }
+
 void register_builtin_modules(Registry &reg) {
     reg.add(T_NOTE_IN, type_of<NoteIn>());
     reg.add(T_VOICE_OUT, type_of<VoiceOut>());
     reg.add(T_BUS_IN, type_of<BusIn>());
     reg.add(T_MASTER_OUT, type_of<MasterOut>());
+    reg.add(T_AUDIO_IN, type_of<AudioIn>());
 }
 
 }  // namespace sc

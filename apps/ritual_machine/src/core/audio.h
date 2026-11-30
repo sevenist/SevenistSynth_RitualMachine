@@ -107,6 +107,9 @@ void audio_capture_stop(void);
 int  audio_capture_poll(uint32_t *frames, uint32_t *dropped);
 void audio_capture_done(void);
 int  audio_rate(void);                    // the engine's sample rate (what a recording is made at)
+// The Input type (ADR-053): the input's highest sample since the last call, 0..32768, as it comes in (before its Lvl): the INPUT
+// page's meter. 0 when no Input sound plays.
+int  audio_input_peak(void);
 // Takes an entry out of the catalog (a version whose file was deleted, or a file nothing uses any more when the catalog is full): its
 // name goes, its sample is unloaded as soon as nothing plays it, and a later file may take its index. The application first makes sure
 // no pad and no rack sampler refers to it.

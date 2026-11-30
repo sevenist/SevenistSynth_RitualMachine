@@ -45,6 +45,21 @@ typedef struct {
     float   cp_pit[3], cp_det[3], cp_lp[3];
 } str_params_t;
 
+// The Input synth type (ADR-053): the board's input into row M. Jack: the board's first or second input (HWV2: CN3 / CN4); Gain: the
+// converter's analog gain (HWV2: the codec's mic amplifier, 0 .. 24 dB in 3 dB steps; the desktop: none, the system's level); Chan: which
+// of the jack's two channels plays (engine AudioIn AIN_*: L, R, their sum, their difference for a balanced cable, or both as stereo);
+// Lvl: the digital level after it, 0 .. 4 (+12 dB); Rec: what a recording takes, Wet = what is heard (after row M), Dry = the input itself.
+typedef enum { IN_CH_L, IN_CH_R, IN_CH_SUM, IN_CH_DIFF, IN_CH_STEREO, IN_CH_COUNT } in_chan_t;   // = engine AIN_*
+typedef enum { IN_REC_WET, IN_REC_DRY, IN_REC_COUNT } in_rec_t;
+typedef struct {
+    uint8_t jack;       // 0 = In 1, 1 = In 2
+    uint8_t chan;       // in_chan_t
+    uint8_t rec;        // in_rec_t
+    float   gain;       // dB, 0..24 (applied in 3 dB steps: in_gain_db)
+    float   level;      // 0..4
+} in_params_t;
+static inline int in_gain_db(const in_params_t *p) { return (int)(p->gain / 3.0f + 0.5f) * 3; }   // what the board applies
+
 typedef struct {
     uint8_t      wave;          // wave_t
     float        pulse_width;   // 0.05..0.95, used by WAVE_PULSE
@@ -56,6 +71,7 @@ typedef struct {
     float        filter_env_amt;
     env_params_t filter_env;
     str_params_t str;           // the Strings synth type
+    in_params_t  in;            // the Input synth type
 } synth_params_t;
 
 // Every editable parameter.
@@ -70,6 +86,7 @@ typedef enum {
     P_STR_FTYPE, P_STR_FCUT, P_STR_FRES,
     P_STR_VOX,                                                      // the MULTI page: voices a key plays, then each copy's offsets (in this order)
     P_STR_C2_PIT, P_STR_C2_DET, P_STR_C2_LP, P_STR_C3_PIT, P_STR_C3_DET, P_STR_C3_LP, P_STR_C4_PIT, P_STR_C4_DET, P_STR_C4_LP,
+    P_IN_JACK, P_IN_GAIN, P_IN_CHAN, P_IN_LEVEL, P_IN_REC,          // the Input type's page
     P_COUNT
 } param_id_t;
 

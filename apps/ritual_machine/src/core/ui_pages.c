@@ -109,7 +109,7 @@ int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? 
 static bool type_has_cog(int type) { return type != MOD_MSEQ && type != MOD_EG; }
 
 typedef struct { const char *title; graph_t graph; int count; int params[6]; } gpage_def_t;
-enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI };   // (saved in jump slots: append only)
+enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT };   // (saved in jump slots: append only)
 static const gpage_def_t global_pages[] = {
     [GP_AMP_ENV] = {"AMP ENV",   GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},
     [GP_SEQ]     = {"SEQUENCER", GRAPH_SEQ,     SEQ_ROWS, {0}},   // rows: Note, Len, Vel, Prob, Rtch, Tool, On (see handle_seq); the roll: seq_nav
@@ -122,11 +122,13 @@ static const gpage_def_t global_pages[] = {
     [GP_STR_FILTER] = {"STR FILTER", GRAPH_STR_FILTER, 3, {P_STR_FTYPE, P_STR_FCUT, P_STR_FRES}},
     [GP_SEQ_PAT]    = {"PATTERNS",   GRAPH_SEQ_PAT,    PAT_ROWS, {0}},   // rows: Pat, Chain, Len, Slot, Is (see handle_seq_pat)
     [GP_STR_MULTI]  = {"MULTI",      GRAPH_STR_MULTI,  0, {0}},   // no rows: its table is the page (scr_node.c, MULTI)
+    [GP_INPUT]      = {"INPUT",      GRAPH_INPUT,      5, {P_IN_JACK, P_IN_GAIN, P_IN_CHAN, P_IN_LEVEL, P_IN_REC}},   // the Input type (ADR-053); the graph: its level
 };
 
 // The synth's own pages on the map's node pages (the AMP's, Strings' voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
 static const uint8_t modular_globals[] = {GP_AMP_ENV, GP_AMP_CRV};
 static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_MULTI, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
+static const uint8_t in_globals[]      = {GP_INPUT};
 
 static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_CFG, GP_SEQ_PAT};
 
@@ -272,6 +274,8 @@ int ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]) {
     if (node == NAV_AMP) for (int d = 0; d < (int)sizeof modular_globals; d++) defs[n++] = modular_globals[d];   // the AMP: AMP ENV, AMP CURVE
     else if (node == NAV_VOICE && synth_type_is_strings(rack->cfg.type))                                            // Strings: its own, AMP ENV
         for (int d = 0; d < (int)sizeof str_globals; d++) defs[n++] = str_globals[d];
+    else if (node == NAV_VOICE && synth_type_is_input(rack->cfg.type))                                              // Input: its one page
+        for (int d = 0; d < (int)sizeof in_globals; d++) defs[n++] = in_globals[d];
     else if (node == NAV_VOICE && synth_type_is_fm(rack->cfg.type)) {                                               // FM: FM SYNTH, each operator
         defs[n++] = GP_FM;
         for (int k = 0; k < DX7_OPS; k++) { defs[n++] = GP_FM_OP_BASE + k; defs[n++] = GP_FM_ENV_BASE + k; }
@@ -333,6 +337,15 @@ void synth_ui_sound_new(synth_ui_t *ui, const rack_t *rack) {
 bool synth_ui_shows_seq(const synth_ui_t *ui) { return !ui->in_rack && ui->pg_def[ui->page] == GP_SEQ; }
 
 // (the motion sequencer's steps on its node page show the playhead too: drawn from the same ticks)
+// The Input type's page is open (its graph is the input's level: redrawn while it shows).
+bool synth_ui_shows_input_meter(const synth_ui_t *ui, const rack_t *rack) {
+    if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || ui->map_at - 1 != NAV_VOICE) return false;
+    if (!synth_type_is_input(rack->cfg.type) || rack->fx) return false;
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(rack, NAV_VOICE, defs);
+    return ui->map_mpage < n && defs[ui->map_mpage] == GP_INPUT;
+}
+
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
     if (synth_ui_shows_seq(ui)) return true;
     const int slot = ui->map_at - 1;

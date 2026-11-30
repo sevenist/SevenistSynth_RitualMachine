@@ -24,7 +24,8 @@ static bool cfg_adjust(const ui_ctx_t *c, int dir) {
 // sample rows for a Modular synth.
 static bool en_fm(const ui_ctx_t *c)      { return synth_type_is_fm(c->rack->cfg.type); }
 static bool en_mono(const ui_ctx_t *c)    { return synth_config_is_mono(&c->rack->cfg); }
-static bool en_modular(const ui_ctx_t *c) { return !synth_type_is_fm(c->rack->cfg.type) && !synth_type_is_strings(c->rack->cfg.type); }
+static bool en_modular(const ui_ctx_t *c) { return synth_type_is_rack(c->rack->cfg.type); }
+static bool en_voices(const ui_ctx_t *c)  { return !synth_type_is_input(c->rack->cfg.type); }   // (the Input type has none)
 
 /* ---------------- a sample for the rack (SAMPLES) ---------------- */
 
@@ -78,7 +79,7 @@ enum { EL_SAMPLES = 6, EL_ALGO = 9 };                        // the first elemen
 static const el_def_t elements[] = {
     {"Type",   EL_VALUE,  0, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
     {"Patch",  EL_VALUE,  1, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
-    {"Voices", EL_VALUE,  2, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOICES, 0},
+    {"Voices", EL_VALUE,  2, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
     {"Glide",  EL_VALUE,  3, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
     {"Legato", EL_VALUE,  4, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
     {"Vol",    EL_VALUE,  5, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},

@@ -8,12 +8,17 @@
 //                      voice bus and input 2 into the second bus (the rack's branch 2, ADR-041), and frees the voice once its
 //                      inputs have been silent for a short time after note-off.
 //   BusIn     (global) outs: L, R = the sum of all voices (runs after them). Param: Bus (0 = the voice bus, 1 = the second one).
-//   MasterOut (global) ins: L, R. Params: Level (q15). Writes the engine output.
+//   MasterOut (global) ins: L, R. Params: Level (q15), Boost, Mono, Tap (1 = the recording tap takes what comes in: the default).
+//                      Writes the engine output.
+//   AudioIn   (global) outs: L, R = the live input, as the platform's reader hands it over (set_audio_in; silence without one).
+//                      Params: Chan (AIN_*: one channel, their sum or their difference on both outputs, or both as they come), Level
+//                      (Q12: 4096 = unity, up to 4.0 = +12 dB), Tap (1 = the recording tap takes the input here, before any effect: a
+//                      dry recording; the graph's MasterOut then has Tap 0).
 #include "engine/core/module.h"
 
 namespace sc {
 
-enum BuiltinType : int { T_NOTE_IN = 0, T_VOICE_OUT = 1, T_BUS_IN = 2, T_MASTER_OUT = 3, T_FIRST_USER = 16 };
+enum BuiltinType : int { T_NOTE_IN = 0, T_VOICE_OUT = 1, T_BUS_IN = 2, T_MASTER_OUT = 3, T_AUDIO_IN = 4, T_FIRST_USER = 16 };
 
 constexpr int32_t kPitchCvSpan = 72 * 256;      // pitch units for CV = 1.0
 constexpr int32_t kPitchCvCenter = 60 * 256;    // CV = 0 at middle C
@@ -25,6 +30,18 @@ constexpr q15 pitch_to_cv(int32_t pitch) {
 
 enum { VO_LEVEL, VO_PAN, VO_TAIL_MS, VO_IN2, VO_IN3, VO_IN4 };   // in3 / in4: into the send buses (ProcessCtx.send_l / send_r)
 enum { BUS_SEL };
+enum { MO_LEVEL, MO_BOOST, MO_MONO, MO_TAP };
+enum { AIN_CHAN, AIN_LEVEL, AIN_TAP };
+enum { AIN_LEFT, AIN_RIGHT, AIN_SUM, AIN_DIFF, AIN_STEREO, AIN_CHAN_COUNT };   // SUM = (L + R) / 2, DIFF = (L - R) / 2 (a balanced cable on the two)
+constexpr int32_t kAudioInUnity = 4096;                                       // AudioIn's Level: Q12
+
+// The live input's reader: `frames` stereo frames (L R, 16 bit) of the input, in step with the block being rendered. Called on the audio
+// thread by the AudioIn node, once a block (only while a graph with one plays). The platform sets it (hal/hal_audio_in.h audio_in_read);
+// nullptr = silence.
+using AudioInReader = void (*)(int16_t *stereo, int frames);
+void set_audio_in(AudioInReader reader);
+// [any thread] The highest sample an AudioIn has read since the last call (either channel, before its Level), 0..32768: a level meter.
+int audio_in_peak();
 
 void register_builtin_modules(Registry &reg);
 

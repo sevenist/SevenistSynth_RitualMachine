@@ -154,6 +154,7 @@ void audio_capture_stop(void) { if (ui_stub_cap_state == CAPTURE_ST_ARMED || ui_
 int  audio_capture_poll(uint32_t *frames, uint32_t *dropped) { if (frames) *frames = ui_stub_cap_frames; if (dropped) *dropped = 0; return ui_stub_cap_state; }
 void audio_capture_done(void) { ui_stub_cap_state = CAPTURE_ST_IDLE; ui_stub_cap_seq = 0; }
 int  audio_rate(void) { return 48000; }
+int  audio_input_peak(void) { return 0; }
 void ui_stub_library_reset(void) { stub_n_extra = stub_listed = 0; stub_render_state = 0; ui_stub_cap_state = CAPTURE_ST_IDLE; ui_stub_cap_seq = 0; ui_stub_cap_listening = 1; ui_stub_seq_rec_skip = -2; ui_stub_seq_halts = 0; stub_asked[0] = 0; ui_stub_request_steps = 0; }
 sd_state_t audio_sd_state(void) { return getenv("UI_DUMP_SD_SLOW") ? SD_SLOW : SD_OK; }
 uint32_t audio_sd_read_us(void) { return 81000; }

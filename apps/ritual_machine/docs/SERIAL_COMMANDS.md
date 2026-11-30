@@ -53,6 +53,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `patch sampler F L` | one sampler into one filter, every effect off. F = file index from `samples`; L = loop mode: 0 as in the file, 1 off, 2 forward, 3 ping-pong |
 | `patch para N V` | N Strng oscillators (1..8, saw, detuned, every third one an octave up) into one filter with Para on (ADR-041), V voices (1..8). Defaults: 4 and 4 |
 | `patch strings` | switches the current synth to the Strings type (keeps its pages and row M's effects) |
+| `patch input` | switches the current synth to the Input type: the board's input jack through row M (ADR-053) |
 | `patch print` | prints the working sound as its patch text (the `.preset` format), one `[PATCH] ` line each between `[CMD] patch print begin` and `end`; changes nothing. To read a sound on the board without its card |
 | `mode mono [G] [L]` | Voices 1 = mono (Modular or FM, ADR-041). G = glide index 0..6 (Off, 25, 50, 100, 200, 400, 800 ms), L = legato 0 / 1. Omitted values stay as they are |
 | `mode poly` | 8 voices when the synth was mono (a voice count above 1 stays) |

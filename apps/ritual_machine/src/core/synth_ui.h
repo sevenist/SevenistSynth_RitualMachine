@@ -480,6 +480,7 @@ bool synth_ui_on_leds_tab(const synth_ui_t *ui, const rack_t *rack);
 bool synth_ui_shows_seq(const synth_ui_t *ui);
 // True while a page with a playhead (sequencer, motion steps) is on screen.
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack);
+bool synth_ui_shows_input_meter(const synth_ui_t *ui, const rack_t *rack);   // the Input type's page, whose graph is the live level
 
 // Draws the screen into the display buffer. Does not send it: the app draws its popups on top, then sends (display_send).
 void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, u8g2_t *g);

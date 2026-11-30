@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include "core/audio.h"
+#include "hal/hal_audio_in.h"
 #include "hal/hal_audio_out.h"
 #include "hal/hal_mem.h"
 #include "platform/engine/engine_synth.h"
@@ -172,6 +173,7 @@ extern "C" void audio_init(void) {
                   (unsigned)bulk_bytes, fast == bulk ? ": one heap" : "");
     if (!fast || !bulk) { Serial.printf("[AUDIO] allocation failed: fast %p, bulk %p\n", fast, bulk); return; }
     if (engine_synth_init(fast, fast_bytes, bulk, bulk_bytes) != 0) { Serial.println("[AUDIO] engine_synth_init failed"); return; }
+    engine_synth_set_input(audio_in_read);             // the Input type's source (the board reads it only while that type plays)
 #ifdef HWV1_DEBUG_AUDIO
     audio_out_set_report(report);
 #endif
@@ -211,6 +213,16 @@ extern "C" void audio_shutdown(void) {
     engine_synth_shutdown();
 }
 
+// The Input type (ADR-053) turns the board's input on, at its jack and gain; any other sound, and the Pads section, turn it off. The
+// board sets its codec up only when something changed (audio_in_set: I2C, here on the UI's core).
+static void input_follow(const rack_t *r, const synth_params_t *p) {
+    const bool on = synth_type_is_input(r->cfg.type);
+    if (!audio_in_set(on, p->in.jack, in_gain_db(&p->in)) && on) {
+        static bool told = false;
+        if (!told) { Serial.println("[AUDIO] the Input type: this board has no audio input, or it did not start"); told = true; }
+    }
+}
+
 #ifdef HWV1_DEBUG_UI
 uint32_t g_ui_params_n = 0, g_ui_params_max_us = 0;     // dev only: audio_set_params calls and the slowest, printed by main_esp32.cpp
 #endif
@@ -219,6 +231,7 @@ extern "C" void audio_set_params(const rack_t *r, const synth_params_t *p) {
     const uint32_t t0 = micros();
 #endif
     apply_speaker(r);
+    input_follow(r, p);
     engine_synth_set_params(r, p);
 #ifdef HWV1_DEBUG_UI
     const uint32_t dt = micros() - t0;
@@ -227,8 +240,9 @@ extern "C" void audio_set_params(const rack_t *r, const synth_params_t *p) {
 #endif
 }
 extern "C" void audio_set_master(const rack_t *r)                          { engine_synth_set_master(r); }
-extern "C" void audio_build(const rack_t *r, const synth_params_t *p)      { apply_speaker(r); engine_synth_build(r, p); }
-extern "C" void audio_build_patch(const rack_t *r, const synth_params_t *p) { apply_speaker(r); engine_synth_build_patch(r, p); }
+extern "C" int audio_input_peak(void)                                       { return engine_synth_input_peak(); }
+extern "C" void audio_build(const rack_t *r, const synth_params_t *p)      { apply_speaker(r); input_follow(r, p); engine_synth_build(r, p); }
+extern "C" void audio_build_patch(const rack_t *r, const synth_params_t *p) { apply_speaker(r); input_follow(r, p); engine_synth_build_patch(r, p); }
 extern "C" int audio_sample_count(void)                                     { return engine_synth_sample_count(); }   // the files in use (samples_esp32.cpp reads each when asked)
 extern "C" bool audio_sample_info(int i, audio_sample_info_t *out)         { return engine_synth_sample_info(i, out); }
 extern "C" int audio_osc_preview(int m, float t, float mo, float h, int period, int16_t *out, int n) { return engine_synth_osc_preview(m, t, mo, h, period, out, n); }
@@ -259,7 +273,7 @@ extern "C" void audio_set_metronome(bool on)                                { en
 extern "C" bool audio_transport(int *bar, int *beat, int *frac)             { return engine_synth_transport(bar, beat, frac) != 0; }
 extern "C" void audio_note_on(int midi_note)                               { engine_synth_note_on(midi_note); }
 extern "C" void audio_note_off(int midi_note)                              { engine_synth_note_off(midi_note); }
-extern "C" void audio_pads_build(const pads_t *p, const rack_t *r)          { apply_speaker(r); engine_synth_pads_build(p, r); }
+extern "C" void audio_pads_build(const pads_t *p, const rack_t *r)          { apply_speaker(r); audio_in_set(false, 0, 0); engine_synth_pads_build(p, r); }
 extern "C" void audio_pad_set(int pad, const pad_t *p)                      { engine_synth_pad_set(pad, p); }
 extern "C" void audio_pads_fx(const pads_t *p, const rack_t *r)             { engine_synth_pads_fx(p, r); }
 extern "C" bool audio_capture_start(const char *n, int th, int bar, uint32_t lim) { return engine_synth_capture_start(n, th, bar, lim); }

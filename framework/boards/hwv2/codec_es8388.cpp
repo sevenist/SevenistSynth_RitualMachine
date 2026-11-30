@@ -1,4 +1,5 @@
-// The ES8388 codec of the second prototype (U6 on GRV-mini, Audio.kicad_sch), playback only: the DAC and its four outputs. The ADC is off.
+// The ES8388 codec of the second prototype (U6 on GRV-mini, Audio.kicad_sch): the DAC and its four outputs. The ADC stays off unless
+// codec_es8388_input turns it on (the audio input, hal/hal_audio_in.h, through board_audio_in; and the bring-up test apps/HWV2_selftest).
 //
 // Wiring, read from the PCB file:
 // - The control port is on the board's I2C bus (SDA GP13, SCL GP14), with CE tied to ground, so its address is 0x10. The bus is shared
@@ -6,6 +7,8 @@
 // - The audio side: MCLK on GP15 (net BCK, through R33, 220 R). SCLK on GP17 (net SCK), DSDIN on GP18 (net DOUT), LRCK on GP33, and
 //   ASDOUT on GP34 (net DIN), each through RN2 (33 R).
 // - LOUT1 / ROUT1 go to the headphone jack CN1, and LOUT1 also to the speaker's LM4871 (through C11). LOUT2 / ROUT2 go to the jack CN2.
+// - The inputs: jack CN3 to LIN1 / RIN1 (through C9 / C10, 1 uF), jack CN4 to LIN2 / RIN2 (C14 / C15). No mic bias (the chip has no pin
+//   for it): a dynamic microphone works, an electret needs its own power.
 //
 // The ESP32 is the I2S master and makes every clock: 16-bit Philips I2S, MCLK = 256 x the sample rate. The register sequence is Espressif's
 // (esp-adf, es8388.c: codec in slave mode, DAC only).
@@ -29,6 +32,8 @@ namespace {
 constexpr uint8_t kAddr = 0x10;
 enum : uint8_t {
     CONTROL1 = 0x00, CONTROL2 = 0x01, CHIPPOWER = 0x02, ADCPOWER = 0x03, DACPOWER = 0x04, MASTERMODE = 0x08,
+    ADCCONTROL1 = 0x09, ADCCONTROL2 = 0x0A, ADCCONTROL3 = 0x0B, ADCCONTROL4 = 0x0C, ADCCONTROL5 = 0x0D,
+    ADCCONTROL8 = 0x10, ADCCONTROL9 = 0x11, ADCCONTROL10 = 0x12,
     DACCONTROL1 = 0x17, DACCONTROL2 = 0x18, DACCONTROL3 = 0x19, DACCONTROL4 = 0x1A, DACCONTROL5 = 0x1B,
     DACCONTROL16 = 0x26, DACCONTROL17 = 0x27, DACCONTROL20 = 0x2A, DACCONTROL21 = 0x2B, DACCONTROL23 = 0x2D,
     DACCONTROL24 = 0x2E, DACCONTROL25 = 0x2F, DACCONTROL26 = 0x30, DACCONTROL27 = 0x31,
@@ -38,6 +43,8 @@ constexpr uint8_t out_reg(int db) { return static_cast<uint8_t>(30 + db * 2 / 3)
 
 bool g_started = false;
 bool g_muted = true;
+bool g_double = false;                         // the start's speed (the ADC is set to the same)
+bool g_input_on = false;
 #ifdef DEV_SERIAL_CMD
 int g_rate = 0;                                // dev (serial `diag`, `codec start`): the last start's rate, how many, at what time, what stopped it
 int g_tries = 0;
@@ -138,6 +145,8 @@ bool codec_es8388_start(int sample_rate) {
 #endif
     put(DACCONTROL3, g_muted ? kMuted : kUnmuted);
     g_started = true;
+    g_double = dbl;
+    g_input_on = false;                         // the sequence powered the ADC down
 #ifdef DEV_SERIAL_CMD
     snprintf(g_why, sizeof g_why, "set up at try %d", attempt + 1);
 #endif
@@ -150,6 +159,38 @@ bool codec_es8388_start(int sample_rate) {
 void codec_es8388_mute(bool mute) {
     g_muted = mute;
     if (g_started) put(DACCONTROL3, mute ? kMuted : kUnmuted);
+}
+
+bool codec_es8388_input(int input, int gain_db) {
+    if (!g_started) return false;
+    const int step = (gain_db < 0 ? 0 : gain_db > 24 ? 24 : gain_db) / 3;       // the mic amplifier: 0 .. +24 dB, 3 dB a step
+    const uint8_t amp = static_cast<uint8_t>(step << 4 | step), sel = input == 2 ? 0x50 : 0x00;   // LINSEL / RINSEL: 00 = IN1, 01 = IN2
+    if (g_input_on) return put(ADCCONTROL1, amp) && put(ADCCONTROL2, sel);
+    const struct { uint8_t reg, v; } seq[] = {   // Espressif's ADC sequence (esp-adf, es8388.c), in Philips I2S
+        {ADCPOWER, 0xFF},                        // off while it is set up
+        {ADCCONTROL1, amp},
+        {ADCCONTROL2, sel},
+        {ADCCONTROL3, 0x02},                     // stereo, no mono mix
+        {ADCCONTROL4, 0x0C},                     // 16-bit words, I2S (Philips), left on left
+        {ADCCONTROL5, static_cast<uint8_t>(g_double ? 0x22 : 0x02)},   // MCLK / LRCK = 256, the DAC's speed
+        {ADCCONTROL8, 0x00}, {ADCCONTROL9, 0x00},   // the digital volume: 0 dB
+        {ADCCONTROL10, 0x38},                    // the ALC off (the reset value)
+        {ADCPOWER, 0x09},                        // the inputs, the ADCs and their bias on; the mic bias off (no pin)
+        {CHIPPOWER, 0xA0}, {CHIPPOWER, 0x00},    // restarts the ADC's state machine only (the DAC plays on)
+    };
+    for (const auto &w : seq)
+        if (!put(w.reg, w.v)) { Serial.printf("[CODEC] input: no answer at register 0x%02X\n", w.reg); return false; }
+    g_input_on = true;
+    Serial.printf("[CODEC] input on: IN%d (%s), mic amp +%d dB (read back: format 0x%02X, select 0x%02X, power 0x%02X)\n", input == 2 ? 2 : 1,
+                  input == 2 ? "jack CN4, LIN2 / RIN2" : "jack CN3, LIN1 / RIN1", step * 3, get(ADCCONTROL4), get(ADCCONTROL2), get(ADCPOWER));
+    return true;
+}
+
+void codec_es8388_input_off(void) {
+    if (!g_started || !g_input_on) return;
+    put(ADCPOWER, 0xFF);
+    g_input_on = false;
+    Serial.println("[CODEC] input off");
 }
 
 #ifdef DEV_SERIAL_CMD

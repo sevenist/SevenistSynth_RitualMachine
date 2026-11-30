@@ -593,3 +593,25 @@ void draw_eg_editor(u8g2_t *g, gui_rect_t box, const dx7_op_t *o, int sel) {
         else          u8g2_DrawFrame(g, px[i + 1] - 1, py[i + 1] - 1, 3, 3);
     }
 }
+
+// The Input type's level (ADR-053): the input as it comes in, before its Lvl (what Gain is set by), on a bar from -48 dBFS (empty) to
+// 0 dBFS (full), ticks every 12 dB, its peak in dB under it. The bar falls 1.5 dB a frame; "CLIP" at full scale.
+void draw_input_meter(u8g2_t *g, gui_rect_t box) {
+    static float shown = -96.0f;
+    const int peak = audio_input_peak();
+    const float db = peak > 0 ? 20.0f * log10f((float)peak / 32768.0f) : -96.0f;
+    shown = db > shown ? db : shown - 1.5f;
+    if (shown < -96.0f) shown = -96.0f;
+    u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
+    const int x0 = box.x + 3, w = box.w - 6, h = 7, y0 = box.y + box.h / 2 - h;
+    u8g2_DrawFrame(g, x0, y0, w, h);
+    const float f = shown <= -48.0f ? 0.0f : shown >= 0.0f ? 1.0f : (shown + 48.0f) / 48.0f;
+    const int fill = (int)(f * (float)(w - 2));
+    if (fill > 0) u8g2_DrawBox(g, x0 + 1, y0 + 1, fill, h - 2);
+    for (int k = 1; k < 4; k++) u8g2_DrawPixel(g, x0 + k * w / 4, y0 + h);      // -36, -24, -12 dB
+    char t[16];
+    if (peak >= 32767 || shown >= -0.1f) snprintf(t, sizeof t, "CLIP");
+    else if (shown <= -90.0f) snprintf(t, sizeof t, "no signal");
+    else snprintf(t, sizeof t, "%.0f dB", (double)shown);
+    gui_draw_text_centered(g, gui_rect(box.x, y0 + h + 3, box.w, 9), t);
+}

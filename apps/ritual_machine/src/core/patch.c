@@ -81,6 +81,9 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         const float multi[10] = {st->voices, st->cp_pit[0], st->cp_det[0], st->cp_lp[0], st->cp_pit[1], st->cp_det[1], st->cp_lp[1],
                                  st->cp_pit[2], st->cp_det[2], st->cp_lp[2]};
         add_line(buf, cap, &n, "multi", multi, 10);
+        const in_params_t *in = &params->in;
+        const float inp[5] = {(float)in->jack, in->gain, (float)in->chan, in->level, (float)in->rec};
+        add_line(buf, cap, &n, "input", inp, 5);
     }
     if (synth_type_is_fm(c->type)) {
         add(buf, cap, &n, "fm %d", c->fm.algorithm);
@@ -264,6 +267,15 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
                 st->voices = v[0] < 1 ? 1 : v[0] > 4 ? 4 : roundf(v[0]);
                 for (int k = 0; k < 3; k++) { st->cp_pit[k] = v[1 + 3 * k]; st->cp_det[k] = v[2 + 3 * k]; st->cp_lp[k] = v[3 + 3 * k]; }
             }
+        } else if (word(line, "input")) {
+            if (floats(line + 5, v, 5) == 5) {
+                in_params_t *in = &p.in;
+                in->jack = v[0] >= 1 ? 1 : 0;
+                in->gain = v[1] < 0 ? 0 : v[1] > 24 ? 24 : v[1];
+                in->chan = (uint8_t)clampi_((int)v[2], 0, IN_CH_COUNT - 1);
+                in->level = v[3] < 0 ? 0 : v[3] > 4 ? 4 : v[3];
+                in->rec = v[4] >= 1 ? IN_REC_DRY : IN_REC_WET;
+            }
         } else if (word(line, "fm")) {
             float fb = 0;
             unsigned rel = 0;
@@ -393,6 +405,7 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     H(rack->br_lvl); H(rack->br_pan);
     H(params->wave); H(params->pulse_width); H(params->volume); H(params->filter_type); H(params->cutoff_hz); H(params->resonance);
     H(params->filter_env_amt); H(params->amp_env); H(params->filter_env); H(params->str);
+    H(params->in.jack); H(params->in.chan); H(params->in.rec); H(params->in.gain); H(params->in.level);   // (by field: the struct has a hole)
     if (synth_type_is_fm(c->type)) {
         H(c->fm.algorithm); H(c->fm.feedback); H(c->fm.rel_ms);
         h = fnv(h, c->fm.name, strnlen(c->fm.name, DX7_NAME_LEN));

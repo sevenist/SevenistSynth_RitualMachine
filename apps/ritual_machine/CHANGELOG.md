@@ -22,6 +22,26 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-30: the Input sound type: the microphone through row M, and recorded (ADR-053)
+
+- **A fourth sound type, Input** (SOUND tab, Type): no voices; the second prototype's input jack (CN3 or CN4) plays through row M's
+  effects. On the map, the IN node over row M opens its INPUT page: **Jack** (In 1 = CN3, In 2 = CN4), **Gain** (the codec's mic
+  amplifier, 0 .. 24 dB in 3 dB steps; 24 dB suits a dynamic mic like an SM58), **Chan** (L, R, L+R, L-R for a balanced cable,
+  Stereo), **Lvl** (0 .. 4, up to +12 dB), **Rec** (Wet = what is heard, Dry = the input before the effects). The page's graph is the
+  input's level, -48 .. 0 dBFS, "CLIP" at full scale. R1 / R2 drive Lvl and Gain. The keys play nothing.
+- **Shift + Play records the input** (the Input type's own list): Record (until Shift + Play again), Record at a sound, Record 1 / 2 /
+  4 / 8 bars (from the next bar when the sequencer runs; the pad loops it), Click. Then, as for a recorded pattern: onto a pad or into
+  the library.
+- The Pads section turns the input off; coming back to the synth turns it on again. The first prototype has no input (the type plays
+  silence there). In the simulator, the Input type plays the PC's default microphone.
+
+For developers:
+- `synth_config.h`: `SYNTH_INPUT`, `synth_type_is_input`, `synth_type_has_voice` (FM, Strings, Input: the voice node). `synth_params.h`:
+  `in_params_t` (`params.in`), `P_IN_*`, `in_gain_db`; the patch text's `input` line. `rack_graph.cpp`: `RN_AUDIO_IN` (the library's
+  `T_AUDIO_IN`) as row M's source, the recording tap on it for Rec Dry (`AIN_TAP`, `MO_TAP`). `core/audio.h`: `audio_input_peak`.
+  The platforms hand the HAL's `audio_in_read` to the engine (`engine_synth_set_input`) and switch the input with the type
+  (`input_follow` in `audio_esp32.cpp` / `audio_sim.c`). Serial: `patch input`. Tests: `tests/engine/test_input.cpp`, `tests/ui/test_input.c`.
+
 ## 2026-11-30: macros 9..16 play; presets made in the Studio
 
 - **Macros 9..16 (the Mod and Shift + Mod layers) now move their destinations.** The library's macro functions refused any macro past

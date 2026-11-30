@@ -112,7 +112,7 @@
 #define PIN_I2S_BCLK  17
 #define PIN_I2S_DOUT  18   // the codec's DSDIN
 #define PIN_I2S_LRC   33
-#define PIN_I2S_DIN   34   // the codec's ASDOUT (not used: no audio input yet)
+#define PIN_I2S_DIN   34   // the codec's ASDOUT: the audio input (hal/hal_audio_in.h)
 #define HW_I2S_PHILIPS 1   // the codec is set to Philips I2S
 #define PIN_SPK_SD    35   // LM4871 shutdown (HIGH = shut down, LOW = on), through 10 k
 #define HW_SPK_OWN_CHANNEL 0   // the speaker plays LOUT1, the headphones' left channel too: no level of its own, only on / off

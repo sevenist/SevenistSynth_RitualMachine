@@ -430,6 +430,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         b.cable(RN_NOTE, 0, RN_DX7, Dst::In, 0);
         b.cable(RN_NOTE, 1, RN_DX7, Dst::In, 1);
         b.cable(RN_DX7, 0, RN_VOICE_OUT, Dst::In, 0);
+    } else if (synth_type_is_input(cfg.type)) {
+        // ---- Input (ADR-053): no sound per voice (a key plays nothing); the live input is row M's source, below
     } else if (synth_type_is_strings(cfg.type)) {
         // ---- Strings (ADR-037): one module per voice; its envelope is the AMP ENV page (linear: the curves are not used)
         const str_params_t &sp = params.str;
@@ -739,11 +741,21 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             m.R[m.n] = Src{bout[br].node_r, bout[br].port_r, qd(lvl * gr)};
             m.n++;
         }
+    } else if (synth_type_is_input(cfg.type)) {
+        NodeDesc *in = b.add(RN_AUDIO_IN, T_AUDIO_IN);
+        if (!in) return false;
+        const in_params_t &ip = params.in;
+        in->param[AIN_CHAN] = ip.chan < IN_CH_COUNT ? static_cast<int32_t>(ip.chan) : static_cast<int32_t>(IN_CH_L);
+        in->param[AIN_LEVEL] = static_cast<int32_t>(std::lround(std::fmax(0.0, std::fmin(4.0, ip.level)) * kAudioInUnity));
+        in->param[AIN_TAP] = ip.rec == IN_REC_DRY ? 1 : 0;
+        if (ip.chan == IN_CH_STEREO) m.set_stereo(RN_AUDIO_IN, 0, RN_AUDIO_IN, 1);
+        else m.set_mono(RN_AUDIO_IN, 0);
     } else if (b.add(RN_BUS, T_BUS_IN)) {
         m.set_stereo(RN_BUS, 0, RN_BUS, 1);
     }
     NodeDesc *ma = b.add(RN_MASTER, T_MASTER_OUT);
     if (!ma) return false;
+    ma->param[MO_TAP] = synth_type_is_input(cfg.type) && params.in.rec == IN_REC_DRY ? 0 : 1;   // (a dry recording: the AudioIn feeds the tap)
     // volume 0..2 = the gain: up to 1 the level itself, above 1 half of it doubled by the boost (min(vol, 1) here made every volume above 1 a gain of 2)
     const bool boost = cfg.volume > 1.0f;
     ma->param[0] = q(boost ? cfg.volume * 0.5f : cfg.volume);

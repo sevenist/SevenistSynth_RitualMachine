@@ -191,6 +191,17 @@ void app_capture_poll(app_t *app, uint32_t now) {
 // The last option, Click: Off / On, is the metronome (ADR-046 phase 5: for a board without the key function Click; not remembered).
 enum { REC_NOTES, REC_AUDIO_STOP, REC_AUDIO_ON, REC_AUDIO_TAIL, REC_LOOP_STOP, REC_LOOP_ON, REC_CLICK, REC_CHOICES };
 enum { REC_PH_OPENING = 1, REC_PH_PASS };
+enum { REC_INPUT = 100 };                     // pad_capture_t.seq_mode of the Input type's recording (no pass of the pattern)
+
+// The Input type (ADR-053) has no notes to record: Shift + Play asks how to record the input instead (Wet or Dry: its page's Rec),
+//   Record              at once, until Shift + Play again
+//   Record at a sound   from the first sound over the threshold, until Shift + Play again
+//   Record 1 .. 8 bars  that length at the tempo, from the next bar line when the sequencer runs (else at once); the pad then loops it
+//   Click: Off / On     the metronome
+// then, as for the pattern, where it goes: a pad or the library.
+enum { INREC_NOW, INREC_SOUND, INREC_BAR1, INREC_BAR2, INREC_BAR4, INREC_BAR8, INREC_CLICK, INREC_CHOICES };
+static const char *const in_rec_options[INREC_CLICK] = {"Record", "Record at a sound", "Record 1 bar", "Record 2 bars", "Record 4 bars", "Record 8 bars"};
+static uint8_t in_rec_choice;
 static const char *const rec_options[REC_CLICK] = {"Notes", "Audio, stop", "Audio, play on", "Audio + tail", "Loop, stop", "Loop, play on"};
 
 static bool rec_label(void *ctx, int i, char *out, int n) {
@@ -243,6 +254,51 @@ static void synth_rec_start(app_t *app, int mode) {
     rec_info(app, rec_loop(mode) ? "Two passes, the second kept" : app->seq.running ? "From the next step 1" : "From step 1");
 }
 
+static bool in_rec_label(void *ctx, int i, char *out, int n) {
+    const app_t *app = ctx;
+    if (i == INREC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
+    else snprintf(out, (size_t)n, "%s", i >= 0 && i < INREC_CLICK ? in_rec_options[i] : "");
+    return false;
+}
+
+static void input_rec_start(app_t *app, int choice) {
+    static const uint8_t bars[INREC_CLICK] = {0, 0, 1, 2, 4, 8};
+    pad_capture_t *c = &app->capture;
+    if (c->stage || app->render.stage) { rec_info(app, "Busy"); return; }
+    if (audio_sd_state() != SD_OK) { rec_info(app, "No card"); return; }
+    if (!app->rec_next) {                                   // (the same names as the other recordings)
+        lib_new_name("rec", c->name, sizeof c->name);
+        app->rec_next = (uint16_t)atoi(c->name + 3);
+    }
+    snprintf(c->name, sizeof c->name, "rec%d", app->rec_next);
+    audio_dir_close();
+    const int nb = bars[choice];
+    const uint32_t rate = (uint32_t)audio_rate();
+    const int bpm = app->seq.bpm > 0 ? app->seq.bpm : 120;
+    const uint32_t limit = nb ? (uint32_t)(((uint64_t)nb * 4u * 60u * rate + (uint32_t)bpm / 2) / (uint32_t)bpm) : CAPTURE_MAX_S * rate;
+    const int threshold = choice == INREC_SOUND ? CAPTURE_THRESHOLD : 0;
+    const bool at_bar = nb && app->seq.running;
+    if (!audio_capture_start(c->name, threshold, at_bar, limit)) { rec_info(app, "Busy, no card or no memory"); return; }
+    app->rec_next++;
+    c->stage = 1; c->seq_mode = REC_INPUT; c->seq_phase = 0;
+    c->halted = false;
+    c->loop = nb != 0;
+    c->grid = PAD_GRID_BAR;
+    app->ui.seq_audio = true;
+    char t[32];
+    snprintf(t, sizeof t, "%s, %s", at_bar ? "From the next bar" : threshold ? "At a sound" : "Recording", app->params.in.rec == IN_REC_DRY ? "dry" : "wet");
+    rec_info(app, t);
+}
+
+static void on_in_rec_choice(void *ctx, int choice) {
+    app_t *app = (app_t *)ctx;
+    if (choice < 0 || choice >= INREC_CHOICES) return;
+    if (choice == INREC_CLICK) { app_click_toggle(app); return; }
+    in_rec_choice = (uint8_t)choice;
+    input_rec_start(app, choice);
+    app->dirty = true;
+}
+
 static void on_rec_choice(void *ctx, int choice) {
     app_t *app = (app_t *)ctx;
     if (choice < 0 || choice >= REC_CHOICES) return;
@@ -261,6 +317,11 @@ void app_capture_synth_key(app_t *app) {
         audio_capture_stop();
         audio_seq_record(-1, false);
         rec_info(app, "Stopped");
+        return;
+    }
+    if (synth_type_is_input(app->rack.cfg.type)) {
+        popup_choose_labels(&app->popup, "REC INPUT", INREC_CHOICES, in_rec_choice, in_rec_label, on_in_rec_choice, app);
+        app->dirty = true;
         return;
     }
     popup_choose_labels(&app->popup, "REC", REC_CHOICES, app->rec_choice, rec_label, on_rec_choice, app);

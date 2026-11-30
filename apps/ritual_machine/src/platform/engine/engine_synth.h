@@ -19,6 +19,10 @@ extern "C" {
 // Roughly 400 KB fast + 400 KB bulk are needed for the full rack with all effects at 48 kHz, 8 voices.
 int  engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_bytes);   // returns 0 on success
 void engine_synth_shutdown(void);
+// The live input the Input type plays (engine/modules/builtin.h set_audio_in): the platform's reader, hal/hal_audio_in.h audio_in_read
+// (NULL: silence, the tests' and the Studio's default). Called on the audio thread, inside engine_synth_render.
+void engine_synth_set_input(void (*reader)(int16_t *stereo, int frames));
+int  engine_synth_input_peak(void);           // the input's highest sample since the last call (core/audio.h audio_input_peak)
 
 const char *engine_synth_build_reason(void);
 // The last graph load that failed ("" = none): what ("synth", "pads", "pads fx", "empty"), the engine's error and the heaps then. A failed

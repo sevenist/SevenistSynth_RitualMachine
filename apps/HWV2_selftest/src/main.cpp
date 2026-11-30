@@ -7,6 +7,13 @@
 // Then the codec starts (the synth's own setup, codec.cpp) and plays a 440 Hz test tone on both jacks and the speaker:
 //   VOLUME   the tone's level (all the way down = silent)      K1   its pitch, 110 .. 1760 Hz
 //   PLAY     tone on / off      B1   channels: both -> left only -> right only     B2   speaker on / off
+// The mic loopback: an input jack (CN3 = IN1, at the start; CN4 = IN2) goes to the outputs, mixed with the tone. A dynamic mic (an SM58)
+// works; the codec has no mic bias for an electret. Feedback: start with K2 down, and use headphones or turn the speaker off (B2).
+//   K2       the monitor's level (down = silent, up = +24 dB)   K3   the codec's mic amplifier, 0 .. +24 dB in 3 dB steps
+//   B3       the input jack: CN3 <-> CN4
+//   the 4 x 4, when no knob moves: the input's level, -48 dBFS (bottom left) to 0 dBFS (top right, red = near clipping)
+//   serial   i = the jack, l = which channel is heard (L, R, L+R, L-R: L-R for a balanced cable), v = the level line each second on / off
+//            (the line gives both channels' peaks: the one with signal is the plug's tip)
 // The controls, each shown on the LEDs and printed on the serial port (native USB, 115200):
 //   the 20 keys          their own LED: green while held, dim blue once tested
 //   the 8 knobs          their own LED: colour and brightness follow the knob (dark blue at 0 -> red at the top); and while one moves,
@@ -18,7 +25,8 @@
 //   encoder A / B push   LED 11 (under encoder A) green / magenta while held
 // The checklist: every key and button pressed, and each encoder turned both ways. Each new one prints what is still missing; once all of it is done
 // the whole chain flashes green. LED 11 blinking red = the key scanner (U14, CH32V006 at I2C 0x42) does not answer: flash apps/HWV2_scanner.
-// Serial commands: w = LED walk again, r = the checklist, c = clear it, m = all 16 mux channels' raw readings 5 times a second (again: stop).
+// Serial commands: w = LED walk again, r = the checklist, c = clear it, m = all 16 mux channels' raw readings 5 times a second (again: stop);
+// i, l, v for the mic (above).
 #include <Arduino.h>
 #include <Wire.h>
 #include <FastLED.h>
@@ -69,7 +77,7 @@ Button buttons[] = {
     {"JOY PUSH", HWV2_MUX_JOY_SW, false, 0, 0},
 };
 constexpr int kButtons = sizeof buttons / sizeof buttons[0];
-enum { KNOB_VOLUME, KNOB_K1 };
+enum { KNOB_VOLUME, KNOB_K1, KNOB_K2, KNOB_K3 };
 struct Knob { const char *name; uint8_t channel; int led; int value; int printed; int shown; };
 Knob knobs[] = {
     {"VOLUME", HWV2_MUX_VOLUME, 4, 0, -100, 0}, {"K1", HWV2_MUX_K1, 3, 0, -100, 0}, {"K2", HWV2_MUX_K2, 2, 0, -100, 0},
@@ -85,58 +93,138 @@ bool mux_dump = false;
 // ---- the test tone ----
 constexpr int kRate = 44100;                             // the synth's rate (ENGINE_SR in the Ritual Machine)
 constexpr int kFrames = 64;
-i2s_chan_handle_t tx = nullptr;
+i2s_chan_handle_t tx = nullptr, rx = nullptr;
 bool codec_ok = false;
 volatile bool tone_on = true;
-volatile int tone_channels = 0;                          // 0 both, 1 left only, 2 right only
+volatile int tone_channels = 0;                          // 0 both, 1 left only, 2 right only (the tone and the mic)
 volatile float tone_level = 0;                           // 0..1 of full scale
 volatile float tone_hz = 440;
 bool speaker_on = true;
 
+// ---- the mic ----
+enum { MIC_L, MIC_R, MIC_SUM, MIC_DIFF, MIC_MODES };
+const char *const kMicModes[MIC_MODES] = {"L", "R", "L+R", "L-R"};
+bool input_ok = false;
+volatile int mic_mode = MIC_L;                           // which of the jack's two channels is heard
+volatile float mic_gain = 0;                             // the monitor: 0 .. 16 (+24 dB)
+int mic_jack = 1, mic_amp_db = 24;                       // what the controls ask for: the jack (1 = CN3, 2 = CN4), the codec's mic amplifier
+int mic_jack_set = 0, mic_amp_set = -1;                  // what the codec has
+int amp_knob = -100;                                     // K3's value at its last step (a step needs a real move, not noise)
+volatile int peak_l = 0, peak_r = 0, peak_heard = 0;     // the audio task's peaks, taken (and reset) by take_peaks
+int sec_peak[3] = {0, 0, 0};                             // since the last level line: L, R, heard
+float bar_db = -96;                                      // the 4 x 4's meter (falls 0.6 dB a frame)
+bool mic_print = true;
+uint32_t next_mic_print = 0;
+
 void audio_task(void *) {
-    int16_t buf[kFrames * 2];
-    float phase = 0, level = 0;
+    int16_t buf[kFrames * 2], in[kFrames * 2];
+    float phase = 0, level = 0, gain = 0;
     for (;;) {
-        const float target = tone_on ? tone_level : 0.0f, inc = tone_hz / kRate;
-        const int ch = tone_channels;
+        size_t got = 0;
+        if (rx == nullptr || i2s_channel_read(rx, in, sizeof in, &got, pdMS_TO_TICKS(20)) != ESP_OK || got != sizeof in) memset(in, 0, sizeof in);
+        const float target = tone_on ? tone_level : 0.0f, inc = tone_hz / kRate, gain_target = mic_gain;
+        const int ch = tone_channels, mode = mic_mode;
+        int pl = 0, pr = 0, ph = 0;
         for (int i = 0; i < kFrames; i++) {
             level += (target - level) * 0.002f;          // no clicks when the level jumps
-            const int16_t s = (int16_t)(sinf(phase * 2 * PI) * level * 32767.0f);
+            gain += (gain_target - gain) * 0.002f;
+            const int l = in[2 * i], r = in[2 * i + 1];
+            const int heard = mode == MIC_L ? l : mode == MIC_R ? r : mode == MIC_SUM ? (l + r) / 2 : (l - r) / 2;
+            pl = max(pl, abs(l));
+            pr = max(pr, abs(r));
+            ph = max(ph, abs(heard));
+            float s = sinf(phase * 2 * PI) * level * 32767.0f + heard * gain;
             phase += inc;
             if (phase >= 1) phase -= 1;
-            buf[2 * i] = ch == 2 ? 0 : s;
-            buf[2 * i + 1] = ch == 1 ? 0 : s;
+            s = s > 32767.0f ? 32767.0f : s < -32768.0f ? -32768.0f : s;
+            buf[2 * i] = ch == 2 ? 0 : (int16_t)s;
+            buf[2 * i + 1] = ch == 1 ? 0 : (int16_t)s;
         }
+        if (pl > peak_l) peak_l = pl;
+        if (pr > peak_r) peak_r = pr;
+        if (ph > peak_heard) peak_heard = ph;
         size_t written;
         i2s_channel_write(tx, buf, sizeof buf, &written, portMAX_DELAY);
     }
 }
 
+float dbfs(int peak) { return peak > 0 ? 20.0f * log10f(peak / 32768.0f) : -96.0f; }
+
+// The audio task's peaks since the last call, into the meter and the level line's maximums.
+void take_peaks() {
+    const int p[3] = {peak_l, peak_r, peak_heard};
+    peak_l = peak_r = peak_heard = 0;
+    for (int i = 0; i < 3; i++) sec_peak[i] = max(sec_peak[i], p[i]);
+    const float db = dbfs(p[2]);
+    bar_db = db > bar_db ? db : bar_db - 0.6f;
+}
+
+void print_level(int peak) {
+    if (peak >= 32767) Serial.print("  CLIP     ");
+    else Serial.printf(" %4.0f dBFS", dbfs(peak));
+}
+
+void print_mic() {
+    Serial.printf("[MIC] IN%d (%s)  L", mic_jack_set, mic_jack_set == 2 ? "CN4" : "CN3");
+    print_level(sec_peak[0]);
+    Serial.print("  R");
+    print_level(sec_peak[1]);
+    const float g = mic_gain;
+    char monitor[16] = "off (K2)";
+    if (g > 0.001f) snprintf(monitor, sizeof monitor, "%+.0f dB", 20 * log10f(g));
+    Serial.printf("  | heard: %s, monitor %s, mic amp +%d dB\n", kMicModes[mic_mode], monitor, mic_amp_set);
+    sec_peak[0] = sec_peak[1] = sec_peak[2] = 0;
+}
+
+// The jack and the amplifier the controls ask for, sent to the codec when they change (from the loop: I2C, not the audio task).
+void apply_input() {
+    if (!input_ok || (mic_jack == mic_jack_set && mic_amp_db == mic_amp_set)) return;
+    const bool jack = mic_jack != mic_jack_set;
+    if (!codec_es8388_input(mic_jack, mic_amp_db)) return;
+    if (mic_jack_set && jack) Serial.printf("[MIC] input jack IN%d (%s)\n", mic_jack, mic_jack == 2 ? "CN4" : "CN3");
+    else if (mic_amp_set >= 0) Serial.printf("[MIC] mic amp +%d dB\n", mic_amp_db);
+    mic_jack_set = mic_jack;
+    mic_amp_set = mic_amp_db;
+}
+
 void audio_start() {
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan.auto_clear = true;
-    if (i2s_new_channel(&chan, &tx, nullptr) != ESP_OK) { Serial.println("[AUDIO] i2s_new_channel failed"); return; }
+    chan.dma_desc_num = 4;                               // 4 x 64 frames queued, about 6 ms: the default (6 x 240) is an echo in the loopback
+    chan.dma_frame_num = kFrames;
+    if (i2s_new_channel(&chan, &tx, &rx) != ESP_OK) { Serial.println("[AUDIO] i2s_new_channel failed"); return; }   // full duplex: one set of clocks
     i2s_std_config_t cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG((uint32_t)kRate),                     // MCLK = 256 x the rate, as the codec is set
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {.mclk = (gpio_num_t)PIN_I2S_MCLK, .bclk = (gpio_num_t)PIN_I2S_BCLK, .ws = (gpio_num_t)PIN_I2S_LRC,
-                     .dout = (gpio_num_t)PIN_I2S_DOUT, .din = I2S_GPIO_UNUSED, .invert_flags = {}},
+                     .dout = (gpio_num_t)PIN_I2S_DOUT, .din = (gpio_num_t)PIN_I2S_DIN, .invert_flags = {}},
     };
     i2s_channel_init_std_mode(tx, &cfg);
+    if (i2s_channel_init_std_mode(rx, &cfg) != ESP_OK) { Serial.println("[AUDIO] the I2S input did not start: no mic"); i2s_del_channel(rx); rx = nullptr; }
     i2s_channel_enable(tx);
+    if (rx) i2s_channel_enable(rx);
     xTaskCreatePinnedToCore(audio_task, "audio", 4096, nullptr, 20, nullptr, 1);
     codec_es8388_mute(true);
     codec_ok = codec_es8388_start(kRate);                // (it prints how it went)
     if (!codec_ok) { Serial.println("[AUDIO] no codec: no tone. The rest of the test runs on"); return; }
+    input_ok = rx != nullptr;
+    apply_input();
+    input_ok = mic_jack_set != 0;
     delay(300);                                          // the codec's outputs settle before the amplifier wakes (no thump)
     codec_es8388_mute(false);
     digitalWrite(PIN_SPK_SD, speaker_on ? LOW : HIGH);
     Serial.println("[AUDIO] test tone on: VOLUME = level, K1 = pitch, PLAY = on / off, B1 = channels, B2 = speaker");
+    if (input_ok) Serial.println("[MIC] loopback on: K2 = monitor level, K3 = mic amp, B3 = jack; serial i = jack, l = channel heard, v = level line");
 }
 
 void knob_to_audio(int k, int v) {
     if (k == KNOB_VOLUME) tone_level = 0.5f * (v / 1023.0f) * (v / 1023.0f);           // up to -6 dB of full scale
     if (k == KNOB_K1) tone_hz = 110.0f * powf(2.0f, 4.0f * v / 1023.0f);              // 4 octaves
+    if (k == KNOB_K2) mic_gain = 16.0f * (v / 1023.0f) * (v / 1023.0f);               // up to +24 dB
+    if (k == KNOB_K3 && abs(v - amp_knob) > 40) {
+        amp_knob = v;
+        mic_amp_db = v * 9 / 1024 * 3;                                                 // 0, 3 .. 24 dB
+    }
 }
 
 void button_to_audio(int b) {
@@ -152,6 +240,7 @@ void button_to_audio(int b) {
         digitalWrite(PIN_SPK_SD, speaker_on ? LOW : HIGH);
         Serial.printf("[AUDIO] speaker %s\n", speaker_on ? "on" : "off");
     }
+    if (b == BTN_3) mic_jack = 3 - mic_jack;
 }
 
 // ---- names ----
@@ -403,6 +492,9 @@ void draw() {
     } else if ((int32_t)(bar_until - now) > 0) {
         const int lit = (bar_value * 16 + 511) / 1023;
         for (int c = 0; c < lit; c++) leds[grid_led(c)] = value_colour(c * 1023 / 15);
+    } else if (input_ok) {                               // the input's level: 3 dB a cell, -48 .. 0 dBFS
+        const int lit = bar_db <= -48 ? 0 : bar_db >= 0 ? 16 : (int)((bar_db + 48) / 3) + 1;
+        for (int c = 0; c < lit; c++) leds[grid_led(c)] = value_colour(c * 1023 / 15);
     }
     for (int b = 0; b < 20; b++) if (scanner_inputs >> b & 1) leds[key_led(b)] = CRGB(0, 255, 0);
     for (int b = 0; b < kButtons; b++)
@@ -465,13 +557,18 @@ void loop() {
     if ((int32_t)(now - next_mux) >= 0) { next_mux = now + 10; scan_mux(); }
     if ((int32_t)(now - next_power) >= 0) { next_power = now + 500; scan_power(); }
     if (mux_dump && (int32_t)(now - next_dump) >= 0) { next_dump = now + 200; print_mux(); }
-    if ((int32_t)(now - next_draw) >= 0) { next_draw = now + 20; draw(); }
+    if ((int32_t)(now - next_draw) >= 0) { next_draw = now + 20; take_peaks(); draw(); }
+    apply_input();
+    if (input_ok && mic_print && (int32_t)(now - next_mic_print) >= 0) { next_mic_print = now + 1000; print_mic(); }
     while (Serial.available()) {
         switch (Serial.read()) {
             case 'w': led_walk(); break;
             case 'r': print_checklist(); break;
             case 'c': checked = 0; celebrated = false; print_checklist(); break;
             case 'm': mux_dump = !mux_dump; break;
+            case 'i': mic_jack = 3 - mic_jack; break;
+            case 'l': mic_mode = (mic_mode + 1) % MIC_MODES; Serial.printf("[MIC] heard: %s\n", kMicModes[mic_mode]); break;
+            case 'v': mic_print = !mic_print; break;
         }
     }
     delay(5);

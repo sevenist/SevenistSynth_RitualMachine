@@ -61,7 +61,7 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
     if (node == NAV_MIX) snprintf(out, (size_t)n, "MIX");
     else if (node == NAV_OUT) snprintf(out, (size_t)n, "OUT");
     else if (node == NAV_AMP) snprintf(out, (size_t)n, "AMP");
-    else if (node == NAV_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : "STR");
+    else if (node == NAV_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : synth_type_is_input(c->rack->cfg.type) ? "IN" : "STR");
     else rack_slot_name(c->rack, node, out, n);
 }
 

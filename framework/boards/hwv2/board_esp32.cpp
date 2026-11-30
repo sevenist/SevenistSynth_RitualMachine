@@ -79,12 +79,19 @@ void board_audio_enable(void) { speaker_pin(kSpkShutdown); }
 
 #ifdef HWV1_CARD_READER
 void board_audio_started(int) {}               // (the card reader plays nothing)
+bool board_audio_in(bool, int, int) { return false; }
 void board_audio_off(void) { speaker_pin(kSpkShutdown); }
 void board_speaker_on(bool on) { g_speaker_on = on; }
 #else
 bool g_audio_open = false;                     // board_audio_open was called: the start is over
 
 void board_audio_started(int sample_rate) { codec_es8388_start(sample_rate); }
+
+// The input: the codec's ADC on jack CN3 (0) or CN4 (1), its mic amplifier at gain_db; off = the ADC powered down.
+bool board_audio_in(bool on, int jack, int gain_db) {
+    if (!on) { codec_es8388_input_off(); return true; }
+    return codec_es8388_input(jack == 1 ? 2 : 1, gain_db);
+}
 
 void audio_esp32_open(void);                   // audio_out_esp32.cpp: the audio task's own gate
 

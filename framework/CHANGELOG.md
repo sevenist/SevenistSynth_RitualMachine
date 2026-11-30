@@ -2,6 +2,23 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-11-30: the audio input (the ES8388's jacks; the Ritual Machine's Input type, its ADR-053)
+
+- `boards/hwv2/codec_es8388.h`: `codec_es8388_input(input, gain_db)` turns the ADC on after the start (jack CN3 = LIN1 / RIN1, CN4 =
+  LIN2 / RIN2; the mic amplifier 0 .. +24 dB) and later changes the jack and the gain; it restarts only the ADC's state machine.
+  `codec_es8388_input_off` powers it down. `apps/HWV2_selftest` uses it for a mic loopback (K2 monitor, K3 mic amp, B3 jack, a level
+  meter on the 4 x 4 and on serial): **tried by the user, an SM58 on CN3 works**.
+- **`hal/hal_audio_in.h`**, a new HAL area: `audio_in_set(on, jack, gain_db)` (control thread) and `audio_in_read(stereo, frames)` (inside
+  the render function: the latest frames, silence while off). ESP32 (`audio_out_esp32.cpp`, a board with `PIN_I2S_DIN`): the I2S port
+  both ways; the audio task reads the input only while it is on, and that read then paces the task; a ring between it and the
+  render, at most one 64-frame buffer of extra latency; a read that times out leaves the input silent for good. The board hook
+  `board_audio_in` sets the converter up (HWV2: the codec; HWV1 and the card readers: none). Desktop (`audio_out_sim.c`): the system's
+  default microphone, an SDL capture device opened while the input is on, a lock-free ring.
+- **`engine/modules/builtin.h`: `AudioIn` (`T_AUDIO_IN`)**, a global node: the platform's reader (`set_audio_in`) as two outputs, Chan
+  (L, R, sum, difference, stereo), Level (Q12, up to +12 dB), Tap (the recording tap takes the input there: a dry recording);
+  `audio_in_peak` for a meter. `MasterOut` has a Tap value (1 by default: as before; 0 while an AudioIn feeds the tap). Tests:
+  `tests/test_audio_in.cpp`. Not tried on the board yet, except the selftest's loopback.
+
 ## 2026-11-30: menus, the clipboard, 16 macros
 
 - `ui/widgets.h`: a popup menu (`wg_menu_open`, `wg_menu_item`, `wg_menu_check`, `wg_menu_separator`, `wg_menu_title`,

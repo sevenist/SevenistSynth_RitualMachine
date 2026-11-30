@@ -9,13 +9,13 @@ static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) {
 void nav_build(nav_graph_t *g, const rack_t *r) {
     memset(g, 0, sizeof *g);                                    // NODE_NONE is 0
     const bool branches = synth_type_is_rack(r->cfg.type) && !r->fx;
-    const bool voice = (synth_type_is_fm(r->cfg.type) || synth_type_is_strings(r->cfg.type)) && !r->fx;
+    const bool voice = synth_type_has_voice(r->cfg.type) && !r->fx;
     int row_of[RACK_MAX] = {0};                                 // the chain a module is in (everything is row M without branches)
     int d[RACK_ROWS] = {0};                                     // the next depth of each chain
     int n_mod = 0;
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
         row_of[i] = -1;
-        if (!branches && r->slot[i].row != ROW_M) continue;   // FM, Strings: the branches' modules stay in the rack but do not play (not shown)
+        if (!branches && r->slot[i].row != ROW_M) continue;   // FM, Strings, Input: the branches' modules stay in the rack but do not play (not shown)
         nav_node_t *n = &g->node[i];
         n->kind = NODE_MODULE;
         n->slot = (int8_t)i;

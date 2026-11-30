@@ -1,11 +1,14 @@
 // The audio output (hal/hal_audio_out.h): a task of its own on core 1 asks the app for sound and streams it to the
 // I2S DAC. Pins are in board_pins.h. Whatever uses the controls and the screen runs on core 0 and never waits for this task.
+// And the audio input (hal/hal_audio_in.h) on a board with PIN_I2S_DIN: the same I2S port both ways, read by the same task.
 #if defined(ARDUINO_ARCH_ESP32)
 #include <Arduino.h>
 #include <driver/i2s_std.h>
 #include <esp_heap_caps.h>
 #include <math.h>
+#include <string.h>
 #include <atomic>
+#include "hal/hal_audio_in.h"
 #include "hal/hal_audio_out.h"
 #include "hal/hal_mem.h"
 #include "boards/esp32/board_esp32.h"
@@ -58,6 +61,41 @@ std::atomic<bool> g_out_open{false};
 std::atomic<int32_t> g_peak{0};                    // written by the audio task, read and cleared by the LEDs' side
 #endif
 
+#ifdef PIN_I2S_DIN
+// The input: the receive channel's DMA runs from the start (its clocks are the output's), but the audio task reads it only while the input
+// is on. Then that read paces the task (it waits for each new buffer, as the output's write did: the send queue stays as full as it was,
+// so the margin for a slow render is the same). Each buffer goes into a ring that audio_in_read empties, an engine block at a time.
+i2s_chan_handle_t rx = nullptr;
+std::atomic<bool> g_in_on{false};                  // written by audio_in_set (control), read by the audio task
+bool g_in_reading = false;                         // audio task: it reads (it dropped what the DMA had kept when it began)
+std::atomic<bool> g_in_dead{false};                // a read timed out: the input reads silence from then on (audio_in_set answers false)
+constexpr uint32_t kInRing = 512;                  // frames: the board's buffers and an engine block of up to 256 (a power of two)
+int16_t g_in_ring[kInRing * 2];
+uint32_t g_in_w = 0, g_in_r = 0;                   // frames written / read since the reading began (audio task only)
+
+void in_receive() {
+    if (!rx || !g_in_on.load(std::memory_order_relaxed) || g_in_dead.load(std::memory_order_relaxed)) { g_in_reading = false; return; }
+    static int16_t blk[kFrames * 2];
+    size_t got = 0;
+    if (!g_in_reading) {                           // what the DMA kept while no one read would be latency: dropped
+        while (i2s_channel_read(rx, blk, sizeof blk, &got, 0) == ESP_OK && got == sizeof blk) {}
+        g_in_w = g_in_r = 0;
+        g_in_reading = true;
+    }
+    if (i2s_channel_read(rx, blk, sizeof blk, &got, pdMS_TO_TICKS(10)) != ESP_OK || got != sizeof blk) {   // (a buffer is due every 1.5 ms)
+        g_in_dead.store(true, std::memory_order_relaxed);
+        g_in_reading = false;
+        return;
+    }
+    for (int i = 0; i < kFrames; i++, g_in_w++) {
+        const uint32_t k = (g_in_w & (kInRing - 1)) * 2;
+        g_in_ring[k] = blk[2 * i];
+        g_in_ring[k + 1] = blk[2 * i + 1];
+    }
+    if (g_in_w - g_in_r > kInRing) g_in_r = g_in_w - kInRing;   // (a reader that stopped: the oldest frames go)
+}
+#endif
+
 void audio_task_main(void *) {
     static int16_t buf[kFrames * 2];
 #ifdef HWV1_DEBUG_AUDIO
@@ -77,6 +115,9 @@ void audio_task_main(void *) {
             buf[2 * i] = buf[2 * i + 1] = v;
         }
 #else
+#ifdef PIN_I2S_DIN
+        in_receive();
+#endif
         g_render(buf, kFrames);
 #endif
 #ifdef HW_HAS_VU
@@ -152,6 +193,41 @@ void board_speaker_level(int pct) {
     g_spk_pct = pct;
 }
 
+// [audio thread, in g_render] The latest frames of the ring. Not enough yet (an engine block longer than the board's buffer, at the start):
+// silence, and the frames wait. More than a buffer beyond what is asked: the oldest are dropped, so the latency stays at a buffer at most.
+extern "C" void audio_in_read(int16_t *stereo, int frames) {
+#ifdef PIN_I2S_DIN
+    const uint32_t have = g_in_w - g_in_r, n = static_cast<uint32_t>(frames);
+    if (g_in_reading && have >= n) {
+        if (have > n + kFrames) g_in_r = g_in_w - n - kFrames;
+        for (uint32_t i = 0; i < n; i++, g_in_r++) {
+            const uint32_t k = (g_in_r & (kInRing - 1)) * 2;
+            stereo[2 * i] = g_in_ring[k];
+            stereo[2 * i + 1] = g_in_ring[k + 1];
+        }
+        return;
+    }
+#endif
+    memset(stereo, 0, static_cast<size_t>(frames) * 4);
+}
+
+// [control] The board sets its converter up (board_audio_in: the codec, over I2C), then the audio task reads or stops reading.
+extern "C" bool audio_in_set(bool on, int jack, int gain_db) {
+#ifdef PIN_I2S_DIN
+    static int s_on = -1, s_jack = -1, s_gain = -1;
+    static bool s_ok = false;
+    if (!rx || g_in_dead.load()) return false;
+    if (s_on == (on ? 1 : 0) && (!on || (s_jack == jack && s_gain == gain_db))) return s_ok;
+    s_ok = board_audio_in(on, jack, gain_db);
+    s_on = on ? 1 : 0; s_jack = jack; s_gain = gain_db;
+    g_in_on.store(on && s_ok, std::memory_order_relaxed);
+    return s_ok;
+#else
+    (void)on; (void)jack; (void)gain_db;
+    return false;
+#endif
+}
+
 extern "C" void audio_out_set_report(audio_report_fn report) {
 #ifdef HWV1_DEBUG_AUDIO
     g_report = report;
@@ -167,7 +243,11 @@ extern "C" bool audio_out_start(audio_render_fn render, int sample_rate) {
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan.dma_desc_num = 6;
     chan.dma_frame_num = kFrames;
+#ifdef PIN_I2S_DIN
+    if (i2s_new_channel(&chan, &tx, &rx) != ESP_OK) { Serial.println("[AUDIO] i2s_new_channel failed"); return false; }   // both ways: one set of clocks
+#else
     if (i2s_new_channel(&chan, &tx, nullptr) != ESP_OK) { Serial.println("[AUDIO] i2s_new_channel failed"); return false; }
+#endif
     {   // count the real underruns: the DMA ring ran empty and re-sent old data (a render over its budget alone is not one: the ring absorbs it)
         i2s_event_callbacks_t cbs = {};
         cbs.on_send_q_ovf = dma_underrun_cb;
@@ -181,11 +261,22 @@ extern "C" bool audio_out_start(audio_render_fn render, int sample_rate) {
         .slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
 #endif
         .gpio_cfg = {.mclk = PIN_I2S_MCLK >= 0 ? static_cast<gpio_num_t>(PIN_I2S_MCLK) : I2S_GPIO_UNUSED, .bclk = static_cast<gpio_num_t>(PIN_I2S_BCLK),
-                     .ws = static_cast<gpio_num_t>(PIN_I2S_LRC), .dout = static_cast<gpio_num_t>(PIN_I2S_DOUT), .din = I2S_GPIO_UNUSED,
+                     .ws = static_cast<gpio_num_t>(PIN_I2S_LRC), .dout = static_cast<gpio_num_t>(PIN_I2S_DOUT),
+#ifdef PIN_I2S_DIN
+                     .din = static_cast<gpio_num_t>(PIN_I2S_DIN),
+#else
+                     .din = I2S_GPIO_UNUSED,
+#endif
                      .invert_flags = {false, false, false}},
     };
     i2s_channel_init_std_mode(tx, &cfg);
+#ifdef PIN_I2S_DIN
+    if (i2s_channel_init_std_mode(rx, &cfg) != ESP_OK) { Serial.println("[AUDIO] the I2S input did not start: no audio input"); i2s_del_channel(rx); rx = nullptr; }
+#endif
     i2s_channel_enable(tx);
+#ifdef PIN_I2S_DIN
+    if (rx) i2s_channel_enable(rx);
+#endif
     board_audio_started(sample_rate);             // a codec is set up on running clocks (MCLK = 256 x the rate: the default multiple)
     Serial.printf("[AUDIO] running; internal free %u (largest block %u)\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
@@ -196,6 +287,10 @@ extern "C" bool audio_out_start(audio_render_fn render, int sample_rate) {
 extern "C" void audio_out_stop(void) {
     if (audio_task) { vTaskDelete(audio_task); audio_task = nullptr; }
     if (tx) { i2s_channel_disable(tx); i2s_del_channel(tx); tx = nullptr; }
+#ifdef PIN_I2S_DIN
+    if (rx) { i2s_channel_disable(rx); i2s_del_channel(rx); rx = nullptr; }
+    g_in_reading = false;
+#endif
 }
 
 // Large application data (hal/hal_mem.h): PSRAM when it has room left (an engine's bulk heap may have taken most of it), else the internal heap.

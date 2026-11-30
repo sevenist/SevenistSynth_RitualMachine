@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "core/audio.h"
+#include "hal/hal_audio_in.h"
 #include "hal/hal_audio_out.h"
 #include "platform/engine/engine_synth.h"
 
@@ -29,6 +30,7 @@ void audio_init(void) {
         fprintf(stderr, "audio: out of memory for the synth engine\n");
         return;
     }
+    engine_synth_set_input(audio_in_read);                   // the Input type's source: the PC's microphone, opened while that type plays
     sim_samples_init();                                      // the samples/ folder: library, import of .wav / .mp3, loader thread
     dev = audio_out_start(render, engine_synth_sample_rate());
 }
@@ -42,10 +44,20 @@ void audio_shutdown(void) {
     fast_mem = bulk_mem = NULL;
 }
 
-void audio_set_params(const rack_t *r, const synth_params_t *p) { engine_synth_set_params(r, p); }
+// The Input type (ADR-053) opens the microphone; any other sound, and the Pads section, close it.
+static void input_follow(const rack_t *r, const synth_params_t *p) {
+    const bool on = synth_type_is_input(r->cfg.type);
+    if (!audio_in_set(on, p->in.jack, in_gain_db(&p->in)) && on) {
+        static bool told = false;
+        if (!told) { fprintf(stderr, "audio: no microphone for the Input type\n"); told = true; }
+    }
+}
+
+void audio_set_params(const rack_t *r, const synth_params_t *p) { input_follow(r, p); engine_synth_set_params(r, p); }
 void audio_set_master(const rack_t *r)                           { engine_synth_set_master(r); }
-void audio_build(const rack_t *r, const synth_params_t *p)      { engine_synth_build(r, p); }
-void audio_build_patch(const rack_t *r, const synth_params_t *p) { engine_synth_build_patch(r, p); }
+void audio_build(const rack_t *r, const synth_params_t *p)      { input_follow(r, p); engine_synth_build(r, p); }
+int audio_input_peak(void)                                       { return engine_synth_input_peak(); }
+void audio_build_patch(const rack_t *r, const synth_params_t *p) { input_follow(r, p); engine_synth_build_patch(r, p); }
 int audio_sample_count(void)                                     { return engine_synth_sample_count(); }
 bool audio_sample_info(int i, audio_sample_info_t *out)         { return engine_synth_sample_info(i, out); }
 int audio_osc_preview(int m, float t, float mo, float h, int period, int16_t *out, int n) { return engine_synth_osc_preview(m, t, mo, h, period, out, n); }
@@ -81,7 +93,7 @@ void audio_set_metronome(bool on)                                { engine_synth_
 bool audio_transport(int *bar, int *beat, int *frac)             { return engine_synth_transport(bar, beat, frac) != 0; }
 void audio_note_on(int midi_note)                               { engine_synth_note_on(midi_note); }
 void audio_note_off(int midi_note)                              { engine_synth_note_off(midi_note); }
-void audio_pads_build(const pads_t *p, const rack_t *r)          { engine_synth_pads_build(p, r); }
+void audio_pads_build(const pads_t *p, const rack_t *r)          { audio_in_set(false, 0, 0); engine_synth_pads_build(p, r); }
 void audio_pad_set(int pad, const pad_t *p)                      { engine_synth_pad_set(pad, p); }
 void audio_pads_fx(const pads_t *p, const rack_t *r)             { engine_synth_pads_fx(p, r); }
 bool audio_capture_start(const char *n, int th, int bar, uint32_t lim) { return engine_synth_capture_start(n, th, bar, lim); }

@@ -29,7 +29,7 @@
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 typedef enum { GRAPH_WAVE, GRAPH_ENV, GRAPH_FILTER, GRAPH_SAT, GRAPH_AMP_ENV, GRAPH_SEQ, GRAPH_SEQ_CFG, GRAPH_FM, GRAPH_MS_STEPS, GRAPH_MS_LANE, GRAPH_SAMPLE, GRAPH_EG, GRAPH_EG_REL, GRAPH_COMB,
-               GRAPH_STR_OSC, GRAPH_STR_LP, GRAPH_STR_FILTER, GRAPH_FM_OP, GRAPH_FM_ENV, GRAPH_FX, GRAPH_SEQ_PAT, GRAPH_STR_MULTI } graph_t;
+               GRAPH_STR_OSC, GRAPH_STR_LP, GRAPH_STR_FILTER, GRAPH_FM_OP, GRAPH_FM_ENV, GRAPH_FX, GRAPH_SEQ_PAT, GRAPH_STR_MULTI, GRAPH_INPUT } graph_t;
 
 // A resolved page: what to show for ui->page right now.
 typedef struct {
@@ -140,6 +140,7 @@ void draw_sat(u8g2_t *g, gui_rect_t box, int mode, float drive, float mix);
 float ms_value_at(const ms_lane_t *l, int steps, float pos);
 void draw_ms_curve(u8g2_t *g, gui_rect_t box, const ms_lane_t *l, int steps);
 void draw_comb(u8g2_t *g, gui_rect_t box, float fb_pct, float mix);
+void draw_input_meter(u8g2_t *g, gui_rect_t box);   // the Input type's level (audio_input_peak)
 void draw_eg_graph(u8g2_t *g, gui_rect_t box, const rack_slot_t *s, int sel);
 void draw_sample_graph(u8g2_t *g, gui_rect_t box, const audio_sample_info_t *in, int sel_slice, float start_ms, bool show_loop);
 void draw_chorus_graph(u8g2_t *g, gui_rect_t box, int mode, int mix);

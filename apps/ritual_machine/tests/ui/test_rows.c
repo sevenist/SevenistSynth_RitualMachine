@@ -124,7 +124,7 @@ TEST(fm_and_strings_take_effects_in_row_m_only) {
     }
 }
 
-TEST(types_are_modular_fm_strings_and_one_voice_is_mono) {
+TEST(types_are_modular_fm_strings_input_and_one_voice_is_mono) {
     synth_config_t c;
     synth_config_init(&c);
     CHECK_EQ(c.type, SYNTH_MODULAR);
@@ -137,6 +137,11 @@ TEST(types_are_modular_fm_strings_and_one_voice_is_mono) {
     CHECK_EQ(synth_config_adjust(&c, CFGP_TYPE, 1), CFG_REBUILD);
     CHECK_STR(synth_type_name((synth_type_t)c.type), "Strings");
     CHECK(!synth_config_is_mono(&c));                             // Strings is never mono
+    CHECK_EQ(synth_config_adjust(&c, CFGP_TYPE, 1), CFG_REBUILD);
+    CHECK_STR(synth_type_name((synth_type_t)c.type), "Input");
+    CHECK(!synth_config_is_mono(&c));                             // Input: one silent voice, not mono (no Glide / Legato rows)
+    CHECK_EQ(synth_config_voices(&c), 1);
+    CHECK_EQ(synth_config_adjust(&c, CFGP_VOICES, 1), CFG_UNCHANGED);
     CHECK_EQ(synth_config_adjust(&c, CFGP_TYPE, 1), CFG_UNCHANGED);
 }
 

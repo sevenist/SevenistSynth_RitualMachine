@@ -82,7 +82,7 @@ bool         controls_listed(control_id_t role);                        // a con
 bool         controls_place(control_id_t role, int *px, int *py);       // where the control that plays it sits on the panel (the board table's px, py)
 input_event_t controls_event(input_event_t board_event);                // the board's event as the app's (kind IN_NONE: no role)
 
-/* ---------------- on the board (platform/controls_board.c; the host tests and ui_dump have their own: tools/ui_stubs.c) ---------------- */
+/* ---------------- on the board (platform/controls_board.c; the host tests and ui_dump have their own: tools/host/ui_stubs.c) ---------------- */
 
 void controls_init(void);                           // binds the board the program runs on and sets how its endless pots report; before the board's scan starts
 bool controls_key_present(int row, int col);        // the board has the key CTL_KEY(row, col): the KEYS menu tab lists only the keys that exist

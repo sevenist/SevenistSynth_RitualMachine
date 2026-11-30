@@ -174,7 +174,7 @@ UI's background is pure black (as the boot animation's). The user's answers on w
   PSRAM again on HWV1 (73.7 KB largest internal block at the audio start, 94 KB on 2026-10-28) and the two PSRAM heaps split the
   2 MB. Now one heap when the fast one cannot be internal (`audio_esp32.cpp`); 346 KB left in the Pads section with the user's pads.
 - A graph that does not load is printed (`[AUDIO] a graph did not load ...`, `engine_synth_load_error`).
-- `tools/switch_test.py` (docs/SERIAL_COMMANDS.md).
+- `tools/board/switch_test.py` (docs/SERIAL_COMMANDS.md).
 - **Open:** the fast heap back in internal RAM (speed; what took ~20 KB of internal RAM since October, or reserve it before
   `leds_init` / `input_init`); the first visit to the Pads after a start is silent for 8 .. 15 s while the samples load.
 - **Not listened to by the user yet:** the switch, and the engine's values now computed in single precision (no test changed).
@@ -549,7 +549,7 @@ what they report; an on-screen Rec control for the synth's SEQUENCER page was of
 edit tools yet.
 
 **Where things stood before it (end of 2026-10-11):** everything is on **`main`**, committed and pushed, and published as the pre-release
-**`beta-1.0`** on GitHub (one flashable image for the first prototype + the Windows simulator; `apps/ritual_machine/tools/make_release.ps1`). **The
+**`beta-1.0`** on GitHub (one flashable image for the first prototype + the Windows simulator; `apps/ritual_machine/tools/release/make_release.ps1`). **The
 release image itself was NOT run on the board** (the user's choice: publish as untested): it is `[env:release]` (no serial
 commands, output 18 %), and it holds the persistent sound, the presets and the simple storage screen, none of which ran on
 hardware. What did run on the board that day: the card reader (the drive mounted and read at 543 KB/s) and the build with the
@@ -667,7 +667,7 @@ user: where an entry says "NOT flashed" it was written before that; none of thes
   Controller firmware, 24 frames of 37 x 55, the "7"; "the animation should start with a high priority task, and the task is deleted
   at the end"; "the screen shows partially on startup, we can finish loading in the background while the animation loops back and
   forth", with 20 frames a second, `BOOT_FRAME_MS` 50; "add a loading bar at the bottom and keep the long loading").
-  Its frames are `assets/UI_Sprites/64/boot_00.png` .. `_23.png` (centred in 64 x 64; `apps/ritual_machine/tools/import_boot_anim.py`; editable in
+  Its frames are `assets/UI_Sprites/64/boot_00.png` .. `_23.png` (centred in 64 x 64; `apps/ritual_machine/tools/gen/import_boot_anim.py`; editable in
   Aseprite like the other sprites; the first and the last must stay empty: the animation stops there). **On the board**
   `display_init` is the first thing `setup()` does and starts the task `boot` (priority 10, core 0, display_esp32.cpp): a frame every
   50 ms, first .. last .. first .., while everything else starts under it. The application reports its start once (`start_poll` in
@@ -694,14 +694,14 @@ user: where an entry says "NOT flashed" it was written before that; none of thes
   flashed.** That HIGH means pushed is inferred (only the rest level was measured): if a push never acts after the flash, set it
   back to 0 and look at the wiring (from: measurements + user)
 - **Sample browser, the rest: try it** (built in 00235fb + 49dfdce; ADR-041 decisions 51-52 + "As built" + "On the board",
-  `apps/ritual_machine/tools/library_test.py`): folders, the waveform, the audition from any pad key, push = take it, Back = the pad as it was. The
+  `apps/ritual_machine/tools/board/library_test.py`): folders, the waveform, the audition from any pad key, push = take it, Back = the pad as it was. The
   board tests left pad A1 as it was and `1 - BASS C` looping on A2 (from: user)
 - **Board checks not confirmed yet**: Shift + note latch, knob hysteresis (`HWV1_ABS_START` / `_STEP` / `_IDLE_MS`), Spectral Gate / Robot /
   Whisper, ui.cfg + jump slots after a reboot; **listen to the Cab (Convolver)**: flashed and measured 2026-10-09 (PIE kernel, see
   "Convolver on the board"), bit-identical by design, its loudness (the IR is energy-normalised, level x1: a Cab in row M peaked at full
   scale on the demo patch) is the user's call (from: notes + user)
 
-## Pads on the board (2026-10-10; flashed and measured by Claude with the user's permission, `apps/ritual_machine/tools/pads_test.py`, 44.1 kHz)
+## Pads on the board (2026-10-10; flashed and measured by Claude with the user's permission, `apps/ritual_machine/tools/board/pads_test.py`, 44.1 kHz)
 
 Cycles per engine block (budget 174149), the Pads section alone (Pads + MasterOut), pads looping (Trim):
 
@@ -822,7 +822,7 @@ User design (the click rules were confirmed on a worked example; options asked f
 - **FM parameters mappable**: BUILT with the above: `MACRO_FM` targets (op + `dx7_value_t`, ui.cfg `param fm <op> <v>`), learn / Shift / Mod / macros on
   every FM row but Patch and Pt. FM values are driven exactly (`dx7_value_get / set` + `knob_drv_t` in ui_input.c): the walking measure would have changed
   off-grid fine values and envelope times just by showing a page. Envelope time scale: at least 1 ms per knob position (found by the new test)
-- **UI tests in the repo** (2026-10-07): `apps/ritual_machine/tests/ui/*.c` + `apps/ritual_machine/tools/build_ui_tests.ps1` (45 tests: modifiers, FM, mappings / macros, curves, LEDs; they found a parse bug: a mapping line read the range / curve of the NEXT line of ui.cfg), stubs `apps/ritual_machine/tools/ui_stubs.c` (RAM card, prototype
+- **UI tests in the repo** (2026-10-07): `apps/ritual_machine/tests/ui/*.c` + `apps/ritual_machine/tools/host/build_ui_tests.ps1` (45 tests: modifiers, FM, mappings / macros, curves, LEDs; they found a parse bug: a mapping line read the range / curve of the NEXT line of ui.cfg), stubs `apps/ritual_machine/tools/host/ui_stubs.c` (RAM card, prototype
   controls). `STORAGE_FILE_MAX` 2 -> 4 KB (ui.cfg with many layer entries could be cut; +6 KB RAM on the board, 55.5 %)
 - **Range per mapping**: BUILT 2026-10-07 (with the two items below; UI tests green). Every mapping (a Shift / Mod knob target, each macro destination) has Min and Max as a % of the parameter's range; Min > Max inverts.
   The knob's full turn sweeps Min..Max through the mapping's curve. Decided: % (not the parameter's unit)
@@ -933,7 +933,7 @@ The user decides and I record the reasoning and move on, without re-litigating:
 
 ## Known debt / small issues
 
-- **`tools/ui_dump.c` draws at 128 x 128 here whatever `UI_DUMP_SIZE` says, and a joystick move in a list popup did not show
+- **`tools/host/ui_dump.c` draws at 128 x 128 here whatever `UI_DUMP_SIZE` says, and a joystick move in a list popup did not show
   in its frame** (2026-10-28; the app's focus does move: checked in a UI test on both boards). Not chased: the 128 x 64 look of
   the page list and of the SOUND tab is unchecked.
 - **Octave / Page on the function row's columns 5..8 play on no board** (moved here from the session todo on 2026-10-22; from: notes, a consequence of the user's
@@ -969,7 +969,7 @@ From the session todo (long-term; moved here 2026-10-11):
   cut silently (the cut lines are lost at the next load). Fix if it bites: split macros into their own file, or write in chunks. Min / Max step by 5 %.
 
 - UI: the main view (pages) is not a declarative screen yet (no latch, old events); the GENERAL tab has up to 9 rows (Glide / Legato only with Voices 1) and scrolls; the Knob mode, jump slots and Shift-knob targets are saved in ui.cfg (2026-10-07);
-  this session's UI changes were verified on the board by the user, not by host tests (the 160 engine tests do not cover `apps/ritual_machine/src/core/ui_*.c`; `apps/ritual_machine/tools/ui_dump.c` can).
+  this session's UI changes were verified on the board by the user, not by host tests (the 160 engine tests do not cover `apps/ritual_machine/src/core/ui_*.c`; `apps/ritual_machine/tools/host/ui_dump.c` can).
 - Sample library: whole files are copied to RAM in the simulator; loaded samples are never unloaded; imports block the UI thread; a rack stores the file *index*
   (names needed when saving). Zones are engine-only (no UI). MS targets are limited to what the mapper realises (OC Pit / Lvl / PW, FL Cut, SA Drv, SM Pit).
 - `samples/` holds the generated demo files (`framework/tools/make_demo_samples.py`); `lib/minimp3` is not versioned like the other libs.

@@ -113,7 +113,7 @@ void loop() {
         board_power_off();
     }
 #ifdef DEV_SERIAL_CMD
-    serial_cmd_poll();                         // dev only: commands from tools/serial_test.py
+    serial_cmd_poll();                         // dev only: commands from tools/board/serial_test.py
 #endif
     const input_event_t e = controls_event(input_poll());      // the board's control as the role it plays (kind IN_NONE: no role)
 #ifdef HWV1_DEBUG_UI

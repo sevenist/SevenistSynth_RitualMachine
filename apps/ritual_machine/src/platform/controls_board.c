@@ -1,5 +1,5 @@
 // The app's controls on the board the program runs on (core/controls.h): the board's table and its LEDs come from the library's HAL.
-// Shared by the firmware and the simulator; the host tests replace it (tools/ui_stubs.c).
+// Shared by the firmware and the simulator; the host tests replace it (tools/host/ui_stubs.c).
 #include "core/controls.h"
 
 void controls_init(void) {

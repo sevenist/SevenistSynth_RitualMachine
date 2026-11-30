@@ -6,7 +6,7 @@
 #define SHIFT CTL_BTN_3
 #define KEY(n) ((control_id_t)CTL_KEY(4, (n)))   // the bottom row of "Keys 8x4": note 60 + n
 
-extern int ui_stub_seq_pos, ui_stub_seq_frac;    // tools/ui_stubs.c: the step the "engine" plays, how far into it, the steps before it
+extern int ui_stub_seq_pos, ui_stub_seq_frac;    // tools/host/ui_stubs.c: the step the "engine" plays, how far into it, the steps before it
 extern uint32_t ui_stub_seq_count;
 
 // Shift + Play: Rec off when it is armed; else the list opens on the option chosen last (Notes in a fresh app) and a push takes it.

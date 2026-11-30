@@ -47,7 +47,7 @@ typedef enum { RACK_ROUTE_A_B_C, RACK_ROUTE_AB_C, RACK_ROUTE_ABC, RACK_ROUTE_AC_
 #define RACK_OUT (-2)               // returned by rack_audio_next(): goes to the output (a branch: to the MIX of row M)
 #define RACK_NONE (-1)
 
-// Order must match MODULES in tools/gen_module_sprites.py. New types are appended (the order is the meaning of slot.type).
+// Order must match MODULES in tools/gen/gen_module_sprites.py. New types are appended (the order is the meaning of slot.type).
 typedef enum {
     MOD_OSC, MOD_FILTER, MOD_SAT, MOD_LFO, MOD_MSEQ, MOD_ENV, MOD_SAMPLER, MOD_EG, MOD_COMB,
     MOD_TREM, MOD_EQ, MOD_RING, MOD_PHASER, MOD_FLANGER, MOD_COMP,                            // FX: per voice, or shared after a Para point / in row M

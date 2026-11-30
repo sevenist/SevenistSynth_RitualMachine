@@ -6,7 +6,7 @@
 #include "boards/hwv1/hwv1_controls.h"
 #include "boards/desktop/panel_controls.h"
 
-extern int ui_stub_battery;                 // tools/ui_stubs.c
+extern int ui_stub_battery;                 // tools/host/ui_stubs.c
 
 static void bind_hwv1(void)  { controls_bind(kHwv1Controls, HWV1_CONTROL_COUNT, controls_map_of("hwv1")); ui_board(true); }
 static void bind_panel(void) { controls_bind(kPanelControls, PANEL_CONTROL_COUNT, controls_map_of("panel")); ui_board(false); }

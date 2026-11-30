@@ -3,7 +3,7 @@ apps/ritual_machine/docs/SERIAL_COMMANDS.md): records a few seconds while pads k
 card, and prints the frames the card could not take in time and the blocks the streams missed.
 Needs the firmware built with -DDEV_SERIAL_CMD. Each run writes a scratch file `zzrec.smp` on the card and deletes it.
 
-    C:\\.platformio\\penv\\Scripts\\python.exe tools\\capture_test.py [--secs 6] [--log run.txt]
+    C:\\.platformio\\penv\\Scripts\\python.exe tools\\board\\capture_test.py [--secs 6] [--log run.txt]
 """
 import argparse
 import os

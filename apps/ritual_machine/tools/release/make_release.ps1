@@ -1,5 +1,5 @@
 # Builds what a release holds, into build/release (not versioned). Run it from anywhere:
-#   .\tools\make_release.ps1 -Version beta-1.1          (-SkipFirmware / -SkipSimulator: one of the two only)
+#   .\tools\release\make_release.ps1 -Version beta-1.1          (-SkipFirmware / -SkipSimulator: one of the two only)
 #
 #   ritual-machine-<version>-hwv1.bin
 #       One image of the whole flash for the first prototype (HWV1), written at address 0 with esptool: the bootloader, the partition
@@ -18,7 +18,7 @@ $py  = "C:\.platformio\penv\Scripts\python.exe"
 $msys = "C:\msys64\ucrt64"
 $out = "build/release"
 $fw = "../../framework"
-Push-Location (Join-Path $PSScriptRoot "..")
+Push-Location (Join-Path $PSScriptRoot "../..")
 try {
 New-Item -ItemType Directory -Force $out | Out-Null
 

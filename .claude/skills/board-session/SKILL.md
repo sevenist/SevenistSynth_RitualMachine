@@ -21,7 +21,7 @@ Then ask what to work on if the user has not said it.
 | Build and upload with the penv pio (section 2) | Anything audible: pause and ask for listening feedback (section 6) |
 | Toggle the **existing** dev flags of `apps/ritual_machine/platformio.ini` for a build (section 3) | Adding a new build flag (section 3.3: ask first) |
 | Add / change dev commands in `apps/ritual_machine/src/platform/esp32/serial_cmd_esp32.cpp` behind `DEV_SERIAL_CMD` | Changing release behaviour, pins (`#ifdef HWV1` rule), or `apps/ritual_machine/platformio.ini` permanently |
-| Run `apps/ritual_machine/tools/serial_test.py` and read the board (section 4) | Commits (only when asked) |
+| Run `apps/ritual_machine/tools/board/serial_test.py` and read the board (section 4) | Commits (only when asked) |
 
 Never flash a change that does not build cleanly and, for engine code, has not passed the host tests (`powershell -NoProfile -File test.ps1`).
 
@@ -91,9 +91,9 @@ no rebuild, no flag to clean up). If a new flag is really needed:
 ## 4. Testing the machine over serial
 
 ```
-C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py --raw --seconds 3                       # what runs on the board (safe, no reset)
-C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py --cmd "ping" --raw --seconds 2           # commands answer? ("no answer" = no DEV_SERIAL_CMD in the flashed build)
-C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py --cmd "patch startup" --chords 1,3,6 --hold 6 --log run.txt
+C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_test.py --raw --seconds 3                       # what runs on the board (safe, no reset)
+C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_test.py --cmd "ping" --raw --seconds 2           # commands answer? ("no answer" = no DEV_SERIAL_CMD in the flashed build)
+C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_test.py --cmd "patch startup" --chords 1,3,6 --hold 6 --log run.txt
 ```
 
 - The port opens with DTR / RTS low: opening it does not reset the board. Default port COM8, 115200.
@@ -108,7 +108,7 @@ C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py 
 
 - File: `apps/ritual_machine/src/platform/esp32/serial_cmd_esp32.cpp` (everything inside `DEV_SERIAL_CMD`). Follow its pattern: `if (!strcmp(line, "name") ...) { ...; Serial.printf("[CMD] ...\n", ...); return; }`, a one-line comment with the syntax, and always a `[CMD]` reply so the tool can see it worked.
 - Commands run on the UI core: a change to the synth goes through the same path as the UI (rebuild like leaving the menu, or a live engine command). Never change the graph shape from a frequently sent command (100-170 ms audio stall).
-- When a command is added or changed, update in the same session: `apps/ritual_machine/docs/SERIAL_COMMANDS.md` (syntax + example), the `DEV_SERIAL_CMD` row of the flag table in `apps/ritual_machine/docs/DEVELOPING.md`, and `apps/ritual_machine/tools/serial_test.py` if the tool should use it.
+- When a command is added or changed, update in the same session: `apps/ritual_machine/docs/SERIAL_COMMANDS.md` (syntax + example), the `DEV_SERIAL_CMD` row of the flag table in `apps/ritual_machine/docs/DEVELOPING.md`, and `apps/ritual_machine/tools/board/serial_test.py` if the tool should use it.
 - Edit traps: lines with `\n` inside C strings go through the Edit tool (scripted edits through this harness lose one backslash level; a heredoc turns `\n` into a real newline). Many files are CRLF: keep the line endings (never `sed -i` in Git Bash on them). After a scripted printf edit, grep that the format string is on one line.
 
 ## 6. Pause for the user

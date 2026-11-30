@@ -1073,7 +1073,7 @@ TEST(browser_walks_folders_and_plays_the_highlighted_sample_on_the_pad) {
     ev_tap(BACK);
 }
 
-extern int ui_stub_request_steps;                                        // tools/ui_stubs.c: calls a file's header takes to arrive
+extern int ui_stub_request_steps;                                        // tools/host/ui_stubs.c: calls a file's header takes to arrive
 
 // On the board a header takes 20 ms .. 0.4 s (the file's place in its folder): the list must not wait for it (2026-10-11).
 TEST(browser_list_moves_on_while_the_card_reads_a_sample) {

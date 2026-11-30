@@ -10,7 +10,7 @@ Read [DEVELOPING.md](DEVELOPING.md) first (the repo and where each part's docume
 the real chip**), and the app you work on. These notes only hold what those do not: state, the latest measurements and what to do
 next, the user's working style, known debt and traps.
 For any CPU / memory optimization work on the board, use the project skill `.claude/skills/esp32-optimize/SKILL.md` (the loop that worked: measure with
-`apps/ritual_machine/tools/serial_test.py`, locate, change, host-test, the user flashes, re-measure).
+`apps/ritual_machine/tools/board/serial_test.py`, locate, change, host-test, the user flashes, re-measure).
 
 ## 2026-11-25: HWV2 white screen and no sound after a start from the power switch (board session; the user flashed from VS Code)
 
@@ -327,7 +327,7 @@ with the user's current Ritual Machine sound (MiOsc, Filter, Shaper, envelopes, 
 
 ## The section switch fixed on the board, step 2 measured (2026-11-16, board session: built, flashed and measured by Claude; NOT listened to)
 
-- **Cause found** (`apps/ritual_machine/tools/switch_test.py`: `pad off` / note / `dump`, `pad on` / pad push / `dump`, rounds): the
+- **Cause found** (`apps/ritual_machine/tools/board/switch_test.py`: `pad off` / note / `dump`, `pad on` / pad push / `dump`, rounds): the
   Pads section's graph did not load after a switch, out of memory (9 failures in 12 rounds). **The fast heap had fallen into PSRAM
   again**: at the audio start the largest internal block is 73 716 bytes (86 004 after the display, then `leds_init` takes 8 KB and
   `input_init` 4 KB of it), minus the 16 KB margin under the 64 KB minimum; on 2026-10-28 it was 94 KB (fast heap 73.7 KB internal).
@@ -541,7 +541,7 @@ The user reported glitchy sampler playback, loops misplaced / shifted, 2-3 voice
 
 ## Latest measurements (prototype, startup patch, mono FX + half-rate reverb, budget 160000 cycles per 32-frame block)
 
-Measured with `apps/ritual_machine/tools/serial_test.py` on the last build that was on the board (engines still with the generic per-sample loop; the loop fast path below was built after it):
+Measured with `apps/ritual_machine/tools/board/serial_test.py` on the last build that was on the board (engines still with the generic per-sample loop; the loop fast path below was built after it):
 
 | notes held | cycles per block | % of budget | worst render (limit 1333 us) | blocks over budget |
 |---|---|---|---|---|
@@ -666,7 +666,7 @@ The user decides and I record the reasoning and move on, without re-litigating:
 - The user iterates with short requests, tests on the board or in the SDL window, and wants concise answers that say what was verified vs not. Windows 11, PowerShell, MSYS2 UCRT64; AZERTY keyboard; English with some French.
   For design work they want options with pros and cons at each stage; they often pick against my recommendation. **By default they flash the board themselves** (COM8). On 2026-10-10 / 11 they allowed Claude to flash and measure (asked each time: "flash and measure?"): ask again in a new session before the first flash. They sometimes say "flashed" about an older build: check (see the skill).
 - A profiling build goes through the environment, not platformio.ini: `$env:PLATFORMIO_BUILD_FLAGS = "-DHWV1_DEBUG_AUDIO -DENGINE_PROFILE"` then `pio.exe run -d apps/ritual_machine -t upload`; **flash the normal build again afterwards** (the profiling one prints every second and costs RAM).
-- Board tools for the Pads work (all over serial, `DEV_SERIAL_CMD`; see apps/ritual_machine/docs/SERIAL_COMMANDS.md, `pad ...`, `dir`, `use`): `apps/ritual_machine/tools/library_test.py` (the folder list, header reads by place in the folder, samples cycled on a pad, a stream while a folder is read), the serial command `browse N REST FIRST` (the browser driven as by hand: how long each UI step took, stream underruns; `serial_test.py --cmd "pad on" --cmd "browse 6 1500 1750" --raw --seconds 12 --log run.txt`, then read the log: `--raw` does not print the replies), `apps/ritual_machine/tools/pads_test.py` (pad voices), `padsfx_test.py` (FX chains, per-module costs), `edit_test.py` (sample jobs: time, memory), `capture_test.py` (recording).
+- Board tools for the Pads work (all over serial, `DEV_SERIAL_CMD`; see apps/ritual_machine/docs/SERIAL_COMMANDS.md, `pad ...`, `dir`, `use`): `apps/ritual_machine/tools/board/library_test.py` (the folder list, header reads by place in the folder, samples cycled on a pad, a stream while a folder is read), the serial command `browse N REST FIRST` (the browser driven as by hand: how long each UI step took, stream underruns; `serial_test.py --cmd "pad on" --cmd "browse 6 1500 1750" --raw --seconds 12 --log run.txt`, then read the log: `--raw` does not print the replies), `apps/ritual_machine/tools/board/pads_test.py` (pad voices), `padsfx_test.py` (FX chains, per-module costs), `edit_test.py` (sample jobs: time, memory), `capture_test.py` (recording).
 - UI tests address some rows by number (the RACK page's menu rows in `apps/ritual_machine/tests/ui/test_rows.c`, the EDIT page's rows in `apps/ritual_machine/tests/ui/test_pads.c`): inserting a row in those screens shifts them.
 - The user often keeps the simulator open: `build.ps1` then builds `oled_sim_new.exe`. A stale exe has caused a false "bug" before. Since 2026-10-13 each simulated board is its own exe (`oled_sim.exe`, `oled_sim_hwv1.exe`): a change built for one board is not in the other (`run.ps1` prints a note when the one it starts is the older).
 - PlatformIO: use `C:\.platformio\penv\Scripts\pio.exe`, **never a bare `pio`** (PATH points at Python 3.13's pio, which recreates and destroys the penv). It happened twice; the second time (2026-10-05) Claude did it, and the user had to restore the penv by hand. Repair steps: framework/docs/BOARDS.md, "ESP32 firmware" warning. One link failure with no error text happened twice; the immediate rerun succeeded.
@@ -713,4 +713,4 @@ For board performance work directly:
 
 > Read `CONTINUE.md`, `apps/ritual_machine/CONTINUE.md`, `framework/docs/BOARDS.md`, `framework/docs/DESIGN.md` (ADR-035) and
 > `apps/ritual_machine/docs/DESIGN.md` (ADR-041, the Pads section), and the skill `esp32-optimize`. The work is on `main`. The board is connected on COM8 with the last build flashed. <what I heard / what to change>.
-> Then re-measure with `apps/ritual_machine/tools/serial_test.py` and continue with "Next performance steps".
+> Then re-measure with `apps/ritual_machine/tools/board/serial_test.py` and continue with "Next performance steps".

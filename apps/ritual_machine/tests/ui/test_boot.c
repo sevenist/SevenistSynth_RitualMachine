@@ -48,7 +48,7 @@ TEST(boot_screen_names_the_machine_and_its_version) {
     CHECK_EQ(ui_app.boot_anim, GUI_ANIM_INVALID);
 }
 
-extern int ui_stub_boot_ends, ui_stub_request_steps, ui_stub_boot_progress, ui_stub_boot_progress_back;   // tools/ui_stubs.c
+extern int ui_stub_boot_ends, ui_stub_request_steps, ui_stub_boot_progress, ui_stub_boot_progress_back;   // tools/host/ui_stubs.c
 
 // The board's boot animation loops until the application says its start is over (hal_display.h display_boot_end).
 TEST(start_is_reported_once_when_the_pads_files_are_in) {

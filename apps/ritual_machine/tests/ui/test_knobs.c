@@ -7,7 +7,7 @@
 #include "core/modifiers.h"
 #include "boards/hwv1/hwv1_controls.h"
 
-extern led_color_t ui_stub_led[];           // tools/ui_stubs.c
+extern led_color_t ui_stub_led[];           // tools/host/ui_stubs.c
 
 static void bind_hwv1(void) { controls_bind(kHwv1Controls, HWV1_CONTROL_COUNT, controls_map_of("hwv1")); ui_board(true); }
 

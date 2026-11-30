@@ -2,16 +2,16 @@
 # code (the rack, the pads, the sequencers, the bridge of src/platform/engine). g++ C++17 for the engine and the tests, gcc for the C
 # core files. The library's own tests (the engine alone) are framework/tools/build_engine_tests.ps1; the repo root's test.ps1 runs
 # both and the UI tests. Run it from anywhere:
-#   .\tools\build_engine_tests.ps1                       (default ENGINE_SR / ENGINE_BLOCK)
-#   .\tools\build_engine_tests.ps1 -Sr 44100 -Block 64   (one custom configuration)
-#   .\tools\build_engine_tests.ps1 -Matrix               (the six supported configurations, summary at the end)
-#   .\tools\build_engine_tests.ps1 -Filter spectral      (only tests whose name contains the text)
+#   .\tools\host\build_engine_tests.ps1                       (default ENGINE_SR / ENGINE_BLOCK)
+#   .\tools\host\build_engine_tests.ps1 -Sr 44100 -Block 64   (one custom configuration)
+#   .\tools\host\build_engine_tests.ps1 -Matrix               (the six supported configurations, summary at the end)
+#   .\tools\host\build_engine_tests.ps1 -Filter spectral      (only tests whose name contains the text)
 #   $env:DX7_GAIN_OUT = "src/platform/engine/fm_patch_gain.h"   regenerates the FM loudness trim table during the run
 param([int]$Sr = 48000, [int]$Block = 32, [switch]$Matrix, [string]$Filter = "", [string]$Defs = "")
 $ErrorActionPreference = "Continue"
 $env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 $fw = "../../framework"                 # the library: its engine, and the tests' runner and rig (framework/tests)
-Push-Location (Join-Path $PSScriptRoot "..")
+Push-Location (Join-Path $PSScriptRoot "../..")
 try {
 
 # (paths relative to the app's folder: no folder name on the command line, so the repo can move and the line stays short)

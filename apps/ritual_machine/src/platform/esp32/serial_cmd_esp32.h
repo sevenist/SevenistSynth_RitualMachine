@@ -1,6 +1,6 @@
 #pragma once
 // Dev-only serial command channel (build flag DEV_SERIAL_CMD): lets a PC script drive the engine over the USB serial port, e.g. to hold a chord and
-// read the cycle counters back. tools/serial_test.py is the matching host side. Commands are one text line each:
+// read the cycle counters back. tools/board/serial_test.py is the matching host side. Commands are one text line each:
 //   ping            -> "[CMD] pong"
 //   on N / off N    -> note on / off (MIDI note N)
 //   chord K         -> release the previous test chord, then hold K notes (0..8; 0 = just release)

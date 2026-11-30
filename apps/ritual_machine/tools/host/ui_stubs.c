@@ -1,4 +1,4 @@
-// Stand-ins for the platform (no audio, no SDL, no card) so the application core runs on its own: used by tools/ui_dump.c and
+// Stand-ins for the platform (no audio, no SDL, no card) so the application core runs on its own: used by tools/host/ui_dump.c and
 // the UI tests (tests/ui). Environment switches: UI_DUMP_SD_SLOW, UI_DUMP_CARD=new|slow|part, UI_DUMP_BOARD=hwv1 (see below).
 #include <stdio.h>
 #include <stdlib.h>

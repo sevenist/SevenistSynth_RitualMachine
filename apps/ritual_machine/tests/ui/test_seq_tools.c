@@ -2,7 +2,7 @@
 // cursor's step once they have moved (SEQ_KNOB_HYST).
 #include "ui_test.h"
 
-extern seq_t ui_stub_seq;                    // tools/ui_stubs.c: the pattern the app handed to the engine last
+extern seq_t ui_stub_seq;                    // tools/host/ui_stubs.c: the pattern the app handed to the engine last
 
 static bool open_page(const char *title) {
     char t[24];

@@ -328,7 +328,7 @@ Differences from the AMY-based version: no AMY extra shaping of rising envelope 
 velocity sensitivity (as before); the envelope runs at block rate (coarse at block sizes of 256 and above).
 
 ### ADR-027: AMY removed, new build (Accepted)
-`lib/amy` and `apps/ritual_machine/src/platform/amy` are no longer used (AMY is only read by `apps/ritual_machine/tools/gen_dx7.py`, to regenerate the DX7 tables).
+`lib/amy` and `apps/ritual_machine/src/platform/amy` are no longer used (AMY is only read by `apps/ritual_machine/tools/gen/gen_dx7.py`, to regenerate the DX7 tables).
 `build.ps1` compiles every file to its own object in `build/obj` with dependency tracking and 16 parallel jobs: a clean
 build takes about 5 s (was 35 s), a one-file change 1.5 s. The engine is C++17 (`g++ -fno-exceptions -fno-rtti`), the
 rest C; `-Clean` forces a full rebuild.
@@ -430,7 +430,7 @@ rebuild. Costs: KS 4 KB per voice; aliasing is naive like the shaper (ADR-013); 
 
 First hardware runs (board "HWV1", see BOARDS.md). Budget: **160000 cycles per 32-frame block** (240 MHz, 48 kHz). The default patch started at 1 voice with reverb and delay;
 after the work below the 4-engine startup patch (`rack_init_startup`: Karplus, Modal, Supersaw, Additive into one filter, delay 1000 ms / 40 %, reverb 40 %) runs 4 voices inside the budget. How the work was
-done (measure on the board with `apps/ritual_machine/tools/serial_test.py`, then change, then re-measure) is the skill `.claude/skills/esp32-optimize`.
+done (measure on the board with `apps/ritual_machine/tools/board/serial_test.py`, then change, then re-measure) is the skill `.claude/skills/esp32-optimize`.
 
 **What this core costs** (cycles, measured by `HWV1_BENCH`, in-order single-issue, 240 MHz):
 
@@ -481,7 +481,7 @@ Rules that follow (each one cost a wrong turn to learn): the FPU wins on a **cha
 8. **A knob must never change the graph's shape.** Adding or removing a node or cable, or making a cable exactly unity (a unity cable is wired straight through, with no gain stage), is a full `Engine::load` = an audio stall of 85-250 ms. Cable
    depth is now a live command (`Engine::set_edge_depth`, `Cmd::SetDepth`); modulation cables are capped at 32766; the filter's own envelope node always exists (amount 0 = gain 0). Test: `changing_a_modulation_depth_does_not_rebuild_the_graph`.
 9. **Dev tooling** (all removable, see the flag list in apps/ritual_machine/docs/DEVELOPING.md): `[AUDIO]` render time and graph build count, `[PROF]` per module, `[SEC]` stage timers in Reverb / Delay, `[OSC]` per engine, `[HEAP]`, `[BENCH]`, and a serial command channel
-   (`DEV_SERIAL_CMD`: `on`, `off`, `chord K`, `eng a b c d`, `release`) driven by `apps/ritual_machine/tools/serial_test.py`.
+   (`DEV_SERIAL_CMD`: `on`, `off`, `chord K`, `eng a b c d`, `release`) driven by `apps/ritual_machine/tools/board/serial_test.py`.
 
 10. **The fast heap back in internal RAM, the Pads player's fixed cost** (2026-10-28; exact changes, measured on the board with the measuring build at 44.1 kHz; branch `perf-pads`). The fast heap had fallen
    whole into PSRAM (largest internal block 31.7 KB at the audio start, below the 64 KB minimum + 16 KB margin). Static internal RAM 223852 -> 155412 bytes: no static probe instance per module type
@@ -1248,7 +1248,7 @@ of the matrix, one feedback gain from the mean length).
 | 1 | Util layer: tables (sin, exp2), phase/pitch, interpolation, smoothers, noise, DC blocker, soft clip | **done** (17 tests, 48k/32 and 44.1k/64) |
 | 2 | Graph core: module interface, ports, plan compiler, buffer pool, modulation routing | **done** (28 tests; 48k/32, 44.1k/64, 48k/16) |
 | 3 | DSP modules: oscillators, ZDF multipole filters, saturators, envelopes, LFO, VCA, mixer, ring/AM, audio-rate FM | **done** (42 tests, 5 rate/block configs) |
-| 4 | FX base: delay line, allpass/comb, FFT + spectral effects | **done** (59 tests, 6 rate/block configs: `.\tools\build_engine_tests.ps1 -Matrix`) |
+| 4 | FX base: delay line, allpass/comb, FFT + spectral effects | **done** (59 tests, 6 rate/block configs: `.\tools\host\build_engine_tests.ps1 -Matrix`) |
 | 5 | Chorus, algorithmic reverb (reusing stage 4) | **done** (66 tests, 6 rate/block configs) |
 | 6 | Sampler with streaming/pre-cache for TF card / PSRAM / flash | **done** (76 tests, 6 rate/block configs) |
 | 7 | Integration: threading, DX7 voice, rack mapping, FX tabs, SDL audio, AMY removed, new build | **done** (89 tests, 6 rate/block configs; simulator builds and runs; not yet listened to) |

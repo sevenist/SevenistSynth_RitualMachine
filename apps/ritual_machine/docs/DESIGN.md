@@ -436,7 +436,7 @@ table further down):**
 - Card: a spectral frame reads its 4096 frames again every hop (8 KB read per 2 KB written for Tonal, per 4 KB for Paulstretch).
   Timed on the board (the table further down), and the card task now runs a job's chunks between the streams' reads.
 
-**The sample tools on the board (2026-10-11, flashed by me with the user's go-ahead; `apps/ritual_machine/tools/edit_test.py`, serial `pad edit`; the
+**The sample tools on the board (2026-10-11, flashed by me with the user's go-ahead; `apps/ritual_machine/tools/board/edit_test.py`, serial `pad edit`; the
 sample: pluck_c4, 1.5 s, 140 KB; NOT listened to):**
 
 | operation | result | time | memory borrowed |
@@ -483,7 +483,7 @@ built, firmware static RAM 65.5 %; flashed and measured by me; NOT tried by the 
   opens its menu (Edit, Type, Insert, Row, Delete; Type only offers what a chain takes); **the header is the routing** (left / right
   on it) with the load next to it. **Edit** opens the module's values (a list and the effect's sketch); there the four column knobs
   drive its first four values. Back: values -> chains -> pads.
-- **On the board** (`apps/ritual_machine/tools/padsfx_test.py`, serial `pad fx`; 8 looping pads into chain A, 48 kHz, cycles per 32-frame block of
+- **On the board** (`apps/ritual_machine/tools/board/padsfx_test.py`, serial `pad fx`; 8 looping pads into chain A, 48 kHz, cycles per 32-frame block of
   174 000):
 
   | chains | cycles | load | dropouts |
@@ -533,7 +533,7 @@ flashed and measured by me; NOT tried by the user, NOT listened to):**
 - **SD driver: multi-block writes (CMD25 with ACMD23)** for runs of sectors, single blocks as before: it was the precondition (a
   recording needs 88 KB/s sustained) and it speeds the sample jobs up by 15..30 % (Reverse of 1.5 s: 1.8 -> 1.3 s; Normalize 2.3 ->
   1.8 s; Paulstretch x4 12.1 -> 10.3 s). Checked with a read-back of every write (serial `pad verify 1`): 1922 sectors, none differed.
-- **On the board** (`apps/ritual_machine/tools/capture_test.py`, serial `pad rec`; 6 s each, 264 600 frames at 44.1 kHz): silence, 8 pads in memory,
+- **On the board** (`apps/ritual_machine/tools/board/capture_test.py`, serial `pad rec`; 6 s each, 264 600 frames at 44.1 kHz): silence, 8 pads in memory,
   the same through delay + reverb, 1 / 2 / 4 streamed pads: **0 frames lost, 0 stream underruns in every case**.
 - Not built: capture in the Synth section (the tap is there: MasterOut feeds it in both), threshold / pre-roll settings, a count-in,
   choosing the destination pad by hand, overdub.
@@ -631,7 +631,7 @@ of 155 files; flashed and measured the same day, see "On the board" below; NOT t
   would fix it). A long name is cut at the row's edge (the highlighted row shows its end). Firmware RAM: the names grew (+1.5 KB pads, +1.5 KB history,
   +0.8 KB catalog, +0.8 KB card paths, +1 KB browser) and the board's second catalog copy went (-5.6 KB).
 
-**On the board (2026-10-11; flashed and measured by Claude in a board session, `apps/ritual_machine/tools/library_test.py`; the card: SL32G at 25 MHz,
+**On the board (2026-10-11; flashed and measured by Claude in a board session, `apps/ritual_machine/tools/board/library_test.py`; the card: SL32G at 25 MHz,
 its `system/samples` holds 1800 samples in ONE folder; NOT tried by hand, NOT listened to):**
 
 | what | time |
@@ -977,7 +977,7 @@ Chosen by me while building (say if one is wrong):
 4. Storage: `storage_card_reader` in `hal_storage.h`, HWV1 (`card_task.cpp`), the simulator (`storage_sim.c`), the stubs.
 5. `scr_sound.c` (was `scr_general.c`; `scr_fm.c` folded in and removed, `scr_samples.c` keeps the samplers' helpers):
    15 elements, the ones that do not apply hidden (`EF_HIDE_WHEN_DISABLED`), the list scrolls. `tab_kind`: one table of 9.
-   `tools/ui_dump.c`: "menu" is a press and a release.
+   `tools/host/ui_dump.c`: "menu" is a press and a release.
 - Checked: 162 UI tests (new: `test_popup.c`, `test_lists.c`: the list in both modes, the submenu and its Back, the rack
   edit left by the list, Storage, the jump list from the pages, the menu and Pads, the SOUND tab's rows per synth type); the
   Ritual Machine's simulator and firmware build after every step (static RAM 154132 -> 154148 bytes), the template's

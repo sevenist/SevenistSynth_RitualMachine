@@ -806,11 +806,11 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 ## 10. Sprites and icons
 
 - **From PNG files**: `assets/UI_Sprites/<size>/<name>.png` (sizes 8, 16, 24, 64) become `core/ui_sprites_gen.c` / `.h` by
-  `tools/gen_ui_sprites.py`, which `build.ps1` and the firmware build run before every build. In code, a sprite is looked up
+  `tools/gen/gen_ui_sprites.py`, which `build.ps1` and the firmware build run before every build. In code, a sprite is looked up
   by name: `ui_sprite("16/tab_rack")` returns it, or `NULL` when there is no such image yet. The image rules, the names the
   UI looks for and the placeholders are in `assets/UI_Sprites/README.md`.
 - **Every use has a fallback**, so art can arrive one file at a time: a module without an image takes the generated icon of
-  `core/module_sprites.h` (`tools/gen_module_sprites.py`: a rounded square with a two-letter code), a tab without an icon
+  `core/module_sprites.h` (`tools/gen/gen_module_sprites.py`: a rounded square with a two-letter code), a tab without an icon
   shows its name alone, the cog and the XY mark fall back to a few drawn pixels.
 - **Hand-written**: `core/sprites.h` (play, stop, the four-frame equalizer shown while the sequencer runs).
 - **One font**: `u8g2_font_5x7_tr`, the drawing kit's.
@@ -882,11 +882,11 @@ From the repo root unless said otherwise.
 
 - **The simulator**: `.\build.ps1`, `.\run.ps1` (the panel board, 4 key columns); `.\build.ps1 -Board hwv1`,
   `.\run.ps1 -Board hwv1` (the first prototype, 8 key columns). Each board is its own program: build the one you run.
-- **The UI tests**: `.\apps\ritual_machine\tools\build_ui_tests.ps1` (`-Filter fm` for the tests whose name contains the
-  text; `ui_open_node_row(node, param)` opens a node page on a value). They drive the application with control events on stand-ins for the platform (`tools/ui_stubs.c`): no window, no
+- **The UI tests**: `.\apps\ritual_machine\tools\host\build_ui_tests.ps1` (`-Filter fm` for the tests whose name contains the
+  text; `ui_open_node_row(node, param)` opens a node page on a value). They drive the application with control events on stand-ins for the platform (`tools/host/ui_stubs.c`): no window, no
   sound. The files are `apps/ritual_machine/tests/ui/test_*.c`. **Some address rows by number** (the RACK menu's rows in
   `test_rows.c`, the Pads EDIT page's in `test_pads.c`, the node page's value rows from 5): inserting a row in those screens shifts them.
-- **A screen as text**: `apps/ritual_machine/tools/ui_dump.c` prints a frame as ASCII after a script of control events
+- **A screen as text**: `apps/ritual_machine/tools/host/ui_dump.c` prints a frame as ASCII after a script of control events
   (the build line is at the top of the file; `UI_DUMP_SIZE=128x128` for the taller screen). With no argument it shows the
   map, then every menu tab of the modular and of the FM synth.
 

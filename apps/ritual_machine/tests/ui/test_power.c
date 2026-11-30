@@ -1,7 +1,7 @@
 // The battery (hal/hal_power.h, app/app_power.c): a note when it gets low, a message to confirm when it is almost empty.
 #include "ui_test.h"
 
-extern int ui_stub_battery;                 // tools/ui_stubs.c: the charge the platform reports, -1 = no battery
+extern int ui_stub_battery;                 // tools/host/ui_stubs.c: the charge the platform reports, -1 = no battery
 
 TEST(battery_warns_once_when_low_and_once_when_almost_empty) {
     ui_stub_battery = 80;

@@ -1,6 +1,6 @@
 #pragma once
 // Minimal test harness for the application core (C): TEST(name) { CHECK(cond); CHECK_EQ(a, b); }  run by test_main.c.
-// The core runs on the stubs of tools/ui_stubs.c (no audio, no SDL; a RAM card on request). Each test starts from a fresh app (ui_fresh)
+// The core runs on the stubs of tools/host/ui_stubs.c (no audio, no SDL; a RAM card on request). Each test starts from a fresh app (ui_fresh)
 // and drives it with control events, as the board or the SDL window would.
 #include <stdbool.h>
 #include <stdio.h>
@@ -30,7 +30,7 @@ extern int ui_test_failures;
 // The app under test (test_main.c). ui_fresh(): a new app as at power-on (key layout, layers and UI state reset; the RAM card is kept).
 extern app_t ui_app;
 void ui_fresh(void);
-void ui_stub_ramcard(bool on);              // tools/ui_stubs.c
+void ui_stub_ramcard(bool on);              // tools/host/ui_stubs.c
 void ui_board(bool prototype);              // the controls of the prototype (no R knobs, B1..B3, Play, encoder pushes) or every control
 
 // Control events.

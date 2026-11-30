@@ -7,7 +7,7 @@
 4. with --stream NAME: plays that sample (a long one: it streams from the card) on pad A2 and reads a folder meanwhile, and reports the
    stream's underruns (needs the firmware built with -DHWV1_DEBUG_AUDIO).
 
-    C:\\.platformio\\penv\\Scripts\\python.exe tools\\library_test.py [--cycle 40] [--stream "1 - BASS C"] [--log run.txt]
+    C:\\.platformio\\penv\\Scripts\\python.exe tools\\board\\library_test.py [--cycle 40] [--stream "1 - BASS C"] [--log run.txt]
 """
 import argparse
 import os

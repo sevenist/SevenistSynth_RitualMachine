@@ -4,7 +4,7 @@
 #include "core/patch.h"
 #include "core/card_layout.h"
 
-extern seq_t ui_stub_seq;                    // tools/ui_stubs.c: the pattern the app handed over last, the step the "engine" plays
+extern seq_t ui_stub_seq;                    // tools/host/ui_stubs.c: the pattern the app handed over last, the step the "engine" plays
 extern int ui_stub_seq_pos, ui_stub_clock_run, ui_stub_clock_bpm;
 
 static bool open_page(const char *title) {

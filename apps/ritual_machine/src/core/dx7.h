@@ -1,5 +1,5 @@
 #pragma once
-// Editable 6-operator FM patch (DX7 style) and the factory bank (originally AMY's DX7 patches, see tools/gen_dx7.py).
+// Editable 6-operator FM patch (DX7 style) and the factory bank (originally AMY's DX7 patches, see tools/gen/gen_dx7.py).
 // Portable data + editing helpers; platform/engine/dx7_convert.cpp turns a dx7_patch_t into the engine's FM voice.
 //
 // Envelope: 4 stages. Stage i moves to eg_l[i] (level 0..99) in eg_t[i] milliseconds; stages 1..3

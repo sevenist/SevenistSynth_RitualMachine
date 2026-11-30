@@ -43,7 +43,7 @@ them: `hwv1_layout.h`, `hwv2_layout.h`), and the Ritual Machine maps them onto i
 ```powershell
 C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine                  # build (use this pio: another Python's pio recreates the penv and breaks it)
 C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine -t upload        # flash. THE USER flashes the board, Claude never does
-C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py   # measure on COM8 (close any serial monitor first)
+C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_test.py   # measure on COM8 (close any serial monitor first)
 .\upload.ps1 -Board hwv1 [-Port COM8] [-App template] [-Env card_reader] [-BuildOnly]   # the same from the repo root (HWV2 without -Board), with the right pio and a check that the board is there
 ```
 
@@ -93,7 +93,7 @@ Code's) is still hwv1's, whose pins do not fit this board:
 .\upload.ps1 -Env hwv2_card_reader                 # its card reader, in the second slot, once (the synth running, the serial monitor closed)
 ..\HWV2_scanner\flash.ps1 [-Erase] [-Loop]         # a new board: the key scanner (CH32V006, U14) through the WCH-LinkE (build it once from VS Code)
                                                    # then apps/HWV2_selftest from VS Code: LEDs, every control, a codec tone (how to read it: its src/main.cpp)
-.\build.ps1; .\run.ps1                             # the simulator with this board's table and screen (the Ritual Machine's default) (the same as the panel); the UI tests at its height: tools\build_ui_tests.ps1 -Height 160
+.\build.ps1; .\run.ps1                             # the simulator with this board's table and screen (the Ritual Machine's default) (the same as the panel); the UI tests at its height: tools\host\build_ui_tests.ps1 -Height 160
 ```
 
 | File (`boards/hwv2/`) | What |

@@ -1,7 +1,7 @@
 # UI sprites
 
-Source images for the screen's sprites. `tools/gen_ui_sprites.py` turns them into `src/core/ui_sprites_gen.c` / `.h`; `build.ps1` and the
-PlatformIO pre-build script (`tools/pio_gen_sprites.py`) run it before every build, so the simulator and the firmware always use the
+Source images for the screen's sprites. `tools/gen/gen_ui_sprites.py` turns them into `src/core/ui_sprites_gen.c` / `.h`; `build.ps1` and the
+PlatformIO pre-build script (`tools/gen/pio_gen_sprites.py`) run it before every build, so the simulator and the firmware always use the
 current images. The generated files are committed too, so a build works even where the converter cannot run. Nothing in this folder is
 read by the firmware or the simulator directly.
 
@@ -32,9 +32,9 @@ Names are lower case letters, digits and `_`, and start with a letter. The kind 
 | `ui_`   | UI details | `ui_xy` (8/), `ui_cog` (8/: the cog of a module's first page; inverted while focused), `ui_sdcard` (64/: the picture of the USB card reader's screen, drawn at the top centre, lit pixels only) |
 
 A name the UI does not look for is converted anyway (ready for the code that will use it). A module or slot without an image keeps the
-generated sprite of `tools/gen_module_sprites.py`, and a tab without an icon shows its name alone, so the art can arrive one file at a time.
+generated sprite of `tools/gen/gen_module_sprites.py`, and a tab without an icon shows its name alone, so the art can arrive one file at a time.
 
-**Placeholders**: `python tools/make_placeholder_sprites.py` writes a placeholder PNG for every name above that has no file yet (a frame
+**Placeholders**: `python tools/gen/make_placeholder_sprites.py` writes a placeholder PNG for every name above that has no file yet (a frame
 with a 2-letter code and the connector stubs), so each one can be opened and painted over. It never overwrites an existing file
 (`--force` does: your art with the same name is lost).
 
@@ -50,7 +50,7 @@ A 16 px tab icon is drawn at (0, 0) over the bar's rule (the bar's last pixel ro
 
 **The editing format**: every file here is an indexed PNG with a 3-colour palette: index 0 = transparent (magenta in the palette,
 alpha 0), 1 = black, 2 = white. Keep the image in indexed mode while drawing (Aseprite: Indexed, transparent colour = index 0;
-GIMP: Image > Mode > Indexed; Photoshop: Indexed Color) so only these three exist. `python tools/make_placeholder_sprites.py --convert`
+GIMP: Image > Mode > Indexed; Photoshop: Indexed Color) so only these three exist. `python tools/gen/make_placeholder_sprites.py --convert`
 rewrites every PNG of the folder in this format (after art was saved as RGB, for example) without changing what the screen shows.
 
 The converter itself still reads any PNG (grey, RGB, palette, with or without alpha; not interlaced). A sprite whose PNG has no transparent pixel is stored as
@@ -68,7 +68,7 @@ first and the last frame empty**, they are where it stops. A loading bar is draw
 the bottom of the screen: leave that strip free if the frames ever grow). The simulator plays them once in the application, where a key, a push
 or an encoder step ends them. Paint over the frames, add or remove some (no gaps in the numbers); without the files there is no
 animation. The 24 frames there now come from a frame array of an older firmware (`loading7.h`: 37 x 55, the
-"7" that folds open): `python tools/import_boot_anim.py path/to/frames.h [--sheet all.png]` writes the files from such a header (rows
+"7" that folds open): `python tools/gen/import_boot_anim.py path/to/frames.h [--sheet all.png]` writes the files from such a header (rows
 of bytes, LSB = left pixel), centred in 64 x 64, and replaces the ones there.
 
 ## Placement: the 8 x 8 grid

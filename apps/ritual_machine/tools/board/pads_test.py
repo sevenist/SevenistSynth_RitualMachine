@@ -5,7 +5,7 @@ pads looping (Trim loop), then the same 8 with a loop crossfade, and prints the 
 table, the card's reads and the heaps. Needs the firmware built with -DDEV_SERIAL_CMD -DHWV1_DEBUG_AUDIO -DENGINE_PROFILE, and
 one that knows `nosave` (2026-10-28): the test redefines pads A1..A8 and must not save them over the card's (restart the board after it).
 
-    C:\\.platformio\\penv\\Scripts\\python.exe tools\\pads_test.py [--short N] [--long N] [--hold 5] [--log run.txt]
+    C:\\.platformio\\penv\\Scripts\\python.exe tools\\board\\pads_test.py [--short N] [--long N] [--hold 5] [--log run.txt]
 """
 import argparse
 import os

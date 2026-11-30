@@ -229,7 +229,7 @@ TEST(controls_a_row_overrides_a_key_place) {
 
 /* ---------------- the built-in key layouts on each board ---------------- */
 
-extern int ui_stub_key_cols;                                                    // tools/ui_stubs.c: the key columns controls_key_present reports
+extern int ui_stub_key_cols;                                                    // tools/host/ui_stubs.c: the key columns controls_key_present reports
 
 static int key_cols_bound(void) {
     int cols = 0;

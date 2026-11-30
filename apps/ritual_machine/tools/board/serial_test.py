@@ -4,10 +4,10 @@
 Needs the firmware built with -DDEV_SERIAL_CMD (commands) and -DHWV1_DEBUG_AUDIO -DENGINE_PROFILE (the [AUDIO] / [PROF] lines).
 Run it with the PlatformIO python (it has pyserial):
 
-    C:/.platformio/penv/Scripts/python.exe tools/serial_test.py                  # idle, then chords of 1, 3 and 6 notes
-    ... tools/serial_test.py --chords 1,2,4,8 --hold 8 --log run.txt
-    ... tools/serial_test.py --raw                                               # just print what the board sends
-    ... tools/serial_test.py --cmd "chord 4" --raw                               # send a command, then print
+    C:/.platformio/penv/Scripts/python.exe tools/board/serial_test.py                  # idle, then chords of 1, 3 and 6 notes
+    ... tools/board/serial_test.py --chords 1,2,4,8 --hold 8 --log run.txt
+    ... tools/board/serial_test.py --raw                                               # just print what the board sends
+    ... tools/board/serial_test.py --cmd "chord 4" --raw                               # send a command, then print
 
 The port is opened with DTR and RTS low so that opening it does not reset the board. Close any serial monitor first (one program per port).
 """

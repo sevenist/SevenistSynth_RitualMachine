@@ -7,7 +7,7 @@ capture, the console lines that tell why a graph did not load (`[AUDIO] a graph 
 Sends `nosave 1` first: nothing is written to the card (restart the board afterwards). Plays the user's own sound and pads as they are.
 Needs a firmware with -DDEV_SERIAL_CMD (the default environment has it). Run it with the PlatformIO python (it has pyserial):
 
-    C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/switch_test.py --port COM8 [--rounds 12] [--pad 0] [--note 60] [--log run.txt]
+    C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/switch_test.py --port COM8 [--rounds 12] [--pad 0] [--note 60] [--log run.txt]
 """
 import argparse
 import math

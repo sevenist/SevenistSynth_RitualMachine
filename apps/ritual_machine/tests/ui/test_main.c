@@ -1,4 +1,4 @@
-// Runs the UI tests: tests\ui\*.c on the core (src/core) and the platform stubs (tools/ui_stubs.c). Build and run: tools/build_ui_tests.ps1.
+// Runs the UI tests: tests\ui\*.c on the core (src/core) and the platform stubs (tools/host/ui_stubs.c). Build and run: tools/host/build_ui_tests.ps1.
 //   ui_tests.exe            every test
 //   ui_tests.exe fm         only the tests whose name contains "fm"
 #include "ui_test.h"
@@ -19,7 +19,7 @@ static u8g2_t disp;
 
 void ui_board(bool prototype) { putenv(prototype ? "UI_DUMP_BOARD=hwv1" : "UI_DUMP_BOARD="); }
 
-void ui_stub_library_reset(void);           // tools/ui_stubs.c
+void ui_stub_library_reset(void);           // tools/host/ui_stubs.c
 
 void ui_fresh(void) {
     ui_stub_library_reset();
@@ -94,7 +94,7 @@ bool ui_list_pick(const char *name) {
     return false;
 }
 
-void ui_stub_display_setup(u8g2_t *g);   // tools/ui_stubs.c: the size the tests are built for
+void ui_stub_display_setup(u8g2_t *g);   // tools/host/ui_stubs.c: the size the tests are built for
 
 int main(int argc, char **argv) {
     ui_stub_display_setup(&disp);

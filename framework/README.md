@@ -67,7 +67,7 @@ are MIDI x 256, times in ms or 1/16 ms, levels q15); `process(ctx, ports)` rende
 ## Add a HAL function / a platform
 
 Declare it in `framework/hal/hal_*.h`, implement it in **every** `framework/boards/*/` (and in the test stubs,
-`tools/ui_stubs.c`). A new board (Teensy, RP2040...) is a folder `framework/boards/<name>/` with the HAL implementations wrapped in
+`tools/host/ui_stubs.c`). A new board (Teensy, RP2040...) is a folder `framework/boards/<name>/` with the HAL implementations wrapped in
 a guard macro, added to the app's `build_src_filter` (`platformio.ini`), plus the app's own side in
 `apps/ritual_machine/src/platform/<name>/`: its `main`, and `core/audio.h` (allocate two memory blocks, call `engine_synth_init`,
 hand `engine_synth_render` to `audio_out_start`). The board's audio part is small too: call the render function from an audio

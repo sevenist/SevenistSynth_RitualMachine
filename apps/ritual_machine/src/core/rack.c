@@ -306,7 +306,7 @@ const char *rack_route_name(int route) {
     return n[route >= 0 && route < RACK_ROUTE_COUNT ? route : 0];
 }
 
-// Cycles per 32-frame engine block of each module in a chain (stereo), measured on the prototype 2026-10-11 (tools/padsfx_test.py,
+// Cycles per 32-frame engine block of each module in a chain (stereo), measured on the prototype 2026-10-11 (tools/board/padsfx_test.py,
 // ESP32-S3 at 240 MHz, 48 kHz); the 8 pad voices and the output; the block's budget as the firmware reports it.
 int rack_fx_load_pct(const rack_t *fx) {
     static const uint16_t cost[MOD_TYPE_COUNT] = {

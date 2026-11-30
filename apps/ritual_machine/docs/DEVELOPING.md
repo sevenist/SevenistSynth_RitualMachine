@@ -20,7 +20,7 @@ cd D:\DEV\SevenSynthCore\ui\oled_sim
 .\build.ps1 -Board hwv1          # the same program as the first prototype (8 key columns, 7 pots): build\oled_sim_hwv1.exe, objects in build\obj_hwv1
 .\run.ps1 -Board hwv1            # ... and runs it ("The simulated board" below)
 .\test.ps1 -Matrix               # every host test: 237 engine tests (123 the library's, 114 the app's) in six sample-rate / block-size configurations, then the UI tests
-.\apps\ritual_machine\tools\build_ui_tests.ps1     # the UI tests alone (tests/ui): the core driven by control events on the stubs of tools/ui_stubs.c
+.\apps\ritual_machine\tools\host\build_ui_tests.ps1     # the UI tests alone (tests/ui): the core driven by control events on the stubs of tools/host/ui_stubs.c
 ```
 
 **Samples:** put `.wav` / `.mp3` files in `samples_src/` and run `.\build.ps1`: every new or changed file is converted to `samples/<name>.smp` (the cooked format; stereo is mixed to mono,
@@ -251,7 +251,7 @@ That is what lets one generic list renderer show any of them.
 ### Add a module type
 
 `module_type_t` + the `info[]` row in `rack.c` (name, code, audio/modulator flag, target parameters, own parameters), a line
-in `apps/ritual_machine/tools/gen_module_sprites.py` (then run it), the sprite table `module_sprite()` in `ui_draw.c`, page definitions, and the
+in `apps/ritual_machine/tools/gen/gen_module_sprites.py` (then run it), the sprite table `module_sprite()` in `ui_draw.c`, page definitions, and the
 branch in `rack_graph_build()` that creates the engine nodes and cables for it. A new *engine* module is a class in
 `framework/engine/modules/` (see below) plus its `ModuleInfo`, registration and a test.
 
@@ -264,7 +264,7 @@ and `ui_node_page_list`. A new graph type = a `GRAPH_*` value, a `draw_*` functi
 
 `core/synth_config.[ch]`: general values have a `cfg_param_id_t` and cases in `synth_config_adjust/format/label`; show it in the SOUND tab
 and use it in `rack_graph.cpp`. Return `CFG_LIVE` for values applied immediately, `CFG_REBUILD` for structural ones. An effect is a rack module
-(ADR-041): a type in `rack.h` (appended; `apps/ritual_machine/tools/gen_module_sprites.py` and `make_placeholder_sprites.py` follow the order), its parameter table
+(ADR-041): a type in `rack.h` (appended; `apps/ritual_machine/tools/gen/gen_module_sprites.py` and `make_placeholder_sprites.py` follow the order), its parameter table
 and `info[]` row in `rack.c`, a page in `ui_pages.c`, and its engine node in `fx_type` / `fx_params` of `rack_graph.cpp` (a cheap effect also needs a per-voice mono
 version: the `template <int CH>` pattern of `fx2_modules.cpp`).
 
@@ -363,7 +363,7 @@ Input has four layers, so each change has one home:
    keys need no row: a key takes the key role of its place. `controls_init()` binds the board the program runs on (the map is picked by
    `input_board_name()`), the entry points pass every event through `controls_event()` (board id -> role), `controls_led()` lights a role's LED,
    `controls_key_present()` / `controls_present()` say which roles the board plays (the KEYS and MODIFIERS tabs list only those). A board control without a
-   role does nothing. The UI tests send role events straight to the app (`tools/ui_stubs.c` answers for the board); `tests/ui/test_controls.c` checks the two maps.
+   role does nothing. The UI tests send role events straight to the app (`tools/host/ui_stubs.c` answers for the board); `tests/ui/test_controls.c` checks the two maps.
 3. **Bindings** (`core/bindings.c`): the table `{control, event kind, modifier state, action, argument}`. Rebinding = editing a row, e.g. to make
    encoder A change pages instead of rows: `{CTL_ENC_A, IN_DELTA, MODS_NONE, ACT_PAGE_MOVE, +1}`. A control can have several rows; Shift (hold-action on
    button 3) selects rows by `MODS_NONE` / `MODS_SHIFT` / `MODS_ANY`. The list of actions and their arguments is in `core/bindings.h`.
@@ -396,14 +396,14 @@ Recipes:
   measured yet. A blocked knob is released when it crosses the value (a fast turn skips the exact step). The app sets `app_catch_stale` after manual changes and Shift, and calls
   `synth_ui_catch_refresh` before drawing (`app_catch_poll`, `app/app_knobs.c`); `knob_cur[k] == -2` marks "the knob set this value itself" (walking can measure the step one off). The Catch / Direct choice is `cfg.knob_mode`.
   The Shift targets are `ui->knob_shift[]` (`macro_t`, today only `MACRO_GLOBAL` + `cfg_param_id_t`).
-- *Test without the window*: `apps/ritual_machine/tools/ui_dump.c` takes control events (`encA:+1`, `shift`, `knob:27:900`, `key:4.0`...), see the top of the file.
+- *Test without the window*: `apps/ritual_machine/tools/host/ui_dump.c` takes control events (`encA:+1`, `shift`, `knob:27:900`, `key:4.0`...), see the top of the file.
 
 ### Change the layout / fonts / palette / screen size
 
 The screen size is one setting: `DISPLAY_WIDTH` / `DISPLAY_HEIGHT` in `hal/hal_display.h` (default 128 x 64; `.\build.ps1 -Clean -Display 128x128` for
 the simulator). The application reads the real size from the u8g2 instance and builds its style from it (`gui_style_init(st, w, h)` in `framework/ui/gui.c`, called by
 `synth_ui_draw`): the list column takes half the width and the graph box fills the rest, so a taller screen gives taller graphs without touching the drawing
-code. Check a size without SDL with `UI_DUMP_SIZE=128x128` and `apps/ritual_machine/tools/ui_dump.c`. A real 128 x 128 design (more rows per page, other fonts) starts from the
+code. Check a size without SDL with `UI_DUMP_SIZE=128x128` and `apps/ritual_machine/tools/host/ui_dump.c`. A real 128 x 128 design (more rows per page, other fonts) starts from the
 style: edit `gui_default_style` / `gui_style_init`. The pixel offsets that remain in `ui_draw.c` are multiples of the row height (`gui_row_h`), so they follow the font.
 
 The style (`gui_default_style` in `framework/ui/gui.c`) holds the font, margin, padding, gap, `list_w` / `list_top`, `graph` (graph box rect), the piano roll and the rack.
@@ -417,25 +417,30 @@ The library's: [framework/README.md](../../../framework/README.md), "The engine 
 
 ## Tools (`tools/`)
 
+The app's tools are in four folders (since 2026-11-30): `tools/gen/` the generators (sprites, DX7 tables; `gen_ui_sprites.py` runs
+at every build), `tools/board/` the tests on the prototype over its serial port (`serial_test.py` and the scripts built on it),
+`tools/host/` the host test builders and `ui_dump.c` / `ui_stubs.c`, `tools/release/` the release build. The library's are in
+`framework/tools/`. The root's `build.ps1`, `run.ps1`, `test.ps1` and `upload.ps1` are the everyday commands; these are not.
+
 | Tool | Generates / does | Run |
 | --- | --- | --- |
-| `gen_module_sprites.py` | `apps/ritual_machine/src/core/module_sprites.h` (module sprites with 2-letter codes) | `python apps/ritual_machine/tools/gen_module_sprites.py` |
-| `gen_dx7.py` | `apps/ritual_machine/src/core/dx7_factory.c` and `apps/ritual_machine/src/core/dx7_algos.c` (needs `lib/amy`) | `python apps/ritual_machine/tools/gen_dx7.py` |
+| `gen_module_sprites.py` | `apps/ritual_machine/src/core/module_sprites.h` (module sprites with 2-letter codes) | `python apps/ritual_machine/tools/gen/gen_module_sprites.py` |
+| `gen_dx7.py` | `apps/ritual_machine/src/core/dx7_factory.c` and `apps/ritual_machine/src/core/dx7_algos.c` (needs `lib/amy`) | `python apps/ritual_machine/tools/gen/gen_dx7.py` |
 | `gen_engine_tables.py` | `framework/engine/dsp/tables.cpp` (sine, exp2, tan, tanh, FFT twiddles, window, CORDIC) | `python framework/tools/gen_engine_tables.py` |
 | `gen_wavetables.py` | `framework/engine/dsp/wavetables.cpp`: band-limited saw / triangle tables, 10 octave bands, for the Strings oscillators (41 KB, flash) | `python framework/tools/gen_wavetables.py` |
 | `make_demo_samples.py` | five synthetic demo samples into `samples/` (the simulator's card folder) | `python framework/tools/make_demo_samples.py` |
 | `smp_convert.cpp` | every `.wav` / `.mp3` of a folder -> `.smp` (new or changed files only; shares `framework/host/sample_convert.h` with the simulator's importer). build.ps1 builds and runs it on `samples_src/` | `build\smp_convert.exe samples_src samples [--force]` |
 | `wav2smp.py` | one WAV (8..32 bit, mono/stereo, `smpl` loops) -> cooked `.smp` sample, with `--slices` / `--loop` / `--root` options the converter has no way to give | `python framework/tools/wav2smp.py in.wav out.smp --root 60 --slices 0 12000` |
-| `import_boot_anim.py` | a monochrome frame array in a C header (rows of bytes, LSB = left pixel) -> the boot animation's images `assets/UI_Sprites/64/boot_NN.png` (replaces the ones there; `--sheet out.png` = every frame side by side) | `python apps/ritual_machine/tools/import_boot_anim.py path/to/loading7.h` |
+| `import_boot_anim.py` | a monochrome frame array in a C header (rows of bytes, LSB = left pixel) -> the boot animation's images `assets/UI_Sprites/64/boot_NN.png` (replaces the ones there; `--sheet out.png` = every frame side by side) | `python apps/ritual_machine/tools/gen/import_boot_anim.py path/to/loading7.h` |
 | `build_engine_tests.ps1` | builds and runs the app's engine tests (`tests/engine`); `-Matrix` for all configurations, `-Filter name` for a few. The library's own are `framework/tools/build_engine_tests.ps1`; `test.ps1` at the repo root runs both and the UI tests | see the file header |
 | `build_ui_tests.ps1` | builds and runs the UI tests (`apps/ritual_machine/tests/ui/*.c`, C: `TEST(name)` in `ui_test.h`; each test starts a fresh app with `ui_fresh()` and sends control events; `ui_stub_ramcard(true)` gives a card in RAM, `ui_board(true)` the prototype's controls); `-Filter name` for a few | see the file header |
 | `ui_dump.c` | renders the screens to ASCII without SDL or audio (layout checks); its platform stand-ins are `ui_stubs.c`, shared with the UI tests | command at the top of the file |
 | `capture_test.py` | the capture on the prototype (serial `pad rec`): a few seconds recorded while pads in memory, effects and streamed pads play; the frames the card lost, the streams' underruns |
 | `padsfx_test.py` | the Pads section's FX chains on the prototype (serial `pad fx`): 8 pads into chains from empty to full, the cycles per block, the per-module costs, the dropouts |
 | `edit_test.py` | the sample processing jobs on the prototype (serial `pad edit`): the time and the PSRAM of each kind of operation, and a job while streamed pads play |
-| `library_test.py` | the sample library on the prototype (serial `dir`, `use`, `pad`): the time to list the root folder, a header read by the file's place in the folder, different samples cycled on one pad (the catalog and the memory must stay bounded), a streamed pad while a folder is read | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/library_test.py --cycle 40 --stream "<a long sample>"` |
-| `pads_test.py` | the Pads section on the prototype (the `pad` serial command): 1 / 4 / 8 looping pads, short and streamed, a crossfade, the heaps | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/pads_test.py` |
-| `serial_test.py` | talks to the prototype over its serial port: holds chords of 1 / 3 / 6 notes, switches oscillator engines live, prints render time, cycles per module and the memory use | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py` (see "ESP32 firmware and performance work") |
+| `library_test.py` | the sample library on the prototype (serial `dir`, `use`, `pad`): the time to list the root folder, a header read by the file's place in the folder, different samples cycled on one pad (the catalog and the memory must stay bounded), a streamed pad while a folder is read | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/library_test.py --cycle 40 --stream "<a long sample>"` |
+| `pads_test.py` | the Pads section on the prototype (the `pad` serial command): 1 / 4 / 8 looping pads, short and streamed, a crossfade, the heaps | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/pads_test.py` |
+| `serial_test.py` | talks to the prototype over its serial port: holds chords of 1 / 3 / 6 notes, switches oscillator engines live, prints render time, cycles per module and the memory use | `C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py` (see "ESP32 firmware and performance work") |
 
 The generated files are committed, so the generators are only needed when their inputs change. The FM loudness table
 `apps/ritual_machine/src/platform/engine/fm_patch_gain.h` is regenerated by the test run with `DX7_GAIN_OUT=apps/ritual_machine/src/platform/engine/fm_patch_gain.h`.
@@ -444,9 +449,9 @@ The generated files are committed, so the generators are only needed when their 
 
 The runner, the rig and what the engine's tests cover: [framework/README.md](../../../framework/README.md), "Testing". This app's
 own are `tests/engine` (the engine through the rack, the pads and the sequencers) and `tests/ui` (the core driven by control
-events, `tools/build_ui_tests.ps1`).
+events, `tools/host/build_ui_tests.ps1`).
 
-Screens, in `apps/ritual_machine`: `gcc -O1 -w -Isrc -I../../lib/u8g2/csrc tools/ui_dump.c src/core/*.c src/app/*.c ../../lib/u8g2/csrc/*.c -lm -o build/ui_dump.exe`, then
+Screens, in `apps/ritual_machine`: `gcc -O1 -w -Isrc -I../../lib/u8g2/csrc tools/host/ui_dump.c src/core/*.c src/app/*.c ../../lib/u8g2/csrc/*.c -lm -o build/ui_dump.exe`, then
 `build\ui_dump.exe "menu right right"` prints the frame after those events.
 
 ## ESP32 firmware (the app's side)
@@ -465,7 +470,7 @@ The boards, the files of the firmware, the second prototype, the tasks and the p
 | `HWV2_USB_STORAGE=1` | (not set: 0) the second prototype, switched off on the cable, starts the card reader as the first does. 0 while no battery is connected: without one it reads switched off either way | set to 1 once a battery is in |
 | `HWV1_CARD_READER` | set by `[env:card_reader]` only: this build is the card reader's firmware (`usb_storage_esp32.cpp`) | keep there |
 
-**A release** (`apps/ritual_machine/tools/make_release.ps1 -Version beta-1.1`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release]` is the synth without `DEV_SERIAL_CMD` and with the output at
+**A release** (`apps/ritual_machine/tools/release/make_release.ps1 -Version beta-1.1`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release]` is the synth without `DEV_SERIAL_CMD` and with the output at
 18 % (the user's settings for the first prototype, 2026-10-11); the script merges it with the bootloader, the partition table and the card reader into one image
 written at address 0 (`esptool --chip esp32s3 write-flash 0x0 ritual-machine-<version>-hwv1.bin`), and packs the simulator (two programs, one per board: `ritual-machine-sim-hwv1.exe` and `ritual-machine-sim-panel.exe`) with its DLLs, the five synthetic
 demo samples (never the user's `samples/`), a readme (`tools/release/README-simulator.txt`) and the licence notices into a zip. Published with
@@ -507,10 +512,10 @@ The host tests take the same engine flags: `.\test.ps1 -Defs "-DENGINE_REVERB_HA
 ### The serial test tool
 
 ```
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py                                    # idle, then 1, 3 and 6 held notes
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --chords 1,2,4,8 --hold 8 --log run.txt
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --engines "0,1,4,6;2,3,5,7" --chords 2   # cost of each oscillator engine, per voice and sample
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --raw --seconds 3                  # print what the board sends
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py                                    # idle, then 1, 3 and 6 held notes
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --chords 1,2,4,8 --hold 8 --log run.txt
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --engines "0,1,4,6;2,3,5,7" --chords 2   # cost of each oscillator engine, per voice and sample
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --raw --seconds 3                  # print what the board sends
 ```
 
 It opens the port with DTR / RTS low (no reset). Its commands need `DEV_SERIAL_CMD` in the flashed build ("no answer to ping" otherwise), and it discards the first 2 s after each change. The notes it plays go straight to the engine and

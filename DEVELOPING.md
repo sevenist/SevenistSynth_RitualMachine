@@ -83,7 +83,7 @@ bindings, key layouts and layers, the sample library.
 MSYS2 UCRT64 (`C:\msys64\ucrt64`) with gcc, g++ and SDL2, and Python 3 for the generator tools.
 `lib/` is not versioned. `lib/u8g2` (https://github.com/olikraus/u8g2, needs `csrc/` and `sys/sdl/common/`) is required; `lib/minimp3` (`minimp3.h`, `minimp3_ex.h` from
 https://github.com/lieff/minimp3, public domain) enables the mp3 import of the simulator's sample folder (optional);
-`lib/amy` (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`) is only read by `apps/ritual_machine/tools/gen_dx7.py` to
+`lib/amy` (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`) is only read by `apps/ritual_machine/tools/gen/gen_dx7.py` to
 regenerate the DX7 tables.
 
 ## Tests and firmware

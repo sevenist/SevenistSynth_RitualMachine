@@ -6,7 +6,7 @@
 #define MENU CTL_BTN_1
 #define BACK CTL_BTN_2
 
-extern int ui_stub_builds;                  // tools/ui_stubs.c: audio_build calls
+extern int ui_stub_builds;                  // tools/host/ui_stubs.c: audio_build calls
 static int ui_stub_builds_count(void) { return ui_stub_builds; }
 
 static uint32_t sound(void) { return patch_hash(&ui_app.rack, &ui_app.params, &ui_app.ui); }

@@ -3,7 +3,7 @@ apps/ritual_machine/docs/SERIAL_COMMANDS.md): one job per kind of operation on a
 borrows and whether it fits; then a heavy job while streamed pads play, to see if the card keeps up with both.
 Needs the firmware built with -DDEV_SERIAL_CMD. Each job writes a scratch file `zzedit.smp` on the card and deletes it.
 
-    C:\\.platformio\\penv\\Scripts\\python.exe tools\\edit_test.py [--sample N] [--long N] [--streams 4] [--log run.txt]
+    C:\\.platformio\\penv\\Scripts\\python.exe tools\\board\\edit_test.py [--sample N] [--long N] [--streams 4] [--log run.txt]
 """
 import argparse
 import os

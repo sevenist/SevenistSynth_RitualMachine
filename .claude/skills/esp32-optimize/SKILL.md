@@ -1,6 +1,6 @@
 ---
 name: esp32-optimize
-description: Interactive CPU/memory optimization of the SynthCore engine on the real ESP32-S3 prototype. Use when the user asks to optimize, profile or reduce the cost of a module, an effect, the voice count, or to find out why the audio overruns on the board. Drives the measure -> locate -> change -> test -> user flashes -> re-measure loop with apps/ritual_machine/tools/serial_test.py.
+description: Interactive CPU/memory optimization of the SynthCore engine on the real ESP32-S3 prototype. Use when the user asks to optimize, profile or reduce the cost of a module, an effect, the voice count, or to find out why the audio overruns on the board. Drives the measure -> locate -> change -> test -> user flashes -> re-measure loop with apps/ritual_machine/tools/board/serial_test.py.
 ---
 
 # ESP32-S3 interactive optimization
@@ -32,10 +32,10 @@ If you change anything the docs describe, update them before you finish (see sec
 Preconditions: firmware built with `-DDEV_SERIAL_CMD -DHWV1_DEBUG_AUDIO -DENGINE_PROFILE` (the default `apps/ritual_machine/platformio.ini` has them), the user's serial monitor closed (one program per COM port), board on COM8.
 
 ```
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py                       # idle, then 1, 3 and 6 held notes: render time, cycles per engine block, per-module table
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --chords 1,3,6 --hold 5 --log run.txt
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --engines "0,1,4,6;2,3,5,7" --chords 2     # cost of each oscillator engine (switched live)
-C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/serial_test.py --raw --seconds 3     # just read the board (also a safe way to see which firmware runs)
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py                       # idle, then 1, 3 and 6 held notes: render time, cycles per engine block, per-module table
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --chords 1,3,6 --hold 5 --log run.txt
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --engines "0,1,4,6;2,3,5,7" --chords 2     # cost of each oscillator engine (switched live)
+C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_test.py --raw --seconds 3     # just read the board (also a safe way to see which firmware runs)
 ```
 
 **HWV2 (the current board): the live perf stream.** Firmware env `hwv2_perf` (`.\upload.ps1 -Env hwv2_perf -Port COM12`), then
@@ -69,7 +69,7 @@ C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine -t upload *> $env
 # experiments without editing apps/ritual_machine/platformio.ini: flags are appended
 $env:PLATFORMIO_BUILD_FLAGS = "-DHWV1_SD_BENCH"   ... run ... ; Remove-Item Env:\PLATFORMIO_BUILD_FLAGS
 # set the synth under test over serial, then measure it (the patch lives in RAM until the next reset)
-C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\serial_test.py --cmd "patch sampler 3 2" --chords 1,3,6,8 --hold 6 --log run.txt
+C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_test.py --cmd "patch sampler 3 2" --chords 1,3,6,8 --hold 6 --log run.txt
 ```
 - Dev serial commands (`DEV_SERIAL_CMD`): `patch startup`, `patch sampler F L` (catalog index F, loop mode L: 0 file 1 off 2 fwd 3 ping-pong; one sampler into one filter, effects off), `voices N`, `samples` (catalog), plus the older `on/off/chord/eng/release/status`.
   Add a `patch` for any other test synth you need (`rack_init_*` in `core/rack.c`): the loop is only as good as its repeatable patches.

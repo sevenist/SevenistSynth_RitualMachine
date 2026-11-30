@@ -4,7 +4,7 @@ cycles per engine block, the per-module table and the dropouts of each case.
 Needs the firmware built with -DDEV_SERIAL_CMD -DHWV1_DEBUG_AUDIO -DENGINE_PROFILE. The chains set here are not saved; a reset brings
 the card's own back.
 
-    C:\\.platformio\\penv\\Scripts\\python.exe tools\\padsfx_test.py [--sample N] [--hold 5] [--log run.txt]
+    C:\\.platformio\\penv\\Scripts\\python.exe tools\\board\\padsfx_test.py [--sample N] [--hold 5] [--log run.txt]
 """
 import argparse
 import os

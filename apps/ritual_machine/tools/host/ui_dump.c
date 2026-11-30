@@ -1,7 +1,7 @@
 // Renders the application's screens to ASCII from the u8g2 buffer, without SDL and without audio: drives app_step()
 // with input events and prints the 128x64 frame. Useful to check layouts and to catch drawing crashes.
 //
-//   gcc -O1 -w -Isrc -I../../framework -I../../lib/u8g2/csrc tools/ui_dump.c src/core/*.c src/app/*.c ../../framework/ui/*.c ../../framework/boards/hwv1/hwv1_controls.c ../../framework/boards/hwv2/hwv2_controls.c ../../framework/boards/desktop/panel_controls.c ../../lib/u8g2/csrc/*.c -lm -o build/ui_dump.exe      (in apps/ritual_machine)
+//   gcc -O1 -w -Isrc -I../../framework -I../../lib/u8g2/csrc tools/host/ui_dump.c src/core/*.c src/app/*.c ../../framework/ui/*.c ../../framework/boards/hwv1/hwv1_controls.c ../../framework/boards/hwv2/hwv2_controls.c ../../framework/boards/desktop/panel_controls.c ../../lib/u8g2/csrc/*.c -lm -o build/ui_dump.exe      (in apps/ritual_machine)
 //   build/ui_dump.exe "menu right right"        (events: see ev() below)
 //   several arguments print one frame per argument (a script each, continuing the same session)
 //
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         for (int i = 1; i < argc; i++) {
             feed(&app, argv[i]);
-            printf("[page %d of %d: slot %d def %d, row %d] octave %d shift %d latched %d status \"%s\" slot0 v: %g %g %g %g\n", app.ui.page, app.ui.page_count, app.ui.pg_slot[app.ui.page], app.ui.pg_def[app.ui.page], app.ui.row,
+            printf("[page %d of %d: def %d, row %d] octave %d shift %d latched %d status \"%s\" slot0 v: %g %g %g %g\n", app.ui.page, app.ui.page_count, app.ui.pg_def[app.ui.page], app.ui.row,
                    app.in.octave, app.in.shift, app.ui.latched, app.status, app.rack.slot[0].v[0], app.rack.slot[0].v[1], app.rack.slot[0].v[2], app.rack.slot[0].v[3]);
             dump(argv[i]);
         }

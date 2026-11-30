@@ -16,12 +16,12 @@ Write-Host "##### library tests (framework/tests)" -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { $failed += "library" }
 
 Write-Host "##### Ritual Machine, engine tests (apps/ritual_machine/tests/engine)" -ForegroundColor Cyan
-& (Join-Path $PSScriptRoot "apps/ritual_machine/tools/build_engine_tests.ps1") @pass
+& (Join-Path $PSScriptRoot "apps/ritual_machine/tools/host/build_engine_tests.ps1") @pass
 if ($LASTEXITCODE -ne 0) { $failed += "ritual_machine engine" }
 
 Write-Host "##### Ritual Machine, UI tests (apps/ritual_machine/tests/ui)" -ForegroundColor Cyan
-if ($Filter) { & (Join-Path $PSScriptRoot "apps/ritual_machine/tools/build_ui_tests.ps1") -Filter $Filter }
-else { & (Join-Path $PSScriptRoot "apps/ritual_machine/tools/build_ui_tests.ps1") }
+if ($Filter) { & (Join-Path $PSScriptRoot "apps/ritual_machine/tools/host/build_ui_tests.ps1") -Filter $Filter }
+else { & (Join-Path $PSScriptRoot "apps/ritual_machine/tools/host/build_ui_tests.ps1") }
 if ($LASTEXITCODE -ne 0) { $failed += "ritual_machine UI" }
 
 Write-Host "##### TechnoGen (apps/technogen/tests)" -ForegroundColor Cyan

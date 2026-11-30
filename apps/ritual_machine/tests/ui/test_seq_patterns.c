@@ -4,7 +4,7 @@
 #include "app/app_internal.h"
 #include "core/card_layout.h"
 
-extern seq_t ui_stub_seq;                    // tools/ui_stubs.c: what the app handed to the "engine" ...
+extern seq_t ui_stub_seq;                    // tools/host/ui_stubs.c: what the app handed to the "engine" ...
 extern seq_pattern_t ui_stub_seq_next;       // ... the queued pattern, its id (-1: none), how often something was queued
 extern int ui_stub_seq_queued, ui_stub_seq_queues, ui_stub_seq_pos;
 void ui_stub_seq_take(void);                 // the "engine" reaches the end of the playing pattern and goes on to the queued one

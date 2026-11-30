@@ -1,5 +1,6 @@
 # Flashes the scanner's last built firmware on a CH32V006 through the WCH-LinkE (RV mode, SWIO), without PlatformIO: it calls
-# PlatformIO's own wlink directly, so nothing is built and no environment is loaded. Build once from VS Code, then flash each board:
+# PlatformIO's own wlink directly, so nothing is built and no environment is loaded. Build once from VS Code, then flash each board
+# (or from the repo root, build and flash in one: .\upload.ps1 -App HWV2_scanner [-Erase] [-Loop]):
 #   .\flash.ps1            flash, reset and run
 #   .\flash.ps1 -Erase     erase the whole flash first
 #   .\flash.ps1 -Loop      flash one board after another: Enter flashes the next, Ctrl+C stops
@@ -13,7 +14,7 @@ $bin     = Join-Path $build "firmware.bin"
 foreach ($tool in $wlink, $objcopy) {
     if (-not (Test-Path $tool)) { Write-Host "Not found: $tool" -ForegroundColor Red; exit 1 }
 }
-if (-not (Test-Path $elf)) { Write-Host "No firmware: build HWV2_scanner from VS Code first ($elf is missing)" -ForegroundColor Red; exit 1 }
+if (-not (Test-Path $elf)) { Write-Host "No firmware: build HWV2_scanner from VS Code or with .\upload.ps1 -App HWV2_scanner -BuildOnly first ($elf is missing)" -ForegroundColor Red; exit 1 }
 
 # The image wlink writes, made from the ELF again whenever the ELF is newer.
 if (-not (Test-Path $bin) -or (Get-Item $elf).LastWriteTime -gt (Get-Item $bin).LastWriteTime) {

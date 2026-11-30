@@ -468,7 +468,7 @@ The boards, the files of the firmware, the second prototype, the tasks and the p
 | `HWV2_KNOBS_REVERSED=0`, `HWV2_JOY_INVERT_X=0`, `HWV2_JOY_INVERT_Y=0`, `HWV2_ENC_A_SIGN=-1`, `HWV2_ENC_B_SIGN=-1` | (not set: 1, 1, 1, 1, 1) the second prototype's pots, joystick axes and encoders the other way: a board wired or mounted differently (rev B swaps the pots' pins) | per board |
 | `HWV1_USB_STORAGE=0` | (not set: 1) the synth never starts the card reader's firmware: with the power button up on the cable the synth runs, as before 2026-10-11 | leave unset |
 | `HWV2_USB_STORAGE=1` | (not set: 0) the second prototype, switched off on the cable, starts the card reader as the first does. 0 while no battery is connected: without one it reads switched off either way | set to 1 once a battery is in |
-| `HWV1_CARD_READER` | set by `[env:card_reader]` only: this build is the card reader's firmware (`usb_storage_esp32.cpp`) | keep there |
+| `HWV1_CARD_READER` | set by `[env:hwv1_card_reader]` only: this build is the card reader's firmware (`usb_storage_esp32.cpp`) | keep there |
 
 **A release** (`apps/ritual_machine/tools/release/make_release.ps1 -Version beta-1.1`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release]` is the synth without `DEV_SERIAL_CMD` and with the output at
 18 % (the user's settings for the first prototype, 2026-10-11); the script merges it with the bootloader, the partition table and the card reader into one image

@@ -32,7 +32,7 @@ Never flash a change that does not build cleanly and, for engine code, has not p
 | PlatformIO | `C:\.platformio\penv\Scripts\pio.exe` | **Never bare `pio`**: the one on PATH (Python313\Scripts) tries to recreate the penv and destroys it (happened 2026-10-05) |
 | Python | `C:\.platformio\penv\Scripts\python.exe` (3.11.7, pyserial 3.5) | **Never bare `python`**: on PATH it is MSYS2 `C:\msys64\ucrt64\bin\python.exe` 3.12.9, no pyserial. Not `py` either (3.13) |
 | Board port | `COM8`, 115200 baud | ESP32-S3 USB-Serial/JTAG (VID 303A). `COM9` is a CH343 adapter, not the board |
-| addr2line | `C:\.platformio\packages\toolchain-xtensa-esp-elf\bin\xtensa-esp32s3-elf-addr2line.exe` | crash backtraces, against `apps\ritual_machine\.pio\build\waveshare_esp32s3_pico\firmware.elf` of the flashed build |
+| addr2line | `C:\.platformio\packages\toolchain-xtensa-esp-elf\bin\xtensa-esp32s3-elf-addr2line.exe` | crash backtraces, against `apps\ritual_machine\.pio\build\hwv1\firmware.elf` of the flashed build |
 
 If any of these is missing or the version differs, stop and ask the user; do not repair or reinstall a Python environment yourself.
 

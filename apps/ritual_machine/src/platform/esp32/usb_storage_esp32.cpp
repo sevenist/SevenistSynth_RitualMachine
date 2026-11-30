@@ -1,7 +1,7 @@
 // The card reader: the machine is off (its power button is up) and the USB cable feeds it, so it shows its TF card to the
 // computer as a drive (USB mass storage) and nothing else runs: no synth, no audio, no keys.
 //
-// A firmware of its own (platformio.ini env:card_reader, built with HWV1_CARD_READER from this file and the few drivers it needs),
+// A firmware of its own (platformio.ini env:hwv1_card_reader, built with HWV1_CARD_READER from this file and the few drivers it needs),
 // flashed into the second application slot. Why not a mode of the synth's firmware: the USB device stack (TinyUSB, with every class
 // the Arduino core was built with) takes 23 KB of static internal RAM whether it runs or not, and the synth had 24 KB left
 // (measured 2026-10-11: the link failed by 10 KB). The synth's firmware starts this one by pointing the bootloader at its slot

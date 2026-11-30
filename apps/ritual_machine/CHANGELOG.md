@@ -22,6 +22,15 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-11-30: clean-up (for developers)
+
+- The firmware's environments are named after the board, and **HWV2 is the default** (in VS Code too): `hwv2`, `hwv2_perf`,
+  `hwv2_card_reader`; `hwv1` (was `waveshare_esp32s3_pico`), `hwv1_card_reader` (was `card_reader`), `release` (HWV1's). The first
+  build of `hwv1` starts from scratch (its build folder has the new name; the old `.pio/build/waveshare_esp32s3_pico` can go).
+- The tools are in folders: `tools/gen` (generators), `tools/board` (serial tests on the prototype), `tools/host` (test builders,
+  `ui_dump.c`, `ui_stubs.c`), `tools/release` (`make_release.ps1`). `ui_dump.c` compiles again.
+- Removed: `tools/sample_sim_check.cpp`.
+
 ## 2026-11-29: an envelope follower (EF), two oscillator waves (SubH, Byte), Gain (GN), Glitch (GL), Strings MULTI
 
 - **The envelope follower (EF)**, a new modulator: it follows the level of the audio cabled into it and moves its targets like an LFO

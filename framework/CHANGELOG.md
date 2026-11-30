@@ -10,6 +10,9 @@ What changed in the library (`framework/`) and in the repo as a whole. Each app 
 - `upload.ps1 -Board hwv1 | hwv2`, HWV2 by default. `oled_sim.code-workspace` is now `sevenist.code-workspace` (the HWV2 scanner and
   self-test as folders, a task for HWV1). `test.ps1` runs the newer of `studio.exe` / `studio_new.exe` (the studio left open).
 - Removed: `apps/gui_mockup` (the node GUI's mock-up, built since), the Ritual Machine's `tools/sample_sim_check.cpp`.
+- `upload.ps1 -App HWV2_scanner` builds the scanner and flashes it with its `flash.ps1` (`-Erase`, `-Loop`). BUILDING.md lists every
+  script ("Scripts"): the four everyday commands at the root, the tools by folder.
+- `boards/esp32/board_pins.h`: HWV1's `HW_CARD_READER_ENV` is `hwv1_card_reader` (the Ritual Machine's environments renamed).
 
 ## 2026-11-30: the second prototype's bring-up firmware
 

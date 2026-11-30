@@ -65,7 +65,7 @@
 #define HWV1_USB_STORAGE 1
 #endif
 #define HW_USB_STORAGE HWV1_USB_STORAGE
-#define HW_CARD_READER_ENV "card_reader"   // its platformio.ini environment (the log names it when the slot is empty)
+#define HW_CARD_READER_ENV "hwv1_card_reader"   // its platformio.ini environment (the log names it when the slot is empty)
 
 // Battery: 2 cells in series, through a divider onto mux channel 1 (hwv1_layout.h). The first firmware computed raw / 4095 * 10.4 V:
 // 10.4 V on the battery puts the ADC's 3.3 V on the pin. Not checked against a meter: the serial command `power` prints the raw count,

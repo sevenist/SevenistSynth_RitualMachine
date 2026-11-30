@@ -4,6 +4,32 @@ A quick guide to building and running the desktop program of any app in `apps/`,
 The requirements are in [DEVELOPING.md](DEVELOPING.md); each app's guide says more (the Ritual Machine's:
 [apps/ritual_machine/docs/DEVELOPING.md](apps/ritual_machine/docs/DEVELOPING.md), "Quick start"). The firmware is at the end of this page.
 
+## Scripts
+
+The four everyday commands are at the repo root; each takes `-App <app>` (the Ritual Machine by default):
+
+| Command | What it does |
+| --- | --- |
+| `.\build.ps1` | builds an app's desktop program (the simulator) for a board (`-Board`, below) |
+| `.\run.ps1` | runs what `build.ps1` built (same `-App`, same `-Board`) |
+| `.\test.ps1` | every host test of the repo: the library's, the Ritual Machine's engine and UI tests, TechnoGen's, SynthLab's, SynthLab Studio's selftest |
+| `.\upload.ps1` | builds an app's firmware with PlatformIO and flashes it: HWV2 by default, `-Board hwv1` for the first prototype (the end of this page) |
+
+The other scripts are tools you run now and then, each documented at its top:
+
+| Where | What | When |
+| --- | --- | --- |
+| `tools/new_project.ps1` | a new app from `apps/template` | starting an app |
+| `tools/module_bench/` | every engine module alone, in QEMU or on the board (its README) | optimizing a module |
+| `tools/perf_view/` | the live profiler of the board (env `hwv2_perf`; its README) | optimizing on the board |
+| `framework/tools/` | the engine's generated tables (`gen_*.py`), the sample converters (`smp_convert.cpp`, `wav2smp.py`), the demo samples, the library's test builder, `sim_build.ps1` (shared by every app's `build.ps1`) | when their inputs change |
+| `apps/ritual_machine/tools/gen/` | the UI sprites (run by every build), the module sprites, the boot animation's import, the DX7 tables | new or changed art, new patches |
+| `apps/ritual_machine/tools/board/` | tests on the prototype over its serial port (`serial_test.py` and the scripts built on it) | measuring on the board |
+| `apps/ritual_machine/tools/host/` | the app's test builders (`test.ps1` runs them), `ui_dump.c` (screens as text) | one test set, a layout check |
+| `apps/ritual_machine/tools/release/` | `make_release.ps1`: one flashable image and the simulator, as given to others | a release |
+| `apps/<app>/tools/` | SynthLab's and TechnoGen's test builders (`test.ps1` runs them), `esp32_report.ps1` (a synth's code on the chip) | one app's tests |
+| `apps/HWV2_scanner/flash.ps1` | the key scanner's flashing through the WCH-LinkE (`.\upload.ps1 -App HWV2_scanner` calls it) | a new GRV-mini board |
+
 ## Before the first build
 
 - **MSYS2 UCRT64** in `C:\msys64\ucrt64`, with gcc, g++ and SDL2. The scripts put `C:\msys64\ucrt64\bin` on PATH themselves.
@@ -103,3 +129,16 @@ The ESP32 firmware is built by PlatformIO from the app's `platformio.ini`. Build
 port, `-Env <env>` picks another environment).
 `upload.ps1` always calls PlatformIO's own `C:\.platformio\penv\Scripts\pio.exe`, never a bare `pio`. See [framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32
 firmware and performance work".
+
+The environments are named after the board: `hwv2` (the default, in `upload.ps1` and in VS Code) and `hwv1`, plus the Ritual Machine's
+`hwv2_perf`, `hwv2_card_reader`, `hwv1_card_reader` and `release` (HWV1's). `-Board` picks the one named after the board; an app made
+for one board only says so instead of building the other's. The key scanner (`HWV2_scanner`) is built here and flashed by its own
+`flash.ps1` (`-Erase`, `-Loop`).
+
+```powershell
+.\upload.ps1                                  # the Ritual Machine on HWV2
+.\upload.ps1 -Board hwv1                      # on HWV1
+.\upload.ps1 -Env hwv2_card_reader            # HWV2's card reader, into the second slot, once
+.\upload.ps1 -App synthlab -BuildOnly         # build only
+.\upload.ps1 -App HWV2_scanner -Loop          # a batch of new boards' scanners
+```

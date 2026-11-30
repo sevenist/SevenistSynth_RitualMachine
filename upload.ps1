@@ -6,13 +6,14 @@
 #   .\upload.ps1 -App template           another app of apps/
 #   .\upload.ps1 -Env hwv2_card_reader   another environment of the app's platformio.ini (wins over -Board)
 #   .\upload.ps1 -BuildOnly              build, flash nothing
+#   .\upload.ps1 -App HWV2_scanner       an app with its own flash.ps1 (the scanner, through the WCH-LinkE): built here, flashed by it
+#                                        (-Erase, -Loop go to it)
 # -Board picks the environment named after the board (hwv2, hwv1). An app with none builds its default environment (default_envs),
-# unless that one is the other board's: the scanner and the self-test have one board each, the Ritual Machine's HWV1 environment is
-# waveshare_esp32s3_pico.
+# unless that one is the other board's: the scanner and the self-test have one board each.
 # It always uses PlatformIO's own pio.exe (a bare `pio` on PATH can be Python 3.13's, which breaks PlatformIO's environment:
 # framework/docs/BOARDS.md, "ESP32 firmware").
 param([string]$App = "ritual_machine", [ValidateSet("hwv1", "hwv2")][string]$Board = "hwv2", [string]$Port = "", [string]$Env = "",
-      [switch]$BuildOnly)
+      [switch]$BuildOnly, [switch]$Erase, [switch]$Loop)
 $pio = "C:\.platformio\penv\Scripts\pio.exe"
 $dir = Join-Path $PSScriptRoot "apps/$App"
 if (-not (Test-Path $pio)) { Write-Host "PlatformIO not found at $pio" -ForegroundColor Red; exit 1 }
@@ -30,6 +31,17 @@ if (-not $Env) {
 }
 Write-Host "apps/$App, environment $Env" -ForegroundColor Cyan
 $pioArgs = @("run", "-d", $dir, "-e", $Env)
+$flash = Join-Path $dir "flash.ps1"
+if (Test-Path $flash) {                             # its own flasher (no serial port): build here, then hand over
+    & $pio @pioArgs
+    if ($LASTEXITCODE -ne 0 -or $BuildOnly) { exit $LASTEXITCODE }
+    $flashArgs = @{}
+    if ($Erase) { $flashArgs.Erase = $true }
+    if ($Loop) { $flashArgs.Loop = $true }
+    & $flash @flashArgs
+    exit $LASTEXITCODE
+}
+if ($Erase -or $Loop) { Write-Host "-Erase and -Loop are for an app with its own flash.ps1 (apps/HWV2_scanner)" -ForegroundColor Red; exit 1 }
 if (-not $BuildOnly) {
     $ports = [System.IO.Ports.SerialPort]::GetPortNames()
     if ($Port -and $ports -notcontains $Port) {

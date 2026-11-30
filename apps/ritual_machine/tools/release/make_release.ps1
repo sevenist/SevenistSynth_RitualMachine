@@ -4,7 +4,7 @@
 #   ritual-machine-<version>-hwv1.bin
 #       One image of the whole flash for the first prototype (HWV1), written at address 0 with esptool: the bootloader, the partition
 #       table, the synth's firmware in the first application slot ([env:release] of platformio.ini) and the USB card reader's in the
-#       second ([env:card_reader], 0x650000).
+#       second ([env:hwv1_card_reader], 0x650000).
 #           esptool --chip esp32s3 write-flash 0x0 ritual-machine-<version>-hwv1.bin
 #   ritual-machine-simulator-<version>-win64.zip
 #       The desktop simulator, one program per board it draws (build.ps1 -Board: ritual-machine-sim-hwv1.exe, the first prototype,
@@ -23,12 +23,12 @@ try {
 New-Item -ItemType Directory -Force $out | Out-Null
 
 if (-not $SkipFirmware) {
-    & $pio run -e release -e card_reader
+    & $pio run -e release -e hwv1_card_reader
     if ($LASTEXITCODE -ne 0) { Write-Host "Firmware build FAILED" -ForegroundColor Red; exit 1 }
     $img = "$out/ritual-machine-$Version-hwv1.bin"
     # firmware.factory.bin is PlatformIO's own image of the first slot (bootloader 0x0, partitions 0x8000, boot_app0 0xe000, the
     # application 0x10000); the card reader goes behind it, in the second slot.
-    & $py -m esptool --chip esp32s3 merge-bin -o $img 0x0 .pio/build/release/firmware.factory.bin 0x650000 .pio/build/card_reader/firmware.bin
+    & $py -m esptool --chip esp32s3 merge-bin -o $img 0x0 .pio/build/release/firmware.factory.bin 0x650000 .pio/build/hwv1_card_reader/firmware.bin
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $img)) { Write-Host "Image merge FAILED" -ForegroundColor Red; exit 1 }
     Write-Host ("{0}: {1:N0} bytes" -f $img, (Get-Item $img).Length) -ForegroundColor Green
 }

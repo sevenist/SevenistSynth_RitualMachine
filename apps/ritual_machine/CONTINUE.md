@@ -21,9 +21,10 @@ are the ADRs.
   gates, the voice buses. Not flashed, not heard on the board.
 - [x] **ADR-054 step 3, the map** (2026-12-01): its own layout (layers down the cables), one menu at every zoom (the user: "ditch the
   row UI", Audio to not only zoomed out), the row screen only the Pads FX strip; 293 UI tests. Not flashed.
-- [ ] **The home view** (the user's "default view" question): asked with step 3's report; waiting for the answer (from: user)
-- [ ] **ADR-054 steps 4-6** (one commit each): 4 FM / Strings / Input source nodes (step 2 already plays them through `rack_voice_into`: what is left is their node on the map and
-  any per-voice effects after them), 5 the Studio's RITUAL tab (it does not build since step 1), 6 docs + the user's try on HWV2 (from: user)
+- [x] **The home view** (2026-12-01): the user chose "A": it stays (the map, zoom 0 at first, then the last zoom).
+- [x] **ADR-054 step 4, the voice as a source node** (2026-12-01): its menu (Edit, Audio to, its cables), its routes its own cables
+  at the first edit, a cable's level plays, modulators allowed in FM / Strings / Input (my choice, in the ADR); 298 UI, 155 engine tests.
+- [ ] **ADR-054 steps 5-6** (one commit each): 5 the Studio's RITUAL tab (it does not build since step 1), 6 docs + the user's try on HWV2 (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
 

@@ -173,8 +173,9 @@ TEST(graph_fm_strings_input_feed_their_voice) {
         rack_clear(&r);
         r.cfg.type = (uint8_t)type;
         CHECK(!rack_insert_row(&r, 0, ROW_M, MOD_OSC));           // the voice is their source
-        CHECK(!rack_insert_row(&r, 0, ROW_M, MOD_LFO));
-        CHECK(!rack_insert_row(&r, 0, ROW_M, MOD_COMB));
+        CHECK(!rack_insert_row(&r, 0, ROW_M, MOD_COMB));          // (nor the resonator: per voice only)
+        CHECK(rack_insert_row(&r, 0, ROW_M, MOD_LFO));            // a modulator: yes (ADR-054 step 4: on what runs after the voice)
+        CHECK(rack_delete(&r, 0));
         const int rv = rack_append(&r, MOD_REVERB);               // nothing went into OUT: the voice into it
         CHECK(rv != RACK_NONE);
         CHECK(cabled(&r, RACK_VOICE, rv) && cabled(&r, rv, RACK_OUT));
@@ -312,7 +313,7 @@ TEST(map_fm_draws_its_voice_into_the_effects) {
     const int oc = find_type(r, MOD_OSC), dl = find_type(r, MOD_DELAY), rv = find_type(r, MOD_REVERB);
     CHECK(oc != RACK_NONE && dl != RACK_NONE && rv != RACK_NONE);
     int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
-    CHECK_EQ(rack_voice_into(r, to, port), 1);                    // where the oscillators' path met the delay (the old row M's start)
+    CHECK_EQ(rack_voice_into(r, to, port, NULL), 1);                    // where the oscillators' path met the delay (the old row M's start)
     CHECK_EQ(to[0], dl);
     CHECK(rack_has_signal(r, rv) && !rack_has_signal(r, oc));     // the per-voice part does not play
     nav_graph_t g;                                                // the map: the voice into the delay, no oscillators, no MIX, no AMP
@@ -327,6 +328,41 @@ TEST(map_fm_draws_its_voice_into_the_effects) {
     }
     CHECK(voice_in && out);
     CHECK(rack_audio_connect(r, RACK_VOICE, rv, 0));              // a cable of its own: then only its own
-    CHECK_EQ(rack_voice_into(r, to, port), 1);
+    CHECK_EQ(rack_voice_into(r, to, port, NULL), 1);
     CHECK_EQ(to[0], rv);
+}
+
+// The per-voice part in FM (rack_voice_part, ADR-054 step 4): the oscillators, what they feed per voice (the filter, the amp's Gain),
+// what modulates those (the amp's envelope); not what runs once, not a module with no cables yet. Its routes become its own cables
+// (rack_voice_own, the same places); with nowhere to go, the voice goes into OUT.
+TEST(the_voice_part_its_own_cables_and_out_as_the_last_route) {
+    rack_t r;
+    rack_init_startup(&r);
+    r.cfg.type = SYNTH_FM;
+    const int oc = find_type(&r, MOD_OSC), fl = find_type(&r, MOD_FILTER), gn = find_type(&r, MOD_GAIN), en = find_type(&r, MOD_ENV);
+    const int dl = find_type(&r, MOD_DELAY), rv = find_type(&r, MOD_REVERB);
+    CHECK(oc != RACK_NONE && fl != RACK_NONE && gn != RACK_NONE && en != RACK_NONE && dl != RACK_NONE && rv != RACK_NONE);
+    const int lone = rack_add(&r, MOD_SAT);                                // no cables yet
+    bool part[RACK_MAX];
+    rack_voice_part(&r, part);
+    CHECK(part[oc] && part[fl] && part[gn] && part[en]);
+    CHECK(!part[dl] && !part[rv] && !part[lone]);
+    int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+    float lvl[RACK_VOICE_BUSES];
+    CHECK_EQ(rack_voice_into(&r, to, port, lvl), 1);
+    CHECK_EQ(to[0], dl);
+    CHECK(rack_voice_own(&r));                                              // its own now: the same route, level 1
+    CHECK(!rack_voice_own(&r));                                             // (once)
+    CHECK(rack_audio_cable(&r, RACK_VOICE, dl, 0) >= 0);
+    CHECK_EQ(rack_voice_into(&r, to, port, lvl), 1);
+    CHECK(to[0] == dl && lvl[0] == 1.0f);
+    r.cfg.type = SYNTH_MODULAR;                                             // Modular: no voice, no part
+    rack_voice_part(&r, part);
+    CHECK(!part[oc]);
+    CHECK_EQ(rack_voice_into(&r, to, port, lvl), 0);
+
+    rack_clear(&r);                                                         // FM with nothing: the voice into OUT
+    r.cfg.type = SYNTH_FM;
+    CHECK_EQ(rack_voice_into(&r, to, port, lvl), 1);
+    CHECK_EQ(to[0], RACK_OUT);
 }

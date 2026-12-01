@@ -556,7 +556,7 @@ int rack_voice_buses(const rack_t *r) {
     return n;
 }
 
-int rack_voice_into(const rack_t *r, int *to, int *port) {
+int rack_voice_into(const rack_t *r, int *to, int *port, float *lvl) {
     if (r->fx || !synth_type_has_voice(r->cfg.type)) return 0;
     int n = 0;
     for (int k = 0; k < r->n_cables && n < RACK_VOICE_BUSES; k++) {         // its own cables
@@ -564,7 +564,9 @@ int rack_voice_into(const rack_t *r, int *to, int *port) {
         if (c->kind != CABLE_AUDIO || c->from != RACK_ID_VOICE) continue;
         const int e = rack_find_end(r, c->to);
         if (e == RACK_NONE) continue;
-        to[n] = e; port[n] = c->param; n++;
+        to[n] = e; port[n] = c->param;
+        if (lvl) lvl[n] = c->amt;
+        n++;
     }
     if (n) return n;
     for (int k = 0; k < r->n_cables && n < RACK_VOICE_BUSES; k++) {         // none: where per-voice audio enters something that runs once
@@ -574,9 +576,49 @@ int rack_voice_into(const rack_t *r, int *to, int *port) {
         if (a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
         bool dup = false;
         for (int i = 0; i < n; i++) dup |= to[i] == b && port[i] == c->param;
-        if (!dup) { to[n] = b; port[n] = c->param; n++; }
+        if (dup) continue;
+        to[n] = b; port[n] = c->param;
+        if (lvl) lvl[n] = 1.0f;
+        n++;
     }
-    return n;
+    if (n) return n;
+    to[0] = RACK_OUT; port[0] = 0;                                           // none either: OUT
+    if (lvl) lvl[0] = 1.0f;
+    return 1;
+}
+
+bool rack_voice_own(rack_t *r) {
+    if (r->fx || !synth_type_has_voice(r->cfg.type) || rack_audio_outs(r, RACK_VOICE) > 0) return false;
+    int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+    const int n = rack_voice_into(r, to, port, NULL);
+    bool any = false;
+    for (int k = 0; k < n; k++) any |= rack_audio_connect(r, RACK_VOICE, to[k], port[k]);   // (level 1, as they played)
+    return any;
+}
+
+void rack_voice_part(const rack_t *r, bool part[RACK_MAX]) {
+    for (int i = 0; i < RACK_MAX; i++) part[i] = false;
+    if (r->fx || !synth_type_has_voice(r->cfg.type)) return;
+    const int count = r->count < RACK_MAX ? r->count : RACK_MAX;
+    bool shared[RACK_MAX];
+    for (int i = 0; i < count; i++) shared[i] = rack_slot_is_shared(r, i);
+    for (int i = 0; i < count; i++) part[i] = !shared[i] && rack_type_voice_only((module_type_t)r->slot[i].type);
+    bool changed = true;
+    for (int pass = 0; pass < RACK_MAX && changed; pass++) {                // (each pass reaches one module further)
+        changed = false;
+        for (int k = 0; k < r->n_cables; k++) {                              // what they feed per voice
+            const rack_cable_t *c = &r->cable[k];
+            const int a = c->kind == CABLE_AUDIO ? rack_find(r, c->from) : RACK_NONE, b = a != RACK_NONE ? rack_find(r, c->to) : RACK_NONE;
+            if (b == RACK_NONE || b >= count || !part[a] || part[b] || shared[b]) continue;
+            part[b] = changed = true;
+        }
+        for (int i = 0; i < count; i++) {                                    // what modulates those first (a modulator, a follower)
+            const rack_slot_t *s = &r->slot[i];
+            if (part[i] || shared[i] || (info[s->type].audio && s->type != MOD_FOLLOW) || !s->tgt_id) continue;
+            const int ti = rack_find(r, s->tgt_id);
+            if (ti != RACK_NONE && ti < count && part[ti]) part[i] = changed = true;
+        }
+    }
 }
 
 // The graph's rules that a cable, a Para switch or a copy can break: a per-voice-only module (the resonator) takes no audio from
@@ -627,7 +669,7 @@ bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t) {
         for (int i = 0; i < r->count; i++) n += r->slot[i].row == row;
         return rack_is_processor(t) && !rack_type_voice_only(t) && t != MOD_MIXER && n < RACK_FX_SLOTS;
     }
-    if (!synth_type_is_rack(r->cfg.type) && (!rack_is_processor(t) || rack_type_voice_only(t))) return false;   // FM / Strings / Input: processors on their voice
+    if (synth_type_has_voice(r->cfg.type) && rack_type_voice_only(t)) return false;   // FM / Strings / Input: nothing per voice only (it would not play)
     return true;
 }
 
@@ -782,7 +824,7 @@ bool rack_has_signal(const rack_t *r, int slot) {
     if (r->fx) return true;                                                  // the pads feed every chain
     if (synth_type_has_voice(r->cfg.type)) {                                 // the voice (its own cables, or in the per-voice part's place),
         int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];                    // not the per-voice part: it does not play in these types
-        const int n = rack_voice_into(r, to, port);
+        const int n = rack_voice_into(r, to, port, NULL);
         for (int k = 0; k < n; k++) if (rack_audio_reaches(r, to[k], slot)) return true;
         return false;
     }

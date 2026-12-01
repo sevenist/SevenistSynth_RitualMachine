@@ -5,7 +5,8 @@
 //   push           the node's menu, the same at every zoom: Edit (the node's page: scr_node.c), Type and Insert (a processor on its cable
 //                  in), Mod to, Audio to (then a push on the target), a row per cable out of it (left / right its level or depth, a push
 //                  removes it), Para, PEnv, Disconnect all, Delete; on a "+" (the end of the signal, among the modulators) Type and Insert;
-//                  on FM's, Strings' or the Input's voice its page at once (scr_node.c). Back closes it; Back never deletes (ADR-046)
+//                  on FM's, Strings' or the Input's voice Edit (its page), Audio to and its cables (ADR-054 step 4). Back closes it; Back
+//                  never deletes (ADR-046)
 //   header push    the Add menu: a module of any type, with no cables yet
 // The edits are the rack's (rack_dirty: applied when the menu closes, the header reads "RACK*"); the map follows them at once.
 //
@@ -273,11 +274,12 @@ static void menu_close(const ui_ctx_t *c);
 // the new cable's Prm and Dpth; anything else is refused, the popup says why, and the choosing goes on.
 // Audio to: a push on a processor further down takes it, at level 1, then its Lvl row; refused (rack_audio_can) the popup says why.
 // Mod to: its first target (then the rack's Prm and Dpth) or one more (then that cable's Prm and Dpth: rack_mod_can).
+// From the voice (FM, Strings, Input): its routes become its own cables first (rack_voice_own), so the new one adds to them.
 static void node_label(const ui_ctx_t *c, int node, char *out, int n);
 static void pick_target(const ui_ctx_t *c) {
     synth_ui_t *ui = c->ui;
     const nav_node_t *n = &graph(c)->node[c->arg];
-    const int src = ui->map_src - 1;
+    const int src_node = ui->map_src - 1, src = src_node == NAV_VOICE ? RACK_VOICE : src_node;
     const bool audio = ui->map_act == MAP_ACT_PICK_AUDIO;
     const int to = n->kind == NODE_MODULE ? n->slot : audio && n->kind == NODE_OUT ? RACK_OUT : RACK_NONE;   // (audio: the OUT too)
     if (to == RACK_NONE) {
@@ -286,6 +288,7 @@ static void pick_target(const ui_ctx_t *c) {
         snprintf(ui->rack_msg, sizeof ui->rack_msg, "%s takes no %s", name, audio ? "cable" : "modulation");
         return;
     }
+    if (src == RACK_VOICE) rack_voice_own(c->rack);                     // (the sound does not change)
     if (audio ? !rack_audio_can(c->rack, src, to, 0, ui->rack_msg, sizeof ui->rack_msg)
               : !rack_mod_can(c->rack, src, to, ui->rack_msg, sizeof ui->rack_msg)) return;
     const bool is_first = !audio && rack_mod_targets(c->rack, src) == 0;
@@ -293,11 +296,11 @@ static void pick_target(const ui_ctx_t *c) {
     ui->rack_dirty = true;
     ui->map_cable = is_first ? 0 : (uint8_t)c->rack->n_cables;
     ui->rack_menu = true;
-    ui->map_menu = (uint8_t)(src + 1);
+    ui->map_menu = (uint8_t)(src_node + 1);
     ui->map_act = is_first ? MAP_ACT_PARAM : MAP_ACT_CABLE;
     ui->latched = false;
     const int first = first_item(c);
-    ui->row = first >= 0 ? first + 1 : src + 1;
+    ui->row = first >= 0 ? first + 1 : src_node + 1;
 }
 
 // A node's page (scr_node.c), on its first value row.
@@ -309,13 +312,12 @@ static void open_page(synth_ui_t *ui, int node) {
     ui->row = 5;                                               // the node page's first value row (scr_node.c: element 4)
 }
 
-// A push on a node: its menu (the same at every zoom); while a cable chooses its target, the target; the voice's page at once (no menu).
+// A push on a node: its menu (the same at every zoom; the voice's too: Edit is its page); while a cable chooses its target, the target.
 static void node_activate(const ui_ctx_t *c) {
     const nav_node_t *n = &graph(c)->node[c->arg];
     synth_ui_t *ui = c->ui;
     if (picking(ui)) { pick_target(c); return; }
-    if (has_page(n)) { open_page(ui, c->arg); return; }
-    if (n->kind != NODE_MODULE && n->kind != NODE_PLUS) return;      // (the OUT: nothing to do there)
+    if (n->kind != NODE_MODULE && n->kind != NODE_PLUS && n->kind != NODE_VOICE) return;   // (the OUT: nothing to do there)
     ui->rack_menu = true;
     ui->map_menu = (uint8_t)(c->arg + 1);
     ui->map_act = MAP_ACT_MENU;
@@ -747,7 +749,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (picking(ui) && ui->map_src) {                                              // a cable choosing its target
         const int asc = u8g2_GetAscent(g), rh = gui_row_h(g, st);
         char src[8], to[8] = "?", l1[40];
-        rack_slot_name(rk, ui->map_src - 1, src, sizeof src);
+        node_label(c, ui->map_src - 1, src, sizeof src);
         if (node >= 0 && node < NAV_NODES && gr->node[node].kind == NODE_MODULE) rack_slot_name(rk, gr->node[node].slot, to, sizeof to);
         else if (node >= 0 && node < NAV_NODES && gr->node[node].kind != NODE_NONE) node_label(c, node, to, sizeof to);
         snprintf(l1, sizeof l1, "%s %s to %s", ui->map_act == MAP_ACT_PICK_AUDIO ? "Audio" : "Mod", src, to);
@@ -812,6 +814,8 @@ static int menu_slot(const ui_ctx_t *c) {
     return c->ui->rack_menu && n >= 0 && n < RACK_MAX && n < c->rack->count ? n : -1;
 }
 static int menu_node(const ui_ctx_t *c) { return c->ui->rack_menu ? c->ui->map_menu - 1 : -1; }
+// Its audio end: the module's slot, RACK_VOICE on the voice (FM, Strings, Input), else RACK_NONE.
+static int menu_end(const ui_ctx_t *c) { const int s = menu_slot(c); return s >= 0 ? s : menu_node(c) == NAV_VOICE ? RACK_VOICE : RACK_NONE; }
 
 // Closed: the cursor back on the node it was open on.
 static void menu_close(const ui_ctx_t *c) {
@@ -826,11 +830,11 @@ static void menu_close(const ui_ctx_t *c) {
 static bool menu_on(const ui_ctx_t *c) { return c->ui->rack_menu && c->ui->map_act == MAP_ACT_MENU; }
 
 // Edit: the node's page (scr_node.c), on its values.
-static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && menu_slot(c) >= 0 && !c->rack->fx; }
+static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && menu_end(c) != RACK_NONE && !c->rack->fx; }
 static void edit_activate(const ui_ctx_t *c) {
-    const int slot = menu_slot(c);
+    const int node = menu_end(c) != RACK_NONE ? menu_node(c) : -1;
     menu_close(c);
-    if (slot >= 0) open_page(c->ui, slot);
+    if (node >= 0) open_page(c->ui, node);
 }
 
 // Type and Insert. On the end's "+": an effect at the end of the signal (rack_append); on the modulators' "+": a modulator (no target
@@ -839,9 +843,11 @@ static int first_cable_in(const rack_t *r, int slot) {
     for (int k = 0; k < r->n_cables; k++) if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[slot].id) return k;
     return -1;
 }
+// The Add menu's types: any the rack takes (FM, Strings and Input: not a source or the resonator, they would not play: rack_can_insert).
+static bool add_fits(const ui_ctx_t *c, int t) { return rack_can_insert(c->rack, c->rack->count, 0, (module_type_t)t); }
 static bool type_fits(const ui_ctx_t *c, int t) {
     const int node = menu_node(c);
-    if (!rack_can_insert(c->rack, c->rack->count, 0, (module_type_t)t)) return false;
+    if (!add_fits(c, t)) return false;
     if (node == NAV_PLUS_MOD) return rack_is_modulator((module_type_t)t);
     return rack_is_processor((module_type_t)t);                  // (the end's "+", a module: into the signal)
 }
@@ -873,36 +879,62 @@ static void insert_activate(const ui_ctx_t *c) {
 // fewer than 6 targets) and Audio to (from an audio module with fewer than 4 cables out): then a push on the target. Then a row per
 // cable out of it (its audio cables, its targets): left / right its level or depth, a push removes it. Para and PEnv (a processor that
 // can run once). Disconnect all while it has a cable. Delete.
-typedef enum { OUT_FIRST, OUT_CABLE } out_kind_t;
+// On the voice (FM, Strings, Input): Edit, Audio to and its routes; its last one stays (the voice always goes somewhere).
+// OUT_VOICE: one of the voice's routes while it has no cables of its own (k: its index in rack_voice_into); an edit makes them its own.
+typedef enum { OUT_FIRST, OUT_CABLE, OUT_VOICE } out_kind_t;
 typedef struct { uint8_t kind; int8_t k; } out_t;
-static int outs_of(const rack_t *r, int slot, out_t *o) {
+static int outs_of(const rack_t *r, int end, out_t *o) {
     int n = 0;
-    const uint8_t id = r->slot[slot].id;
+    if (end == RACK_VOICE && rack_audio_outs(r, RACK_VOICE) == 0) {
+        int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+        const int m = rack_voice_into(r, to, port, NULL);
+        for (int i = 0; i < m && n < OUT_MAX; i++) o[n++] = (out_t){OUT_VOICE, (int8_t)i};
+        return n;
+    }
+    const uint8_t id = end == RACK_VOICE ? RACK_ID_VOICE : r->slot[end].id;
     for (int k = 0; k < r->n_cables && n < OUT_MAX; k++) if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == id) o[n++] = (out_t){OUT_CABLE, (int8_t)k};
-    if (r->slot[slot].tgt_id && rack_find(r, r->slot[slot].tgt_id) != RACK_NONE && n < OUT_MAX) o[n++] = (out_t){OUT_FIRST, -1};
+    if (end == RACK_VOICE) return n;
+    if (r->slot[end].tgt_id && rack_find(r, r->slot[end].tgt_id) != RACK_NONE && n < OUT_MAX) o[n++] = (out_t){OUT_FIRST, -1};
     for (int k = 0; k < r->n_cables && n < OUT_MAX; k++) if (r->cable[k].kind == CABLE_MOD && r->cable[k].from == id) o[n++] = (out_t){OUT_CABLE, (int8_t)k};
     return n;
 }
-static bool out_at(const ui_ctx_t *c, int slot, out_t *o) {   // the cable row c->arg stands for
+static bool out_at(const ui_ctx_t *c, int end, out_t *o) {    // the cable row c->arg stands for
     out_t all[OUT_MAX];
-    const int n = outs_of(c->rack, slot, all), i = c->arg - MAP_K0;
+    const int n = outs_of(c->rack, end, all), i = c->arg - MAP_K0;
     if (i < 0 || i >= n) return false;
     *o = all[i];
     return true;
 }
-static void out_label(const ui_ctx_t *c, int slot, out_t o, char *out, int n) {
+static bool out_own(const ui_ctx_t *c, int end, out_t *o) {   // a row of the voice's routes: they become its own cables first
+    if (o->kind != OUT_VOICE) return true;
+    return rack_voice_own(c->rack) && out_at(c, end, o) && o->kind == OUT_CABLE;
+}
+static void out_label(const ui_ctx_t *c, int end, out_t o, char *out, int n) {
     const rack_t *r = c->rack;
     char to[8] = "?";
-    const int ti = o.kind == OUT_FIRST ? rack_find(r, r->slot[slot].tgt_id) : rack_find_end(r, r->cable[o.k].to);
+    int ti, port = 0;
+    bool audio = true;
+    if (o.kind == OUT_VOICE) {
+        int vt[RACK_VOICE_BUSES], vp[RACK_VOICE_BUSES];
+        const int m = rack_voice_into(r, vt, vp, NULL);
+        ti = o.k < m ? vt[o.k] : RACK_NONE;
+        port = o.k < m ? vp[o.k] : 0;
+    } else if (o.kind == OUT_FIRST) {
+        ti = rack_find(r, r->slot[end].tgt_id);
+        audio = false;
+    } else {
+        ti = rack_find_end(r, r->cable[o.k].to);
+        port = r->cable[o.k].param;
+        audio = r->cable[o.k].kind == CABLE_AUDIO;
+    }
     if (ti == RACK_OUT) snprintf(to, sizeof to, "OUT");
     else if (ti >= 0) rack_slot_name(r, ti, to, sizeof to);
-    if (o.kind == OUT_CABLE && r->cable[o.k].kind == CABLE_AUDIO) {
-        const int port = r->cable[o.k].param;
+    if (audio) {
         if (ti >= 0 && rack_audio_inputs((module_type_t)r->slot[ti].type) > 1) snprintf(out, (size_t)n, ">%s in%d", to, port + 1);
         else snprintf(out, (size_t)n, ">%s", to);
         return;
     }
-    const int p = o.kind == OUT_FIRST ? r->slot[slot].tgt_param : r->cable[o.k].param;
+    const int p = o.kind == OUT_FIRST ? r->slot[end].tgt_param : r->cable[o.k].param;
     snprintf(out, (size_t)n, ">%s %s", to, ti >= 0 ? rack_param_name((module_type_t)r->slot[ti].type, p) : "");
 }
 
@@ -930,9 +962,15 @@ static bool item_enabled(const ui_ctx_t *c) {
         case MAP_INSERT: return insert_enabled(c);
         default: break;
     }
-    if (!menu_on(c) || slot < 0) return false;
-    const module_type_t t = (module_type_t)r->slot[slot].type;
+    if (!menu_on(c)) return false;
     out_t o;
+    if (menu_end(c) == RACK_VOICE) {                              // the voice: Audio to, its routes
+        out_t all[OUT_MAX];
+        if (c->arg == MAP_AUDIO) return outs_of(r, RACK_VOICE, all) < RACK_AUDIO_MAX;
+        return c->arg >= MAP_K0 && out_at(c, RACK_VOICE, &o);
+    }
+    if (slot < 0) return false;
+    const module_type_t t = (module_type_t)r->slot[slot].type;
     switch (c->arg) {
         case MAP_CONNECT: return rack_can_target(t) && t != MOD_MSEQ && rack_mod_targets(r, slot) < RACK_MOD_MAX;
         case MAP_AUDIO:   return rack_slot_is_audio(r, slot) && rack_audio_outs(r, slot) < RACK_AUDIO_MAX;
@@ -973,8 +1011,10 @@ static void item_value(const ui_ctx_t *c, char *out, int n) {
         }
         default: break;
     }
-    if (slot >= 0 && c->arg >= MAP_K0 && out_at(c, slot, &o)) {
+    const int end = menu_end(c);
+    if (end != RACK_NONE && c->arg >= MAP_K0 && out_at(c, end, &o)) {
         if (o.kind == OUT_FIRST) rack_depth_format(r, slot, out, n);
+        else if (o.kind == OUT_VOICE) snprintf(out, (size_t)n, "%.2f", 1.0);   // (as rack_cable_format: a route plays at level 1)
         else rack_cable_format(r, o.k, out, n);
     }
 }
@@ -988,7 +1028,7 @@ static bool item_adjust(const ui_ctx_t *c, int dir) {
         case MAP_TYPE: case MAP_ATYPE:                            // (the "+" and a module: the types that fit there; the Add menu: any)
             for (int k = 1; k <= MOD_TYPE_COUNT; k++) {
                 const int t = (ui->rack_type + dir * k + 2 * MOD_TYPE_COUNT) % MOD_TYPE_COUNT;
-                if (c->arg == MAP_ATYPE || type_fits(c, t)) { ui->rack_type = t; break; }
+                if (c->arg == MAP_ATYPE ? add_fits(c, t) : type_fits(c, t)) { ui->rack_type = t; break; }
             }
             return false;
         case MAP_PARA:                                            // either way toggles; refused, the popup says why
@@ -1010,7 +1050,8 @@ static bool item_adjust(const ui_ctx_t *c, int dir) {
         case MAP_CAMT: rack_cable_adjust(r, ui->map_cable - 1, dir); ui->rack_dirty = true; return false;
         default: break;
     }
-    if (slot < 0 || c->arg < MAP_K0 || !out_at(c, slot, &o)) return false;
+    const int end = menu_end(c);
+    if (end == RACK_NONE || c->arg < MAP_K0 || !out_at(c, end, &o) || !out_own(c, end, &o)) return false;
     if (o.kind == OUT_FIRST) rack_depth_adjust(r, slot, dir);
     else rack_cable_adjust(r, o.k, dir);
     ui->rack_dirty = true;
@@ -1027,15 +1068,17 @@ static void item_activate(const ui_ctx_t *c) {
         case MAP_AADD:   add_activate(c); return;
         case MAP_EDIT:   edit_activate(c); return;
         case MAP_INSERT: insert_activate(c); return;
-        case MAP_CONNECT: case MAP_AUDIO:                         // choosing the target: a push on it (any zoom)
-            if (slot < 0) return;
+        case MAP_CONNECT: case MAP_AUDIO: {                       // choosing the target: a push on it (any zoom)
+            const int node = menu_node(c);
+            if (menu_end(c) == RACK_NONE) return;
             ui->rack_menu = false;
             ui->map_menu = 0;
             ui->latched = false;
-            ui->row = slot + 1;
+            ui->row = node + 1;
             ui->map_act = c->arg == MAP_AUDIO ? MAP_ACT_PICK_AUDIO : MAP_ACT_PICK;
-            ui->map_src = (uint8_t)(slot + 1);
+            ui->map_src = (uint8_t)(node + 1);
             return;
+        }
         case MAP_UNLINK:
             if (slot >= 0 && rack_unlink(r, slot)) ui->rack_dirty = true;
             menu_close(c);
@@ -1047,7 +1090,13 @@ static void item_activate(const ui_ctx_t *c) {
             return;
         default: break;
     }
-    if (c->arg < MAP_K0 || slot < 0 || !out_at(c, slot, &o)) return;   // (values: left / right)
+    const int end = menu_end(c);
+    if (c->arg < MAP_K0 || end == RACK_NONE || !out_at(c, end, &o)) return;   // (values: left / right)
+    if (end == RACK_VOICE) {                                           // the voice keeps its last route
+        out_t all[OUT_MAX];
+        if (outs_of(r, RACK_VOICE, all) <= 1) { snprintf(ui->rack_msg, sizeof ui->rack_msg, "The voice needs a cable"); return; }
+        if (!out_own(c, end, &o)) return;
+    }
     if (o.kind == OUT_FIRST) rack_target_remove(r, slot);              // a cable row: the cable goes, the menu stays
     else rack_cable_remove(r, o.k);
     ui->rack_dirty = true;
@@ -1065,6 +1114,7 @@ static void header_push(const ui_ctx_t *c) {
     ui->map_menu = 0;
     ui->map_act = MAP_ACT_ADD;
     ui->latched = false;
+    for (int k = 0; k < MOD_TYPE_COUNT && !add_fits(c, ui->rack_type); k++) ui->rack_type = (ui->rack_type + 1) % MOD_TYPE_COUNT;
     ui->row = E_M0 + 1 + item_index(MAP_ATYPE);                 // (its Type)
 }
 
@@ -1094,9 +1144,9 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
         case MAP_FDPTH: label = "Dpth"; break;         case MAP_AADD: label = "Add"; break;
         case MAP_CAMT: label = new_cable(c) && new_cable(c)->kind == CABLE_AUDIO ? "Lvl" : "Dpth"; break;
         default: {
-            const int slot = menu_slot(c);
+            const int end = menu_end(c);
             out_t o;
-            if (slot >= 0 && out_at(c, slot, &o)) out_label(c, slot, o, label_buf, sizeof label_buf);
+            if (end != RACK_NONE && out_at(c, end, &o)) out_label(c, end, o, label_buf, sizeof label_buf);
         }
     }
     const bool button = c->arg == MAP_EDIT || c->arg == MAP_INSERT || c->arg == MAP_CONNECT || c->arg == MAP_AUDIO || c->arg == MAP_UNLINK ||

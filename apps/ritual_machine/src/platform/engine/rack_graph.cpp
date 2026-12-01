@@ -568,7 +568,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     // something that runs once arrives summed on its voice bus. Also the voice of FM / Strings / Input, where rack_voice_into says.
     struct In { Sig s; q15 g; };
     int vin_to[RACK_VOICE_BUSES], vin_port[RACK_VOICE_BUSES];
-    const int n_vin = rack_voice_into(&rack, vin_to, vin_port);
+    float vin_lvl[RACK_VOICE_BUSES];
+    const int n_vin = rack_voice_into(&rack, vin_to, vin_port, vin_lvl);   // (none after the voice: OUT)
     auto inputs = [&](int i, int port, bool once, In *list) -> int {
         int n = 0;
         const uint8_t me = i < 0 ? static_cast<uint8_t>(RACK_ID_OUT) : rack.slot[i].id;
@@ -587,7 +588,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         if (k_bus >= 0 && n < kMaxFanIn) list[n++] = In{i < 0 ? stereo(RN_BUSIN0 + k_bus, 0, RN_BUSIN0 + k_bus, 1) : mono(RN_BUSIN0 + k_bus, 0), kUnity};
         if (voice.built)
             for (int v = 0; v < n_vin && n < kMaxFanIn; v++)
-                if ((vin_to[v] == RACK_OUT ? i < 0 : vin_to[v] == i) && vin_port[v] == port) list[n++] = In{voice, kUnity};
+                if ((vin_to[v] == RACK_OUT ? i < 0 : vin_to[v] == i) && vin_port[v] == port) list[n++] = In{voice, gain(vin_lvl[v])};
         return n;
     };
 
@@ -773,13 +774,11 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         }
     }
 
-    // ---- the output: what goes into OUT (per-voice audio summed on its voice bus); FM / Strings / Input with nothing after their voice:
-    //      the voice itself
+    // ---- the output: what goes into OUT (per-voice audio summed on its voice bus; FM / Strings / Input: their voice where it goes)
     {
         In in[kMaxFanIn];
         const int n = inputs(-1, 0, true, in);
         for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, RN_MASTER, 0, RN_MASTER, 1);
-        if (voice.built && n_vin == 0) feed(voice, kUnity, RN_MASTER, 0, RN_MASTER, 1);
     }
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)

@@ -22,6 +22,17 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 4: the voice as a source node (ADR-054; branch `graph-routing`)
+
+- **FM's, Strings' and the Input's voice has a menu** like a module's: Edit opens its page (a push used to open it at once), Audio to
+  sends it to another module or OUT as well, and each of its cables has a row: its level by left / right, a push removes it (not the
+  last: the voice always goes somewhere). The level of a cable from the voice now plays.
+- **Modulators in FM, Strings and Input**: an LFO or an envelope can be added and set on the effects after the voice. A module added
+  with no cables yet now shows on the map (it was hidden).
+- **For developers:** `rack_voice_into` returns each route's level and OUT when nothing follows the voice; `rack_voice_own` makes the
+  routes the voice's own cables; `rack_voice_part` (the per-voice part the map hides); `rack_can_insert` refuses in those types only
+  what runs per voice only. 298 UI tests, 155 engine tests.
+
 ## 2026-12-01: free routing, step 3: the map draws the graph (ADR-054; branch `graph-routing`)
 
 - **The map lays out the cables**: each module under what feeds it, two oscillators into one filter side by side above it, OUT at

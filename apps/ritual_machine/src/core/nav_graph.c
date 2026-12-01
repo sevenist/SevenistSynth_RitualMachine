@@ -20,9 +20,11 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
     const bool voice = synth_type_has_voice(r->cfg.type) && !r->fx;
     const int count = r->count < RACK_MAX ? r->count : RACK_MAX;
     // the nodes: the modules (FM, Strings, Input: not the per-voice part, which does not play there), the voice, OUT, the "+"
+    bool part[RACK_MAX];
+    rack_voice_part(r, part);
     int n_mod = 0;
     for (int i = 0; i < count; i++) {
-        if (voice && !rack_slot_is_shared(r, i)) continue;
+        if (part[i]) continue;
         const bool audio = rack_slot_is_audio(r, i);
         g->node[i] = (nav_node_t){NODE_MODULE, (int8_t)i, (int8_t)(audio ? 0 : 2), 0, 0, 0};
         if (!audio) n_mod++;
@@ -47,7 +49,7 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
     }
     if (voice) {
         int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
-        const int n = rack_voice_into(r, to, port);
+        const int n = rack_voice_into(r, to, port, NULL);
         for (int k = 0; k < n; k++) {
             const int b = to[k] == RACK_OUT ? NAV_OUT : to[k];
             if (b >= 0 && g->node[b].kind) add_edge(g, NAV_VOICE, b, EDGE_AUDIO);

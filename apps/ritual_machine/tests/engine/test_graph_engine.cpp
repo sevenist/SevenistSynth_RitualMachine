@@ -347,3 +347,44 @@ TEST(per_voice_audio_into_an_enveloped_part_that_runs_once_goes_through_a_para_g
     CHECK(rel > 100.0);
     CHECK(rms(a.run(0.1)) < 1.0);
 }
+
+// FM's voice as a source node (ADR-054 step 4): with nothing after it, into OUT (rack_voice_into); its cable's level is the level it
+// plays at (a cable at 0.5: half the amplitude); two routes, OUT and a Gain into OUT, both sound.
+TEST(the_fm_voice_plays_at_its_cables_levels) {
+    double full = 0;
+    {
+        GApp a;
+        a.rack.cfg.type = SYNTH_FM;
+        a.build();
+        engine_synth_note_on(60);
+        full = rms(a.run(0.4));
+        std::printf("    FM voice into OUT (no cable): rms %.0f\n", full);
+        CHECK(full > 300.0);
+    }
+    {
+        GApp a;
+        a.rack.cfg.type = SYNTH_FM;
+        CHECK(rack_audio_connect(&a.rack, RACK_VOICE, RACK_OUT, 0));
+        a.rack.cable[a.rack.n_cables - 1].amt = 0.5f;
+        a.build();
+        engine_synth_note_on(60);
+        const double half = rms(a.run(0.4));
+        std::printf("    at 0.5: rms %.0f (%.2f of it)\n", half, half / full);
+        CHECK(half > full * 0.45 && half < full * 0.55);
+    }
+    {
+        GApp a;
+        a.rack.cfg.type = SYNTH_FM;
+        const int gn = rack_add(&a.rack, MOD_GAIN);
+        CHECK(rack_audio_connect(&a.rack, RACK_VOICE, RACK_OUT, 0));
+        CHECK(rack_audio_connect(&a.rack, RACK_VOICE, gn, 0));
+        a.out(gn);
+        a.rack.cable[a.rack.n_cables - 3].amt = 0.25f;                     // (the voice into OUT)
+        a.rack.cable[a.rack.n_cables - 2].amt = 0.25f;                     // (the voice into the Gain)
+        a.build();
+        engine_synth_note_on(60);
+        const double both = rms(a.run(0.4));
+        std::printf("    two routes at 0.25 each: rms %.0f (%.2f of it)\n", both, both / full);
+        CHECK(both > full * 0.4 && both < full * 0.6);                     // (a Gain at its default 0 dB: 0.25 + 0.25)
+    }
+}

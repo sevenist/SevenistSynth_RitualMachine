@@ -1222,12 +1222,19 @@ static void map_on(synth_type_t type) {
     ui_app.ui.row = NAV_VOICE + 1;                                                  // the cursor on the voice
 }
 
+static void open_voice_page(void) {                                               // a push: its menu (ADR-054 step 4), Edit: its page
+    ev(UI_LATCH);
+    CHECK(ui_app.ui.rack_menu);
+    focus_item(MI_EDIT);
+    ev(UI_LATCH);
+}
+
 TEST(fm_has_a_voice_node_whose_page_holds_the_patch_and_every_operator) {
     map_on(SYNTH_FM);
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
     CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);
-    ev(UI_LATCH);                                                                   // a push: its page at once
+    open_voice_page();                                                             // its menu, Edit: its page
     CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);
     int defs[UI_NODE_PAGES];
@@ -1290,7 +1297,7 @@ TEST(r1_r2_drive_fms_algo_and_feedback_when_its_voice_is_focused) {
 
 TEST(strings_have_a_voice_node_with_its_five_pages_and_the_amp_envelope) {
     map_on(SYNTH_STRINGS);
-    ev(UI_LATCH);
+    open_voice_page();
     CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
     int defs[UI_NODE_PAGES];
     CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 6);                 // STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
@@ -1346,4 +1353,111 @@ TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too)
     CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 2));
     synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_3);
     CHECK(ui_app.ui.map_at == 2 && ui_app.ui.row == 5);                             // its node page, on its first value
+}
+
+/* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
+
+// FM's voice (the start patch, now FM: its route the delay, where the per-voice part entered what runs once), at every zoom: a push opens
+// its menu: Edit, Audio to, its route; no Type, Insert, Para or Delete (the voice stays).
+TEST(the_voice_has_its_menu_at_every_zoom) {
+    for (int z = 1; z >= -2; z--) {
+        map_on(SYNTH_FM);
+        ui_app.ui.map_zoom = (int8_t)z;
+        frame();
+        push_on(NAV_VOICE);
+        CHECK(ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_EDIT));
+        int rows[32];
+        const int n = walk_menu(rows);
+        CHECK_EQ(n, 3);
+        CHECK_EQ(rows[1], MENU_ROW(MI_AUDIO));
+        CHECK_EQ(rows[2], MENU_ROW(MI_K0));
+        ev(UI_BACK);
+        CHECK(!ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.row, NAV_VOICE + 1);                                    // (the cursor back on the voice)
+    }
+}
+
+// Its route's level: the routes become the voice's own cables (the sound as before), then the level changes; the engine plays it
+// (rack_voice_into gives it).
+TEST(the_voice_route_level_makes_the_routes_its_own) {
+    map_on(SYNTH_FM);
+    rack_t *r = &ui_app.rack;
+    const int dl = find_slot(MOD_DELAY, 0);
+    CHECK(dl >= 0);
+    CHECK_EQ(rack_audio_outs(r, RACK_VOICE), 0);                                   // (the route the per-voice part left)
+    push_on(NAV_VOICE);
+    focus_item(MI_K0);
+    frame();
+    ev(UI_NAV_LEFT);                                                               // 1.00 -> 0.95
+    CHECK_EQ(rack_audio_outs(r, RACK_VOICE), 1);
+    int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+    float lvl[RACK_VOICE_BUSES];
+    CHECK_EQ(rack_voice_into(r, to, port, lvl), 1);
+    CHECK_EQ(to[0], dl);
+    CHECK_EQ((int)(lvl[0] * 100 + 0.5f), 95);
+    CHECK(ui_app.ui.rack_dirty);
+}
+
+// Audio to from the voice: a push on OUT adds a route (the delay's kept), then its Lvl; a route's push removes it, but not the last.
+TEST(audio_to_from_the_voice_adds_a_route_and_the_last_stays) {
+    for (int z = 0; z >= -1; z--) {
+        map_on(SYNTH_FM);
+        rack_t *r = &ui_app.rack;
+        const ui_ctx_t c = ctx();
+        ui_app.ui.map_zoom = (int8_t)z;
+        frame();
+        push_on(NAV_VOICE);
+        focus_item(MI_AUDIO);
+        ev(UI_LATCH);
+        CHECK_EQ(ui_app.ui.map_act, 4);                                            // choosing (audio)
+        push_on(NAV_OUT);
+        CHECK_EQ(rack_audio_outs(r, RACK_VOICE), 2);
+        CHECK(rack_audio_cable(r, RACK_VOICE, find_slot(MOD_DELAY, 0), 0) >= 0);
+        CHECK(rack_audio_cable(r, RACK_VOICE, RACK_OUT, 0) >= 0);
+        CHECK_EQ(ui_app.ui.map_act, 5);                                            // its Lvl, alone
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
+        CHECK_EQ(ui_app.ui.map_menu, NAV_VOICE + 1);
+        CHECK(scr_map_screen.back(&c));
+        push_on(NAV_VOICE);                                                        // its two routes: the first goes
+        focus_item(MI_K0);
+        ev(UI_LATCH);
+        CHECK_EQ(rack_audio_outs(r, RACK_VOICE), 1);
+        focus_item(MI_K0);
+        ev(UI_LATCH);                                                              // the last: it stays
+        CHECK_EQ(rack_audio_outs(r, RACK_VOICE), 1);
+        CHECK(strstr(ui_app.ui.rack_msg, "needs a cable") != NULL);
+    }
+}
+
+// The Add menu in FM: no source, no resonator (they run per voice, which does not play there); an effect or a modulator added with no
+// cables shows on the map (not of the per-voice part), the cursor on it; cabled from the voice, it runs once.
+TEST(fm_adds_no_source_and_a_new_module_shows_on_the_map) {
+    map_on(SYNTH_FM);
+    rack_t *r = &ui_app.rack;
+    ui_app.ui.rack_type = MOD_OSC;
+    ui_app.ui.row = 0;
+    frame();
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.map_act, 6);
+    CHECK(!rack_type_voice_only((module_type_t)ui_app.ui.rack_type));
+    for (int k = 0; k < MOD_TYPE_COUNT; k++) {                                      // left / right never reaches one
+        ev(UI_NAV_RIGHT);
+        CHECK(!rack_type_voice_only((module_type_t)ui_app.ui.rack_type));
+    }
+    ui_app.ui.rack_type = MOD_FILTER;
+    focus_item(MI_AADD);
+    ev(UI_LATCH);
+    const int fl = ui_app.ui.row - 1;
+    CHECK(fl >= 0 && fl < r->count);
+    if (fl < 0 || fl >= r->count) return;
+    CHECK_EQ(r->slot[fl].type, MOD_FILTER);
+    nav_graph_t g;
+    nav_build(&g, r);
+    CHECK_EQ(g.node[fl].kind, NODE_MODULE);
+    const int lf = rack_add(r, MOD_LFO);                                           // a modulator with no target
+    nav_build(&g, r);
+    CHECK_EQ(g.node[lf].kind, NODE_MODULE);
+    CHECK(rack_audio_connect(r, RACK_VOICE, fl, 0));
+    CHECK(rack_slot_is_shared(r, fl));
 }

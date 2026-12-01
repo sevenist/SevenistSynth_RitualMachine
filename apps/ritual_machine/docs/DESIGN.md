@@ -1360,7 +1360,7 @@ Tried on the board by the user (2026-11-30): "all working"; a guitar will need a
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
 
-### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 to 3 of 6 built on branch `graph-routing`)
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 to 4 of 6 built on branch `graph-routing`)
 
 **Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
 per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
@@ -1475,5 +1475,22 @@ options available in both zoom levels must be available too, so no audio connect
 - **The row UI is gone**: the rack's row screen (`scr_rack.c`) keeps only the Pads section's FX strip (rows FXA / FXB / FXC, not a graph:
   a later round); its synth part, the map's row layout and the `RM_*` / `scr_rack_*` exports went. Insert on a module puts a processor
   on its first audio cable in (`rack_insert_on_cable`), on the end's "+" at the end of the signal (`rack_append`).
-- Not done here: the home view (the user's "default view" question: asked with this step's report); FM / Strings / Input as source
-  nodes (step 4); the Studio (step 5).
+- Not done here: FM / Strings / Input as source nodes (step 4); the Studio (step 5).
+- **The home view** (the user's "default view" question, answered 2026-12-01: "A"): it stays as it is: the RACK tab's map, at zoom 0
+  the first time, then at the zoom last used, the cursor where it was left.
+
+**Step 4 as built (2026-12-01, the voice as a source node; 298 UI tests, 155 engine tests):**
+- **The voice has a menu** like a module's, at every zoom: Edit (its page: a push used to open it at once), Audio to, a row per route
+  (left / right its level, a push removes it); no Type, Insert, Para or Delete. Its last route stays ("The voice needs a cable"): the
+  voice always goes somewhere.
+- **Its routes become its own cables at the first edit** (`rack_voice_own`): until then the voice goes where the per-voice part met
+  what runs once (a Modular patch switched to FM keeps its effects, as before), and with none of those into OUT (`rack_voice_into` now
+  says so, the engine's own fallback to the master is gone, the map draws it). The sound does not change when they become its own.
+- **A route's level plays**: `rack_voice_into` gives each route's level, the bridge feeds the voice at it (it was always 1).
+- **What the map hides in these types is only the per-voice part** (`rack_voice_part`: the sources, the resonator, what they feed per
+  voice, what modulates those first), not every module that runs per voice: a module added with no cables yet shows (it was hidden).
+- **Modulators in FM, Strings and Input** (my choice, say if wrong): `rack_can_insert` refused anything but a processor there (row M's
+  rule); now only what runs per voice only (a source, the resonator: they would not play). An LFO on the delay after the FM voice
+  runs once, as its target does. The Add menu offers only what fits (`add_fits` = `rack_can_insert`).
+- Not done (YAGNI): per-voice processing after the FM / Strings voice (a filter on each FM voice): what follows the voice runs once,
+  as row M did; a modulation onto the voice's own parameters from the map (its page and the macros reach them).

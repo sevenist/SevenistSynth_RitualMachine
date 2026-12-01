@@ -272,10 +272,17 @@ bool  rack_cable_adjust(rack_t *r, int k, int dir);                 // a level b
 void  rack_cable_format(const rack_t *r, int k, char *out, int n);  // "0.80", "+2.00oct"
 bool  rack_audio_reaches(const rack_t *r, int from, int to);        // the audio of `from` gets to `to` through the cables (slots, RACK_VOICE, RACK_OUT)
 int   rack_voice_buses(const rack_t *r);                            // the places per-voice audio enters something that runs once (<= RACK_VOICE_BUSES)
-// FM, Strings, Input: where their voice goes in, `to` (a slot or RACK_OUT) and `port`, up to RACK_VOICE_BUSES; their count (0: the
-// Modular type). Its own cables (RACK_VOICE ->); without any, it takes the place of the per-voice part, which does not play in these
-// types: where per-voice audio enters something that runs once (where the old row M began), so a Modular patch's effects play on it.
-int   rack_voice_into(const rack_t *r, int *to, int *port);
+// FM, Strings, Input: where their voice goes in, `to` (a slot or RACK_OUT), `port` and `lvl` (the cable's level; may be NULL), up to
+// RACK_VOICE_BUSES; their count (0: the Modular type, else at least 1). Its own cables (RACK_VOICE ->); without any, it takes the place
+// of the per-voice part, which does not play in these types: where per-voice audio enters something that runs once (where the old row M
+// began), so a Modular patch's effects play on it, at level 1; with none of those either, OUT (the voice always sounds).
+int   rack_voice_into(const rack_t *r, int *to, int *port, float *lvl);
+// The voice's routes made its own cables (when it has none: rack_voice_into's), so that an edit of one keeps the others (ADR-054 step
+// 4: the map edits the voice's cables). The sound does not change. false: it had its own, not a voice type, or no room.
+bool  rack_voice_own(rack_t *r);
+// FM, Strings, Input: the modules of the per-voice part, which does not play there (`part[slot]`): the sources and the resonator that
+// run per voice, what they feed per voice, what modulates those first. A module with no cables yet is not of it. All false otherwise.
+void  rack_voice_part(const rack_t *r, bool part[RACK_MAX]);
 
 // Motion sequencer lanes (slot must be an MS). A lane's target is a (module, parameter) pair the engine mapper can realise.
 ms_pattern_t *rack_ms(rack_t *r, int slot);

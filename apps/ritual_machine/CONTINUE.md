@@ -19,8 +19,10 @@ are the ADRs.
   Delete keeping the path). **The engine side does not build until step 2.**
 - [x] **ADR-054 step 2, the engine bridge** (2026-12-01): the graph plays (154 engine tests, 292 UI tests); the release fade, the Para
   gates, the voice buses. Not flashed, not heard on the board.
-- [ ] **ADR-054 steps 3-6** (one commit each): 3 the map and node pages (its own layout; ask the user's "default view" question there),
-  4 FM / Strings / Input source nodes (step 2 already plays them through `rack_voice_into`: what is left is their node on the map and
+- [x] **ADR-054 step 3, the map** (2026-12-01): its own layout (layers down the cables), one menu at every zoom (the user: "ditch the
+  row UI", Audio to not only zoomed out), the row screen only the Pads FX strip; 293 UI tests. Not flashed.
+- [ ] **The home view** (the user's "default view" question): asked with step 3's report; waiting for the answer (from: user)
+- [ ] **ADR-054 steps 4-6** (one commit each): 4 FM / Strings / Input source nodes (step 2 already plays them through `rack_voice_into`: what is left is their node on the map and
   any per-voice effects after them), 5 the Studio's RITUAL tab (it does not build since step 1), 6 docs + the user's try on HWV2 (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)

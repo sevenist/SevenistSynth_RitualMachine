@@ -22,6 +22,17 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 3: the map draws the graph (ADR-054; branch `graph-routing`)
+
+- **The map lays out the cables**: each module under what feeds it, two oscillators into one filter side by side above it, OUT at
+  the bottom, the modulators beside what they modulate. No MIX and no AMP node any more.
+- **The same menu at every zoom** (the wide tiles, the tiles, the graph zoomed out): Edit, Type, Insert, Mod to, Audio to, a row per
+  cable out of the module (its level or depth, a push removes it), Para, PEnv, Disconnect all, Delete. Mod to and Audio to then take
+  a push on their target at any zoom. The header's push adds a module with no cables.
+- **For developers:** `nav_graph.c` places nodes in layers by their longest path down the audio cables (`row` is no longer read);
+  `scr_map.c` has one menu (`k_items`) for every zoom; `scr_rack.c` keeps only the Pads FX strip; `NAV_AMP`, the AMP page,
+  `SYNTH_UI_FOCUS_AMP` and the `RM_*` / `scr_rack_*` exports are gone. 293 UI tests.
+
 ## 2026-12-01: free routing, step 2: the graph plays (ADR-054; branch `graph-routing`)
 
 - **The synth plays from its cables**: each module per voice or once as the graph says; where the voices meet something that runs

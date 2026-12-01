@@ -131,8 +131,7 @@ static const gpage_def_t global_pages[] = {
     [GP_INPUT]      = {"INPUT",      GRAPH_INPUT,      5, {P_IN_JACK, P_IN_GAIN, P_IN_CHAN, P_IN_LEVEL, P_IN_REC}},   // the Input type (ADR-053); the graph: its level
 };
 
-// The synth's own pages on the map's node pages (the AMP's, Strings' voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
-static const uint8_t modular_globals[] = {GP_AMP_ENV, GP_AMP_CRV};
+// The synth's own pages on the map's node pages (Strings' and the Input's voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
 static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_MULTI, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
 static const uint8_t in_globals[]      = {GP_INPUT};
 
@@ -151,11 +150,11 @@ void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
     synth_ui_macros_prune(ui, rack);            // ... and a macro destination is dropped
 }
 
-// The node whose pages hold the synth's page `def` (the AMP's, the voice's), or -1; and where it is in a node's list (0: not there).
+// The node whose pages hold the synth's page `def` (the voice's), or -1; and where it is in a node's list (0: not there).
 static int node_of_global(const rack_t *rack, int def) {
-    static const int own[2] = {NAV_AMP, NAV_VOICE};
+    static const int own[1] = {NAV_VOICE};
     int defs[UI_NODE_PAGES];
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 1; k++) {
         if (!synth_ui_node_has_page(rack, own[k])) continue;
         const int n = ui_node_page_list(rack, own[k], defs);
         for (int i = 0; i < n; i++) if (defs[i] == def) return own[k];
@@ -277,8 +276,7 @@ _Static_assert(1 + 2 * DX7_OPS <= UI_NODE_PAGES && sizeof str_globals <= UI_NODE
 int ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]) {
     if (node >= 0 && node < rack->count) return ui_module_page_list(rack, node, defs);
     int n = 0;
-    if (node == NAV_AMP) for (int d = 0; d < (int)sizeof modular_globals; d++) defs[n++] = modular_globals[d];   // the AMP: AMP ENV, AMP CURVE
-    else if (node == NAV_VOICE && synth_type_is_strings(rack->cfg.type))                                            // Strings: its own, AMP ENV
+    if (node == NAV_VOICE && synth_type_is_strings(rack->cfg.type))                                            // Strings: its own, AMP ENV
         for (int d = 0; d < (int)sizeof str_globals; d++) defs[n++] = str_globals[d];
     else if (node == NAV_VOICE && synth_type_is_input(rack->cfg.type))                                              // Input: its one page
         for (int d = 0; d < (int)sizeof in_globals; d++) defs[n++] = in_globals[d];
@@ -448,7 +446,7 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->map_at = (uint8_t)(node + 1);
     ui->map_page = 0;
     ui->map_mpage = (uint8_t)page_in_list(rack, node, def);
-    ui->map_mpage_id = node == NAV_AMP ? SYNTH_UI_FOCUS_AMP : node == NAV_VOICE ? SYNTH_UI_FOCUS_VOICE : rack->slot[node].id;
+    ui->map_mpage_id = node == NAV_VOICE ? SYNTH_UI_FOCUS_VOICE : rack->slot[node].id;
     ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (MULTI: Vox)
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);

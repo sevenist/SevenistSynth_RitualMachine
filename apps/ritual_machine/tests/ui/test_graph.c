@@ -269,9 +269,9 @@ TEST(fx_modules_have_pages_and_spectral_a_cog) {
 }
 
 // The map's menu on a filter: its Para row, then PEnv on it. ui->row of a node is its index + 1 (nav_graph.h); of the menu's items
-// NAV_NODES + 2 + item (0 Edit, 1 Type ... 7 Para, 8 PEnv, 9 Delete).
+// NAV_NODES + 2 + item (0 Edit, 1 Type, 2 Insert, 3 Connect, 4 Audio, 5..14 the cables, 15 Para, 16 PEnv, 17 Unlink, 18 Delete: scr_map.c).
 #define MAP_ITEM(i) (NAV_NODES + 2 + (i))
-enum { MENU_PARA = MAP_ITEM(7), MENU_PENV = MAP_ITEM(8) };
+enum { MENU_PARA = MAP_ITEM(15), MENU_PENV = MAP_ITEM(16) };
 
 static int open_rack_tab(void) {
     ui_app.ui.in_rack = true;
@@ -318,8 +318,6 @@ TEST(map_fm_draws_its_voice_into_the_effects) {
     nav_graph_t g;                                                // the map: the voice into the delay, no oscillators, no MIX, no AMP
     nav_build(&g, r);
     CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);
-    CHECK_EQ(g.node[NAV_MIX].kind, NODE_NONE);
-    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);
     CHECK_EQ(g.node[oc].kind, NODE_NONE);
     CHECK_EQ(g.node[dl].kind, NODE_MODULE);
     bool voice_in = false, out = false;

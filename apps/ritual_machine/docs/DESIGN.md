@@ -1360,7 +1360,7 @@ Tried on the board by the user (2026-11-30): "all working"; a guitar will need a
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
 
-### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 and 2 of 6 built on branch `graph-routing`)
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 to 3 of 6 built on branch `graph-routing`)
 
 **Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
 per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
@@ -1458,3 +1458,22 @@ failures of the legend and MULTI tests were there before; the engine side does N
   once, modulators, the amp, the fade, paraphony); the others set up on rows get their cables (`rack_cables_from_rows`, `rows_cabled`).
 - The serial commands: `fx` appends at the end of the signal (Para on where it has one), `fx clear` removes the effects, `patch para`
   cabled, `mode para` on the first filter (Legato / Retrig).
+
+**Step 3 as built (2026-12-01, the map; 293 UI tests pass, 154 engine tests):** the user: "you can ditch the original row UI, the
+options available in both zoom levels must be available too, so no audio connect only in floating node zoom".
+- **The map lays the graph out by itself** (`core/nav_graph.c`): a module's layer is its longest path down the audio cables from what
+  nothing feeds; OUT one below the deepest; a layer wider than the screen wraps on more rows (so 24 loose modules never overlap); in a
+  layer, the order by the mean place of what feeds it (crossings few), each node seeded under its parents, then the springs and the
+  separation as before; a modulator beside its first target, or in a free row. The rows of the rack (`row`, branch 1 / 2 / M) are no
+  longer read. The nodes: the 24 slots, OUT, the "+" at the end of the signal, the "+" among the modulators, the voice (FM, Strings,
+  Input); no MIX, no AMP (`NAV_AMP`, `SYNTH_UI_FOCUS_AMP` and the AMP page gone).
+- **One menu at every zoom** (1, 0, -1, -2; `scr_map.c`): a push on a module opens Edit, Type, Insert, Mod to, Audio to, a row per cable
+  out of it (up to 10: left / right its level or depth, a push removes it), Para, PEnv, Disconnect all, Delete; a cable just made shows
+  its Prm and Dpth; Mod to and Audio to then take a push on their target at any zoom (refused with the reason in the popup). On a "+":
+  Type and Insert (an effect at the end of the signal; a modulator with no target). The header's push: Add, a module of any type with no
+  cables yet. The voice opens its page at once. The zoomed-out Connect menu of the `gui-nodes` round is this menu.
+- **The row UI is gone**: the rack's row screen (`scr_rack.c`) keeps only the Pads section's FX strip (rows FXA / FXB / FXC, not a graph:
+  a later round); its synth part, the map's row layout and the `RM_*` / `scr_rack_*` exports went. Insert on a module puts a processor
+  on its first audio cable in (`rack_insert_on_cable`), on the end's "+" at the end of the signal (`rack_append`).
+- Not done here: the home view (the user's "default view" question: asked with this step's report); FM / Strings / Input as source
+  nodes (step 4); the Studio (step 5).

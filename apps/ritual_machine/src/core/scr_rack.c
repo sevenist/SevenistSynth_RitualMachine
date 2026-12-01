@@ -23,7 +23,7 @@
 
 _Static_assert(RACK_PITCH == MODULE_SPRITE_W + GUI_GRID, "RACK_PITCH (ui_internal.h) must be the module sprite width + one grid cell: regenerate the sprites or change it");
 
-enum { E_ROW0, E_ROW1, E_ROW2, M_EDIT, M_TYPE, M_INSERT, M_TGT, M_PRM, M_DPTH, M_ROW, M_PARA, M_PENV, M_DELETE, E_COUNT };
+enum { E_ROW0, E_ROW1, E_ROW2, M_EDIT, M_TYPE, M_INSERT, M_DELETE, E_COUNT };
 _Static_assert(RACK_ROWS == 3 && ROW_M == 2, "one element per row");
 
 // A row on the 8 px grid: 4 px for the selection frame, the 24 px icons, 4 px under them for the links. y from the row's top.
@@ -104,10 +104,6 @@ static int sel_row(const ui_ctx_t *c) {
 }
 static cell_t sel_cell(const ui_ctx_t *c) { const int l = sel_row(c); return cell_at(c->rack, l, c->ui->rack_col[l]); }
 static const rack_slot_t *sel_slot(const ui_ctx_t *c) { const cell_t k = sel_cell(c); return k.kind == CELL_MODULE ? &c->rack->slot[k.slot] : NULL; }
-static int sel_target(const ui_ctx_t *c) {
-    const rack_slot_t *s = sel_slot(c);
-    return (s && rack_can_target((module_type_t)s->type) && s->tgt_id) ? rack_find(c->rack, s->tgt_id) : RACK_NONE;
-}
 // Where Insert puts a module: before the selected one, or after the row's last module on the + cell (the end of the rack for an empty row).
 static int insert_pos(const ui_ctx_t *c) {
     const cell_t k = sel_cell(c);
@@ -134,15 +130,10 @@ static void keep_visible(const ui_ctx_t *c) {
     ui->rack_cur = k.kind == CELL_MODULE ? k.slot : c->rack->count;  // the old cursor (jump slots, other screens): the module, else past the end
 }
 
-// The menu closes: the focus back on the cell. Opened from the map (scr_map.c, ui->map_menu set): back on the map, on the module the cell now holds
-// (the one just inserted, the one after a deleted one) or where the menu was opened.
+// The menu closes: the focus back on the cell.
 static void menu_close(const ui_ctx_t *c) {
     synth_ui_t *ui = c->ui;
-    if (ui->map_menu) {
-        const cell_t k = sel_cell(c);                               // (while rack_menu is still set: the menu's cell)
-        ui->row = k.kind == CELL_MODULE ? k.slot + 1 : ui->map_menu;
-        ui->map_menu = 0;
-    } else ui->row = ui->rack_row + 1;
+    ui->row = ui->rack_row + 1;
     ui->rack_menu = false;
     ui->latched = false;
 }
@@ -186,85 +177,9 @@ static void edit_activate(const ui_ctx_t *c) { c->ui->fx_edit_id = sel_slot(c)->
 static bool insert_enabled(const ui_ctx_t *c) {
     return type_enabled(c) && rack_can_insert(c->rack, insert_pos(c), sel_row(c), (module_type_t)c->ui->rack_type);
 }
-// The synth (ADR-054, until the map's own editing at its step 3): a processor goes into the signal so it sounds: on the first audio
-// cable into the selected module (rack_insert_on_cable), or at the end of the signal on a + cell (rack_append); anything else, or with
-// no such cable, takes its cell with no cables. The pads: the new module takes the cell in its chain.
-static int synth_insert(rack_t *r, cell_t k, module_type_t t) {
-    if (r->fx || !rack_is_processor(t)) return RACK_NONE;
-    if (k.kind != CELL_MODULE) return rack_append(r, t);
-    for (int i = 0; i < r->n_cables; i++)
-        if (r->cable[i].kind == CABLE_AUDIO && r->cable[i].to == r->slot[k.slot].id) return rack_insert_on_cable(r, i, t);
-    return RACK_NONE;
-}
-static void insert_activate(const ui_ctx_t *c) {
-    const module_type_t t = (module_type_t)c->ui->rack_type;
-    const int m = synth_insert(c->rack, sel_cell(c), t);
-    if (m != RACK_NONE) {
-        c->rack->slot[m].row = (uint8_t)sel_row(c);                 // (where the map draws it)
-        c->ui->rack_dirty = true;
-    } else if (rack_insert_row(c->rack, insert_pos(c), sel_row(c), t)) c->ui->rack_dirty = true;   // the new module takes the cell
+static void insert_activate(const ui_ctx_t *c) {                   // the new module takes the cell, in its chain
+    if (rack_insert_row(c->rack, insert_pos(c), sel_row(c), (module_type_t)c->ui->rack_type)) c->ui->rack_dirty = true;
     menu_close(c);
-}
-
-static bool tgt_enabled(const ui_ctx_t *c) { const rack_slot_t *s = sel_slot(c); return menu_open(c) && s && rack_can_target((module_type_t)s->type); }
-static void tgt_value(const ui_ctx_t *c, char *out, int n) {
-    const int ti = sel_target(c);
-    if (ti == RACK_NONE) snprintf(out, (size_t)n, "--"); else rack_slot_name(c->rack, ti, out, n);
-}
-static bool tgt_adjust(const ui_ctx_t *c, int dir) { rack_cycle_target(c->rack, sel_cell(c).slot, dir); c->ui->rack_dirty = true; return false; }
-
-static bool prm_enabled(const ui_ctx_t *c) { return tgt_enabled(c) && sel_target(c) != RACK_NONE; }
-static void prm_value(const ui_ctx_t *c, char *out, int n) {
-    const int ti = sel_target(c);
-    snprintf(out, (size_t)n, "%s", ti == RACK_NONE ? "--" : rack_param_name((module_type_t)c->rack->slot[ti].type, sel_slot(c)->tgt_param));
-}
-static bool prm_adjust(const ui_ctx_t *c, int dir) { rack_cycle_param(c->rack, sel_cell(c).slot, dir); c->ui->rack_dirty = true; return false; }
-
-static bool dpth_enabled(const ui_ctx_t *c) { return prm_enabled(c) && rack_depth_index((module_type_t)sel_slot(c)->type) >= 0; }
-static void dpth_value(const ui_ctx_t *c, char *out, int n) { rack_depth_format(c->rack, sel_cell(c).slot, out, n); }
-static bool dpth_adjust(const ui_ctx_t *c, int dir) { if (rack_depth_adjust(c->rack, sel_cell(c).slot, dir)) c->ui->rack_dirty = true; return false; }
-
-static bool rowsel_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_slot(c) != NULL && synth_type_is_rack(c->rack->cfg.type); }
-static void rowsel_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%c", row_char(c->rack, sel_row(c))); }
-static bool row_move(const ui_ctx_t *c, int dir) {                  // moves the module to the next / previous row that accepts it
-    const int slot = sel_cell(c).slot;
-    for (int k = 1; k < RACK_ROWS; k++) {
-        const int to = (sel_row(c) + dir * k + RACK_ROWS) % RACK_ROWS;
-        if (rack_set_row(c->rack, slot, to)) {
-            c->ui->rack_row = to;
-            c->ui->rack_col[to] = col_of_slot(c->rack, slot);
-            c->ui->rack_dirty = true;
-            return false;
-        }
-    }
-    return false;
-}
-
-// Para: a processor's switch (it and what it feeds run once). PEnv: on a Para module.
-static bool para_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_slot(c) && rack_can_para(c->rack, sel_cell(c).slot); }
-static void para_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%s", sel_slot(c)->para ? "On" : "Off"); }
-static bool para_adjust(const ui_ctx_t *c, int dir) {
-    (void)dir;                                                      // either direction toggles; refused while a per-voice module follows
-    const int slot = sel_cell(c).slot;
-    if (rack_set_para(c->rack, slot, !c->rack->slot[slot].para)) c->ui->rack_dirty = true;
-    return false;
-}
-static bool penv_enabled(const ui_ctx_t *c) {
-    const rack_slot_t *s = sel_slot(c);
-    return menu_open(c) && s && s->para && rack_can_para(c->rack, sel_cell(c).slot);
-}
-static void penv_value(const ui_ctx_t *c, char *out, int n) {
-    static const char *const names[PARA_ENV_COUNT] = {"Legato", "Retrig"};
-    const int v = sel_slot(c)->penv;
-    snprintf(out, (size_t)n, "%s", names[v < PARA_ENV_COUNT ? v : 0]);
-}
-static bool penv_adjust(const ui_ctx_t *c, int dir) {
-    rack_slot_t *s = &c->rack->slot[sel_cell(c).slot];
-    const int v = s->penv + dir;
-    if (v < 0 || v >= PARA_ENV_COUNT) return false;
-    s->penv = (uint8_t)v;
-    c->ui->rack_dirty = true;                                       // (the envelopes that run once: gated by the first key, or by each)
-    return false;
 }
 
 static bool delete_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_slot(c) != NULL; }
@@ -511,48 +426,10 @@ static const el_def_t elements[E_COUNT] = {
     [M_EDIT]   = ITEM("Edit",   EL_BUTTON, M_EDIT,   NULL,         NULL,         edit_activate,   edit_enabled,   M_EDIT),
     [M_TYPE]   = ITEM("Type",   EL_VALUE,  M_TYPE,   type_value,   type_adjust,  NULL,            type_enabled,   M_TYPE),
     [M_INSERT] = ITEM("Insert", EL_BUTTON, M_INSERT, NULL,         NULL,         insert_activate, insert_enabled, M_INSERT),
-    [M_TGT]    = ITEM("Tgt",    EL_VALUE,  M_TGT,    tgt_value,    tgt_adjust,   NULL,            tgt_enabled,    M_TGT),
-    [M_PRM]    = ITEM("Prm",    EL_VALUE,  M_PRM,    prm_value,    prm_adjust,   NULL,            prm_enabled,    M_PRM),
-    [M_DPTH]   = ITEM("Dpth",   EL_VALUE,  M_DPTH,   dpth_value,   dpth_adjust,  NULL,            dpth_enabled,   M_DPTH),
-    [M_ROW]    = ITEM("Row",    EL_VALUE,  M_ROW,    rowsel_value, row_move,     NULL,            rowsel_enabled, M_ROW),
-    [M_PARA]   = ITEM("Para",   EL_VALUE,  M_PARA,   para_value,   para_adjust,  NULL,            para_enabled,   M_PARA),
-    [M_PENV]   = ITEM("PEnv",   EL_VALUE,  M_PENV,   penv_value,   penv_adjust,  NULL,            penv_enabled,   M_PENV),
     [M_DELETE] = ITEM("Delete", EL_BUTTON, M_DELETE, NULL,         NULL,         delete_activate, delete_enabled, M_DELETE),
 };
 
 // After every edit: keep the selection valid and in view.
 static void after_edit(const ui_ctx_t *c) { keep_visible(c); }
-
-/* ---------------- the menu for the map (scr_map.c) ---------------- */
-// The map shows the rack as nodes and opens this same menu on them: it selects the cell (scr_rack_select), then its own elements run these items
-// by number (RM_* = M_*: the element's arg). So the rules of the rack stay in one place.
-
-_Static_assert((int)RM_EDIT == (int)M_EDIT && (int)RM_TYPE == (int)M_TYPE && (int)RM_INSERT == (int)M_INSERT && (int)RM_TGT == (int)M_TGT &&
-               (int)RM_DELETE == (int)M_DELETE && (int)RM_END == (int)E_COUNT,
-               "ui_screen.h's RM_* follow this file's menu");
-
-void scr_rack_select(synth_ui_t *ui, const rack_t *r, int row, int slot) {
-    if (row < 0 || row >= RACK_ROWS || !row_shown(r, row)) row = ROW_M;
-    ui->rack_row = row;
-    if (slot >= 0 && slot < r->count) ui->rack_col[row] = col_of_slot(r, slot);
-    else { int s[RACK_MAX]; ui->rack_col[row] = row_modules(r, row, s); }       // the + cell
-}
-
-int scr_rack_selected_slot(const ui_ctx_t *c) { const cell_t k = sel_cell(c); return k.kind == CELL_MODULE ? k.slot : -1; }
-int scr_rack_insert_pos(const ui_ctx_t *c) { return insert_pos(c); }
-
-static const el_def_t *item(int i) { return i >= M_EDIT && i < E_COUNT ? &elements[i] : NULL; }
-bool scr_rack_item_enabled(const ui_ctx_t *c) { const el_def_t *e = item(c->arg); return e && e->enabled && e->enabled(c); }
-void scr_rack_item_value(const ui_ctx_t *c, char *out, int n) { const el_def_t *e = item(c->arg); out[0] = 0; if (e && e->value) e->value(c, out, n); }
-bool scr_rack_item_adjust(const ui_ctx_t *c, int dir) {
-    const el_def_t *e = item(c->arg);
-    const bool changed = e && e->adjust && e->adjust(c, dir);
-    keep_visible(c);
-    return changed;
-}
-void scr_rack_item_activate(const ui_ctx_t *c) { const el_def_t *e = item(c->arg); if (e && e->activate) e->activate(c); }
-const char *scr_rack_item_label(int i) { const el_def_t *e = item(i); return e ? e->label : ""; }
-el_kind_t scr_rack_item_kind(int i) { const el_def_t *e = item(i); return e ? e->kind : EL_VALUE; }
-void scr_rack_menu_close(const ui_ctx_t *c) { menu_close(c); }
 
 const screen_def_t scr_rack_screen = {elements, E_COUNT, false, false, layout, back, after_edit, draw_extra};

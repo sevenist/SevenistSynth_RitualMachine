@@ -317,13 +317,11 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
-#define SYNTH_UI_FOCUS_AMP 0xFE                                     // (no module has that id: they are numbered 1..RACK_MAX)
-#define SYNTH_UI_FOCUS_VOICE 0xFD
-int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the MIX, the AMP, the voice)
-// What R(k+1) drives on the AMP or the voice node (nav_graph.h's NAV_AMP / NAV_VOICE; their wide tile's values, fixed): AMP Atk Dec Rel;
-// FM Algo Fb; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
+#define SYNTH_UI_FOCUS_VOICE 0xFD                                   // (no module has that id: they are numbered 1..RACK_MAX)
+int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the voice)
+// What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Algo Fb; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t);
-bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the AMP / the voice while on the map
+bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the voice while on the map
 int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
 bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);
 bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)
@@ -438,7 +436,7 @@ bool synth_ui_open_page(synth_ui_t *ui, const rack_t *rack, int slot, int def);
 // from there to the last other view; Back at a screen's top goes there.
 bool synth_ui_at_home(const synth_ui_t *ui, const rack_t *rack);
 void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack);
-// A node's page (nav_graph.h's node: a module's slot, NAV_AMP, NAV_VOICE) on its page `def` (a page def of ui_node_page_list; not there:
+// A node's page (nav_graph.h's node: a module's slot, NAV_VOICE) on its page `def` (a page def of ui_node_page_list; not there:
 // its first), the focus on its first value row. False: no such node on the map.
 bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def);
 // The value row under the cursor of the node page on show, as a target (a Learn, a held push binding the joystick); false: none.

@@ -111,20 +111,6 @@ void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el
 void ui_layout_column(u8g2_t *g, const gui_style_t *st, gui_rect_t area, int n, gui_rect_t *rect);
 gui_rect_t ui_picture_box(const gui_style_t *st);
 
-// The rack's cell menu (scr_rack.c), opened on the map's nodes too (scr_map.c): its items (RM_*: their element numbers in scr_rack.c), the cell
-// it acts on (scr_rack_select: a module's slot, RACK_SEL_PLUS for the + at the end of a row), and each item by number (c->arg).
-enum { RM_EDIT = 3, RM_TYPE, RM_INSERT, RM_TGT, RM_PRM, RM_DPTH, RM_ROW, RM_PARA, RM_PENV, RM_DELETE, RM_END };
-#define RACK_SEL_PLUS (-1)
-void        scr_rack_select(synth_ui_t *ui, const rack_t *r, int row, int slot);
-int         scr_rack_selected_slot(const ui_ctx_t *c);         // the module the menu acts on, -1: none (the +, the MIX)
-int         scr_rack_insert_pos(const ui_ctx_t *c);            // where Insert puts a module
-bool        scr_rack_item_enabled(const ui_ctx_t *c);
-void        scr_rack_item_value(const ui_ctx_t *c, char *out, int n);
-bool        scr_rack_item_adjust(const ui_ctx_t *c, int dir);
-void        scr_rack_item_activate(const ui_ctx_t *c);
-const char *scr_rack_item_label(int item);
-el_kind_t   scr_rack_item_kind(int item);
-void        scr_rack_menu_close(const ui_ctx_t *c);
 
 // The screen of a menu tab.
 const screen_def_t *screen_for_tab(tab_t t);

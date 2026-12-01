@@ -34,24 +34,23 @@ static bool has_edge(const nav_graph_t *g, int from, int to, nav_edge_kind_t k) 
     return false;
 }
 
-TEST(the_graph_stands_the_audio_modules_in_order_of_their_cables_and_the_modulators_aside) {
+TEST(the_graph_puts_each_module_in_its_layer_down_the_cables_and_the_modulators_beside_their_targets) {
     rack_t r;
     nav_graph_t g;
     sample_rack(&r);
     CHECK_EQ(r.count, 6);
     nav_build(&g, &r);
-    CHECK_EQ(g.node[0].col, 0);  CHECK_EQ(g.node[0].depth, 0);                 // the two oscillators first (nothing feeds them)
-    CHECK_EQ(g.node[2].col, 0);  CHECK_EQ(g.node[2].depth, 1);
-    CHECK_EQ(g.node[1].depth, 2);                                               // the filter, then the delay, the reverb
-    CHECK_EQ(g.node[4].depth, 3);  CHECK_EQ(g.node[5].depth, 4);
-    CHECK_EQ(g.node[3].col, 2);  CHECK_EQ(g.node[3].depth, 0);                 // the modulator aside
-    CHECK_EQ(g.node[NAV_PLUSM].depth, 5);                                       // the end of the signal's +, then the OUT
-    CHECK_EQ(g.node[NAV_OUT].depth, 6);
-    CHECK_EQ(g.node[NAV_PLUS_MOD].col, 3); CHECK_EQ(g.node[NAV_PLUS_MOD].depth, 0);   // the next modulator's
-    CHECK_EQ(g.node[NAV_PLUS1].kind, NODE_NONE);                                // no rows: no branch's +, no AMP, no MIX (ADR-054)
-    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);
-    CHECK_EQ(g.node[NAV_MIX].kind, NODE_NONE);
-    CHECK_EQ(g.rows, 7);
+    CHECK_EQ(g.node[0].col, 0);  CHECK_EQ(g.node[0].depth, 0);                 // the two oscillators on top (nothing feeds them)
+    CHECK_EQ(g.node[2].col, 0);  CHECK_EQ(g.node[2].depth, 0);
+    CHECK_EQ(g.node[1].depth, 1);                                               // the filter under the first
+    CHECK_EQ(g.node[4].depth, 2);                                               // the delay under the deeper of what feeds it
+    CHECK_EQ(g.node[5].depth, 3);
+    CHECK_EQ(g.node[NAV_OUT].depth, 4);                                         // OUT under everything, the end's + beside it
+    CHECK_EQ(g.node[NAV_PLUSM].depth, 4);
+    CHECK_EQ(g.node[3].col, 2);  CHECK_EQ(g.node[3].depth, 1);                 // the LFO at its filter's layer, aside
+    CHECK_EQ(g.node[NAV_PLUS_MOD].col, 2);
+    CHECK_EQ(g.node[NAV_VOICE].kind, NODE_NONE);                                // (Modular: no voice node)
+    CHECK_EQ(g.rows, 5);
     CHECK_EQ(g.node[6].kind, NODE_NONE);                                        // no slot 6
     CHECK(has_edge(&g, 0, 1, EDGE_AUDIO));                                      // the cables, each as it is
     CHECK(has_edge(&g, 1, 4, EDGE_AUDIO));
@@ -63,7 +62,7 @@ TEST(the_graph_stands_the_audio_modules_in_order_of_their_cables_and_the_modulat
     CHECK(!has_edge(&g, 3, 1, EDGE_AUDIO));
 }
 
-TEST(a_synth_without_branches_has_one_chain_and_no_mix) {
+TEST(fm_has_its_voice_on_top_and_the_effects_under_it) {
     rack_t r;
     nav_graph_t g;
     rack_clear(&r);
@@ -71,14 +70,11 @@ TEST(a_synth_without_branches_has_one_chain_and_no_mix) {
     rack_append(&r, MOD_DELAY);
     rack_append(&r, MOD_REVERB);
     nav_build(&g, &r);
-    CHECK_EQ(g.node[NAV_MIX].kind, NODE_NONE);
-    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);                                  // (FM: its operators have their own envelopes)
-    CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);                               // the FM voice on top, row M under it
+    CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);                               // the FM voice on top, the effects under it
     CHECK_EQ(g.node[NAV_VOICE].depth, 0);
     CHECK_EQ(g.node[0].depth, 1);  CHECK_EQ(g.node[1].depth, 2);
+    CHECK_EQ(g.node[NAV_OUT].depth, 3);
     CHECK_EQ(g.node[NAV_PLUSM].depth, 3);
-    CHECK_EQ(g.node[NAV_PLUS1].kind, NODE_NONE);                                // no branches: no branch's +
-    CHECK_EQ(g.node[NAV_OUT].depth, 4);
     CHECK(has_edge(&g, NAV_VOICE, 0, EDGE_AUDIO));
     CHECK(has_edge(&g, 1, NAV_OUT, EDGE_AUDIO));
 }
@@ -123,10 +119,12 @@ TEST(the_floating_map_keeps_the_tiles_apart_on_the_screen_and_the_signal_running
     nav_build(&g, &r);
     nav_place(&g, &kMetrics);
     check_layout(&g, &kMetrics);
-    CHECK(g.node[0].x == g.node[1].x && g.node[2].x == g.node[1].x && g.node[4].x == g.node[1].x);   // the audio in one column (until ADR-054 step 3)
+    CHECK_EQ(g.node[0].y, g.node[2].y);                                          // the two oscillators side by side on top ...
+    CHECK(iabs(g.node[1].x - g.node[0].x) <= kMetrics.tile_w / 2);              // ... the filter under the first ...
+    CHECK(g.node[4].x > g.node[0].x - kMetrics.tile_w / 2 && g.node[4].x < g.node[2].x + kMetrics.tile_w / 2);   // ... the delay under both
     CHECK(g.node[4].y > g.node[1].y && g.node[NAV_OUT].y > g.node[5].y);       // the signal down, the OUT at the bottom
     CHECK_EQ(g.node[3].y, g.node[1].y);                                          // the LFO at the height of the filter it modulates ...
-    CHECK(abs(g.node[3].x - g.node[1].x - (kMetrics.tile_w + kMetrics.gap_x)) <= 1);   // ... right beside it (a pixel of rounding)
+    CHECK(g.node[3].x > g.node[1].x);                                            // ... on its right
     nav_build(&again, &r);                                                       // the same rack, the same picture
     nav_place(&again, &kMetrics);
     CHECK(memcmp(&g, &again, sizeof g) == 0);
@@ -173,9 +171,9 @@ TEST(the_cursor_goes_to_the_nearest_node_on_that_side_of_the_screen) {
     CHECK(top >= 0);
     for (int i = 0; i < NAV_NODES; i++) if (g.node[i].kind != NODE_NONE) CHECK(g.node[i].y >= g.node[top].y);
     CHECK_EQ(nav_move(&g, top, 'u'), -1);                                        // up from the top: the header
-    CHECK_EQ(nav_move(&g, 0, 'd'), 2);                                           // down the column: OC1, OC2, FL1, DL, RV
-    CHECK_EQ(nav_move(&g, 2, 'd'), 1);
-    CHECK_EQ(nav_move(&g, 1, 'u'), 2);
+    CHECK_EQ(nav_move(&g, 0, 'd'), 1);                                           // down a path, along its cable: OC1, FL1
+    CHECK_EQ(nav_move(&g, 1, 'u'), 0);
+    CHECK_EQ(nav_move(&g, 0, 'r'), 2);                                           // the other oscillator, beside it
     CHECK_EQ(nav_move(&g, 4, 'd'), 5);
     CHECK_EQ(nav_move(&g, 1, 'r'), 3);                                           // the LFO, beside the filter
     CHECK_EQ(nav_move(&g, 3, 'l'), 1);
@@ -218,12 +216,11 @@ TEST(the_joystick_walks_the_nodes_and_a_push_opens_the_nodes_page) {
     const ui_ctx_t c = ctx();
     screen_event(&scr_map_screen, &c, UI_NAV_DOWN);                              // from the header to the first node
     CHECK_EQ(ui_app.ui.row, 1);
-    screen_event(&scr_map_screen, &c, UI_NAV_DOWN);                              // down the column: the next module of the branch
+    screen_event(&scr_map_screen, &c, UI_NAV_DOWN);                              // down the signal: a module further down
     CHECK(ui_app.ui.row >= 2);
     CHECK(ui_app.ui.row - 1 < ui_app.rack.count);
-    screen_event(&scr_map_screen, &c, UI_NAV_UP);
-    screen_event(&scr_map_screen, &c, UI_NAV_UP);
-    CHECK_EQ(ui_app.ui.row, 0);                                                   // up from the top: the header
+    for (int k = 0; k < 8 && ui_app.ui.row != 0; k++) screen_event(&scr_map_screen, &c, UI_NAV_UP);
+    CHECK_EQ(ui_app.ui.row, 0);                                                   // up and up: the header
     screen_event(&scr_map_screen, &c, UI_NAV_DOWN);
     screen_event(&scr_map_screen, &c, UI_LATCH);                                  // a push: the node's menu, Edit first
     CHECK(ui_app.ui.rack_menu);
@@ -641,7 +638,7 @@ TEST(zoomed_out_the_view_scrolls_over_a_graph_bigger_than_the_screen) {
             synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
         }
         for (int i = 0; i < NAV_NODES; i++) {
-            if (gr.node[i].kind != NODE_MODULE && gr.node[i].kind != NODE_MIX && gr.node[i].kind != NODE_OUT) continue;
+            if (gr.node[i].kind != NODE_MODULE && gr.node[i].kind != NODE_OUT) continue;
             ui_app.ui.row = i + 1;
             synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
             CHECK(cursor_on_map(&cv));
@@ -659,7 +656,7 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
     map_on_sample_rack();
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
-    ui_app.ui.row = NAV_PLUS1 + 1;                                                 // on branch 1's "+"
+    ui_app.ui.row = NAV_PLUSM + 1;                                                 // on the end's "+"
     CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
     ui_app.ui.now_ms = 1000;
     synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, ui_app.display);
@@ -694,13 +691,13 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
         for (int d = 0; d < 4; d++) {
             const int to = map_move(at, "udlr"[d]);
             if (to < 0 || seen[to]) continue;
-            CHECK(g.node[to].kind == NODE_MODULE || g.node[to].kind == NODE_MIX || g.node[to].kind == NODE_OUT || g.node[to].kind == NODE_AMP);
+            CHECK(g.node[to].kind == NODE_MODULE || g.node[to].kind == NODE_OUT || g.node[to].kind == NODE_VOICE);
             seen[to] = true;
             stack[n++] = to;
         }
     }
     for (int i = 0; i < NAV_NODES; i++)
-        if (g.node[i].kind == NODE_MODULE || g.node[i].kind == NODE_MIX || g.node[i].kind == NODE_OUT) CHECK(seen[i]);
+        if (g.node[i].kind == NODE_MODULE || g.node[i].kind == NODE_OUT) CHECK(seen[i]);
     CHECK(rack_delete(&ui_app.rack, 3));                                           // the LFO goes: the graph moves again, one node fewer
     ui_app.ui.row = 1;
     ui_app.ui.now_ms += 33;
@@ -710,188 +707,214 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
     CHECK(!synth_ui_map_animating(&ui_app.ui));
 }
 
-// Zoomed out, a push on a module opens the graph's menu: Connect (a modulator, an oscillator), Disconnect all (while it has a modulation
-// cable), Delete. Connect: a push on the target, then the rack's Prm and Dpth for it; Back or a zoom cancels (a popup says so); the module
-// itself, the MIX or the OUT is refused and the choosing goes on.
-// ui->row of the graph's item k (after the rack's): 0 Mod to, 1 Audio to, 2..11 the cable rows, 12 Disconnect all, 13 Delete, 14 Prm, 15 Dpth / Lvl
-#define GRAPH_ROW(k) MENU_ROW(10 + (k))
+// The node's menu, the same at every zoom (ADR-054 step 3; the user: "the options available in both zoom levels must be available too").
+// Its items in their order (scr_map.c k_items): ui->row of item i is MENU_ROW(i).
+enum { MI_EDIT, MI_TYPE, MI_INSERT, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 10, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
+       MI_CPRM, MI_CAMT, MI_ATYPE, MI_AADD };
 static void push_on(int node) { ui_app.ui.row = node + 1; frame(); ev(UI_LATCH); frame(); }
-
-TEST(zoomed_out_a_push_offers_connect_disconnect_all_and_delete) {
-    map_on_sample_rack();                                                          // slot 1 the filter, 2 the second oscillator, 3 the LFO -> the filter
-    const ui_ctx_t c = ctx();
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
-    frame();
-    push_on(1);                                                                    // the filter: no Mod to (it modulates nothing), Audio to first
-    CHECK(ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(1));
-    ev(UI_NAV_DOWN);                                                               // its cable, to the delay
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(2));
-    CHECK(scr_map_screen.back(&c));
-    CHECK(!ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.map_act, 0);
-    push_on(NAV_OUT);                                                              // the OUT: no menu
-    CHECK(!ui_app.ui.rack_menu);
-
-    push_on(3);                                                                    // the LFO: Mod to first (no Audio to: it is no audio module)
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(0));
-    ev(UI_NAV_DOWN);                                                               // its target, a row
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(2));
-    ev(UI_NAV_DOWN);                                                               // Disconnect all
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(12));
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.slot[3].tgt_id, 0);
-    CHECK(ui_app.ui.rack_dirty);
-    CHECK(!ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.row, 4);                                                    // back on the LFO
-
-    push_on(3);
-    ev(UI_LATCH);                                                                  // Connect: now choosing
-    CHECK_EQ(ui_app.ui.map_act, 2);
-    CHECK(!ui_app.ui.rack_menu);
-    push_on(3);                                                                    // itself: refused, still choosing
-    CHECK_STR(ui_app.ui.rack_msg, "Pick another module");
-    CHECK_EQ(ui_app.ui.map_act, 2);
-    push_on(NAV_OUT);
-    CHECK_STR(ui_app.ui.rack_msg, "OUT takes no modulation");
-    CHECK_EQ(ui_app.ui.map_act, 2);
-    push_on(2);                                                                    // branch 2's oscillator: taken; then its parameter and depth
-    CHECK_EQ(ui_app.rack.slot[3].tgt_id, ui_app.rack.slot[2].id);
-    CHECK(ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.map_act, 3);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(4));                                          // Prm
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(5));                                          // Dpth, and nothing else of the rack's menu
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(5));
-    CHECK(scr_map_screen.back(&c));
-    CHECK(!ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.map_act, 0);
-
-    ui_app.ui.rack_msg[0] = 0;                                                     // a zoom while choosing: cancelled, and the zoom happens
-    push_on(3);
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.ui.map_act, 2);
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
-    CHECK_EQ(ui_app.ui.map_act, 0);
-    CHECK_EQ(ui_app.ui.map_zoom, -2);
-    CHECK_STR(ui_app.ui.rack_msg, "Connect cancelled");
-    frame();
-    ui_app.ui.rack_msg[0] = 0;                                                     // Back while choosing: cancelled
-    push_on(3);
-    ev(UI_LATCH);
-    CHECK(scr_map_screen.back(&c));
-    CHECK_EQ(ui_app.ui.map_act, 0);
-    CHECK_STR(ui_app.ui.rack_msg, "Connect cancelled");
-    CHECK_EQ(ui_app.rack.slot[3].tgt_id, ui_app.rack.slot[2].id);                // (nothing changed)
-
-    const int count = ui_app.rack.count;                                           // Delete
-    push_on(2);                                                                    // the oscillator: Mod to, Audio to, its cable (to the delay), ...
-    for (int i = 0; i < 4; i++) ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(13));
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.count, count - 1);
-    CHECK_EQ(ui_app.rack.slot[2].tgt_id, 0);                                       // (the LFO, now slot 2, lost its target with it)
-    CHECK_EQ(ui_app.ui.map_act, 0);
-    CHECK(!ui_app.ui.rack_menu);
+static void focus_item(int i) { ui_app.ui.row = MENU_ROW(i); }
+// The menu's rows as the joystick walks down them from the first (ui->row values), and their count.
+static int walk_menu(int *rows) {
+    int n = 0;
+    rows[n++] = ui_app.ui.row;
+    for (int k = 0; k < 30; k++) {
+        const int before = ui_app.ui.row;
+        ev(UI_NAV_DOWN);
+        if (ui_app.ui.row == before) break;
+        rows[n++] = ui_app.ui.row;
+    }
+    return n;
 }
 
-// Audio to, the cable rows and a second target: a push on a processor further down makes an audio cable and shows its Lvl; a cable row's
-// left / right sets its level, a push removes it; Mod to on a modulator that has a target already makes a cable with its own Prm and Dpth.
-TEST(zoomed_out_audio_to_and_the_cable_rows) {
-    map_on_sample_rack();                                                          // slot 0 OSC -> 1 FILTER, 2 OSC, 3 LFO -> the filter (and their cables)
-    const ui_ctx_t c = ctx();
-    CHECK(rack_insert_row(&ui_app.rack, 3, 1, MOD_FILTER));                        // a filter with no cables (slot 3; the LFO now 4)
-    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
-    const int audio = ui_app.rack.n_cables;                                        // (the sample rack's own)
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
-    frame();
-    push_on(0);                                                                    // the first oscillator: Audio to
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(1));
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.ui.map_act, 4);                                                // choosing (audio)
-    push_on(2);                                                                    // an oscillator: takes no audio
-    CHECK(strstr(ui_app.ui.rack_msg, "takes no audio") != NULL);
-    push_on(3);                                                                    // the new filter: taken
-    CHECK_EQ(ui_app.rack.n_cables, audio + 1);
-    CHECK_EQ(ui_app.rack.cable[audio].kind, CABLE_AUDIO);
-    CHECK_EQ(ui_app.ui.map_act, 5);                                                // its Lvl, alone
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(15));
-    ev(UI_NAV_LEFT);                                                               // 1.00 -> 0.95
-    CHECK_EQ((int)(ui_app.rack.cable[audio].amt * 100 + 0.5f), 95);
-    CHECK(scr_map_screen.back(&c));
-    CHECK_EQ(ui_app.ui.map_act, 0);
-
-    push_on(0);                                                                    // its rows: its cable to the first filter, then the new one
-    ev(UI_NAV_DOWN);
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(2));
-    const int k0 = rack_audio_cable(&ui_app.rack, 0, 1, 0);
-    CHECK(k0 >= 0);
-    ev(UI_NAV_LEFT);                                                               // that cable's level
-    CHECK_EQ((int)(ui_app.rack.cable[k0].amt * 100 + 0.5f), 95);
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(3));
-    ev(UI_LATCH);                                                                  // a push: that cable goes
-    CHECK_EQ(ui_app.rack.n_cables, audio);
-    CHECK(rack_audio_cable(&ui_app.rack, 0, 3, 0) < 0);
-    CHECK_STR(ui_app.ui.rack_msg, "Cable removed");
-    CHECK(ui_app.ui.rack_menu);                                                    // (the menu stays)
-    CHECK(scr_map_screen.back(&c));
-
-    push_on(4);                                                                    // the LFO, on the filter already: Mod to the oscillator too
-    ev(UI_LATCH);
-    push_on(0);
-    CHECK_EQ(ui_app.rack.n_cables, audio + 1);
-    CHECK_EQ(ui_app.rack.cable[audio].kind, CABLE_MOD);
-    CHECK_EQ(ui_app.rack.slot[4].tgt_id, ui_app.rack.slot[1].id);                  // (its first target stays)
-    CHECK_EQ(ui_app.ui.map_act, 5);                                                // the cable's Prm and Dpth
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(14));
-    ev(UI_NAV_RIGHT);                                                              // the next parameter
-    CHECK_EQ(ui_app.rack.cable[audio].param, 1);
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(15));
-    CHECK(scr_map_screen.back(&c));
-    push_on(4);                                                                    // its two targets, two rows; the first removed, the cable takes its place
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, GRAPH_ROW(2));
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.slot[4].tgt_id, ui_app.rack.slot[0].id);
-    CHECK_EQ(ui_app.rack.slot[4].tgt_param, 1);
-    CHECK_EQ(ui_app.rack.n_cables, audio);
+TEST(a_push_opens_the_same_menu_at_every_zoom) {
+    int want_fl[32], want_lf[32], n_fl = 0, n_lf = 0;
+    for (int z = 1; z >= -2; z--) {
+        map_on_sample_rack();                                                      // slot 1 the filter, 3 the LFO -> the filter
+        ui_app.ui.map_zoom = (int8_t)z;
+        frame();
+        int rows[32];
+        push_on(1);                                                                // the filter: Edit first, Audio to, its cable, Para ...
+        CHECK(ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_EDIT));
+        int n = walk_menu(rows);
+        if (z == 1) { n_fl = n; memcpy(want_fl, rows, sizeof rows); }
+        CHECK_EQ(n, n_fl);
+        for (int k = 0; k < n && k < n_fl; k++) CHECK_EQ(rows[k], want_fl[k]);
+        bool audio = false, para = false, cable = false, del = false;
+        for (int k = 0; k < n; k++) {
+            audio |= rows[k] == MENU_ROW(MI_AUDIO); para |= rows[k] == MENU_ROW(MI_PARA);
+            cable |= rows[k] == MENU_ROW(MI_K0); del |= rows[k] == MENU_ROW(MI_DELETE);
+        }
+        CHECK(audio && para && cable && del);
+        ev(UI_BACK);
+        CHECK(!ui_app.ui.rack_menu);
+        push_on(3);                                                                // the LFO: Edit, Mod to, its target, Disconnect all, Delete
+        n = walk_menu(rows);
+        if (z == 1) { n_lf = n; memcpy(want_lf, rows, sizeof rows); }
+        CHECK_EQ(n, n_lf);
+        for (int k = 0; k < n && k < n_lf; k++) CHECK_EQ(rows[k], want_lf[k]);
+        CHECK_EQ(rows[0], MENU_ROW(MI_EDIT));
+        CHECK_EQ(rows[1], MENU_ROW(MI_CONNECT));
+    }
 }
 
-// The Add menu: a push on the header (no node selected) offers a module of any type (its full name), its row (an audio module), Add: it
-// joins no chain (its neighbours chain past it) and the user cables it. Back closes it, the focus on the header.
-#define ADD_ROW(k) GRAPH_ROW(16 + (k))                 // ui->row of the Add menu's item k (0 Type, 1 Row, 2 Add)
-TEST(a_push_on_the_header_adds_a_module_outside_the_chains) {
-    map_on_sample_rack();                                                          // slot 1: branch 1's filter, its last audio module
+// Mod to, Disconnect all and Delete, at the tiles' zoom and zoomed out: Mod to chooses with a push on the target (the module itself, the
+// OUT refused, the choosing goes on), then the new target's Prm and Dpth; Back or a zoom cancels (a popup says so).
+TEST(mod_to_disconnect_all_and_delete_at_every_zoom) {
+    for (int z = 0; z >= -1; z--) {
+        map_on_sample_rack();                                                      // slot 1 the filter, 2 the second oscillator, 3 the LFO -> the filter
+        const ui_ctx_t c = ctx();
+        ui_app.ui.map_zoom = (int8_t)z;
+        frame();
+        push_on(3);
+        focus_item(MI_UNLINK);
+        ev(UI_LATCH);                                                              // Disconnect all
+        CHECK_EQ(ui_app.rack.slot[3].tgt_id, 0);
+        CHECK(ui_app.ui.rack_dirty);
+        CHECK(!ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.row, 4);                                                // back on the LFO
+
+        push_on(3);
+        focus_item(MI_CONNECT);
+        ev(UI_LATCH);                                                              // Mod to: now choosing
+        CHECK_EQ(ui_app.ui.map_act, 2);
+        CHECK(!ui_app.ui.rack_menu);
+        push_on(3);                                                                // itself: refused, still choosing
+        CHECK_STR(ui_app.ui.rack_msg, "Pick another module");
+        CHECK_EQ(ui_app.ui.map_act, 2);
+        push_on(NAV_OUT);
+        CHECK_STR(ui_app.ui.rack_msg, "OUT takes no modulation");
+        CHECK_EQ(ui_app.ui.map_act, 2);
+        push_on(2);                                                                // the second oscillator: taken; then its parameter and depth
+        CHECK_EQ(ui_app.rack.slot[3].tgt_id, ui_app.rack.slot[2].id);
+        CHECK(ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.map_act, 3);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_FPRM));
+        ev(UI_NAV_DOWN);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_FDPTH));                               // Dpth, and nothing else
+        ev(UI_NAV_DOWN);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_FDPTH));
+        CHECK(scr_map_screen.back(&c));
+        CHECK(!ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.ui.map_act, 0);
+
+        ui_app.ui.rack_msg[0] = 0;                                                 // a zoom while choosing: cancelled, and the zoom happens
+        push_on(3);
+        focus_item(MI_CONNECT);
+        ev(UI_LATCH);
+        CHECK_EQ(ui_app.ui.map_act, 2);
+        CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
+        CHECK_EQ(ui_app.ui.map_act, 0);
+        CHECK_EQ(ui_app.ui.map_zoom, z - 1);
+        CHECK_STR(ui_app.ui.rack_msg, "Connect cancelled");
+        frame();
+        ui_app.ui.rack_msg[0] = 0;                                                 // Back while choosing: cancelled
+        push_on(3);
+        focus_item(MI_CONNECT);
+        ev(UI_LATCH);
+        CHECK(scr_map_screen.back(&c));
+        CHECK_EQ(ui_app.ui.map_act, 0);
+        CHECK_STR(ui_app.ui.rack_msg, "Connect cancelled");
+        CHECK_EQ(ui_app.rack.slot[3].tgt_id, ui_app.rack.slot[2].id);            // (nothing changed)
+
+        const int count = ui_app.rack.count;                                       // Delete
+        push_on(2);
+        focus_item(MI_DELETE);
+        ev(UI_LATCH);
+        CHECK_EQ(ui_app.rack.count, count - 1);
+        CHECK_EQ(ui_app.rack.slot[2].tgt_id, 0);                                   // (the LFO, now slot 2, lost its target with it)
+        CHECK_EQ(ui_app.ui.map_act, 0);
+        CHECK(!ui_app.ui.rack_menu);
+    }
+}
+
+// Audio to, the cable rows and a second target, at the tiles' zoom and zoomed out: a push on a module that takes audio makes a cable and
+// shows its Lvl; a cable row's left / right sets its level, a push removes it; Mod to on a modulator that has a target already makes a
+// cable with its own Prm and Dpth.
+TEST(audio_to_and_the_cable_rows_at_every_zoom) {
+    for (int z = 0; z >= -2; z -= 2) {
+        map_on_sample_rack();                                                      // slot 0 OSC -> 1 FILTER, 2 OSC, 3 LFO -> the filter (and their cables)
+        const ui_ctx_t c = ctx();
+        CHECK(rack_insert_row(&ui_app.rack, 3, 1, MOD_FILTER));                    // a filter with no cables (slot 3; the LFO now 4)
+        synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
+        const int audio = ui_app.rack.n_cables;                                    // (the sample rack's own)
+        ui_app.ui.map_zoom = (int8_t)z;
+        frame();
+        push_on(0);                                                                // the first oscillator: Audio to
+        focus_item(MI_AUDIO);
+        ev(UI_LATCH);
+        CHECK_EQ(ui_app.ui.map_act, 4);                                            // choosing (audio)
+        push_on(2);                                                                // an oscillator: takes no audio
+        CHECK(strstr(ui_app.ui.rack_msg, "takes no audio") != NULL);
+        push_on(3);                                                                // the new filter: taken
+        CHECK_EQ(ui_app.rack.n_cables, audio + 1);
+        CHECK_EQ(ui_app.rack.cable[audio].kind, CABLE_AUDIO);
+        CHECK_EQ(ui_app.ui.map_act, 5);                                            // its Lvl, alone
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
+        ev(UI_NAV_LEFT);                                                           // 1.00 -> 0.95
+        CHECK_EQ((int)(ui_app.rack.cable[audio].amt * 100 + 0.5f), 95);
+        CHECK(scr_map_screen.back(&c));
+        CHECK_EQ(ui_app.ui.map_act, 0);
+
+        push_on(0);                                                                // its rows: its cable to the first filter, then the new one
+        focus_item(MI_K0);
+        const int k0 = rack_audio_cable(&ui_app.rack, 0, 1, 0);
+        CHECK(k0 >= 0);
+        ev(UI_NAV_LEFT);                                                           // that cable's level
+        CHECK_EQ((int)(ui_app.rack.cable[k0].amt * 100 + 0.5f), 95);
+        ev(UI_NAV_DOWN);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_K0 + 1));
+        ev(UI_LATCH);                                                              // a push: that cable goes
+        CHECK_EQ(ui_app.rack.n_cables, audio);
+        CHECK(rack_audio_cable(&ui_app.rack, 0, 3, 0) < 0);
+        CHECK_STR(ui_app.ui.rack_msg, "Cable removed");
+        CHECK(ui_app.ui.rack_menu);                                                // (the menu stays)
+        CHECK(scr_map_screen.back(&c));
+
+        push_on(4);                                                                // the LFO, on the filter already: Mod to the oscillator too
+        focus_item(MI_CONNECT);
+        ev(UI_LATCH);
+        push_on(0);
+        CHECK_EQ(ui_app.rack.n_cables, audio + 1);
+        CHECK_EQ(ui_app.rack.cable[audio].kind, CABLE_MOD);
+        CHECK_EQ(ui_app.rack.slot[4].tgt_id, ui_app.rack.slot[1].id);              // (its first target stays)
+        CHECK_EQ(ui_app.ui.map_act, 5);                                            // the cable's Prm and Dpth
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CPRM));
+        ev(UI_NAV_RIGHT);                                                          // the next parameter
+        CHECK_EQ(ui_app.rack.cable[audio].param, 1);
+        ev(UI_NAV_DOWN);
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
+        CHECK(scr_map_screen.back(&c));
+        push_on(4);                                                                // its two targets, two rows; the first removed, the cable takes its place
+        focus_item(MI_K0);
+        ev(UI_LATCH);
+        CHECK_EQ(ui_app.rack.slot[4].tgt_id, ui_app.rack.slot[0].id);
+        CHECK_EQ(ui_app.rack.slot[4].tgt_param, 1);
+        CHECK_EQ(ui_app.rack.n_cables, audio);
+    }
+}
+
+// The Add menu: a push on the header (no node selected) offers a module of any type (its full name) and Add: it has no cables, the user
+// cables it. Back closes it, the focus on the header.
+TEST(a_push_on_the_header_adds_a_module_with_no_cables) {
+    map_on_sample_rack();
     const ui_ctx_t c = ctx();
     ui_app.ui.row = 0;
     frame();
     ev(UI_LATCH);
     CHECK(ui_app.ui.rack_menu);
     CHECK_EQ(ui_app.ui.map_act, 6);
-    CHECK_EQ(ui_app.ui.row, ADD_ROW(0));
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_ATYPE));
     CHECK(scr_map_screen.back(&c));                                                // Back: closed, on the header
     CHECK(!ui_app.ui.rack_menu);
     CHECK_EQ(ui_app.ui.row, 0);
 
     ev(UI_LATCH);
-    ui_app.ui.rack_row = 0;
-    ui_app.ui.rack_type = MOD_DELAY - 1;
-    ev(UI_NAV_RIGHT);                                                              // a delay runs once on all the voices: row M only
-    CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
-    CHECK_EQ(ui_app.ui.rack_row, ROW_M);
     ui_app.ui.rack_type = MOD_FILTER - 1;
     ev(UI_NAV_RIGHT);                                                              // the type, by left / right
     CHECK_EQ(ui_app.ui.rack_type, MOD_FILTER);
     ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, ADD_ROW(1));                                           // its row (an audio module)
-    ui_app.ui.rack_row = 0;
-    ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, ADD_ROW(2));
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_AADD));
     const int count = ui_app.rack.count;
     ev(UI_LATCH);                                                                  // Add
     CHECK_EQ(ui_app.rack.count, count + 1);
@@ -899,7 +922,6 @@ TEST(a_push_on_the_header_adds_a_module_outside_the_chains) {
     CHECK(fl >= 0 && fl < ui_app.rack.count);
     if (fl < 0 || fl >= ui_app.rack.count) return;
     CHECK_EQ(ui_app.rack.slot[fl].type, MOD_FILTER);
-    CHECK_EQ(ui_app.rack.slot[fl].row, 0);
     CHECK_EQ(rack_audio_ins(&ui_app.rack, fl), 0);                                // nothing in, nothing out (ADR-054: no chain)
     CHECK_EQ(rack_audio_outs(&ui_app.rack, fl), 0);
     CHECK(rack_audio_cable(&ui_app.rack, 1, 4, 0) >= 0);                           // the filter that was there still goes to the delay
@@ -907,13 +929,13 @@ TEST(a_push_on_the_header_adds_a_module_outside_the_chains) {
     CHECK(!ui_app.ui.rack_menu);
     CHECK(rack_audio_connect(&ui_app.rack, 0, fl, 0));                             // then cabled by hand
 
-    ui_app.ui.row = 0;                                                             // a modulator: no row to choose
+    ui_app.ui.row = 0;                                                             // a modulator
     frame();
     ev(UI_LATCH);
     ui_app.ui.rack_type = MOD_LFO;
     frame();
     ev(UI_NAV_DOWN);
-    CHECK_EQ(ui_app.ui.row, ADD_ROW(2));
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_AADD));
     ev(UI_LATCH);
     CHECK_EQ(ui_app.rack.slot[ui_app.ui.row - 1].type, MOD_LFO);
     CHECK_EQ(ui_app.rack.slot[ui_app.ui.row - 1].tgt_id, 0);
@@ -944,7 +966,6 @@ TEST(disconnect_all_removes_a_modules_cables_both_ways) {
 /* ---------------- editing on the map: the rack's menu on its nodes ---------------- */
 
 static int find_slot(module_type_t t, int from) { for (int i = from; i < ui_app.rack.count; i++) if (ui_app.rack.slot[i].type == t) return i; return -1; }
-static void focus_item(int i) { ui_app.ui.row = MENU_ROW(i); }
 
 TEST(the_plus_at_the_end_of_the_signal_inserts_a_module_there) {
     map_on_sample_rack();
@@ -952,11 +973,11 @@ TEST(the_plus_at_the_end_of_the_signal_inserts_a_module_there) {
     ui_app.ui.row = NAV_PLUSM + 1;
     ev(UI_LATCH);                                                                  // the +'s menu: Type and Insert (no Edit: no module)
     CHECK(ui_app.ui.rack_menu);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(1));
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_TYPE));
     CHECK(!rack_is_modulator((module_type_t)ui_app.ui.rack_type));                // a type that fits the signal
     ui_app.ui.rack_type = MOD_SAT;
     ev(UI_NAV_DOWN);                                                               // down to Insert
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(2));
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_INSERT));
     ev(UI_LATCH);
     CHECK_EQ(ui_app.rack.count, count + 1);
     const int sa = find_slot(MOD_SAT, 0);                                          // after the reverb, before OUT (ADR-054: rack_append)
@@ -1001,8 +1022,8 @@ TEST(insert_on_a_module_puts_the_new_one_on_its_cable_in_and_delete_removes_it) 
     CHECK(rack_audio_cable(&ui_app.rack, 0, 1, 0) < 0);
     const int count = ui_app.rack.count;
     ui_app.ui.row = sa + 1;
-    ev(UI_LATCH);                                                                  // its menu: Delete is the last item
-    focus_item(9);
+    ev(UI_LATCH);                                                                  // its menu: Delete
+    focus_item(MI_DELETE);
     ev(UI_LATCH);
     CHECK_EQ(ui_app.rack.count, count - 1);
     CHECK_EQ(ui_app.rack.slot[1].type, MOD_FILTER);
@@ -1206,7 +1227,6 @@ TEST(fm_has_a_voice_node_whose_page_holds_the_patch_and_every_operator) {
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
     CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);
-    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);
     ev(UI_LATCH);                                                                   // a push: its page at once
     CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);

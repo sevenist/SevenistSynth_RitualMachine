@@ -16,7 +16,6 @@ TEST(input_type_has_an_in_node_with_its_page) {
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
     CHECK_EQ(g.node[NAV_VOICE].kind, NODE_VOICE);                       // the input on top, row M under it
-    CHECK_EQ(g.node[NAV_AMP].kind, NODE_NONE);                          // (no branches: no AMP, no MIX)
     CHECK(synth_ui_node_has_page(&ui_app.rack, NAV_VOICE));
     int defs[UI_NODE_PAGES];
     CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 1);

@@ -1756,6 +1756,18 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         }
         return visible(ritual_rect(what, index));
     };
+    // ... and a module type out of the list's view (the list scrolls at the smallest window): the wheel over the list
+    auto show_type = [&](module_type_t t) {
+        for (int k = 0; k < 40 && ritual_rect(3, t).w == 0; k++) {
+            gui_rect_t any = gui_rect(0, 0, 0, 0);
+            for (int i = 0; i < MOD_TYPE_COUNT && !any.w; i++) if (ritual_rect(3, i).w > 0) any = ritual_rect(3, i);
+            if (!any.w) return false;
+            in.x = any.x + 10; in.y = any.y + 3;
+            in.wheel = k < 20 ? -1 : 1;                                 // down first, then back up
+            step();
+        }
+        return ritual_rect(3, t).w > 0;
+    };
     step();
     step();
     CHECK(ritual_rect(0, fl).w > 0, "the filter's node is drawn");
@@ -1791,6 +1803,7 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     step();
     {
         const gui_rect_t R = ritual_rect(4, 0);
+        show_type(MOD_CHORUS);
         drag(ritual_rect(3, MOD_CHORUS), R.x + 4, R.y + R.h - 6, 0);
     }
     const int ch = id_of(MOD_CHORUS);
@@ -1804,6 +1817,7 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     show(0, fl);
     {
         auto [fx, fy] = center(ritual_rect(0, fl));
+        show_type(MOD_SAT);
         drag(ritual_rect(3, MOD_SAT), fx, fy, 0);
     }
     const int sat = id_of(MOD_SAT);
@@ -1815,6 +1829,7 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     show(0, fl);
     {
         auto [fx, fy] = center(ritual_rect(0, fl));
+        show_type(MOD_LFO);
         drag(ritual_rect(3, MOD_LFO), fx, fy, 0);
     }
     step();                                                             // (its node: drawn from the next frame on)
@@ -1897,6 +1912,39 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         }
         key(WG_KEY_ESC, 0);
         CHECK(!wg_menu_is_open(&c, 0), "Esc closes it");
+    }
+    // Insert: before the filter (on its cable in) from its menu, then before OUT (the end of the signal) by a right click on OUT
+    {
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        auto right = [&](gui_rect_t t) {
+            auto [x, y] = center(t);
+            in.x = x; in.y = y; in.buttons = WG_BTN_RIGHT; in.pressed = WG_BTN_RIGHT; step();
+            in.buttons = 0; in.released = WG_BTN_RIGHT; step();
+        };
+        show(0, fl);
+        right(ritual_rect(0, fl));
+        const int before = item_of("Insert before...");
+        CHECK(before > 0 && c.menu_item[before].enabled, "the filter's menu: Insert before");
+        CHECK(item_of("Insert after...") > 0, "... and Insert after");
+        if (before > 0) pick_item(before);
+        step();
+        const int eq_i = item_of(rack_type_name(MOD_EQ));
+        CHECK(wg_menu_is_open(&c, 0) && eq_i > 0, "Insert before: the processors' menu");
+        CHECK(item_of(rack_type_name(MOD_LFO)) < 0, "... no modulator in it");
+        int src = 0;                                                    // what feeds the filter (its first audio cable in)
+        for (int k = 0; k < r.n_cables && !src; k++) if (r.cable[k].kind == CABLE_AUDIO && r.cable[k].to == fl) src = r.cable[k].from;
+        if (eq_i > 0) pick_item(eq_i);
+        const int eq = id_of(MOD_EQ);
+        CHECK(eq && cabled(eq, fl) && src && cabled(src, eq) && !cabled(src, fl), "an EQ inserted before the filter, on its cable in");
+        step();
+        show(5, 0);
+        right(ritual_rect(5, 0));
+        const int ch_i = item_of(rack_type_name(MOD_CHORUS));
+        CHECK(wg_menu_is_open(&c, 0) && ch_i > 0, "a right click on OUT: Insert before it");
+        if (ch_i > 0) pick_item(ch_i);
+        const int cho = id_of(MOD_CHORUS);
+        CHECK(cho && rack_audio_cable(&r, rack_find(&r, cho), RACK_OUT, 0) >= 0, "a chorus at the end of the signal, into OUT");
+        step();
     }
     // FM: its voice on top, selected by a click, its route (the delay, where the per-voice part met what runs once)
     r.cfg.type = SYNTH_FM;

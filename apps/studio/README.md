@@ -222,8 +222,12 @@ The status line at the bottom says what the control under the pointer is and wha
   added), Ctrl+A, Esc. The voice is selected by a click too. The arrows walk the graph as the board's joystick does.
 - **Editing:** Ctrl+C / X / V / D (the copy keeps its values, its targets and its cables out: between the copied modules, to OUT,
   to a module outside the copy when it is there), Delete or Backspace (what fed the module then feeds where it went).
-- **A module's menu (right click):** Cut, Copy, Paste, Duplicate, Delete; Random values, Vary values, Init values; Para; Remove its
-  cables.
+- **A module's menu (right click):** Insert before..., Insert after...; Cut, Copy, Paste, Duplicate, Delete; Random values, Vary
+  values, Init values; Para; Remove its cables.
+- **Insert:** a menu of the processors (the list's groups; one the rack would refuse there is greyed). Before a module: on its first
+  audio cable in (none: cabled into it); after a module or the voice: on its first cable out (none: cabled from it into OUT). A
+  right click on OUT is Insert before it (the end of the signal), on the voice Insert after it. Before is offered on what takes
+  audio, after on what makes it (not on a modulator).
 - **Cables:** drag the small square on a module's (or the voice's) right edge onto another module or OUT: a menu says what it can
   do there (its audio in, a Mixer's input 1..4; "Modulate <value>" for a modulator or an oscillator; a refusal and why). A knob's
   menu also has "Modulate <value> with" any modulator of the rack, or a new LFO or envelope, cabled at once. The inspector lists a

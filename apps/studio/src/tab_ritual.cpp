@@ -8,7 +8,8 @@
 //   right    the 16 macros (4 layers of 4: none held, Shift, Mod, Shift + Mod on the board) and the selected one's destinations
 //
 // The pointer: a click selects (Ctrl: adds or takes away, Shift: a range), a drag on the rack's empty ground selects a zone, the small
-// square on a module's right edge drags a cable (onto another module or OUT: a menu of what it can drive), a right click opens a menu,
+// square on a module's right edge drags a cable (onto another module or OUT: a menu of what it can drive), a right click opens a menu
+// (a module's: Insert before / after it; OUT's: Insert before it, the voice's: Insert after it),
 // the wheel scrolls (on a knob: turns it). The keys (nothing focused): the arrows walk the nodes, Delete, Ctrl+C / X / V / D / A, Ctrl+R
 // randomize (Ctrl+Shift+R: a variation), Esc.
 #include <algorithm>
@@ -37,7 +38,7 @@ constexpr int kFileH = file_block_h(kFileRows, true);
 constexpr int kPalRow = 11;
 
 // The menus (wg_menu_*): one id each.
-enum Menu { M_TILE = 1, M_GROUND, M_KNOB, M_CONNECT, M_MACRO };
+enum Menu { M_TILE = 1, M_GROUND, M_KNOB, M_CONNECT, M_MACRO, M_INSERT };
 int menu_id(int m) { return WG_ID(F_RM_MENU, m); }
 
 Sound &S() { return rm::sound(); }
@@ -53,7 +54,8 @@ struct Ritual {
     int file_sel = 0, drive_sel = 0;
     bool band = false, band_add = false;        // a zone being drawn on the rack's ground
     int bx = 0, by = 0;
-    int menu_target = 0;                        // the module a tile menu is about
+    int menu_target = 0;                        // the node a tile menu or the Insert menu is about (a module's id, kVoice, kOut)
+    bool insert_after = true;                   // the Insert menu: after the node, or before it
     ctl_target_t menu_knob{};                   // the knob menu's value
     int menu_knob_slot = -1, menu_knob_i = -1;
     int link_from = 0, link_to = 0;             // the connect menu: module ids (or kVoice / kOut)
@@ -125,6 +127,58 @@ void say_refused(module_type_t type) {
     message("%s cannot go there (the graph's rules: a resonator after what runs once, the 4 voice buses)", rack_type_name(type));
 }
 
+// The first audio cable into a slot or OUT (-1: none).
+int first_in(const rack_t &r, int end) {
+    const int id = end == RACK_OUT ? RACK_ID_OUT : end >= 0 && end < r.count ? r.slot[end].id : -1;
+    for (int k = 0; k < r.n_cables; k++) if (r.cable[k].kind == CABLE_AUDIO && r.cable[k].to == id) return k;
+    return -1;
+}
+
+// Where Insert can put a processor by `a` (a slot, RACK_VOICE, RACK_OUT): after an audio module or the voice, before what takes audio
+// or OUT.
+bool can_insert_after(const rack_t &r, int a) { return a == RACK_VOICE || (a >= 0 && rack_slot_is_audio(&r, a)); }
+bool can_insert_before(const rack_t &r, int a) { return a == RACK_OUT || (a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))); }
+
+// A processor put by `a`: after it on its first audio cable out (none: cabled from it into OUT), or before it on its first audio cable
+// in (none: cabled into it; OUT: at the end of the signal, rack_append). Returns its slot (RACK_NONE: refused, the rack maybe changed).
+int put_processor(rack_t &r, module_type_t type, int a, bool after) {
+    if (after) {
+        if (!can_insert_after(r, a)) return RACK_NONE;
+        if (a == RACK_VOICE) rack_voice_own(&r);                            // (its routes kept: the new one goes on the first)
+        const int k = first_out(r, a);
+        if (k >= 0) return rack_insert_on_cable(&r, k, type);
+        const int m = rack_add(&r, type);
+        return m != RACK_NONE && rack_audio_connect(&r, a, m, 0) && rack_audio_connect(&r, m, RACK_OUT, 0) ? m : RACK_NONE;
+    }
+    if (!can_insert_before(r, a)) return RACK_NONE;
+    if (a == RACK_OUT) return rack_append(&r, type);
+    const int id = r.slot[a].id, k = first_in(r, a);
+    if (k >= 0) return rack_insert_on_cable(&r, k, type);
+    const int m = rack_add(&r, type);
+    return m != RACK_NONE && rack_audio_connect(&r, m, rack_find(&r, id), 0) ? m : RACK_NONE;
+}
+
+// What a module added says.
+void say_added(int m, module_type_t type) {
+    const rack_t &r = RK();
+    char nm[16];
+    rack_slot_name(&r, m, nm, sizeof nm);
+    const bool cabled = rack_audio_ins(&r, m) + rack_audio_outs(&r, m) + rack_mod_targets(&r, m) > 0;
+    message(cabled ? "%s %s added" : "%s %s added: cable it (drag the square on its edge)", nm, rack_type_name(type));
+}
+
+// Insert: a processor before or after a node (`at`: a module's id, kVoice, kOut).
+void insert_new(module_type_t type, int at, bool after) {
+    rack_t &r = RK();
+    static rack_t old;
+    old = r;
+    const int m = rack_is_processor(type) ? put_processor(r, type, end_of(at), after) : RACK_NONE;
+    if (m == RACK_NONE) { r = old; say_refused(type); return; }
+    select_only(r.slot[m].id);
+    changed();
+    say_added(m, type);
+}
+
 // A new module put by a node (`at`: a module's id, kVoice, kOut; 0: none). Onto an audio module or the voice, a processor goes after it
 // (on its first audio cable out; with none, cabled from it into OUT); onto OUT, at the end of the signal (rack_append); a modulator onto
 // a module modulates its first value; a source onto a module that takes audio feeds it; anywhere else it has no cables yet.
@@ -136,12 +190,8 @@ void place_new(module_type_t type, int at) {
     const bool proc = rack_is_processor(type), source = type == MOD_OSC || type == MOD_SAMPLER;
     int m = RACK_NONE;
     if (a == RACK_OUT && proc) m = rack_append(&r, type);
-    else if (proc && (a == RACK_VOICE || (a >= 0 && rack_slot_is_audio(&r, a)))) {
-        if (a == RACK_VOICE) rack_voice_own(&r);                            // (its routes kept: the new one goes on the first)
-        const int k = first_out(r, a);
-        if (k >= 0) m = rack_insert_on_cable(&r, k, type);
-        else if ((m = rack_add(&r, type)) != RACK_NONE && !(rack_audio_connect(&r, a, m, 0) && rack_audio_connect(&r, m, RACK_OUT, 0))) m = RACK_NONE;
-    } else if (rack_is_modulator(type) && a >= 0) {
+    else if (proc && can_insert_after(r, a)) m = put_processor(r, type, a, true);
+    else if (rack_is_modulator(type) && a >= 0) {
         if ((m = rack_add(&r, type)) != RACK_NONE) rack_set_target(&r, m, a, 0);   // (refused: no target yet)
     } else if (source && a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))) {
         if ((m = rack_add(&r, type)) != RACK_NONE) rack_audio_connect(&r, m, a, 0);
@@ -149,10 +199,7 @@ void place_new(module_type_t type, int at) {
     if (m == RACK_NONE) { r = old; say_refused(type); return; }
     select_only(r.slot[m].id);
     changed();
-    char nm[16];
-    rack_slot_name(&r, m, nm, sizeof nm);
-    const bool cabled = rack_audio_ins(&r, m) + rack_audio_outs(&r, m) + rack_mod_targets(&r, m) > 0;
-    message(cabled ? "%s %s added" : "%s %s added: cable it (drag the square on its edge)", nm, rack_type_name(type));
+    say_added(m, type);
 }
 
 // Where a new module goes when it is not dropped: by the selection (as a drop on it), else a processor at the end of the signal.
@@ -526,6 +573,38 @@ void draw_file(wg_ctx_t &c, gui_rect_t R) {
 
 /* ---------------- the rack ---------------- */
 
+// Opens the Insert menu by a node (`at`: a module's id, kVoice, kOut); from another menu's item, where that menu was.
+void open_insert(wg_ctx_t &c, int at, bool after, bool from_menu) {
+    const gui_rect_t was = c.menu_r;
+    g.menu_target = at;
+    g.insert_after = after;
+    wg_menu_open(&c, menu_id(M_INSERT));
+    if (from_menu) c.menu_r = gui_rect(was.x + 12, was.y + 12, 0, 0);
+}
+
+// Insert: the processors (the list's order and groups), each where the rack takes it (a probe copy says).
+void insert_menu(wg_ctx_t &c) {
+    const int m = menu_id(M_INSERT);
+    if (!wg_menu_is_open(&c, m)) return;
+    rack_t &r = RK();
+    const int a = end_of(g.menu_target);
+    if (a == RACK_NONE || !(g.insert_after ? can_insert_after(r, a) : can_insert_before(r, a))) { wg_menu_close(&c); return; }
+    char nm[16], title[48];
+    end_name(a, nm, sizeof nm);
+    std::snprintf(title, sizeof title, "INSERT %s %s", g.insert_after ? "AFTER" : "BEFORE", nm);
+    wg_menu_title(&c, m, title);
+    static rack_t probe;
+    const char *head = nullptr;
+    for (const PalEntry &e : palette()) {
+        if (e.head) { head = e.head; continue; }
+        if (!rack_is_processor(e.type)) continue;
+        if (head) { wg_menu_separator(&c, m); head = nullptr; }
+        probe = r;
+        const bool ok = put_processor(probe, e.type, a, g.insert_after) != RACK_NONE;
+        if (wg_menu_item(&c, m, rack_type_name(e.type), rack_type_code(e.type), ok)) { insert_new(e.type, g.menu_target, g.insert_after); return; }
+    }
+}
+
 void tile_menu(wg_ctx_t &c) {
     const int m = menu_id(M_TILE);
     if (!wg_menu_is_open(&c, m)) return;
@@ -536,6 +615,9 @@ void tile_menu(wg_ctx_t &c) {
     rack_slot_name(&r, k, nm, sizeof nm);
     std::snprintf(title, sizeof title, "%s %s%s", nm, rack_type_name(static_cast<module_type_t>(r.slot[k].type)), g.sel.size() > 1 ? " (+ selection)" : "");
     wg_menu_title(&c, m, title);
+    if (wg_menu_item(&c, m, "Insert before...", "", can_insert_before(r, k))) open_insert(c, g.menu_target, false, true);
+    if (wg_menu_item(&c, m, "Insert after...", "", can_insert_after(r, k))) open_insert(c, g.menu_target, true, true);
+    wg_menu_separator(&c, m);
     if (wg_menu_item(&c, m, "Cut", "Ctrl+X", true)) { copy_sel(); delete_sel(); }
     if (wg_menu_item(&c, m, "Copy", "Ctrl+C", true)) copy_sel();
     if (wg_menu_item(&c, m, "Paste", "Ctrl+V", !g_clip.slots.empty())) paste();
@@ -806,17 +888,20 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
             }
             if (c.active == id && (in.pressed & WG_BTN_LEFT) && !is_sel(nid) && !(in.mods & (WG_MOD_CTRL | WG_MOD_SHIFT))) select_only(nid);
         }
-        if (k != RACK_NONE && inside(tr, in.x, in.y) && (in.pressed & WG_BTN_RIGHT)) {
-            if (!is_sel(nid)) select_only(nid);
-            g.menu_target = nid;
-            wg_menu_open(&c, menu_id(M_TILE));
+        if (inside(tr, in.x, in.y) && (in.pressed & WG_BTN_RIGHT)) {
+            if (k != RACK_NONE) {
+                if (!is_sel(nid)) select_only(nid);
+                g.menu_target = nid;
+                wg_menu_open(&c, menu_id(M_TILE));
+            } else open_insert(c, nid, is_voice, false);                      // OUT: Insert before it; the voice: after it
         }
         if (hot) {
             char d[64];
             if (k != RACK_NONE) {
                 rack_describe(&r, k, d, sizeof d);
                 wg_set_hint(&c, "%s  click: select (Ctrl adds, Shift a range), right click: menu; a module dropped on it goes after it", d);
-            } else wg_set_hint(&c, is_out ? "OUT, the master: a module dropped here goes at the end of the signal" : "The voice: click for its cables; a module dropped on it goes after it");
+            } else wg_set_hint(&c, is_out ? "OUT, the master: a module dropped here goes at the end of the signal; right click: Insert before it"
+                                          : "The voice: click for its cables; a module dropped on it goes after it; right click: Insert after it");
         }
         int v;
         if (!is_voice && wg_drop_target(&c, tr, kDndRmOut, &v) && v != nid) {
@@ -1365,6 +1450,7 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     draw_macros(c, right);
     keys(c);
     tile_menu(c);
+    insert_menu(c);
     ground_menu(c);
     connect_menu(c);
     knob_menu(c);

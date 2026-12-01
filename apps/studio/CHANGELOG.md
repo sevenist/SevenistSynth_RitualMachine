@@ -2,6 +2,14 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-01: RITUAL's Insert
+
+- **Insert before... / Insert after...** in a module's menu, a menu of the processors: before it on its first audio cable in, after
+  it on its first cable out (none: cabled into it, or from it into OUT). A right click on OUT: Insert before it (the end of the
+  signal); on the voice (FM, Strings, Input): Insert after it. The types the rack would refuse there are greyed (a probe copy).
+- Self-test: Insert before the filter (an EQ on its cable in) and before OUT (a chorus into OUT); the module list scrolled to a type
+  before it is dragged (the LFO was out of the list's view at the smallest window). 9805 checks pass.
+
 ## 2026-12-01: RITUAL on the graph (the Ritual Machine's ADR-054, step 5)
 
 - **The rack is a graph**, drawn as the board's map lays it out: each module under what feeds it, OUT at the bottom, the

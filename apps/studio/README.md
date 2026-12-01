@@ -15,8 +15,8 @@ worked with the mouse and the keyboard. It has four tabs:
   Snare's wires and gate, the hat's metal ...) and the basics (oscillator, envelopes, LFO, filter, EQ, VCA, mixer, delay). A patch
   can be exported as a SynthLab synth (C++ that runs on the board) or as the Ritual Machine engine's graph, with a list of the
   modules the engine still lacks.
-- **RITUAL**: the Ritual Machine's synth (its Modular type) as its rack: rows 1 and 2, the AMP that ends them, the MIX and row M, every
-  module's values as knobs, its 16 macros. It plays through the Ritual Machine's own engine and saves the board's own preset files, on
+- **RITUAL**: the Ritual Machine's synth as its rack, a graph of modules and cables (as the board's map draws it; FM, Strings and
+  Input: their voice in front of it), every module's values as knobs, its 16 macros. It plays through the Ritual Machine's own engine and saves the board's own preset files, on
   the simulator's card and on the board's card in a card reader.
 
 Every edit of every tab can be undone (Ctrl+Z) and redone (Ctrl+Y). A right click opens a menu wherever there is something to do.
@@ -32,7 +32,7 @@ at the next build.
 .\apps\studio\build\studio.exe              # the window: resize it freely, F11 (or Alt+Enter) for full screen; the picture fills it
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
-.\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "Preset 1"   # the RITUAL tab with a preset of the simulator's card
+.\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054)
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
@@ -47,7 +47,7 @@ Everywhere:
 | arrows, Page Up / Down | the focused control's value (Shift: finer); Home / End: its ends; Delete: its default; Enter: a button |
 | Esc | no focus (on RITUAL: nothing selected; in a menu: closes it) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | undo, redo (the top bar's Undo / Redo). Every edit counts; a drag or a burst of wheel turns is one step; a load, New and Revert too. 200 steps per synth and for the preset |
-| right click | a menu: on a knob (default, copy / paste the value, the macros on it), on RITUAL's modules, rows and macros. In a menu: a click (either button), or the arrows and Enter; Esc or a click outside closes it |
+| right click | a menu: on a knob (default, copy / paste the value, the macros on it), on RITUAL's modules, its empty ground and macros. In a menu: a click (either button), or the arrows and Enter; Esc or a click outside closes it |
 | Ctrl+C, Ctrl+V over a knob | copy its value, paste one (the system's clipboard: between knobs, between studios) |
 | Ctrl+click on a knob or a slider | its default (as a double click); Ctrl+wheel on a knob: ten steps |
 | F11, Alt+Enter | full screen, and back. The window can also be resized freely: the pixels are scaled by a whole number (the largest that leaves at least 800 x 480), and the tabs use all the room there is, with no border |
@@ -59,7 +59,7 @@ Everywhere:
 | F7 / F8 | the previous / next synth |
 | Ctrl+S | save (Save in the top bar); Revert goes back to what was saved |
 | Ctrl+Shift+S | save as: SOUND the named sound, RITUAL the preset under a name typed then |
-| Ctrl+N | new: SOUND every value at its default, RITUAL one oscillator into a filter |
+| Ctrl+N | new: SOUND every value at its default, RITUAL one oscillator into a filter and the amp (a Gain and its envelope) |
 | typing a name | Ctrl+V pastes, Backspace (Ctrl: a word), Enter keeps, Esc drops |
 
 The status line at the bottom says what the control under the pointer is and what it does.
@@ -208,30 +208,30 @@ The status line at the bottom says what the control under the pointer is and wha
 - **The layout:** on the left the modules (by kind) and the preset's block; in the middle the general settings (Voices, Glide,
   Legato), the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
   Shift, with Mod, with both), and the selected macro's destinations.
-- **The rack:** rows 1 and 2 (the branches: their audio modules in chain order, then their modulators), the AMP (the amplitude
-  envelope that ends them), and row M after the MIX (the branches' levels and pans), to the output. Arrows are the chain cables; a
-  dotted line a modulation; a plain line an audio cable beyond the chains. A shared module (Para, row M, a heavy effect) has a tinted
-  frame.
-- **Adding a module:** drag it from the list onto a row (a marker shows where it lands), or double click it / Enter: after the
-  selected module, in its row. A right click on a row's empty ground: Paste here, Select all, Add (the common modules). The rack's
-  rules hold, and a refusal says why: a source runs per voice (rows 1 and 2, not after a row's shared part), a heavy effect runs
-  once on the sum, 16 modules at most.
-- **Selecting:** a click (Ctrl+click adds or takes away, Shift+click a range in the row), a drag on the empty ground (a zone; Ctrl /
-  Shift: added), Ctrl+A, Esc. The AMP and the MIX are selected by a click too.
-- **Moving:** drag a module (or the selection) to a place of any row; Ctrl or Alt held at the drop copies it instead. Alt+Left /
-  Right: one place along its row, Alt+Up / Down: to the next row. The inspector's 1 / 2 / M buttons: its row.
-- **Editing:** Ctrl+C / X / V / D (paste after the selection; the copy keeps its values, its targets and the cables between the copied
-  modules; a target outside the copy is kept when that module is there), Delete or Backspace.
-- **A module's menu (right click):** Cut, Copy, Paste after, Duplicate, Delete; Random values, Vary values, Init values; Move to row
-  1 / 2 / M; Para; Remove its cables.
-- **Cables:** drag the small square on a module's right edge onto another module: a menu says what it can do there (its audio in;
-  "Modulate <value>" for a modulator or an oscillator; a refusal and why). A knob's menu also has "Modulate <value> with" any
-  modulator of the rack, or a new LFO or envelope, cabled at once. The inspector lists a modulator's target (two steppers: the module,
-  the value) and every cable out of the module with its level or depth (x: remove), and an audio module's chain cable (its level, Cut
-  / Join).
+- **The rack (ADR-054: a graph):** the modules and their cables as the board's map lays them out, the signal running down to OUT, a
+  module under what feeds it, the modulators beside what they modulate. FM, Strings and Input: their voice on top (the per-voice
+  part a Modular patch left them is not drawn: it does not play there). A plain line is an audio cable, a dotted one a modulation; a
+  module that runs once (Para, a heavy effect, what one of those feeds) has a tinted frame and says "once". The wheel scrolls it;
+  the view follows the selection.
+- **Adding a module:** drag it from the list onto a module (a processor goes after it, on its first cable out; a modulator
+  modulates its first value; a source feeds it), onto OUT (at the end of the signal) or onto the empty ground (no cables yet); or
+  double click it / Enter: as a drop on the selection. A right click on the empty ground: Paste, Select all, Add (the common
+  modules, no cables). The rack's rules hold, and a refusal says why: 24 modules at most, a resonator never after what runs once,
+  4 places where the voices meet what runs once; FM, Strings and Input take no source (they play their own voice).
+- **Selecting:** a click (Ctrl+click adds or takes away, Shift+click a range), a drag on the empty ground (a zone; Ctrl / Shift:
+  added), Ctrl+A, Esc. The voice is selected by a click too. The arrows walk the graph as the board's joystick does.
+- **Editing:** Ctrl+C / X / V / D (the copy keeps its values, its targets and its cables out: between the copied modules, to OUT,
+  to a module outside the copy when it is there), Delete or Backspace (what fed the module then feeds where it went).
+- **A module's menu (right click):** Cut, Copy, Paste, Duplicate, Delete; Random values, Vary values, Init values; Para; Remove its
+  cables.
+- **Cables:** drag the small square on a module's (or the voice's) right edge onto another module or OUT: a menu says what it can
+  do there (its audio in, a Mixer's input 1..4; "Modulate <value>" for a modulator or an oscillator; a refusal and why). A knob's
+  menu also has "Modulate <value> with" any modulator of the rack, or a new LFO or envelope, cabled at once. The inspector lists a
+  modulator's target (two steppers: the module, the value), the module's audio cables in and every cable out with its level or
+  depth (x: remove); the voice's: its cables (its last one stays: the voice always goes somewhere).
 - **Values:** the selected module's as knobs (drag, wheel, arrows; double click or Ctrl+click: default; right click: menu); a
-  modulator's depth in its target's unit. The AMP: the envelope (Atk, Dec, Sus, Rel, Hold, curves). The MIX: each branch's level and
-  pan. With nothing selected: the help, and what the rack holds.
+  modulator's depth in its target's unit. The amp is a Gain and an envelope on its Lvl (New has one). With nothing selected: the
+  help, and what the rack holds.
 - **Macros:** turn one; drag the handle under it onto a value's knob (or another macro's: it drives that one). It starts 30 % wide
   around the value, so nothing jumps; drag the ring around the knob to set Max (Shift: Min). Under the macros: the selected one's
   destinations (x removes), Min, Max, Curve. A right click on a macro: clear it, set it to 50 %, drive another macro.

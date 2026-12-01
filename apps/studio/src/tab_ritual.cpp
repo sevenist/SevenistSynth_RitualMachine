@@ -1,15 +1,16 @@
-// The RITUAL tab: the Ritual Machine's synth (its Modular type), built and played with the mouse and the keyboard by the board's own
-// engine, saved as the board's presets (rm_host.h).
+// The RITUAL tab: the Ritual Machine's synth, built and played with the mouse and the keyboard by the board's own engine, saved as the
+// board's presets (rm_host.h). The synth's rack is a graph of modules and cables (ADR-054): the tab draws it as the board's map lays it
+// out (core/nav_graph.h), the signal running down to OUT, the modulators beside what they modulate.
 //
-//   left     the modules (drag one onto a row, or double click / Enter: after the selection), then the preset's file block
-//   centre   the general settings, the rack (rows 1 and 2, the AMP that ends them, row M after the MIX), the selection's values
+//   left     the modules (drag one onto a module: after it, a modulator on it; onto OUT: at the end of the signal; onto the ground: no
+//            cables yet; or double click / Enter: after the selection), then the preset's file block
+//   centre   the general settings, the rack (the graph; FM, Strings and Input: their voice on top), the selection's values and cables
 //   right    the 16 macros (4 layers of 4: none held, Shift, Mod, Shift + Mod on the board) and the selected one's destinations
 //
-// The pointer: a click selects (Ctrl: adds or takes away, Shift: a range in the row), a drag on the rack's empty ground selects a zone,
-// a drag of a module moves it (Ctrl or Alt held at the drop: a copy), the small square on a module's right edge drags a cable (onto
-// another module: a menu of what it can drive), a right click opens a menu, the wheel scrolls (on a knob: turns it). The keys (nothing
-// focused): the arrows walk the modules, Alt + arrows move the selection, Delete, Ctrl+C / X / V / D / A, Ctrl+R randomize (Ctrl+Shift+R:
-// a variation), Esc.
+// The pointer: a click selects (Ctrl: adds or takes away, Shift: a range), a drag on the rack's empty ground selects a zone, the small
+// square on a module's right edge drags a cable (onto another module or OUT: a menu of what it can drive), a right click opens a menu,
+// the wheel scrolls (on a knob: turns it). The keys (nothing focused): the arrows walk the nodes, Delete, Ctrl+C / X / V / D / A, Ctrl+R
+// randomize (Ctrl+Shift+R: a variation), Esc.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,6 +21,7 @@
 #include "rm_host.h"
 #include "studio.h"
 #include "control/curve.h"
+#include "core/nav_graph.h"
 
 namespace studio {
 
@@ -27,16 +29,15 @@ namespace {
 using rm::Sound;
 
 constexpr int kLeftW = 152, kMacW = 190;
-constexpr int kGenH = 18, kLaneH = 50, kTileW = 54, kTileH = 38, kPitch = 64, kLabelW = 16, kMixW = 40, kAmpW = 40;
+constexpr int kGenH = 18, kTileW = 54, kTileH = 38, kGapX = 12, kGapY = 18, kPad = 6;
 constexpr int kCellW = 46, kCellH = 58;
-constexpr int kAmp = 1000, kMix = 1001;                     // the AMP and MIX nodes as selections (module ids are 1..255)
+constexpr int kVoice = 1000, kOut = 1001;                   // the voice (FM, Strings, Input) and OUT as nodes (module ids are 1..253)
 constexpr int kFileRows = 6;
 constexpr int kFileH = file_block_h(kFileRows, true);
 constexpr int kPalRow = 11;
-constexpr uint8_t kPanKind = 0xF0;                          // a branch's pan as a knob's target (not a macro target on the board)
 
 // The menus (wg_menu_*): one id each.
-enum Menu { M_TILE = 1, M_LANE, M_KNOB, M_CONNECT, M_MACRO };
+enum Menu { M_TILE = 1, M_GROUND, M_KNOB, M_CONNECT, M_MACRO };
 int menu_id(int m) { return WG_ID(F_RM_MENU, m); }
 
 Sound &S() { return rm::sound(); }
@@ -45,7 +46,7 @@ rack_t &RK() { return rm::sound().rack; }
 struct Tile { int id; gui_rect_t r; };
 
 struct Ritual {
-    std::vector<int> sel;                       // module ids (or kAmp / kMix alone)
+    std::vector<int> sel;                       // module ids (or kVoice alone)
     int primary = 0, anchor = 0;                // the one the inspector shows; the start of a Shift range
     int scroll = 0, pal_scroll = 0, insp_scroll = 0;
     int macro_sel = 0, dest_sel = 0;
@@ -53,14 +54,16 @@ struct Ritual {
     bool band = false, band_add = false;        // a zone being drawn on the rack's ground
     int bx = 0, by = 0;
     int menu_target = 0;                        // the module a tile menu is about
-    int menu_row = 0, menu_pos = 0;             // the lane menu: where Paste / Add go
     ctl_target_t menu_knob{};                   // the knob menu's value
     int menu_knob_slot = -1, menu_knob_i = -1;
-    int link_from = 0, link_to = 0;             // the connect menu: module ids
+    int link_from = 0, link_to = 0;             // the connect menu: module ids (or kVoice / kOut)
     uint32_t seed = 1;
+    nav_graph_t graph{};                        // the rack's graph as laid out (nav_place), kept while the rack's shape is the same
+    uint32_t layout_key = 0;
+    int scrolled_for = 0;                       // the selection the view last followed
     // this frame's layout
-    gui_rect_t lanes{}, lane[RACK_ROWS]{}, amp{}, mix{}, insp{};
-    std::vector<Tile> tiles[RACK_ROWS];
+    gui_rect_t rack{}, insp{};
+    std::vector<Tile> tiles;                    // the nodes on show: modules, the voice, OUT
     bool over_knob = false;                     // the pointer is on a value's knob (Ctrl+C / V copy a value, not modules)
     std::vector<gui_rect_t> knob_r;             // the inspector's knobs, the macros' handles, the list's entries (the self-test's)
     gui_rect_t handle_r[SYNTH_UI_MACROS]{};
@@ -68,7 +71,10 @@ struct Ritual {
 } g;
 
 bool inside(gui_rect_t r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
-int slot_of(int id) { return id > 0 && id < kAmp ? rack_find(&RK(), id) : RACK_NONE; }
+int slot_of(int id) { return id > 0 && id < kVoice ? rack_find(&RK(), id) : RACK_NONE; }
+bool has_voice() { return synth_type_has_voice(RK().cfg.type) != 0; }
+// A cable's end in the rack's terms: a slot, RACK_VOICE, RACK_OUT (RACK_NONE: nothing).
+int end_of(int id) { return id == kVoice ? (has_voice() ? RACK_VOICE : RACK_NONE) : id == kOut ? RACK_OUT : slot_of(id); }
 bool is_sel(int id) { return std::find(g.sel.begin(), g.sel.end(), id) != g.sel.end(); }
 void changed() { rm::preset_dirty = true; }
 
@@ -77,11 +83,11 @@ void select_none() { g.sel.clear(); g.primary = g.anchor = 0; }
 void toggle_sel(int id) {
     auto it = std::find(g.sel.begin(), g.sel.end(), id);
     if (it != g.sel.end()) { g.sel.erase(it); if (g.primary == id) g.primary = g.sel.empty() ? 0 : g.sel.back(); }
-    else { if (id >= kAmp || (!g.sel.empty() && g.sel[0] >= kAmp)) g.sel.clear(); g.sel.push_back(id); g.primary = g.anchor = id; }
+    else { if (id >= kVoice || (!g.sel.empty() && g.sel[0] >= kVoice)) g.sel.clear(); g.sel.push_back(id); g.primary = g.anchor = id; }
 }
-void tidy_sel() {                               // ids of modules that went
+void tidy_sel() {                               // ids of modules that went (and the voice of a type that has none)
     std::vector<int> keep;
-    for (int id : g.sel) if (id >= kAmp || slot_of(id) != RACK_NONE) keep.push_back(id);
+    for (int id : g.sel) if ((id == kVoice && has_voice()) || slot_of(id) != RACK_NONE) keep.push_back(id);
     g.sel = keep;
     if (!is_sel(g.primary)) g.primary = g.sel.empty() ? 0 : g.sel.back();
 }
@@ -94,72 +100,65 @@ std::vector<int> sel_slots() {
     return s;
 }
 
-// A row's modules as the rack shows them: its audio modules in chain order, then its modulators.
-std::vector<int> row_ids(int row) {
-    std::vector<int> a, m;
-    for (int i = 0; i < RK().count; i++) {
-        if (RK().slot[i].row != row) continue;
-        (rack_is_audio(static_cast<module_type_t>(RK().slot[i].type)) ? a : m).push_back(RK().slot[i].id);
-    }
-    a.insert(a.end(), m.begin(), m.end());
-    return a;
-}
-int n_audio(int row) {
-    int n = 0;
-    for (int i = 0; i < RK().count; i++) n += RK().slot[i].row == row && rack_is_audio(static_cast<module_type_t>(RK().slot[i].type));
-    return n;
-}
-
-// Where a module dropped at x in `row` goes in the slot order (before that slot; count: the end).
-int insert_pos(int row, int x, bool audio) {
+// A node's name: a module's ("5 FL"), the voice's ("FM", "STR", "IN"), "OUT".
+void end_name(int end, char *out, int n) {
     const rack_t &r = RK();
-    int last = -1;
-    for (int i = 0; i < r.count; i++) if (r.slot[i].row == row) last = i;
-    if (!audio) return last >= 0 ? last + 1 : r.count;
-    for (const Tile &t : g.tiles[row]) {
-        const int k = slot_of(t.id);
-        if (k == RACK_NONE || !rack_is_audio(static_cast<module_type_t>(r.slot[k].type))) continue;
-        if (x < t.r.x + t.r.w / 2) return k;
-    }
-    int last_audio = -1;
-    for (int i = 0; i < r.count; i++) if (r.slot[i].row == row && rack_is_audio(static_cast<module_type_t>(r.slot[i].type))) last_audio = i;
-    return last_audio >= 0 ? last_audio + 1 : (last >= 0 ? last + 1 : r.count);
+    if (end == RACK_OUT) std::snprintf(out, static_cast<size_t>(n), "OUT");
+    else if (end == RACK_VOICE) std::snprintf(out, static_cast<size_t>(n), "%s", synth_type_is_fm(r.cfg.type) ? "FM" : synth_type_is_input(r.cfg.type) ? "IN" : "STR");
+    else if (end >= 0 && end < r.count) rack_slot_name(&r, end, out, n);
+    else if (n > 0) out[0] = 0;
 }
 
-const char *row_name(int row) { return row == ROW_M ? "row M" : row == 0 ? "row 1" : "row 2"; }
+// The first audio cable out of a slot or the voice (-1: none).
+int first_out(const rack_t &r, int end) {
+    const int id = end == RACK_VOICE ? RACK_ID_VOICE : end >= 0 && end < r.count ? r.slot[end].id : -1;
+    for (int k = 0; k < r.n_cables; k++) if (r.cable[k].kind == CABLE_AUDIO && r.cable[k].from == id) return k;
+    return -1;
+}
 
-// Why the rack would refuse `type` at `pos` of `row`.
-void say_refused(module_type_t type, int row, int pos) {
+// Why the rack would refuse `type`.
+void say_refused(module_type_t type) {
     const rack_t &r = RK();
     if (r.count >= RACK_MAX) { message("The rack is full: %d modules at most", RACK_MAX); return; }
     if (type == MOD_MSEQ) for (int i = 0, n = 0; i < r.count; i++) if (r.slot[i].type == MOD_MSEQ && ++n >= MS_POOL) { message("%d motion sequencers at most", MS_POOL); return; }
-    if (rack_type_voice_only(type) && row == ROW_M) { message("%s runs per voice: rows 1 and 2 only", rack_type_name(type)); return; }
-    if (rack_type_voice_only(type)) { message("%s runs per voice: not after the shared part of %s (a Para point, a heavy effect)", rack_type_name(type), row_name(row)); return; }
-    if (rack_type_shared_only(type)) { message("%s runs once on the sum: no per-voice module may follow it in %s", rack_type_name(type), row_name(row)); return; }
-    (void)pos;
-    message("%s cannot go there", rack_type_name(type));
+    if (rack_type_voice_only(type) && has_voice()) { message("%s runs per voice: %s plays its own voice", rack_type_name(type), synth_type_name(static_cast<synth_type_t>(r.cfg.type))); return; }
+    message("%s cannot go there (the graph's rules: a resonator after what runs once, the 4 voice buses)", rack_type_name(type));
 }
 
-bool add_module(module_type_t type, int row, int pos) {
-    if (!rack_insert_row(&RK(), pos, row, type)) { say_refused(type, row, pos); return false; }
-    select_only(RK().slot[pos].id);
+// A new module put by a node (`at`: a module's id, kVoice, kOut; 0: none). Onto an audio module or the voice, a processor goes after it
+// (on its first audio cable out; with none, cabled from it into OUT); onto OUT, at the end of the signal (rack_append); a modulator onto
+// a module modulates its first value; a source onto a module that takes audio feeds it; anywhere else it has no cables yet.
+void place_new(module_type_t type, int at) {
+    rack_t &r = RK();
+    static rack_t old;
+    old = r;
+    const int a = end_of(at);
+    const bool proc = rack_is_processor(type), source = type == MOD_OSC || type == MOD_SAMPLER;
+    int m = RACK_NONE;
+    if (a == RACK_OUT && proc) m = rack_append(&r, type);
+    else if (proc && (a == RACK_VOICE || (a >= 0 && rack_slot_is_audio(&r, a)))) {
+        if (a == RACK_VOICE) rack_voice_own(&r);                            // (its routes kept: the new one goes on the first)
+        const int k = first_out(r, a);
+        if (k >= 0) m = rack_insert_on_cable(&r, k, type);
+        else if ((m = rack_add(&r, type)) != RACK_NONE && !(rack_audio_connect(&r, a, m, 0) && rack_audio_connect(&r, m, RACK_OUT, 0))) m = RACK_NONE;
+    } else if (rack_is_modulator(type) && a >= 0) {
+        if ((m = rack_add(&r, type)) != RACK_NONE) rack_set_target(&r, m, a, 0);   // (refused: no target yet)
+    } else if (source && a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))) {
+        if ((m = rack_add(&r, type)) != RACK_NONE) rack_audio_connect(&r, m, a, 0);
+    } else m = rack_add(&r, type);
+    if (m == RACK_NONE) { r = old; say_refused(type); return; }
+    select_only(r.slot[m].id);
     changed();
     char nm[16];
-    rack_slot_name(&RK(), pos, nm, sizeof nm);
-    message("%s %s added to %s", nm, rack_type_name(type), row_name(row));
-    return true;
+    rack_slot_name(&r, m, nm, sizeof nm);
+    const bool cabled = rack_audio_ins(&r, m) + rack_audio_outs(&r, m) + rack_mod_targets(&r, m) > 0;
+    message(cabled ? "%s %s added" : "%s %s added: cable it (drag the square on its edge)", nm, rack_type_name(type));
 }
 
-// Where a new module goes when it is not dropped: after the selection, in its row; else a source or a processor at the end of row 1, a
-// heavy effect at the end of row M.
+// Where a new module goes when it is not dropped: by the selection (as a drop on it), else a processor at the end of the signal.
 void add_here(module_type_t type) {
-    int row = rack_type_shared_only(type) ? ROW_M : 0, pos = -1;
-    const int k = slot_of(g.primary);
-    if (k != RACK_NONE && !(rack_type_voice_only(type) && RK().slot[k].row == ROW_M)) { row = RK().slot[k].row; pos = k + 1; }
-    if (pos < 0) pos = insert_pos(row, 1 << 20, rack_is_audio(type));
-    if (!rack_can_insert(&RK(), pos, row, type) && row != ROW_M && rack_can_insert(&RK(), insert_pos(ROW_M, 1 << 20, true), ROW_M, type))
-        row = ROW_M, pos = insert_pos(ROW_M, 1 << 20, true);
-    add_module(type, row, pos);
+    const int at = end_of(g.primary) != RACK_NONE ? g.primary : (rack_is_processor(type) ? kOut : 0);
+    place_new(type, at);
 }
 
 /* ---------------- the clipboard of modules ---------------- */
@@ -197,25 +196,25 @@ void copy_sel() {
     message("%d module(s) copied", static_cast<int>(c.slots.size()));
 }
 
-// Pastes the clipboard at `pos` of `row` (row < 0: each in its own row). The copy's targets and cables follow it; one to a module outside
-// it is kept when a module of that number and type is here. The pasted modules become the selection.
-void paste(int row, int pos) {
+// Pastes the clipboard: new modules with the copy's values. Their targets and cables follow them: between the copies, to OUT, and to a
+// module outside the copy when one of that number and type is here; each cable through the rack's rules (refused: left out). The pasted
+// modules become the selection.
+void paste() {
     if (g_clip.slots.empty()) { message("Nothing to paste: copy modules first (Ctrl+C)"); return; }
     rack_t &r = RK();
     std::vector<std::pair<int, int>> map;       // old id -> new id
     std::vector<int> made;
     int refused = 0;
     for (size_t i = 0; i < g_clip.slots.size(); i++) {
-        rack_slot_t s = g_clip.slots[i];
-        if (row >= 0) s.row = static_cast<uint8_t>(row);
-        const int at = rack_insert_slot(&r, std::min(pos, r.count), &s, s.type == MOD_MSEQ ? &g_clip.ms[i] : nullptr);
+        const rack_slot_t s = g_clip.slots[i];
+        const int at = rack_insert_slot(&r, r.count, &s, s.type == MOD_MSEQ ? &g_clip.ms[i] : nullptr);
         if (at == RACK_NONE) { refused++; continue; }
         map.push_back({g_clip.slots[i].id, r.slot[at].id});
         made.push_back(r.slot[at].id);
-        pos = at + 1;
     }
     auto remap = [&](int id) -> int {
         if (!id) return 0;
+        if (id == RACK_ID_OUT) return id;
         for (auto &m : map) if (m.first == id) return m.second;
         for (auto &o : g_clip.outside) {
             if (o.first != id) continue;
@@ -234,26 +233,23 @@ void paste(int row, int pos) {
     }
     for (const rack_cable_t &cb : g_clip.cables) {
         const int from = remap(cb.from), to = remap(cb.to);
-        if (!from || !to || r.n_cables >= RACK_CABLES || std::find(made.begin(), made.end(), from) == made.end()) continue;
-        rack_cable_t n = cb;
-        n.from = static_cast<uint8_t>(from);
-        n.to = static_cast<uint8_t>(to);
-        r.cable[r.n_cables++] = n;
+        if (!from || !to || std::find(made.begin(), made.end(), from) == made.end()) continue;
+        const int a = rack_find(&r, from), b = rack_find_end(&r, to);
+        const bool ok = cb.kind == CABLE_AUDIO ? rack_audio_connect(&r, a, b, cb.param) : rack_mod_connect(&r, a, b, cb.param);
+        if (ok && r.n_cables > 0 && cb.kind == CABLE_AUDIO) r.cable[r.n_cables - 1].amt = cb.amt;
+        else if (ok && cb.kind == CABLE_MOD) {                  // (a first target, or a cable: its depth as copied)
+            const int k = r.n_cables - 1;
+            if (k >= 0 && r.cable[k].kind == CABLE_MOD && r.cable[k].from == from && r.cable[k].to == to) r.cable[k].amt = cb.amt;
+        }
     }
-    if (made.empty()) { message("The rack refused the paste there (%s)", r.count >= RACK_MAX ? "full" : "the row's rules"); return; }
+    if (made.empty()) { message("The rack refused the paste (%s)", r.count >= RACK_MAX ? "full" : "its rules"); return; }
     g.sel = made;
     g.primary = g.anchor = made.back();
     changed();
-    if (refused) message("%d module(s) pasted, %d refused there (full, or the row's rules)", static_cast<int>(made.size()), refused);
+    if (refused) message("%d module(s) pasted, %d refused (full, or the rules)", static_cast<int>(made.size()), refused);
     else message("%d module(s) pasted", static_cast<int>(made.size()));
 }
 
-// Pastes after the selection (in its row), else at the end of the copy's own rows.
-void paste_here() {
-    const int k = slot_of(g.primary);
-    if (k != RACK_NONE) paste(RK().slot[k].row, k + 1);
-    else paste(-1, RK().count);
-}
 
 void delete_sel() {
     std::vector<int> ks = sel_slots();
@@ -268,35 +264,6 @@ void select_all() {
     g.sel.clear();
     for (int i = 0; i < RK().count; i++) g.sel.push_back(RK().slot[i].id);
     g.primary = g.anchor = g.sel.empty() ? 0 : g.sel.back();
-}
-
-// The selection moved before module `before` (0: the end) of `row`, in its order. False: the rack refused it, nothing moved.
-bool move_sel(int row, int before) {
-    rack_t &r = RK();
-    const rack_t old = r;
-    std::vector<int> ids;
-    for (int k : sel_slots()) ids.push_back(r.slot[k].id);
-    if (ids.empty()) return false;
-    if (std::find(ids.begin(), ids.end(), before) != ids.end()) {     // onto itself: before the next module that does not move
-        const std::vector<int> row_list = row_ids(row);
-        auto it = std::find(row_list.begin(), row_list.end(), before);
-        before = 0;
-        for (; it != row_list.end(); ++it) if (std::find(ids.begin(), ids.end(), *it) == ids.end()) { before = *it; break; }
-    }
-    for (int id : ids) {
-        const int s = rack_find(&r, id);
-        int p = r.count - 1;
-        if (before) { const int b = rack_find(&r, before); p = b > s ? b - 1 : b; }
-        if (!rack_move(&r, s, p, row)) {
-            r = old;
-            char nm[16];
-            rack_slot_name(&old, rack_find(&old, id), nm, sizeof nm);
-            message("%s cannot go there (%s's rules: a per-voice module before the shared part, a source not in row M)", nm, row_name(row));
-            return false;
-        }
-    }
-    changed();
-    return true;
 }
 
 /* ---------------- the values' knobs ---------------- */
@@ -335,10 +302,7 @@ void open_knob_menu(wg_ctx_t &c, const KnobSpec &k) {
     wg_menu_open(&c, menu_id(M_KNOB));
 }
 
-bool set_knob(const KnobSpec &k, float v) {
-    if (k.t.kind == kPanKind) { RK().br_pan[k.t.id] = std::round(v * 200.f - 100.f); return true; }
-    return rm::set_target_norm(S(), k.t, v);
-}
+bool set_knob(const KnobSpec &k, float v) { return rm::set_target_norm(S(), k.t, v); }
 
 void assign_macro(int m, const ctl_target_t &t, bool toggle) {
     mac_t &mc = S().ui.macro[m];
@@ -364,7 +328,7 @@ void assign_macro(int m, const ctl_target_t &t, bool toggle) {
 void draw_knob(wg_ctx_t &c, int id, gui_rect_t cell, KnobSpec &k) {
     const wg_input_t &in = *c.in;
     mac_t *set = S().ui.macro;
-    const bool macroable = k.t.kind != MACRO_NONE && k.t.kind != kPanKind;
+    const bool macroable = k.t.kind != MACRO_NONE;
     mac_t &sel = set[g.macro_sel];
     const int di = macroable ? mac_find(&sel, &k.t) : -1;
     uint16_t dots[8];
@@ -424,29 +388,6 @@ KnobSpec global_knob(param_id_t p) {
     return k;
 }
 
-KnobSpec mix_knob(int branch, bool pan) {
-    KnobSpec k;
-    static char labels[4][8];
-    std::snprintf(labels[branch * 2 + pan], sizeof labels[0], "%s %d", pan ? "Pan" : "Lvl", branch + 1);
-    k.label = labels[branch * 2 + pan];
-    if (pan) {
-        const int p = static_cast<int>(std::lround(RK().br_pan[branch]));
-        if (p == 0) std::snprintf(k.value, sizeof k.value, "C");
-        else std::snprintf(k.value, sizeof k.value, "%c%d", p < 0 ? 'L' : 'R', std::abs(p));
-        k.t = ctl_target(kPanKind, branch, 0);
-        k.v = (RK().br_pan[branch] + 100.f) / 200.f;
-        k.def = 0.5f;
-        k.steps = 201;
-    } else {
-        std::snprintf(k.value, sizeof k.value, "%d%%", ctl_pct(RK().br_lvl[branch]));
-        k.t = ctl_target(MACRO_MIX, branch, 0);
-        k.v = RK().br_lvl[branch];
-        k.def = 1.f;
-        k.steps = 101;
-    }
-    return k;
-}
-
 /* ---------------- drawing pieces ---------------- */
 
 uint16_t tile_color(const wg_theme_t &t, module_type_t type) {
@@ -456,23 +397,8 @@ uint16_t tile_color(const wg_theme_t &t, module_type_t type) {
     return t.accent;
 }
 
-void draw_arrow(wg_ctx_t &c, int x0, int x1, int y, uint16_t col) {
-    if (x1 - x0 < 4) return;
-    wg_fill(&c, gui_rect(x0, y, x1 - x0, 1), col);
-    wg_line(&c, x1 - 3, y - 2, x1, y, col);
-    wg_line(&c, x1 - 3, y + 2, x1, y, col);
-}
-
-void dotted(wg_ctx_t &c, int x0, int y0, int x1, int y1, uint16_t col) {
-    const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0)) / 2;
-    for (int i = 0; i <= n; i += 2) {
-        const int x = x0 + (x1 - x0) * i / std::max(1, n), y = y0 + (y1 - y0) * i / std::max(1, n);
-        wg_fill(&c, gui_rect(x, y, 1, 1), col);
-    }
-}
-
 gui_rect_t tile_of(int id) {
-    for (int row = 0; row < RACK_ROWS; row++) for (const Tile &t : g.tiles[row]) if (t.id == id) return t.r;
+    for (const Tile &t : g.tiles) if (t.id == id) return t.r;
     return gui_rect(0, 0, 0, 0);
 }
 
@@ -483,7 +409,7 @@ const std::vector<PalEntry> &palette() {
     static std::vector<PalEntry> p;
     if (!p.empty()) return p;
     p.push_back({"SOURCES", MOD_TYPE_COUNT}); for (auto t : {MOD_OSC, MOD_SAMPLER}) p.push_back({nullptr, t});
-    p.push_back({"SHAPE", MOD_TYPE_COUNT}); for (auto t : {MOD_FILTER, MOD_SAT, MOD_COMB, MOD_EQ, MOD_RING, MOD_GAIN, MOD_COMP}) p.push_back({nullptr, t});
+    p.push_back({"SHAPE", MOD_TYPE_COUNT}); for (auto t : {MOD_FILTER, MOD_SAT, MOD_COMB, MOD_EQ, MOD_RING, MOD_GAIN, MOD_MIXER, MOD_COMP}) p.push_back({nullptr, t});
     p.push_back({"MOTION FX", MOD_TYPE_COUNT}); for (auto t : {MOD_TREM, MOD_PHASER, MOD_FLANGER, MOD_CHORUS, MOD_ENSEMBLE}) p.push_back({nullptr, t});
     p.push_back({"SPACE / TIME", MOD_TYPE_COUNT}); for (auto t : {MOD_DELAY, MOD_REVERB, MOD_HADAMARD, MOD_SPECTRAL, MOD_CAB, MOD_GLITCH}) p.push_back({nullptr, t});
     p.push_back({"MODULATORS", MOD_TYPE_COUNT}); for (auto t : {MOD_LFO, MOD_ENV, MOD_EG, MOD_MSEQ, MOD_VEL, MOD_FOLLOW}) p.push_back({nullptr, t});
@@ -521,8 +447,8 @@ void draw_palette(wg_ctx_t &c, gui_rect_t R) {
         if (wg_has_focus(&c, id)) wg_focus_ring(&c, r);
         if ((c.active == id && in.double_click) || wg_focus_keys(&c, id).enter) { add_here(type); if (in.double_click) wg_set_focus(&c, 0); }
         if (hot)
-            wg_set_hint(&c, "%s: drag it onto a row (or double click / Enter: after the selection)%s", rack_type_name(type),
-                        rack_type_voice_only(type) ? "; per voice: rows 1 and 2" : rack_type_shared_only(type) ? "; runs once on the voices' sum" : "");
+            wg_set_hint(&c, "%s: drag it onto a module (after it; a modulator: on it), OUT (the end of the signal) or the ground (no cables); double click / Enter: by the selection%s",
+                        rack_type_name(type), rack_type_voice_only(type) ? "; per voice only" : rack_type_shared_only(type) ? "; runs once on the voices' sum" : "");
         wg_drag_source(&c, id, kDndRmType, type, rack_type_code(type));
     }
     if (max_scroll > 0) {
@@ -612,44 +538,52 @@ void tile_menu(wg_ctx_t &c) {
     wg_menu_title(&c, m, title);
     if (wg_menu_item(&c, m, "Cut", "Ctrl+X", true)) { copy_sel(); delete_sel(); }
     if (wg_menu_item(&c, m, "Copy", "Ctrl+C", true)) copy_sel();
-    if (wg_menu_item(&c, m, "Paste after", "Ctrl+V", !g_clip.slots.empty())) paste(r.slot[k].row, k + 1);
-    if (wg_menu_item(&c, m, "Duplicate", "Ctrl+D", true)) { copy_sel(); paste_here(); }
-    if (wg_menu_item(&c, m, "Delete", "Del", true)) delete_sel();
+    if (wg_menu_item(&c, m, "Paste", "Ctrl+V", !g_clip.slots.empty())) paste();
+    if (wg_menu_item(&c, m, "Duplicate", "Ctrl+D", true)) { copy_sel(); paste(); }
+    if (wg_menu_item(&c, m, "Delete (keeps the path)", "Del", true)) delete_sel();
     wg_menu_separator(&c, m);
     if (wg_menu_item(&c, m, "Random values", "Ctrl+R", true)) { rm::randomize(r, sel_slots(), 1.f, g.seed++ * 2654435761u); changed(); }
     if (wg_menu_item(&c, m, "Vary values", "Ctrl+Shift+R", true)) { rm::randomize(r, sel_slots(), 0.15f, g.seed++ * 2654435761u); changed(); }
     if (wg_menu_item(&c, m, "Init values", "", true)) { for (int s : sel_slots()) rack_slot_reset(&r, s); changed(); }
     wg_menu_separator(&c, m);
-    const int row = r.slot[k].row;
-    for (int to = 0; to < RACK_ROWS; to++) {
-        char lab[24];
-        std::snprintf(lab, sizeof lab, "Move to %s", row_name(to));
-        if (wg_menu_check(&c, m, lab, to == 0 ? "Alt+Up/Dn" : "", to != row, to == row)) move_sel(to, 0);
-    }
     if (rack_can_para(&r, k) && wg_menu_check(&c, m, "Para (once on the voices' sum)", "", true, r.slot[k].para)) {
-        if (rack_set_para(&r, k, !r.slot[k].para)) changed(); else message("Para refused: a per-voice module follows it in %s", row_name(row));
+        if (rack_set_para(&r, k, !r.slot[k].para)) changed(); else message("Para refused: a module after it runs per voice only (a resonator), or no voice bus is left");
     }
-    if (wg_menu_item(&c, m, "Remove its cables", "", rack_audio_ins(&r, k) + rack_audio_outs(&r, k) + rack_mod_targets(&r, k) > 0 || r.slot[k].cut))
+    if (wg_menu_item(&c, m, "Remove its cables", "", rack_audio_ins(&r, k) + rack_audio_outs(&r, k) + rack_mod_targets(&r, k) > 0))
         if (rack_unlink(&r, k)) changed();
 }
 
-// A cable's menu: what module `from` can drive in module `to` (a drop of its handle on it).
+// A cable's menu: what `from` (a module or the voice) can drive in `to` (a module or OUT): its audio into an input (a Mixer: one of
+// four), a modulation of one of its values (a drop of its handle on it).
 void connect_menu(wg_ctx_t &c) {
     const int m = menu_id(M_CONNECT);
     if (!wg_menu_is_open(&c, m)) return;
     rack_t &r = RK();
-    const int a = slot_of(g.link_from), b = slot_of(g.link_to);
-    if (a == RACK_NONE || b == RACK_NONE) { wg_menu_close(&c); return; }
+    const int a = end_of(g.link_from), b = end_of(g.link_to);
+    if (a == RACK_NONE || a == RACK_OUT || b == RACK_NONE || b == RACK_VOICE) { wg_menu_close(&c); return; }
     char na[16], nb[16], title[48], why[48];
-    rack_slot_name(&r, a, na, sizeof na);
-    rack_slot_name(&r, b, nb, sizeof nb);
+    end_name(a, na, sizeof na);
+    end_name(b, nb, sizeof nb);
     std::snprintf(title, sizeof title, "%s into %s", na, nb);
     wg_menu_title(&c, m, title);
-    if (rack_slot_is_audio(&r, a)) {
-        const bool ok = rack_audio_can(&r, a, b, why, sizeof why);
-        if (wg_menu_item(&c, m, ok ? "Audio" : why, "", ok) && rack_audio_connect(&r, a, b)) { changed(); message("%s's audio into %s", na, nb); }
+    if (a == RACK_VOICE || rack_slot_is_audio(&r, a)) {
+        static rack_t probe;                                       // (the voice: as when its routes are its own cables)
+        probe = r;
+        if (a == RACK_VOICE) rack_voice_own(&probe);
+        const int ports = b == RACK_OUT ? 1 : std::max(1, rack_audio_inputs(static_cast<module_type_t>(r.slot[b].type)));
+        for (int p = 0; p < ports; p++) {
+            const bool ok = rack_audio_can(&probe, a, b, p, why, sizeof why);
+            char lab[48];
+            if (ports > 1) std::snprintf(lab, sizeof lab, "Audio into input %d", p + 1);
+            else std::snprintf(lab, sizeof lab, "Audio");
+            if (wg_menu_item(&c, m, ok ? lab : why, "", ok)) {
+                if (a == RACK_VOICE) rack_voice_own(&r);
+                if (rack_audio_connect(&r, a, b, p)) { changed(); message("%s's audio into %s: its level in the inspector", na, nb); }
+            }
+            if (!ok) break;                                        // (one reason is enough)
+        }
     }
-    if (rack_can_target(static_cast<module_type_t>(r.slot[a].type))) {
+    if (a >= 0 && b >= 0 && rack_can_target(static_cast<module_type_t>(r.slot[a].type))) {
         const bool ok = rack_mod_can(&r, a, b, why, sizeof why);
         if (!ok) wg_menu_item(&c, m, why, "", false);
         const module_type_t tt = static_cast<module_type_t>(r.slot[b].type);
@@ -658,28 +592,25 @@ void connect_menu(wg_ctx_t &c) {
             std::snprintf(lab, sizeof lab, "Modulate %s", rack_param_long(tt, p));
             if (wg_menu_item(&c, m, lab, rack_param_name(tt, p), rack_depth_unit(tt, p) != nullptr) && rack_mod_connect(&r, a, b, p)) {
                 changed();
-                message("%s modulates %s %s: its depth on %s's page", na, nb, rack_param_long(tt, p), na);
+                message("%s modulates %s %s: its depth on %s's values", na, nb, rack_param_long(tt, p), na);
             }
         }
     }
 }
 
-void lane_menu(wg_ctx_t &c) {
-    const int m = menu_id(M_LANE);
+// A right click on the rack's ground: paste, select all, a module with no cables yet.
+void ground_menu(wg_ctx_t &c) {
+    const int m = menu_id(M_GROUND);
     if (!wg_menu_is_open(&c, m)) return;
-    char title[32];
-    std::snprintf(title, sizeof title, "%s", row_name(g.menu_row));
-    wg_menu_title(&c, m, title);
-    if (wg_menu_item(&c, m, "Paste here", "Ctrl+V", !g_clip.slots.empty())) paste(g.menu_row, g.menu_pos);
+    wg_menu_title(&c, m, "The rack");
+    if (wg_menu_item(&c, m, "Paste", "Ctrl+V", !g_clip.slots.empty())) paste();
     if (wg_menu_item(&c, m, "Select all", "Ctrl+A", RK().count > 0)) select_all();
     wg_menu_separator(&c, m);
-    static const module_type_t quick[] = {MOD_OSC, MOD_SAMPLER, MOD_FILTER, MOD_SAT, MOD_LFO, MOD_ENV, MOD_DELAY, MOD_REVERB, MOD_CHORUS, MOD_EQ};
+    static const module_type_t quick[] = {MOD_OSC, MOD_SAMPLER, MOD_FILTER, MOD_SAT, MOD_GAIN, MOD_MIXER, MOD_LFO, MOD_ENV, MOD_DELAY, MOD_REVERB, MOD_CHORUS, MOD_EQ};
     for (module_type_t t : quick) {
-        const bool audio = rack_is_audio(t);
-        const int pos = audio ? g.menu_pos : insert_pos(g.menu_row, 1 << 20, false);
         char lab[40];
         std::snprintf(lab, sizeof lab, "Add %s", rack_type_name(t));
-        if (wg_menu_item(&c, m, lab, rack_type_code(t), rack_can_insert(&RK(), pos, g.menu_row, t))) add_module(t, g.menu_row, pos);
+        if (wg_menu_item(&c, m, lab, rack_type_code(t), rack_can_insert(&RK(), RK().count, 0, t))) place_new(t, 0);
     }
 }
 
@@ -701,50 +632,70 @@ void draw_general(wg_ctx_t &c, gui_rect_t R) {
         if (c.hot == WG_ID(F_RM_GEN, i)) wg_set_hint(&c, "%s (wheel, click a side, arrows when focused)%s", synth_config_label(ids[i]), ids[i] != CFGP_VOICES ? ": with Voices 1 (mono)" : "");
         x += w + 4;
     }
-    if (!synth_type_is_rack(r.cfg.type))
-        wg_text_small(&c, x + 4, R.y + 12, "this preset is not a Modular one: it plays; its FM / Strings values are edited on the board", t.warn);
+    if (has_voice())
+        wg_text_small(&c, x + 4, R.y + 12, "the voice's own values are edited on the board; what follows it, here", t.warn);
 }
+
+// The layout's key: the graph's shape and the width (the same shape keeps its picture: nav_place is not redone each frame).
+uint32_t layout_key(const nav_graph_t &gr, int w) {
+    uint32_t h = 2166136261u;
+    auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+    mix(static_cast<uint32_t>(w));
+    for (const nav_node_t &n : gr.node) mix(static_cast<uint32_t>(n.kind) | static_cast<uint32_t>(n.col & 0xFF) << 8 | static_cast<uint32_t>(n.depth & 0xFF) << 16);
+    for (int e = 0; e < gr.n_edges; e++) mix(static_cast<uint32_t>(gr.edge[e].from & 0xFF) | static_cast<uint32_t>(gr.edge[e].to & 0xFF) << 8 | gr.edge[e].kind << 16);
+    return h ? h : 1;
+}
+
+// A node's selection id: a module's id, kVoice, kOut.
+int node_id(const rack_t &r, int node) { return node < RACK_MAX ? (node < r.count ? r.slot[node].id : 0) : node == NAV_VOICE ? kVoice : node == NAV_OUT ? kOut : 0; }
 
 void draw_rack(wg_ctx_t &c, gui_rect_t R) {
     const wg_theme_t &t = c.theme;
     const wg_input_t &in = *c.in;
     rack_t &r = RK();
-    g.lanes = R;
-    g.amp = gui_rect(R.x + R.w - kAmpW - 4, R.y + 6, kAmpW, 2 * kLaneH - 12);
-    for (int row = 0; row < RACK_ROWS; row++) g.lane[row] = gui_rect(R.x, R.y + row * kLaneH, R.w, kLaneH);
-    g.mix = gui_rect(R.x + kLabelW + 2, g.lane[ROW_M].y + 6, kMixW - 4, kTileH);
+    g.rack = R;
+    wg_fill(&c, R, t.bg);
 
-    // the layout: each row's tiles, scrolled
-    int widest = 0;
-    for (int row = 0; row < RACK_ROWS; row++) {
-        g.tiles[row].clear();
-        const std::vector<int> ids = row_ids(row);
-        const int na = n_audio(row);
-        int x = R.x + kLabelW + 4 + (row == ROW_M ? kMixW + 8 : 0) - g.scroll;
-        for (size_t i = 0; i < ids.size(); i++) {
-            if (static_cast<int>(i) == na && na > 0) x += 10;
-            g.tiles[row].push_back({ids[i], gui_rect(x, g.lane[row].y + 6, kTileW, kTileH)});
-            x += kPitch;
+    // the layout: the board's map (nav_graph.h), without its "+" places (the list adds), worked out again when the shape changed
+    nav_graph_t gr;
+    nav_build(&gr, &r);
+    gr.node[NAV_PLUSM].kind = gr.node[NAV_PLUS_MOD].kind = NODE_NONE;
+    const uint32_t key = layout_key(gr, R.w);
+    if (key != g.layout_key) {
+        const nav_metrics_t mt{R.w - 2 * kPad, kTileW, kTileH, kGapX, kGapY};
+        nav_place(&gr, &mt);
+        g.graph = gr;
+        g.layout_key = key;
+    }
+    const nav_graph_t &G = g.graph;
+    const int total = G.height + 2 * kPad, max_scroll = std::max(0, total - R.h);
+    const bool on_rack = inside(R, in.x, in.y);
+    if (in.wheel && on_rack && c.hot == 0) g.scroll -= in.wheel * (kTileH + kGapY) / 2;
+    if (g.primary != g.scrolled_for) {                             // a new selection: the view follows it (the arrows, a click, a new module)
+        for (int i = 0; i < NAV_NODES; i++) {
+            if (!G.node[i].kind || node_id(r, i) != g.primary) continue;
+            const int top = kPad + G.node[i].y;
+            if (top - kPad < g.scroll) g.scroll = top - kPad;
+            if (top + kTileH + kPad > g.scroll + R.h) g.scroll = top + kTileH + kPad - R.h;
         }
-        widest = std::max(widest, x + g.scroll - R.x);
+        g.scrolled_for = g.primary;
     }
-    const int view_w = R.w - kAmpW - 10;
-    const int max_scroll = std::max(0, widest - view_w);
-    if (in.wheel && inside(R, in.x, in.y) && c.hot == 0) g.scroll -= in.wheel * kPitch;
-    if (g.scroll > max_scroll) g.scroll = max_scroll;
-    if (g.scroll < 0) g.scroll = 0;
-    const gui_rect_t view = gui_rect(R.x + kLabelW, R.y, view_w - kLabelW, R.h);
+    g.scroll = std::max(0, std::min(max_scroll, g.scroll));
+    gui_rect_t node_r[NAV_NODES]{};
+    g.tiles.clear();
+    for (int i = 0; i < NAV_NODES; i++) {
+        if (G.node[i].kind == NODE_NONE || G.node[i].kind == NODE_PLUS) continue;
+        const int id = node_id(r, i);
+        if (!id) continue;
+        node_r[i] = gui_rect(R.x + kPad + G.node[i].x, R.y + kPad + G.node[i].y - g.scroll, kTileW, kTileH);
+        g.tiles.push_back({id, node_r[i]});
+    }
+    auto shown = [&](gui_rect_t a) { return a.w > 0 && a.y >= R.y && a.y + a.h <= R.y + R.h; };
 
-    // the ground: the lanes, a press on it starts a zone (or drops the selection), a right click its menu
-    for (int row = 0; row < RACK_ROWS; row++) {
-        const gui_rect_t L = g.lane[row];
-        wg_fill(&c, gui_rect(L.x, L.y + 1, L.w, L.h - 2), row == ROW_M ? wg_mix(t.bg, t.panel, 160) : t.bg);
-        wg_text(&c, L.x + 4, L.y + 28, row == ROW_M ? "M" : row == 0 ? "1" : "2", t.dim);
-    }
-    const bool on_ground = inside(view, in.x, in.y) && !inside(g.amp, in.x, in.y) && !inside(g.mix, in.x, in.y);
+    // the ground: a press on it starts a zone (or drops the selection), a right click its menu
     bool on_tile = false;
-    for (int row = 0; row < RACK_ROWS; row++) for (const Tile &tl : g.tiles[row]) on_tile |= inside(tl.r, in.x, in.y);
-    if (on_ground && !on_tile && c.active == 0) {
+    for (const Tile &tl : g.tiles) on_tile |= inside(tl.r, in.x, in.y);
+    if (on_rack && !on_tile && c.active == 0) {
         if (in.pressed & WG_BTN_LEFT) {
             g.band = true;
             g.band_add = (in.mods & (WG_MOD_CTRL | WG_MOD_SHIFT)) != 0;
@@ -752,163 +703,138 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
             g.by = in.y;
             if (!g.band_add) select_none();
         }
-        if (in.pressed & WG_BTN_RIGHT) {
-            for (int row = 0; row < RACK_ROWS; row++) if (inside(g.lane[row], in.x, in.y)) { g.menu_row = row; g.menu_pos = insert_pos(row, in.x, true); }
-            wg_menu_open(&c, menu_id(M_LANE));
+        if (in.pressed & WG_BTN_RIGHT) wg_menu_open(&c, menu_id(M_GROUND));
+    }
+
+    // the cables (under the tiles): audio from a node's bottom to the top of the one it feeds, modulation dotted from the modulator's side;
+    // bright when one end is selected
+    auto clip_line = [&](int x0, int y0, int x1, int y1, uint16_t col) {
+        if (gui_clip_line(&x0, &y0, &x1, &y1, R.x, R.y, R.x + R.w - 1, R.y + R.h - 1)) wg_line(&c, x0, y0, x1, y1, col);
+    };
+    for (int e = 0; e < G.n_edges; e++) {
+        const nav_edge_t &ed = G.edge[e];
+        const gui_rect_t a = node_r[ed.from], b = node_r[ed.to];
+        if (!a.w || !b.w) continue;
+        const bool lit = is_sel(node_id(r, ed.from)) || is_sel(node_id(r, ed.to));
+        if (ed.kind == EDGE_AUDIO) {
+            const uint16_t col = lit ? t.text : t.line;
+            const int x0 = a.x + a.w / 2, y0 = a.y + a.h, x1 = b.x + b.w / 2, y1 = b.y > a.y ? b.y - 1 : b.y + b.h;
+            clip_line(x0, y0, x1, y1, col);
+            if (inside(R, x1, y1)) wg_fill(&c, gui_rect(x1 - 1, y1 - 2, 3, 3), col);
+        } else {
+            const uint16_t col = lit ? CANVAS_HEX(0xC79BFF) : wg_mix(t.bg, CANVAS_HEX(0xC79BFF), 110);
+            const bool left = b.x + b.w / 2 < a.x + a.w / 2;
+            const int x0 = left ? a.x : a.x + a.w, y0 = a.y + a.h / 2, x1 = left ? b.x + b.w : b.x, y1 = b.y + b.h / 2;
+            const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0)) / 2;
+            for (int i = 0; i <= n; i += 2) {
+                const int x = x0 + (x1 - x0) * i / std::max(1, n), y = y0 + (y1 - y0) * i / std::max(1, n);
+                if (inside(R, x, y)) wg_fill(&c, gui_rect(x, y, 1, 1), col);
+            }
+            if (inside(R, x1, y1)) wg_fill(&c, gui_rect(x1 - 1, y1 - 1, 3, 3), col);
         }
     }
 
-    // the chains: arrows between a row's audio modules (a cut cable: none), to the AMP / the output
-    for (int row = 0; row < RACK_ROWS; row++) {
-        const int y = g.lane[row].y + 6 + kTileH / 2;
-        int prev_x = row == ROW_M ? g.mix.x + g.mix.w : -1;
-        bool prev_cut = false;
-        for (const Tile &tl : g.tiles[row]) {
-            const int k = slot_of(tl.id);
-            if (k == RACK_NONE || !rack_is_audio(static_cast<module_type_t>(r.slot[k].type)) || r.slot[k].loose) continue;
-            if (prev_x >= 0 && !prev_cut && tl.r.x > view.x) draw_arrow(c, std::max(prev_x, view.x), tl.r.x - 1, y, t.dim);
-            prev_x = tl.r.x + tl.r.w;
-            prev_cut = r.slot[k].cut != 0;
-        }
-        const int end = row == ROW_M ? view.x + view.w - 2 : g.amp.x - 2;
-        if (prev_x >= 0 && !prev_cut && prev_x < end) draw_arrow(c, prev_x, end, y, t.dim);
-    }
-    if (n_audio(ROW_M) == 0) draw_arrow(c, g.mix.x + g.mix.w, view.x + view.w - 2, g.lane[ROW_M].y + 6 + kTileH / 2, t.dim);
-    wg_text_small(&c, view.x + view.w - 18, g.lane[ROW_M].y + 4 + kTileH / 2 - 4, "OUT", t.dim);
-
-    // the tiles
-    for (int row = 0; row < RACK_ROWS; row++) {
-        for (const Tile &tl : g.tiles[row]) {
-            const int k = slot_of(tl.id);
-            if (k == RACK_NONE) continue;
+    // the nodes
+    const bool type_drag = wg_dragging(&c, kDndRmType), cable_drag = wg_dragging(&c, kDndRmOut);
+    bool dropped = false;
+    for (int i = 0; i < NAV_NODES; i++) {
+        const gui_rect_t tr = node_r[i];
+        if (!tr.w) continue;
+        const int nid = node_id(r, i);
+        const int id = WG_ID(F_RM_TILE, nid);
+        if (!shown(tr)) { if (nid != kOut) wg_focusable(&c, id); continue; }
+        const bool is_out = nid == kOut, is_voice = nid == kVoice;
+        const int k = is_out || is_voice ? RACK_NONE : slot_of(nid);
+        const module_type_t type = k != RACK_NONE ? static_cast<module_type_t>(r.slot[k].type) : MOD_TYPE_COUNT;
+        const uint16_t col = is_out ? t.dim : is_voice ? CANVAS_HEX(0x7BD88F) : tile_color(t, type);
+        const bool was = c.active == id;
+        const bool handle = !is_out;
+        const gui_rect_t h = gui_rect(tr.x + tr.w - 7, tr.y + tr.h - 9, 6, 6);  // its cable handle (it takes the press first)
+        const int hid = WG_ID(F_RM_OUT, nid);
+        if (handle) wg_behavior(&c, hid, h, false);
+        const bool hhot = handle && c.hot == hid;
+        wg_behavior(&c, id, tr, false);
+        if (c.active == id && (in.pressed & WG_BTN_LEFT)) wg_set_focus(&c, 0);          // (the arrows walk the nodes again)
+        const bool hot = c.hot == id && !hhot, sel = is_sel(nid);
+        const bool drop_here = (type_drag || cable_drag) && inside(tr, in.x, in.y);
+        wg_fill(&c, tr, sel ? wg_mix(t.panel2, col, 70) : (hot || drop_here ? t.line : (is_out ? t.panel : t.panel2)));
+        wg_frame(&c, tr, drop_here ? t.accent : sel ? col : (k != RACK_NONE && rack_slot_is_shared(&r, k) ? wg_mix(t.line, col, 90) : t.line));
+        if (nid == g.primary) wg_frame(&c, gui_inset(tr, -1), col);
+        char nm[16], sub[24] = "";
+        if (k != RACK_NONE) {
             const rack_slot_t &s = r.slot[k];
-            const module_type_t type = static_cast<module_type_t>(s.type);
-            const int id = WG_ID(F_RM_TILE, tl.id);
-            if (tl.r.x < view.x || tl.r.x + tl.r.w > view.x + view.w) { wg_focusable(&c, id); continue; }
-            const bool was = c.active == id;
-            const gui_rect_t h = gui_rect(tl.r.x + tl.r.w - 7, tl.r.y + tl.r.h - 9, 6, 6);   // its cable handle (it takes the press first)
-            const int hid = WG_ID(F_RM_OUT, tl.id);
-            wg_behavior(&c, hid, h, false);
-            const bool hhot = c.hot == hid;
-            wg_behavior(&c, id, tl.r, false);
-            if (c.active == id && (in.pressed & WG_BTN_LEFT)) wg_set_focus(&c, 0);     // (the arrows walk the modules again)
-            const bool hot = c.hot == id && !hhot, sel = is_sel(tl.id);
-            const uint16_t col = tile_color(t, type);
-            wg_fill(&c, tl.r, sel ? wg_mix(t.panel2, col, 70) : (hot ? t.line : t.panel2));
-            wg_frame(&c, tl.r, sel ? col : (rack_slot_is_shared(&r, k) ? wg_mix(t.line, col, 90) : t.line));
-            if (tl.id == g.primary) wg_frame(&c, gui_inset(tl.r, -1), col);
-            char nm[16], sub[24];
             rack_slot_name(&r, k, nm, sizeof nm);
-            wg_text(&c, tl.r.x + 4, tl.r.y + 12, nm, col);
-            const param_desc_t *d0 = rack_mparam_desc(type, 0);           // its main choice when it has one (a wave, a filter type), else its kind
+            const param_desc_t *d0 = rack_mparam_desc(type, 0);        // its main choice when it has one (a wave, a filter type), else its kind
             if (d0 && d0->curve == PARAM_ENUM && rm::module_value_shown(r, k, 0)) rm::module_format(r, k, 0, sub, sizeof sub);
             else std::snprintf(sub, sizeof sub, "%s", rack_type_name(type));
             sub[9] = 0;
-            wg_text_small(&c, tl.r.x + 4, tl.r.y + 22, sub, t.text);
+            wg_text(&c, tr.x + 4, tr.y + 12, nm, col);
+            wg_text_small(&c, tr.x + 4, tr.y + 22, sub, t.text);
             if (s.tgt_id && rack_can_target(type)) {
                 const int tk = slot_of(s.tgt_id);
                 char tn[16];
                 if (tk != RACK_NONE) { rack_slot_name(&r, tk, tn, sizeof tn); std::snprintf(sub, sizeof sub, ">%s %s", tn, rack_param_name(static_cast<module_type_t>(r.slot[tk].type), s.tgt_param)); }
                 else std::snprintf(sub, sizeof sub, "> --");
-                wg_text_small(&c, tl.r.x + 4, tl.r.y + 32, sub, t.dim);
-            } else if (rack_slot_is_shared(&r, k) && row != ROW_M) {
-                wg_text_small(&c, tl.r.x + 4, tl.r.y + 32, s.para ? "Para" : "shared", t.dim);
+                wg_text_small(&c, tr.x + 4, tr.y + 32, sub, t.dim);
+            } else if (rack_slot_is_audio(&r, k) && rack_slot_is_shared(&r, k)) {
+                wg_text_small(&c, tr.x + 4, tr.y + 32, s.para ? "Para" : "once", t.dim);
             }
+        } else {
+            end_name(is_out ? RACK_OUT : RACK_VOICE, nm, sizeof nm);
+            wg_text(&c, tr.x + 4, tr.y + 12, nm, col);
+            wg_text_small(&c, tr.x + 4, tr.y + 22, is_out ? "master" : synth_type_is_input(r.cfg.type) ? "the input" : "its voices", t.text);
+        }
+        if (handle) {
             wg_fill(&c, h, hhot ? t.text : col);
-            if (hhot) wg_set_hint(&c, "%s: drag onto another module to cable it (audio in, or a modulation: a menu says what)", nm);
-            wg_drag_source(&c, hid, kDndRmOut, tl.id, nm);
-            // the pointer on the tile
-            if (was && (in.released & WG_BTN_LEFT) && inside(tl.r, in.x, in.y) && c.dnd_kind == WG_DND_NONE) {
-                if (in.mods & WG_MOD_CTRL) toggle_sel(tl.id);
-                else if (in.mods & WG_MOD_SHIFT) {                      // a range in the row, from the anchor
-                    const std::vector<int> ids = row_ids(row);
-                    auto a = std::find(ids.begin(), ids.end(), g.anchor), b = std::find(ids.begin(), ids.end(), tl.id);
-                    if (a == ids.end()) select_only(tl.id);
+            if (hhot) wg_set_hint(&c, "%s: drag onto another module or OUT to cable it (audio in, or a modulation: a menu says what)", nm);
+            wg_drag_source(&c, hid, kDndRmOut, nid, nm);
+        }
+        // the pointer on the node
+        if (!is_out) {
+            if (was && (in.released & WG_BTN_LEFT) && inside(tr, in.x, in.y) && c.dnd_kind == WG_DND_NONE) {
+                if (is_voice) select_only(nid);
+                else if (in.mods & WG_MOD_CTRL) toggle_sel(nid);
+                else if (in.mods & WG_MOD_SHIFT) {                      // a range, in slot order, from the anchor
+                    const int a = slot_of(g.anchor);
+                    if (a == RACK_NONE) select_only(nid);
                     else {
-                        if (a > b) std::swap(a, b);
-                        g.sel.assign(a, b + 1);
-                        g.primary = tl.id;
+                        g.sel.clear();
+                        for (int s = std::min(a, k); s <= std::max(a, k); s++) g.sel.push_back(r.slot[s].id);
+                        g.primary = nid;
                     }
-                } else select_only(tl.id);
+                } else select_only(nid);
             }
-            if (c.active == id && (in.pressed & WG_BTN_LEFT) && !is_sel(tl.id) && !(in.mods & (WG_MOD_CTRL | WG_MOD_SHIFT))) select_only(tl.id);
-            if (inside(tl.r, in.x, in.y) && (in.pressed & WG_BTN_RIGHT)) {
-                if (!is_sel(tl.id)) select_only(tl.id);
-                g.menu_target = tl.id;
-                wg_menu_open(&c, menu_id(M_TILE));
-            }
-            if (hot) {
-                char d[64];
+            if (c.active == id && (in.pressed & WG_BTN_LEFT) && !is_sel(nid) && !(in.mods & (WG_MOD_CTRL | WG_MOD_SHIFT))) select_only(nid);
+        }
+        if (k != RACK_NONE && inside(tr, in.x, in.y) && (in.pressed & WG_BTN_RIGHT)) {
+            if (!is_sel(nid)) select_only(nid);
+            g.menu_target = nid;
+            wg_menu_open(&c, menu_id(M_TILE));
+        }
+        if (hot) {
+            char d[64];
+            if (k != RACK_NONE) {
                 rack_describe(&r, k, d, sizeof d);
-                wg_set_hint(&c, "%s  click: select (Ctrl adds, Shift a range), drag: move (Ctrl / Alt at the drop: copy), right click: menu", d);
-            }
-            wg_drag_source(&c, id, kDndRmTile, tl.id, nm);
-            int from;
-            if (wg_drop_target(&c, tl.r, kDndRmOut, &from) && from != tl.id) {
-                g.link_from = from;
-                g.link_to = tl.id;
-                wg_menu_open(&c, menu_id(M_CONNECT));
-            }
+                wg_set_hint(&c, "%s  click: select (Ctrl adds, Shift a range), right click: menu; a module dropped on it goes after it", d);
+            } else wg_set_hint(&c, is_out ? "OUT, the master: a module dropped here goes at the end of the signal" : "The voice: click for its cables; a module dropped on it goes after it");
         }
+        int v;
+        if (!is_voice && wg_drop_target(&c, tr, kDndRmOut, &v) && v != nid) {
+            g.link_from = v;
+            g.link_to = nid;
+            wg_menu_open(&c, menu_id(M_CONNECT));
+        }
+        if (wg_drop_target(&c, tr, kDndRmType, &v)) { place_new(static_cast<module_type_t>(v), nid); wg_set_focus(&c, 0); dropped = true; }
     }
 
-    // the modulation and the audio cables beyond the chains: dotted (modulation) or plain lines, bright for the selection
-    auto link = [&](int from, int to, bool mod) {
-        const gui_rect_t a = tile_of(from), b = tile_of(to);
-        if (!a.w || !b.w) return;
-        const bool lit = is_sel(from) || is_sel(to);
-        const uint16_t col = mod ? (lit ? CANVAS_HEX(0xC79BFF) : wg_mix(t.bg, CANVAS_HEX(0xC79BFF), 110)) : (lit ? t.text : t.line);
-        const int x0 = a.x + a.w / 2, y0 = a.y + a.h, x1 = b.x + b.w / 2, y1 = b.y + (b.y > a.y ? 0 : b.h);
-        if (mod) dotted(c, x0, y0, x1, y1, col); else wg_line(&c, x0, y0, x1, y1, col);
-        wg_fill(&c, gui_rect(x1 - 1, y1 - 1, 3, 3), col);
-    };
-    for (int i = 0; i < r.count; i++) if (r.slot[i].tgt_id && rack_can_target(static_cast<module_type_t>(r.slot[i].type))) link(r.slot[i].id, r.slot[i].tgt_id, true);
-    for (int k = 0; k < r.n_cables; k++) link(r.cable[k].from, r.cable[k].to, r.cable[k].kind == CABLE_MOD);
-
-    // the AMP (it ends rows 1 and 2) and the MIX (row M's start)
-    auto node = [&](gui_rect_t nr, int sid, const char *name, const char *sub, const char *hint) {
-        const int id = WG_ID(F_RM_TILE, sid);
-        const bool was = c.active == id;
-        wg_behavior(&c, id, nr, false);
-        const bool sel = is_sel(sid);
-        wg_fill(&c, nr, sel ? wg_mix(t.panel2, t.accent, 70) : (c.hot == id ? t.line : t.panel));
-        wg_frame(&c, nr, sel ? t.accent : t.line);
-        wg_text_center(&c, gui_rect(nr.x, nr.y + 4, nr.w, 10), name, t.accent, false);
-        wg_text_center(&c, gui_rect(nr.x, nr.y + 16, nr.w, 8), sub, t.dim, true);
-        if (was && (in.released & WG_BTN_LEFT) && inside(nr, in.x, in.y)) select_only(sid);
-        if (c.hot == id) wg_set_hint(&c, "%s", hint);
-    };
-    node(g.amp, kAmp, "AMP", "env", "The amplitude envelope that ends rows 1 and 2 (per voice; shared after a Para point): click to edit");
-    char mixsub[16];
-    std::snprintf(mixsub, sizeof mixsub, "%d/%d", ctl_pct(r.br_lvl[0]), ctl_pct(r.br_lvl[1]));
-    node(g.mix, kMix, "MIX", mixsub, "The branches' levels and pans into row M: click to edit");
-
-    // a module dragged from the list, or a tile moved: where it would go
-    const bool type_drag = wg_dragging(&c, kDndRmType), tile_drag = wg_dragging(&c, kDndRmTile);
-    if ((type_drag || tile_drag) && inside(view, in.x, in.y)) {
-        for (int row = 0; row < RACK_ROWS; row++) {
-            if (!inside(g.lane[row], in.x, in.y)) continue;
-            bool audio = true;
-            if (type_drag) audio = rack_is_audio(static_cast<module_type_t>(c.dnd_value));
-            else { const int k = slot_of(c.dnd_value); audio = k != RACK_NONE && rack_is_audio(static_cast<module_type_t>(r.slot[k].type)); }
-            const int pos = insert_pos(row, in.x, audio);
-            int mx = view.x + 6;
-            for (const Tile &tl : g.tiles[row]) {
-                const int k = slot_of(tl.id);
-                if (k == pos) { mx = tl.r.x - 6; break; }
-                mx = tl.r.x + tl.r.w + 4;
-            }
-            wg_fill(&c, gui_rect(mx, g.lane[row].y + 4, 2, kLaneH - 8), t.accent);
-            int v;
-            if (wg_drop_target(&c, g.lane[row], kDndRmType, &v)) { add_module(static_cast<module_type_t>(v), row, pos); wg_set_focus(&c, 0); }
-            if (wg_drop_target(&c, g.lane[row], kDndRmTile, &v)) {
-                if (!is_sel(v)) select_only(v);
-                const int before = pos < r.count ? r.slot[pos].id : 0;
-                if (in.mods & (WG_MOD_CTRL | WG_MOD_ALT)) { copy_sel(); paste(row, pos); }
-                else if (move_sel(row, before)) message("Moved to %s", row_name(row));
-            }
-        }
+    // a module dragged from the list: where it would go
+    if (type_drag && on_rack) {
+        const char *where = "no cables yet";
+        for (const Tile &tl : g.tiles) if (inside(tl.r, in.x, in.y)) where = tl.id == kOut ? "at the end of the signal" : "by this one";
+        wg_text_small(&c, R.x + 4, R.y + R.h - 4, where, t.accent);
     }
+    int v;
+    if (!dropped && wg_drop_target(&c, R, kDndRmType, &v)) { place_new(static_cast<module_type_t>(v), 0); wg_set_focus(&c, 0); }
 
     // the zone being drawn
     if (g.band) {
@@ -918,18 +844,19 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         if (!(in.buttons & WG_BTN_LEFT)) {
             g.band = false;
             if (z.w > 3 || z.h > 3)
-                for (int row = 0; row < RACK_ROWS; row++)
-                    for (const Tile &tl : g.tiles[row]) {
-                        const bool hit = tl.r.x < z.x + z.w && z.x < tl.r.x + tl.r.w && tl.r.y < z.y + z.h && z.y < tl.r.y + tl.r.h;
-                        if (hit && !is_sel(tl.id)) { if (!g.sel.empty() && g.sel[0] >= kAmp) g.sel.clear(); g.sel.push_back(tl.id); g.primary = tl.id; }
-                    }
+                for (const Tile &tl : g.tiles) {
+                    if (tl.id >= kVoice) continue;
+                    const bool hit = tl.r.x < z.x + z.w && z.x < tl.r.x + tl.r.w && tl.r.y < z.y + z.h && z.y < tl.r.y + tl.r.h;
+                    if (hit && !is_sel(tl.id)) { if (!g.sel.empty() && g.sel[0] >= kVoice) g.sel.clear(); g.sel.push_back(tl.id); g.primary = tl.id; }
+                }
         }
     }
     if (max_scroll > 0) {
-        const int bw = std::max(20, view.w * view.w / (widest + 1)), bx = view.x + (view.w - bw) * g.scroll / max_scroll;
-        wg_fill(&c, gui_rect(bx, R.y + R.h - 3, bw, 2), t.line);
+        const int bh = std::max(20, R.h * R.h / (total + 1)), by = R.y + (R.h - bh) * g.scroll / max_scroll;
+        wg_fill(&c, gui_rect(R.x + R.w - 3, by, 2, bh), t.line);
     }
 }
+
 
 /* ---------------- the inspector ---------------- */
 
@@ -956,8 +883,6 @@ void knob_menu(wg_ctx_t &c) {
         if (s == RACK_NONE) { wg_menu_close(&c); return; }
         k = module_knob(s, g.menu_knob.prm);
     } else if (g.menu_knob.kind == MACRO_GLOBAL) k = global_knob(static_cast<param_id_t>(g.menu_knob.prm));
-    else if (g.menu_knob.kind == MACRO_MIX) k = mix_knob(g.menu_knob.id, false);
-    else if (g.menu_knob.kind == kPanKind) k = mix_knob(g.menu_knob.id, true);
     else { wg_menu_close(&c); return; }
     char title[48];
     std::snprintf(title, sizeof title, "%s  %s", k.label, k.value);
@@ -966,7 +891,6 @@ void knob_menu(wg_ctx_t &c) {
     if (wg_menu_item(&c, m, "Copy value", "Ctrl+C", true)) copy_value(k.label, k.value, k.v);
     float pv;
     if (wg_menu_item(&c, m, "Paste value", "Ctrl+V", true) && paste_value(pv) && set_knob(k, pv)) changed();
-    if (k.t.kind == kPanKind) return;
     wg_menu_separator(&c, m);
     char lab[48];
     const mac_t &mc = S().ui.macro[g.macro_sel];
@@ -995,11 +919,9 @@ void knob_menu(wg_ctx_t &c) {
     }
     for (module_type_t nt : {MOD_LFO, MOD_ENV}) {
         std::snprintf(lab, sizeof lab, "A new %s", rack_type_name(nt));
-        if (wg_menu_item(&c, m, lab, "", r.count < RACK_MAX)) {
-            const int row = r.slot[k.slot].row;
-            const int pos = insert_pos(row, 1 << 20, false);
-            if (rack_insert_row(&r, pos, row, nt)) {
-                const int mk = pos, tk = rack_find(&r, target_id);
+        if (wg_menu_item(&c, m, lab, "", rack_can_insert(&r, r.count, 0, nt))) {
+            const int mk = rack_add(&r, nt), tk = rack_find(&r, target_id);
+            if (mk != RACK_NONE) {
                 rack_mod_connect(&r, mk, tk, p);
                 select_only(r.slot[mk].id);
                 changed();
@@ -1013,6 +935,23 @@ void knob_menu(wg_ctx_t &c) {
 void line(wg_ctx_t &c, gui_rect_t R, int &y, const char *s, uint16_t col) {
     if (y + 10 <= R.y + R.h) wg_text_small(&c, R.x + 6, y + 8, s, col);
     y += 10;
+}
+
+// An audio cable's row: its label, its level (a slider), x removes it. Returns true when it went (the list changed: stop drawing it).
+bool audio_row(wg_ctx_t &c, gui_rect_t R, int &y, int &row_i, int k, const char *lab) {
+    const wg_theme_t &t = c.theme;
+    rack_t &r = RK();
+    if (y + 13 > R.y + R.h) { y += 14; return false; }
+    wg_text_small(&c, R.x + 6, y + 9, lab, t.text);
+    char val[24];
+    rack_cable_format(&r, k, val, sizeof val);
+    float v = r.cable[k].amt;
+    if (wg_slider(&c, WG_ID(F_RM_INSP, 10 + row_i), gui_rect(R.x + 110, y, R.w - 140, 12), &v, 1.f, val, 0)) { r.cable[k].amt = std::round(v * 100.f) / 100.f; changed(); }
+    const bool gone = wg_button(&c, WG_ID(F_RM_INSP, 50 + row_i), gui_rect(R.x + R.w - 26, y, 18, 12), "x", false);
+    if (gone) { rack_cable_remove(&r, k); changed(); }
+    row_i++;
+    y += 14;
+    return gone;
 }
 
 void draw_cables_of(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
@@ -1039,50 +978,84 @@ void draw_cables_of(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
         }
         y += 16;
     }
+    for (int k = 0; k < r.n_cables; k++) {                      // its audio cables in (a Mixer: which input)
+        const rack_cable_t &cb = r.cable[k];
+        if (cb.kind != CABLE_AUDIO || cb.to != id) continue;
+        char fn[16], lab[40];
+        end_name(rack_find_end(&r, cb.from), fn, sizeof fn);
+        if (rack_audio_inputs(type) > 1) std::snprintf(lab, sizeof lab, "audio < %s  in%d", fn, cb.param + 1);
+        else std::snprintf(lab, sizeof lab, "audio < %s", fn);
+        if (audio_row(c, R, y, row_i, k, lab)) return;
+    }
     for (int k = 0; k < r.n_cables; k++) {                      // its cables out: a level or a depth each, x removes
         const rack_cable_t &cb = r.cable[k];
         if (cb.from != id) continue;
-        const int tk = slot_of(cb.to);
-        if (tk == RACK_NONE) continue;
-        if (y + 13 > R.y + R.h) { y += 14; continue; }
+        const int te = rack_find_end(&r, cb.to);
+        if (te == RACK_NONE) continue;
         char tn[16], lab[40], val[24];
-        rack_slot_name(&r, tk, tn, sizeof tn);
-        const module_type_t tt = static_cast<module_type_t>(r.slot[tk].type);
-        if (cb.kind == CABLE_AUDIO) std::snprintf(lab, sizeof lab, "audio > %s", tn);
-        else std::snprintf(lab, sizeof lab, "mod > %s %s", tn, rack_param_name(tt, cb.param));
-        wg_text_small(&c, R.x + 6, y + 9, lab, cb.kind == CABLE_AUDIO ? t.text : CANVAS_HEX(0xC79BFF));
+        end_name(te, tn, sizeof tn);
+        if (cb.kind == CABLE_AUDIO) {
+            if (te >= 0 && rack_audio_inputs(static_cast<module_type_t>(r.slot[te].type)) > 1) std::snprintf(lab, sizeof lab, "audio > %s  in%d", tn, cb.param + 1);
+            else std::snprintf(lab, sizeof lab, "audio > %s", tn);
+            if (audio_row(c, R, y, row_i, k, lab)) return;
+            continue;
+        }
+        if (te < 0) continue;
+        if (y + 13 > R.y + R.h) { y += 14; continue; }
+        const module_type_t tt = static_cast<module_type_t>(r.slot[te].type);
+        std::snprintf(lab, sizeof lab, "mod > %s %s", tn, rack_param_name(tt, cb.param));
+        wg_text_small(&c, R.x + 6, y + 9, lab, CANVAS_HEX(0xC79BFF));
         rack_cable_format(&r, k, val, sizeof val);
-        float v;
-        const depth_unit_t *u = cb.kind == CABLE_MOD ? rack_depth_unit(tt, cb.param) : nullptr;
-        if (u) v = (cb.amt - u->min) / std::max(1e-6f, u->max - u->min); else v = cb.amt;
+        const depth_unit_t *u = rack_depth_unit(tt, cb.param);
+        float v = u ? (cb.amt - u->min) / std::max(1e-6f, u->max - u->min) : cb.amt;
         const float def = u ? (u->def - u->min) / std::max(1e-6f, u->max - u->min) : 1.f;
         if (wg_slider(&c, WG_ID(F_RM_INSP, 10 + row_i), gui_rect(R.x + 110, y, R.w - 140, 12), &v, def, val, 0)) {
             float a = u ? u->min + v * (u->max - u->min) : v;
             if (u && u->step > 0) a = u->min + std::round((a - u->min) / u->step) * u->step;
-            r.cable[k].amt = u ? a : std::round(a * 100.f) / 100.f;
+            r.cable[k].amt = a;
             changed();
         }
         if (wg_button(&c, WG_ID(F_RM_INSP, 50 + row_i), gui_rect(R.x + R.w - 26, y, 18, 12), "x", false)) { rack_cable_remove(&r, k); changed(); return; }
         row_i++;
         y += 14;
     }
-    if (rack_is_audio(type) && !r.slot[slot].loose && y + 13 <= R.y + R.h) {   // its chain cable
-        const int to = rack_chain_to(&r, slot);
-        char tn[24] = "", lab[40];
-        if (to >= 0) rack_slot_name(&r, to, tn, sizeof tn);
-        std::snprintf(lab, sizeof lab, "chain > %s", r.slot[slot].cut ? "cut" : to >= 0 ? tn : (r.slot[slot].row == ROW_M ? "OUT" : "AMP"));
-        wg_text_small(&c, R.x + 6, y + 9, lab, t.dim);
-        float v = rack_chain_level(&r, slot);
-        char val[16];
-        std::snprintf(val, sizeof val, "%d%%", ctl_pct(v));
-        if (!r.slot[slot].cut && wg_slider(&c, WG_ID(F_RM_INSP, 90), gui_rect(R.x + 110, y, R.w - 164, 12), &v, 1.f, val, 0)) { rack_set_chain_level(&r, slot, std::round(v * 100.f) / 100.f); changed(); }
-        if (wg_button(&c, WG_ID(F_RM_INSP, 91), gui_rect(R.x + R.w - 50, y, 42, 12), r.slot[slot].cut ? "Join" : "Cut", r.slot[slot].cut)) {
-            r.slot[slot].cut = r.slot[slot].cut ? 0 : 1;
-            changed();
+    if (rack_slot_is_audio(&r, slot) && rack_audio_outs(&r, slot) == 0 && rack_mod_targets(&r, slot) == 0)
+        line(c, R, y, "its audio goes nowhere yet: drag the square on its edge onto a module or OUT", t.warn);
+}
+
+// The voice (FM, Strings, Input): its routes, a level each; until one is edited they are where the per-voice part met what runs once
+// (or OUT), then its own cables (rack_voice_own). The last one stays: the voice always goes somewhere.
+void draw_voice(wg_ctx_t &c, gui_rect_t R, int &y) {
+    const wg_theme_t &t = c.theme;
+    rack_t &r = RK();
+    int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+    float lvl[RACK_VOICE_BUSES];
+    const int n = rack_voice_into(&r, to, port, lvl);
+    const bool own = rack_audio_outs(&r, RACK_VOICE) > 0;
+    for (int i = 0; i < n; i++) {
+        if (y + 13 > R.y + R.h) break;
+        char tn[16], lab[40], val[16];
+        end_name(to[i], tn, sizeof tn);
+        if (to[i] >= 0 && rack_audio_inputs(static_cast<module_type_t>(r.slot[to[i]].type)) > 1) std::snprintf(lab, sizeof lab, "audio > %s  in%d", tn, port[i] + 1);
+        else std::snprintf(lab, sizeof lab, "audio > %s", tn);
+        wg_text_small(&c, R.x + 6, y + 9, lab, t.text);
+        std::snprintf(val, sizeof val, "%.2f", static_cast<double>(lvl[i]));
+        float v = lvl[i];
+        const bool moved = wg_slider(&c, WG_ID(F_RM_INSP, 10 + i), gui_rect(R.x + 110, y, R.w - 140, 12), &v, 1.f, val, 0);
+        const bool gone = wg_button(&c, WG_ID(F_RM_INSP, 50 + i), gui_rect(R.x + R.w - 26, y, 18, 12), "x", false);
+        if (gone && n <= 1) message("The voice needs a cable: it always goes somewhere");
+        if (moved || (gone && n > 1)) {
+            if (!own) rack_voice_own(&r);
+            const int k = rack_audio_cable(&r, RACK_VOICE, to[i], port[i]);
+            if (k >= 0) {
+                if (gone) rack_cable_remove(&r, k); else r.cable[k].amt = std::round(v * 100.f) / 100.f;
+                changed();
+            }
+            return;
         }
-        if (c.hot == WG_ID(F_RM_INSP, 91)) wg_set_hint(&c, "Its chain cable to the next module (or the AMP / the output): cut, the module then only feeds its cables");
         y += 14;
     }
+    if (!own) line(c, R, y, "(where the per-voice part went, or OUT: an edit makes them its own cables)", t.dim);
 }
 
 void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
@@ -1092,30 +1065,27 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
     wg_fill(&c, R, t.panel);
     int y = R.y + 4;
     std::vector<KnobSpec> ks;
-    if (g.primary == kAmp) {
-        wg_text(&c, R.x + 6, y + 9, "AMP  the amplitude envelope (rows 1 and 2)", t.accent);
+    if (g.primary == kVoice && has_voice()) {
+        char head[64];
+        std::snprintf(head, sizeof head, "%s  %s", synth_type_name(static_cast<synth_type_t>(r.cfg.type)), synth_type_is_input(r.cfg.type) ? "the input" : "its voices, summed");
+        wg_text(&c, R.x + 6, y + 9, head, CANVAS_HEX(0x7BD88F));
         y += 14;
-        for (param_id_t p : {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R, P_AMP_HOLD, P_AMP_ACV, P_AMP_DCV, P_AMP_RCV}) ks.push_back(global_knob(p));
-        knob_rows(c, R, y, ks, 0);
-        return;
-    }
-    if (g.primary == kMix) {
-        wg_text(&c, R.x + 6, y + 9, "MIX  the branches into row M", t.accent);
-        y += 14;
-        for (int b = 0; b < RACK_BRANCHES; b++) { ks.push_back(mix_knob(b, false)); ks.push_back(mix_knob(b, true)); }
-        knob_rows(c, R, y, ks, 0);
+        line(c, R, y, "Its own values are edited on the board (its page). Its cables: drag the square on its edge onto a module or OUT.", t.dim);
+        y += 2;
+        draw_voice(c, R, y);
         return;
     }
     const int k = slot_of(g.primary);
     if (k == RACK_NONE) {
         static const char *const help[] = {
-            "Nothing selected. Drag a module from the list onto a row (or double click",
-            "it), then click it: its values show here.",
+            "Nothing selected. Drag a module from the list onto a module (after it), OUT",
+            "(the end of the signal) or the ground (no cables yet), then click it: its",
+            "values and cables show here.",
             "",
-            "MOUSE  click: select (Ctrl adds, Shift a range); drag: move (Ctrl / Alt at",
-            "the drop: a copy); the square on a module's edge: drag a cable; right",
-            "click: a menu (modules, rows, knobs, macros); wheel: turn a knob, scroll.",
-            "KEYS   arrows: walk the modules; Alt+arrows: move them; Delete;",
+            "MOUSE  click: select (Ctrl adds, Shift a range); the square on a module's",
+            "edge: drag a cable onto another module or OUT; right click: a menu",
+            "(modules, the ground, knobs, macros); wheel: turn a knob, scroll.",
+            "KEYS   arrows: walk the nodes; Delete (the path is kept);",
             "Ctrl+C / X / V / D / A; Ctrl+Z / Y: undo / redo; Ctrl+R: random values",
             "(Ctrl+Shift+R: a variation); Ctrl+S / Ctrl+Shift+S: save / save as;",
             "Ctrl+N: new; Esc: nothing selected.",
@@ -1123,7 +1093,7 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
         };
         for (const char *h : help) line(c, R, y, h, t.dim);
         char info[96];
-        std::snprintf(info, sizeof info, "%d of %d modules, %d cables; the engine plays %d voice(s) now.", r.count, RACK_MAX, r.n_cables, rm::active_voices());
+        std::snprintf(info, sizeof info, "%d of %d modules, %d of %d cables; the engine plays %d voice(s) now.", r.count, RACK_MAX, r.n_cables, RACK_CABLES, rm::active_voices());
         y += 4;
         line(c, R, y, info, t.text);
         return;
@@ -1135,29 +1105,21 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
     std::snprintf(head, sizeof head, "%s  %s", nm, rack_type_name(type));
     wg_text(&c, R.x + 6, y + 9, head, tile_color(t, type));
     int x = R.x + 12 + wg_text_w(&c, head, false);
-    for (int row = 0; row < RACK_ROWS; row++) {                 // its row: three buttons
-        const char *lab[3] = {"1", "2", "M"};
-        if (wg_button(&c, WG_ID(F_RM_INSP, 100 + row), gui_rect(x, y, 16, 12), lab[row], s.row == row) && s.row != row) {
-            if (rack_set_row(&r, k, row)) changed(); else message("%s cannot go to %s (its rules)", nm, row_name(row));
-        }
-        if (c.hot == WG_ID(F_RM_INSP, 100 + row)) wg_set_hint(&c, "Its row (Alt+Up / Down): 1 and 2 the branches, M the chain on their sum");
-        x += 18;
-    }
-    x += 6;
     if (rack_can_para(&r, k)) {
         if (wg_button(&c, WG_ID(F_RM_INSP, 110), gui_rect(x, y, 36, 12), "Para", s.para)) {
-            if (rack_set_para(&r, k, !s.para)) changed(); else message("Para refused: a per-voice module follows it in %s", row_name(s.row));
+            if (rack_set_para(&r, k, !s.para)) changed(); else message("Para refused: a module after it runs per voice only (a resonator), or no voice bus is left");
         }
-        if (c.hot == WG_ID(F_RM_INSP, 110)) wg_set_hint(&c, "Para: from here on its row runs once, on the sum of the voices (paraphonic)");
+        if (c.hot == WG_ID(F_RM_INSP, 110)) wg_set_hint(&c, "Para: it runs once, on the sum of the voices that reach it (paraphonic), and so does what it feeds");
         x += 40;
     }
-    wg_text_small(&c, x + 2, y + 9, rack_slot_is_shared(&r, k) ? "runs once (shared)" : "runs per voice", t.dim);
+    wg_text_small(&c, x + 2, y + 9, rack_slot_is_shared(&r, k) ? "runs once" : "runs per voice", t.dim);
     y += 16;
     for (int i = 0; i < rack_mparam_count(type); i++) if (rm::module_value_shown(r, k, i)) ks.push_back(module_knob(k, i));
     y = knob_rows(c, R, y, ks, 0);
     y += 2;
     draw_cables_of(c, R, y, k);
 }
+
 
 /* ---------------- the macros ---------------- */
 
@@ -1288,57 +1250,33 @@ void draw_macros(wg_ctx_t &c, gui_rect_t R) {
 
 /* ---------------- the keys ---------------- */
 
+// The arrows: to the nearest node that way on the graph, as the board's joystick (nav_move); OUT is passed over.
 void walk(int dx, int dy) {
-    int row = 0, at = -1;
-    for (int r0 = 0; r0 < RACK_ROWS; r0++) {
-        const std::vector<int> ids = row_ids(r0);
-        for (size_t i = 0; i < ids.size(); i++) if (ids[i] == g.primary) { row = r0; at = static_cast<int>(i); }
-    }
-    if (at < 0) {                                           // nothing: the first module there is
-        for (int r0 = 0; r0 < RACK_ROWS; r0++) { const std::vector<int> ids = row_ids(r0); if (!ids.empty()) { select_only(ids[0]); return; } }
+    const rack_t &r = RK();
+    int cur = -1;
+    for (int i = 0; i < NAV_NODES; i++) if (g.graph.node[i].kind && node_id(r, i) == g.primary && g.primary) cur = i;
+    if (cur < 0) {                                          // nothing: the voice, else the first module
+        if (has_voice()) { select_only(kVoice); return; }
+        if (r.count) select_only(r.slot[0].id);
         return;
     }
-    if (dy) {
-        for (int r0 = row + dy; r0 >= 0 && r0 < RACK_ROWS; r0 += dy) {
-            const std::vector<int> ids = row_ids(r0);
-            if (ids.empty()) continue;
-            select_only(ids[static_cast<size_t>(std::min(at, static_cast<int>(ids.size()) - 1))]);
-            return;
-        }
-        return;
-    }
-    const std::vector<int> ids = row_ids(row);
-    const int n = at + dx;
-    if (n >= 0 && n < static_cast<int>(ids.size())) select_only(ids[static_cast<size_t>(n)]);
-}
-
-void nudge(int dx, int dy) {                                // Alt + arrows: the selection one place along its row, or to the next row
-    const int k = slot_of(g.primary);
-    if (k == RACK_NONE) return;
-    const int row = RK().slot[k].row;
-    if (dy) {
-        const int to = row + dy;
-        if (to < 0 || to >= RACK_ROWS) return;
-        if (move_sel(to, 0)) message("Moved to %s", row_name(to));
-        return;
-    }
-    const std::vector<int> ids = row_ids(row);
-    const int at = static_cast<int>(std::find(ids.begin(), ids.end(), g.primary) - ids.begin());
-    int before;
-    if (dx < 0) { if (at == 0) return; before = ids[static_cast<size_t>(at - 1)]; }
-    else { if (at + 1 >= static_cast<int>(ids.size())) return; before = at + 2 < static_cast<int>(ids.size()) ? ids[static_cast<size_t>(at + 2)] : 0; }
-    move_sel(row, before);
+    const char dir = dx > 0 ? 'r' : dx < 0 ? 'l' : dy > 0 ? 'd' : 'u';
+    int n = nav_move(&g.graph, cur, dir);
+    if (n >= 0 && node_id(r, n) == kOut) n = nav_move(&g.graph, n, dir);
+    if (n < 0 || n == cur) return;
+    const int id = node_id(r, n);
+    if (id && id != kOut) select_only(id);
 }
 
 void keys(wg_ctx_t &c) {
     const wg_input_t &in = *c.in;
     if (st.editing || c.focus != 0) return;
-    const bool ctrl = in.mods & WG_MOD_CTRL, alt = in.mods & WG_MOD_ALT, shift = in.mods & WG_MOD_SHIFT;
+    const bool ctrl = in.mods & WG_MOD_CTRL, shift = in.mods & WG_MOD_SHIFT;
     if (ctrl && !g.over_knob) {
         if (wg_key_pressed(&in, 'c')) copy_sel();
         if (wg_key_pressed(&in, 'x')) { copy_sel(); delete_sel(); }
-        if (wg_key_pressed(&in, 'v')) paste_here();
-        if (wg_key_pressed(&in, 'd')) { copy_sel(); paste_here(); }
+        if (wg_key_pressed(&in, 'v')) paste();
+        if (wg_key_pressed(&in, 'd')) { copy_sel(); paste(); }
     }
     if (ctrl && wg_key_pressed(&in, 'a')) select_all();
     if (ctrl && wg_key_pressed(&in, 'r')) {
@@ -1350,7 +1288,7 @@ void keys(wg_ctx_t &c) {
     if (wg_key_pressed(&in, WG_KEY_ESC)) select_none();
     const int dx = wg_key_pressed(&in, WG_KEY_RIGHT) - wg_key_pressed(&in, WG_KEY_LEFT);
     const int dy = wg_key_pressed(&in, WG_KEY_DOWN) - wg_key_pressed(&in, WG_KEY_UP);
-    if (dx || dy) { if (alt) nudge(dx, dy); else walk(dx, dy); }
+    if (dx || dy) walk(dx, dy);
     if (wg_key_pressed(&in, WG_KEY_HOME)) { g.scroll = 0; }
 }
 }  // namespace
@@ -1363,7 +1301,7 @@ void ritual_new() {
     rm::preset_dirty = true;
     select_none();
     rm::reload();
-    message("A new sound: one oscillator into a filter (Ctrl+Z: back)");
+    message("A new sound: one oscillator into a filter and the amp (Ctrl+Z: back)");
 }
 
 void ritual_save() {
@@ -1400,8 +1338,8 @@ gui_rect_t ritual_rect(int what, int index) {
     case 1: return index >= 0 && index < static_cast<int>(g.knob_r.size()) ? g.knob_r[static_cast<size_t>(index)] : gui_rect(0, 0, 0, 0);
     case 2: return index >= 0 && index < SYNTH_UI_MACROS ? g.handle_r[index] : gui_rect(0, 0, 0, 0);
     case 3: return index >= 0 && index < MOD_TYPE_COUNT ? g.pal_r[index] : gui_rect(0, 0, 0, 0);
-    case 4: return index >= 0 && index < RACK_ROWS ? g.lane[index] : gui_rect(0, 0, 0, 0);
-    case 5: return index == kAmp ? g.amp : g.mix;
+    case 4: return g.rack;
+    case 5: return tile_of(index == 0 ? kOut : kVoice);
     default: return gui_rect(0, 0, 0, 0);
     }
 }
@@ -1416,17 +1354,18 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     const gui_rect_t left = gui_rect(area.x, area.y, kLeftW, area.h);
     const gui_rect_t right = gui_rect(area.x + area.w - kMacW, area.y, kMacW, area.h);
     const gui_rect_t mid = gui_rect(left.x + left.w + 2, area.y, area.w - kLeftW - kMacW - 4, area.h);
+    const int rack_h = std::max(150, (mid.h - kGenH) * 45 / 100);
     wg_fill(&c, left, c.theme.panel);
     draw_general(c, gui_rect(mid.x, mid.y, mid.w, kGenH));
-    draw_rack(c, gui_rect(mid.x, mid.y + kGenH + 2, mid.w, RACK_ROWS * kLaneH));
-    const int iy = mid.y + kGenH + 4 + RACK_ROWS * kLaneH;
+    draw_rack(c, gui_rect(mid.x, mid.y + kGenH + 2, mid.w, rack_h));
+    const int iy = mid.y + kGenH + 4 + rack_h;
     draw_inspector(c, gui_rect(mid.x, iy, mid.w, mid.y + mid.h - iy));
     draw_palette(c, gui_rect(left.x, left.y, left.w, left.h - kFileH));
     draw_file(c, left);
     draw_macros(c, right);
     keys(c);
     tile_menu(c);
-    lane_menu(c);
+    ground_menu(c);
     connect_menu(c);
     knob_menu(c);
     macro_menu(c);

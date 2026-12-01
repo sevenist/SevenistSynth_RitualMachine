@@ -24,7 +24,12 @@ are the ADRs.
 - [x] **The home view** (2026-12-01): the user chose "A": it stays (the map, zoom 0 at first, then the last zoom).
 - [x] **ADR-054 step 4, the voice as a source node** (2026-12-01): its menu (Edit, Audio to, its cables), its routes its own cables
   at the first edit, a cable's level plays, modulators allowed in FM / Strings / Input (my choice, in the ADR); 298 UI, 155 engine tests.
-- [ ] **ADR-054 steps 5-6** (one commit each): 5 the Studio's RITUAL tab (it does not build since step 1), 6 docs + the user's try on HWV2 (from: user)
+- [x] **ADR-054 step 5, the Studio's RITUAL tab** (2026-12-01): the rack drawn as the map lays it out, drops and cables on the graph
+  (apps/studio/CONTINUE.md: my choices to confirm); modulators in FM / Strings / Input confirmed by the user.
+- [ ] **The simulator card's presets** (`sdcard/presets`, not in git): patch 1 / 2, not read since step 1; to remake as graphs if
+  wanted (ask the user: decision 7 said none to keep).
+- [ ] **ADR-054 step 6** (one commit): the docs (UI.md: the map, the menu at every zoom, the voice node) + the user's try on HWV2
+  (the firmware not built since step 3; the board's card presets are an older format too) (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
 

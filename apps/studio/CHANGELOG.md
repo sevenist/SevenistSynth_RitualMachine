@@ -2,6 +2,19 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-01: RITUAL on the graph (the Ritual Machine's ADR-054, step 5)
+
+- **The rack is a graph**, drawn as the board's map lays it out: each module under what feeds it, OUT at the bottom, the
+  modulators beside what they modulate, FM / Strings / Input with their voice on top. No rows, no AMP, no MIX: the amp is a Gain
+  and an envelope (New has one), the Mixer (MX) is in the list.
+- **Modules dropped** onto a module (a processor after it, a modulator on its first value, a source into it), onto OUT (at the end
+  of the signal) or onto the ground (no cables yet). Moving a module by drag is gone: where it stands follows from its cables.
+- **Cables**: the handle onto a module or OUT (a Mixer: which of its 4 inputs); the inspector lists the audio cables in and out with
+  their levels. The voice's cables too (its last one stays).
+- The arrows walk the graph as the board's joystick does; the view scrolls and follows the selection.
+- For developers: `tab_ritual.cpp` on `core/nav_graph.c` (linked into the studio); the self-test builds its sound in code (the
+  simulator card's presets are an older format, not read since ADR-054); `rm_host`: no MIX target, New cabled.
+
 ## 2026-12-01: the RITUAL tab tried by hand
 
 Tried by the user: the RITUAL tab works; Ctrl+click (a knob's default) and Ctrl+C / V (a knob's value over a knob, the modules

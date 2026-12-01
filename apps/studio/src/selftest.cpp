@@ -1686,14 +1686,22 @@ void test_undo(wg_ctx_t &c) {
 }
 
 // The RITUAL tab: the Ritual Machine's presets read and written by its own code, its engine playing them, and the tab driven by the
-// pointer and the keys as a user would (select, copy / paste, move, cables, macros, the menus, randomize, undo).
+// pointer and the keys as a user would (select, copy / paste, modules dropped on the graph, cables, macros, the menus, randomize, undo).
+// The sound is the board's start patch (ADR-054: a graph; the cards' older presets are not read).
 void test_ritual(wg_ctx_t &c, const char *shot) {
     CHECK(rm::ready(), "the Ritual Machine's engine started");
     if (!rm::ready()) return;
     std::string where;
-    CHECK(rm::load("Preset 1", where), "the simulator's card has Preset 1 (%s)", where.c_str());
     rack_t &r = rm::sound().rack;
-    CHECK(r.count == 7, "Preset 1: 7 modules (%d)", r.count);
+    rm::init_sound(rm::sound());
+    CHECK(r.count == 4 && rack_audio_outs(&r, 0) == 1, "New: an oscillator into a filter and the amp (%d modules)", r.count);
+    rack_init_startup(&r);                                              // 1..4 OC, 5 FL, then the amp (GN, EN), DL, RV
+    r.cfg.voices = 6;
+    std::snprintf(rm::preset_name, sizeof rm::preset_name, "zz_selftest/start");
+    rm::reload();
+    auto id_of = [&](module_type_t t) { for (int i = 0; i < r.count; i++) if (r.slot[i].type == t) return static_cast<int>(r.slot[i].id); return 0; };
+    const int fl = id_of(MOD_FILTER), gn = id_of(MOD_GAIN), dl = id_of(MOD_DELAY);
+    CHECK(r.count == 9 && fl && gn && dl, "the start patch: 9 modules (%d)", r.count);
     const std::string t1 = rm::to_text(rm::sound());
     static rm::Sound back;
     back = rm::sound();
@@ -1706,7 +1714,7 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     int peak = 0;
     for (int b = 0; b < 40; b++) { rm::render(buf, 512); rm::update(); for (int16_t s : buf) peak = std::max(peak, std::abs(static_cast<int>(s))); }
     rm::note_off(60);
-    CHECK(peak > 500, "Preset 1 sounds through the board's engine (peak %d)", peak);
+    CHECK(peak > 500, "the start patch sounds through the board's engine (peak %d)", peak);
 
     // the tab, driven
     st.tab = kTabRitual;
@@ -1729,74 +1737,117 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         in.buttons = 0; in.released = WG_BTN_LEFT; step();
         in.mods = 0;
     };
+    auto handle_of = [](gui_rect_t t) { return gui_rect(t.x + t.w - 7, t.y + t.h - 9, 6, 6); };
+    auto pick_item = [&](int i) {                                       // a menu's item i (0: its title)
+        const gui_rect_t m = c.menu_r;
+        in.x = m.x + 20; in.y = m.y + c.menu_item[i].y + 5;
+        in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
+        in.buttons = 0; in.released = WG_BTN_LEFT; step();
+    };
+    auto cabled = [&](int a, int b) { return rack_audio_cable(&r, rack_find_end(&r, a), rack_find_end(&r, b), 0) >= 0; };
+    // a node out of the rack's view (the smallest window shows a few layers): the wheel over the ground until it is in view
+    auto visible = [&](gui_rect_t t) { const gui_rect_t R = ritual_rect(4, 0); return t.w > 0 && t.y >= R.y && t.y + t.h <= R.y + R.h; };
+    auto show = [&](int what, int index) {
+        for (int k = 0; k < 30 && !visible(ritual_rect(what, index)); k++) {
+            const gui_rect_t R = ritual_rect(4, 0), t = ritual_rect(what, index);
+            in.x = R.x + 3; in.y = R.y + R.h / 2;
+            in.wheel = t.y > R.y ? -1 : 1;
+            step();
+        }
+        return visible(ritual_rect(what, index));
+    };
     step();
     step();
-    const int fl = 5;                                                   // Preset 1: 1..4 OC, 5 FL, 6 DL, 7 RV
-    CHECK(ritual_rect(0, fl).w > 0, "the filter's tile is drawn");
+    CHECK(ritual_rect(0, fl).w > 0, "the filter's node is drawn");
+    CHECK(ritual_rect(5, 0).w > 0 && ritual_rect(5, 0).y > ritual_rect(0, fl).y, "OUT under it");
     click(ritual_rect(0, fl), 0);
     CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == fl, "a click selects the filter");
     CHECK(ritual_rect(1, 0).w > 0, "its values are knobs in the inspector");
-    click(ritual_rect(0, 6), WG_MOD_CTRL);
+    CHECK(show(0, dl), "the wheel scrolls the delay into view");
+    click(ritual_rect(0, dl), WG_MOD_CTRL);
     CHECK(ritual_selection().size() == 2, "Ctrl+click adds the delay to the selection");
-    click(ritual_rect(0, 6), WG_MOD_CTRL);
+    click(ritual_rect(0, dl), WG_MOD_CTRL);
     CHECK(ritual_selection().size() == 1, "... and again takes it away");
     // copy / paste, undo
     undo_settle();
     key('c', WG_MOD_CTRL);
     key('v', WG_MOD_CTRL);
-    CHECK(r.count == 8 && ritual_selection().size() == 1 && ritual_selection()[0] != fl, "Ctrl+C, Ctrl+V: a second filter, selected (%d modules)", r.count);
+    CHECK(r.count == 10 && ritual_selection().size() == 1 && ritual_selection()[0] != fl, "Ctrl+C, Ctrl+V: a second filter, selected (%d modules)", r.count);
     const int copy = ritual_selection().empty() ? 0 : ritual_selection()[0];
     const int ck = rack_find(&r, copy), fk = rack_find(&r, fl);
-    CHECK(ck == fk + 1 && r.slot[ck].row == 0 && r.slot[ck].type == MOD_FILTER, "pasted right after the filter, in row 1 (%d, %d)", ck, fk);
+    CHECK(ck >= 0 && r.slot[ck].type == MOD_FILTER && cabled(copy, gn), "the copy keeps its cable out, into the amp's Gain");
     CHECK(fk >= 0 && ck >= 0 && std::memcmp(r.slot[fk].v, r.slot[ck].v, sizeof r.slot[fk].v) == 0, "with the filter's values");
     in.released = WG_BTN_LEFT; step();
     key('z', WG_MOD_CTRL);
-    CHECK(r.count == 7, "Ctrl+Z: the paste undone (%d modules)", r.count);
+    CHECK(r.count == 9, "Ctrl+Z: the paste undone (%d modules)", r.count);
     key('y', WG_MOD_CTRL);
-    CHECK(r.count == 8, "Ctrl+Y: the paste again");
+    CHECK(r.count == 10, "Ctrl+Y: the paste again");
+    step();
+    show(0, copy);
     click(ritual_rect(0, copy), 0);
     key(WG_KEY_DELETE, 0);
-    CHECK(r.count == 7 && rack_find(&r, copy) == RACK_NONE, "Delete removes the selected module");
-    // a module dragged from the list onto row 2
-    const gui_rect_t lane2 = ritual_rect(4, 1);
-    drag(ritual_rect(3, MOD_SAT), lane2.x + 60, lane2.y + lane2.h / 2, 0);
-    int sat = -1;
-    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_SAT) sat = i;
-    CHECK(sat >= 0 && r.slot[sat].row == 1 && r.count == 8, "a saturator dragged from the list onto row 2 lands there (%d)", sat);
-    CHECK(!ritual_selection().empty() && sat >= 0 && ritual_selection()[0] == r.slot[sat].id, "... selected");
-    // moved with Alt+Up to row 1, then a refused move: an oscillator into row M
-    key(WG_KEY_UP, WG_MOD_ALT);
-    sat = -1;
-    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_SAT) sat = i;
-    CHECK(sat >= 0 && r.slot[sat].row == 0, "Alt+Up moves it to row 1");
-    click(ritual_rect(0, 1), 0);
-    const gui_rect_t laneM = ritual_rect(4, ROW_M);
-    drag(ritual_rect(0, 1), laneM.x + 300, laneM.y + laneM.h / 2, 0);
-    CHECK(r.slot[rack_find(&r, 1)].row == 0, "an oscillator dragged to row M is refused (per voice)");
-    // a cable: the LFO-less preset gets one from the list, its handle dragged onto the filter, the menu's first modulation chosen
-    click(ritual_rect(0, fl), 0);
-    drag(ritual_rect(3, MOD_LFO), lane2.x + 300, lane2.y + lane2.h / 2, 0);
-    step();                                                             // (its tile: drawn from the next frame on)
-    int lfo = -1;
-    for (int i = 0; i < r.count; i++) if (r.slot[i].type == MOD_LFO) lfo = r.slot[i].id;
-    CHECK(lfo > 0, "an LFO added");
-    if (lfo > 0) {
-        const gui_rect_t lt = ritual_rect(0, lfo);
-        const gui_rect_t h = gui_rect(lt.x + lt.w - 7, lt.y + lt.h - 9, 6, 6);
-        auto [fx, fy] = center(ritual_rect(0, fl));
-        drag(h, fx, fy, 0);
-        CHECK(wg_menu_is_open(&c, 0), "the LFO's handle dropped on the filter opens the connect menu");
-        const gui_rect_t m = c.menu_r;
-        in.x = m.x + 20; in.y = m.y + c.menu_item[1].y + 5;            // its title, then "Modulate Cutoff"
-        in.buttons = WG_BTN_LEFT; in.pressed = WG_BTN_LEFT; step();
-        in.buttons = 0; in.released = WG_BTN_LEFT; step();
-        const int lk = rack_find(&r, lfo);
-        CHECK(lk >= 0 && r.slot[lk].tgt_id == fl && r.slot[lk].tgt_param == 0, "Modulate Cutoff: the LFO's target is the filter's cutoff (%d %d)", lk >= 0 ? r.slot[lk].tgt_id : -1, lk >= 0 ? r.slot[lk].tgt_param : -1);
+    CHECK(r.count == 9 && rack_find(&r, copy) == RACK_NONE, "Delete removes the selected module");
+    // a chorus dropped on the ground (the rack's left edge): no cables yet; then deleted
+    step();
+    {
+        const gui_rect_t R = ritual_rect(4, 0);
+        drag(ritual_rect(3, MOD_CHORUS), R.x + 4, R.y + R.h - 6, 0);
     }
-    // a macro: M3's handle onto the filter's first knob (Type? its first shown value)
+    const int ch = id_of(MOD_CHORUS);
+    const int chk = ch ? rack_find(&r, ch) : RACK_NONE;
+    CHECK(chk != RACK_NONE && rack_audio_ins(&r, chk) + rack_audio_outs(&r, chk) == 0, "a chorus dropped on the ground: no cables yet");
+    step();
+    key(WG_KEY_DELETE, 0);
+    CHECK(r.count == 9 && !id_of(MOD_CHORUS), "... then deleted");
+    // a saturator dragged from the list onto the filter: after it, on its cable into the Gain
+    step();
+    show(0, fl);
+    {
+        auto [fx, fy] = center(ritual_rect(0, fl));
+        drag(ritual_rect(3, MOD_SAT), fx, fy, 0);
+    }
+    const int sat = id_of(MOD_SAT);
+    CHECK(sat && cabled(fl, sat) && cabled(sat, gn) && !cabled(fl, gn), "a saturator dropped on the filter goes after it, before the Gain");
+    CHECK(!ritual_selection().empty() && ritual_selection()[0] == sat, "... selected");
+    // an LFO dropped on the filter: it modulates its first value (Cut) and stands beside it; its handle onto the saturator under it,
+    // the connect menu's first modulation: a second target
+    step();
+    show(0, fl);
+    {
+        auto [fx, fy] = center(ritual_rect(0, fl));
+        drag(ritual_rect(3, MOD_LFO), fx, fy, 0);
+    }
+    step();                                                             // (its node: drawn from the next frame on)
+    const int lfo = id_of(MOD_LFO);
+    const int lk0 = lfo ? rack_find(&r, lfo) : RACK_NONE;
+    CHECK(lk0 != RACK_NONE && r.slot[lk0].tgt_id == fl && r.slot[lk0].tgt_param == 0, "an LFO dropped on the filter modulates its cutoff");
+    if (lfo > 0) {
+        show(0, sat);
+        const int cables = r.n_cables;
+        auto [sx, sy] = center(ritual_rect(0, sat));
+        CHECK(visible(ritual_rect(0, lfo)), "... beside it, in view with the saturator");
+        drag(handle_of(ritual_rect(0, lfo)), sx, sy, 0);
+        CHECK(wg_menu_is_open(&c, 0), "the LFO's handle dropped on the saturator opens the connect menu");
+        pick_item(1);                                                   // its title, then the first "Modulate ..."
+        CHECK(r.n_cables == cables + 1 && r.cable[r.n_cables - 1].kind == CABLE_MOD && r.cable[r.n_cables - 1].to == sat, "Modulate: a second target, the saturator");
+    }
+    // a cable: the delay's handle onto OUT (two layers down), Audio
+    step();
+    show(5, 0);
+    show(0, dl);
+    {
+        auto [ox, oy] = center(ritual_rect(5, 0));
+        CHECK(visible(ritual_rect(5, 0)), "the delay and OUT in view");
+        drag(handle_of(ritual_rect(0, dl)), ox, oy, 0);
+        CHECK(wg_menu_is_open(&c, 0), "the delay's handle dropped on OUT opens the connect menu");
+        pick_item(1);
+        CHECK(rack_audio_cable(&r, rack_find(&r, dl), RACK_OUT, 0) >= 0, "Audio: the delay into OUT as well");
+    }
+    // a macro: M3's handle onto the filter's second knob (Cut)
+    show(0, fl);
     click(ritual_rect(0, fl), 0);
     step();
-    const gui_rect_t k1 = ritual_rect(1, 1);                            // its second knob: Cut
+    const gui_rect_t k1 = ritual_rect(1, 1);
     auto [kx, ky] = center(k1);
     drag(ritual_rect(2, 2), kx, ky, 0);
     const mac_t &m3 = rm::sound().ui.macro[2];
@@ -1813,21 +1864,28 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     rm::macro_turn(rm::sound(), 11, 1.f);
     CHECK(r.slot[rack_find(&r, fl)].v[MP_FL_RES] > res0, "M12 moves the resonance (%g -> %g)", (double)res0, (double)r.slot[rack_find(&r, fl)].v[MP_FL_RES]);
     // randomize the selection: every value inside its range, the other modules untouched
+    show(0, fl);
     click(ritual_rect(0, fl), 0);
-    const rack_slot_t dl_before = r.slot[rack_find(&r, 6)];
+    const rack_slot_t dl_before = r.slot[rack_find(&r, dl)];
     const rack_slot_t fl_before = r.slot[rack_find(&r, fl)];
     key('r', WG_MOD_CTRL);
     const rack_slot_t &fa = r.slot[rack_find(&r, fl)];
     CHECK(std::memcmp(fa.v, fl_before.v, sizeof fa.v) != 0, "Ctrl+R: random values for the filter");
-    CHECK(std::memcmp(r.slot[rack_find(&r, 6)].v, dl_before.v, sizeof dl_before.v) == 0, "... and not for the delay");
+    CHECK(std::memcmp(r.slot[rack_find(&r, dl)].v, dl_before.v, sizeof dl_before.v) == 0, "... and not for the delay");
     bool in_range = true;
     for (int i = 0; i < rack_mparam_count(MOD_FILTER); i++) {
         const param_desc_t *d = rack_mparam_desc(MOD_FILTER, i);
         if (d && (fa.v[i] < d->min - 1e-4f || fa.v[i] > d->max + 1e-4f)) in_range = false;
     }
     CHECK(in_range, "every random value inside its range");
-    // the menus: a right click on a tile, on a knob
+    // the arrows walk the graph: down from the filter, a module further down
+    show(0, fl);
+    click(ritual_rect(0, fl), 0);
+    key(WG_KEY_DOWN, 0);
+    CHECK(!ritual_selection().empty() && ritual_selection()[0] != fl && ritual_rect(0, ritual_selection()[0]).y > ritual_rect(0, fl).y, "Down: a module under the filter");
+    // the menus: a right click on a tile
     {
+        show(0, fl);
         auto [x, y] = center(ritual_rect(0, fl));
         in.x = x; in.y = y; in.buttons = WG_BTN_RIGHT; in.pressed = WG_BTN_RIGHT; step();
         in.buttons = 0; in.released = WG_BTN_RIGHT; step();
@@ -1840,6 +1898,16 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         key(WG_KEY_ESC, 0);
         CHECK(!wg_menu_is_open(&c, 0), "Esc closes it");
     }
+    // FM: its voice on top, selected by a click, its route (the delay, where the per-voice part met what runs once)
+    r.cfg.type = SYNTH_FM;
+    step();
+    step();
+    CHECK(ritual_rect(5, 1).w > 0 && show(5, 1), "FM: the voice's node is drawn");
+    click(ritual_rect(5, 1), 0);
+    CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == 1000, "a click selects the voice");
+    CHECK(ritual_rect(0, id_of(MOD_OSC)).w == 0, "the per-voice part is not drawn");
+    r.cfg.type = SYNTH_MODULAR;
+    step();
     // save as, load back, both cards: the simulator's (a board's card, if one is plugged in, is not written by the test)
     const std::string keep_drive = rm::card_drive;
     rm::card_drive.clear();
@@ -1856,7 +1924,9 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     std::error_code ec;
     std::filesystem::remove_all(file.parent_path(), ec);
     rm::card_drive = keep_drive;
-    rm::load("Preset 1", where);
+    rm::init_sound(rm::sound());
+    std::snprintf(rm::preset_name, sizeof rm::preset_name, "Init");
+    rm::reload();
     st.tab = kTabSound;
     step();
 }

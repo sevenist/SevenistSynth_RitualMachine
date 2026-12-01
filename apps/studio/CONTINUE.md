@@ -14,8 +14,16 @@ the modular environment".
 - [x] The user tried the RITUAL tab by hand (2026-12-01): works; to change with the routing.
 - [x] Confirmed by the user (2026-12-01): Ctrl+click = default on every knob; Ctrl+C / V over a knob = its value, elsewhere = the modules.
 - [x] This file tidied (2026-12-01): the 2026-11-15 session log cut to its open items below.
+- [x] **RITUAL on the graph** (ADR-054 step 5, 2026-12-01): the rack drawn as the board's map lays it out (nav_graph.c linked in),
+      modules dropped onto a module / OUT / the ground, cables by the handle onto a module or OUT (a Mixer's 4 inputs), the
+      inspector's audio cables in and out, FM / Strings / Input: their voice node and its cables; no rows, AMP, MIX or moving by drag.
+      The self-test builds its sound in code (the simulator card's presets are patch 1 / 2: not read since step 1). **Not tried by
+      the user yet.**
+- [ ] My step-5 choices, to confirm: a drop onto a module puts a processor after it (on its first cable out), a modulator on its
+      first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
+      middle (it scrolls, the view follows the selection).
 - [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
-- [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?).
+- [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
 - [ ] The motion sequencer's lanes and steps in RITUAL; a sampler's file picked from the card's library.
 - [ ] My other RITUAL choices, not confirmed: a new macro destination 30 % wide around the value; Random leaves the oscillators' Out
       alone; undo per document (a synth, the preset), 200 steps, not saved.

@@ -1360,7 +1360,7 @@ Tried on the board by the user (2026-11-30): "all working"; a guitar will need a
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
 
-### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 to 4 of 6 built on branch `graph-routing`)
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 to 5 of 6 built on branch `graph-routing`)
 
 **Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
 per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
@@ -1494,3 +1494,15 @@ options available in both zoom levels must be available too, so no audio connect
   runs once, as its target does. The Add menu offers only what fits (`add_fits` = `rack_can_insert`).
 - Not done (YAGNI): per-voice processing after the FM / Strings voice (a filter on each FM voice): what follows the voice runs once,
   as row M did; a modulation onto the voice's own parameters from the map (its page and the macros reach them).
+- **Modulators in those types: confirmed by the user** (2026-12-01: "I needed this anyway").
+
+**Step 5 as built (2026-12-01, SynthLab Studio's RITUAL tab; its self-test 9798 checks pass; apps/studio/CHANGELOG.md):**
+- The tab draws the rack as the board's map lays it out: `core/nav_graph.c` is linked into the studio (`nav_build`, `nav_place` at
+  the studio's tile size, without the "+" places; laid out again only when the graph's shape or the width changes). No rows, AMP,
+  MIX or moving by drag; the voice of FM / Strings / Input is a node with its cables.
+- **Chosen by me** (in apps/studio/CONTINUE.md to confirm): a module dropped onto a module goes after it (a processor, on its first
+  cable out), on it (a modulator: its first value) or into it (a source); onto OUT at the end of the signal; onto the ground with no
+  cables. A paste keeps the copy's cables out through the rack's rules, nothing wired by position.
+- The model: `rack_append_amp` public (the default patches' amp: the studio's New uses it).
+- The simulator card's presets (`apps/ritual_machine/sdcard/presets`, not in git) are patch 1 / 2, not read since step 1 (decision 7):
+  the studio's self-test builds its sound in code.

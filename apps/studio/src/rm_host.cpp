@@ -171,8 +171,9 @@ void init_sound(Sound &s) {
     rack_clear(&s.rack);
     if (had) { s.rack.cfg.volume = keep.volume; s.rack.cfg.mono = keep.mono; }   // (the machine's settings, not the sound's)
     s.rack.cfg.voices = 6;
-    rack_insert_row(&s.rack, 0, 0, MOD_OSC);
-    rack_insert_row(&s.rack, 1, 0, MOD_FILTER);
+    rack_add(&s.rack, MOD_OSC);                                 // one oscillator into a filter, the amp (a Gain an envelope opens), OUT
+    rack_append(&s.rack, MOD_FILTER);
+    rack_append_amp(&s.rack);
     synth_params_default(&s.params);
     std::memset(static_cast<void *>(&s.ui), 0, sizeof s.ui);   // (the board's UI state: zero is its start)
     for (int k = 0; k < SYNTH_UI_MACROS; k++) { s.ui.macro[k].color = synth_ui_macro_default_color(k); s.ui.macro[k].pos = 0.5f; }
@@ -324,7 +325,6 @@ float target_norm(const Sound &s, const ctl_target_t &t) {
     switch (t.kind) {
     case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); return k == RACK_NONE ? -1.f : module_norm(s.rack, k, t.prm); }
     case MACRO_GLOBAL: return param_is_continuous(static_cast<param_id_t>(t.prm)) ? param_norm(&s.params, static_cast<param_id_t>(t.prm)) : -1.f;
-    case MACRO_MIX: return t.id < RACK_BRANCHES ? s.rack.br_lvl[t.id] : -1.f;
     case MAC_KIND_MACRO: return t.prm < SYNTH_UI_MACROS ? s.ui.macro[t.prm].pos : -1.f;
     default: return -1.f;
     }
@@ -339,7 +339,6 @@ bool set_target_norm(Sound &s, const ctl_target_t &t, float v) {
     switch (t.kind) {
     case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); if (k == RACK_NONE) return false; set_module_norm(s.rack, k, t.prm, v); return true; }
     case MACRO_GLOBAL: return param_is_continuous(static_cast<param_id_t>(t.prm)) && (param_set_norm(&s.params, static_cast<param_id_t>(t.prm), v), true);
-    case MACRO_MIX: if (t.id >= RACK_BRANCHES) return false; s.rack.br_lvl[t.id] = std::round(v * 100.f) / 100.f; return true;   // (whole percent, as the board)
     default: return false;
     }
 }
@@ -360,8 +359,7 @@ void target_name(const Sound &s, const ctl_target_t &t, char *out, int n) {
         std::snprintf(out, static_cast<size_t>(n), "%s %s", nm, rack_slot_mparam_label(&s.rack.slot[k], t.prm));
         return;
     }
-    case MACRO_GLOBAL: std::snprintf(out, static_cast<size_t>(n), "AMP %s", param_label(static_cast<param_id_t>(t.prm))); return;
-    case MACRO_MIX: std::snprintf(out, static_cast<size_t>(n), "MIX %d", t.id + 1); return;
+    case MACRO_GLOBAL: std::snprintf(out, static_cast<size_t>(n), "%s", param_label(static_cast<param_id_t>(t.prm))); return;
     case MAC_KIND_MACRO: std::snprintf(out, static_cast<size_t>(n), "> M%d", t.prm + 1); return;
     case MACRO_SEQ: std::snprintf(out, static_cast<size_t>(n), "SEQ %d (board)", t.prm); return;
     case MACRO_CFG: std::snprintf(out, static_cast<size_t>(n), "%s (board)", synth_config_label(static_cast<cfg_param_id_t>(t.prm))); return;

@@ -332,14 +332,15 @@ int rack_fx_param_count(module_type_t t) { return t == MOD_FILTER ? MP_FL_RES + 
 
 // The amp of the default patches (ADR-054): a Gain at Lvl 0 that an envelope opens fully, at the end of the signal, with the old
 // AMP page's default envelope (A 5 ms, D 200 ms, S 70 %, R 200 ms).
-static void add_amp(rack_t *r) {
-    const int g = rack_append(r, MOD_GAIN), e = rack_add(r, MOD_ENV);
-    if (g == RACK_NONE || e == RACK_NONE) return;
+int rack_append_amp(rack_t *r) {
+    const int g = rack_append(r, MOD_GAIN), e = g != RACK_NONE ? rack_add(r, MOD_ENV) : RACK_NONE;
+    if (e == RACK_NONE) return g;
     r->slot[g].v[MP_GN_LVL] = 0;
     rack_set_target(r, e, g, 0);
     r->slot[e].v[MP_EN_D] = 200;
     r->slot[e].v[MP_EN_S] = 0.7f;
     r->slot[e].v[MP_EN_DEPTH] = 100;                                 // (% of the Lvl: 0 -> 1)
+    return g;
 }
 
 // The end of the demo and startup patches: delay 1000 ms at 40 % mix, reverb at 40 % mix.
@@ -360,7 +361,7 @@ void rack_init(rack_t *r) {
     r->slot[3].tgt_param = 0;
     r->slot[3].v[MP_LF_DEPTH] = 1.5f;       // octaves of cutoff
     rack_cables_from_rows(r);               // OC -> FL -> SA -> OUT
-    add_amp(r);                             // (slots 4 and 5: the tests know the first four)
+    rack_append_amp(r);                             // (slots 4 and 5: the tests know the first four)
     add_delay_reverb(r);
 }
 
@@ -377,7 +378,7 @@ void rack_init_startup(rack_t *r) {
     }
     rack_insert(r, 4, MOD_FILTER);
     rack_cables_from_rows(r);
-    add_amp(r);
+    rack_append_amp(r);
     add_delay_reverb(r);
 }
 

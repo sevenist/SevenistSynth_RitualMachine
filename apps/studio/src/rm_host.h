@@ -41,7 +41,7 @@ int  active_voices();
 // The sound as text (the preset's file) and back. from_text: false when it is not a preset (nothing changed then).
 std::string to_text(const Sound &s);
 bool from_text(Sound &s, const char *text);
-void init_sound(Sound &s);                          // New: one oscillator into a filter, the default envelope, no macro
+void init_sound(Sound &s);                          // New: one oscillator into a filter, the amp (a Gain and its envelope), no macro
 
 // The presets. names: those on the simulator's card, and those only on the board's card (on_card_only: true for them).
 std::string sim_card_dir();                         // .../apps/ritual_machine/sdcard/
@@ -67,7 +67,7 @@ bool  module_value_shown(const rack_t &r, int slot, int i); // shown as a knob (
 float target_norm(const Sound &s, const ctl_target_t &t);
 bool  set_target_norm(Sound &s, const ctl_target_t &t, float v);
 void  macro_turn(Sound &s, int k, float pos);
-void  target_name(const Sound &s, const ctl_target_t &t, char *out, int n);   // "3 FL Cut", "AMP Atk", "MIX 1", "> M2"
+void  target_name(const Sound &s, const ctl_target_t &t, char *out, int n);   // "3 FL Cut", "Det", "> M2"
 
 // Randomize: the values of `slots` (all modules: empty), each anywhere in its range (amount 1) or moved from where it is by up to
 // amount of its range (a variation). Not the sampler's file, the sequencer's pool, an oscillator's Mute, a modulator's target.

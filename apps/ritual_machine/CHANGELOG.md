@@ -22,6 +22,11 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 5: SynthLab Studio's RITUAL tab on the graph (ADR-054; branch `graph-routing`)
+
+- The Studio draws and edits the synth's graph as the board's map lays it out (apps/studio/CHANGELOG.md).
+- **For developers:** `rack_append_amp` (the default patches' amp) is public; `core/nav_graph.c` is linked into the Studio.
+
 ## 2026-12-01: free routing, step 4: the voice as a source node (ADR-054; branch `graph-routing`)
 
 - **FM's, Strings' and the Input's voice has a menu** like a module's: Edit opens its page (a push used to open it at once), Audio to

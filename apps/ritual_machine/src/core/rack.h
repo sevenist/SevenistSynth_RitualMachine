@@ -165,6 +165,7 @@ typedef struct {
     int          n_cables;
 } rack_t;
 
+int  rack_append_amp(rack_t *r);   // that amp at the end of the signal (rack_append: a Gain, then an envelope on its Lvl); the Gain's slot or RACK_NONE
 // The patches below have an amp of their own: a Gain whose Lvl an envelope (A 5 ms, D 200 ms, S 70 %, R 200 ms) opens fully.
 void rack_init(rack_t *r);    // small demo patch (OC -> FL -> SA -> GN -> DL -> RV -> OUT, an LFO on the cutoff; the tests build on it)
 void rack_init_sampler(rack_t *r, int file, int loop);   // dev / measurement patch: one sampler (catalog index `file`, loop mode 0 file / 1 off / 2 fwd / 3 ping-pong) into one filter, then OUT

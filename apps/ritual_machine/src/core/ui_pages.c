@@ -67,6 +67,11 @@ static const mpage_def_t ef_pages[] = {
 };
 static const mpage_def_t gn_pages[] = {{"%d GAIN", GRAPH_FX, 2, {MP_GN_LVL, MP_GN_GAIN}}};
 static const mpage_def_t gl_pages[] = {{"%d GLITCH", GRAPH_FX, 4, {MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX}}};
+// mixer (ADR-054): its four inputs' levels, then their pans (per voice the pans do nothing: a voice is panned as a whole)
+static const mpage_def_t mx_pages[] = {
+    {"%d MIXER", GRAPH_FX, 4, {MP_MX_L1, MP_MX_L2, MP_MX_L3, MP_MX_L4}},
+    {"%d MIX PAN", GRAPH_FX, 4, {MP_MX_P1, MP_MX_P2, MP_MX_P3, MP_MX_P4}},
+};
 static const mpage_def_t ms_pages[] = {
     {"%d MOTION",  GRAPH_MS_STEPS, 4, {0}},
     {"%d MS LANE", GRAPH_MS_LANE,  5, {0}},
@@ -91,6 +96,7 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_FOLLOW]   = {ef_pages, 2},
     [MOD_GAIN]     = {gn_pages, 1},
     [MOD_GLITCH]   = {gl_pages, 1},
+    [MOD_MIXER]    = {mx_pages, 2},
 };
 
 // The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has

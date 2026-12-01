@@ -23,8 +23,8 @@
 
 _Static_assert(RACK_PITCH == MODULE_SPRITE_W + GUI_GRID, "RACK_PITCH (ui_internal.h) must be the module sprite width + one grid cell: regenerate the sprites or change it");
 
-enum { E_ROW0, E_ROW1, E_ROW2, M_EDIT, M_TYPE, M_INSERT, M_TGT, M_PRM, M_DPTH, M_ROW, M_PARA, M_PENV, M_LVL1, M_PAN1, M_LVL2, M_PAN2, M_DELETE, E_COUNT };
-_Static_assert(RACK_ROWS == 3 && ROW_M == 2 && RACK_BRANCHES == 2, "one element per row");
+enum { E_ROW0, E_ROW1, E_ROW2, M_EDIT, M_TYPE, M_INSERT, M_TGT, M_PRM, M_DPTH, M_ROW, M_PARA, M_PENV, M_DELETE, E_COUNT };
+_Static_assert(RACK_ROWS == 3 && ROW_M == 2, "one element per row");
 
 // A row on the 8 px grid: 4 px for the selection frame, the 24 px icons, 4 px under them for the links. y from the row's top.
 #define ROW_H       RACK_PITCH
@@ -49,15 +49,16 @@ static bool fx_type_ok(int t) { return rack_is_processor((module_type_t)t) && !r
 
 // A module's icon: assets/UI_Sprites/24/mod_<code>.png when it exists (ui_sprites_gen.h), else the generated one (module_sprites.h).
 static const gui_sprite_t *module_sprite(int type) {
+    _Static_assert(MOD_TYPE_COUNT == 27, "one sprite and one code per module type (rack.h module_type_t)");
     static const gui_sprite_t *const t[MOD_TYPE_COUNT] = {&spr_mod_osc, &spr_mod_filter, &spr_mod_sat,
                                                           &spr_mod_lfo, &spr_mod_mseq, &spr_mod_env, &spr_mod_sampler, &spr_mod_eg, &spr_mod_comb,
                                                           &spr_mod_trem, &spr_mod_eq, &spr_mod_ring, &spr_mod_phaser, &spr_mod_flanger,
                                                           &spr_mod_comp, &spr_mod_delay, &spr_mod_reverb, &spr_mod_chorus, &spr_mod_spectral,
                                                           &spr_mod_cab, &spr_mod_ensemble, &spr_mod_vel, &spr_mod_hadamard, &spr_mod_follow,
-                                                          &spr_mod_gain, &spr_mod_glitch};
+                                                          &spr_mod_gain, &spr_mod_glitch, &spr_mod_mixer};
     static const char *const code[MOD_TYPE_COUNT] = {"osc", "filter", "sat", "lfo", "mseq", "env", "sampler", "eg", "comb",
                                                      "trem", "eq", "ring", "phaser", "flanger", "comp", "delay", "reverb", "chorus",
-                                                     "spectral", "cab", "ensemble", "vel", "hadamard", "follow", "gain", "glitch"};
+                                                     "spectral", "cab", "ensemble", "vel", "hadamard", "follow", "gain", "glitch", "mixer"};
     char name[24];
     snprintf(name, sizeof name, "24/mod_%s", code[type]);
     const gui_sprite_t *art = ui_sprite(name);
@@ -66,29 +67,27 @@ static const gui_sprite_t *module_sprite(int type) {
 
 /* ---------------- the cells of a row ---------------- */
 
-// A row's cells: (row M of a rack synth: the MIX first), its modules in slot order, the + cell (while the rack has room), the OUT (a branch:
-// into the MIX; row M: the output).
-typedef enum { CELL_MODULE, CELL_PLUS, CELL_OUT, CELL_MIX } cell_kind_t;
+// A row's cells: its modules in slot order, the + cell (while the rack has room), the OUT. (The synth: rows are only where the map
+// draws a module, ADR-054; the pads: the chains.)
+typedef enum { CELL_MODULE, CELL_PLUS, CELL_OUT } cell_kind_t;
 typedef struct { cell_kind_t kind; int slot; } cell_t;            // slot: the module (CELL_MODULE), else RACK_NONE
 
-static bool has_mix(const rack_t *r, int row) { return row == ROW_M && synth_type_is_rack(r->cfg.type) && !r->fx; }
 static int row_modules(const rack_t *r, int row, int *out) {
     int n = 0;
     for (int i = 0; i < r->count; i++) if (r->slot[i].row == row) out[n++] = i;
     return n;
 }
-static int row_cells(const rack_t *r, int row) { int s[RACK_MAX]; return has_mix(r, row) + row_modules(r, row, s) + (r->count < RACK_MAX ? 1 : 0) + 1; }
+static int row_cells(const rack_t *r, int row) { int s[RACK_MAX]; return row_modules(r, row, s) + (r->count < RACK_MAX ? 1 : 0) + 1; }
 static cell_t cell_at(const rack_t *r, int row, int col) {
     int s[RACK_MAX];
-    const int n = row_modules(r, row, s), m = has_mix(r, row);
-    if (col < m) return (cell_t){CELL_MIX, RACK_NONE};
-    if (col - m < n) return (cell_t){CELL_MODULE, s[col - m]};
-    if (col - m == n && r->count < RACK_MAX) return (cell_t){CELL_PLUS, RACK_NONE};
+    const int n = row_modules(r, row, s);
+    if (col < n) return (cell_t){CELL_MODULE, s[col]};
+    if (col == n && r->count < RACK_MAX) return (cell_t){CELL_PLUS, RACK_NONE};
     return (cell_t){CELL_OUT, RACK_NONE};
 }
 static int col_of_slot(const rack_t *r, int slot) {
     const int row = r->slot[slot].row;
-    int col = has_mix(r, row);
+    int col = 0;
     for (int i = 0; i < slot; i++) col += r->slot[i].row == row;
     return col;
 }
@@ -187,8 +186,23 @@ static void edit_activate(const ui_ctx_t *c) { c->ui->fx_edit_id = sel_slot(c)->
 static bool insert_enabled(const ui_ctx_t *c) {
     return type_enabled(c) && rack_can_insert(c->rack, insert_pos(c), sel_row(c), (module_type_t)c->ui->rack_type);
 }
+// The synth (ADR-054, until the map's own editing at its step 3): a processor goes into the signal so it sounds: on the first audio
+// cable into the selected module (rack_insert_on_cable), or at the end of the signal on a + cell (rack_append); anything else, or with
+// no such cable, takes its cell with no cables. The pads: the new module takes the cell in its chain.
+static int synth_insert(rack_t *r, cell_t k, module_type_t t) {
+    if (r->fx || !rack_is_processor(t)) return RACK_NONE;
+    if (k.kind != CELL_MODULE) return rack_append(r, t);
+    for (int i = 0; i < r->n_cables; i++)
+        if (r->cable[i].kind == CABLE_AUDIO && r->cable[i].to == r->slot[k.slot].id) return rack_insert_on_cable(r, i, t);
+    return RACK_NONE;
+}
 static void insert_activate(const ui_ctx_t *c) {
-    if (rack_insert_row(c->rack, insert_pos(c), sel_row(c), (module_type_t)c->ui->rack_type)) c->ui->rack_dirty = true;   // the new module takes the cell
+    const module_type_t t = (module_type_t)c->ui->rack_type;
+    const int m = synth_insert(c->rack, sel_cell(c), t);
+    if (m != RACK_NONE) {
+        c->rack->slot[m].row = (uint8_t)sel_row(c);                 // (where the map draws it)
+        c->ui->rack_dirty = true;
+    } else if (rack_insert_row(c->rack, insert_pos(c), sel_row(c), t)) c->ui->rack_dirty = true;   // the new module takes the cell
     menu_close(c);
 }
 
@@ -226,7 +240,7 @@ static bool row_move(const ui_ctx_t *c, int dir) {                  // moves the
     return false;
 }
 
-// Para: a branch processor's switch. PEnv: on the branch's shared start (Para on, or a heavy FX).
+// Para: a processor's switch (it and what it feeds run once). PEnv: on a Para module.
 static bool para_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_slot(c) && rack_can_para(c->rack, sel_cell(c).slot); }
 static void para_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%s", sel_slot(c)->para ? "On" : "Off"); }
 static bool para_adjust(const ui_ctx_t *c, int dir) {
@@ -237,10 +251,10 @@ static bool para_adjust(const ui_ctx_t *c, int dir) {
 }
 static bool penv_enabled(const ui_ctx_t *c) {
     const rack_slot_t *s = sel_slot(c);
-    return menu_open(c) && s && s->row < RACK_BRANCHES && rack_shared_start(c->rack, s->row) == sel_cell(c).slot;
+    return menu_open(c) && s && s->para && rack_can_para(c->rack, sel_cell(c).slot);
 }
 static void penv_value(const ui_ctx_t *c, char *out, int n) {
-    static const char *const names[PARA_ENV_COUNT] = {"Legato", "Retrig", "Voice"};
+    static const char *const names[PARA_ENV_COUNT] = {"Legato", "Retrig"};
     const int v = sel_slot(c)->penv;
     snprintf(out, (size_t)n, "%s", names[v < PARA_ENV_COUNT ? v : 0]);
 }
@@ -249,33 +263,8 @@ static bool penv_adjust(const ui_ctx_t *c, int dir) {
     const int v = s->penv + dir;
     if (v < 0 || v >= PARA_ENV_COUNT) return false;
     s->penv = (uint8_t)v;
-    c->ui->rack_dirty = true;                                       // the graph's shape changes (per-voice or shared amp envelope)
+    c->ui->rack_dirty = true;                                       // (the envelopes that run once: gated by the first key, or by each)
     return false;
-}
-
-// The MIX cell: arg - M_LVL1 = 0 / 1 (branch 1 level / pan), 2 / 3 (branch 2).
-static bool mix_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_cell(c).kind == CELL_MIX; }
-static int mix_branch(const ui_ctx_t *c) { return (c->arg - M_LVL1) / 2; }
-static void lvl_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%.0f%%", (double)(c->rack->br_lvl[mix_branch(c)] * 100.0f)); }
-static bool lvl_adjust(const ui_ctx_t *c, int dir) {
-    float *v = &c->rack->br_lvl[mix_branch(c)];
-    float nv = *v + 0.05f * (float)dir;
-    nv = nv < 0.0f ? 0.0f : nv > 1.0f ? 1.0f : nv;
-    if (nv == *v) return false;
-    *v = nv; c->ui->rack_dirty = true;
-    return true;
-}
-static void pan_value(const ui_ctx_t *c, char *out, int n) {
-    const float p = c->rack->br_pan[mix_branch(c)];
-    if (p > -0.5f && p < 0.5f) snprintf(out, (size_t)n, "C"); else snprintf(out, (size_t)n, "%c%.0f", p < 0 ? 'L' : 'R', (double)(p < 0 ? -p : p));
-}
-static bool pan_adjust(const ui_ctx_t *c, int dir) {
-    float *v = &c->rack->br_pan[mix_branch(c)];
-    float nv = *v + 5.0f * (float)dir;
-    nv = nv < -100.0f ? -100.0f : nv > 100.0f ? 100.0f : nv;
-    if (nv == *v) return false;
-    *v = nv; c->ui->rack_dirty = true;
-    return true;
 }
 
 static bool delete_enabled(const ui_ctx_t *c) { return menu_open(c) && sel_slot(c) != NULL; }
@@ -299,11 +288,11 @@ static bool back(const ui_ctx_t *c) {
 static bool cell_vis(int sc, int col) { return col >= sc && col < sc + RACK_VIS; }
 static int cell_x(gui_rect_t r, int sc, int col) { return r.x + (r.w - RACK_VIS * RACK_PITCH) / 2 + (col - sc) * RACK_PITCH + CELL_GAP; }
 
-// The cells without a module: assets/UI_Sprites/24/slot_<empty|out|mix>.png, or the generated ones.
+// The cells without a module: assets/UI_Sprites/24/slot_<empty|out>.png, or the generated ones.
 static const gui_sprite_t *slot_sprite(cell_kind_t k) {
-    const char *name = k == CELL_OUT ? "24/slot_out" : k == CELL_MIX ? "24/slot_mix" : "24/slot_empty";
+    const char *name = k == CELL_OUT ? "24/slot_out" : "24/slot_empty";
     const gui_sprite_t *art = ui_sprite(name);
-    return art ? art : k == CELL_OUT ? &spr_slot_out : k == CELL_MIX ? &spr_slot_mix : &spr_slot_empty;
+    return art ? art : k == CELL_OUT ? &spr_slot_out : &spr_slot_empty;
 }
 
 // Lines between two points in any order, solid or dotted (a dotted line has a pixel every second step).
@@ -340,7 +329,7 @@ static void row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
             line_v(g, x + MODULE_SPRITE_W - 1 + STACK, y - STACK, y + MODULE_SPRITE_H - 1 - STACK, true);
         }
         gui_draw_sprite(g, module_sprite(s->type), x, y);
-        if (row < RACK_BRANCHES && rack_shared_start(rk, row) == k.slot) para_badge(g, x, y);
+        if (s->para && rack_can_para(rk, k.slot)) para_badge(g, x, y);
     }
     if (row != sel_row(c)) return;
     const int col = c->ui->rack_col[row];                           // the selected cell: a frame, doubled while the row (or its menu) has the focus
@@ -431,13 +420,12 @@ static void describe(const ui_ctx_t *c, char *buf, int n) {
     char what[28];
     if (k.kind == CELL_MODULE) {
         rack_describe(r, k.slot, what, sizeof what);
-        if (row < RACK_BRANCHES && rack_shared_start(r, row) == k.slot) snprintf(buf, (size_t)n, "%c %.20s PARA", row_char(r, row), what);
+        if (r->slot[k.slot].para && rack_can_para(r, k.slot)) snprintf(buf, (size_t)n, "%c %.20s PARA", row_char(r, row), what);
         else snprintf(buf, (size_t)n, "%c %s", row_char(r, row), what);
         return;
     }
     if (k.kind == CELL_PLUS) snprintf(what, sizeof what, "+ %s", rack_type_name((module_type_t)c->ui->rack_type));
-    else if (k.kind == CELL_MIX) snprintf(what, sizeof what, "MIX of 1 + 2");
-    else snprintf(what, sizeof what, "%s", r->fx ? "to the next chain / out" : row < RACK_BRANCHES ? "out, to the MIX" : "out");
+    else snprintf(what, sizeof what, "%s", r->fx ? "to the next chain / out" : "out");
     snprintf(buf, (size_t)n, "%c %s", row_char(r, row), what);
 }
 
@@ -445,22 +433,17 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     (void)st;
     const rack_t *r = c->rack;
     const int sc = c->ui->rack_scroll;
-    // each row's audio chain, ending at its OUT cell: solid while a source feeds it, dotted otherwise. Row M starts at its MIX (or, for
-    // FM / Strings, at its first module) and has a signal when a branch has one, or always for FM / Strings.
-    bool m_signal = !synth_type_is_rack(r->cfg.type) || r->fx;
-    for (int i = 0; i < r->count && !m_signal; i++) m_signal = r->slot[i].row < RACK_BRANCHES && rack_has_signal(r, i);
-    for (int l = 0; l < RACK_ROWS; l++) {
+    // the pads' chains, each ending at its OUT cell (the synth's audio is its cables, ADR-054: the map draws them)
+    for (int l = 0; l < RACK_ROWS && r->fx; l++) {
         const gui_rect_t row = rect[E_ROW0 + l];
-        if (!row_shown(r, l) || row.y > area.y + area.h) continue;
-        int prev_col = has_mix(r, l) ? 0 : -1;                      // the cell the next link starts from (-1: none yet)
-        bool prev_sig = m_signal;
+        if (row.y > area.y + area.h) continue;
+        int prev_col = -1;                                          // the cell the next link starts from (-1: none yet)
         for (int i = 0; i < r->count; i++) {
             if (r->slot[i].row != l || !rack_slot_is_audio(r, i)) continue;
-            if (prev_col >= 0) audio_link(g, row, sc, prev_col, col_of_slot(r, i), prev_sig);
+            if (prev_col >= 0) audio_link(g, row, sc, prev_col, col_of_slot(r, i), true);
             prev_col = col_of_slot(r, i);
-            prev_sig = l < ROW_M ? rack_has_signal(r, i) : m_signal;
         }
-        if (prev_col >= 0) audio_link(g, row, sc, prev_col, out_col(r, l), prev_sig);
+        if (prev_col >= 0) audio_link(g, row, sc, prev_col, out_col(r, l), true);
     }
     // modulator links, across rows too
     for (int i = 0; i < r->count; i++) {
@@ -534,10 +517,6 @@ static const el_def_t elements[E_COUNT] = {
     [M_ROW]    = ITEM("Row",    EL_VALUE,  M_ROW,    rowsel_value, row_move,     NULL,            rowsel_enabled, M_ROW),
     [M_PARA]   = ITEM("Para",   EL_VALUE,  M_PARA,   para_value,   para_adjust,  NULL,            para_enabled,   M_PARA),
     [M_PENV]   = ITEM("PEnv",   EL_VALUE,  M_PENV,   penv_value,   penv_adjust,  NULL,            penv_enabled,   M_PENV),
-    [M_LVL1]   = ITEM("Lvl1",   EL_VALUE,  M_LVL1,   lvl_value,    lvl_adjust,   NULL,            mix_enabled,    M_LVL1),
-    [M_PAN1]   = ITEM("Pan1",   EL_VALUE,  M_PAN1,   pan_value,    pan_adjust,   NULL,            mix_enabled,    M_PAN1),
-    [M_LVL2]   = ITEM("Lvl2",   EL_VALUE,  M_LVL2,   lvl_value,    lvl_adjust,   NULL,            mix_enabled,    M_LVL2),
-    [M_PAN2]   = ITEM("Pan2",   EL_VALUE,  M_PAN2,   pan_value,    pan_adjust,   NULL,            mix_enabled,    M_PAN2),
     [M_DELETE] = ITEM("Delete", EL_BUTTON, M_DELETE, NULL,         NULL,         delete_activate, delete_enabled, M_DELETE),
 };
 
@@ -556,8 +535,7 @@ void scr_rack_select(synth_ui_t *ui, const rack_t *r, int row, int slot) {
     if (row < 0 || row >= RACK_ROWS || !row_shown(r, row)) row = ROW_M;
     ui->rack_row = row;
     if (slot >= 0 && slot < r->count) ui->rack_col[row] = col_of_slot(r, slot);
-    else if (slot == RACK_SEL_MIX) ui->rack_col[row] = 0;
-    else { int s[RACK_MAX]; ui->rack_col[row] = has_mix(r, row) + row_modules(r, row, s); }       // the + cell
+    else { int s[RACK_MAX]; ui->rack_col[row] = row_modules(r, row, s); }       // the + cell
 }
 
 int scr_rack_selected_slot(const ui_ctx_t *c) { const cell_t k = sel_cell(c); return k.kind == CELL_MODULE ? k.slot : -1; }

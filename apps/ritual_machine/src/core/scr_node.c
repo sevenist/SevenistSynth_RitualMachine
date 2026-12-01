@@ -33,7 +33,7 @@
 
 #define VALUES  6                        // value rows: a page's (page_t.params)
 #define PORTS   10                       // port rows
-#define SOURCES 16                       // PICK rows (RACK_MAX)
+#define SOURCES 24                       // PICK rows (RACK_MAX)
 #define LINES   4                        // the MULTI table's lines: the key's own voice, its copies 2..4
 #define CELLS   9                        // ... its cells: copies 2..4 x Pit, Det, LP
 

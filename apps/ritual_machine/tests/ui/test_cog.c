@@ -83,17 +83,11 @@ TEST(value_reset_on_shift_push_while_latched_and_as_a_mappable_action) {
     ev_press(CTL_BTN_3); ev_tap(CTL_JOY_SW); ev_release(CTL_BTN_3);
     CHECK(s->v[MP_FL_CUT] == fresh.slot[0].v[MP_FL_CUT] && ui->latched && !ui->joy_xy);
     ev_tap(CTL_JOY_SW);
-    // the action Reset on a layer entry (Shift + a note key here): the focused value, latched or not; the AMP's too
+    // the action Reset on a layer entry (Shift + a note key here): the focused value, latched or not
     const control_id_t k = (control_id_t)CTL_KEY(4, 7);
     modifiers_set(MODL_SHIFT, k, (mod_entry_t){ME_ACTION, ACT_VALUE_RESET, 0, {MACRO_NONE, 0, 0}});
     s->v[MP_FL_CUT] *= 0.5f;
     ev_press(CTL_BTN_3); ev_tap(k); ev_release(CTL_BTN_3);
     CHECK(s->v[MP_FL_CUT] == fresh.slot[0].v[MP_FL_CUT]);
-    synth_params_t d;
-    synth_params_default(&d);
-    ui_app.params.amp_env.attack_ms = d.amp_env.attack_ms + 100;
-    CHECK(ui_open_node_row(NAV_AMP, P_AMP_A) > 0);                     // the AMP's Atk
-    ev_press(CTL_BTN_3); ev_tap(k); ev_release(CTL_BTN_3);
-    CHECK(ui_app.params.amp_env.attack_ms == d.amp_env.attack_ms);
     modifiers_reset();
 }

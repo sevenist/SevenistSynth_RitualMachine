@@ -22,6 +22,16 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 1: the synth's rack is a graph (ADR-054; branch `graph-routing`, not playable yet)
+
+- **The synth's sound goes where its cables take it**: no rows, no MIX, no AMP. Any sound module feeds any effect or the OUT; the amp
+  is a Gain with an envelope on its level (the start patches have one); a new **Mixer (MX)** has four inputs with a level and a pan
+  each. Which modules play per voice and which once on all the voices follows from the cables and the Para switch. Up to 24 modules
+  and 48 cables. Older presets are not read (`patch 3`).
+- **For developers**: step 1 of 6 is the model (`core/rack.c/.h`, `patch.c`) and the UI on it until the map's own layout (step 3); the
+  UI tests' `test_rows.c` became `test_graph.c`. The engine bridge, the engine tests, the simulator, the firmware's serial commands and
+  SynthLab Studio's RITUAL tab do not build until steps 2 and 5. Details: docs/DESIGN.md ADR-054 "Step 1 as built".
+
 ## 2026-12-01: tried on the second prototype (no code change)
 
 Tried by the user on HWV2 and working: the envelope follower (EF), Gain (GN), Glitch (GL), Strings MULTI, the rack map as the only

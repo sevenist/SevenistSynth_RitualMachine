@@ -1360,7 +1360,7 @@ Tried on the board by the user (2026-11-30): "all working"; a guitar will need a
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
 
-### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; not built)
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; step 1 of 6 built on branch `graph-routing`)
 
 **Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
 per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
@@ -1410,3 +1410,28 @@ layout, the Studio's RITUAL tab (it draws rows 1 / 2 / M), presets on the card.
 4. FM, Strings and Input as source nodes in front of the free graph.
 5. SynthLab Studio's RITUAL tab on the graph.
 6. Docs (UI.md, this ADR as built); the user tries it on HWV2.
+
+**Step 1 as built (2026-12-01, branch `graph-routing`; the model and the UI on it; 292 UI tests pass at 128 px, the 64 / 160 px
+failures of the legend and MULTI tests were there before; the engine side does NOT build yet: step 2):**
+- `core/rack.h/.c`: the audio is the audio cables (`rack_cable_t.param` = the target's input; `RACK_ID_OUT` / `RACK_ID_VOICE` as the
+  fixed ends, `RACK_OUT` / `RACK_VOICE` where a slot is taken); no chain, `cut`, `out_lvl`, `loose`, `br_lvl` / `br_pan`,
+  `rack_shared_start`, `rack_audio_prev / next`, `rack_chain_*`, `rack_add_m`, `rack_add_loose`. The scope by a depth-first walk up the
+  cables (`rack_slot_is_shared`); the rules in one place (`graph_ok`: a per-voice-only module fed by something that runs once, the voice
+  buses, `rack_voice_buses` <= `RACK_VOICE_BUSES` 4). New: `rack_add`, `rack_append`, `rack_insert_on_cable`, `rack_audio_cable`,
+  `rack_audio_inputs`, `rack_find_end`, `rack_voice_into`, `rack_cables_from_rows` (patches set up on rows: the tests, the builders);
+  the Mixer `MOD_MIXER` (MX). `RACK_MAX` 24, `RACK_CABLES` 48; `PARA_ENV_VOICE` gone (it was the old AMP's envelope per voice).
+- The default patches have their amp (a Gain at Lvl 0, an envelope on it at +100 %, the old AMP page's A 5 / D 200 / S 70 % / R 200).
+- Presets: `patch 3`; an older file is not read (decision 7); the patch's hash now counts the cables (it did not: a cable edit did not
+  mark the sound edited).
+- The UI until step 3: the map stands the audio modules in one column by their depth along the cables, the modulators aside (rows
+  are only a drawing hint); no MIX, no AMP node (their node numbers stay until the map's layout is redone); the menus' Lvl1 / Pan1 /
+  Lvl2 / Pan2, `MACRO_MIX` and the MIX focus gone; "Audio to" can end in OUT; Insert puts a processor on the selected module's
+  first cable in, or at the end of the signal on a "+" (else it has no cables); Delete reconnects what fed the module to where it went.
+
+**Chosen by me in step 1** (say if one is wrong):
+- **FM, Strings, Input and the modules a Modular patch leaves them** (for step 4): the voice node's own cables, or, with none, it takes
+  the per-voice part's place: it goes where per-voice audio entered something that runs once (where the old row M began), so a
+  Modular sound switched to FM plays its effects on the FM voice, as row M did. The per-voice part stays in the rack, silent and off
+  the map, as the branches were.
+- **Per voice, the Mixer is mono**: its pans act only where it runs once (a voice is panned as a whole).
+- **Delete keeps the path**: each cable in x each cable out, at both levels multiplied, into the cable out's input.

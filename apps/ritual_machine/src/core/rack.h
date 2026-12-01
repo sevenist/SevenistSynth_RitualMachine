@@ -1,34 +1,28 @@
 #pragma once
-// The synth "rack": an ordered list of module slots the user builds on screen.
-// Pure data + rules (no drawing, no audio). The audio engine will compile it later.
+// The synth "rack": the modules the user builds on screen and the cables between them (ADR-054: a free graph).
+// Pure data + rules (no drawing, no audio). The engine bridge (platform/engine/rack_graph.cpp) builds the engine's graph from it.
 //
-// Signal rules (left to right):
-//  - Audio modules (OSC, FILTER, SAT) form ONE serial chain in slot order, skipping
-//    modulators. Each audio module's input is the previous audio module's output and its
-//    output goes to the next audio module, or to the OUT at the end of the rack.
-//  - A source (OSC, SM = sampler) ADDS its signal to the running chain; a processor (FILTER, SAT)
-//    processes everything to its left. So "OC OC FL SA" = two oscillators summed, then
-//    filtered, then saturated; "OC FL OC" filters only the first oscillator.
-//  - Modulators (LFO, MSEQ, ENV) are not in the audio chain; each has a target:
-//    a parameter of any other module (follows the module when slots shift).
-//    An OSC is always a source in the chain. Given a target, its own output (at its own pitch)
-//    also modulates that parameter (FM, AM, ...); its Mute switch silences it in the chain
-//    while the modulation stays intact.
-//
-// Rows (ADR-041): two branches and row M.
-//  - Every module sits on one of RACK_ROWS rows (slot.row). Rows 0 and 1 are two parallel branches: the same notes and voices, each a
-//    chain as above (a source adds to its row, a processor processes what is to its left in its row). Row M (ROW_M) is a chain on the sum
-//    of both branches (the MIX: rack_t.br_lvl / br_pan, level and pan of each branch); it runs once (shared), then the output.
-//    The slot array keeps one global order; a row is that order filtered by row. A modulator's row is only where the editor shows it.
-//  - Para: a processor of a branch with slot.para on runs once on the sum of the branch's voices, and so does everything after it in
-//    that branch (rack_shared_start). The heavy FX (rack_type_shared_only) always run shared, so they start the shared part too.
-//    One way only: a module that must run per voice (rack_type_voice_only: sources, the resonator) cannot follow the shared start of its
-//    branch, nor sit in row M. The shared start's slot.penv says how the shared envelopes follow the keys (para_env_t).
-//  - FM and Strings have no branches: their voices feed row M.
+// The synth's audio (ADR-054):
+//  - Audio goes only where an audio cable takes it (rack_cable_t, CABLE_AUDIO): from an audio module (a source: OC, SM; a processor:
+//    FL, SA, RS, the effects, GN, MX) into a module that takes audio (a processor, the follower EF) or into OUT (RACK_OUT, the output:
+//    stereo, the master volume). An input sums what comes in, each cable at its level; the Mixer (MX) has four inputs (the cable's
+//    port), each with its level and pan. FM, Strings and Input have one more end: RACK_VOICE, their voices summed (or the input),
+//    which feeds the free part of the graph (the old row M). No loops.
+//  - The amp is modules: a Gain (GN) with an envelope (EN) on its Lvl. A voice ends when it falls silent after its key is released.
+//  - Scope, inferred per module (rack_slot_is_shared): the sources and the resonator (rack_type_voice_only) run per voice; the heavy
+//    FX (rack_type_shared_only) run once on the sum of the voices; a processor with slot.para on runs once; a module fed by one that
+//    runs once (or by RACK_VOICE) runs once too; OUT runs once. One way only: a per-voice-only module never takes the audio of one
+//    that runs once. Where per-voice audio enters something that runs once, the voices are summed on one of RACK_VOICE_BUSES buses.
+//    The Para module's slot.penv says how the envelopes that run once follow the keys (para_env_t).
+//  - Modulators (LF, MS, EN, EG, VL, EF) are not in the audio: each has a first target (tgt_id / tgt_param: a parameter of another
+//    module) and more through modulation cables; it runs where its target runs. An OSC with a target also modulates it (FM, AM...)
+//    with its own output; its Mute switch silences its audio while the modulation stays.
+//  - slot.row: for the synth only where the map draws a module (0, 1, ROW_M), until the map lays the graph out by itself (ADR-054
+//    step 3); it means nothing for the sound. The slot array's order means nothing either.
 //
 // The pads' FX rack (ADR-041 decisions 23, 47-49): a rack_t with `fx` set is the Pads section's three FX chains. Its rows are FXA, FXB,
-// FXC, each a chain of up to RACK_FX_SLOTS effect modules (what row M takes: the effects, the filter, the saturator; no sources, no
-// modulators, no Para); `fx_route` says how the chains follow each other. The pads enter at Dry / A / B / C (pad_t.bus).
+// FXC, each a chain of up to RACK_FX_SLOTS effect modules in slot order (no cables: the effects, the filter, the saturator; no sources,
+// no modulators, no Para); `fx_route` says how the chains follow each other. The pads enter at Dry / A / B / C (pad_t.bus).
 #include <stdbool.h>
 #include <stdint.h>
 #include "control/param.h"
@@ -38,15 +32,19 @@
 extern "C" {
 #endif
 
-#define RACK_MAX 16                 // slots, shared by the rows (the rack strip of the UI scrolls sideways, see RACK_VIS in ui_internal.h)
-#define RACK_ROWS 3
+#define RACK_MAX 24                 // modules (ADR-054; the rack strip of the UI scrolls sideways, see RACK_VIS in ui_internal.h)
+#define RACK_ROWS 3                 // the pads' FX chains; for the synth, where the map draws a module (see slot.row)
 #define RACK_SHOWN 3                // the values a module's wide tile shows on the RACK map (R1..R3 drive them there)
-#define RACK_BRANCHES 2             // rows 0 and 1
-#define ROW_M 2                     // the chain on the sum of the branches
+#define ROW_M 2                     // (the synth: drawn with the effects; the pads: chain FXC)
 #define RACK_FX_SLOTS 4             // modules per chain of the pads' FX rack
 typedef enum { RACK_ROUTE_A_B_C, RACK_ROUTE_AB_C, RACK_ROUTE_ABC, RACK_ROUTE_AC_AB, RACK_ROUTE_COUNT } rack_route_t;   // '/' side by side, '+' in a row
-#define RACK_OUT (-2)               // returned by rack_audio_next(): goes to the output (a branch: to the MIX of row M)
 #define RACK_NONE (-1)
+// The graph's two fixed ends, where a slot index is taken (rack_audio_can, rack_audio_reaches, rack_audio_ins / outs), and as the
+// module ids an audio cable names (rack_cable_t.from / to).
+#define RACK_OUT (-2)               // the output (a cable's `to`)
+#define RACK_VOICE (-3)             // FM / Strings: their voices summed; Input: the input (a cable's `from`; not the Modular type)
+#define RACK_ID_OUT 255
+#define RACK_ID_VOICE 254
 
 // Order must match MODULES in tools/gen/gen_module_sprites.py. New types are appended (the order is the meaning of slot.type).
 typedef enum {
@@ -58,6 +56,7 @@ typedef enum {
     MOD_FOLLOW,                                                                               // a modulator fed by audio cables: an envelope follower (2026-11-29)
     MOD_GAIN,                                                                                 // FX, cheap: a level a modulator moves (a VCA) and a trim (2026-11-29)
     MOD_GLITCH,                                                                               // FX, always shared: Repeat / Reverse / Stop while Act is on (2026-11-29)
+    MOD_MIXER,                                                                                // four audio inputs, a level and a pan each (ADR-054)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -100,6 +99,9 @@ enum { MP_GN_LVL, MP_GN_GAIN };
 // GL (glitch): Mode Repeat / Reverse / Stop, Act 0 / 1 (on from one half: a macro, a key, any modulator), Div a note length at the
 // tempo (1/2 .. 1/64, triplets), Mix; Dec behind the cog (each repeat quieter).
 enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };
+// MX (mixer): input k's level (0 .. 1) and pan (-100 .. 100 %). Per voice it is mono (the pans do nothing: a voice is panned as a whole).
+#define MX_INPUTS 4
+enum { MP_MX_L1, MP_MX_L2, MP_MX_L3, MP_MX_L4, MP_MX_P1, MP_MX_P2, MP_MX_P3, MP_MX_P4 };
 // SM (sampler): File = catalog index + 1 (0 = none), Slc 0 = whole sample / n = slice n, Out values are indexes of the enums in rack.c
 enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE };    // MS: index into rack_t.ms (not editable)
 
@@ -126,32 +128,29 @@ typedef struct {
     uint8_t id;          // unique, stable while the module exists (slot index changes)
     uint8_t tgt_id;      // modulators: id of the targeted module, 0 = none
     uint8_t tgt_param;   // modulators: parameter index in the target (see rack_param_name)
-    uint8_t row;         // 0..RACK_ROWS-1: branch 1, branch 2, ROW_M (a modulator's row is only where the editor shows it)
-    uint8_t para;        // a branch processor: 1 = from here on the branch runs once on the sum of its voices (rack_set_para)
-    uint8_t penv;        // para_env_t: how the shared envelopes follow the keys, read on the branch's shared start (rack_shared_start)
-    uint8_t cut;         // an audio module: 1 = its chain cable (to the next audio module of its row, or the MIX / the output) removed
-    float   out_lvl;     // ... that cable's level, 0..1 (1 when made; a source's is its own Lvl instead: rack_chain_level)
-    uint8_t loose;       // an audio module outside its row's chain (added from the map's header, cabled by hand): no chain cable in or
-                         // out, its neighbours chain past it; where it sits in its row says only whether it runs per voice or once
+    uint8_t row;         // the pads' FX rack: its chain (FXA, FXB, FXC); the synth: where the map draws it (0, 1, ROW_M), nothing else
+    uint8_t para;        // a processor: 1 = it runs once on the sum of the voices that reach it, and so does what it feeds (rack_set_para)
+    uint8_t penv;        // para_env_t: on a Para module, how the envelopes that run once after it follow the keys
     float   v[MOD_PARAM_MAX];   // the module's own parameter values (see rack_mparam_*)
     uint8_t shown[RACK_SHOWN];  // the values its wide tile on the RACK map shows, which R1..R3 drive there: parameter index + 1, 0 = free
                                 // (chosen with Mod + Select on its page; the free places take the defaults: synth_ui_map_shown)
 } rack_slot_t;
 
-/* ---- Cables beyond the chain and a modulator's first target (the user, 2026-11-18: "Audio to"; apps/ritual_machine/docs/UI.md step 12).
- *      Audio: a module's output into a filter, a saturator, a resonator or an effect further down the signal (it sums what comes in), at a
- *      level. The chain's own cable is one too (rack_slot_t.cut, .out_lvl). Modulation: a modulator's targets after its first (tgt_id /
- *      tgt_param and its Dpth), each with its parameter and depth. At most RACK_AUDIO_MAX audio cables into a module and as many out of it,
- *      RACK_MOD_MAX targets per modulator. A cable joins modules by id; deleting a module deletes its cables. ---- */
-#define RACK_CABLES    32
+/* ---- The cables: the synth's whole audio (ADR-054) and a modulator's targets after its first.
+ *      Audio: an audio module (or RACK_ID_VOICE) into a module that takes audio (or RACK_ID_OUT), at a level, into one of its inputs
+ *      (`param`: 0, a Mixer's 0..3). Modulation: a modulator's targets after its first (tgt_id / tgt_param and its Dpth), each with its
+ *      parameter and depth. At most RACK_AUDIO_MAX audio cables into an input and out of a module (OUT: RACK_OUT_MAX), RACK_MOD_MAX
+ *      targets per modulator. A cable joins modules by id; deleting a module deletes its cables. ---- */
+#define RACK_CABLES    48
 #define RACK_AUDIO_MAX 4
+#define RACK_OUT_MAX   8
 #define RACK_MOD_MAX   6
-#define RACK_SENDS     2       // shared modules that voice modules may cable into (each takes one of the engine's send buses)
+#define RACK_VOICE_BUSES 4     // places where per-voice audio enters something that runs once (OUT included): the engine's voice buses
 typedef enum { CABLE_AUDIO, CABLE_MOD } rack_cable_kind_t;
 typedef struct {
     uint8_t kind;        // rack_cable_kind_t
-    uint8_t from, to;    // module ids
-    uint8_t param;       // CABLE_MOD: the target's parameter (rack_param_name)
+    uint8_t from, to;    // module ids (audio: also RACK_ID_VOICE, RACK_ID_OUT)
+    uint8_t param;       // CABLE_MOD: the target's parameter (rack_param_name); CABLE_AUDIO: the target's input (rack_audio_inputs)
     float   amt;         // CABLE_AUDIO: its level 0..1; CABLE_MOD: its depth in the target's unit (rack_depth_unit)
 } rack_cable_t;
 
@@ -160,16 +159,16 @@ typedef struct {
     int         count;
     uint8_t     fx;        // 1 = the pads' FX rack (rows = the chains FXA / FXB / FXC)
     uint8_t     fx_route;  // rack_route_t (an FX rack)
-    float       br_lvl[RACK_BRANCHES], br_pan[RACK_BRANCHES];   // the MIX at the start of row M: each branch's level (0..1) and pan (-100..100 %)
     synth_config_t cfg;    // general settings (synth type, voices, volume): the GENERAL tab
     ms_pattern_t ms[MS_POOL];   // motion sequencer patterns (see ms_lane_t)
-    rack_cable_t cable[RACK_CABLES];   // the cables beyond the chains and the first targets (see rack_cable_t)
+    rack_cable_t cable[RACK_CABLES];   // the audio cables and the modulators' targets after their first (see rack_cable_t)
     int          n_cables;
 } rack_t;
 
-void rack_init(rack_t *r);    // small demo rack (osc, filter, saturator, LFO; delay and reverb in row M; the tests build on it)
-void rack_init_sampler(rack_t *r, int file, int loop);   // dev / measurement patch: one sampler (catalog index `file`, loop mode 0 file / 1 off / 2 fwd / 3 ping-pong) into one filter, no effects
-void rack_init_startup(rack_t *r);   // the patch the device starts with: four oscillator engines into a filter, delay and reverb in row M
+// The patches below have an amp of their own: a Gain whose Lvl an envelope (A 5 ms, D 200 ms, S 70 %, R 200 ms) opens fully.
+void rack_init(rack_t *r);    // small demo patch (OC -> FL -> SA -> GN -> DL -> RV -> OUT, an LFO on the cutoff; the tests build on it)
+void rack_init_sampler(rack_t *r, int file, int loop);   // dev / measurement patch: one sampler (catalog index `file`, loop mode 0 file / 1 off / 2 fwd / 3 ping-pong) into one filter, then OUT
+void rack_init_startup(rack_t *r);   // the patch the device starts with: four oscillator engines into a filter, the amp, delay and reverb
 void rack_clear(rack_t *r);   // no modules, default general settings
 void rack_init_fx(rack_t *r); // the pads' FX rack, empty, chains side by side
 const char *rack_route_name(int route);          // "A/B/C", "A+B/C", "A+B+C", "A+C/A+B"
@@ -178,25 +177,33 @@ const char *rack_route_name(int route);          // "A/B/C", "A+B/C", "A+B+C", "
 int  rack_fx_load_pct(const rack_t *fx);
 int  rack_fx_param_count(module_type_t t);       // the parameters a chain uses of a module (a filter there has no envelope: Type, Cut, Res)
 
-// Edits. Return false when impossible (full / bad position / against the row rules).
-bool rack_insert(rack_t *r, int pos, module_type_t type);   // shifts slots >= pos to the right; row 0 (branch 1), no rule checks
-bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type);    // the same on `row`, with the row rules (rack_can_insert)
-bool rack_delete(rack_t *r, int pos);                       // clears modulators that targeted it
-bool rack_set_row(rack_t *r, int slot, int row);            // moves a module to another row (same slot order), with the row rules
-bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to place `pos` of the order (counted without it) on `row`, with the row rules
+// Edits. Return false (or RACK_NONE) when impossible: full, or against the rules (ADR-054 for the synth, the chains' for the pads).
+// A new module has no cables; `row` is the synth's drawing place (see slot.row), the pads' chain.
+bool rack_insert(rack_t *r, int pos, module_type_t type);   // shifts slots >= pos to the right; row 0, no rule checks
+bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type);    // the same on `row`, with the rules (rack_can_insert)
+bool rack_delete(rack_t *r, int pos);                       // its cables and the targets on it go; the synth: what fed it now feeds where it went
+bool rack_set_row(rack_t *r, int slot, int row);            // the pads: to another chain; the synth: where the map draws it
+bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to place `pos` of the order (counted without it) on `row`
 int  rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms);   // a copy of a module, a new id (see rack.c); its slot or RACK_NONE
-int  rack_add_m(rack_t *r, module_type_t type);             // appends a module to row M (patch setup); its slot, RACK_NONE when refused
+int  rack_add(rack_t *r, module_type_t type);               // a module at the end of the order, no cables (its drawing row from its type); its slot
+int  rack_append(rack_t *r, module_type_t type);            // the synth: a module at the end of the signal (what went into OUT goes into it, it
+                                                            // into OUT; FM / Strings / Input: the voice into it when nothing went into OUT); its slot
+int  rack_insert_on_cable(rack_t *r, int k, module_type_t type);   // audio cable k (a -> b) becomes a -> new -> b; its slot, RACK_NONE: refused, unchanged
+// The cables the rows of ADR-041 implied, for patches set up on rows (the tests, the serial `patch` builders): in each of rows 0 and 1
+// (Modular) a source adds to the running signal and a processor takes it; the rows' ends meet in row M's first processor (FM, Strings,
+// Input: the voice), row M runs in order, its end into OUT. Audio modules only; the cables already there stay.
+void rack_cables_from_rows(rack_t *r);
 
-// Rows, Para (ADR-041)
+// Scope, Para (ADR-054)
 bool rack_is_fx(module_type_t t);                // an FX module
-bool rack_type_shared_only(module_type_t t);     // the heavy FX: always shared (they start their branch's shared part)
+bool rack_type_shared_only(module_type_t t);     // the heavy FX: always run once
 bool rack_type_voice_only(module_type_t t);      // follows the key, so per voice only: the sources and the resonator
-bool rack_is_processor(module_type_t t);         // an audio module that processes the chain (not a source)
+bool rack_is_processor(module_type_t t);         // an audio module that processes what comes in (not a source)
 bool rack_takes_audio(module_type_t t);          // audio cables may come into it: a processor, or the envelope follower
-bool rack_can_para(const rack_t *r, int slot);   // a branch processor that may carry the Para switch (not a heavy FX: always shared)
-bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice module after it in the branch)
-int  rack_shared_start(const rack_t *r, int row);   // a branch's first shared slot (Para on, or a heavy FX), RACK_NONE: all per voice
-bool rack_slot_is_shared(const rack_t *r, int slot);   // runs once: row M, from its branch's shared start on; a modulator: its target's
+int  rack_audio_inputs(module_type_t t);         // its audio inputs (a cable's `param`): a Mixer 4, a module that takes audio 1, else 0
+bool rack_can_para(const rack_t *r, int slot);   // a synth processor that may carry the Para switch (not a heavy FX: always once)
+bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice-only module would take its audio, or no voice bus left)
+bool rack_slot_is_shared(const rack_t *r, int slot);   // runs once (see the top of this file); a modulator: where its target runs
 bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t);   // what rack_insert_row checks
 
 // Module type info
@@ -232,12 +239,11 @@ int         rack_wave_pos(int id);     // the generator's number -> Wav
 char        rack_wave_class(int wav);  // A one shape, B blends / stacks, C shaped / table-based, D formant / physical / drums, E noise / chaos / stochastic
 
 // Lookup / connections
-int  rack_find(const rack_t *r, int id);                   // slot index or RACK_NONE
-int  rack_audio_prev(const rack_t *r, int slot);           // previous audio slot or RACK_NONE
-int  rack_audio_next(const rack_t *r, int slot);           // next audio slot or RACK_OUT
-bool rack_has_signal(const rack_t *r, int slot);           // a source exists at or before slot (row M: a branch has one, or FM / Strings)
-bool rack_slot_is_mod(const rack_t *r, int slot);          // modulator type, or an OSC that has a target (it is also in the audio chain)
-bool rack_slot_is_audio(const rack_t *r, int slot);        // in the audio chain (OSC, FILTER, SAT)
+int  rack_find(const rack_t *r, int id);                   // slot index or RACK_NONE (a module's id; the fixed ends too: RACK_NONE)
+int  rack_find_end(const rack_t *r, int id);               // a cable's end: rack_find, or RACK_OUT / RACK_VOICE for RACK_ID_OUT / RACK_ID_VOICE
+bool rack_has_signal(const rack_t *r, int slot);           // a sounding source (or the voice) reaches it through the cables (RACK_OUT too)
+bool rack_slot_is_mod(const rack_t *r, int slot);          // modulator type, or an OSC that has a target (it is also an audio module)
+bool rack_slot_is_audio(const rack_t *r, int slot);        // an audio module (it can have audio cables out)
 
 // Modulator target editing. dir = +1 / -1. Target cycles: none, each other module, none...
 void rack_cycle_target(rack_t *r, int slot, int dir);
@@ -246,14 +252,13 @@ bool rack_set_target(rack_t *r, int slot, int target, int param);   // modulator
 bool rack_unlink(rack_t *r, int slot);     // every cable of `slot` gone, both ways: modulation, audio (its chain cables in and out cut); false: none
 
 // The cables (rack_cable_t). A refusal says why in `why` (may be NULL): "4 FL takes no audio", "a loop", ...
-float rack_chain_level(const rack_t *r, int slot);                  // an audio module's chain cable level (a source: its Lvl)
-void  rack_set_chain_level(rack_t *r, int slot, float v);
-int   rack_chain_to(const rack_t *r, int slot);                     // where its chain cable goes: a slot, RACK_OUT (the MIX / the output), RACK_NONE (cut)
-int   rack_audio_ins(const rack_t *r, int slot);                    // audio cables into it (its chain's and the others)
-int   rack_audio_outs(const rack_t *r, int slot);                   // ... out of it
+// Audio: `from` a slot or RACK_VOICE, `to` a slot or RACK_OUT, `port` the target's input (0, a Mixer's 0..3).
+int   rack_audio_ins(const rack_t *r, int slot);                    // audio cables into it, every input (RACK_OUT: into the output)
+int   rack_audio_outs(const rack_t *r, int slot);                   // ... out of it (RACK_VOICE: out of the voice)
+int   rack_audio_cable(const rack_t *r, int from, int to, int port);   // the audio cable from -> to (that input), or -1
 int   rack_mod_targets(const rack_t *r, int slot);                  // a modulator's targets (its first and the cables)
-bool  rack_audio_can(const rack_t *r, int from, int to, char *why, int n);
-bool  rack_audio_connect(rack_t *r, int from, int to);              // level 1; false: refused (rack_audio_can)
+bool  rack_audio_can(const rack_t *r, int from, int to, int port, char *why, int n);
+bool  rack_audio_connect(rack_t *r, int from, int to, int port);    // level 1; false: refused (rack_audio_can)
 bool  rack_mod_can(const rack_t *r, int from, int to, char *why, int n);
 bool  rack_mod_connect(rack_t *r, int from, int to, int param);     // its first target if it has none, else a cable (depth: the unit's default)
 void  rack_cable_remove(rack_t *r, int k);
@@ -261,10 +266,12 @@ void  rack_cable_cycle_param(rack_t *r, int k, int dir);            // a modulat
 void  rack_target_remove(rack_t *r, int slot);                      // a modulator's first target gone (its next cable, if any, becomes the first)
 bool  rack_cable_adjust(rack_t *r, int k, int dir);                 // a level by 0.05, a depth by its unit's step; true if changed
 void  rack_cable_format(const rack_t *r, int k, char *out, int n);  // "0.80", "+2.00oct"
-bool  rack_audio_reaches(const rack_t *r, int from, int to);        // the audio of slot `from` gets to slot `to` (chains and cables)
-// A module outside the chains (the map's Add, its header): at the end of `row` (else its start), loose when it is an audio module; a
-// modulator without a target. Its slot, RACK_NONE when the rack refuses it there.
-int   rack_add_loose(rack_t *r, int row, module_type_t type);
+bool  rack_audio_reaches(const rack_t *r, int from, int to);        // the audio of `from` gets to `to` through the cables (slots, RACK_VOICE, RACK_OUT)
+int   rack_voice_buses(const rack_t *r);                            // the places per-voice audio enters something that runs once (<= RACK_VOICE_BUSES)
+// FM, Strings, Input: where their voice goes in, `to` (a slot or RACK_OUT) and `port`, up to RACK_VOICE_BUSES; their count (0: the
+// Modular type). Its own cables (RACK_VOICE ->); without any, it takes the place of the per-voice part, which does not play in these
+// types: where per-voice audio enters something that runs once (where the old row M began), so a Modular patch's effects play on it.
+int   rack_voice_into(const rack_t *r, int *to, int *port);
 
 // Motion sequencer lanes (slot must be an MS). A lane's target is a (module, parameter) pair the engine mapper can realise.
 ms_pattern_t *rack_ms(rack_t *r, int slot);

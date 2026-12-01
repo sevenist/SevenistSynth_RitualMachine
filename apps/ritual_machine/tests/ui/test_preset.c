@@ -30,7 +30,7 @@ TEST(patch_text_round_trip_keeps_the_sound_and_the_machine_settings) {
     CHECK(fl >= 0);
     if (fl < 0) return;
     ui_app.rack.slot[fl].v[MP_FL_CUT] = 1234.0f;
-    ui_app.rack.br_pan[1] = -40.0f;
+    for (int k = 0; k < ui_app.rack.n_cables; k++) if (ui_app.rack.cable[k].kind == CABLE_AUDIO) { ui_app.rack.cable[k].amt = 0.7f; break; }   // (a cable: the sound)
     ui_app.rack.cfg.voices = 3;
     ui_app.params.amp_env.release_ms = 750.0f;
     memset(ui_app.ui.macro, 0, sizeof ui_app.ui.macro);
@@ -40,7 +40,7 @@ TEST(patch_text_round_trip_keeps_the_sound_and_the_machine_settings) {
     static char txt[STORAGE_FILE_MAX];
     const int n = patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt);
     CHECK(n > 0 && n < 2000);                                            // the start sound: well inside a settings file
-    CHECK(strstr(txt, "patch 2\n") != NULL);
+    CHECK(strstr(txt, "patch 3\n") != NULL);
     CHECK(strstr(txt, "seq ") == NULL && strstr(txt, "from ") == NULL);  // a preset: no sequencer, no "from"
     rack_init(&ui_app.rack);                                             // another sound, another volume: the text brings the first back
     synth_params_default(&ui_app.params);
@@ -215,56 +215,49 @@ TEST(preset_without_a_card_says_so) {
     CHECK(popup_info_showing(&ui_app.popup) || popup_modal(&ui_app.popup));
 }
 
-// The cables beyond the chains (rack_cable_t) and a chain cable cut or at a level: saved with the patch, read back the same.
+// The cables (rack_cable_t, ADR-054: the whole audio path): their levels, a Mixer's input, the OUT; saved with the patch, read back the same.
 TEST(a_patch_keeps_its_cables) {
     ui_fresh();
     rack_t *r = &ui_app.rack;
     rack_clear(r);
     CHECK(rack_insert_row(r, 0, 0, MOD_OSC));
     CHECK(rack_insert_row(r, 1, 0, MOD_FILTER));
-    CHECK(rack_insert_row(r, 2, 1, MOD_FILTER));
+    CHECK(rack_insert_row(r, 2, 1, MOD_MIXER));
     CHECK(rack_insert_row(r, 3, 0, MOD_LFO));
-    CHECK(rack_audio_connect(r, 0, 2));
+    CHECK(rack_audio_connect(r, 0, 2, 2));                       // into the mixer's third input
     r->cable[0].amt = 0.4f;
+    CHECK(rack_audio_connect(r, 0, 1, 0));
+    CHECK(rack_audio_connect(r, 1, RACK_OUT, 0));
+    CHECK(rack_audio_connect(r, 2, RACK_OUT, 0));
     CHECK(rack_mod_connect(r, 3, 1, 0));
     CHECK(rack_mod_connect(r, 3, 0, 0));
-    r->slot[1].cut = 1;
-    r->slot[2].out_lvl = 0.6f;
-    r->slot[2].loose = 1;
     static char txt[STORAGE_FILE_MAX];
     CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
     const rack_t before = *r;
     rack_init(r);
     CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
-    CHECK_EQ(r->n_cables, 2);
+    CHECK_EQ(r->n_cables, 5);
     CHECK_EQ(r->cable[0].kind, CABLE_AUDIO);
     CHECK_EQ(r->cable[0].from, before.slot[0].id);
     CHECK_EQ(r->cable[0].to, before.slot[2].id);
+    CHECK_EQ(r->cable[0].param, 2);
     CHECK_EQ((int)(r->cable[0].amt * 100 + 0.5f), 40);
-    CHECK_EQ(r->cable[1].kind, CABLE_MOD);
-    CHECK_EQ(r->cable[1].to, before.slot[0].id);
+    CHECK(rack_audio_cable(r, 1, RACK_OUT, 0) >= 0 && rack_audio_cable(r, 2, RACK_OUT, 0) >= 0);   // the OUT end is kept
+    CHECK_EQ(r->cable[4].kind, CABLE_MOD);
+    CHECK_EQ(r->cable[4].to, before.slot[0].id);
     CHECK_EQ(r->slot[3].tgt_id, before.slot[1].id);
-    CHECK_EQ(r->slot[1].cut, 1);
-    CHECK_EQ((int)(r->slot[2].out_lvl * 100 + 0.5f), 60);
-    CHECK_EQ(r->slot[2].loose, 1);
-    CHECK_EQ(r->slot[0].loose, 0);
-    CHECK_EQ((int)(r->slot[0].out_lvl * 100 + 0.5f), 100);
+    CHECK(rack_has_signal(r, RACK_OUT));
 }
 
-// Patch 2 added SubH and Byte to the OSC's Wav list: a patch 1 file's oscillators keep their generator.
-TEST(a_patch_1_file_keeps_its_oscillators_generators) {
+// Patch 3 (ADR-054) is the graph: an older file (rows, a MIX, chains) is not read, and the sound stays as it was (no presets to keep).
+TEST(an_older_patch_is_not_read) {
     ui_fresh();
     rack_t *r = &ui_app.rack;
-    // (a place in patch 1 -> the generator it named: SawUp, SawSub, Buzz, DigMod, FbFM)
-    static const struct { int old_pos, generator; } cases[] = {{3, 3}, {11, OC_FIRST_MI + 6}, {12, OC_FIRST_MI + 4}, {65, OC_FIRST_MI + 21}, {66, OC_FIRST_MI + 15}};
-    for (int k = 0; k < (int)(sizeof cases / sizeof cases[0]); k++) {
-        char txt[128];
-        snprintf(txt, sizeof txt, "patch 1\nmod 1 OC 0 0 0 0 0 : %d\n", cases[k].old_pos);
-        CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
-        CHECK_EQ(r->count, 1);
-        CHECK_EQ(rack_wave_id((int)r->slot[0].v[MP_OC_WAVE]), cases[k].generator);
-        snprintf(txt, sizeof txt, "patch 2\nmod 1 OC 0 0 0 0 0 : %d\n", cases[k].old_pos);    // patch 2: the place as it is
-        CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
-        CHECK_EQ((int)r->slot[0].v[MP_OC_WAVE], cases[k].old_pos);
-    }
+    const int count = r->count;
+    CHECK(!patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, "patch 2\nmod 1 OC 0 0 0 0 0 : 3\n"));
+    CHECK(!patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, "patch 1\nmod 1 OC 0 0 0 0 0 : 3\n"));
+    CHECK_EQ(r->count, count);
+    CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, "patch 3\nmod 1 OC 0 0 0 0 0 : 3\ncable a 1 255 1\n"));
+    CHECK_EQ(r->count, 1);
+    CHECK(rack_audio_cable(r, 0, RACK_OUT, 0) >= 0);
 }

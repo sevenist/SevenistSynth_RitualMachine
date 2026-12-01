@@ -30,7 +30,7 @@ extern "C" {
 #define NAV_VOICE (RACK_MAX + 7)        // FM / Strings: the synth's voice, over row M; Input: the live input
 #define NAV_NODES (RACK_MAX + 8)
 #define NAV_COLS  4
-#define NAV_EDGES 64
+#define NAV_EDGES 96
 
 typedef enum { NODE_NONE, NODE_MODULE, NODE_MIX, NODE_OUT, NODE_PLUS, NODE_AMP, NODE_VOICE } nav_kind_t;
 typedef enum { EDGE_AUDIO, EDGE_MOD } nav_edge_kind_t;

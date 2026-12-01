@@ -14,9 +14,13 @@ are the ADRs.
   cell, no AMP); the amp = Gain + EN modules; the scope inferred per module (Para switch kept); a voice ends when silent; 24 modules /
   48 cables; FM / Strings / Input stay types with a fixed source node; no presets to keep. My choices (OUT node, Mixer MX, the default
   patch, Pads FX unchanged, branch `graph-routing`) are listed in the ADR to correct.
-- [ ] **ADR-054 steps 1-6** (branch `graph-routing`, one commit each): 1 the model, 2 the engine bridge, 3 the map and node pages (ask
-  the user's "default view" question there), 4 FM / Strings / Input source nodes, 5 the Studio's RITUAL tab, 6 docs + the user's try on
-  HWV2 (from: user)
+- [x] **ADR-054 step 1, the model** (2026-12-01, branch `graph-routing`): the rack a graph, the UI on it; 292 UI tests pass. My
+  choices to confirm are in the ADR's "Chosen by me in step 1" (the FM voice in the per-voice part's place, the Mixer mono per voice,
+  Delete keeping the path). **The engine side does not build until step 2.**
+- [ ] **ADR-054 steps 2-6** (one commit each): 2 the engine bridge (`rack_graph.cpp` from the cables, `rack_voice_into`, the voice's
+  end, a fade where no envelope; the engine tests rewritten, the serial `patch` builders through `rack_cables_from_rows`), 3 the map and
+  node pages (its own layout; ask the user's "default view" question there), 4 FM / Strings / Input source nodes, 5 the Studio's RITUAL
+  tab, 6 docs + the user's try on HWV2 (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
 

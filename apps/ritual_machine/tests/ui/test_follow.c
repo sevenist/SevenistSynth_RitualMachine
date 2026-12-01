@@ -17,8 +17,7 @@ TEST(follower_has_its_pages_takes_an_audio_cable_and_goes_with_the_sound) {
     CHECK(rack_insert_row(r, osc + 1, r->slot[osc].row, MOD_FOLLOW));
     const int ef = osc + 1, osc_id = r->slot[osc].id, ef_id = r->slot[ef].id;
     CHECK(rack_slot_is_mod(r, ef) && !rack_slot_is_audio(r, ef));
-    CHECK(rack_audio_next(r, osc) != ef);                                // not in the chain: the oscillator chains past it
-    CHECK(rack_audio_connect(r, osc, ef));
+    CHECK(rack_audio_connect(r, osc, ef, 0));                            // (audio into it: it listens; nothing comes out)
     CHECK(rack_set_target(r, ef, osc, 1));                               // it moves the oscillator's level (it follows itself)
     synth_ui_rebuild_pages(&ui_app.ui, r);
     char want[24];
@@ -43,7 +42,9 @@ TEST(follower_has_its_pages_takes_an_audio_cable_and_goes_with_the_sound) {
     CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
     CHECK(strstr(txt, " EF ") != NULL);
     rack_delete(r, ef);
-    CHECK_EQ(r->n_cables, 0);                                            // its cable went with it
+    int mine = 0;                                                        // its cable went with it
+    for (int k = 0; k < r->n_cables; k++) mine += r->cable[k].from == ef_id || r->cable[k].to == ef_id;
+    CHECK_EQ(mine, 0);
     CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
     const int back = rack_find(r, ef_id);
     CHECK(back != RACK_NONE);

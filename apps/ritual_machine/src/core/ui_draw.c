@@ -282,8 +282,9 @@ void draw_synth_info(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const rac
     } else {
         snprintf(buf, sizeof buf, "%d modules", rack->count);
         gui_draw_text_centered(g, gui_below(r, st->gap + 2, rh), buf);
-        gui_draw_text_centered(g, gui_below(r, st->gap + 2 + 2 * rh, rh),
-                               rack_shared_start(rack, 0) != RACK_NONE || rack_shared_start(rack, 1) != RACK_NONE ? "paraphonic" : "rack synth");
+        bool para = false;                                       // (a Para module: part of the sound runs once on the voices' sum)
+        for (int i = 0; i < rack->count; i++) para |= rack->slot[i].para && rack_can_para(rack, i);
+        gui_draw_text_centered(g, gui_below(r, st->gap + 2 + 2 * rh, rh), para ? "paraphonic" : "rack synth");
     }
     if (synth_config_is_mono(&rack->cfg)) snprintf(buf, sizeof buf, "mono");
     else snprintf(buf, sizeof buf, "%d voices", synth_config_voices(&rack->cfg));

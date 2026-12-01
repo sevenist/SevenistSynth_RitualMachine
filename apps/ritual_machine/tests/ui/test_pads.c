@@ -887,7 +887,7 @@ TEST(pads_fx_rack_rules_and_the_synth_rack_keeps_its_own) {
     CHECK(rack_insert_row(&fx, fx.count, 2, MOD_EQ));
     CHECK(rack_set_row(&fx, fx.count - 1, 0));                           // the EQ moves from C to A
     CHECK(!rack_set_row(&fx, fx.count - 1, 1));                          // not into the full chain
-    CHECK(!rack_can_para(&fx, 0) && rack_shared_start(&fx, 1) == RACK_NONE && rack_slot_is_shared(&fx, 0));
+    CHECK(!rack_can_para(&fx, 0) && rack_slot_is_shared(&fx, 0));
     CHECK_EQ(rack_fx_param_count(MOD_FILTER), 3);
     CHECK(rack_fx_load_pct(&fx) > 45 && rack_fx_load_pct(&fx) < 55);     // 2 filters, 2 delays, an EQ next to the 8 pads: about 50 %
     CHECK_STR(rack_route_name(RACK_ROUTE_AC_AB), "A+C/A+B");

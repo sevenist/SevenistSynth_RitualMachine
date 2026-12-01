@@ -231,6 +231,12 @@ static const mp_t gl_mp[] = {
 static const mp_t vel_mp[] = {
     [MP_VL_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
+static const mp_t mx_mp[] = {
+    [MP_MX_L1] = {"L1", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L2] = {"L2", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_MX_L3] = {"L3", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L4] = {"L4", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_MX_P1] = {"P1", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED}, [MP_MX_P2] = {"P2", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
+    [MP_MX_P3] = {"P3", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED}, [MP_MX_P4] = {"P4", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
+};
 #define NMP(a) ((int)(sizeof a / sizeof a[0]))
 
 typedef struct {
@@ -275,6 +281,8 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_GAIN]     = {"GN", "Gain",        true, false, 1, {"Lvl"},         {"Level"}, gn_mp, NMP(gn_mp)},
     // Repeat / Reverse / Stop on the last second (engine Glitch, 192 KB of buffer at 48 kHz): always shared, Act its switch
     [MOD_GLITCH]   = {"GL", "Glitch",      true, false, 2, {"Act", "Mix"},  {"Act", "Mix"}, gl_mp, NMP(gl_mp)},
+    // Four inputs (an audio cable's port), each its level and pan (ADR-054: it takes over the old MIX cell)
+    [MOD_MIXER]    = {"MX", "Mixer",       true, false, 4, {"L1", "L2", "L3", "L4"}, {"Level 1", "Level 2", "Level 3", "Level 4"}, mx_mp, NMP(mx_mp)},
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -291,7 +299,6 @@ const char *rack_param_long(module_type_t t, int p) { return (unsigned)t < MOD_T
 
 void rack_clear(rack_t *r) {
     memset(r, 0, sizeof *r);
-    for (int b = 0; b < RACK_BRANCHES; b++) r->br_lvl[b] = 1.0f;   // the MIX: both branches at full level, centre
     synth_config_init(&r->cfg);
 }
 
@@ -323,11 +330,23 @@ int rack_fx_load_pct(const rack_t *fx) {
 
 int rack_fx_param_count(module_type_t t) { return t == MOD_FILTER ? MP_FL_RES + 1 : rack_mparam_count(t); }
 
-// Row M of the demo and startup patches: delay 1000 ms at 40 % mix, reverb at 40 % mix.
+// The amp of the default patches (ADR-054): a Gain at Lvl 0 that an envelope opens fully, at the end of the signal, with the old
+// AMP page's default envelope (A 5 ms, D 200 ms, S 70 %, R 200 ms).
+static void add_amp(rack_t *r) {
+    const int g = rack_append(r, MOD_GAIN), e = rack_add(r, MOD_ENV);
+    if (g == RACK_NONE || e == RACK_NONE) return;
+    r->slot[g].v[MP_GN_LVL] = 0;
+    rack_set_target(r, e, g, 0);
+    r->slot[e].v[MP_EN_D] = 200;
+    r->slot[e].v[MP_EN_S] = 0.7f;
+    r->slot[e].v[MP_EN_DEPTH] = 100;                                 // (% of the Lvl: 0 -> 1)
+}
+
+// The end of the demo and startup patches: delay 1000 ms at 40 % mix, reverb at 40 % mix.
 static void add_delay_reverb(rack_t *r) {
-    int k = rack_add_m(r, MOD_DELAY);
+    int k = rack_append(r, MOD_DELAY);
     if (k != RACK_NONE) { r->slot[k].v[MP_DL_TIME] = 1000; r->slot[k].v[MP_DL_MIX] = 0.4f; }
-    k = rack_add_m(r, MOD_REVERB);
+    k = rack_append(r, MOD_REVERB);
     if (k != RACK_NONE) r->slot[k].v[MP_RV_MIX] = 0.4f;
 }
 
@@ -340,6 +359,8 @@ void rack_init(rack_t *r) {
     r->slot[3].tgt_id = r->slot[1].id;      // LFO -> filter cutoff
     r->slot[3].tgt_param = 0;
     r->slot[3].v[MP_LF_DEPTH] = 1.5f;       // octaves of cutoff
+    rack_cables_from_rows(r);               // OC -> FL -> SA -> OUT
+    add_amp(r);                             // (slots 4 and 5: the tests know the first four)
     add_delay_reverb(r);
 }
 
@@ -355,16 +376,20 @@ void rack_init_startup(rack_t *r) {
         r->slot[i].v[MP_OC_COARSE] = (float)coarse[i];
     }
     rack_insert(r, 4, MOD_FILTER);
+    rack_cables_from_rows(r);
+    add_amp(r);
     add_delay_reverb(r);
 }
 
-// Measurement patch for the sampler: nothing but a sampler and one filter (wide open), no effects, so what is measured or heard is the sampler path.
+// Measurement patch for the sampler: nothing but a sampler and one filter (wide open), no effects, no amp (the voice fades at the
+// release), so what is measured or heard is the sampler path.
 void rack_init_sampler(rack_t *r, int file, int loop) {
     rack_clear(r);
     rack_insert(r, 0, MOD_SAMPLER);
     r->slot[0].v[MP_SM_FILE] = (float)(file + 1);
     r->slot[0].v[MP_SM_LOOP] = (float)loop;
     rack_insert(r, 1, MOD_FILTER);
+    rack_cables_from_rows(r);
 }
 
 static void ms_pattern_default(ms_pattern_t *p) {
@@ -390,6 +415,16 @@ static int ms_pool_free(const rack_t *r) {
 bool rack_delete(rack_t *r, int pos) {
     if (pos < 0 || pos >= r->count) return false;
     uint8_t id = r->slot[pos].id;
+    // The synth: what came into it goes on where it went (an audio cable in x one out, at both levels, into that cable's input), so a
+    // module taken out of a path leaves the path whole. What the rules refuse (a loop, a full input) is left out.
+    rack_cable_t in[RACK_CABLES], out[RACK_CABLES];
+    int n_in = 0, n_out = 0;
+    if (!r->fx)
+        for (int k = 0; k < r->n_cables; k++) {
+            if (r->cable[k].kind != CABLE_AUDIO) continue;
+            if (r->cable[k].to == id) in[n_in++] = r->cable[k];
+            else if (r->cable[k].from == id) out[n_out++] = r->cable[k];
+        }
     for (int i = pos; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];
     r->count--;
     for (int i = 0; i < r->count; i++)
@@ -398,6 +433,12 @@ bool rack_delete(rack_t *r, int pos) {
         for (int l = 0; l < MS_LANES; l++)
             if (r->ms[p].lane[l].tgt_id == id) { r->ms[p].lane[l].tgt_id = 0; r->ms[p].lane[l].tgt_param = 0; }
     for (int k = r->n_cables - 1; k >= 0; k--) if (r->cable[k].from == id || r->cable[k].to == id) rack_cable_remove(r, k);   // its cables
+    for (int a = 0; a < n_in; a++)
+        for (int b = 0; b < n_out; b++) {
+            const int from = rack_find_end(r, in[a].from), to = rack_find_end(r, out[b].to);
+            if (from == RACK_NONE || to == RACK_NONE || !rack_audio_connect(r, from, to, out[b].param)) continue;
+            r->cable[r->n_cables - 1].amt = in[a].amt * out[b].amt;
+        }
     return true;
 }
 
@@ -405,6 +446,11 @@ int rack_find(const rack_t *r, int id) {
     for (int i = 0; i < r->count; i++) if (r->slot[i].id == id) return i;
     return RACK_NONE;
 }
+
+// A cable's end: a slot, or the graph's fixed ends (RACK_OUT, RACK_VOICE); and back.
+int rack_find_end(const rack_t *r, int id) { return id == RACK_ID_OUT ? RACK_OUT : id == RACK_ID_VOICE ? RACK_VOICE : rack_find(r, id); }
+static int id_of(const rack_t *r, int end) { return end == RACK_OUT ? RACK_ID_OUT : end == RACK_VOICE ? RACK_ID_VOICE : r->slot[end].id; }
+static bool end_ok(const rack_t *r, int end) { return (end >= 0 && end < r->count) || end == RACK_OUT || end == RACK_VOICE; }
 
 bool rack_slot_is_mod(const rack_t *r, int slot) {
     const rack_slot_t *s = &r->slot[slot];
@@ -415,21 +461,7 @@ bool rack_slot_is_audio(const rack_t *r, int slot) {
     return info[r->slot[slot].type].audio;                       // an OSC with a target stays in the chain (it can be muted there)
 }
 
-// The chain helpers stay inside the slot's row.
-// (a loose module is not in the chain: its neighbours chain past it)
-static bool chained(const rack_t *r, int i) { return rack_slot_is_audio(r, i) && !r->slot[i].loose; }
-
-int rack_audio_prev(const rack_t *r, int slot) {
-    for (int i = slot - 1; i >= 0; i--) if (chained(r, i) && r->slot[i].row == r->slot[slot].row) return i;
-    return RACK_NONE;
-}
-
-int rack_audio_next(const rack_t *r, int slot) {
-    for (int i = slot + 1; i < r->count; i++) if (chained(r, i) && r->slot[i].row == r->slot[slot].row) return i;
-    return RACK_OUT;
-}
-
-/* ---------------- rows and Para (ADR-041) ---------------- */
+/* ---------------- scope and Para (ADR-054) ---------------- */
 
 static bool is_source(module_type_t t)        { return t == MOD_OSC || t == MOD_SAMPLER; }
 bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH; }
@@ -437,29 +469,48 @@ bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= M
 bool rack_type_voice_only(module_type_t t)    { return is_source(t) || t == MOD_COMB; }
 bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && info[t].audio && !is_source(t); }
 bool rack_takes_audio(module_type_t t)        { return rack_is_processor(t) || t == MOD_FOLLOW; }
+int  rack_audio_inputs(module_type_t t)       { return t == MOD_MIXER ? MX_INPUTS : rack_takes_audio(t) ? 1 : 0; }
 
-// A slot that starts its branch's shared part: Para on (a processor that may carry it), or a heavy FX.
-static bool starts_shared(const rack_slot_t *s) {
+// Where each module runs (ADR-054). An audio module (not the follower) runs once when its type always does, when its Para is on, or
+// when audio comes into it from one that runs once or from the voice (FM, Strings, Input: their voices summed); a per-voice-only
+// module never does (an input that runs once into it is against the rules: graph_ok). A depth-first walk up the audio cables, each
+// module once: `memo` 0 unknown, 1 per voice, 2 once, 3 on the walk (a loop, which the rules keep out: read as per voice).
+static bool scope_of(const rack_t *r, int i, uint8_t *memo) {
+    if (memo[i]) return memo[i] == 2;
+    const rack_slot_t *s = &r->slot[i];
     const module_type_t t = (module_type_t)s->type;
-    if (s->loose) return false;                                                 // (outside the chain: it splits nothing)
-    return rack_type_shared_only(t) || (s->para && rack_is_processor(t) && !rack_type_voice_only(t));
+    if (rack_type_voice_only(t)) { memo[i] = 1; return false; }
+    if (rack_type_shared_only(t) || (s->para && rack_is_processor(t))) { memo[i] = 2; return true; }
+    memo[i] = 3;
+    bool once = false;
+    for (int k = 0; k < r->n_cables && !once; k++) {
+        const rack_cable_t *c = &r->cable[k];
+        if (c->kind != CABLE_AUDIO || c->to != s->id) continue;
+        if (c->from == RACK_ID_VOICE) { once = true; break; }
+        const int a = rack_find(r, c->from);
+        if (a == RACK_NONE || !info[r->slot[a].type].audio || r->slot[a].type == MOD_FOLLOW) continue;
+        once = memo[a] == 3 ? false : scope_of(r, a, memo);
+    }
+    memo[i] = once ? 2 : 1;
+    return once;
 }
 
-int rack_shared_start(const rack_t *r, int row) {
-    if (row < 0 || row >= RACK_BRANCHES || r->fx) return RACK_NONE;
-    for (int i = 0; i < r->count; i++) if (r->slot[i].row == row && starts_shared(&r->slot[i])) return i;
-    return RACK_NONE;
+static bool audio_shared(const rack_t *r, int i) {
+    uint8_t memo[RACK_MAX] = {0};
+    return scope_of(r, i, memo);
 }
 
-// The follower runs once when what it listens to runs once (an audio cable from a shared module, or `extra`: one about to be made), or
-// when one of its targets does (its first, its cables); else per voice. (Its sources and targets are audio modules: no recursion.)
+// The follower runs once when what it listens to runs once (an audio cable from a module that runs once, or from the voice; or `extra`:
+// one about to be made), or when one of its targets does (its first, its cables); else per voice. (Its sources and targets are audio
+// modules: no recursion through followers.)
 static bool follower_shared(const rack_t *r, int slot, int extra) {
     const rack_slot_t *s = &r->slot[slot];
-    if (extra != RACK_NONE && rack_slot_is_shared(r, extra)) return true;
+    if (extra == RACK_VOICE || (extra >= 0 && rack_slot_is_shared(r, extra))) return true;
     for (int k = 0; k < r->n_cables; k++) {
         const rack_cable_t *c = &r->cable[k];
         const bool in = c->kind == CABLE_AUDIO;                                  // an audio cable into it, or a modulation cable out of it
         if ((in ? c->to : c->from) != s->id) continue;
+        if (in && c->from == RACK_ID_VOICE) return true;
         const int o = rack_find(r, in ? c->from : c->to);
         if (o == RACK_NONE || o == slot || !info[r->slot[o].type].audio) continue;
         if (rack_slot_is_shared(r, o)) return true;
@@ -469,6 +520,7 @@ static bool follower_shared(const rack_t *r, int slot, int extra) {
 }
 
 bool rack_slot_is_shared(const rack_t *r, int slot) {
+    if (slot == RACK_OUT || slot == RACK_VOICE) return true;
     const rack_slot_t *s = &r->slot[slot];
     if (r->fx) return true;
     if (s->type == MOD_FOLLOW) return follower_shared(r, slot, RACK_NONE);
@@ -476,25 +528,73 @@ bool rack_slot_is_shared(const rack_t *r, int slot) {
         const int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
         return ti != RACK_NONE && ti != slot && info[r->slot[ti].type].audio && rack_slot_is_shared(r, ti);
     }
-    if (s->row >= ROW_M) return true;
-    const int ss = rack_shared_start(r, s->row);
-    return ss != RACK_NONE && slot >= ss;
+    return audio_shared(r, slot);
 }
 
 bool rack_can_para(const rack_t *r, int slot) {
     if (slot < 0 || slot >= r->count || r->fx) return false;
     const module_type_t t = (module_type_t)r->slot[slot].type;
-    return r->slot[slot].row < RACK_BRANCHES && rack_is_processor(t) && !rack_type_voice_only(t) && !rack_type_shared_only(t);
+    return rack_is_processor(t) && !rack_type_voice_only(t) && !rack_type_shared_only(t);
 }
 
-// The one-way rule: no per-voice-only module in row M, nor after its branch's shared start.
-static bool rows_ok(const rack_t *r) {
-    for (int i = 0; i < r->count; i++) {
-        const rack_slot_t *s = &r->slot[i];
-        if (!rack_type_voice_only((module_type_t)s->type)) continue;
-        if (s->row >= ROW_M) return false;
-        const int ss = rack_shared_start(r, s->row);
-        if (ss != RACK_NONE && ss < i) return false;
+// The places where per-voice audio enters something that runs once (OUT, a module, a follower): the voices are summed there, one
+// engine voice bus each.
+int rack_voice_buses(const rack_t *r) {
+    if (r->fx) return 0;
+    uint8_t seen[RACK_CABLES];
+    int n = 0;
+    for (int k = 0; k < r->n_cables; k++) {
+        const rack_cable_t *c = &r->cable[k];
+        if (c->kind != CABLE_AUDIO || c->from == RACK_ID_VOICE) continue;
+        const int a = rack_find(r, c->from), b = rack_find_end(r, c->to);
+        if (a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
+        bool dup = false;
+        for (int i = 0; i < n; i++) dup |= seen[i] == c->to;
+        if (!dup) seen[n++] = c->to;
+    }
+    return n;
+}
+
+int rack_voice_into(const rack_t *r, int *to, int *port) {
+    if (r->fx || !synth_type_has_voice(r->cfg.type)) return 0;
+    int n = 0;
+    for (int k = 0; k < r->n_cables && n < RACK_VOICE_BUSES; k++) {         // its own cables
+        const rack_cable_t *c = &r->cable[k];
+        if (c->kind != CABLE_AUDIO || c->from != RACK_ID_VOICE) continue;
+        const int e = rack_find_end(r, c->to);
+        if (e == RACK_NONE) continue;
+        to[n] = e; port[n] = c->param; n++;
+    }
+    if (n) return n;
+    for (int k = 0; k < r->n_cables && n < RACK_VOICE_BUSES; k++) {         // none: where per-voice audio enters something that runs once
+        const rack_cable_t *c = &r->cable[k];
+        if (c->kind != CABLE_AUDIO || c->from == RACK_ID_VOICE) continue;
+        const int a = rack_find(r, c->from), b = rack_find_end(r, c->to);
+        if (a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
+        bool dup = false;
+        for (int i = 0; i < n; i++) dup |= to[i] == b && port[i] == c->param;
+        if (!dup) { to[n] = b; port[n] = c->param; n++; }
+    }
+    return n;
+}
+
+// The graph's rules that a cable, a Para switch or a copy can break: a per-voice-only module (the resonator) takes no audio from
+// something that runs once, and the voice buses are enough. `why` (may be NULL) says which, about `name`.
+static bool graph_ok(const rack_t *r, char *why, int n, const char *name) {
+    if (r->fx) return true;
+    for (int k = 0; k < r->n_cables; k++) {
+        const rack_cable_t *c = &r->cable[k];
+        const int b = c->kind == CABLE_AUDIO ? rack_find(r, c->to) : RACK_NONE;
+        if (b == RACK_NONE || !rack_type_voice_only((module_type_t)r->slot[b].type)) continue;
+        const int a = rack_find_end(r, c->from);
+        if (a != RACK_NONE && rack_slot_is_shared(r, a)) {
+            if (why && n > 0) snprintf(why, (size_t)n, "%s runs per voice: before it", name);
+            return false;
+        }
+    }
+    if (rack_voice_buses(r) > RACK_VOICE_BUSES) {
+        if (why && n > 0) snprintf(why, (size_t)n, "%d places take voice audio at most", RACK_VOICE_BUSES);
+        return false;
     }
     return true;
 }
@@ -503,9 +603,19 @@ bool rack_set_para(rack_t *r, int slot, bool on) {
     if (!rack_can_para(r, slot)) return false;
     const uint8_t old = r->slot[slot].para;
     r->slot[slot].para = on ? 1 : 0;
-    if (rows_ok(r)) return true;
-    r->slot[slot].para = old;                                                // a per-voice module follows it in the branch
+    if (graph_ok(r, NULL, 0, "")) return true;
+    r->slot[slot].para = old;                                                // a resonator would take its audio, or no voice bus is left
     return false;
+}
+
+// The drawing row of a new synth module (until the map lays the graph out by itself): the heavy effects with the old row M.
+static int draw_row(module_type_t t) { return rack_type_shared_only(t) ? ROW_M : 0; }
+
+// The modules on `row`, not counting slot `except` (the pads' chains hold RACK_FX_SLOTS each).
+static int slot_row_count(const rack_t *r, int row, int except) {
+    int n = 0;
+    for (int i = 0; i < r->count; i++) n += i != except && r->slot[i].row == row;
+    return n;
 }
 
 bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t) {
@@ -514,15 +624,9 @@ bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t) {
     if (r->fx) {                                                             // a chain of the pads: effects only, RACK_FX_SLOTS of them
         int n = 0;
         for (int i = 0; i < r->count; i++) n += r->slot[i].row == row;
-        return rack_is_processor(t) && !rack_type_voice_only(t) && n < RACK_FX_SLOTS;
+        return rack_is_processor(t) && !rack_type_voice_only(t) && t != MOD_MIXER && n < RACK_FX_SLOTS;
     }
-    if (!synth_type_is_rack(r->cfg.type) && (row != ROW_M || !rack_is_processor(t))) return false;   // FM / Strings: effects in row M only
-    if (rack_type_voice_only(t)) {
-        if (row >= ROW_M) return false;
-        for (int i = 0; i < pos; i++) if (r->slot[i].row == row && starts_shared(&r->slot[i])) return false;   // after the shared start
-    } else if (rack_type_shared_only(t) && row < ROW_M) {
-        for (int i = pos; i < r->count; i++) if (r->slot[i].row == row && rack_type_voice_only((module_type_t)r->slot[i].type)) return false;
-    }
+    if (!synth_type_is_rack(r->cfg.type) && (!rack_is_processor(t) || rack_type_voice_only(t))) return false;   // FM / Strings / Input: processors on their voice
     return true;
 }
 
@@ -533,7 +637,7 @@ static bool insert_raw(rack_t *r, int pos, int row, module_type_t type) {
     int id = 1;                                                                // the lowest number no module has (as the Studio numbers them)
     while (rack_find(r, id) != RACK_NONE) id++;
     for (int i = r->count; i > pos; i--) r->slot[i] = r->slot[i - 1];
-    r->slot[pos] = (rack_slot_t){.type = (uint8_t)type, .id = (uint8_t)id, .row = (uint8_t)row, .penv = PARA_ENV_LEGATO, .out_lvl = 1.0f};
+    r->slot[pos] = (rack_slot_t){.type = (uint8_t)type, .id = (uint8_t)id, .row = (uint8_t)row, .penv = PARA_ENV_LEGATO};
     for (int i = 0; i < info[type].nmp; i++) r->slot[pos].v[i] = info[type].mp[i].def;
     if (pool >= 0) { r->slot[pos].v[MP_MS_POOL] = (float)pool; ms_pattern_default(&r->ms[pool]); }
     r->count++;
@@ -546,9 +650,9 @@ bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type) {
     return rack_can_insert(r, pos, row, type) && insert_raw(r, pos, row, type);
 }
 
-// A copy of a module (the Studio's paste, duplicate): `src` with a new id at `pos`, on src->row, its values, Para, chain cable and
-// target as they are (the caller makes its target and cables point where they should); a motion sequencer takes a free pattern,
-// a copy of `ms`. Its slot, RACK_NONE when the rack refuses it there.
+// A copy of a module (the Studio's paste, duplicate): `src` with a new id at `pos`, on src->row, its values, Para and target as they
+// are, no cables (the caller makes its target and cables point where they should); a motion sequencer takes a free pattern, a copy of
+// `ms`. Its slot, RACK_NONE when the rack refuses it there.
 int rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms) {
     if (!src || src->type >= MOD_TYPE_COUNT || !rack_can_insert(r, pos, src->row, (module_type_t)src->type)) return RACK_NONE;
     int pool = -1;
@@ -563,62 +667,107 @@ int rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_patter
         if (ms) r->ms[pool] = *ms; else ms_pattern_default(&r->ms[pool]);
     }
     r->count++;
-    if (rows_ok(r)) return pos;
-    for (int i = pos; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];   // (its Para made a per-voice module follow a shared start)
-    r->count--;
-    return RACK_NONE;
+    return pos;                                                              // (no cables yet: nothing the graph's rules could refuse)
 }
 
-// Module `slot` to place `pos` of the slot order (counted without it) on `row`, with the row rules. False: refused, nothing changed.
+// Module `slot` to place `pos` of the slot order (counted without it) on `row`. The synth: the order and the row are only where the map
+// draws it; the pads: its chain (RACK_FX_SLOTS at most). False: refused, nothing changed.
 bool rack_move(rack_t *r, int slot, int pos, int row) {
     if (slot < 0 || slot >= r->count || pos < 0 || pos >= r->count || row < 0 || row >= RACK_ROWS) return false;
-    if (!r->fx && !synth_type_is_rack(r->cfg.type) && row != ROW_M) return false;   // FM / Strings: row M only
-    const rack_t old = *r;
+    if (r->fx && slot_row_count(r, row, slot) >= RACK_FX_SLOTS) return false;
     rack_slot_t s = r->slot[slot];
     for (int i = slot; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];
     for (int i = r->count - 1; i > pos; i--) r->slot[i] = r->slot[i - 1];
     s.row = (uint8_t)row;
     r->slot[pos] = s;
-    bool ok = rows_ok(r);
-    if (ok && r->fx) {                                                       // a chain of the pads: RACK_FX_SLOTS at most
-        int n = 0;
-        for (int i = 0; i < r->count; i++) n += r->slot[i].row == row;
-        ok = n <= RACK_FX_SLOTS;
-    }
-    if (!ok) *r = old;
-    return ok;
+    return true;
 }
 
-int rack_add_m(rack_t *r, module_type_t type) { return rack_insert_row(r, r->count, ROW_M, type) ? r->count - 1 : RACK_NONE; }
+int rack_add(rack_t *r, module_type_t type) {
+    if (type >= MOD_TYPE_COUNT) return RACK_NONE;
+    return rack_insert_row(r, r->count, r->fx ? 0 : draw_row(type), type) ? r->count - 1 : RACK_NONE;
+}
+
+int rack_append(rack_t *r, module_type_t type) {
+    if (r->fx || !rack_is_processor(type)) return RACK_NONE;
+    const rack_t old = *r;
+    const int m = rack_add(r, type);
+    if (m == RACK_NONE) return RACK_NONE;
+    bool any = false;
+    for (int k = 0; k < r->n_cables; k++)
+        if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == RACK_ID_OUT) { r->cable[k].to = r->slot[m].id; r->cable[k].param = 0; any = true; }
+    bool ok = graph_ok(r, NULL, 0, "");
+    if (ok && !any && synth_type_has_voice(r->cfg.type)) ok = rack_audio_connect(r, RACK_VOICE, m, 0);
+    if (ok) ok = rack_audio_connect(r, m, RACK_OUT, 0);
+    if (!ok) { *r = old; return RACK_NONE; }
+    return m;
+}
+
+int rack_insert_on_cable(rack_t *r, int k, module_type_t type) {
+    if (r->fx || k < 0 || k >= r->n_cables || r->cable[k].kind != CABLE_AUDIO || !rack_is_processor(type)) return RACK_NONE;
+    const rack_t old = *r;
+    const rack_cable_t c = r->cable[k];
+    const int m = rack_add(r, type);
+    if (m == RACK_NONE) return RACK_NONE;
+    rack_cable_remove(r, k);
+    const int from = rack_find_end(r, c.from), to = rack_find_end(r, c.to);
+    bool ok = rack_audio_connect(r, from, m, 0);
+    if (ok) r->cable[r->n_cables - 1].amt = c.amt;                           // (the cable's level stays on its first half)
+    if (ok) ok = rack_audio_connect(r, m, to, c.param);
+    if (!ok) { *r = old; return RACK_NONE; }
+    return m;
+}
+
+void rack_cables_from_rows(rack_t *r) {
+    if (r->fx) return;
+    uint8_t end[2 * RACK_MAX];                                               // the rows' ends: what goes on into row M
+    int n_end = 0;
+    if (synth_type_is_rack(r->cfg.type))
+        for (int row = 0; row < ROW_M; row++) {
+            uint8_t run[RACK_MAX];                                           // the running signal: the sources so far, or the last processor
+            int n = 0;
+            for (int i = 0; i < r->count; i++) {
+                const rack_slot_t *s = &r->slot[i];
+                if (s->row != row || !info[s->type].audio) continue;
+                if (is_source((module_type_t)s->type)) { run[n++] = s->id; continue; }
+                for (int j = 0; j < n; j++) rack_audio_connect(r, rack_find(r, run[j]), i, 0);
+                run[0] = s->id;
+                n = 1;
+            }
+            for (int j = 0; j < n; j++) end[n_end++] = run[j];
+        }
+    else if (synth_type_has_voice(r->cfg.type)) end[n_end++] = RACK_ID_VOICE;
+    for (int i = 0; i < r->count; i++) {                                     // row M, in order
+        const rack_slot_t *s = &r->slot[i];
+        if (s->row != ROW_M || !rack_is_processor((module_type_t)s->type)) continue;
+        for (int j = 0; j < n_end; j++) rack_audio_connect(r, rack_find_end(r, end[j]), i, 0);
+        end[0] = s->id;
+        n_end = 1;
+    }
+    for (int j = 0; j < n_end; j++) rack_audio_connect(r, rack_find_end(r, end[j]), RACK_OUT, 0);
+}
 
 bool rack_set_row(rack_t *r, int slot, int row) {
     if (slot < 0 || slot >= r->count || row < 0 || row >= RACK_ROWS) return false;
     rack_slot_t *s = &r->slot[slot];
-    const uint8_t from = s->row;
-    if (from == row) return true;
-    if (r->fx) {                                                             // to another chain, while it has room
-        int n = 0;
-        for (int i = 0; i < r->count; i++) n += r->slot[i].row == row;
-        if (n >= RACK_FX_SLOTS) return false;
-        s->row = (uint8_t)row;
-        return true;
-    }
-    if (!synth_type_is_rack(r->cfg.type)) return false;                      // FM / Strings: row M only
-    s->row = (uint8_t)row;
-    if (rows_ok(r)) return true;
-    s->row = from;
-    return false;
+    if (s->row == row) return true;
+    if (r->fx && slot_row_count(r, row, slot) >= RACK_FX_SLOTS) return false;   // the pads: to another chain, while it has room
+    s->row = (uint8_t)row;                                                   // (the synth: where the map draws it)
+    return true;
 }
 
 bool rack_has_signal(const rack_t *r, int slot) {
-    const int row = r->slot[slot].row;
     if (r->fx) return true;                                                  // the pads feed every chain
-    if (row >= ROW_M && !synth_type_is_rack(r->cfg.type)) return true;      // FM / Strings voices feed row M
+    if (synth_type_has_voice(r->cfg.type)) {                                 // the voice (its own cables, or in the per-voice part's place),
+        int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];                    // not the per-voice part: it does not play in these types
+        const int n = rack_voice_into(r, to, port);
+        for (int k = 0; k < n; k++) if (rack_audio_reaches(r, to[k], slot)) return true;
+        return false;
+    }
     for (int i = 0; i < r->count; i++) {
-        if (row < ROW_M && (i > slot || r->slot[i].row != row)) continue;   // a branch: its own sources up to the slot; row M: any branch's
-        if (row >= ROW_M && r->slot[i].row >= ROW_M) continue;
-        if (r->slot[i].type == MOD_OSC && !(r->slot[i].tgt_id && r->slot[i].v[MP_OC_MUTE] > 0.5f)) return true;
-        if (r->slot[i].type == MOD_SAMPLER && r->slot[i].v[MP_SM_FILE] > 0.5f) return true;
+        const rack_slot_t *s = &r->slot[i];
+        const bool sounds = (s->type == MOD_OSC && !(s->tgt_id && s->v[MP_OC_MUTE] > 0.5f)) || (s->type == MOD_SAMPLER && s->v[MP_SM_FILE] > 0.5f);
+        if (sounds && rack_audio_reaches(r, i, slot)) return true;
     }
     return false;
 }
@@ -653,11 +802,6 @@ bool rack_unlink(rack_t *r, int slot) {
     bool any = false;
     for (int k = r->n_cables - 1; k >= 0; k--)
         if (r->cable[k].from == id || r->cable[k].to == id) { rack_cable_remove(r, k); any = true; }
-    if (rack_slot_is_audio(r, slot)) {                                          // its chain cables: out of it, and the one into it
-        if (rack_chain_to(r, slot) != RACK_NONE) { r->slot[slot].cut = 1; any = true; }
-        const int prev = rack_audio_prev(r, slot);
-        if (prev != RACK_NONE && !r->slot[prev].cut) { r->slot[prev].cut = 1; any = true; }
-    }
     for (int i = 0; i < r->count; i++) {
         rack_slot_t *s = &r->slot[i];
         if ((i == slot && s->tgt_id) || (i != slot && s->tgt_id == id)) { s->tgt_id = 0; s->tgt_param = 0; any = true; }
@@ -723,6 +867,7 @@ const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
         case MOD_SAT:     return param == 0 ? &du_drive : NULL;
         case MOD_GAIN:    return param == 0 ? &du_pct : NULL;         // Lvl: % of 0 .. 1
         case MOD_GLITCH:  return param == 0 ? &du_pct : NULL;         // Act: on while the value and the cable reach 50 %
+        case MOD_MIXER:   return param < MX_INPUTS ? &du_pct : NULL;  // an input's level: % of 0 .. 1
         default:          return NULL;
     }
 }
@@ -765,36 +910,29 @@ static bool says(char *why, int n, const char *fmt, const char *name) {
     return false;
 }
 
-float rack_chain_level(const rack_t *r, int slot) {
-    const rack_slot_t *s = &r->slot[slot];
-    return s->type == MOD_OSC ? s->v[MP_OC_LEVEL] : s->type == MOD_SAMPLER ? s->v[MP_SM_LEVEL] : s->out_lvl;
-}
-
-void rack_set_chain_level(rack_t *r, int slot, float v) {
-    rack_slot_t *s = &r->slot[slot];
-    v = v < 0 ? 0 : v > 1 ? 1 : v;
-    if (s->type == MOD_OSC) s->v[MP_OC_LEVEL] = v;
-    else if (s->type == MOD_SAMPLER) s->v[MP_SM_LEVEL] = v;
-    else s->out_lvl = v;
-}
-
-int rack_chain_to(const rack_t *r, int slot) {
-    if (!rack_slot_is_audio(r, slot) || r->slot[slot].cut || r->slot[slot].loose) return RACK_NONE;
-    return rack_audio_next(r, slot);
-}
-
-int rack_audio_ins(const rack_t *r, int slot) {
+static int audio_ins_port(const rack_t *r, int slot, int port) {           // (port -1: every input)
+    const int id = id_of(r, slot);
     int n = 0;
-    const int prev = r->slot[slot].loose || !rack_slot_is_audio(r, slot) ? RACK_NONE : rack_audio_prev(r, slot);   // (a follower: its cables only)
-    if (prev != RACK_NONE && !r->slot[prev].cut) n++;
-    for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[slot].id;
+    for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == id && (port < 0 || r->cable[k].param == port);
     return n;
 }
+
+int rack_audio_ins(const rack_t *r, int slot) { return end_ok(r, slot) ? audio_ins_port(r, slot, -1) : 0; }
 
 int rack_audio_outs(const rack_t *r, int slot) {
-    int n = rack_chain_to(r, slot) != RACK_NONE;
-    for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == r->slot[slot].id;
+    if (!end_ok(r, slot)) return 0;
+    const int id = id_of(r, slot);
+    int n = 0;
+    for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == id;
     return n;
+}
+
+int rack_audio_cable(const rack_t *r, int from, int to, int port) {
+    if (!end_ok(r, from) || !end_ok(r, to)) return -1;
+    const int a = id_of(r, from), b = id_of(r, to);
+    for (int k = 0; k < r->n_cables; k++)
+        if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == a && r->cable[k].to == b && r->cable[k].param == port) return k;
+    return -1;
 }
 
 int rack_mod_targets(const rack_t *r, int slot) {
@@ -804,88 +942,60 @@ int rack_mod_targets(const rack_t *r, int slot) {
     return n;
 }
 
-// The audio of `from` reaching `to`: along the chains (a branch's end into row M through the MIX) and the cables. 16 modules: a search.
+// The audio of `from` reaching `to` through the cables (slots, RACK_VOICE, RACK_OUT; a module reaches itself). A search over ids.
 bool rack_audio_reaches(const rack_t *r, int from, int to) {
-    bool seen[RACK_MAX] = {false};
-    int stack[RACK_MAX * 4], n = 0;
-    stack[n++] = from;
+    if (!end_ok(r, from) || !end_ok(r, to)) return false;
+    const int goal = id_of(r, to);
+    bool seen[256] = {false};
+    uint8_t stack[RACK_CABLES + 1];
+    int n = 0;
+    stack[n++] = (uint8_t)id_of(r, from);
     while (n) {
-        const int at = stack[--n];
-        if (at == to) return true;
-        if (at < 0 || at >= r->count || seen[at]) continue;
+        const uint8_t at = stack[--n];
+        if (at == goal) return true;
+        if (seen[at]) continue;
         seen[at] = true;
-        const int next = rack_chain_to(r, at);
-        if (next >= 0) stack[n++] = next;
-        else if (next == RACK_OUT && r->slot[at].row < ROW_M)                    // a branch's end: the MIX, then row M's first module
-            for (int i = 0; i < r->count; i++) if (r->slot[i].row == ROW_M && chained(r, i)) { stack[n++] = i; break; }
-        for (int k = 0; k < r->n_cables && n < RACK_MAX * 4; k++)
-            if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == r->slot[at].id) {
-                const int t = rack_find(r, r->cable[k].to);
-                if (t != RACK_NONE) stack[n++] = t;
-            }
+        for (int k = 0; k < r->n_cables && n <= RACK_CABLES; k++)
+            if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == at && !seen[r->cable[k].to]) stack[n++] = r->cable[k].to;
     }
     return false;
 }
 
-// A send bus for voice cables into shared module `to`: it has one already, or one of the RACK_SENDS is free.
-static bool send_bus_for(const rack_t *r, int to) {
-    uint8_t used[RACK_CABLES];
-    int nu = 0;
-    for (int k = 0; k < r->n_cables; k++) {
-        const rack_cable_t *c = &r->cable[k];
-        const int a = rack_find(r, c->from), b = rack_find(r, c->to);
-        if (c->kind != CABLE_AUDIO || a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
-        if (c->to == r->slot[to].id) return true;
-        bool seen = false;
-        for (int i = 0; i < nu; i++) seen |= used[i] == c->to;
-        if (!seen) used[nu++] = c->to;
-    }
-    return nu < RACK_SENDS;
+static void end_name(const rack_t *r, int end, char *out, int n) {
+    if (end == RACK_OUT) snprintf(out, (size_t)n, "OUT");
+    else if (end == RACK_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_input(r->cfg.type) ? "IN" : "VOICE");
+    else if (end >= 0 && end < r->count) rack_slot_name(r, end, out, n);
+    else if (n > 0) out[0] = 0;
 }
 
-bool rack_audio_can(const rack_t *r, int from, int to, char *why, int n) {
+bool rack_audio_can(const rack_t *r, int from, int to, int port, char *why, int n) {
     char name[8] = "";
-    if (to >= 0 && to < r->count) rack_slot_name(r, to, name, sizeof name);
-    if (from < 0 || from >= r->count || to < 0 || to >= r->count || !rack_slot_is_audio(r, from)) return says(why, n, "No audio there", name);
+    end_name(r, to, name, sizeof name);
+    if (r->fx) return says(why, n, "The FX chains are fixed", name);
+    const bool from_voice = from == RACK_VOICE && synth_type_has_voice(r->cfg.type);
+    if (!from_voice && (from < 0 || from >= r->count || !rack_slot_is_audio(r, from))) return says(why, n, "No audio there", name);
+    if (to != RACK_OUT && (to < 0 || to >= r->count)) return says(why, n, "No module there", name);
     if (from == to) return says(why, n, "Pick another module", name);
-    if (!rack_takes_audio((module_type_t)r->slot[to].type)) return says(why, n, "%s takes no audio", name);
-    if (rack_chain_to(r, from) == to) return says(why, n, "Already cabled to %s", name);
-    for (int k = 0; k < r->n_cables; k++)
-        if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == r->slot[from].id && r->cable[k].to == r->slot[to].id)
-            return says(why, n, "Already cabled to %s", name);
+    const int inputs = to == RACK_OUT ? 1 : rack_audio_inputs((module_type_t)r->slot[to].type);
+    if (inputs == 0) return says(why, n, "%s takes no audio", name);
+    if (port < 0 || port >= inputs) return says(why, n, "%s has no such input", name);
+    if (rack_audio_cable(r, from, to, port) >= 0) return says(why, n, "Already cabled to %s", name);
     if (rack_audio_outs(r, from) >= RACK_AUDIO_MAX) return says(why, n, "4 audio cables out at most", name);
-    if (rack_audio_ins(r, to) >= RACK_AUDIO_MAX) return says(why, n, "%s: 4 audio cables in at most", name);
+    if (to == RACK_OUT ? audio_ins_port(r, to, port) >= RACK_OUT_MAX : audio_ins_port(r, to, port) >= RACK_AUDIO_MAX)
+        return says(why, n, to == RACK_OUT ? "OUT: 8 audio cables in at most" : "%s: 4 audio cables in at most", name);
     if (r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
     if (rack_audio_reaches(r, to, from)) return says(why, n, "%s is before it: a loop", name);
-    const bool fs = rack_slot_is_shared(r, from);
-    if (r->slot[to].type == MOD_FOLLOW) {                                       // a follower takes either scope: it runs where they meet
-        bool voice_in = !fs;                                                    // shared, its voice sources come summed on a send bus
-        for (int k = 0; k < r->n_cables && !voice_in; k++) {
-            const int a = rack_find(r, r->cable[k].from);
-            voice_in = r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[to].id && a != RACK_NONE && !rack_slot_is_shared(r, a);
-        }
-        if (follower_shared(r, to, from) && voice_in && !send_bus_for(r, to)) return says(why, n, "2 shared modules take voice cables at most", name);
-        return true;
-    }
-    const bool ts = rack_slot_is_shared(r, to);
-    if (fs && !ts) return says(why, n, "%s runs per voice: before it", name);
-    if (!fs && ts && !send_bus_for(r, to)) return says(why, n, "2 shared modules take voice cables at most", name);   // the voices summed on a send bus
-    return true;
+    // the graph's rules with the cable in: a resonator fed by something that runs once, the voice buses
+    rack_t *t = (rack_t *)r;                                                     // (added and taken out again: r is unchanged)
+    t->cable[t->n_cables++] = (rack_cable_t){CABLE_AUDIO, (uint8_t)id_of(r, from), (uint8_t)id_of(r, to), (uint8_t)port, 1.0f};
+    const bool ok = graph_ok(t, why, n, name);
+    t->n_cables--;
+    return ok;
 }
 
-int rack_add_loose(rack_t *r, int row, module_type_t type) {
-    if (type >= MOD_TYPE_COUNT || row < 0 || row >= RACK_ROWS) return RACK_NONE;
-    int pos = r->count, first = r->count;                                       // its row's end (or its start: the rules may refuse the end)
-    for (int i = 0; i < r->count; i++) if (r->slot[i].row == row) { if (first == r->count) first = i; pos = i + 1; }
-    if (!rack_can_insert(r, pos, row, type)) pos = first;
-    if (!rack_insert_row(r, pos, row, type)) return RACK_NONE;
-    if (rack_is_audio(type)) r->slot[pos].loose = 1;
-    return pos;
-}
-
-bool rack_audio_connect(rack_t *r, int from, int to) {
-    if (!rack_audio_can(r, from, to, NULL, 0)) return false;
-    r->cable[r->n_cables++] = (rack_cable_t){CABLE_AUDIO, r->slot[from].id, r->slot[to].id, 0, 1.0f};
+bool rack_audio_connect(rack_t *r, int from, int to, int port) {
+    if (!rack_audio_can(r, from, to, port, NULL, 0)) return false;
+    r->cable[r->n_cables++] = (rack_cable_t){CABLE_AUDIO, (uint8_t)id_of(r, from), (uint8_t)id_of(r, to), (uint8_t)port, 1.0f};
     return true;
 }
 
@@ -899,9 +1009,13 @@ bool rack_mod_can(const rack_t *r, int from, int to, char *why, int n) {
     if (rack_mod_targets(r, from) >= RACK_MOD_MAX) return says(why, n, "6 targets at most", name);
     if (r->slot[from].tgt_id && r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
     if (r->slot[from].type == MOD_FOLLOW && info[r->slot[to].type].audio && rack_slot_is_shared(r, to) && !rack_slot_is_shared(r, from)) {
-        bool voice_in = false;                                                  // a shared target: the follower runs once, its voice sources on a send bus
-        for (int k = 0; k < r->n_cables; k++) voice_in |= r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[from].id;
-        if (voice_in && !send_bus_for(r, from)) return says(why, n, "2 shared modules take voice cables at most", name);
+        // a target that runs once makes the follower run once: its per-voice sources then need a voice bus
+        rack_t *t = (rack_t *)r;                                                 // (added and taken out again: r is unchanged)
+        if (t->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
+        t->cable[t->n_cables++] = (rack_cable_t){CABLE_MOD, r->slot[from].id, r->slot[to].id, 0, 0};
+        const bool ok = graph_ok(t, why, n, name);
+        t->n_cables--;
+        if (!ok) return false;
     }
     return true;
 }
@@ -1018,6 +1132,7 @@ bool rack_ms_target_ok(module_type_t t, int param) {
         case MOD_SAT:    return param <= 1;
         case MOD_GAIN:   return param == 0;
         case MOD_GLITCH: return param <= 1;
+        case MOD_MIXER:  return param < MX_INPUTS;
         default:         return param == rack_mix_param(t);
     }
 }

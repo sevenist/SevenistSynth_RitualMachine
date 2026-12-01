@@ -112,10 +112,9 @@ void ui_layout_column(u8g2_t *g, const gui_style_t *st, gui_rect_t area, int n, 
 gui_rect_t ui_picture_box(const gui_style_t *st);
 
 // The rack's cell menu (scr_rack.c), opened on the map's nodes too (scr_map.c): its items (RM_*: their element numbers in scr_rack.c), the cell
-// it acts on (scr_rack_select: a module's slot, RACK_SEL_PLUS for the + at the end of a row, RACK_SEL_MIX), and each item by number (c->arg).
-enum { RM_EDIT = 3, RM_TYPE, RM_INSERT, RM_TGT, RM_PRM, RM_DPTH, RM_ROW, RM_PARA, RM_PENV, RM_LVL1, RM_PAN1, RM_LVL2, RM_PAN2, RM_DELETE, RM_END };
+// it acts on (scr_rack_select: a module's slot, RACK_SEL_PLUS for the + at the end of a row), and each item by number (c->arg).
+enum { RM_EDIT = 3, RM_TYPE, RM_INSERT, RM_TGT, RM_PRM, RM_DPTH, RM_ROW, RM_PARA, RM_PENV, RM_DELETE, RM_END };
 #define RACK_SEL_PLUS (-1)
-#define RACK_SEL_MIX  (-2)
 void        scr_rack_select(synth_ui_t *ui, const rack_t *r, int row, int slot);
 int         scr_rack_selected_slot(const ui_ctx_t *c);         // the module the menu acts on, -1: none (the +, the MIX)
 int         scr_rack_insert_pos(const ui_ctx_t *c);            // where Insert puts a module

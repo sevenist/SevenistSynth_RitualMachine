@@ -6,61 +6,66 @@ static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) {
     g->edge[g->n_edges++] = (nav_edge_t){(int8_t)from, (int8_t)to, (uint8_t)kind};
 }
 
+// (an audio cable's end on the map: a module's node, NAV_OUT, NAV_VOICE; -1: none)
+static int end_node(const rack_t *r, int id) {
+    const int e = rack_find_end(r, id);
+    return e == RACK_OUT ? NAV_OUT : e == RACK_VOICE ? NAV_VOICE : e >= 0 && e < RACK_MAX ? e : -1;
+}
+
 void nav_build(nav_graph_t *g, const rack_t *r) {
     memset(g, 0, sizeof *g);                                    // NODE_NONE is 0
-    const bool branches = synth_type_is_rack(r->cfg.type) && !r->fx;
     const bool voice = synth_type_has_voice(r->cfg.type) && !r->fx;
-    int row_of[RACK_MAX] = {0};                                 // the chain a module is in (everything is row M without branches)
-    int d[RACK_ROWS] = {0};                                     // the next depth of each chain
-    int n_mod = 0;
+    // The audio modules stand in one column (the chain of ROW_M), in the order of their depth along the audio cables: the longest path
+    // from a module nothing feeds (ADR-054; the map lays the graph out by itself at its step 3). The pads' FX rack: row M's modules in
+    // their order, as before.
+    int depth[RACK_MAX] = {0};
+    if (!r->fx)
+        for (int pass = 0; pass < r->count; pass++)
+            for (int k = 0; k < r->n_cables; k++) {
+                if (r->cable[k].kind != CABLE_AUDIO) continue;
+                const int a = rack_find(r, r->cable[k].from), b = rack_find(r, r->cable[k].to);
+                if (a != RACK_NONE && b != RACK_NONE && a < RACK_MAX && b < RACK_MAX && depth[b] < depth[a] + 1 && depth[a] < RACK_MAX) depth[b] = depth[a] + 1;
+            }
+    bool chain[RACK_MAX] = {false}, hidden[RACK_MAX] = {false};
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
-        row_of[i] = -1;
-        if (!branches && r->slot[i].row != ROW_M) continue;   // FM, Strings, Input: the branches' modules stay in the rack but do not play (not shown)
-        nav_node_t *n = &g->node[i];
-        n->kind = NODE_MODULE;
-        n->slot = (int8_t)i;
-        n->row = (int8_t)r->slot[i].row;
-        if (rack_slot_is_audio(r, i) && !r->slot[i].loose) {                     // (a loose module stands aside, as a modulator)
-            const int row = r->slot[i].row;
-            row_of[i] = row;
-            n->col = row == 1 ? 1 : 0;
-            n->depth = (int8_t)d[row]++;
-        } else {
-            row_of[i] = -1;
-            n->col = (int8_t)(2 + (n_mod & 1));
-            n->depth = (int8_t)(n_mod / 2);
-            n_mod++;
+        chain[i] = rack_slot_is_audio(r, i) && (!r->fx || r->slot[i].row == ROW_M);
+        hidden[i] = voice && !rack_slot_is_shared(r, i);       // FM, Strings, Input: the per-voice part does not play (it stays in the rack)
+        if (hidden[i]) chain[i] = false;
+    }
+    const int base = voice ? 1 : 0;                             // (under the voice: FM, Strings, Input)
+    int d = 0, n_mod = 0;
+    for (int level = 0; level <= RACK_MAX; level++)
+        for (int i = 0; i < r->count && i < RACK_MAX; i++) {
+            if (!chain[i] || (!r->fx && depth[i] != level) || (r->fx && level)) continue;
+            g->node[i] = (nav_node_t){NODE_MODULE, (int8_t)i, 0, (int8_t)(base + d++), ROW_M};
         }
+    for (int i = 0; i < r->count && i < RACK_MAX; i++) {
+        if (chain[i] || hidden[i] || (r->fx && r->slot[i].row != ROW_M)) continue;
+        g->node[i] = (nav_node_t){NODE_MODULE, (int8_t)i, (int8_t)(2 + (n_mod & 1)), (int8_t)(n_mod / 2), ROW_M};
+        n_mod++;
     }
-    const bool room = r->count < RACK_MAX;                      // the "+" places: the end of each chain, the next modulator's
+    const bool room = r->count < RACK_MAX;                      // the "+" places: the end of the chain, the next modulator's
     const int add = room ? 1 : 0;
-    if (room && branches) {
-        g->node[NAV_PLUS1] = (nav_node_t){NODE_PLUS, -1, 0, (int8_t)d[0], 0};
-        g->node[NAV_PLUS2] = (nav_node_t){NODE_PLUS, -1, 1, (int8_t)d[1], 1};
-    }
-    if (room) g->node[NAV_PLUS_MOD] = (nav_node_t){NODE_PLUS, -1, (int8_t)(2 + (n_mod & 1)), (int8_t)(n_mod / 2), (int8_t)(branches ? 0 : ROW_M)};
-    const int amp_depth = branches ? (d[0] > d[1] ? d[0] : d[1]) + add : 0, mix_depth = amp_depth + 1;
-    const int m_base = branches ? mix_depth + 1 : voice ? 1 : 0;   // row M starts under the MIX (under the voice: FM, Strings)
-    for (int i = 0; i < r->count && i < RACK_MAX; i++) if (row_of[i] == ROW_M) g->node[i].depth = (int8_t)(g->node[i].depth + m_base);
-    if (branches) {
-        g->node[NAV_AMP] = (nav_node_t){NODE_AMP, -1, 0, (int8_t)amp_depth, ROW_M};
-        g->node[NAV_MIX] = (nav_node_t){NODE_MIX, -1, 0, (int8_t)mix_depth, ROW_M};
-    }
+    if (room) g->node[NAV_PLUS_MOD] = (nav_node_t){NODE_PLUS, -1, (int8_t)(2 + (n_mod & 1)), (int8_t)(n_mod / 2), ROW_M};
     if (voice) g->node[NAV_VOICE] = (nav_node_t){NODE_VOICE, -1, 0, 0, ROW_M};
-    if (room) g->node[NAV_PLUSM] = (nav_node_t){NODE_PLUS, -1, 0, (int8_t)(m_base + d[ROW_M]), ROW_M};
-    g->node[NAV_OUT] = (nav_node_t){NODE_OUT, -1, 0, (int8_t)(m_base + d[ROW_M] + add), ROW_M};
+    if (room) g->node[NAV_PLUSM] = (nav_node_t){NODE_PLUS, -1, 0, (int8_t)(base + d), ROW_M};
+    g->node[NAV_OUT] = (nav_node_t){NODE_OUT, -1, 0, (int8_t)(base + d + add), ROW_M};
     for (int i = 0; i < NAV_NODES; i++) if (g->node[i].kind && g->node[i].depth + 1 > g->rows) g->rows = g->node[i].depth + 1;
 
-    // the audio cables: each chain ends in the AMP (a branch: the AMP leads into the MIX) or the output (row M); the MIX leads into row M
-    int first_m = NAV_OUT;
-    for (int i = 0; i < r->count && i < RACK_MAX; i++) if (row_of[i] == ROW_M) { first_m = i; break; }
-    for (int i = 0; i < r->count && i < RACK_MAX; i++) {
-        if (row_of[i] < 0 || r->slot[i].cut) continue;                          // (a cut chain cable: none)
-        const int next = rack_audio_next(r, i);
-        add_edge(g, i, next >= 0 ? next : (row_of[i] == ROW_M ? NAV_OUT : NAV_AMP), EDGE_AUDIO);
+    // the audio cables (the pads' FX rack: its chain in order, into the OUT); the voice's, its own or in the per-voice part's place
+    if (voice) {
+        int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
+        const int n = rack_voice_into(r, to, port);
+        for (int k = 0; k < n; k++) {
+            const int b = to[k] == RACK_OUT ? NAV_OUT : to[k];
+            if (b >= 0 && g->node[b].kind) add_edge(g, NAV_VOICE, b, EDGE_AUDIO);
+        }
     }
-    if (branches) { add_edge(g, NAV_AMP, NAV_MIX, EDGE_AUDIO); add_edge(g, NAV_MIX, first_m, EDGE_AUDIO); }
-    if (voice) add_edge(g, NAV_VOICE, first_m, EDGE_AUDIO);
+    if (r->fx) {
+        int prev = -1;
+        for (int i = 0; i < r->count && i < RACK_MAX; i++) if (chain[i]) { if (prev >= 0) add_edge(g, prev, i, EDGE_AUDIO); prev = i; }
+        if (prev >= 0) add_edge(g, prev, NAV_OUT, EDGE_AUDIO);
+    }
 
     // the modulation cables: a modulator (or an oscillator with a target) to its target; a motion sequencer has one per lane
     for (int i = 0; i < r->count && i < RACK_MAX; i++) {
@@ -76,9 +81,10 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
             if (ti != RACK_NONE) add_edge(g, i, ti, EDGE_MOD);
         }
     }
-    for (int k = 0; k < r->n_cables; k++) {                                     // the cables beyond the chains and the first targets
-        const int a = rack_find(r, r->cable[k].from), b = rack_find(r, r->cable[k].to);
-        if (a != RACK_NONE && b != RACK_NONE && a < RACK_MAX && b < RACK_MAX) add_edge(g, a, b, r->cable[k].kind == CABLE_AUDIO ? EDGE_AUDIO : EDGE_MOD);
+    for (int k = 0; k < r->n_cables; k++) {                                     // the audio cables and the targets after the first
+        if (r->cable[k].from == RACK_ID_VOICE) continue;                        // (drawn above)
+        const int a = end_node(r, r->cable[k].from), b = end_node(r, r->cable[k].to);
+        if (a >= 0 && b >= 0 && g->node[a].kind && g->node[b].kind) add_edge(g, a, b, r->cable[k].kind == CABLE_AUDIO ? EDGE_AUDIO : EDGE_MOD);
     }
 }
 

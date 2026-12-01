@@ -32,10 +32,10 @@ typedef enum {
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
 
-// Para envelope policies (ADR-036 decision 3; set per Para point, rack_slot_t.penv, ADR-041): LEGATO = the shared filter and amp envelopes
-// start with the first key and keep running while keys are added; RETRIG = they restart their attack on every new key; VOICE = every voice
-// has its own amp envelope in front of the shared part, whose filter envelope restarts on every key.
-typedef enum { PARA_ENV_LEGATO, PARA_ENV_RETRIG, PARA_ENV_VOICE, PARA_ENV_COUNT } para_env_t;
+// Para envelope policies (ADR-036 decision 3; set on a Para module, rack_slot_t.penv): LEGATO = the envelopes that run once after it
+// start with the first key and keep running while keys are added; RETRIG = they restart their attack on every new key. (VOICE, every
+// voice through the old AMP's envelope before the shared part, went with the AMP: ADR-054. A Gain + an envelope before it does that.)
+typedef enum { PARA_ENV_LEGATO, PARA_ENV_RETRIG, PARA_ENV_COUNT } para_env_t;
 
 typedef struct {
     uint8_t type;        // synth_type_t

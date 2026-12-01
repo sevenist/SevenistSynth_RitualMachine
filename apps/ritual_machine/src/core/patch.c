@@ -63,17 +63,15 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
                   bool edited, char *buf, int cap) {
     int n = 0;
     const synth_config_t *c = &rack->cfg;
-    add(buf, cap, &n, "# Ritual Machine %s\npatch 2\n", state ? "working state (synth.cfg): the sound as it was left, saved by itself" : "preset");
+    add(buf, cap, &n, "# Ritual Machine %s\npatch 3\n", state ? "working state (synth.cfg): the sound as it was left, saved by itself" : "preset");
     if (state) add(buf, cap, &n, "from %d %s\n", edited ? 1 : 0, preset ? preset : "");
     add(buf, cap, &n, "type %d voices %d strvoices %d glide %d legato %d fmpatch %d\n", c->type, c->voices, c->str_voices, c->glide, c->legato, c->fm_patch);
     {
         const str_params_t *st = &params->str;
-        const float mix[4] = {rack->br_lvl[0], rack->br_pan[0], rack->br_lvl[1], rack->br_pan[1]};
         const float par[7] = {(float)params->wave, params->pulse_width, params->volume, (float)params->filter_type, params->cutoff_hz, params->resonance,
                               params->filter_env_amt};
         const float str[13] = {(float)st->wave, (float)st->osc, (float)st->lp_on, (float)st->ftype, st->detune, st->mix, st->pw, st->level, st->lp_cut,
                                st->lp_env, st->lp_key, st->fcut, st->fres};
-        add_line(buf, cap, &n, "mix", mix, 4);
         add_line(buf, cap, &n, "par", par, 7);
         add_env(buf, cap, &n, "amp", &params->amp_env);
         add_env(buf, cap, &n, "fenv", &params->filter_env);
@@ -123,19 +121,12 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
             add(buf, cap, &n, "\n");
         }
     }
-    for (int i = 0; i < rack->count; i++) {                                     // a chain cable cut, or at its own level (a source's: its Lvl)
-        const rack_slot_t *s = &rack->slot[i];
-        if (!s->cut && s->out_lvl == 1.0f && !s->loose) continue;
-        add(buf, cap, &n, "chain %d %d", s->id, s->cut);
-        add_f(buf, cap, &n, s->out_lvl);
-        add(buf, cap, &n, " %d\n", s->loose);                                    // (loose: outside the chain)
-    }
-    for (int k = 0; k < rack->n_cables; k++) {                                   // the cables beyond the chains and the first targets
+    for (int k = 0; k < rack->n_cables; k++) {                                   // the audio cables (their input last) and the targets after the first
         const rack_cable_t *c = &rack->cable[k];
         if (c->kind == CABLE_AUDIO) add(buf, cap, &n, "cable a %d %d", c->from, c->to);
         else add(buf, cap, &n, "cable m %d %d %d", c->from, c->to, c->param);
         add_f(buf, cap, &n, c->amt);
-        add(buf, cap, &n, "\n");
+        add(buf, cap, &n, c->kind == CABLE_AUDIO && c->param ? " %d\n" : "\n", c->param);
     }
     for (int k = 0; k < SYNTH_UI_MACROS; k++) {                                  // a macro's colour (its LED, ADR-045) when not its default
         if (ui->macro[k].color == synth_ui_macro_default_color(k)) continue;
@@ -194,17 +185,13 @@ static void rest(const char *s, char *out, int n) {
     out[k] = 0;
 }
 
-// The OSC's Wav is a place in the Wav list (rack.c). Patch 2 (2026-11-29) put SubH after SawSub (11) and Byte after DigMod (65 then):
-// a patch 1 file's place moves up past them.
-static int wave_from_v1(int w) { return w < 12 ? w : w < 66 ? w + 1 : w + 2; }
-
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
 bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char *preset, bool *edited, const char *txt) {
     bool is_patch = false;
     int version = 1;
     EACH_LINE(line, txt) if (word(line, "patch")) { is_patch = true; sscanf(line, "patch %d", &version); break; }
-    if (!is_patch) return false;
+    if (!is_patch || version < 3) return false;              // (patch 3, ADR-054: the graph; older files are not read: no presets to keep)
 
     rack_t r;
     rack_clear(&r);
@@ -243,9 +230,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         float v[MOD_PARAM_MAX];
         int a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, at = 0;
         char w[16];
-        if (word(line, "mix")) {
-            if (floats(line + 3, v, 4) == 4) { r.br_lvl[0] = v[0]; r.br_pan[0] = v[1]; r.br_lvl[1] = v[2]; r.br_pan[1] = v[3]; }
-        } else if (word(line, "par")) {
+        if (word(line, "par")) {
             if (floats(line + 3, v, 7) == 7) {
                 p.wave = (uint8_t)v[0]; p.pulse_width = v[1]; p.volume = v[2]; p.filter_type = (uint8_t)v[3]; p.cutoff_hz = v[4]; p.resonance = v[5];
                 p.filter_env_amt = v[6];
@@ -307,7 +292,6 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             if (type == MOD_MSEQ && file_pool >= 0 && file_pool < MS_POOL) pool_of[file_pool] = (int)pool;
             for (int k = 0; k < got; k++) s->v[k] = v[k];
             if (type == MOD_MSEQ) s->v[MP_MS_POOL] = pool;
-            if (type == MOD_OSC && version < 2) s->v[MP_OC_WAVE] = (float)wave_from_v1((int)s->v[MP_OC_WAVE]);
             if (type == MOD_SAMPLER) s->v[MP_SM_FILE] = 0;
         } else if (word(line, "smp")) {
             char name[AUDIO_NAME_MAX];
@@ -349,19 +333,15 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             const int si = rack_find(&r, a);
             if (si == RACK_NONE) continue;
             for (int k = 0; k < RACK_SHOWN; k++) r.slot[si].shown[k] = (uint8_t)(p[k] > 0 && p[k] <= MOD_PARAM_MAX ? p[k] : 0);
-        } else if (word(line, "chain")) {
-            float lv;
-            if (sscanf(line, "chain %d %d %f %d", &a, &b, &lv, &c) < 3) continue;
-            const int si = rack_find(&r, a);
-            if (si == RACK_NONE) continue;
-            if (sscanf(line, "chain %*d %*d %*f %d", &c) == 1 && rack_slot_is_audio(&r, si)) r.slot[si].loose = (uint8_t)(c != 0);
-            r.slot[si].cut = (uint8_t)(b != 0);
-            r.slot[si].out_lvl = lv < 0 ? 0 : lv > 1 ? 1 : lv;
         } else if (word(line, "cable")) {
             float amt;
             rack_cable_t cb = {0};
             if (sscanf(line, "cable %3s %n", w, &at) != 1 || !at || r.n_cables >= RACK_CABLES) continue;
-            if (!strcmp(w, "a") && sscanf(line + at, "%d %d %f", &a, &b, &amt) == 3) cb = (rack_cable_t){CABLE_AUDIO, (uint8_t)a, (uint8_t)b, 0, amt};
+            if (!strcmp(w, "a") && sscanf(line + at, "%d %d %f", &a, &b, &amt) == 3) {   // (its input: 0 when not written)
+                c = 0;
+                sscanf(line + at, "%*d %*d %*f %d", &c);
+                cb = (rack_cable_t){CABLE_AUDIO, (uint8_t)a, (uint8_t)b, (uint8_t)clampi_(c, 0, MX_INPUTS - 1), amt};
+            }
             else if (!strcmp(w, "m") && sscanf(line + at, "%d %d %d %f", &a, &b, &c, &amt) == 4) cb = (rack_cable_t){CABLE_MOD, (uint8_t)a, (uint8_t)b, (uint8_t)c, amt};
             else continue;
             r.cable[r.n_cables++] = cb;                                          // (checked once every module is read)
@@ -370,7 +350,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         }
     }
     for (int k = r.n_cables - 1; k >= 0; k--)                                    // a cable to or from a module that is not in the file
-        if (rack_find(&r, r.cable[k].from) == RACK_NONE || rack_find(&r, r.cable[k].to) == RACK_NONE) rack_cable_remove(&r, k);
+        if (rack_find_end(&r, r.cable[k].from) == RACK_NONE || rack_find_end(&r, r.cable[k].to) == RACK_NONE) rack_cable_remove(&r, k);
     for (int i = 0; i < r.count; i++) {
         rack_slot_t *s = &r.slot[i];
         if (s->tgt_id && rack_find(&r, s->tgt_id) == RACK_NONE) s->tgt_id = 0;       // a target that is not in the file
@@ -402,7 +382,6 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     uint32_t h = 2166136261u;
     const synth_config_t *c = &rack->cfg;
     H(c->type); H(c->voices); H(c->str_voices); H(c->glide); H(c->legato); H(c->fm_patch);
-    H(rack->br_lvl); H(rack->br_pan);
     H(params->wave); H(params->pulse_width); H(params->volume); H(params->filter_type); H(params->cutoff_hz); H(params->resonance);
     H(params->filter_env_amt); H(params->amp_env); H(params->filter_env); H(params->str);
     H(params->in.jack); H(params->in.chan); H(params->in.rec); H(params->in.gain); H(params->in.level);   // (by field: the struct has a hole)
@@ -425,6 +404,10 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
         if (s->type != MOD_MSEQ || s->v[MP_MS_POOL] < 0 || s->v[MP_MS_POOL] >= MS_POOL) continue;
         const ms_pattern_t *m = &rack->ms[(int)s->v[MP_MS_POOL]];
         for (int l = 0; l < MS_LANES; l++) { const ms_lane_t *ln = &m->lane[l]; H(ln->val); H(ln->active); H(ln->tgt_id); H(ln->tgt_param); H(ln->linear); H(ln->bipolar); H(ln->depth); }
+    }
+    for (int k = 0; k < rack->n_cables; k++) {                 // (by field: the struct has a hole; since ADR-054 the whole audio path)
+        const rack_cable_t *cb = &rack->cable[k];
+        H(cb->kind); H(cb->from); H(cb->to); H(cb->param); H(cb->amt);
     }
     for (int k = 0; k < SYNTH_UI_MACROS; k++) { H(ui->macro[k].n); H(ui->macro[k].color); h = fnv(h, ui->macro[k].d, sizeof ui->macro[k].d[0] * (ui->macro[k].n < SYNTH_UI_MACRO_DESTS ? ui->macro[k].n : SYNTH_UI_MACRO_DESTS)); }
     H(ui->joy);

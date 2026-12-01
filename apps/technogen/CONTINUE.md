@@ -3,6 +3,11 @@
 The app's state and todo. Its decisions are in [docs/DESIGN.md](docs/DESIGN.md), its controls in [README.md](README.md). The library's
 notes, the user's working style and the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 
+## Paused by the user (2026-12-01)
+
+The user tried TechnoGen and **set the project aside for now** ("abandon this project for now"). The todo below stays as it was, for
+when it comes back; nothing in it is planned.
+
 ## Session todo (updated 2026-11-08)
 
 **Where things stand (2026-11-08, second session: TechnoGen):** the user started **a new app from the library: TechnoGen**, a techno loop

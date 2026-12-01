@@ -22,6 +22,13 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: tried on the second prototype (no code change)
+
+Tried by the user on HWV2 and working: the envelope follower (EF), Gain (GN), Glitch (GL), Strings MULTI, the rack map as the only
+editor with its 16 macros and the User 1..4 key layouts, Hadamard (HD, "very good" against the plate), the node map's zoom levels and
+force graph, the pot and encoder LEDs, the palette colour mode, the Play key on F4, the Strings type's level balance. Not tried yet:
+the OSC's SubH and Byte waves, a Mix as a modulation target.
+
 ## 2026-12-01: the card's folders list and recording work again on the second prototype
 
 - **The browser found no files and recording refused** ("Busy, no card or no memory") on HWV2: the card was fine, but only 21 KB of

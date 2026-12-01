@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-01: tried on the second prototype (no code change)
+
+- **Tried by the user on HWV2 and working**: the USB card reader firmware (`hwv2_card_reader`), the codec's output levels on the
+  headphones, CN2 and the speaker, the VU meter on LEDs 5..10. A little click remains at the start and the stop of the sound.
+- **The joystick push acting as Shift** (a fault between U2's pins 4 and 5) repaired on the user's board with jumper wires.
+- **Listened to**: the LP6 / Ladr / ChLP filter types and the convolver (it needs more impulse responses).
+- QEMU installed on the user's machine for `tools/module_bench`.
+
 ## 2026-12-01: HWV2's crackle since the audio input (MCLK on the wrong divider)
 
 - **The fault**: since the input's commit (afedd4d), every sound on HWV2 had a steady crackle that grew with the voices; the simulator

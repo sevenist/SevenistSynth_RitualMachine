@@ -3,7 +3,11 @@
 The app's state and todo. Its synths' designs are in [docs/SYNTHS.md](docs/SYNTHS.md), its controls in [README.md](README.md). The
 library's notes, the user's working style and the traps of the environment are in the root [CONTINUE.md](../../CONTINUE.md).
 
-## Session todo (updated 2026-11-12)
+## Session todo (updated 2026-12-01)
+
+- [x] **Tried by the user in the simulator** (2026-12-01): SynthLab and the Kick. Nothing to change reported.
+- [ ] **Drop or keep the old notes below** (the user's question of 2026-12-01 is open): they are a session log of 2026-11-12 .. 15;
+      the history is in the CHANGELOG.
 
 **2026-11-15 (commits de94e75 .. da059be):** what changed for SynthLab, and what waits on the user.
 - **44.1 kHz on HWV2 too** (the `hwv2` environment), one budget with HWV1.

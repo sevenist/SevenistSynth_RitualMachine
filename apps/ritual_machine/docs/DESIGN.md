@@ -1359,3 +1359,54 @@ the info box, presets). The default Gain is 24 dB, for a dynamic mic: a line-lev
 Tried on the board by the user (2026-11-30): "all working"; a guitar will need a preamp (its pickup wants a high impedance load the
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
+
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; not built)
+
+**Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
+per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
+row M, 16 slots) that `rack_graph.cpp` turns into it: a source adds to its row, so two oscillators of a branch share every processor after
+them, and one AMP envelope drives both branches (ADR-052, my choice). Since 2026-11-18 the rack also has free cables (32, "Audio to"),
+loose modules and two send buses into shared modules: half a graph, with the rows' rules still on top.
+
+**Decisions taken by the user** (one round of options, 2026-12-01; recorded, not to be re-litigated):
+1. **A free graph** (over one AMP per branch, or more branches): any audio module feeds any module that takes audio, through cables. The
+   rows, the "a source adds to its row" rule, the MIX cell and the global AMP go. Replaces ADR-041 decisions 1 to 3 and 11 to 13 for
+   the synth, and ADR-052 decision 2 (the AMP node).
+2. **The amp is modules**: a Gain (GN) with an envelope (EN) on its Lvl, as many as wanted (one per oscillator, per path). No fixed amp.
+3. **Scope inferred per module** (over two areas placed by hand, as the Studio's PATCH tab): the sources and the resonator run per voice;
+   the heavy FX (`rack_type_shared_only`) run once; the **Para switch** on any processor makes it run once on the sum of the voices that
+   reach it; a module fed by a module that runs once runs once too; a module that must run per voice never takes the audio of one that
+   runs once (refused, the map says why). Para's envelope mode (`penv`) stays on the Para module. Per-voice modules stay drawn stacked.
+4. **A voice ends when it falls silent** after its key is released (`VoiceOut`'s rule: about 6 ms quiet), at the latest after the
+   longest release of the envelopes on its path plus 400 ms. A voice path with no envelope on a Gain gets a short click-free fade at the
+   release, so nothing drones.
+5. **24 modules and 48 cables** a patch (from 16 and 32).
+6. **The sound types stay**: FM, Strings and Input each have one fixed source node (their voice, the input) followed by the free graph
+   (today's row M becomes the free part after it). Their own GUIs come later (apps/ritual_machine/CONTINUE.md).
+7. **No presets to keep**: the preset format changes, no conversion (as ADR-041 decision 8).
+
+**Chosen by me** (say if one is wrong): a fixed stereo **OUT** node (the master volume), into which anything may be cabled; every
+cable keeps its level; a **Mixer module (MX)**, 4 inputs with Lvl and Pan each, takes over the MIX cell's panning; the modulators do not
+change (a first target plus cables); the default patch is OC -> FL -> GN (an EN on its Lvl) -> DL -> RV -> OUT; the Pads section's FX
+chains (`rack_t.fx`, rows FXA / FXB / FXC) do not change (their map is a later round); the work goes on the branch `graph-routing`.
+
+**Engine consequences.** Where per-voice audio enters a module that runs once, the voices are summed on a voice bus (`VoiceOut` input,
+`BusIn`): today 2 main buses + 2 sends = 4 such entry points. The bridge gives one bus per entry point; if 4 is too few, `kSendBuses`
+grows (a bus is 32 frames x 2 x 4 bytes = 256 bytes, cleared each block). The engine's 64 nodes and 160 edges bound a patch before 24
+modules can, with stereo pairs: a patch that does not fit is refused at the edit, never half built.
+
+**Risks.** The CPU cost is harder to see: an envelope and a Gain per oscillator multiply by the voices (the cost table is empty since
+2026-11-30, so the estimate needs it again). A per-voice resonator or feedback path that rings keeps its voice until the cap. 24 modules
+crowd the 128 x 128 map. Everything written against rows goes: `tests/ui/test_rows.c`, `tests/engine/test_branches.cpp`, the map's row
+layout, the Studio's RITUAL tab (it draws rows 1 / 2 / M), presets on the card.
+
+**Steps** (one commit each; each with its tests):
+1. The model (`core/rack.c/.h`): no rows for the synth, the scope rules, OUT, MX, 24 / 48, the default patch; UI tests of the rules.
+2. The bridge (`platform/engine/rack_graph.cpp`): build from the graph (the per-voice part, the bus at each entry into a module that
+   runs once, the shared part, OUT), the voice's end; engine tests in the six configurations (an envelope per oscillator, Para, the bus
+   count, the old branch cases as graphs).
+3. The map and the node pages: no rows in the layout or in Add; routing through Connect / Audio to; a module inserted on a cable; the
+   home view (the user's "default view" question, asked at that step).
+4. FM, Strings and Input as source nodes in front of the free graph.
+5. SynthLab Studio's RITUAL tab on the graph.
+6. Docs (UI.md, this ADR as built); the user tries it on HWV2.

@@ -6,7 +6,7 @@ AMY / SDL / Arduino includes). Tests: `framework/tests/` (the engine alone) and 
 `tests/engine/` drive the engine through its rack, pads and sequencers), run with `.\test.ps1 [-Matrix]` (the library's alone:
 `.\framework\tools\build_engine_tests.ps1 [-Sr 44100 -Block 64]`).
 
-**ADR numbers are shared by the whole repo** (the next one is ADR-053). An app's decisions are in its own `docs/DESIGN.md`;
+**ADR numbers are shared by the whole repo** (the next one is ADR-055). An app's decisions are in its own `docs/DESIGN.md`;
 this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_DESIGN.md` at the repo's root.
 
 | ADR | Decision | Where |
@@ -63,6 +63,8 @@ this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_D
 | 050 | One module system in float32, no FPU-less cores, modulation per block (per sample where a module needs it) | here |
 | 051 | Hadamard, an 8-line FDN reverb beside the plate | here |
 | 052 | The rack map is the only editor; 16 macros on K1..K4; R1..R3 on the focus; key layouts with their layers | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 053 | The Input sound type: the board's input through row M, recorded Wet or Dry | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 054 | Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 
 ## Goals
 

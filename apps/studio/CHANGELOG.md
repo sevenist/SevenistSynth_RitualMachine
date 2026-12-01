@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-01: the RITUAL tab tried by hand
+
+Tried by the user: the RITUAL tab works; Ctrl+click (a knob's default) and Ctrl+C / V (a knob's value over a knob, the modules
+elsewhere) kept as built. For developers: CONTINUE.md cut to its open items.
+
 ## 2026-11-30: the RITUAL tab, and the studio worked like a desktop program
 
 - **RITUAL (Alt+4): the Ritual Machine's presets made on the desktop.** Its synth (the Modular type) as a rack: rows 1 and 2, the AMP

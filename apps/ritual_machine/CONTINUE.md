@@ -6,32 +6,43 @@ in the root [CONTINUE.md](../../CONTINUE.md). The session-by-session notes this 
 made while building, the board measurements) are in git history: `git log -p apps/ritual_machine/CONTINUE.md`; the decisions themselves
 are the ADRs.
 
-## Session todo (updated 2026-11-30)
+## Session todo (updated 2026-12-01)
+
+### First: the modular routing (the user's priority, 2026-12-01)
+
+- [x] **The design round** (2026-12-01): **ADR-054, free routing** (docs/DESIGN.md). The user's choices: a free graph (no rows, no MIX
+  cell, no AMP); the amp = Gain + EN modules; the scope inferred per module (Para switch kept); a voice ends when silent; 24 modules /
+  48 cables; FM / Strings / Input stay types with a fixed source node; no presets to keep. My choices (OUT node, Mixer MX, the default
+  patch, Pads FX unchanged, branch `graph-routing`) are listed in the ADR to correct.
+- [ ] **ADR-054 steps 1-6** (branch `graph-routing`, one commit each): 1 the model, 2 the engine bridge, 3 the map and node pages (ask
+  the user's "default view" question there), 4 FM / Strings / Input source nodes, 5 the Studio's RITUAL tab, 6 docs + the user's try on
+  HWV2 (from: user)
+
+### Done 2026-12-01 (tried by the user on HWV2)
+
+- [x] The new modules EF, Gain (GN), Glitch (GL: no momentary key function needed), Strings MULTI (my readings confirmed: Det offsets
+  the voice's own Det, line 1 the voice's Det and LP cutoff, copies at 1 / sqrt(Vox), a page of the STR node).
+- [x] The rack map as the only editor (ADR-052); the User 1..4 key layouts (a wish came of it: below).
+- [x] Hadamard (HD) against RV by ear: "very good"; maybe more settings or wider ranges (below). Its cost still to put in
+  `rack_fx_load_pct` (6000, an estimate) from a `hwv2_perf` measure.
+- [x] The node GUI's later steps (floating map, zoom levels, force graph, Connect menu). The zoom's default control: below.
+- [x] The pot and encoder LEDs on GRV-mini; palette mode on HWV2 (the colours as RGB565).
+- [x] The Play key on F4: "no problem here"; the simulator panel's drawing: "working fine".
 
 ### Built, waiting for the user's try on the board
 
-- [ ] **The new modules** (2026-11-29, CHANGELOG): the envelope follower (EF), the OSC's SubH and Byte waves, Gain (GN), Glitch (GL),
-  Strings MULTI, a Mix as a modulation target. Host-tested in the six configurations; not listened to. My readings of MULTI to
-  confirm: Det is an offset of the voice's own Det (its two oscillators' spread), not a fine tune of the copy; line 1 shows the voice's
-  own Det and LP cutoff; copies at 1 / sqrt(Vox); a page of the STR node, not a node of its own. Glitch has no momentary key function:
-  ask if one is wanted (from: user)
-- [ ] **The rack map as the only editor** (2026-11-27, ADR-052): ED gone, 16 macros on K1..K4 in 4 layers, R1..R3 on the focused
-  module (the MIX: the branches' levels), the AMP node, the FM / Strings voice node, home = the map; User 1..4 key layouts with
-  their own layers and the functions Lay U1..U4 (on no key by default) (from: user)
-- [ ] **Hadamard (HD)** (2026-11-19, framework ADR-051): measure on HWV2 (`hwv2_perf`, `perf_view.py --summary 5 --cmd "fx clear"
-  --cmd "fx HD" --cmd "chord 3"`, against `fx RV`; the estimate ~6k cycles a block against the plate's 20.5k), then put the number in
-  `rack_fx_load_pct` (6000 now). The user listens: HD against RV on the same patch, a size sweep while it rings, Mod 0 against 1
-  (their ears decide ADR-051's open trades) (from: user)
-- [ ] **The node GUI's later steps** (2026-11-18 / 19, UI.md's log, steps 5 to 17): the floating map, the zoom levels and the force
-  graph, the graph's menu (Connect, Mod to, Audio to), cables beyond the chains, sliding text, Add from the header. The user picks a
-  default control for the zoom, if any (`ACT_ZOOM` is on no control); the force graph's feel (strengths, rest length) once seen moving
-  (from: user)
+- [ ] **The OSC's SubH and Byte waves; a Mix as a modulation target** (2026-11-29): host-tested, not listened to (from: user)
 - [ ] **The knob resolver** (ADR-047): Shift / Mod held in Pads (the knobs, the legend, the "S"); on GRV-mini the pot LEDs on the
   SEQUENCER, CURVES and Pads screens and over the pads (from: notes)
-- [ ] **The pot and encoder LEDs on GRV-mini** (ADR-045, ADR-046 phase 6): the catch as brightness, macro colours, encoder A's
-  section / Rec colours; macro 1 Blue, encoder A Mint in Pads. Then the extra Bar widget, at the user's word (from: user)
-- [ ] **Palette mode on HWV2** (`UI_COLOUR_MODE=1`): build, flash, the colours the same as RGB565; 80 KB of PSRAM back to the engine.
-  A 4-bit canvas would save 40 KB more, only if the memory is wanted (from: user)
+
+### Wanted, from the user's tries (2026-12-01)
+
+- [ ] **The zoom on Mod + encoder A by default**, changeable: the encoders' functions separated (turn / push, per modifier) and offered
+  in the KEYS and MODIFIERS menus like the keys' (from: user)
+- [ ] **A key that cycles the User layouts**, with the layouts in the cycle chosen (1 to 2..4); today each layout needs its own Lay Ux
+  key, set differently on each layout to make a cycle (from: user)
+- [ ] **Hadamard: more settings or wider ranges** (which ones: to ask) (from: user)
+- [ ] **More impulse responses for the convolver** (from: user)
 
 ### Wanted, not started
 
@@ -60,13 +71,9 @@ are the ADRs.
   three modulators of one target overlapping at zoom 0, a full rack crowded at zoom -1, the MIX column moving aside with two
   modulators on a row M module.
 
-### Waiting on the user's answers
+### Set aside
 
-- [ ] The Play key on F4 ("working but ..."); does a gate release trigger Next; is it right that the full synth stops in the Pads
-  section (ADR-041 decision 22); "quantized capabilities" for the knobs and "the clock should start at the sample loop point for
-  looped samples" (Snap and Sync were my reading); should the Grid chop unit and Fit beats follow Tune like Snap does (from: user)
-- [ ] The simulator panel's drawing (ticked with no detail on 2026-10-14: sizes, labels, LEDs, colours?) (from: user)
-- Set aside (user, 2026-10-07): an unformatted card "format?" ASK (needs FATFS mkfs).
+- (user, 2026-10-07) An unformatted card "format?" ASK (needs FATFS mkfs).
 
 ### Never reported on one by one (tried as a whole: "working")
 

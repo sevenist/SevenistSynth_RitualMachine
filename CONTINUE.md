@@ -15,9 +15,22 @@ For any CPU / memory optimization work on the board, use the project skill `.cla
 worked: measure with `apps/ritual_machine/tools/board/serial_test.py` or `tools/perf_view`, locate, change, host-test, the user flashes,
 re-measure).
 
-## Session todo (updated 2026-11-30)
+## Session todo (updated 2026-12-01)
 
-The open items of the library and the repo, gathered from the session notes on 2026-11-30 (the clean-up: branch `cleanup`).
+The open items of the library and the repo. The user's results of 2026-12-01 (their SESSION_TODO.md) are folded in. **The user's
+priority next is the Ritual Machine's modular routing** (apps/ritual_machine/CONTINUE.md); the items below wait behind it.
+
+### Done 2026-12-01
+
+- [x] **The steady crackle on every sound since the Input type** (commit 7933c2a): MCLK on the input's clock divider; tried by the user: clean.
+- [x] **The browser found no files, recording refused** (commit ee1e491): PSRAM headroom 128 -> 192 KB; tried by the user: both work.
+- [x] **Tried by the user on HWV2**: the card reader firmware (`hwv2_card_reader`); the codec's levels (headphones, CN2, speaker); the
+  VU meter (LEDs 5..10). The joystick push / Shift fault (U2 pins 4 / 5) **repaired on the board** with jumper wires and drilled holes.
+- [x] **QEMU installed** by the user (tools/module_bench/README.md): `tools/module_bench` can now run in it.
+- [x] **Listened to by the user**: the LP6 / Ladr / ChLP filters, the Strings type's level balance, the convolver (**it needs more
+  impulse responses**: a wanted item, not started).
+- [x] **The flaky pads test and the silent first visit to Pads** (8 .. 15 s while the samples load): the user's verdict, "just sample
+  load time, not problematic on normal use". Dropped from the todo; the two matrix-only failures stay in "Known debt".
 
 ### The second prototype (HWV2, GRV-mini)
 
@@ -26,12 +39,10 @@ The open items of the library and the repo, gathered from the session notes on 2
   stays white on a cold start and the UI comes up. Guess: no power-on reset on the slow rail (RESX tied to the supply), something at
   that moment resets the panel. Next test if wanted: the key LEDs dark at the start. The real fix is the reset line of rev B
   (`REV-B-NOTES.md`, outside the repo). Still in as tests: `kStartDelayMs` = 100 and `kLedPulse` (off) in `boards/hwv2/display_panel.cpp`.
-- [ ] **The card reader on HWV2** (`hwv2_card_reader`, SDMMC 4-bit): written; not reported on by the user.
-- [ ] **The codec's levels**: the headphones, CN2 and the speaker each checked, no thump at power-up; `HWV2_OUT1_DB` / `HWV2_OUT2_DB`;
-  the CPU numbers with the codec running.
-- [ ] **The VU meter** (LEDs 5..10, the engine's peak): a placeholder; tune its levels (`hwv2_layout.h`) now that there is sound.
-- [ ] **The joystick push also acts as Shift** on the user's board: a fault between U2's pins 4 and 5 (B3 / JOYS). Repair, or rev B.
-- [ ] **The battery's scale**: check `HW_BATT_FULL_SCALE_MV` (computed, 11065) with the serial `power` against a meter.
+- [ ] **A little click at the start and at the stop** of the sound (the user, 2026-12-01, while checking the codec's levels; no thump
+  reported). Find whether it is the codec's power-up / power-down (ES8388 mute and ramp order) or the I2S starting / stopping.
+- [ ] **The battery's scale**: `HW_BATT_FULL_SCALE_MV` (computed, 11065) "seems correct" (the user, 2026-12-01); still to check with
+  the serial `power` against a meter.
 
 ### The first prototype (HWV1)
 
@@ -40,13 +51,11 @@ The open items of the library and the repo, gathered from the session notes on 2
 
 ### The engine and its performance
 
-- [ ] **The modules' cost table is empty** (2026-11-30): measure every module again with `tools/module_bench` (HWV2, then QEMU) and make
-  it write `framework/modular/module_costs.h` (the structs it has; SynthLab Studio's wallet shows "not measured" until then).
-- [ ] **QEMU**: `tools/module_bench` has not run in QEMU yet (the auto-mode classifier refused the download on 2026-11-18): the user
-  installs it (tools/module_bench/README.md).
+- [ ] **The modules' cost table is empty** (2026-11-30): measure every module again with `tools/module_bench` (HWV2, then QEMU, now
+  installed) and make it write `framework/modular/module_costs.h` (the structs it has; SynthLab Studio's wallet shows "not measured"
+  until then).
 - [ ] **For the user's ear** (2026-11-20, behind the modules' cogs): Filter **FMq** Hi / Mid / Lo (under audio-rate cutoff FM), the
-  Reverb's **Qual** Lo and **Out** Stereo, the filter's four coefficient sets per divide. Also never listened to: Spectral's Gate /
-  Robot / Whisper, the convolver, the 2026-10-06 filter types (LP6, Ladr, ChLP), the Strings type's level balance.
+  Reverb's **Qual** Lo and **Out** Stereo, the filter's four coefficient sets per divide; Spectral's Gate / Robot / Whisper.
 - [ ] **Code still in flash on the audio path**: Sampler::process (10 KB), SpectralFx, Granular, TunedComb, Phaser, Vocoder,
   Compressor, Flanger, Shifter, MotionSeq, Tremolo, Convolver, the Mutable models other than Vosim, OscEngines::prepare,
   Engine::apply, StepSeq::step_due; the sequencers' `advance` (every block). Each byte moved to internal RAM comes out of the fast
@@ -55,13 +64,6 @@ The open items of the library and the repo, gathered from the session notes on 2
   in PSRAM are what remains of the audio core's +4..5k cycles during redraws (frames are capped at one every 40 ms).
 - [ ] **PSRAM free after the start** on HWV2: 86 788 bytes (largest block 83 956) since the headroom went 128 -> 192 KB (2026-12-01);
   it had fallen from 45 764 (2026-11-19) to 21 252, and the browser and recording each need a ~32 KB block. Watch it (`pad mem 0`).
-- [ ] **Failing in the engine matrix** (not the default configuration): `chaos_periodic_at_low_morph_follows_the_pitch_roughly` at 32
-  and 96 kHz (library); `every_mi_model_sounds_and_stays_in_range` at 96 kHz / 128 (PNoise peaks at 32767; Ritual Machine).
-- [ ] **A test that fails now and then** (2026-11-30): `pads_and_synth_both_sound_after_many_section_switches` (the Ritual Machine's
-  engine tests) failed 2 of 5 full `test.ps1` runs ("round N: the pads silent"), never alone: timing (it has an audio and a loader
-  thread). Look at it if it fails on a quiet machine.
-- [ ] **The first visit to the Pads section after a start is silent for 8 .. 15 s** on the user's card (1.4 MB of pad samples read at
-  ~230 KB/s). Ideas: load the pads' samples at start, or show that they load.
 
 ## Next performance steps (in the order I would take them)
 
@@ -99,6 +101,10 @@ The user decides and I record the reasoning and move on, without re-litigating:
 
 ## Known debt / small issues
 
+- **Tests failing outside the default configuration**: `chaos_periodic_at_low_morph_follows_the_pitch_roughly` at 32 and 96 kHz
+  (library); `every_mi_model_sounds_and_stays_in_range` at 96 kHz / 128 (PNoise peaks at 32767; Ritual Machine). And
+  `pads_and_synth_both_sound_after_many_section_switches` fails now and then in a full `test.ps1` run (the pads' load time; the user,
+  2026-12-01: not a problem in normal use). The first visit to Pads after a start is silent 8 .. 15 s while the samples load (accepted).
 - **MI follow-ups**: loudness per model, denormals (Plaits drums), Harm placement, tier 3; cycles per model (`[MI]`) not recorded.
 - The Reverb stays ~1000 cycles a block above its 2026-11-14 build (0.6 % of the budget; its PSRAM placement, probably).
 - The convolver's switch cost when IR / Length change (~10k cycles once, estimated) is not measured.

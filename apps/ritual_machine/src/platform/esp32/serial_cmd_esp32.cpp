@@ -1,8 +1,4 @@
-| para [env 0-1]\n"); return; }        else if (!strcmp(name, "para")) {                 // mode para [env 0 legato / 1 retrig]
-            int f = RACK_NONE;
-            for (int i = 0; i < rk.count && f == RACK_NONE; i++) if (rk.slot[i].type == MOD_FILTER) f = i;
-            if (f == RACK_NONE || !rack_set_para(&rk, f, true)) { Serial.println("[CMD] mode para: no filter that takes Para"); return; }
-            rk.slot[f].penv = (uint8_t)(glide < 0 || glide >= PARA_ENV_COUNT ? 0 : glide);// Dev serial commands (DEV_SERIAL_CMD). Every command, its options and examples: apps/ritual_machine/docs/SERIAL_COMMANDS.md (keep it in step when adding one).
+// Dev serial commands (DEV_SERIAL_CMD). Every command, its options and examples: apps/ritual_machine/docs/SERIAL_COMMANDS.md (keep it in step when adding one).
 #if defined(ARDUINO_ARCH_ESP32) && defined(DEV_SERIAL_CMD)
 #include <Arduino.h>
 #include <stdlib.h>
@@ -344,22 +340,22 @@ void run(char *line) {
         Serial.printf("[CMD] patch %s %d %d\n", name, a, b);
         return;
     }
-    if (!strcmp(line, "mode") && g_app) {                 // mode mono | poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on the first filter (a rebuild)| poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on branch 1's first filter (a rebuild)
+    if (!strcmp(line, "mode") && g_app) {                 // mode mono | poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on the first filter (a rebuild)
         char name[8] = {};
         int glide = g_app->rack.cfg.glide, legato = g_app->rack.cfg.legato;
         sscanf(arg ? arg : "", "%7s %d %d", name, &glide, &legato);
         rack_t &rk = g_app->rack;
         if (!strcmp(name, "mono")) rk.cfg.voices = 1;
         else if (!strcmp(name, "poly")) { if (rk.cfg.voices < 2) rk.cfg.voices = SYNTH_MAX_VOICES; }
-        else if (!strcmp(name, "para")) {                 // mode para [env 0 legato / 1 retrig / 2 voice]
+        else if (!strcmp(name, "para")) {                 // mode para [env 0 legato / 1 retrig]
             int f = RACK_NONE;
-            for (int i = 0; i < rk.count && f == RACK_NONE; i++) if (rk.slot[i].type == MOD_FILTER && rk.slot[i].row == 0) f = i;
-            if (f == RACK_NONE || !rack_set_para(&rk, f, true)) { Serial.println("[CMD] mode para: no filter in branch 1 that takes Para"); return; }
-            rk.slot[f].penv = (uint8_t)(glide < 0 || glide > 2 ? 0 : glide);
+            for (int i = 0; i < rk.count && f == RACK_NONE; i++) if (rk.slot[i].type == MOD_FILTER) f = i;
+            if (f == RACK_NONE || !rack_set_para(&rk, f, true)) { Serial.println("[CMD] mode para: no filter that takes Para"); return; }
+            rk.slot[f].penv = (uint8_t)(glide < 0 || glide >= PARA_ENV_COUNT ? 0 : glide);
             glide = rk.cfg.glide;
             if (rk.cfg.voices < 2) rk.cfg.voices = SYNTH_MAX_VOICES;
         }
-        else { Serial.printf("[CMD] mode mono|poly [glide 0-6] [legato 0|1] | para [env 0-2]\n"); return; }
+        else { Serial.printf("[CMD] mode mono|poly [glide 0-6] [legato 0|1] | para [env 0-1]\n"); return; }
         g_app->rack.cfg.glide = (uint8_t)glide;
         g_app->rack.cfg.legato = (uint8_t)legato;
         use_rack();
@@ -511,7 +507,7 @@ void run(char *line) {
             Serial.printf("[CMD] pad verify %d: %u sectors read back, %u differed\n", a != 0, (unsigned)n, (unsigned)bad);
             return;
         }
-        if (!strcmp(sub, "fx")) {                         // fx clear | fx <code> [v0 .. v7]: append an FX module at the end of the signal, run once (code as on the RACK tab| fx route N | fx <A|B|C> <code> [values]: the Pads section's FX chains
+        if (!strcmp(sub, "fx")) {                         // fx clear | fx route N | fx <A|B|C> <code> [values]: the Pads section's FX chains
             rack_t *fx = &g_app->pads.fx;
             char w[8] = {}, code[8] = {};
             int n = 0;
@@ -568,7 +564,7 @@ void run(char *line) {
         Serial.printf("[CMD] pad: unknown '%s'\n", sub);
         return;
     }
-    if (!strcmp(line, "fx") && g_app) {                   // fx clear | fx <code> [v0 .. v7]: append an FX module to row M (code as on the RACK tab: DL RV CH ...; values in the module's units, missing = default)
+    if (!strcmp(line, "fx") && g_app) {                   // fx clear | fx <code> [v0 .. v7]: append an FX module at the end of the signal, run once (code as on the RACK tab: DL RV CH ...; values in the module's units, missing = default)
         char code[8] = {};
         int used = 0;
         const char *s = arg ? arg : "";

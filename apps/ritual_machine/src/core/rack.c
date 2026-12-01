@@ -771,6 +771,50 @@ int rack_insert_on_cable(rack_t *r, int k, module_type_t type) {
     return m;
 }
 
+/* ---------------- Insert by a node (ADR-054) ---------------- */
+
+// The first audio cable into (`in`) or out of an end (a slot, RACK_VOICE, RACK_OUT); -1: none.
+static int first_audio(const rack_t *r, int end, bool in) {
+    const int id = end == RACK_OUT ? RACK_ID_OUT : end == RACK_VOICE ? RACK_ID_VOICE : end >= 0 && end < r->count ? r->slot[end].id : -1;
+    for (int k = 0; k < r->n_cables; k++)
+        if (r->cable[k].kind == CABLE_AUDIO && (in ? r->cable[k].to : r->cable[k].from) == id) return k;
+    return -1;
+}
+
+// What feeds an end: audio into what takes it (OUT too), else (a source, a modulator) a modulation of its values.
+static bool fed_by_audio(const rack_t *r, int end) { return end == RACK_OUT || (end >= 0 && rack_takes_audio((module_type_t)r->slot[end].type)); }
+
+bool rack_insert_place(const rack_t *r, int end, bool after) {
+    if (r->fx) return false;
+    const bool slot = end >= 0 && end < r->count;
+    if (after) return (end == RACK_VOICE && synth_type_has_voice(r->cfg.type)) || (slot && rack_slot_is_audio(r, end));
+    return end == RACK_OUT || (slot && (fed_by_audio(r, end) || rack_param_count((module_type_t)r->slot[end].type) > 0));
+}
+
+bool rack_insert_fits(const rack_t *r, int end, bool after, module_type_t t) {
+    if (t >= MOD_TYPE_COUNT || !rack_insert_place(r, end, after) || !rack_can_insert(r, r->count, 0, t)) return false;
+    if (after || fed_by_audio(r, end)) return rack_is_processor(t);
+    return rack_is_modulator(t) && rack_can_target(t);
+}
+
+int rack_insert_by(rack_t *r, int end, bool after, module_type_t t) {
+    if (!rack_insert_fits(r, end, after, t)) return RACK_NONE;
+    if (!after && end == RACK_OUT) return rack_append(r, t);
+    const rack_t old = *r;
+    if (synth_type_has_voice(r->cfg.type)) rack_voice_own(r);                // (the sound unchanged: the voice's routes become cables to insert on)
+    const int id = end >= 0 ? r->slot[end].id : 0;
+    const int k = fed_by_audio(r, end) || after ? first_audio(r, end, !after) : -1;
+    int m = k >= 0 ? rack_insert_on_cable(r, k, t) : rack_add(r, t);
+    if (m != RACK_NONE && k < 0) {
+        const int e = end >= 0 ? rack_find(r, id) : end;
+        const bool ok = after ? rack_audio_connect(r, e, m, 0) && rack_audio_connect(r, m, RACK_OUT, 0)
+                      : fed_by_audio(r, e) ? rack_audio_connect(r, m, e, 0) : rack_set_target(r, m, e, 0);
+        if (!ok) m = RACK_NONE;
+    }
+    if (m == RACK_NONE) *r = old;
+    return m;
+}
+
 void rack_cables_from_rows(rack_t *r) {
     if (r->fx) return;
     uint8_t end[2 * RACK_MAX];                                               // the rows' ends: what goes on into row M

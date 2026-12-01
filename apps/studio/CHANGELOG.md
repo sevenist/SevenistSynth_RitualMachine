@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-01: Insert on every node
+
+- Insert uses the Ritual Machine's own rules (`rack_insert_by`, shared with the board's map): **Insert before...** is on every
+  module now, a source's or a modulator's offering the modulators (one on its first value). Insert after: as before.
+
 ## 2026-12-01: RITUAL's Insert
 
 - **Insert before... / Insert after...** in a module's menu, a menu of the processors: before it on its first audio cable in, after

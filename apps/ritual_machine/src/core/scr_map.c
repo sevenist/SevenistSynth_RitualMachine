@@ -317,11 +317,11 @@ static void node_activate(const ui_ctx_t *c) {
     const nav_node_t *n = &graph(c)->node[c->arg];
     synth_ui_t *ui = c->ui;
     if (picking(ui)) { pick_target(c); return; }
-    if (n->kind != NODE_MODULE && n->kind != NODE_PLUS && n->kind != NODE_VOICE) return;   // (the OUT: nothing to do there)
+    if (n->kind == NODE_NONE) return;
     ui->rack_menu = true;
     ui->map_menu = (uint8_t)(c->arg + 1);
     ui->map_act = MAP_ACT_MENU;
-    if (n->kind == NODE_PLUS) fit_type(c);
+    fit_type(c);                                                 // (the Type row: a kind that node takes)
     const int first = first_item(c);
     if (first < 0) { menu_close(c); return; }
     ui->row = first + 1;
@@ -837,19 +837,22 @@ static void edit_activate(const ui_ctx_t *c) {
     if (node >= 0) open_page(c->ui, node);
 }
 
-// Type and Insert. On the end's "+": an effect at the end of the signal (rack_append); on the modulators' "+": a modulator (no target
-// yet); on a module: a processor on its first audio cable in (rack_insert_on_cable).
-static int first_cable_in(const rack_t *r, int slot) {
-    for (int k = 0; k < r->n_cables; k++) if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == r->slot[slot].id) return k;
-    return -1;
+// Type and Insert, on every node but the map's "+" places as on them (the user, 2026-12-01). On the end's "+": an effect at the end of
+// the signal (rack_append); on the modulators' "+": a modulator (no target yet). On a node, by it (rack_insert_by): before a processor
+// (on its first audio cable in), before OUT (at the end of the signal), before a modulator (a modulator on its first value); after a
+// source (on its first cable out) and after the voice. The Type row offers the kind that place takes.
+static int ins_end(const ui_ctx_t *c) { return menu_node(c) == NAV_OUT ? RACK_OUT : menu_end(c); }
+static bool ins_after(const ui_ctx_t *c) {
+    const int e = ins_end(c);
+    return e == RACK_VOICE || (e >= 0 && rack_slot_is_audio(c->rack, e) && !rack_takes_audio((module_type_t)c->rack->slot[e].type));
 }
 // The Add menu's types: any the rack takes (FM, Strings and Input: not a source or the resonator, they would not play: rack_can_insert).
 static bool add_fits(const ui_ctx_t *c, int t) { return rack_can_insert(c->rack, c->rack->count, 0, (module_type_t)t); }
 static bool type_fits(const ui_ctx_t *c, int t) {
     const int node = menu_node(c);
-    if (!add_fits(c, t)) return false;
-    if (node == NAV_PLUS_MOD) return rack_is_modulator((module_type_t)t);
-    return rack_is_processor((module_type_t)t);                  // (the end's "+", a module: into the signal)
+    if (node == NAV_PLUS_MOD) return add_fits(c, t) && rack_is_modulator((module_type_t)t);
+    if (node == NAV_PLUSM) return add_fits(c, t) && rack_is_processor((module_type_t)t);
+    return rack_insert_fits(c->rack, ins_end(c), ins_after(c), (module_type_t)t);
 }
 static void fit_type(const ui_ctx_t *c) {                       // the type chosen last if it fits there, else the next that does
     for (int k = 0; k < MOD_TYPE_COUNT; k++) {
@@ -859,16 +862,16 @@ static void fit_type(const ui_ctx_t *c) {                       // the type chos
 }
 static bool type_enabled(const ui_ctx_t *c) {
     if (!menu_on(c) || c->rack->fx || c->rack->count >= RACK_MAX) return false;
-    const int node = menu_node(c), slot = menu_slot(c);
-    return node == NAV_PLUSM || node == NAV_PLUS_MOD || (slot >= 0 && first_cable_in(c->rack, slot) >= 0);
+    const int node = menu_node(c), end = ins_end(c);
+    return node == NAV_PLUSM || node == NAV_PLUS_MOD || (end != RACK_NONE && rack_insert_place(c->rack, end, ins_after(c)));
 }
 static bool insert_enabled(const ui_ctx_t *c) { return type_enabled(c) && type_fits(c, c->ui->rack_type); }
 static void insert_activate(const ui_ctx_t *c) {
     rack_t *r = c->rack;
     const module_type_t t = (module_type_t)c->ui->rack_type;
-    const int node = menu_node(c), slot = menu_slot(c);
+    const int node = menu_node(c), end = ins_end(c);
     const int m = node == NAV_PLUSM ? rack_append(r, t) : node == NAV_PLUS_MOD ? rack_add(r, t)
-                : slot >= 0 ? rack_insert_on_cable(r, first_cable_in(r, slot), t) : RACK_NONE;
+                : end != RACK_NONE ? rack_insert_by(r, end, ins_after(c), t) : RACK_NONE;
     if (m == RACK_NONE) { snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "No room for %s there", rack_type_code(t)); return; }
     c->ui->rack_dirty = true;
     menu_close(c);
@@ -1137,7 +1140,8 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     const char *label = label_buf;
     switch (c->arg) {
         case MAP_EDIT: label = "Edit"; break;          case MAP_TYPE: case MAP_ATYPE: label = "Type"; break;
-        case MAP_INSERT: label = "Insert"; break;      case MAP_CONNECT: label = "Mod to"; break;
+        case MAP_INSERT: label = ins_end(c) == RACK_NONE ? "Insert" : ins_after(c) ? "Insert after" : "Insert before"; break;
+        case MAP_CONNECT: label = "Mod to"; break;
         case MAP_AUDIO: label = "Audio to"; break;     case MAP_PARA: label = "Para"; break;
         case MAP_PENV: label = "PEnv"; break;          case MAP_UNLINK: label = "Disconnect all"; break;
         case MAP_DELETE: label = "Delete"; break;      case MAP_FPRM: case MAP_CPRM: label = "Prm"; break;

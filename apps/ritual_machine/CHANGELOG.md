@@ -22,6 +22,15 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing: Insert on every node (ADR-054; branch `graph-routing`)
+
+- **Insert is on every node of the map** but the "+" places: a module, OUT, the voice. It says where it goes: "Insert before" a
+  processor (on the cable into it), OUT (at the end of the signal) or a modulator (a new modulator on its first value); "Insert after"
+  an oscillator or a sampler (on the cable out of it) and the voice. Type offers what fits there.
+- The Studio's RITUAL tab has the same rules: Insert before... and Insert after... in a module's menu, a right click on OUT or the
+  voice (apps/studio/CHANGELOG.md).
+- **For developers:** `rack_insert_by` / `rack_insert_place` / `rack_insert_fits` (rack.c) hold the rule for both. 300 UI tests.
+
 ## 2026-12-01: free routing, step 5: SynthLab Studio's RITUAL tab on the graph (ADR-054; branch `graph-routing`)
 
 - The Studio draws and edits the synth's graph as the board's map lays it out (apps/studio/CHANGELOG.md).

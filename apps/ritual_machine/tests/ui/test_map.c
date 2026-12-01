@@ -748,13 +748,15 @@ TEST(a_push_opens_the_same_menu_at_every_zoom) {
         CHECK(audio && para && cable && del);
         ev(UI_BACK);
         CHECK(!ui_app.ui.rack_menu);
-        push_on(3);                                                                // the LFO: Edit, Mod to, its target, Disconnect all, Delete
+        push_on(3);                                                                // the LFO: Edit, Type, Insert, Mod to, its target, Disconnect all, Delete
         n = walk_menu(rows);
         if (z == 1) { n_lf = n; memcpy(want_lf, rows, sizeof rows); }
         CHECK_EQ(n, n_lf);
         for (int k = 0; k < n && k < n_lf; k++) CHECK_EQ(rows[k], want_lf[k]);
         CHECK_EQ(rows[0], MENU_ROW(MI_EDIT));
-        CHECK_EQ(rows[1], MENU_ROW(MI_CONNECT));
+        CHECK_EQ(rows[1], MENU_ROW(MI_TYPE));
+        CHECK_EQ(rows[2], MENU_ROW(MI_INSERT));
+        CHECK_EQ(rows[3], MENU_ROW(MI_CONNECT));
     }
 }
 
@@ -1030,6 +1032,59 @@ TEST(insert_on_a_module_puts_the_new_one_on_its_cable_in_and_delete_removes_it) 
     CHECK(!ui_app.ui.rack_menu);
     CHECK(find_slot(MOD_SAT, 0) < 0);
     CHECK(rack_audio_cable(&ui_app.rack, 0, 1, 0) >= 0);                          // the path is whole again
+}
+
+// Insert on every node but the "+" places (the user, 2026-12-01): before OUT (the end of the signal), after a source (on its cable
+// out), before a modulator (a modulator on its first value); OUT's menu: Type and Insert only.
+TEST(insert_is_on_every_node_out_a_source_and_a_modulator) {
+    map_on_sample_rack();
+    rack_t *r = &ui_app.rack;
+    push_on(NAV_OUT);
+    CHECK(ui_app.ui.rack_menu);
+    int rows[32];
+    CHECK_EQ(walk_menu(rows), 2);
+    CHECK_EQ(rows[0], MENU_ROW(MI_TYPE));
+    CHECK_EQ(rows[1], MENU_ROW(MI_INSERT));
+    CHECK(rack_is_processor((module_type_t)ui_app.ui.rack_type));
+    ui_app.ui.rack_type = MOD_SAT;
+    focus_item(MI_INSERT);
+    ev(UI_LATCH);
+    const int sa = find_slot(MOD_SAT, 0);
+    CHECK(sa >= 0 && rack_audio_cable(r, 5, sa, 0) >= 0 && rack_audio_cable(r, sa, RACK_OUT, 0) >= 0);   // RV -> SA -> OUT
+    CHECK(!ui_app.ui.rack_menu);
+    CHECK_EQ(ui_app.ui.row, sa + 1);                                               // the cursor on it
+
+    push_on(2);                                                                    // OC2 (into the delay): after it
+    ui_app.ui.rack_type = MOD_FILTER;
+    focus_item(MI_INSERT);
+    ev(UI_LATCH);
+    const int fl = find_slot(MOD_FILTER, 2);
+    CHECK(fl > 2 && rack_audio_cable(r, 2, fl, 0) >= 0 && rack_audio_cable(r, fl, 4, 0) >= 0 && rack_audio_cable(r, 2, 4, 0) < 0);
+
+    push_on(3);                                                                    // the LFO: a modulator on its first value
+    CHECK(rack_is_modulator((module_type_t)ui_app.ui.rack_type));
+    ui_app.ui.rack_type = MOD_LFO;
+    focus_item(MI_INSERT);
+    ev(UI_LATCH);
+    const int lf = find_slot(MOD_LFO, 4);
+    CHECK(lf > 3 && r->slot[lf].tgt_id == r->slot[3].id && r->slot[lf].tgt_param == 0);
+    CHECK(ui_app.ui.rack_dirty);
+}
+
+static void map_on(synth_type_t type);
+
+// The voice (FM): Insert after it, on its route (the delay).
+TEST(insert_after_the_voice_goes_on_its_route) {
+    map_on(SYNTH_FM);
+    rack_t *r = &ui_app.rack;
+    const int dl = find_slot(MOD_DELAY, 0);
+    push_on(NAV_VOICE);
+    ui_app.ui.rack_type = MOD_SAT;
+    focus_item(MI_INSERT);
+    ev(UI_LATCH);
+    const int sa = find_slot(MOD_SAT, 0);
+    CHECK(dl >= 0 && sa >= 0);
+    CHECK(rack_audio_cable(r, RACK_VOICE, sa, 0) >= 0 && rack_audio_cable(r, sa, dl, 0) >= 0 && rack_audio_cable(r, RACK_VOICE, dl, 0) < 0);
 }
 
 TEST(back_closes_the_nodes_menu_and_never_deletes) {
@@ -1358,7 +1413,7 @@ TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too)
 /* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
 
 // FM's voice (the start patch, now FM: its route the delay, where the per-voice part entered what runs once), at every zoom: a push opens
-// its menu: Edit, Audio to, its route; no Type, Insert, Para or Delete (the voice stays).
+// its menu: Edit, Type, Insert (after it), Audio to, its route; no Para or Delete (the voice stays).
 TEST(the_voice_has_its_menu_at_every_zoom) {
     for (int z = 1; z >= -2; z--) {
         map_on(SYNTH_FM);
@@ -1369,9 +1424,11 @@ TEST(the_voice_has_its_menu_at_every_zoom) {
         CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_EDIT));
         int rows[32];
         const int n = walk_menu(rows);
-        CHECK_EQ(n, 3);
-        CHECK_EQ(rows[1], MENU_ROW(MI_AUDIO));
-        CHECK_EQ(rows[2], MENU_ROW(MI_K0));
+        CHECK_EQ(n, 5);
+        CHECK_EQ(rows[1], MENU_ROW(MI_TYPE));
+        CHECK_EQ(rows[2], MENU_ROW(MI_INSERT));
+        CHECK_EQ(rows[3], MENU_ROW(MI_AUDIO));
+        CHECK_EQ(rows[4], MENU_ROW(MI_K0));
         ev(UI_BACK);
         CHECK(!ui_app.ui.rack_menu);
         CHECK_EQ(ui_app.ui.row, NAV_VOICE + 1);                                    // (the cursor back on the voice)

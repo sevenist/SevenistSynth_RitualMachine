@@ -1506,3 +1506,17 @@ options available in both zoom levels must be available too, so no audio connect
 - The model: `rack_append_amp` public (the default patches' amp: the studio's New uses it).
 - The simulator card's presets (`apps/ritual_machine/sdcard/presets`, not in git) are patch 1 / 2, not read since step 1 (decision 7):
   the studio's self-test builds its sound in code.
+
+**Insert on every node (2026-12-01, before step 6; the user: "insert should be accessible on any module (or on screen node except the
+"+" nodes)"; 300 UI tests, the studio's self-test 9805 checks):**
+- **The rule is the model's** (`rack_insert_by`, `rack_insert_place`, `rack_insert_fits` in rack.c), shared by the map and the studio:
+  a new module before or after a node, in what feeds it or what it feeds. Before what takes audio: a processor on its first audio
+  cable in (none: cabled into it); before OUT: at the end of the signal (`rack_append`); before a source or a modulator: a modulator
+  on its first value; after an audio module or the voice: a processor on its first cable out (none: cabled from it into OUT). In FM /
+  Strings / Input the voice's routes become its own cables first (the sound unchanged). Refused: the rack unchanged.
+- **The map**: Type and Insert on every node but the "+" places (which keep theirs): a module, OUT (its menu: Type, Insert) and the
+  voice. One Insert per node, its direction chosen by me: before a processor, OUT and a modulator; after a source and the voice (a
+  source's "before" would be a modulator on its pitch, less useful there). The item says "Insert before" / "Insert after"; the Type
+  row offers the kind that place takes.
+- **The studio**: Insert before... (every module) and Insert after... (what makes audio) in a module's menu; a right click on OUT /
+  the voice. Its menu lists the types of the kind that place takes.

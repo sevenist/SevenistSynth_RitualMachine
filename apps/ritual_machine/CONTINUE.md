@@ -26,6 +26,9 @@ are the ADRs.
   at the first edit, a cable's level plays, modulators allowed in FM / Strings / Input (my choice, in the ADR); 298 UI, 155 engine tests.
 - [x] **ADR-054 step 5, the Studio's RITUAL tab** (2026-12-01): the rack drawn as the map lays it out, drops and cables on the graph
   (apps/studio/CONTINUE.md: my choices to confirm); modulators in FM / Strings / Input confirmed by the user.
+- [x] **Insert on every node** (the user, 2026-12-01, before step 6): the map (a module, OUT, the voice; not the "+") and the Studio,
+      one rule in rack.c (`rack_insert_by`). **To confirm when tried:** the map's one direction per node (before a processor, OUT,
+      a modulator: a modulator on its first value; after a source and the voice). DESIGN.md ADR-054 "Insert on every node".
 - [ ] **The simulator card's presets** (`sdcard/presets`, not in git): patch 1 / 2, not read since step 1; to remake as graphs if
   wanted (ask the user: decision 7 said none to keep).
 - [ ] **ADR-054 step 6** (one commit): the docs (UI.md: the map, the menu at every zoom, the voice node) + the user's try on HWV2

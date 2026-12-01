@@ -111,13 +111,6 @@ void end_name(int end, char *out, int n) {
     else if (n > 0) out[0] = 0;
 }
 
-// The first audio cable out of a slot or the voice (-1: none).
-int first_out(const rack_t &r, int end) {
-    const int id = end == RACK_VOICE ? RACK_ID_VOICE : end >= 0 && end < r.count ? r.slot[end].id : -1;
-    for (int k = 0; k < r.n_cables; k++) if (r.cable[k].kind == CABLE_AUDIO && r.cable[k].from == id) return k;
-    return -1;
-}
-
 // Why the rack would refuse `type`.
 void say_refused(module_type_t type) {
     const rack_t &r = RK();
@@ -125,37 +118,6 @@ void say_refused(module_type_t type) {
     if (type == MOD_MSEQ) for (int i = 0, n = 0; i < r.count; i++) if (r.slot[i].type == MOD_MSEQ && ++n >= MS_POOL) { message("%d motion sequencers at most", MS_POOL); return; }
     if (rack_type_voice_only(type) && has_voice()) { message("%s runs per voice: %s plays its own voice", rack_type_name(type), synth_type_name(static_cast<synth_type_t>(r.cfg.type))); return; }
     message("%s cannot go there (the graph's rules: a resonator after what runs once, the 4 voice buses)", rack_type_name(type));
-}
-
-// The first audio cable into a slot or OUT (-1: none).
-int first_in(const rack_t &r, int end) {
-    const int id = end == RACK_OUT ? RACK_ID_OUT : end >= 0 && end < r.count ? r.slot[end].id : -1;
-    for (int k = 0; k < r.n_cables; k++) if (r.cable[k].kind == CABLE_AUDIO && r.cable[k].to == id) return k;
-    return -1;
-}
-
-// Where Insert can put a processor by `a` (a slot, RACK_VOICE, RACK_OUT): after an audio module or the voice, before what takes audio
-// or OUT.
-bool can_insert_after(const rack_t &r, int a) { return a == RACK_VOICE || (a >= 0 && rack_slot_is_audio(&r, a)); }
-bool can_insert_before(const rack_t &r, int a) { return a == RACK_OUT || (a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))); }
-
-// A processor put by `a`: after it on its first audio cable out (none: cabled from it into OUT), or before it on its first audio cable
-// in (none: cabled into it; OUT: at the end of the signal, rack_append). Returns its slot (RACK_NONE: refused, the rack maybe changed).
-int put_processor(rack_t &r, module_type_t type, int a, bool after) {
-    if (after) {
-        if (!can_insert_after(r, a)) return RACK_NONE;
-        if (a == RACK_VOICE) rack_voice_own(&r);                            // (its routes kept: the new one goes on the first)
-        const int k = first_out(r, a);
-        if (k >= 0) return rack_insert_on_cable(&r, k, type);
-        const int m = rack_add(&r, type);
-        return m != RACK_NONE && rack_audio_connect(&r, a, m, 0) && rack_audio_connect(&r, m, RACK_OUT, 0) ? m : RACK_NONE;
-    }
-    if (!can_insert_before(r, a)) return RACK_NONE;
-    if (a == RACK_OUT) return rack_append(&r, type);
-    const int id = r.slot[a].id, k = first_in(r, a);
-    if (k >= 0) return rack_insert_on_cable(&r, k, type);
-    const int m = rack_add(&r, type);
-    return m != RACK_NONE && rack_audio_connect(&r, m, rack_find(&r, id), 0) ? m : RACK_NONE;
 }
 
 // What a module added says.
@@ -167,13 +129,11 @@ void say_added(int m, module_type_t type) {
     message(cabled ? "%s %s added" : "%s %s added: cable it (drag the square on its edge)", nm, rack_type_name(type));
 }
 
-// Insert: a processor before or after a node (`at`: a module's id, kVoice, kOut).
+// Insert: a module before or after a node (`at`: a module's id, kVoice, kOut; rack_insert_by).
 void insert_new(module_type_t type, int at, bool after) {
     rack_t &r = RK();
-    static rack_t old;
-    old = r;
-    const int m = rack_is_processor(type) ? put_processor(r, type, end_of(at), after) : RACK_NONE;
-    if (m == RACK_NONE) { r = old; say_refused(type); return; }
+    const int m = rack_insert_by(&r, end_of(at), after, type);
+    if (m == RACK_NONE) { say_refused(type); return; }
     select_only(r.slot[m].id);
     changed();
     say_added(m, type);
@@ -190,7 +150,7 @@ void place_new(module_type_t type, int at) {
     const bool proc = rack_is_processor(type), source = type == MOD_OSC || type == MOD_SAMPLER;
     int m = RACK_NONE;
     if (a == RACK_OUT && proc) m = rack_append(&r, type);
-    else if (proc && can_insert_after(r, a)) m = put_processor(r, type, a, true);
+    else if (proc && rack_insert_place(&r, a, true)) m = rack_insert_by(&r, a, true, type);
     else if (rack_is_modulator(type) && a >= 0) {
         if ((m = rack_add(&r, type)) != RACK_NONE) rack_set_target(&r, m, a, 0);   // (refused: no target yet)
     } else if (source && a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))) {
@@ -582,25 +542,27 @@ void open_insert(wg_ctx_t &c, int at, bool after, bool from_menu) {
     if (from_menu) c.menu_r = gui_rect(was.x + 12, was.y + 12, 0, 0);
 }
 
-// Insert: the processors (the list's order and groups), each where the rack takes it (a probe copy says).
+// Insert: the types of the kind that place takes (processors into the audio; before a source or a modulator: modulators), in the
+// list's order and groups, each where the rack takes it (a probe copy says).
 void insert_menu(wg_ctx_t &c) {
     const int m = menu_id(M_INSERT);
     if (!wg_menu_is_open(&c, m)) return;
     rack_t &r = RK();
     const int a = end_of(g.menu_target);
-    if (a == RACK_NONE || !(g.insert_after ? can_insert_after(r, a) : can_insert_before(r, a))) { wg_menu_close(&c); return; }
+    if (a == RACK_NONE || !rack_insert_place(&r, a, g.insert_after)) { wg_menu_close(&c); return; }
     char nm[16], title[48];
     end_name(a, nm, sizeof nm);
     std::snprintf(title, sizeof title, "INSERT %s %s", g.insert_after ? "AFTER" : "BEFORE", nm);
     wg_menu_title(&c, m, title);
+    if (r.count >= RACK_MAX) { wg_menu_item(&c, m, "The rack is full", "", false); return; }
     static rack_t probe;
     const char *head = nullptr;
     for (const PalEntry &e : palette()) {
         if (e.head) { head = e.head; continue; }
-        if (!rack_is_processor(e.type)) continue;
+        if (!rack_insert_fits(&r, a, g.insert_after, e.type)) continue;
         if (head) { wg_menu_separator(&c, m); head = nullptr; }
         probe = r;
-        const bool ok = put_processor(probe, e.type, a, g.insert_after) != RACK_NONE;
+        const bool ok = rack_insert_by(&probe, a, g.insert_after, e.type) != RACK_NONE;
         if (wg_menu_item(&c, m, rack_type_name(e.type), rack_type_code(e.type), ok)) { insert_new(e.type, g.menu_target, g.insert_after); return; }
     }
 }
@@ -615,8 +577,8 @@ void tile_menu(wg_ctx_t &c) {
     rack_slot_name(&r, k, nm, sizeof nm);
     std::snprintf(title, sizeof title, "%s %s%s", nm, rack_type_name(static_cast<module_type_t>(r.slot[k].type)), g.sel.size() > 1 ? " (+ selection)" : "");
     wg_menu_title(&c, m, title);
-    if (wg_menu_item(&c, m, "Insert before...", "", can_insert_before(r, k))) open_insert(c, g.menu_target, false, true);
-    if (wg_menu_item(&c, m, "Insert after...", "", can_insert_after(r, k))) open_insert(c, g.menu_target, true, true);
+    if (wg_menu_item(&c, m, "Insert before...", "", rack_insert_place(&r, k, false))) open_insert(c, g.menu_target, false, true);
+    if (wg_menu_item(&c, m, "Insert after...", "", rack_insert_place(&r, k, true))) open_insert(c, g.menu_target, true, true);
     wg_menu_separator(&c, m);
     if (wg_menu_item(&c, m, "Cut", "Ctrl+X", true)) { copy_sel(); delete_sel(); }
     if (wg_menu_item(&c, m, "Copy", "Ctrl+C", true)) copy_sel();

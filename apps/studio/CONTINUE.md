@@ -20,7 +20,8 @@ the modular environment".
       The self-test builds its sound in code (the simulator card's presets are patch 1 / 2: not read since step 1). **Not tried by
       the user yet.**
 - [x] **Insert** (the user, 2026-12-01: "before step 6 add insert option"): Insert before... / after... in a module's menu, a right
-      click on OUT (before it) and on the voice (after it). **Not tried by the user yet.**
+      click on OUT (before it) and on the voice (after it); then on every node (the user: "insert should be accessible on any
+      module"): before a source or a modulator, a modulator on its first value (rack_insert_by, the board's). **Not tried yet.**
 - [ ] My step-5 choices, to confirm: a drop onto a module puts a processor after it (on its first cable out), a modulator on its
       first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
       middle (it scrolls, the view follows the selection).

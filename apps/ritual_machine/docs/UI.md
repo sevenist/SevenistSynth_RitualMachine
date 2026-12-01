@@ -8,9 +8,10 @@ real. The drawing helpers it uses (rectangles, text, fields, sprites, popups) ar
 Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/...`); `ui/...` and `hal/...` are
 `framework/ui` and `framework/hal`.
 
-> **Rework in progress (branch `gui-nodes`).** The sections below describe the code **as it was before the rework**, except where the
-> log says a part changed. The log is the record of the rework, newest last; when the rework is finished, the whole document is
-> rewritten from it and the log goes away. The plan's rules that still hold are section 15.
+> **The rework's log** (branches `gui-nodes`, `rack-only`, `graph-routing`). The log is the record of the rework, newest last. The
+> sections below are updated for ADR-052 (2026-11-27: the map is the only editor) and ADR-054 (2026-12-01: the rack is a graph); the
+> log's older steps speak of rows, branches, the MIX and the AMP, which are gone: where they and the sections differ, the sections
+> and the last entries win. The plan's rules that still hold are section 15.
 >
 > **Rework log**
 >
@@ -408,6 +409,23 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 > - Tests: `test_map.c` (node pages, the AMP, the voice, R1..R3, home, jumps), `test_layouts.c`, `test_cog.c` (now the SET page's); about
 >   30 tests that drove ED pages drive node pages. 284 UI tests. Looked at in colour and on the one-colour 128 x 128. NOT flashed.
 >
+> **2026-12-01, branch `graph-routing`: the rack is a graph** (ADR-054 in DESIGN.md, its steps "as built"). Sections 1, 3, 4, 7, 12 to
+> 15 below are updated for it.
+>
+> - **The model** (`rack.h`): audio cables (`CABLE_AUDIO`, the target's input port in `param`) between modules and the fixed ends OUT
+>   (`RACK_OUT`, id `RACK_ID_OUT`) and the voice (`RACK_VOICE`, id `RACK_ID_VOICE`: FM, Strings, Input); where each module runs (per voice
+>   or once) is inferred (`rack_slot_is_shared`). No rows, no branches, no MIX, no AMP: the amp is a Gain and an envelope.
+> - **The layout** (`nav_graph.c`): a module's layer is its longest path down the audio cables, OUT under the deepest, a wide layer wraps,
+>   the order in a layer by the mean place of what feeds it, the modulators beside their first target. Nodes: the 24 slots, `NAV_OUT`,
+>   the "+" at the end of the signal (`NAV_PLUSM`), the "+" among the modulators (`NAV_PLUS_MOD`), the voice (`NAV_VOICE`). In FM /
+>   Strings / Input the per-voice part a Modular patch left is not drawn (`rack_voice_part`).
+> - **One menu at every zoom** (1, 0, -1, -2): section 7, "The RACK tab: the map". The voice has a menu like a module's; OUT has Type
+>   and Insert; Insert is on every node but the "+" places, which keep theirs (`rack_insert_by`).
+> - **The row UI is gone**: `scr_rack.c` keeps only the Pads section's FX strip; `NAV_AMP`, `SYNTH_UI_FOCUS_AMP` / `_MIX`, `MACRO_MIX`
+>   and the AMP page went.
+> - Tests: `test_map.c` (the layout, the cursor, the menu at every zoom, the voice, Insert on every node), `test_graph.c` (the model);
+>   300 UI tests. NOT flashed when written (the user's try on HWV2 is ADR-054's step 6).
+>
 > The UI has **two ways of writing a screen**, and knowing which one a screen uses is the first thing to find out:
 
 - **Declarative** (the newer one): the screen is a table of elements, and one generic piece of code draws it, moves the focus
@@ -427,7 +445,10 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 | `core/ui_draw.c` | the synth section's frame: `synth_ui_draw`, the header, the parameter lists, the hand-drawn pages |
 | `core/ui_graphs.c` | the pictures: waveform, envelope, filter response, effect sketches, the FM algorithm, the sample overview |
 | `core/ui_screen.c`, `ui_screen.h` | the declarative-screen code: element tables, focus navigation, latch, drawing, which screen belongs to which tab |
-| `core/scr_rack.c` | the RACK tab; the same screen shows the Pads section's FX chains |
+| `core/scr_map.c` | the RACK tab: the map, the synth's rack as a graph, and its node menu (section 7) |
+| `core/scr_node.c` | a node's page (its values) and the PICK list |
+| `core/nav_graph.c`, `.h` | the rack as a graph for the map: nodes, edges, their layout (`nav_build`, `nav_place`) and the cursor (`nav_move`); pure data, also linked into SynthLab Studio |
+| `core/scr_rack.c` | the Pads section's FX chains (the synth's rack is the map since ADR-054) |
 | `core/scr_preset.c`, `scr_general.c`, `scr_samples.c`, `scr_fm.c`, `scr_keys.c`, `scr_leds.c`, `scr_mods.c`, `scr_macros.c`, `scr_joy.c`, `scr_curves.c` | one menu tab each (section 7) |
 | `core/scr_pads.c` | the Pads section: the grid, the pad editor's pages, the FX module page, the STEPS screen |
 | `core/scr_browse.c` | the sample browser: a folder of the card as a full-screen list, over either section; also browses the presets |
@@ -491,8 +512,9 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 | --- | --- | --- |
 | Where we are | `page`, `row`, `latched`, `in_rack`, `menu_tab`, `view_last`, `map_row` | the main-view page (the SEQ view's); the focus (0 = the header, 1..n = rows or elements); a value is latched; **a tab is on show** (`in_rack`: the name is historical; home, the map, is a tab); its tab; where Menu goes from home; the map's cursor when it was left |
 | The page list | `pg_def[]`, `page_count` | the main view's: SEQUENCER, SEQ SETUP, PATTERNS (section 4) |
-| The map and its node pages | `map_at`, `map_page`, `map_mpage`, `map_mpage_id`, `map_zoom`, `map_menu`, `map_act`, `map_src`, `map_pick`, `focus_id` | the node page open (node + 1), its tab and page; the zoom; the node menu; a cable choosing its target; the PICK list; the focused module (R1..R3) |
-| RACK tab | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll`, `rack_type`, `rack_menu`, `rack_dirty`, `rebuild` | the selected row and each row's cell; the selected module's slot; the scroll; the type Insert adds; the push menu is open; edits waiting / the engine must be rebuilt |
+| The map and its node pages | `map_at`, `map_page`, `map_mpage`, `map_mpage_id`, `map_zoom`, `map_menu`, `map_act`, `map_src`, `map_cable`, `map_pick`, `focus_id` | the node page open (node + 1), its tab and page; the zoom; the node the menu is open on (+ 1); what a push is doing (`MAP_ACT_*`: the menu, a cable choosing its target, the cable just made, the Add menu); the cable's source and the cable just made; the PICK list; the focused module (R1..R3; `SYNTH_UI_FOCUS_VOICE` the voice) |
+| The rack's edits | `rack_type`, `rack_menu`, `rack_msg`, `rack_dirty`, `rebuild` | the type Type / Insert / Add put; a menu is open; what the map just did or refused (the app shows it); edits waiting / the engine must be rebuilt |
+| The Pads FX strip | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll` | its selected chain and each chain's cell; the selected module's slot; the scroll |
 | Sequencer pages | `cursor`, `seq_voice`, `seq_tool`, `seq_scope`, `seq_msg`, `seq_knob_*`, `bank`, `seq_chain_cur`, `seq_rec` | the step and the note of its chord; the edit tool and what it just did; the step knobs' bookkeeping; the patterns (the app's); Rec armed |
 | Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages |
 | Menu tabs | `smp_cur`, `smp_tgt`, `key_cur`, `mods_layer`, `mods_ctl`, `macro_cur`, `macro_dest`, `macro_link`, `curve_cur`, `curve_pt`, `led_role`, `joy_tab`, `preset_name`, `preset_edited`, `preset_req` | each tab's own selection; the PRESETS tab's request to the app |
@@ -519,9 +541,9 @@ the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pag
 | Node | Pages, in order |
 | --- | --- |
 | a module | its page definitions (`ui_module_page_list`), then **SET** (`UI_PAGE_SET`) for a module with hidden settings |
-| the AMP (Modular) | AMP ENV, AMP CURVE |
 | the voice (FM) | FM SYNTH, then OP1, OP1 ENV .. OP6, OP6 ENV (`UI_NODE_PAGES` = 16) |
 | the voice (Strings) | STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV (MULTI has no rows: its Vox and its table are elements of `scr_node.c`) |
+| the voice (Input) | INPUT |
 
 A **module page definition** says what to show:
 
@@ -687,7 +709,7 @@ them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
-| RACK | `scr_map.c` (the map), `scr_node.c` (a node's page, the PICK list); `scr_rack.c` (the node menu's items, the Pads' FX chains) | the nodes, the node menu, the Add menu | the cables, the strip naming the selection and its cables |
+| RACK | `scr_map.c` (the map and its node menu), `scr_node.c` (a node's page, the PICK list) | the nodes, the node menu, the Add menu | the cables, the strip naming the selection and its cables |
 | PRESETS | `scr_preset.c` | Load, Save, Save as, Init: each only raises `ui->preset_req`, the app does the work | the preset's name, `edited` or `saved` |
 | SOUND | `scr_sound.c` | Type, Patch (FM), Voices, Glide and Legato (Voices 1), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the info box (`draw_synth_info`), the file's overview, or the operator tree |
 | KEYS | `scr_keys.c` | Layout (3 built in, User 1..4), Key, Func (a built-in layout edited: copied into the User layout chosen last, a popup says which), Reset | the keys with their functions |
@@ -729,34 +751,57 @@ the synth first). PRESETS has nothing in Pads yet: the ring skips it. Up from th
 sets `view_sel`; `pads_view_sel_event` steps the ring. Menu = EDIT <-> `pads_view_last` (PAD FX at first: Menu's old job). Each
 section keeps its own tab (`sec_tab[]`, `sec_row[]`, `app_set_section`); EDIT keeps the editor open as it was (`pads_edit_keep`).
 
-### The RACK tab (`scr_rack.c`)
+### The RACK tab: the map (`scr_map.c`, `nav_graph.c`; DESIGN.md ADR-052, ADR-054)
+
+The synth's rack is a graph of modules and cables, and the map is its only editor (home: the RACK tab at zoom 0 the first time,
+then at the zoom last used, the cursor where it was left).
 
 ```text
-[ < RACK > ]                                    the header: up from row 1
-[ 1: its modules, +, OUT (to the MIX) ]         three EL_DIRECT rows: left / right pick the cell, up / down the row; the selected
-[ 2: the same ]                                 cell has a frame (doubled while its row or its menu has the focus); a push opens
-[ M: MIX, its modules, +, OUT ]                 the menu (Delete is there); Back closes the menu, never deletes (ADR-046)
-  one line describing the selection ("1 FL1 Filter PARA")
-the menu (a popup over the rows, only the rows that apply): Edit, Type, Insert, Tgt, Prm, Dpth, Row, Para, PEnv,
-  Lvl1, Pan1, Lvl2, Pan2, Delete; Back closes it
+[ < RACK > ]                     the header: a push opens Add (a module of any type, no cables yet)
+   OC1   OC2     LF1             the nodes: each module under what feeds it, OUT under the deepest, the
+     |    |     :                modulators beside their first target (a dotted cable), a "+" at the end
+      FL1 ......                 of the signal and one among the modulators; FM / Strings / Input: the
+       |                         voice on top
+      DL1
+       |
+      OUT   +
+ the strip: the node's name, its cables in and out as chips
 ```
 
-- Rows 1 and 2 are the two branches (same notes and voices, summed into row M's MIX); row M runs once on that sum. FM and
-  Strings show row M only (their voices feed it).
-- A row's cells: (row M of a rack synth: the MIX), its modules in slot order, a `+` cell (while the rack has fewer than
-  `RACK_MAX` = 16 modules) and its OUT.
-- **Insert** puts the Type before the selected module, or at the row's end on the `+` cell, and is hidden where the rules
-  forbid it (`rack_can_insert`). **Row** moves the module to another row that accepts it. **Para** switches the branch to
-  shared from that module on; **PEnv** shows on the branch's shared start. The MIX cell's menu holds each branch's level and
-  pan.
-- Drawing: with more than one voice a per-voice module has a card behind it (a stack), a shared one is flat; the shared
-  start carries the Para badge (`8/ui_para`). Audio links run inside a row; modulation links (dotted) may cross rows.
-- The menu rows are ordinary elements, enabled only while `ui->rack_menu` is set: `layout()` stacks the enabled ones into
-  the popup.
-- The rows share one horizontal scroll (`rack_scroll`) so columns line up. A cell is `RACK_PITCH` = 32 px wide (the 24 px
-  icon and one grid cell), four across.
-- **The same screen shows the Pads section's FX chains**: there the `rack_t` is `pads->fx` (its `fx` flag set), the rows are
-  FXA / FXB / FXC, there is no MIX, no Para and no modulators, and a module's menu starts with **Edit** (its values).
+- **The layout** is `nav_build` (the nodes and edges from the rack) then `nav_place` (pixels; laid out by itself: no position is
+  saved). **The cursor** is `nav_move` (down / up follow the cables, left / right the neighbours in a layer). Zoom 1 (wide tiles
+  with values), 0 (the tiles), -1 / -2 (the floating graph, small nodes): `synth_ui_map_zoom`, the same nodes and menu at each.
+- **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply, stacked in a
+  box over the map):
+
+  | Node | Items |
+  | --- | --- |
+  | a module | Edit (its page), Type, Insert, Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it), Para, PEnv, Disconnect all, Delete |
+  | the voice (FM, Strings, Input) | Edit, Type, Insert (after it), Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable") |
+  | OUT | Type, Insert (before it: the end of the signal) |
+  | a "+" | Type, Insert (at the end of the signal: `rack_append`; among the modulators: a modulator with no target) |
+  | the header | Type, Add (a module with no cables) |
+
+- **Insert** (`rack_insert_by`, the rule the Studio shares): one direction per node, the item says which. "Insert before" a
+  processor (on its first audio cable in; none: cabled into it), OUT (the end of the signal) or a modulator (a new modulator on its
+  first value); "Insert after" a source (on its first cable out; none: cabled into OUT) or the voice. Type offers only the kind that
+  place takes (`rack_insert_fits`); refused, a popup says so and the rack is unchanged. The cursor goes on the new module.
+- **Mod to / Audio to** choose their target with a push on it, at any zoom (`map_act` `MAP_ACT_PICK` / `_PICK_AUDIO`; refused with the
+  reason in a popup, `rack_mod_can` / `rack_audio_can`, and the choosing goes on); then the menu shows the new cable's Prm and Dpth
+  (a modulation) or its Lvl (audio). From the voice, its implied routes become its own cables first (`rack_voice_own`: the sound
+  unchanged). Back or a zoom cancels.
+- **Para / PEnv**: a processor that can run once on the voices' sum (`rack_can_para`) and its envelope's mode. **Delete** keeps the
+  path (what fed the module feeds where it went). Back closes the menu and never deletes (ADR-046).
+- The rack's rules hold everywhere (24 modules, 48 cables, 8 cables into an input, 4 places where the voices meet what runs once, a
+  resonator never fed by what runs once; FM / Strings / Input take no source and no per-voice-only module): each refusal says why.
+- Edits set `rack_dirty`, applied once no menu, cable pick or PICK list is open (`synth_ui_handle`).
+
+### The Pads section's FX chains (`scr_rack.c`)
+
+What is left of the old row screen: the Pads' `rack_t` (`pads->fx`, its `fx` flag set) as three rows FXA / FXB / FXC of
+`EL_DIRECT` cells (left / right the cell, up / down the row, `rack_scroll` shared so the columns line up, a cell `RACK_PITCH` = 32
+px). A push opens the cell's menu, which starts with **Edit** (its values); no Para and no modulators. The chains are not a graph
+yet (how their routing shows is the user's to decide: the app's CONTINUE.md).
 
 ## 8. The Pads section (`core/scr_pads.c`)
 
@@ -860,7 +905,10 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 | add a row to a module's page (its node page) | the page's `p[]` and `count` in its `*_pages[]` table in `ui_pages.c` (6 rows at most) |
 | add a page to a module | a new entry in that module's `*_pages[]` and its count in `mod_pages[]` |
 | put a rarely used setting on a module's SET page | `mod_hidden[]` in `ui_pages.c` |
-| change what R1..R3 drive on the AMP or the voice | `synth_ui_node_r_target` in `scr_map.c` |
+| change what R1..R3 drive on the voice | `synth_ui_node_r_target` in `scr_map.c` |
+| change the map's node menu (an item, its label, when it shows) | `k_items`, `item_enabled`, `item_draw`, `item_activate` in `scr_map.c` (the tests address items by index: `MI_*` in `test_map.c`, `MAP_ITEM` in `test_graph.c`) |
+| change where a new module goes (Insert, the "+", Add) | `rack_insert_by`, `rack_append`, `rack_add` in `core/rack.c` (the Studio uses the same) |
+| change the map's layout or the cursor's moves | `nav_place`, `nav_move` in `core/nav_graph.c` |
 | change a label or a value's format | the module descriptor table in `core/rack.c` (`label`, `unit`, `decimals`) |
 | change what the picture box shows | the picture function for that page's `graph` in `ui_graphs.c` |
 | change a menu tab: add an element, move one, change its text | the element table in that tab's `scr_*.c` (section 6) |
@@ -884,8 +932,8 @@ From the repo root unless said otherwise.
   `.\run.ps1 -Board hwv1` (the first prototype, 8 key columns). Each board is its own program: build the one you run.
 - **The UI tests**: `.\apps\ritual_machine\tools\host\build_ui_tests.ps1` (`-Filter fm` for the tests whose name contains the
   text; `ui_open_node_row(node, param)` opens a node page on a value). They drive the application with control events on stand-ins for the platform (`tools/host/ui_stubs.c`): no window, no
-  sound. The files are `apps/ritual_machine/tests/ui/test_*.c`. **Some address rows by number** (the RACK menu's rows in
-  `test_rows.c`, the Pads EDIT page's in `test_pads.c`, the node page's value rows from 5): inserting a row in those screens shifts them.
+  sound. The files are `apps/ritual_machine/tests/ui/test_*.c`. **Some address rows by number** (the map menu's items: `MENU_ROW` / `MI_*` in
+  `test_map.c`, `MAP_ITEM` in `test_graph.c`; the Pads EDIT page's in `test_pads.c`; the node page's value rows from 5): inserting a row in those screens shifts them.
 - **A screen as text**: `apps/ritual_machine/tools/host/ui_dump.c` prints a frame as ASCII after a script of control events
   (the build line is at the top of the file; `UI_DUMP_SIZE=128x128` for the taller screen). With no argument it shows the
   map, then every menu tab of the modular and of the FM synth.
@@ -906,8 +954,8 @@ From the repo root unless said otherwise.
   `app_power_poll`), the recording mark (`ui->rec_mark`, `REC_MARK_*`, set by `rec_mark` in `app.c`), "S" / "M" while a
   modifier is held (`ui->layer_held`). The synth's pages also show their place ("3/22") at the left; the menu's header reads
   `< RACK* >` while edits wait.
-- **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: its cell menu;
-  it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
+- **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
+  page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
 ## 14. What is still open
 
@@ -918,8 +966,8 @@ Observations about the current structure, not decisions.
 1. **The main view is not declarative.** Its three SEQ pages still have hand-numbered rows and a `handle_*` far from its `draw_*`;
    since ADR-052 nothing else is there (the sound's pages are on the node pages, a declarative screen).
 2. **Navigation and layout are not tied together.** On a declarative screen the joystick goes by the `row` / `col` typed in
-   the element table (`nav`), while the pixels come from `layout()`. The RACK tab's layout reads the typed numbers back to
-   build its grid, so the two agree; the list tabs stack the elements in table order and ignore the numbers, so they agree
+   the element table (`nav`), while the pixels come from `layout()`. The Pads FX strip's layout reads the typed numbers back to
+   build its grid, so the two agree (the map has its own cursor, `nav_move`, on the graph's nodes); the list tabs stack the elements in table order and ignore the numbers, so they agree
    only because every element has `col 0` and a row equal to its index. Move an element in a `layout()` without changing its
    `row` / `col` and the joystick no longer follows what the eye sees. A way out that was proposed and not built: no position
    in the table at all, and `nav` picks the nearest element from the rectangles `layout()` produced.
@@ -1028,7 +1076,7 @@ zoom levels built since, -2 .. 1, are in the rework log at the top of this file)
 
 | Level | Shows | Cursor moves between | Push | Back |
 | --- | --- | --- | --- | --- |
-| **L0 MAP** (`scr_map.c`) | the whole patch, laid out by itself, cables drawn and coloured | nodes (follows cables) | the node's page | home: nothing |
+| **L0 MAP** (`scr_map.c`) | the whole patch, laid out by itself, cables drawn and coloured | nodes (follows cables) | the node's menu (Edit: its page) | a menu or a cable pick closes; home: nothing |
 | **L1 NODE** (`scr_node.c`) | one node: its picture, its values, its ports with where each goes | rows (values, ports) | edit / follow the cable | back to the map, cursor kept |
 | **L2 PICK** (`scr_node.c`) | a list: the sources for an input, or the modules to add | list items (grouped, coloured) | confirm | cancel |
 

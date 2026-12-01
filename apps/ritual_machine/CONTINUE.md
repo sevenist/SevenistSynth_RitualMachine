@@ -31,8 +31,9 @@ are the ADRs.
       a modulator: a modulator on its first value; after a source and the voice). DESIGN.md ADR-054 "Insert on every node".
 - [ ] **The simulator card's presets** (`sdcard/presets`, not in git): patch 1 / 2, not read since step 1; to remake as graphs if
   wanted (ask the user: decision 7 said none to keep).
-- [ ] **ADR-054 step 6** (one commit): the docs (UI.md: the map, the menu at every zoom, the voice node) + the user's try on HWV2
-  (the firmware not built since step 3; the board's card presets are an older format too) (from: user)
+- [x] **ADR-054 step 6, the docs** (2026-12-01): UI.md (the map, the menu per node, Insert, the voice), DEVELOPING.md, README.
+- [ ] **ADR-054: the user's try on HWV2** (the firmware not built since step 3: the user builds it in VS Code; the board's card
+  presets are an older format, not read). Then merge `graph-routing` into main if the user agrees (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
 

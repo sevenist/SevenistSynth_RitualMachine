@@ -1,6 +1,6 @@
 #pragma once
 // General synth settings (the GENERAL tab of the menu): which engine builds the sound, voice count, master volume.
-// Stored inside rack_t so the audio layer receives it with the rack (the effects are row M of the rack, ADR-041).
+// Stored inside rack_t so the audio layer receives it with the rack (the rack's modules and cables are the synth: ADR-054).
 // Edited through the same adjust / label / format shape as the other parameter sets.
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,10 +14,10 @@ extern "C" {
 // The engine that builds the sound (ADR-041). Every voice module is copied `voices` times; Voices = 1 is mono (Modular and FM): last-note
 // priority, optional legato and glide, the whole budget for one patch. Paraphonic is the Para switch on a rack module (rack.h).
 typedef enum {
-    SYNTH_MODULAR,      // built from the rack: two branches and row M
-    SYNTH_FM,           // DX7-style 6-operator FM with the patch editor; its voices feed row M
-    SYNTH_STRINGS,      // thin voices for pads and big chords, up to 32 (ADR-037); its pages are in synth_params (P_STR_*); its voices feed row M
-    SYNTH_INPUT,        // the audio input (ADR-053): no voices, the board's input feeds row M (its FX chain); its page is in synth_params (P_IN_*)
+    SYNTH_MODULAR,      // built from the rack: a graph of modules and cables (ADR-054)
+    SYNTH_FM,           // DX7-style 6-operator FM with the patch editor; its voice feeds the rack's modules
+    SYNTH_STRINGS,      // thin voices for pads and big chords, up to 32 (ADR-037); its pages are in synth_params (P_STR_*); its voice feeds the rack's modules
+    SYNTH_INPUT,        // the audio input (ADR-053): no voices, the board's input is its voice, feeding the rack's modules; its page is in synth_params (P_IN_*)
     SYNTH_TYPE_COUNT
 } synth_type_t;
 
@@ -64,8 +64,8 @@ const char  *synth_type_name(synth_type_t t);
 static inline bool synth_type_is_fm(uint8_t t)   { return t == SYNTH_FM; }
 static inline bool synth_type_is_strings(uint8_t t) { return t == SYNTH_STRINGS; }
 static inline bool synth_type_is_input(uint8_t t) { return t == SYNTH_INPUT; }
-static inline bool synth_type_is_rack(uint8_t t) { return t == SYNTH_MODULAR; }   // built from the module rack (branches; every type has row M)
-// The type has a voice node of its own over row M (FM, Strings, Input: nav_graph.h NAV_VOICE), and no branches.
+static inline bool synth_type_is_rack(uint8_t t) { return t == SYNTH_MODULAR; }   // built from the module rack (its sources too; the others play their own voice)
+// The type has a voice node of its own (FM, Strings, Input: nav_graph.h NAV_VOICE, RACK_VOICE), and no sources in the rack.
 static inline bool synth_type_has_voice(uint8_t t) { return t == SYNTH_FM || t == SYNTH_STRINGS || t == SYNTH_INPUT; }
 
 // What the audio layer needs: how many voices the engine builds, whether they play mono (Voices = 1, Modular / FM), the glide time in ms (0 = off).

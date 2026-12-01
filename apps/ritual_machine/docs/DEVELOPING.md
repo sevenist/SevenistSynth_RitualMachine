@@ -147,12 +147,12 @@ apps/ritual_machine/
    │  ├─ ui_screen.c/.h     declarative screens: element tables, focus navigation, latch, drawing (see UI.md section 6)
    │  ├─ scr_*.c            the menu tabs as declarative screens: rack, preset (PRESETS: Load / Save / Save as / Init), sound (SOUND: the synth's settings, then the rack's sample or the FM algorithm and its operator tree; ADR-044), samples (the samplers' helpers), keys, mods (MODIFIERS)
    │  ├─ rack.c/.h          modular synth model: slots, audio chain rules, module parameters, modulator targets
-   │  ├─ synth_config.c/.h  general settings (synth type, voices, volume, the FM patch copy); the effects are row M of the rack (ADR-041)
+   │  ├─ synth_config.c/.h  general settings (synth type, voices, volume, the FM patch copy); the modules and their cables are the rack (ADR-054)
    │  ├─ dx7.c/.h           editable 6-operator FM patch + editing helpers
    │  ├─ dx7_factory.c      GENERATED: the 128 factory DX7 patches as dx7_patch_t
    │  ├─ dx7_algos.c/.h     GENERATED: 32 algorithm diagrams (+ operator box positions)
    │  ├─ seq.c/.h           the step sequencer's pattern and settings (pure data; it plays in the engine: engine/core/sequencer.*)
-   │  ├─ synth_params.c/.h  global amp envelope (AMP ENV page) + the generic LIN/LOG/ENUM parameter table
+   │  ├─ synth_params.c/.h  global amp envelope (Strings' AMP ENV page) + the generic LIN/LOG/ENUM parameter table
    │  └─ sprites.h, module_sprites.h (GENERATED)   1-bit sprites
    ├─ app/               THE APPLICATION, portable plain C like core/: glues input -> bindings -> UI -> data -> audio. Only the platform's main loop and the dev tools include it.
    │  ├─ app.c/.h           app_t, the start, one frame, and the step the main loop calls (it owns the redraw policy)
@@ -224,14 +224,14 @@ That is what lets one generic list renderer show any of them.
 ### Screens
 
 - **Home: the RACK map** (ADR-052; UI.md's rework log). A module's node page holds its pages (a picker row, the picture, the rows, then SET:
-  the hidden settings and Reset); the AMP node holds AMP ENV / AMP CURVE, FM's or Strings' voice node their pages. The **main view** holds the SEQ
-  view's pages only (SEQUENCER, SEQ SETUP, PATTERNS). The module pages (`ui_module_page_list`): every rack module has its own (OC: `OSC n` + `OSC n TUNE` + `OSC n DEST`; every modulator (OC, LFO, ENV, EG) has a `... DEST` page with Tgt / Prm / Dpth, same as the RACK tab; FL: `FILTER n` + `FILT n ENV`; SA: `SAT n`; LFO: `LFO n`; ENV: `ENV n` + `ENV n CRV` (curves, hold, start); EG: `EG n` (the selected point) + `EG n REL`; RS: `RES n`; FL also has `FILT n CRV`;
+  the hidden settings and Reset); FM's, Strings' or the Input's voice node their pages (since ADR-054 the amp is a Gain and an envelope, modules like any). The **main view** holds the SEQ
+  view's pages only (SEQUENCER, SEQ SETUP, PATTERNS). The module pages (`ui_module_page_list`): every rack module has its own (OC: `OSC n` + `OSC n TUNE` + `OSC n DEST`; every modulator (OC, LFO, ENV, EG) has a `... DEST` page with Tgt / Prm / Dpth, set from the map's menu too (Mod to); FL: `FILTER n` + `FILT n ENV`; SA: `SAT n`; LFO: `LFO n`; ENV: `ENV n` + `ENV n CRV` (curves, hold, start); EG: `EG n` (the selected point) + `EG n REL`; RS: `RES n`; FL also has `FILT n CRV`;
   MS: `MOTION n` + `MS n LANE`; SM: `SMP n`, `SMP n LOOP`, `SMP n SLICE`; VL (the note's velocity as a source): `VEL n`; EF (the envelope follower): `FOLLOW n`
   (Atk, Rel, Gain, Dpth) + `FOLLOW n DEST`).
-  The AMP node's `AMP ENV`, `AMP CURVE`; FM's voice `FM SYNTH` (Patch, Algo, Fb, Vol), then per operator `OPn`, `OPn ENV`; Strings' voice its four and `AMP ENV`.
+  FM's voice `FM SYNTH` (Patch, Algo, Fb, Vol), then per operator `OPn`, `OPn ENV`; Strings' voice its four and `AMP ENV`; the Input's `INPUT`.
 - **SOUND tab** (what was GENERAL, ADR-044): **Type** = Modular, FM, Strings (ADR-041; a copy of every voice module per voice), Patch (FM), Voices (**1 = mono**: one real voice, last-note priority; Modular / FM), **Glide** and **Legato** (shown with Voices 1), Vol, Out, **Spk** (built-in loudspeaker: Off, 5..100 % in 5 % steps; ESP32 only, `audio_out_esp32.cpp`: the speaker's LM4871 plays the left DAC channel (`kSpeakerCh`), so the level scales that channel; on the prototype the headphones do not follow it. Off = gain 0 on that channel and the LM4871 shut down: `PIN_SPK_SD` (GPIO 5, its shutdown pin, active high) driven HIGH, LOW when on (`board_speaker_on`; until 2026-10-22 Off pulled it LOW, the LM4871's "on", silent through the gain alone); `[SPK]` on the serial log prints what the pin reads). Only the rows that apply are shown. The default is Modular with 1 voice (mono, ADR-036); the voice count is real: `Engine::load(graph, nvoices)`. Test with `synth_type_is_fm()` / `synth_type_is_rack()` / `synth_config_is_mono()`. Paraphonic is the Para switch on a rack module (RACK tab).
-- **Menu** (Enter): tabs switched with Left/Right on row 0 (the same nine for every synth type since ADR-044). `RACK` (branches 1 and 2, row M = the effects on their sum), `SOUND` (the synth's settings; Modular: a file for a rack sampler, its File row opens the sample browser, `scr_browse.c`; FM: the algorithm), `KEYS` ...
-  FM: `RACK` (row M only), `GENERAL`, `ALGORITHM` (Algo, Fb, Op: the operator tree; a push on Op opens that operator's page), `KEYS`, `MODIFIERS` ... The FM patch is edited on the voice node's page like a module's: FM SYNTH (Patch, Algo, Fb, Vol), then per operator OPn (Lvl, Crs, Fine, Fix) and OPn ENV (Pt, Lvl, Time); every row but Patch / Pt can be learned (`MACRO_FM` targets). The FM values are driven by the knobs exactly (`dx7_value_get / set`, 0..1): reading one for the catch never changes it. Structural edits are applied
+- **Menu** (Enter): tabs switched with Left/Right on row 0 (the same nine for every synth type since ADR-044). `RACK` (the map: the rack as a graph, the signal down to OUT; UI.md section 7), `SOUND` (the synth's settings; Modular: a file for a rack sampler, its File row opens the sample browser, `scr_browse.c`; FM: the algorithm), `KEYS` ...
+  FM: `RACK` (the voice on top, what follows it), `GENERAL`, `ALGORITHM` (Algo, Fb, Op: the operator tree; a push on Op opens that operator's page), `KEYS`, `MODIFIERS` ... The FM patch is edited on the voice node's page like a module's: FM SYNTH (Patch, Algo, Fb, Vol), then per operator OPn (Lvl, Crs, Fine, Fix) and OPn ENV (Pt, Lvl, Time); every row but Patch / Pt can be learned (`MACRO_FM` targets). The FM values are driven by the knobs exactly (`dx7_value_get / set`, 0..1): reading one for the catch never changes it. Structural edits are applied
   (the graph rebuilt) once no map menu, cable pick or PICK list is open. Effect edits are live (no rebuild).
 - **Popups** (`framework/ui/popup.h`, `app->popup`): a box over any screen. `popup_info` (goes after a time, input passes through: the Shift-knob value),
   `popup_error` (OK) and `popup_ask` (Yes / No, answer by callback) are modal and queued (4); while one is up `app_run_action` hands it the actions
@@ -257,7 +257,7 @@ branch in `rack_graph_build()` that creates the engine nodes and cables for it. 
 
 ### Add a page or a graph
 
-Module pages: extend the `*_pages[]` tables in `ui_pages.c` (they are the node page's). The AMP's and the voice's pages: `global_pages[]`
+Module pages: extend the `*_pages[]` tables in `ui_pages.c` (they are the node page's). The voice's pages: `global_pages[]`
 and `ui_node_page_list`. A new graph type = a `GRAPH_*` value, a `draw_*` function and a `case` in `ui_page_picture()` (`ui_draw.c`).
 
 ### Add a general setting or an effect
@@ -331,7 +331,7 @@ A note longer than a step rings over the following ones (16 held at most; the sa
 - **Gain (GN) and Glitch (GL)** (2026-11-29) are effects (`rack_is_fx`): GN cheap (per voice `T_GAIN_V` before a Para point, `T_GAIN`
   shared), GL shared only (`T_GLITCH`, a one-second buffer in the bulk heap). Their targets: GN's Lvl, GL's Act (on from 50 %: the value
   plus the cable at the block's end) and Mix, all in %. GL's Act is a continuous value (0 .. 1, step 1) so a macro, Learn and the map's
-  knobs take it. The branch MIX level is not a target: a GN at the end of a branch (after Para: once) is the way to duck it.
+  knobs take it. A GN where cables meet (once, after Para) is the way to duck a part of the sound.
 
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20): a
 pattern is a list of hits (`pseq_hit_t`, a 32-bit bit-field: pad, step, level, chance, ratchet, length; `PSEQ_HITS` 160), edited in

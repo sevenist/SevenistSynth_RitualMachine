@@ -1520,3 +1520,8 @@ options available in both zoom levels must be available too, so no audio connect
   row offers the kind that place takes.
 - **The studio**: Insert before... (every module) and Insert after... (what makes audio) in a module's menu; a right click on OUT /
   the voice. Its menu lists the types of the kind that place takes.
+
+**Step 6, the docs (2026-12-01):** UI.md (its banner, a log entry for this ADR, the files, the cursor state, the node pages, the
+RACK tab rewritten as the map: the layout, the menu per node, Insert, Mod to / Audio to; the Pads FX strip; the typical changes, the
+tests by index, the map's levels), DEVELOPING.md's screens and the README's feature line, synth_config.h's comments. **Left: the
+user's try on HWV2** (the firmware not built since step 3).

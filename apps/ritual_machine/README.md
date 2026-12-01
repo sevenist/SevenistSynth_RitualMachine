@@ -14,7 +14,7 @@ Two sections, one switch away from each other: a synth and a sampler.
 
 | | |
 | --- | --- |
-| **Modular rack** | Up to 16 modules chained freely in two parallel branches and a shared master row. Mono, paraphonic or polyphonic, up to 8 voices. |
+| **Modular rack** | Up to 24 modules wired freely as a graph: any audio into any module, the effects running once on the voices' sum. Mono, paraphonic or polyphonic, up to 8 voices. |
 | **Six-op FM** | DX7-style engine: 32 algorithms, 128 patches, every operator editable on the machine. Because why not. |
 | **Strings** | Up to 32 voices. Detuned oscillator pairs, key-tracked low-pass, three-tap ensemble chorus on the bus. One key can play up to 4 voices, each with its own pitch, detune and low-pass offsets. |
 | **Pads** | 64 sample pads in 4 banks, 8 voices, streamed from the TF card. Loops with crossfade, choke groups, starts on the beat, three FX chains. |

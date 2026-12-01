@@ -22,6 +22,11 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 6: the docs (ADR-054; branch `graph-routing`)
+
+- The guides describe the graph: docs/UI.md (the map, its menu on every node, Insert, the voice), docs/DEVELOPING.md's screens, the
+  README. Next: trying it on the board.
+
 ## 2026-12-01: free routing: Insert on every node (ADR-054; branch `graph-routing`)
 
 - **Insert is on every node of the map** but the "+" places: a module, OUT, the voice. It says where it goes: "Insert before" a

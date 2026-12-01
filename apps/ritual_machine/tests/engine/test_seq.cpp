@@ -371,6 +371,7 @@ TEST(seq_of_the_application_plays_its_pattern_and_follows_its_edits) {
     params.amp_env.attack_ms = 2; params.amp_env.release_ms = 50;
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_OSC);                                          // one oscillator: no tail
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_OC_WAVE] = 3;                                         // SawUp
     engine_synth_build(&rack, &params);
     seq_t q;
@@ -485,6 +486,7 @@ TEST(seq_of_the_application_goes_on_to_a_queued_pattern_and_says_so) {
     params.amp_env.attack_ms = 2; params.amp_env.release_ms = 50;
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_OSC);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_OC_WAVE] = 3;
     engine_synth_build(&rack, &params);
     seq_t q;
@@ -532,6 +534,7 @@ TEST(velocity_module_makes_a_loud_step_louder_than_a_soft_one) {
         params.amp_env.attack_ms = 2; params.amp_env.release_ms = 30;
         rack_clear(&rack);
         rack_insert(&rack, 0, MOD_OSC);
+        rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
         rack.slot[0].v[MP_OC_WAVE] = 3;                                     // SawUp
         rack.slot[0].v[MP_OC_LEVEL] = 0.2f;
         if (with) {
@@ -677,6 +680,7 @@ TEST(seq_pattern_recorded_from_its_first_step_for_its_steps_with_a_tail_or_twice
     params.amp_env.attack_ms = 1; params.amp_env.release_ms = 300;          // a tail
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_OSC);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_OC_WAVE] = 3;
     engine_synth_build(&rack, &params);
     seq_t q;

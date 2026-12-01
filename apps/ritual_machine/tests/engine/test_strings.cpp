@@ -184,7 +184,7 @@ TEST(strings_shared_filter_and_ensemble) {
     for (size_t i = 0; i < l.size(); i++) diff = std::fmax(diff, std::fabs(l[i] - r[i]));
     CHECK(rms(l) > 100.0);
     CHECK(diff == 0.0);                                                     // no ensemble: both channels identical
-    CHECK(rack_add_m(&a.rack, MOD_ENSEMBLE) != RACK_NONE);
+    CHECK(rack_append(&a.rack, MOD_ENSEMBLE) != RACK_NONE);
     a.build();
     std::vector<double> r2, l2 = a.run(0.6, &r2);
     double c = 0, el = 0, er = 0;

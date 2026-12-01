@@ -29,6 +29,7 @@ void make_rack(rack_t &r, synth_params_t &p, int n) {
         r.slot[i].v[MP_OC_LEVEL] = 0.8f;
     }
     CHECK(rack_insert(&r, n, MOD_FILTER));
+    rack_cables_from_rows(&r);                                           // (set up on rows: their cables, ADR-054)
     r.slot[n].v[MP_FL_CUT] = 12000;
     r.slot[n].v[MP_FL_ENVAMT] = 0;
     r.cfg.type = SYNTH_MODULAR;
@@ -89,14 +90,16 @@ TEST(rack_sources_are_summed_by_the_plan_not_by_mixer_nodes) {
     CHECK(rig.eng.load(rg.g, 2) == Err::Ok);
 }
 
-TEST(rack_more_sources_than_fan_in_fold_into_one_mixer) {
+TEST(rack_an_input_takes_eight_cables_at_most) {
     DspRig rig;
     rack_t r; synth_params_t p;
-    make_rack(r, p, 9);                                              // 9 oscillators + the filter: one more than a fan-in
+    make_rack(r, p, 9);                                              // 9 oscillators set up on rows: the ninth finds the filter's input full
+    CHECK_EQ(rack_audio_ins(&r, 9), RACK_IN_MAX);
+    CHECK_EQ(rack_audio_outs(&r, 8), 0);
     RackGraph rg;
     CHECK(rack_graph_build(r, p, rig.eng.registry(), rg));
-    CHECK_EQ(count_type(rg, T_MIX4_V), 1);
-    CHECK_EQ(cables_into(rg, filter_node(rg)), 2);                   // the folded eight + the ninth
+    CHECK_EQ(count_type(rg, T_MIX4_V), 0);
+    CHECK_EQ(cables_into(rg, filter_node(rg)), 8);
     CHECK(rig.eng.load(rg.g, 2) == Err::Ok);
     App a;
     std::vector<int> y = a.play(r, p, 0.2);

@@ -22,6 +22,19 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-01: free routing, step 2: the graph plays (ADR-054; branch `graph-routing`)
+
+- **The synth plays from its cables**: each module per voice or once as the graph says; where the voices meet something that runs
+  once they are summed (up to 4 such places). The amp is the Gain and its envelope: a voice lasts through the envelope's release and
+  ends after it. A path with no envelope fades in 8 ms when its key goes up (no drone); into a part that runs once and has its own
+  envelope, the voices go through the Para gate (paraphony, as before). A filter set to Off lets the sound through.
+- **FM, Strings and Input** play their voice into the effects that run once (where a Modular patch's voices met them, or through the
+  voice's own cables).
+- An input takes up to 8 cables. The serial `fx` appends at the end of the signal, `fx clear` removes the effects.
+- **For developers**: `platform/engine/rack_graph.cpp` rewritten on the cables (the voice buses `RN_BUSIN0..3`, the release fade, the
+  Para gates); `test_branches.cpp` became `test_graph_engine.cpp`; the row-built tests are cabled by `rack_cables_from_rows`. Details:
+  docs/DESIGN.md ADR-054 "Step 2 as built". Not flashed, not heard on the board.
+
 ## 2026-12-01: free routing, step 1: the synth's rack is a graph (ADR-054; branch `graph-routing`, not playable yet)
 
 - **The synth's sound goes where its cables take it**: no rows, no MIX, no AMP. Any sound module feeds any effect or the OUT; the amp

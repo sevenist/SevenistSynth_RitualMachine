@@ -1,6 +1,7 @@
 #include "platform/engine/rack_graph.h"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include "engine/core/engine.h"
 #include "engine/modules/builtin.h"
 #include "engine/modules/fx_modules.h"
@@ -19,6 +20,7 @@ namespace sc {
 namespace {
 
 constexpr int kSemi = 256;
+constexpr int kFadeMs = 8;      // the release fade of a voice path with no amplitude envelope of its own (ADR-054)
 
 q15 q(double x) { return static_cast<q15>(std::lround(std::fmax(-1.0, std::fmin(1.0, x)) * 32767.0)); }
 // A modulation cable's depth. Full scale is nudged to 32766: an exactly unity cable is wired straight through with no gain stage, so moving the
@@ -110,20 +112,13 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_SAT:     out = DepthTarget{SHP_DRIVE, 4.0}; return param == 0;
         case MOD_GAIN:    out = DepthTarget{GAIN_LEVEL, 100.0}; return param == 0;
         case MOD_GLITCH:  out = DepthTarget{GLT_ACT, 100.0}; return param == 0;
+        case MOD_MIXER:   out = DepthTarget{param, 100.0}; return param >= 0 && param < MX_INPUTS;   // an input's level (Mix4 lvl1..4)
         default:          return false;
     }
 }
 
-// The running signal of a shared part (a branch after its Para point, row M): a list of cables per channel. Mono = both channels are the
-// same signal, so a mono module (filter, saturator) is one node; after a stereo effect it is a pair (a node per channel).
+// A cable from a node's output port at a gain (the pads' chains).
 struct Src { int node, port; q15 g; };
-struct Run2 {
-    Src L[kMaxFanIn], R[kMaxFanIn];
-    int n = 0;
-    bool mono = true;
-    void set_mono(int node, int port) { L[0] = R[0] = Src{node, port, kUnity}; n = 1; mono = true; }
-    void set_stereo(int l, int pl, int r, int pr) { L[0] = Src{l, pl, kUnity}; R[0] = Src{r, pr, kUnity}; n = 1; mono = false; }
-};
 
 int32_t fx_rate(double hz) { return static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(hz))); }   // the FX nodes' rate unit
 
@@ -317,6 +312,12 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
     return b.ok;
 }
 
+// The synth (ADR-054): the rack's graph as the engine's. The audio is the rack's audio cables: each module is built after what feeds it,
+// per voice or once (rack_slot_is_shared); where per-voice audio enters something that runs once (a module's input, or OUT) the voices
+// are summed on a voice bus (VoiceOut input b -> BusIn b, 4 of them). A module that runs once is mono until a stereo input reaches it,
+// then a filter, a saturator or a mixer is a node per channel and an effect its stereo node. FM, Strings and Input: only the part that
+// runs once is built, fed by their voice where rack_voice_into says. Then the followers, the modulators (each where its target runs) and
+// the motion sequencers.
 bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Registry &reg, RackGraph &out,
                       const int16_t *slot_of_file, int n_files) {
     out.g = GraphDesc{};
@@ -327,432 +328,56 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     out.copies = StrCopies{};
     B b{out.g, reg};
     const synth_config_t &cfg = rack.cfg;
-    struct BrOut { bool on; int node_l, port_l, node_r, port_r; };  // a rack branch's output into row M's MIX (Para, mono: the same node twice)
-    BrOut bout[RACK_BRANCHES] = {};
+    const bool modular = synth_type_is_rack(cfg.type);
+    const int count = std::min(rack.count, RACK_MAX);
     Target tgt[RACK_MAX];                                            // where a modulator aimed at slot i lands
     for (auto &t : tgt) t = Target{0, 0, false};
-    bool mod_osc[RACK_MAX] = {};                                     // oscillators that modulate a target (and join the chain through a cable's gain)
-    bool tgt_global[RACK_MAX] = {};                                  // the slot's node is global (a modulator aimed at it must be global too)
-    int gate_of[RACK_MAX] = {};                                      // GateIn output that gates a global envelope aimed at the slot (its branch's PEnv)
-    bool have_amp_env = false, have_gate_in = false;                 // shared by the branches: the per-voice amp envelope, the keyboard gate
+    bool mod_osc[RACK_MAX] = {};                                     // oscillators that modulate a target (built, so their cables can be made)
+    bool tgt_global[RACK_MAX] = {};                                  // the slot's node runs once (a modulator aimed at it must be global too)
+    int gate_of[RACK_MAX] = {};                                      // GateIn output that gates an envelope that runs once, aimed at the slot
+    bool shared[RACK_MAX] = {};
+    for (int i = 0; i < count; i++) shared[i] = rack_slot_is_shared(&rack, i);
+    bool have_gate_in = false;
     auto ensure_gate_in = [&]() { if (!have_gate_in) { b.add(RN_GATE_IN, T_GATE_IN); have_gate_in = true; } };
-    auto amp_env_params = [&](NodeDesc *e) {
-        e->param[ENV_ATTACK] = ms_i(params.amp_env.attack_ms); e->param[ENV_DECAY] = ms_i(params.amp_env.decay_ms);
-        e->param[ENV_SUSTAIN] = q(params.amp_env.sustain); e->param[ENV_RELEASE] = ms_i(params.amp_env.release_ms);
-        e->param[ENV_HOLD] = static_cast<int32_t>(params.amp_env.hold_ms);
-        e->param[ENV_A_CURVE] = q(params.amp_env.a_curve / 100.0); e->param[ENV_D_CURVE] = q(params.amp_env.d_curve / 100.0); e->param[ENV_R_CURVE] = q(params.amp_env.r_curve / 100.0);
-    };
-    auto take = [&](const Src *src, int n, int dst, int port) { for (int k = 0; k < n; k++) b.cable(src[k].node, src[k].port, dst, Dst::In, port, src[k].g); };
-    // The audio cables beyond the chains (rack_cable_t, wired once every module is built, below): each audio module's output (a node and port
-    // per channel; voice or shared; a mono pair, an effect's stereo node), and how many cables its input has already.
-    struct Out { bool built = false, shared = false, pair = false, fx = false; int l = 0, pl = 0, r = 0, pr = 0, in = 0; };
-    Out outp[RACK_MAX];
-    auto cable_in = [&](int i) {                                     // an audio cable comes into slot i (it is built even with no chain into it)
-        for (int k = 0; k < rack.n_cables; k++) if (rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == rack.slot[i].id) return true;
-        return false;
-    };
-    auto cable_out = [&](int i) {
-        for (int k = 0; k < rack.n_cables; k++) if (rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].from == rack.slot[i].id) return true;
-        return false;
-    };
-    auto chain_g = [&](int i) -> q15 { const double v = rack.slot[i].out_lvl; return v >= 1.0 ? kUnity : qd(v); };   // a processor's chain cable
     auto env_replaced = [&](int rack_id) {                           // an ENV module aimed at a filter's cutoff replaces the filter's own envelope
-        for (int j = 0; j < rack.count; j++) if (rack.slot[j].type == MOD_ENV && rack.slot[j].tgt_id == rack_id && rack.slot[j].tgt_param == 0) return true;
+        for (int j = 0; j < count; j++) if (rack.slot[j].type == MOD_ENV && rack.slot[j].tgt_id == rack_id && rack.slot[j].tgt_param == 0) return true;
         return false;
-    };
-    // One module of a shared part (a branch after its Para point, row M) on the running signal `r`, its envelopes gated by GateIn output
-    // `gport`. Filter / saturator: one node (mono) or a pair (stereo, a channel each); an effect: its stereo node (the signal is stereo after it).
-    auto shared = [&](int i, Run2 &r, int gport) {
-        const rack_slot_t &s = rack.slot[i];
-        const int id = node_of(s.id);
-        if (r.n == 0 && !cable_in(i)) return;
-        tgt_global[i] = true;
-        gate_of[i] = gport;
-        if (s.type == MOD_FILTER || s.type == MOD_SAT) {
-            const bool flt = s.type == MOD_FILTER;
-            const int type = flt ? static_cast<int>(s.v[MP_FL_TYPE]) : 0;
-            if (flt && type == FILT_OFF) return;
-            const int nt = flt ? T_FILTER_G : T_SHAPER_G;
-            NodeDesc *l = b.add(id, nt), *rr = r.mono ? l : b.add(id + 1, nt);
-            if (!l || !rr) return;
-            for (NodeDesc *n : {l, rr}) {
-                if (flt) { filter_params(n, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); n->param[FLT_CUT_MOD] = 96 * kSemi; n->param[FLT_FM_Q] = filter_fmq(s); }
-                else sat_params(n, s);
-            }
-            take(r.L, r.n, id, 0);
-            if (!r.mono) take(r.R, r.n, id + 1, 0);
-            tgt[i] = Target{id, flt ? static_cast<int>(FLT_CUTOFF) : static_cast<int>(SHP_DRIVE), true, r.mono ? 0 : id + 1};
-            if (flt && !env_replaced(s.id)) {                        // the filter's own envelope, gated by the keyboard as a whole (GateIn)
-                const int env = r.mono ? id + 1 : RN_EXTRA + i;
-                NodeDesc *e = b.add(env, T_ENV_G);
-                if (e) {
-                    filter_env_params(e, s);
-                    ensure_gate_in();
-                    b.cable(RN_GATE_IN, gport, env, Dst::In, 0);
-                    const q15 amt = qd(std::fmax(0.0, s.v[MP_FL_ENVAMT]) / 8.0);
-                    b.cable(env, 0, id, Dst::Param, FLT_CUTOFF, amt);
-                    if (!r.mono) b.cable(env, 0, id + 1, Dst::Param, FLT_CUTOFF, amt);
-                }
-            }
-            outp[i] = Out{true, true, !r.mono, false, id, 0, r.mono ? id : id + 1, 0, r.n};
-            if (r.mono) r.set_mono(id, 0); else r.set_stereo(id, 0, id + 1, 0);
-            if (s.cut) r.n = 0; else r.L[0].g = r.R[0].g = chain_g(i);     // its chain cable: cut, or at its level
-            return;
-        }
-        const int t = fx_type(s.type, false);
-        if (t < 0) return;
-        NodeDesc *n = b.add(id, t);
-        if (!n) return;
-        fx_params(n, s);
-        if (s.type == MOD_CAB && out.conv_count < RackGraph::kMaxConv) {                  // its taps go with set_blob (engine_synth.cpp)
-            out.conv_node[out.conv_count] = id; out.conv_ir[out.conv_count] = n->param[CNV_IR]; out.conv_len[out.conv_count] = n->param[CNV_LENGTH];
-            out.conv_count++;
-        }
-        take(r.L, r.n, id, 0);
-        take(r.R, r.n, id, 1);
-        tgt[i] = Target{id, 0, true};                                    // (its Mix: depth_target; one stereo node)
-        outp[i] = Out{true, true, false, true, id, 0, id, 1, r.n};
-        r.set_stereo(id, 0, id, 1);
-        if (s.cut) r.n = 0; else r.L[0].g = r.R[0].g = chain_g(i);
     };
 
-    /* ---- voice ---- */
+    // A module's output: mono (one node and port) or stereo (one per channel).
+    struct Sig { bool built = false, stereo = false; int l = 0, pl = 0, r = 0, pr = 0; };
+    auto mono = [](int node, int port) { Sig s; s.built = true; s.l = s.r = node; s.pl = s.pr = port; return s; };
+    auto stereo = [](int l, int pl, int r, int pr) { Sig s; s.built = s.stereo = true; s.l = l; s.pl = pl; s.r = r; s.pr = pr; return s; };
+    Sig outp[RACK_MAX];
+    // `src` into an input: one node (dl, rn < 0: a stereo source halved on each channel) or one per channel (dl, dr: a mono source on both).
+    auto feed = [&](const Sig &src, q15 g, int dl, int pl, int dr, int pr) {
+        if (dr < 0) {
+            if (!src.stereo) b.cable(src.l, src.pl, dl, Dst::In, pl, g);
+            else { const q15 h = static_cast<q15>(g / 2); b.cable(src.l, src.pl, dl, Dst::In, pl, h); b.cable(src.r, src.pr, dl, Dst::In, pl, h); }
+        } else {
+            b.cable(src.l, src.pl, dl, Dst::In, pl, g);
+            b.cable(src.stereo ? src.r : src.l, src.stereo ? src.pr : src.pl, dr, Dst::In, pr, g);
+        }
+    };
+    auto gain = [](double x) -> q15 { return x >= 1.0 ? kUnity : qd(x); };   // (never exactly unity below: a level change stays a live write)
+    double src_lvl[RACK_MAX];                                        // what an audio cable out of the slot carries on top of its own level
+    for (auto &v : src_lvl) v = 1.0;
+    // A source with one audio cable out carries that cable's level in its own (the node's level, a live value): the cable is then a plain
+    // wire, as the rows' sources were (no gain stage in the plan's mix).
+    double folded[RACK_MAX];
+    for (int i = 0; i < count; i++) {
+        folded[i] = -1.0;
+        const int t = rack.slot[i].type;
+        if ((t != MOD_OSC && t != MOD_SAMPLER) || rack_audio_outs(&rack, i) != 1 || (t == MOD_OSC && rack_mod_targets(&rack, i) > 0)) continue;
+        for (int k = 0; k < rack.n_cables; k++)
+            if (rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].from == rack.slot[i].id) folded[i] = rack.cable[k].amt;
+    }
+
+    /* ---- the voice, the output ---- */
     b.add(RN_NOTE, T_NOTE_IN);
     NodeDesc *vo = b.add(RN_VOICE_OUT, T_VOICE_OUT);
+    if (!vo) return false;
     vo->param[VO_LEVEL] = q(0.5);                                    // fixed: the master volume is applied by MasterOut, after the effects
-
-    if (out.fm) {
-        out.dx7_node = RN_DX7;
-        NodeDesc *d = b.add(RN_DX7, T_DX7);
-        d->param[DX7_GAIN] = static_cast<int32_t>(std::lround(fm_patch_gain[cfg.fm_patch & 127] * 8192.0));
-        out.fm_patch = dx7_convert(cfg.fm);
-        vo->param[VO_TAIL_MS] = static_cast<int32_t>(out.fm_patch.release_ms + 500);
-        b.cable(RN_NOTE, 0, RN_DX7, Dst::In, 0);
-        b.cable(RN_NOTE, 1, RN_DX7, Dst::In, 1);
-        b.cable(RN_DX7, 0, RN_VOICE_OUT, Dst::In, 0);
-    } else if (synth_type_is_input(cfg.type)) {
-        // ---- Input (ADR-053): no sound per voice (a key plays nothing); the live input is row M's source, below
-    } else if (synth_type_is_strings(cfg.type)) {
-        // ---- Strings (ADR-037): one module per voice; its envelope is the AMP ENV page (linear: the curves are not used)
-        const str_params_t &sp = params.str;
-        NodeDesc *s = b.add(RN_STR, T_STRINGS);
-        if (s) {
-            s->param[STR_WAVE] = sp.wave;
-            s->param[STR_OSC] = sp.osc;
-            s->param[STR_DETUNE] = static_cast<int32_t>(std::lround(sp.detune * kSemi / 100.0));
-            s->param[STR_MIX] = q(sp.mix);
-            s->param[STR_PW] = std::max<int32_t>(1638, std::min<int32_t>(31130, q(sp.pw)));
-            s->param[STR_ATTACK] = ms_i(params.amp_env.attack_ms);
-            s->param[STR_DECAY] = ms_i(params.amp_env.decay_ms);
-            s->param[STR_SUSTAIN] = q(params.amp_env.sustain);
-            s->param[STR_RELEASE] = ms_i(params.amp_env.release_ms);
-            s->param[STR_LP_ON] = sp.lp_on;
-            s->param[STR_LP_CUT] = std::max<int32_t>(24 * kSemi, std::min<int32_t>(135 * kSemi, hz_pitch(sp.lp_cut)));
-            s->param[STR_LP_ENV] = static_cast<int32_t>(std::lround(sp.lp_env * 12.0 * kSemi));
-            s->param[STR_LP_KEY] = q(sp.lp_key);
-            s->param[STR_LEVEL] = q(sp.level);
-            out.str = true;                                          // MULTI: the voices a key plays and each copy's offsets
-            out.copies.n = static_cast<uint8_t>(std::max(1, std::min(kMaxCopies, static_cast<int>(std::lround(sp.voices)))));
-            for (int k = 0; k < 3; k++) {
-                out.copies.pitch[k + 1] = static_cast<int16_t>(std::lround(sp.cp_pit[k]) * kSemi);
-                out.copies.detune[k + 1] = static_cast<int16_t>(std::lround(sp.cp_det[k] * kSemi / 100.0));
-                out.copies.lp[k + 1] = static_cast<int16_t>(std::lround(sp.cp_lp[k] * 12.0 * kSemi));
-            }
-            b.cable(RN_NOTE, 0, RN_STR, Dst::In, 0);
-            b.cable(RN_NOTE, 1, RN_STR, Dst::In, 1);
-            b.cable(RN_STR, 0, RN_VOICE_OUT, Dst::In, 0);
-            vo->param[VO_TAIL_MS] = ms_i(params.amp_env.release_ms) + 400;
-        }
-    } else {
-        // ---- the branches (ADR-041): each its own chain, its own Para split and amp, on its own voice bus (VoiceOut input 1 / 2,
-        //      BusIn bus 0 / 1). Their outputs meet in row M's MIX (below). A branch without a source is not built.
-        auto voice_amp_env = [&]() -> bool {                         // the AMP ENV page per voice: one node for both branches (same settings, same gate)
-            if (have_amp_env) return true;
-            NodeDesc *ae = b.add(RN_AMP_ENV, T_ENV);
-            if (!ae) return false;
-            amp_env_params(ae);
-            b.cable(RN_NOTE, 1, RN_AMP_ENV, Dst::In, 0);
-            return have_amp_env = true;
-        };
-        static const int kAmpVca[2] = {RN_AMP_VCA, RN_AMP_VCA2}, kParaGate[2] = {RN_PARA_GATE, RN_PARA_GATE2}, kBus[2] = {RN_BUS, RN_BUS2},
-                         kParaAmpEnv[2] = {RN_PARA_AMP_ENV, RN_PARA_AMP_ENV2}, kParaAmpVca[2] = {RN_PARA_AMP_VCA, RN_PARA_AMP_VCA2},
-                         kParaAmpVcaR[2] = {RN_PARA_AMP_VCA_R, RN_PARA_AMP_VCA2_R};
-        for (int br = 0; br < RACK_BRANCHES; br++) {
-            int n_sources = 0;
-            bool fed = false;                                        // (a branch fed only by cables from the other one is built too)
-            for (int i = 0; i < rack.count; i++) {
-                if (rack.slot[i].row != br) continue;
-                if (rack.slot[i].type == MOD_OSC || rack.slot[i].type == MOD_SAMPLER) n_sources++;
-                else if (rack_slot_is_audio(&rack, i) && cable_in(i)) fed = true;
-            }
-            if (n_sources == 0 && !fed) continue;
-            const double lvl_scale = n_sources > 1 ? 1.0 / std::sqrt(static_cast<double>(n_sources)) : 1.0;
-            // The per-voice running signal: the sum of these nodes' output 0, each through a cable of the given depth (none yet = empty). The
-            // next module gets one cable per entry; the plan sums them in one MIX step (one pass, one saturation) instead of mixer nodes.
-            struct RunSrc { int node; q15 depth; };
-            RunSrc run[kMaxFanIn]; int n_run = 0;
-            auto feed = [&](int dst, int port) { for (int k = 0; k < n_run; k++) b.cable(run[k].node, 0, dst, Dst::In, port, run[k].depth); };
-            auto set_run = [&](int node) { run[0] = RunSrc{node, kUnity}; n_run = 1; };
-            auto feed_into = [&](int i, int node) { outp[i] = Out{true, false, false, false, node, 0, node, 0, n_run}; feed(node, 0); };
-            auto run_out = [&](int i, int node) {                    // a processor's chain cable: cut (nothing goes on down the row), or at its level
-                if (rack.slot[i].cut) { n_run = 0; return; }
-                run[0] = RunSrc{node, chain_g(i)}; n_run = 1;
-            };
-            auto add_source = [&](int node, q15 depth, int spare) -> bool {
-                if (n_run == kMaxFanIn) {                            // more sources than cables into one input: fold the sum so far into a pass-through mixer
-                    NodeDesc *m = b.add(spare, T_MIX4_V);
-                    if (!m) return false;
-                    m->param[0] = kUnity; m->param[1] = 0; m->param[2] = 0; m->param[3] = 0;
-                    feed(spare, 0);
-                    set_run(spare);
-                }
-                run[n_run++] = RunSrc{node, depth};
-                return true;
-            };
-            // Para (ADR-036 stage 2, ADR-041): everything before the branch's shared start runs per voice; that module and what follows run
-            // once, on the sum of the branch's voices (the shared builder, as row M). The rack rules keep the sources and the resonator before it.
-            const int split_at = rack_shared_start(&rack, br);
-            const bool para = split_at != RACK_NONE;
-            const int penv = para ? rack.slot[split_at].penv : static_cast<int>(PARA_ENV_LEGATO);
-            const int gate_port = penv == PARA_ENV_LEGATO ? 0 : 1;  // GateIn output that gates the shared envelopes (legato / every key)
-            bool global = false;                                     // past the split
-            Run2 sh;                                                 // the shared part's running signal (mono until a stereo effect)
-            auto to_voice_out = [&](int node) {                      // the end of the branch's voice part: into its voice bus
-                b.cable(node, 0, RN_VOICE_OUT, Dst::In, br);
-                if (br == 1) vo->param[VO_IN2] = 1;
-                vo->param[VO_TAIL_MS] = ms_i(params.amp_env.release_ms) + 400;
-            };
-            auto bus_in = [&]() {                                    // the sum of the branch's voices
-                NodeDesc *bus = b.add(kBus[br], T_BUS_IN);
-                if (bus) bus->param[BUS_SEL] = br;
-            };
-            // The end of the voice part: each voice is gated (or gets its own amp envelope), the voices are summed, the shared chain starts.
-            auto split = [&]() {
-                int tail = 0;
-                if (penv == PARA_ENV_VOICE) {
-                    NodeDesc *av = b.add(kAmpVca[br], T_VCA_V);
-                    if (!voice_amp_env() || !av) return;
-                    av->param[VCA_LEVEL] = 0;
-                    feed(kAmpVca[br], 0);
-                    b.cable(RN_AMP_ENV, 0, kAmpVca[br], Dst::Param, VCA_LEVEL);
-                    tail = kAmpVca[br];
-                } else {
-                    if (!b.add(kParaGate[br], T_PARA_GATE)) return;
-                    feed(kParaGate[br], 0);
-                    tail = kParaGate[br];
-                }
-                to_voice_out(tail);                                  // the last chord sounds through the shared release
-                bus_in();
-                ensure_gate_in();
-                sh.set_mono(kBus[br], 0);                            // its output 0 (left; the voices are centred, left = right)
-                global = true;
-            };
-
-            int restore = -1;                                        // a loose module (outside the chain): the running signal put back after it
-            for (int i = 0; i < rack.count; i++) {
-                if (restore >= 0) { n_run = restore; restore = -1; }
-                if (!rack_slot_is_audio(&rack, i)) continue;
-                const rack_slot_t &s = rack.slot[i];
-                if (s.row != br) continue;
-                if (para && !global && i >= split_at && !s.loose) split();
-                if (global && s.loose) {                             // past the split, loose: on what its cables bring alone
-                    Run2 alone; alone.mono = sh.mono;
-                    if (s.type != MOD_COMB && cable_in(i)) shared(i, alone, gate_port);
-                    continue;
-                }
-                if (global) { if (s.type != MOD_COMB) shared(i, sh, gate_port); continue; }   // (the rules keep the resonator per voice)
-                if (s.loose) { restore = n_run; n_run = 0; }        // (it neither takes the running signal nor gives it on)
-                const int id = node_of(s.id), aux = id + 1;
-                if (s.type == MOD_OSC) {
-                    const int wave = rack_wave_id(static_cast<int>(s.v[MP_OC_WAVE]));      // the generator's number
-                    const bool mi = wave >= OC_FIRST_MI, eng = !mi && wave >= OC_FIRST_ENGINE;
-                    NodeDesc *o = b.add(id, mi ? T_MIOSC : (eng ? T_OSCX : T_OSC));
-                    if (!o) break;
-                    const int32_t tune = 60 * kSemi + static_cast<int32_t>(std::lround((s.v[MP_OC_COARSE] + s.v[MP_OC_FINE] / 100.0) * kSemi));
-                    int lvl_idx;
-                    if (mi) {
-                        o->param[MI_MODEL] = wave - OC_FIRST_MI;
-                        o->param[MI_PITCH] = tune;
-                        o->param[MI_TIMBRE] = q(s.v[MP_OC_PW]);
-                        o->param[MI_MORPH_P] = q(s.v[MP_OC_MORPH]);
-                        o->param[MI_HARM] = q(s.v[MP_OC_HARM]);
-                        o->param[MI_PITCH_MOD] = 96 * kSemi;
-                        lvl_idx = MI_LEVEL;
-                        b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the percussive models
-                    } else if (eng) {
-                        o->param[OSCX_ENGINE] = wave - OC_FIRST_ENGINE;
-                        o->param[OSCX_PITCH] = tune;
-                        o->param[OSCX_TIMBRE] = q(s.v[MP_OC_PW]);
-                        o->param[OSCX_MORPH] = q(s.v[MP_OC_MORPH]);
-                        o->param[OSCX_PITCH_MOD] = 96 * kSemi;
-                        o->param[OSCX_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
-                        lvl_idx = OSCX_LEVEL;
-                        b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the string / modes
-                    } else {
-                        o->param[OSC_WAVE] = osc_wave(wave);
-                        o->param[OSC_PITCH] = tune;
-                        o->param[OSC_PW] = q(s.v[MP_OC_PW]);
-                        o->param[OSC_PITCH_MOD] = 96 * kSemi;                // cable depth = semitones / 96
-                        o->param[OSC_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
-                        lvl_idx = OSC_LEVEL;
-                    }
-                    b.cable(RN_NOTE, 0, id, Dst::In, 0);
-                    tgt[i] = Target{id, mi ? static_cast<int>(MI_PITCH) : (eng ? static_cast<int>(OSCX_PITCH) : static_cast<int>(OSC_PITCH)), true};
-                    const bool modulating = rack_mod_targets(&rack, i) > 0;
-                    outp[i] = Out{true, false, false, false, id, 0, id, 0, 0};
-                    if (!modulating && !cable_out(i) && !s.cut) {
-                        o->param[lvl_idx] = q(s.v[MP_OC_LEVEL] * lvl_scale);
-                        if (!add_source(id, kUnity, aux)) break;
-                    } else {
-                        // the oscillator runs at full level so the modulation signal (and its other audio cables) do not depend on Lvl or Mute;
-                        // its cable into the chain applies Lvl (and Mute: depth 0). Never exactly unity, so a level change stays a live gain write.
-                        o->param[lvl_idx] = kUnity;
-                        const q15 g = s.v[MP_OC_MUTE] > 0.5f ? 0 : qd(s.v[MP_OC_LEVEL] * lvl_scale);
-                        if (!s.cut && !add_source(id, g, aux)) break;
-                        mod_osc[i] = modulating;
-                    }
-                } else if (s.type == MOD_SAMPLER) {
-                    // a sample player: a source like an oscillator. No file (or a file the bank could not take) = not in the chain.
-                    const int f = static_cast<int>(s.v[MP_SM_FILE]) - 1;
-                    if (f < 0 || f >= n_files || !slot_of_file || slot_of_file[f] < 0) continue;
-                    NodeDesc *sp = b.add(id, T_SAMPLER);
-                    if (!sp) break;
-                    sp->param[SMPR_SAMPLE] = slot_of_file[f];
-                    sp->param[SMPR_INSTRUMENT] = -1;
-                    sp->param[SMPR_TUNE] = static_cast<int32_t>(std::lround((s.v[MP_SM_COARSE] + s.v[MP_SM_FINE] / 100.0) * kSemi));
-                    sp->param[SMPR_ROOT] = -1;
-                    sp->param[SMPR_LOOP] = static_cast<int32_t>(s.v[MP_SM_LOOP]) - 1;        // File (-1) / Off / Fwd / Ping
-                    sp->param[SMPR_REVERSE] = s.v[MP_SM_REV] > 0.5f ? 1 : 0;
-                    sp->param[SMPR_START] = static_cast<int32_t>(std::lround(s.v[MP_SM_START] * 16.0));
-                    sp->param[SMPR_SLICE] = static_cast<int32_t>(s.v[MP_SM_SLICE]) - 1;      // 0 = whole sample -> -1
-                    sp->param[SMPR_SLICE_MODE] = s.v[MP_SM_SMODE] > 0.5f ? 1 : 0;
-                    const bool own = !cable_out(i) && !s.cut;               // (other cables: it plays at full level, its chain cable at Lvl)
-                    sp->param[SMPR_GAIN] = own ? q(s.v[MP_SM_LEVEL] * lvl_scale) : kUnity;
-                    sp->param[SMPR_INTERP] = 1;
-                    sp->param[SMPR_TRACK] = s.v[MP_SM_TRACK] > 0.5f ? 0 : 1;
-                    b.cable(RN_NOTE, 0, id, Dst::In, 0);
-                    tgt[i] = Target{id, SMPR_TUNE, true};
-                    outp[i] = Out{true, false, false, false, id, 0, id, 0, 0};
-                    if (!s.cut && !add_source(id, own ? kUnity : qd(s.v[MP_SM_LEVEL] * lvl_scale), aux)) break;
-                } else if (s.type == MOD_FILTER) {
-                    const int type = static_cast<int>(s.v[MP_FL_TYPE]);
-                    if ((n_run == 0 && !cable_in(i)) || type == FILT_OFF) continue;   // a filter with nothing into it (or switched off) does nothing
-                    NodeDesc *f = b.add(id, T_FILTER_V);
-                    if (!f) break;
-                    filter_params(f, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]);
-                    f->param[FLT_CUT_MOD] = 96 * kSemi;                   // full-scale modulation = 8 octaves
-                    f->param[FLT_FM_Q] = filter_fmq(s);
-                    feed_into(i, id);
-                    tgt[i] = Target{id, FLT_CUTOFF, true};
-                    // The filter's own envelope (an ENV module aimed at the cutoff replaces it). Always present (amount 0 = a cable with gain 0):
-                    // creating it only above 0 made the amount knob change the graph's shape at 0.00, a full rebuild (a stall of 100+ ms).
-                    if (!env_replaced(s.id)) {
-                        NodeDesc *e = b.add(aux, T_ENV);
-                        if (!e) break;
-                        filter_env_params(e, s);
-                        b.cable(RN_NOTE, 1, aux, Dst::In, 0);
-                        b.cable(aux, 0, id, Dst::Param, FLT_CUTOFF, qd(std::fmax(0.0, s.v[MP_FL_ENVAMT]) / 8.0));
-                    }
-                    run_out(i, id);
-                } else if (s.type == MOD_COMB) {
-                    if (n_run == 0 && !cable_in(i)) continue;                // nothing into it
-                    NodeDesc *c = b.add(id, T_COMB);
-                    if (!c) break;
-                    c->param[CMB_TUNE] = 60 * kSemi + static_cast<int32_t>(std::lround(s.v[MP_RS_TUNE] * kSemi));
-                    c->param[CMB_FEEDBACK] = std::max<int32_t>(-31000, std::min<int32_t>(31000, q(s.v[MP_RS_FB] / 100.0)));
-                    c->param[CMB_DAMP] = hz_pitch(s.v[MP_RS_DAMP]);
-                    c->param[CMB_INTERVAL] = static_cast<int32_t>(s.v[MP_RS_INT]);
-                    c->param[CMB_MIX] = q(s.v[MP_RS_MIX]);
-                    feed_into(i, id);
-                    tgt[i] = Target{id, CMB_MIX, true};
-                    b.cable(RN_NOTE, 0, id, Dst::In, 1);                     // the pitch CV: the resonator follows the key
-                    run_out(i, id);
-                } else if (s.type == MOD_SAT) {
-                    if (n_run == 0 && !cable_in(i)) continue;
-                    NodeDesc *sh_node = b.add(id, T_SHAPER_V);
-                    if (!sh_node) break;
-                    sat_params(sh_node, s);
-                    feed_into(i, id);
-                    tgt[i] = Target{id, SHP_DRIVE, true};
-                    run_out(i, id);
-                } else if (rack_is_fx(static_cast<module_type_t>(s.type))) {
-                    // a cheap effect before the Para point: its per-voice (mono) version (the heavy ones are always the split: never here)
-                    const int t = fx_type(s.type, true);
-                    if ((n_run == 0 && !cable_in(i)) || t < 0) continue;
-                    NodeDesc *n = b.add(id, t);
-                    if (!n) break;
-                    fx_params(n, s);
-                    feed_into(i, id);
-                    tgt[i] = Target{id, 0, true};                               // (its Mix: depth_target)
-                    run_out(i, id);
-                }
-            }
-
-            if (restore >= 0) n_run = restore;
-            if (para && !global) split();                            // no processor: the whole chain is per voice, only the amp is shared
-
-            // the branch's amplitude (the AMP ENV page) and its output into the MIX: Para = one shared amp envelope (unless every voice has
-            // its own) on the shared signal (mono, or a pair after a stereo effect); otherwise a per-voice amp, the branch's bus in stereo
-            BrOut &o = bout[br];
-            if (para) {
-                if (penv == PARA_ENV_VOICE) {
-                    o = BrOut{true, sh.L[0].node, sh.L[0].port, sh.R[0].node, sh.R[0].port};   // past the split: one node or a pair
-                } else {
-                    NodeDesc *ge = b.add(kParaAmpEnv[br], T_ENV_G), *gv = b.add(kParaAmpVca[br], T_VCA_G);
-                    NodeDesc *gr = sh.mono ? gv : b.add(kParaAmpVcaR[br], T_VCA_G);
-                    if (!ge || !gv || !gr) continue;
-                    amp_env_params(ge);
-                    gv->param[VCA_LEVEL] = 0; gr->param[VCA_LEVEL] = 0;
-                    b.cable(RN_GATE_IN, gate_port, kParaAmpEnv[br], Dst::In, 0);
-                    take(sh.L, sh.n, kParaAmpVca[br], 0);
-                    b.cable(kParaAmpEnv[br], 0, kParaAmpVca[br], Dst::Param, VCA_LEVEL);
-                    if (sh.mono) {
-                        o = BrOut{true, kParaAmpVca[br], 0, kParaAmpVca[br], 0};
-                    } else {
-                        take(sh.R, sh.n, kParaAmpVcaR[br], 0);
-                        b.cable(kParaAmpEnv[br], 0, kParaAmpVcaR[br], Dst::Param, VCA_LEVEL);
-                        o = BrOut{true, kParaAmpVca[br], 0, kParaAmpVcaR[br], 0};
-                    }
-                }
-            } else {
-                NodeDesc *av = b.add(kAmpVca[br], T_VCA_V);
-                if (!voice_amp_env() || !av) continue;
-                av->param[VCA_LEVEL] = 0;
-                feed(kAmpVca[br], 0);
-                b.cable(RN_AMP_ENV, 0, kAmpVca[br], Dst::Param, VCA_LEVEL);
-                to_voice_out(kAmpVca[br]);
-                bus_in();
-                o = BrOut{true, kBus[br], 0, kBus[br], 1};
-            }
-        }
-    }
-
-    /* ---- row M (ADR-041): the MIX (each branch's output at its level and pan; FM / Strings: their voice bus) -> row M's modules in
-     *      slot order (the shared builder: stereo) -> MasterOut. The running signal is a list of cables per channel, so the MIX costs
-     *      no node of its own. ---- */
-    Run2 m;
-    m.mono = false;
-    if (synth_type_is_rack(cfg.type)) {
-        for (int br = 0; br < RACK_BRANCHES; br++) {
-            if (!bout[br].on) continue;
-            const double lvl = rack.br_lvl[br], pan = rack.br_pan[br] / 100.0;               // linear pan: the louder side stays at the level
-            const double gl = pan > 0 ? 1.0 - pan : 1.0, gr = pan < 0 ? 1.0 + pan : 1.0;
-            m.L[m.n] = Src{bout[br].node_l, bout[br].port_l, qd(lvl * gl)};                 // (never exactly unity: a level change stays live)
-            m.R[m.n] = Src{bout[br].node_r, bout[br].port_r, qd(lvl * gr)};
-            m.n++;
-        }
-    } else if (synth_type_is_input(cfg.type)) {
-        NodeDesc *in = b.add(RN_AUDIO_IN, T_AUDIO_IN);
-        if (!in) return false;
-        const in_params_t &ip = params.in;
-        in->param[AIN_CHAN] = ip.chan < IN_CH_COUNT ? static_cast<int32_t>(ip.chan) : static_cast<int32_t>(IN_CH_L);
-        in->param[AIN_LEVEL] = static_cast<int32_t>(std::lround(std::fmax(0.0, std::fmin(4.0, ip.level)) * kAudioInUnity));
-        in->param[AIN_TAP] = ip.rec == IN_REC_DRY ? 1 : 0;
-        if (ip.chan == IN_CH_STEREO) m.set_stereo(RN_AUDIO_IN, 0, RN_AUDIO_IN, 1);
-        else m.set_mono(RN_AUDIO_IN, 0);
-    } else if (b.add(RN_BUS, T_BUS_IN)) {
-        m.set_stereo(RN_BUS, 0, RN_BUS, 1);
-    }
     NodeDesc *ma = b.add(RN_MASTER, T_MASTER_OUT);
     if (!ma) return false;
     ma->param[MO_TAP] = synth_type_is_input(cfg.type) && params.in.rec == IN_REC_DRY ? 0 : 1;   // (a dry recording: the AudioIn feeds the tap)
@@ -761,24 +386,401 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     ma->param[0] = q(boost ? cfg.volume * 0.5f : cfg.volume);
     ma->param[1] = boost ? 1 : 0;
     ma->param[2] = cfg.mono;
-    const str_params_t &sp = params.str;
-    if (synth_type_is_strings(cfg.type) && sp.ftype != FILT_OFF && sp.ftype < FILT_COUNT) {
-        // the Strings type's shared filter, before row M (one per channel; Off = not built, a change of that is a rebuild)
-        NodeDesc *fl = b.add(RN_STR_FLT_L, T_FILTER_G), *fr = b.add(RN_STR_FLT_R, T_FILTER_G);
-        if (fl && fr) {
-            for (NodeDesc *f : {fl, fr}) filter_params(f, sp.ftype, sp.fcut, sp.fres);
-            take(m.L, m.n, RN_STR_FLT_L, 0);
-            take(m.R, m.n, RN_STR_FLT_R, 0);
-            m.set_stereo(RN_STR_FLT_L, 0, RN_STR_FLT_R, 0);
+    double tail_ms = 0;                                              // a released voice lives at most this long (VO_TAIL_MS, + 400 ms)
+
+    // ---- FM, Strings, Input: their voice, which feeds the part that runs once (the modules a Modular patch leaves them do not play)
+    Sig voice;
+    if (out.fm) {
+        out.dx7_node = RN_DX7;
+        NodeDesc *d = b.add(RN_DX7, T_DX7);
+        if (!d) return false;
+        d->param[DX7_GAIN] = static_cast<int32_t>(std::lround(fm_patch_gain[cfg.fm_patch & 127] * 8192.0));
+        out.fm_patch = dx7_convert(cfg.fm);
+        tail_ms = out.fm_patch.release_ms + 100.0;
+        b.cable(RN_NOTE, 0, RN_DX7, Dst::In, 0);
+        b.cable(RN_NOTE, 1, RN_DX7, Dst::In, 1);
+        b.cable(RN_DX7, 0, RN_VOICE_OUT, Dst::In, 0);
+    } else if (synth_type_is_input(cfg.type)) {
+        // ---- Input (ADR-053): no sound per voice (a key plays nothing); the live input is the voice
+        NodeDesc *in = b.add(RN_AUDIO_IN, T_AUDIO_IN);
+        if (!in) return false;
+        const in_params_t &ip = params.in;
+        in->param[AIN_CHAN] = ip.chan < IN_CH_COUNT ? static_cast<int32_t>(ip.chan) : static_cast<int32_t>(IN_CH_L);
+        in->param[AIN_LEVEL] = static_cast<int32_t>(std::lround(std::fmax(0.0, std::fmin(4.0, ip.level)) * kAudioInUnity));
+        in->param[AIN_TAP] = ip.rec == IN_REC_DRY ? 1 : 0;
+        voice = ip.chan == IN_CH_STEREO ? stereo(RN_AUDIO_IN, 0, RN_AUDIO_IN, 1) : mono(RN_AUDIO_IN, 0);
+    } else if (synth_type_is_strings(cfg.type)) {
+        // ---- Strings (ADR-037): one module per voice; its envelope is the AMP ENV page (linear: the curves are not used)
+        const str_params_t &sp = params.str;
+        NodeDesc *s = b.add(RN_STR, T_STRINGS);
+        if (!s) return false;
+        s->param[STR_WAVE] = sp.wave;
+        s->param[STR_OSC] = sp.osc;
+        s->param[STR_DETUNE] = static_cast<int32_t>(std::lround(sp.detune * kSemi / 100.0));
+        s->param[STR_MIX] = q(sp.mix);
+        s->param[STR_PW] = std::max<int32_t>(1638, std::min<int32_t>(31130, q(sp.pw)));
+        s->param[STR_ATTACK] = ms_i(params.amp_env.attack_ms);
+        s->param[STR_DECAY] = ms_i(params.amp_env.decay_ms);
+        s->param[STR_SUSTAIN] = q(params.amp_env.sustain);
+        s->param[STR_RELEASE] = ms_i(params.amp_env.release_ms);
+        s->param[STR_LP_ON] = sp.lp_on;
+        s->param[STR_LP_CUT] = std::max<int32_t>(24 * kSemi, std::min<int32_t>(135 * kSemi, hz_pitch(sp.lp_cut)));
+        s->param[STR_LP_ENV] = static_cast<int32_t>(std::lround(sp.lp_env * 12.0 * kSemi));
+        s->param[STR_LP_KEY] = q(sp.lp_key);
+        s->param[STR_LEVEL] = q(sp.level);
+        out.str = true;                                              // MULTI: the voices a key plays and each copy's offsets
+        out.copies.n = static_cast<uint8_t>(std::max(1, std::min(kMaxCopies, static_cast<int>(std::lround(sp.voices)))));
+        for (int k = 0; k < 3; k++) {
+            out.copies.pitch[k + 1] = static_cast<int16_t>(std::lround(sp.cp_pit[k]) * kSemi);
+            out.copies.detune[k + 1] = static_cast<int16_t>(std::lround(sp.cp_det[k] * kSemi / 100.0));
+            out.copies.lp[k + 1] = static_cast<int16_t>(std::lround(sp.cp_lp[k] * 12.0 * kSemi));
+        }
+        b.cable(RN_NOTE, 0, RN_STR, Dst::In, 0);
+        b.cable(RN_NOTE, 1, RN_STR, Dst::In, 1);
+        b.cable(RN_STR, 0, RN_VOICE_OUT, Dst::In, 0);
+        tail_ms = params.amp_env.release_ms;
+    }
+    if (out.fm || synth_type_is_strings(cfg.type)) {                 // their voices summed (voice bus 0), in stereo
+        NodeDesc *bi = b.add(RN_BUSIN0, T_BUS_IN);
+        if (!bi) return false;
+        bi->param[BUS_SEL] = 0;
+        voice = stereo(RN_BUSIN0, 0, RN_BUSIN0, 1);
+        const str_params_t &sp = params.str;
+        if (synth_type_is_strings(cfg.type) && sp.ftype != FILT_OFF && sp.ftype < FILT_COUNT) {
+            // the Strings type's shared filter, on its voices (one per channel; Off = not built, a change of that is a rebuild)
+            NodeDesc *fl = b.add(RN_STR_FLT_L, T_FILTER_G), *fr = b.add(RN_STR_FLT_R, T_FILTER_G);
+            if (fl && fr) {
+                for (NodeDesc *f : {fl, fr}) filter_params(f, sp.ftype, sp.fcut, sp.fres);
+                feed(voice, kUnity, RN_STR_FLT_L, 0, RN_STR_FLT_R, 0);
+                voice = stereo(RN_STR_FLT_L, 0, RN_STR_FLT_R, 0);
+            }
         }
     }
-    for (int i = 0; i < rack.count; i++)
-        if (rack.slot[i].row == ROW_M && rack_slot_is_audio(&rack, i)) {
-            if (rack.slot[i].loose) { Run2 alone; alone.mono = m.mono; if (cable_in(i)) shared(i, alone, 0); }   // (outside the chain)
-            else if (m.n || cable_in(i)) shared(i, m, 0);            // (row M's envelopes: legato)
+
+    // ---- what a module plays: built when it runs here (the Modular type: every module; the others: what runs once)
+    auto plays = [&](int i) { return modular || shared[i]; };
+    // How the envelopes that run once after slot i follow the keys: its own Para setting or the nearest one up its audio cables (legato).
+    auto gate_port = [&](int i) {
+        int stack[RACK_MAX], n = 0;
+        uint32_t mark = 0;
+        stack[n++] = i;
+        while (n) {
+            const int at = stack[--n];
+            if (mark & (1u << at)) continue;
+            mark |= 1u << at;
+            if (rack.slot[at].para && rack_can_para(&rack, at)) return rack.slot[at].penv == PARA_ENV_RETRIG ? 1 : 0;
+            for (int k = 0; k < rack.n_cables && n < RACK_MAX; k++) {
+                const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == rack.slot[at].id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
+                if (a != RACK_NONE && a < RACK_MAX) stack[n++] = a;
+            }
         }
-    take(m.L, m.n, RN_MASTER, 0);
-    take(m.R, m.n, RN_MASTER, 1);
+        return 0;
+    };
+    // An envelope (EN, EG) on a level of slot j (a Gain's Lvl, an oscillator's Lvl, a mixer's input): slot j shapes its own amplitude.
+    auto level_enveloped = [&](int j) {
+        const int t = rack.slot[j].type;
+        auto is_level = [&](int p) { return (t == MOD_GAIN && p == 0) || (t == MOD_OSC && p == 1) || (t == MOD_MIXER && p < MX_INPUTS); };
+        for (int m = 0; m < count; m++) {
+            const rack_slot_t &e = rack.slot[m];
+            if (e.type != MOD_ENV && e.type != MOD_EG) continue;
+            if (e.tgt_id == rack.slot[j].id && is_level(e.tgt_param)) return true;
+            for (int k = 0; k < rack.n_cables; k++)
+                if (rack.cable[k].kind == CABLE_MOD && rack.cable[k].from == e.id && rack.cable[k].to == rack.slot[j].id && is_level(rack.cable[k].param)) return true;
+        }
+        return false;
+    };
+    // A per-voice module whose audio has an amplitude envelope on its way (itself or a per-voice module that feeds it): its voice goes
+    // quiet by itself after the key (memo: 0 unknown, 1 no, 2 yes).
+    uint8_t env_memo[RACK_MAX] = {};
+    std::function<bool(int)> voice_enveloped = [&](int j) -> bool {
+        if (env_memo[j]) return env_memo[j] == 2;
+        env_memo[j] = 1;
+        bool yes = level_enveloped(j);
+        for (int k = 0; k < rack.n_cables && !yes; k++) {
+            const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == rack.slot[j].id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
+            if (a != RACK_NONE && a < RACK_MAX && !shared[a]) yes = voice_enveloped(a);
+        }
+        env_memo[j] = yes ? 2 : 1;
+        return yes;
+    };
+    // Something that runs once from slot j on (j or what it feeds) has an amplitude envelope: the paraphonic case.
+    auto shared_enveloped = [&](int j) {
+        if (j < 0) return false;
+        for (int k = 0; k < count; k++) if (shared[k] && rack_audio_reaches(&rack, j, k) && level_enveloped(k)) return true;
+        return false;
+    };
+
+    // ---- the voice buses: where per-voice audio enters something that runs once (a module's input, or OUT: `dest` its id, RACK_ID_OUT).
+    //      Each per-voice source goes in as it is when its path has an amplitude envelope; else, when an envelope that runs once follows,
+    //      through a Para gate (a released key stops while others play, the last chord sounds through that envelope: paraphony), else
+    //      through the release fade (a short envelope per voice, so a voice with no amp of its own does not drone).
+    struct Bus { int dest = -1, port = 0; bool fade = false, pgate = false; };
+    Bus bus[RACK_VOICE_BUSES];
+    bool have_fade_env = false;
+    auto bus_of = [&](int dest, int port) -> int {
+        for (int k = 0; k < RACK_VOICE_BUSES; k++) if (bus[k].dest == dest && bus[k].port == port) return k;
+        for (int k = 0; k < RACK_VOICE_BUSES; k++) {
+            if (bus[k].dest >= 0 || (k == 0 && (out.fm || synth_type_is_strings(cfg.type)))) continue;   // (bus 0 carries their voice)
+            NodeDesc *bi = b.add(RN_BUSIN0 + k, T_BUS_IN);
+            if (!bi) return -1;
+            bi->param[BUS_SEL] = k;
+            if (k == 1) vo->param[VO_IN2] = 1;
+            else if (k >= 2) vo->param[VO_IN3 + (k - 2)] = 1;
+            bus[k].dest = dest; bus[k].port = port;
+            return k;
+        }
+        return -1;
+    };
+    // Per-voice slot a into voice bus k at gain g (into VoiceOut input k, or through the bus's gate / fade).
+    auto into_bus = [&](int a, int k, q15 g, int dest_slot) {
+        if (voice_enveloped(a)) { b.cable(outp[a].l, outp[a].pl, RN_VOICE_OUT, Dst::In, k, g); return; }
+        const bool para = shared_enveloped(dest_slot);
+        Bus &u = bus[k];
+        if (para) {
+            if (!u.pgate) {
+                if (!b.add(RN_PGATE0 + k, T_PARA_GATE)) return;
+                b.cable(RN_PGATE0 + k, 0, RN_VOICE_OUT, Dst::In, k);
+                u.pgate = true;
+            }
+            b.cable(outp[a].l, outp[a].pl, RN_PGATE0 + k, Dst::In, 0, g);
+            return;
+        }
+        if (!u.fade) {
+            if (!have_fade_env) {
+                NodeDesc *e = b.add(RN_FADE_ENV, T_ENV);
+                if (!e) return;
+                e->param[ENV_ATTACK] = 1; e->param[ENV_DECAY] = 1; e->param[ENV_SUSTAIN] = kUnity; e->param[ENV_RELEASE] = kFadeMs;
+                e->param[ENV_HOLD] = 0; e->param[ENV_START] = 0; e->param[ENV_A_CURVE] = 0; e->param[ENV_D_CURVE] = 0; e->param[ENV_R_CURVE] = 0;
+                b.cable(RN_NOTE, 1, RN_FADE_ENV, Dst::In, 0);
+                have_fade_env = true;
+            }
+            NodeDesc *v = b.add(RN_FADE_VCA0 + k, T_VCA_V);
+            if (!v) return;
+            v->param[VCA_LEVEL] = 0;
+            b.cable(RN_FADE_ENV, 0, RN_FADE_VCA0 + k, Dst::Param, VCA_LEVEL);
+            b.cable(RN_FADE_VCA0 + k, 0, RN_VOICE_OUT, Dst::In, k);
+            u.fade = true;
+        }
+        b.cable(outp[a].l, outp[a].pl, RN_FADE_VCA0 + k, Dst::In, 0, g);
+    };
+
+    // The inputs of something (slot i, or OUT: i = -1) on input `port`: each built source with its cable's level; per-voice audio into
+    // something that runs once arrives summed on its voice bus. Also the voice of FM / Strings / Input, where rack_voice_into says.
+    struct In { Sig s; q15 g; };
+    int vin_to[RACK_VOICE_BUSES], vin_port[RACK_VOICE_BUSES];
+    const int n_vin = rack_voice_into(&rack, vin_to, vin_port);
+    auto inputs = [&](int i, int port, bool once, In *list) -> int {
+        int n = 0;
+        const uint8_t me = i < 0 ? static_cast<uint8_t>(RACK_ID_OUT) : rack.slot[i].id;
+        int k_bus = -1;
+        for (int k = 0; k < rack.n_cables && n < kMaxFanIn; k++) {
+            const rack_cable_t &c = rack.cable[k];
+            if (c.kind != CABLE_AUDIO || c.to != me || (i >= 0 && c.param != port) || c.from == RACK_ID_VOICE) continue;
+            const int a = rack_find(&rack, c.from);
+            if (a == RACK_NONE || a >= RACK_MAX || !outp[a].built) continue;
+            const q15 g = folded[a] >= 0.0 ? kUnity : gain(c.amt * src_lvl[a]);
+            if (shared[a]) { if (once) list[n++] = In{outp[a], g}; continue; }   // (once into per voice: the rules keep it out)
+            if (!once) { list[n++] = In{outp[a], g}; continue; }
+            if (k_bus < 0 && (k_bus = bus_of(me, port)) < 0) continue;            // (more places than buses: rack_audio_can refuses them)
+            into_bus(a, k_bus, g, i);
+        }
+        if (k_bus >= 0 && n < kMaxFanIn) list[n++] = In{i < 0 ? stereo(RN_BUSIN0 + k_bus, 0, RN_BUSIN0 + k_bus, 1) : mono(RN_BUSIN0 + k_bus, 0), kUnity};
+        if (voice.built)
+            for (int v = 0; v < n_vin && n < kMaxFanIn; v++)
+                if ((vin_to[v] == RACK_OUT ? i < 0 : vin_to[v] == i) && vin_port[v] == port) list[n++] = In{voice, kUnity};
+        return n;
+    };
+
+    // ---- the audio modules, each after what feeds it (a depth-first walk up the audio cables)
+    int order[RACK_MAX], n_order = 0;
+    uint8_t visit[RACK_MAX] = {};
+    std::function<void(int)> walk = [&](int i) {
+        if (visit[i]) return;
+        visit[i] = 1;
+        for (int k = 0; k < rack.n_cables; k++) {
+            const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == rack.slot[i].id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
+            if (a != RACK_NONE && a < RACK_MAX) walk(a);
+        }
+        order[n_order++] = i;
+    };
+    for (int i = 0; i < count; i++) if (rack_slot_is_audio(&rack, i)) walk(i);
+
+    for (int oi = 0; oi < n_order; oi++) {
+        const int i = order[oi];
+        const rack_slot_t &s = rack.slot[i];
+        if (!rack_slot_is_audio(&rack, i) || !plays(i)) continue;
+        const bool once = shared[i];
+        const int id = node_of(s.id), aux = id + 1;
+        const int ports = rack_audio_inputs(static_cast<module_type_t>(s.type));
+        In in[MX_INPUTS][kMaxFanIn];
+        int n_in[MX_INPUTS] = {};
+        bool any = false, st_in = false;
+        for (int p = 0; p < ports; p++) {
+            n_in[p] = inputs(i, p, once, in[p]);
+            any |= n_in[p] > 0;
+            for (int k = 0; k < n_in[p]; k++) st_in |= in[p][k].s.stereo;
+        }
+        auto feed_all = [&](int p, int dl, int pl, int dr, int pr) { for (int k = 0; k < n_in[p]; k++) feed(in[p][k].s, in[p][k].g, dl, pl, dr, pr); };
+        tgt_global[i] = once;
+        gate_of[i] = once ? gate_port(i) : 0;
+        if ((s.type == MOD_OSC || s.type == MOD_SAMPLER) && rack_audio_outs(&rack, i) == 0 && rack_mod_targets(&rack, i) == 0) continue;   // (it feeds nothing: no CPU)
+        if (s.type == MOD_OSC) {
+            const int wave = rack_wave_id(static_cast<int>(s.v[MP_OC_WAVE]));      // the generator's number
+            const bool mi = wave >= OC_FIRST_MI, eng = !mi && wave >= OC_FIRST_ENGINE;
+            NodeDesc *o = b.add(id, mi ? T_MIOSC : (eng ? T_OSCX : T_OSC));
+            if (!o) break;
+            const int32_t tune = 60 * kSemi + static_cast<int32_t>(std::lround((s.v[MP_OC_COARSE] + s.v[MP_OC_FINE] / 100.0) * kSemi));
+            int lvl_idx;
+            if (mi) {
+                o->param[MI_MODEL] = wave - OC_FIRST_MI;
+                o->param[MI_PITCH] = tune;
+                o->param[MI_TIMBRE] = q(s.v[MP_OC_PW]);
+                o->param[MI_MORPH_P] = q(s.v[MP_OC_MORPH]);
+                o->param[MI_HARM] = q(s.v[MP_OC_HARM]);
+                o->param[MI_PITCH_MOD] = 96 * kSemi;
+                lvl_idx = MI_LEVEL;
+                b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the percussive models
+            } else if (eng) {
+                o->param[OSCX_ENGINE] = wave - OC_FIRST_ENGINE;
+                o->param[OSCX_PITCH] = tune;
+                o->param[OSCX_TIMBRE] = q(s.v[MP_OC_PW]);
+                o->param[OSCX_MORPH] = q(s.v[MP_OC_MORPH]);
+                o->param[OSCX_PITCH_MOD] = 96 * kSemi;
+                o->param[OSCX_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
+                lvl_idx = OSCX_LEVEL;
+                b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the string / modes
+            } else {
+                o->param[OSC_WAVE] = osc_wave(wave);
+                o->param[OSC_PITCH] = tune;
+                o->param[OSC_PW] = q(s.v[MP_OC_PW]);
+                o->param[OSC_PITCH_MOD] = 96 * kSemi;                // cable depth = semitones / 96
+                o->param[OSC_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
+                lvl_idx = OSC_LEVEL;
+            }
+            b.cable(RN_NOTE, 0, id, Dst::In, 0);
+            tgt[i] = Target{id, mi ? static_cast<int>(MI_PITCH) : (eng ? static_cast<int>(OSCX_PITCH) : static_cast<int>(OSC_PITCH)), true};
+            const bool muted = s.v[MP_OC_MUTE] > 0.5f;
+            mod_osc[i] = rack_mod_targets(&rack, i) > 0;
+            if (mod_osc[i]) {
+                // it runs at full level so the modulation does not depend on Lvl or Mute; its audio cables carry Lvl (Mute: 0)
+                o->param[lvl_idx] = kUnity;
+                src_lvl[i] = muted ? 0.0 : s.v[MP_OC_LEVEL];
+            } else {
+                o->param[lvl_idx] = muted ? 0 : q(s.v[MP_OC_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0));
+            }
+            outp[i] = mono(id, 0);
+        } else if (s.type == MOD_SAMPLER) {
+            // a sample player: a source like an oscillator. No file (or a file the bank could not take) = not built.
+            const int f = static_cast<int>(s.v[MP_SM_FILE]) - 1;
+            if (f < 0 || f >= n_files || !slot_of_file || slot_of_file[f] < 0) continue;
+            NodeDesc *sp = b.add(id, T_SAMPLER);
+            if (!sp) break;
+            sp->param[SMPR_SAMPLE] = slot_of_file[f];
+            sp->param[SMPR_INSTRUMENT] = -1;
+            sp->param[SMPR_TUNE] = static_cast<int32_t>(std::lround((s.v[MP_SM_COARSE] + s.v[MP_SM_FINE] / 100.0) * kSemi));
+            sp->param[SMPR_ROOT] = -1;
+            sp->param[SMPR_LOOP] = static_cast<int32_t>(s.v[MP_SM_LOOP]) - 1;        // File (-1) / Off / Fwd / Ping
+            sp->param[SMPR_REVERSE] = s.v[MP_SM_REV] > 0.5f ? 1 : 0;
+            sp->param[SMPR_START] = static_cast<int32_t>(std::lround(s.v[MP_SM_START] * 16.0));
+            sp->param[SMPR_SLICE] = static_cast<int32_t>(s.v[MP_SM_SLICE]) - 1;      // 0 = whole sample -> -1
+            sp->param[SMPR_SLICE_MODE] = s.v[MP_SM_SMODE] > 0.5f ? 1 : 0;
+            sp->param[SMPR_GAIN] = q(s.v[MP_SM_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0));
+            sp->param[SMPR_INTERP] = 1;
+            sp->param[SMPR_TRACK] = s.v[MP_SM_TRACK] > 0.5f ? 0 : 1;
+            b.cable(RN_NOTE, 0, id, Dst::In, 0);
+            tgt[i] = Target{id, SMPR_TUNE, true};
+            outp[i] = mono(id, 0);
+        } else if (!any) {
+            continue;                                                // a processor with nothing into it does nothing: not built
+        } else if (s.type == MOD_FILTER || s.type == MOD_SAT) {
+            const bool flt = s.type == MOD_FILTER;
+            const int type = flt ? static_cast<int>(s.v[MP_FL_TYPE]) : 0;
+            const bool pair = once && st_in;                         // once, after a stereo input: a node per channel
+            if (flt && type == FILT_OFF) {                           // switched off: what comes in goes on (one cable at unity: as it is; else summed)
+                if (n_in[0] == 1 && in[0][0].g == kUnity) { outp[i] = in[0][0].s; continue; }
+                NodeDesc *l = b.add(id, once ? T_MIX4_G : T_MIX4_V), *r = pair ? b.add(id + 1, T_MIX4_G) : l;
+                if (!l || !r) break;
+                for (NodeDesc *nd : {l, r}) { nd->param[0] = kUnity; nd->param[1] = nd->param[2] = nd->param[3] = 0; }
+                feed_all(0, id, 0, pair ? id + 1 : -1, 0);
+                outp[i] = pair ? stereo(id, 0, id + 1, 0) : mono(id, 0);
+                continue;
+            }
+            const int nt = flt ? (once ? T_FILTER_G : T_FILTER_V) : (once ? T_SHAPER_G : T_SHAPER_V);
+            NodeDesc *l = b.add(id, nt), *r = pair ? b.add(id + 1, nt) : l;
+            if (!l || !r) break;
+            for (NodeDesc *nd : {l, r}) {
+                if (flt) { filter_params(nd, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); nd->param[FLT_CUT_MOD] = 96 * kSemi; nd->param[FLT_FM_Q] = filter_fmq(s); }
+                else sat_params(nd, s);
+            }
+            feed_all(0, id, 0, pair ? id + 1 : -1, 0);
+            tgt[i] = Target{id, flt ? static_cast<int>(FLT_CUTOFF) : static_cast<int>(SHP_DRIVE), true, pair ? id + 1 : 0};
+            // The filter's own envelope (an ENV module aimed at the cutoff replaces it). Always present (amount 0 = a cable with gain 0):
+            // creating it only above 0 made the amount knob change the graph's shape at 0.00, a full rebuild (a stall of 100+ ms).
+            if (flt && !env_replaced(s.id)) {
+                const int env = pair ? RN_EXTRA + i : aux;
+                NodeDesc *e = b.add(env, once ? T_ENV_G : T_ENV);
+                if (e) {
+                    filter_env_params(e, s);
+                    if (once) { ensure_gate_in(); b.cable(RN_GATE_IN, gate_of[i], env, Dst::In, 0); }
+                    else b.cable(RN_NOTE, 1, env, Dst::In, 0);
+                    const q15 amt = qd(std::fmax(0.0, s.v[MP_FL_ENVAMT]) / 8.0);
+                    b.cable(env, 0, id, Dst::Param, FLT_CUTOFF, amt);
+                    if (pair) b.cable(env, 0, id + 1, Dst::Param, FLT_CUTOFF, amt);
+                }
+            }
+            outp[i] = pair ? stereo(id, 0, id + 1, 0) : mono(id, 0);
+        } else if (s.type == MOD_COMB) {                             // (per voice only: the rules keep it there)
+            NodeDesc *c = b.add(id, T_COMB);
+            if (!c) break;
+            c->param[CMB_TUNE] = 60 * kSemi + static_cast<int32_t>(std::lround(s.v[MP_RS_TUNE] * kSemi));
+            c->param[CMB_FEEDBACK] = std::max<int32_t>(-31000, std::min<int32_t>(31000, q(s.v[MP_RS_FB] / 100.0)));
+            c->param[CMB_DAMP] = hz_pitch(s.v[MP_RS_DAMP]);
+            c->param[CMB_INTERVAL] = static_cast<int32_t>(s.v[MP_RS_INT]);
+            c->param[CMB_MIX] = q(s.v[MP_RS_MIX]);
+            feed_all(0, id, 0, -1, 0);
+            b.cable(RN_NOTE, 0, id, Dst::In, 1);                     // the pitch CV: the resonator follows the key
+            tgt[i] = Target{id, CMB_MIX, true};
+            outp[i] = mono(id, 0);
+        } else if (s.type == MOD_MIXER) {
+            // per voice one Mix4 (mono: the pans do nothing); once, a node per channel when a pan or a stereo input asks for it
+            bool panned = false;
+            for (int k = 0; k < MX_INPUTS; k++) panned |= std::fabs(s.v[MP_MX_P1 + k]) > 0.5f;
+            const bool pair = once && (st_in || panned);
+            NodeDesc *l = b.add(id, once ? T_MIX4_G : T_MIX4_V), *r = pair ? b.add(id + 1, T_MIX4_G) : l;
+            if (!l || !r) break;
+            for (int k = 0; k < MX_INPUTS; k++) {
+                const double lv = s.v[MP_MX_L1 + k], pan = pair ? s.v[MP_MX_P1 + k] / 100.0 : 0.0;   // linear pan: the louder side stays at the level
+                l->param[k] = gain(lv * (pan > 0 ? 1.0 - pan : 1.0));
+                r->param[k] = gain(lv * (pan < 0 ? 1.0 + pan : 1.0));
+                feed_all(k, id, k, pair ? id + 1 : -1, k);
+            }
+            tgt[i] = Target{id, 0, true, pair ? id + 1 : 0};
+            outp[i] = pair ? stereo(id, 0, id + 1, 0) : mono(id, 0);
+        } else if (rack_is_fx(static_cast<module_type_t>(s.type))) {
+            // an effect: once, its stereo node (both inputs); per voice, the mono version of a cheap one
+            const int t = fx_type(s.type, !once);
+            if (t < 0) continue;
+            NodeDesc *nd = b.add(id, t);
+            if (!nd) break;
+            fx_params(nd, s);
+            if (s.type == MOD_CAB && out.conv_count < RackGraph::kMaxConv) {                  // its taps go with set_blob (engine_synth.cpp)
+                out.conv_node[out.conv_count] = id; out.conv_ir[out.conv_count] = nd->param[CNV_IR]; out.conv_len[out.conv_count] = nd->param[CNV_LENGTH];
+                out.conv_count++;
+            }
+            if (once) feed_all(0, id, 0, id, 1); else feed_all(0, id, 0, -1, 0);
+            tgt[i] = Target{id, 0, true};                                // (its Mix: depth_target; one node)
+            outp[i] = once ? stereo(id, 0, id, 1) : mono(id, 0);
+        }
+    }
+
+    // ---- the output: what goes into OUT (per-voice audio summed on its voice bus); FM / Strings / Input with nothing after their voice:
+    //      the voice itself
+    {
+        In in[kMaxFanIn];
+        const int n = inputs(-1, 0, true, in);
+        for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, RN_MASTER, 0, RN_MASTER, 1);
+        if (voice.built && n_vin == 0) feed(voice, kUnity, RN_MASTER, 0, RN_MASTER, 1);
+    }
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)
     struct ModT { int ti; DepthTarget dt; double depth; };
@@ -786,9 +788,9 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         const rack_slot_t &s = rack.slot[i];
         int nt = 0;
         auto want = [&](int ti, int param, double depth) {
-            if (nt >= RACK_MOD_MAX || ti == RACK_NONE || ti == i) return;
+            if (nt >= RACK_MOD_MAX || ti == RACK_NONE || ti == i || ti >= RACK_MAX) return;
             DepthTarget dt;
-            if (!depth_target(rack.slot[ti], param, tgt[ti].supported, dt)) return;   // not realised (resonance, mix, a modulator, ...)
+            if (!depth_target(rack.slot[ti], param, tgt[ti].supported, dt)) return;   // not realised (resonance, a modulator, not built, ...)
             tg[nt++] = ModT{ti, dt, depth};
         };
         const int di = rack_depth_index(static_cast<module_type_t>(s.type));
@@ -798,216 +800,154 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         return nt;
     };
 
-    // ---- the envelope followers (EF): built here, so the audio cables below wire what they listen to like any module's input. One runs once
-    //      (global) when a source or a target of it is shared (its voice sources then come summed on a send bus), else per voice. Not built
-    //      without a cable in or a target that can be realised (no CPU for a follower that does nothing).
+    // ---- the envelope followers (EF): one runs once (global) when a source or a target of it runs once (its per-voice sources then come
+    //      summed on a voice bus), else per voice. Not built without a cable in or a target that can be realised.
     bool ef_global[RACK_MAX] = {};
-    if (synth_type_is_rack(cfg.type))
-        for (int i = 0; i < rack.count; i++) {
-            const rack_slot_t &s = rack.slot[i];
-            if (s.type != MOD_FOLLOW || !cable_in(i)) continue;
-            ModT tg[RACK_MOD_MAX];
-            const int nt = mod_targets(i, tg);
-            if (!nt) continue;
-            bool global = false, fed = false;
-            for (int k = 0; k < nt; k++) global |= tgt_global[tg[k].ti];
-            for (int k = 0; k < rack.n_cables; k++) {
-                const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == s.id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
-                if (a == RACK_NONE || !outp[a].built) continue;
-                fed = true;
-                global |= outp[a].shared;
-            }
-            if (!fed) continue;
-            const int id = node_of(s.id);
-            NodeDesc *f = b.add(id, global ? T_FOLLOW_G : T_FOLLOW_V);
-            if (!f) break;
-            f->param[FOL_ATTACK] = ms_i(s.v[MP_EF_ATK]);
-            f->param[FOL_RELEASE] = ms_i(s.v[MP_EF_REL]);
-            f->param[FOL_GAIN] = static_cast<int32_t>(std::lround(s.v[MP_EF_GAIN] * 256.0));
-            ef_global[i] = global;
-            outp[i] = Out{true, global, false, false, id, 0, id, 0, 0};
-        }
+    for (int i = 0; i < count; i++) {
+        const rack_slot_t &s = rack.slot[i];
+        if (s.type != MOD_FOLLOW || !plays(i)) continue;
+        ModT tg[RACK_MOD_MAX];
+        if (!mod_targets(i, tg)) continue;
+        const bool global = shared[i];
+        In in[kMaxFanIn];
+        const int n = inputs(i, 0, global, in);
+        if (!n) continue;
+        const int id = node_of(s.id);
+        NodeDesc *f = b.add(id, global ? T_FOLLOW_G : T_FOLLOW_V);
+        if (!f) break;
+        f->param[FOL_ATTACK] = ms_i(s.v[MP_EF_ATK]);
+        f->param[FOL_RELEASE] = ms_i(s.v[MP_EF_REL]);
+        f->param[FOL_GAIN] = static_cast<int32_t>(std::lround(s.v[MP_EF_GAIN] * 256.0));
+        for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, id, 0, -1, 0);
+        ef_global[i] = global;
+        outp[i] = mono(id, 0);
+    }
 
-    // ---- the audio cables beyond the chains (rack_cable_t): a voice module into a voice module (either branch), a shared one into a shared
-    //      one, a voice module into a shared one through the voice's amp (the AMP ENV page) and a send bus (VoiceOut input 3 / 4, BusIn bus
-    //      2 / 3: the voices summed; one bus per shared module, two of them); never into a module before it (a loop: the plan would refuse
-    //      the whole graph), never more cables into an input than the plan takes.
-    int send_to[kSendBuses] = {-1, -1};                              // a voice module into a shared one: the shared module each send bus feeds
-    for (int k = 0; k < rack.n_cables; k++) {
-        const rack_cable_t &c = rack.cable[k];
-        if (c.kind != CABLE_AUDIO) continue;
-        const int a = rack_find(&rack, c.from), d = rack_find(&rack, c.to);
-        if (a == RACK_NONE || d == RACK_NONE || a == d || !outp[a].built || !outp[d].built) continue;
-        if (!outp[a].shared && outp[d].shared) {                     // through the voice's amp into a send bus, summed over the voices
-            int bus = -1;
-            for (int s2 = 0; s2 < kSendBuses && bus < 0; s2++) if (send_to[s2] == d) bus = s2;
-            for (int s2 = 0; s2 < kSendBuses && bus < 0; s2++) if (send_to[s2] < 0) bus = s2;
-            if (bus < 0) continue;                                   // (more than the buses: rack_audio_can refuses them)
-            const int vca = bus ? RN_SEND_VCA2 : RN_SEND_VCA, sb = bus ? RN_SEND_BUS2 : RN_SEND_BUS;
-            if (send_to[bus] < 0) {
-                if (outp[d].in >= kMaxFanIn - 1) continue;
-                if (!have_amp_env) {                                 // (the AMP ENV page, as the branches' amp)
-                    NodeDesc *ae = b.add(RN_AMP_ENV, T_ENV);
-                    if (!ae) continue;
-                    amp_env_params(ae);
-                    b.cable(RN_NOTE, 1, RN_AMP_ENV, Dst::In, 0);
-                    have_amp_env = true;
-                }
-                NodeDesc *v = b.add(vca, T_VCA_V), *bi = b.add(sb, T_BUS_IN);
-                if (!v || !bi) continue;
-                v->param[VCA_LEVEL] = 0;
-                b.cable(RN_AMP_ENV, 0, vca, Dst::Param, VCA_LEVEL);
-                b.cable(vca, 0, RN_VOICE_OUT, Dst::In, 2 + bus);
-                vo->param[VO_IN3 + bus] = 1;
-                vo->param[VO_TAIL_MS] = ms_i(params.amp_env.release_ms) + 400;
-                bi->param[BUS_SEL] = 2 + bus;
-                Out &t = outp[d];
-                if (t.fx) { b.cable(sb, 0, t.l, Dst::In, 0); b.cable(sb, 1, t.l, Dst::In, 1); }
-                else if (t.pair) { b.cable(sb, 0, t.l, Dst::In, 0); b.cable(sb, 1, t.r, Dst::In, 0); }
-                else b.cable(sb, 0, t.l, Dst::In, 0);                // (the voices are centred: left = right)
-                t.in++;
-                send_to[bus] = d;
+    // ---- modulators, each with all its targets: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth). A
+    //      target that runs once makes the modulator global, if it can be (an LFO, an envelope); a node that runs per voice cannot reach a
+    //      target that runs once (skipped); a target that is a pair (a channel each) gets the cable twice.
+    for (int i = 0; i < count; i++) {
+        const rack_slot_t &s = rack.slot[i];
+        if (!rack_slot_is_mod(&rack, i)) continue;
+        if (s.type == MOD_OSC && !mod_osc[i]) continue;              // (not built here, or its targets are gone)
+        ModT tg[RACK_MOD_MAX];
+        const int nt = mod_targets(i, tg);
+        if (!nt) continue;
+        int first_global = -1;                                       // a target that runs once: the modulator runs once too (its gate: that target's)
+        for (int k = 0; k < nt && first_global < 0; k++) if (tgt_global[tg[k].ti]) first_global = tg[k].ti;
+        const bool to_global = first_global >= 0;
+        const int id = node_of(s.id);
+        bool per_voice = !to_global;                                 // the node runs per voice: no target that runs once
+        if (s.type == MOD_VEL) {                                     // the note's velocity: no node of its own, a cable from the note per target
+            for (int k = 0; k < nt; k++) {                           // (a target that runs once: from the newest key, GateIn's "vel")
+                const Target &tt = tgt[tg[k].ti];
+                const bool g = tgt_global[tg[k].ti];
+                const q15 dv = qd(tg[k].depth / tg[k].dt.range);
+                if (g) ensure_gate_in();
+                const int from = g ? RN_GATE_IN : RN_NOTE, port = g ? 3 : 2;
+                b.cable(from, port, tt.node, Dst::Param, tg[k].dt.dst, dv);
+                if (tt.node2) b.cable(from, port, tt.node2, Dst::Param, tg[k].dt.dst, dv);
             }
-            const bool muted = rack.slot[a].type == MOD_OSC && rack.slot[a].v[MP_OC_MUTE] > 0.5f;
-            b.cable(outp[a].l, outp[a].pl, vca, Dst::In, 0, muted ? 0 : c.amt >= 1.0f ? kUnity : qd(c.amt));
             continue;
         }
-        if (outp[a].shared != outp[d].shared) continue;
-        if (rack_audio_reaches(&rack, d, a)) continue;
-        Out &o = outp[a], &t = outp[d];
-        if (t.in >= kMaxFanIn - (t.fx || t.pair ? 0 : 1)) continue;
-        const bool muted = rack.slot[a].type == MOD_OSC && rack.slot[a].v[MP_OC_MUTE] > 0.5f;
-        const q15 g = muted ? 0 : c.amt >= 1.0f ? kUnity : qd(c.amt);
-        if (t.fx) { b.cable(o.l, o.pl, t.l, Dst::In, 0, g); b.cable(o.r, o.pr, t.l, Dst::In, 1, g); }
-        else if (t.pair) { b.cable(o.l, o.pl, t.l, Dst::In, 0, g); b.cable(o.r, o.pr, t.r, Dst::In, 0, g); }
-        else if (o.l != o.r || o.pl != o.pr) { const q15 h = static_cast<q15>(g / 2); b.cable(o.l, o.pl, t.l, Dst::In, 0, h); b.cable(o.r, o.pr, t.l, Dst::In, 0, h); t.in++; }
-        else b.cable(o.l, o.pl, t.l, Dst::In, 0, g);
-        t.in++;
-    }
-
-    if (synth_type_is_rack(cfg.type)) {
-        // ---- modulators (of both branches and row M; a target that was not built is not supported), each with all its targets: its first
-        //      (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth). A target that runs once (shared) makes the
-        //      modulator global, if it can be (an LFO, an envelope); a node that runs per voice cannot reach a shared target (skipped);
-        //      a target that is a pair (a channel each) gets the cable twice.
-        for (int i = 0; i < rack.count; i++) {
-            const rack_slot_t &s = rack.slot[i];
-            if (!rack_slot_is_mod(&rack, i)) continue;
-            if (s.type == MOD_OSC && !mod_osc[i]) continue;          // (its targets are gone)
-            ModT tg[RACK_MOD_MAX];
-            const int nt = mod_targets(i, tg);
-            if (!nt) continue;
-            int first_global = -1;                                   // a shared target: the modulator runs once too (its gate: that target's)
-            for (int k = 0; k < nt && first_global < 0; k++) if (tgt_global[tg[k].ti]) first_global = tg[k].ti;
-            const bool to_global = first_global >= 0;
-            const int id = node_of(s.id);
-            bool per_voice = !to_global;                             // the node runs per voice: no shared target
-            if (s.type == MOD_VEL) {                                 // the note's velocity: no node of its own, a cable from the note per target
-                for (int k = 0; k < nt; k++) {                       // (a shared target: from the newest key, GateIn's "vel")
-                    const Target &tt = tgt[tg[k].ti];
-                    const bool g = tgt_global[tg[k].ti];
-                    const q15 dv = qd(tg[k].depth / tg[k].dt.range);
-                    if (g) ensure_gate_in();
-                    const int from = g ? RN_GATE_IN : RN_NOTE, port = g ? 3 : 2;
-                    b.cable(from, port, tt.node, Dst::Param, tg[k].dt.dst, dv);
-                    if (tt.node2) b.cable(from, port, tt.node2, Dst::Param, tg[k].dt.dst, dv);
-                }
-                continue;
+        bool reach = false;                                          // (a node only when some target can be reached from it)
+        for (int k = 0; k < nt; k++) reach |= !tgt_global[tg[k].ti] || (s.type == MOD_LFO || s.type == MOD_ENV || s.type == MOD_FOLLOW);
+        if (!reach) continue;
+        if (s.type == MOD_LFO) {
+            NodeDesc *l = b.add(id, to_global ? T_LFO_G : T_LFO_V);
+            if (!l) break;
+            l->param[LFO_SHAPE] = lfo_shape(static_cast<int>(s.v[MP_LF_SHAPE]));
+            l->param[LFO_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_LF_RATE])));
+        } else if (s.type == MOD_OSC) {
+            per_voice = true;                                        // the node already exists: it is the oscillator (a voice cannot reach what runs once)
+        } else if (s.type == MOD_ENV) {
+            NodeDesc *e = b.add(id, to_global ? T_ENV_G : T_ENV);
+            if (!e) break;
+            e->param[ENV_ATTACK] = ms_i(s.v[MP_EN_A]); e->param[ENV_DECAY] = ms_i(s.v[MP_EN_D]);
+            e->param[ENV_SUSTAIN] = q(s.v[MP_EN_S]); e->param[ENV_RELEASE] = ms_i(s.v[MP_EN_R]);
+            e->param[ENV_HOLD] = static_cast<int32_t>(s.v[MP_EN_HOLD]); e->param[ENV_START] = q(s.v[MP_EN_START]);
+            e->param[ENV_A_CURVE] = q(s.v[MP_EN_ACV] / 100.0); e->param[ENV_D_CURVE] = q(s.v[MP_EN_DCV] / 100.0); e->param[ENV_R_CURVE] = q(s.v[MP_EN_RCV] / 100.0);
+            if (to_global) { ensure_gate_in(); b.cable(RN_GATE_IN, gate_of[first_global], id, Dst::In, 0); } else b.cable(RN_NOTE, 1, id, Dst::In, 0);
+            tail_ms = std::max(tail_ms, static_cast<double>(s.v[MP_EN_R]) + s.v[MP_EN_HOLD]);   // (a voice lives through its release)
+        } else if (s.type == MOD_EG) {
+            per_voice = true;                                        // (no global EG yet: a target that runs once is not realised)
+            NodeDesc *e = b.add(id, T_EG);
+            if (!e) break;
+            for (int pt = 0; pt < 4; pt++) {
+                e->param[EG_T1 + 3 * pt] = static_cast<int32_t>(s.v[3 * pt]);
+                e->param[EG_L1 + 3 * pt] = q(s.v[3 * pt + 1] / 100.0);
+                e->param[EG_C1 + 3 * pt] = q(s.v[3 * pt + 2] / 100.0);
             }
-            bool reach = false;                                      // (a node only when some target can be reached from it)
-            for (int k = 0; k < nt; k++) reach |= !tgt_global[tg[k].ti] || (s.type == MOD_LFO || s.type == MOD_ENV || s.type == MOD_FOLLOW);
-            if (!reach) continue;
-            if (s.type == MOD_LFO) {
-                NodeDesc *l = b.add(id, to_global ? T_LFO_G : T_LFO_V);
-                if (!l) break;
-                l->param[LFO_SHAPE] = lfo_shape(static_cast<int>(s.v[MP_LF_SHAPE]));
-                l->param[LFO_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_LF_RATE])));
-            } else if (s.type == MOD_OSC) {
-                per_voice = true;                                    // the node already exists: it is the chain's oscillator (a voice cannot reach the shared chain)
-            } else if (s.type == MOD_ENV) {
-                NodeDesc *e = b.add(id, to_global ? T_ENV_G : T_ENV);
-                if (!e) break;
-                e->param[ENV_ATTACK] = ms_i(s.v[MP_EN_A]); e->param[ENV_DECAY] = ms_i(s.v[MP_EN_D]);
-                e->param[ENV_SUSTAIN] = q(s.v[MP_EN_S]); e->param[ENV_RELEASE] = ms_i(s.v[MP_EN_R]);
-                e->param[ENV_HOLD] = static_cast<int32_t>(s.v[MP_EN_HOLD]); e->param[ENV_START] = q(s.v[MP_EN_START]);
-                e->param[ENV_A_CURVE] = q(s.v[MP_EN_ACV] / 100.0); e->param[ENV_D_CURVE] = q(s.v[MP_EN_DCV] / 100.0); e->param[ENV_R_CURVE] = q(s.v[MP_EN_RCV] / 100.0);
-                if (to_global) { ensure_gate_in(); b.cable(RN_GATE_IN, gate_of[first_global], id, Dst::In, 0); } else b.cable(RN_NOTE, 1, id, Dst::In, 0);
-            } else if (s.type == MOD_EG) {
-                per_voice = true;                                    // (no global EG yet: a shared target is not realised)
-                NodeDesc *e = b.add(id, T_EG);
-                if (!e) break;
-                for (int pt = 0; pt < 4; pt++) {
-                    e->param[EG_T1 + 3 * pt] = static_cast<int32_t>(s.v[3 * pt]);
-                    e->param[EG_L1 + 3 * pt] = q(s.v[3 * pt + 1] / 100.0);
-                    e->param[EG_C1 + 3 * pt] = q(s.v[3 * pt + 2] / 100.0);
-                }
-                e->param[EG_SUSTAIN] = static_cast<int32_t>(s.v[MP_EG_SUS]); e->param[EG_RELEASE] = ms_i(s.v[MP_EG_REL]);
-                e->param[EG_RCURVE] = q(s.v[MP_EG_RCV] / 100.0); e->param[EG_ONESHOT] = s.v[MP_EG_ONE] > 0.5f ? 1 : 0;
-                b.cable(RN_NOTE, 1, id, Dst::In, 0);
-            } else if (s.type == MOD_FOLLOW) {
-                if (!outp[i].built) continue;                        // (built above, with its inputs; nothing into it: no node)
-                per_voice = !ef_global[i];
-            } else {
-                continue;                                            // MS: its lanes, below
-            }
-            // A follower's cable is one block late (a delayed cable) where it closes a loop: a target whose audio reaches what the follower
-            // listens to (it follows itself: a compressor, an auto-wah on its own filter), or a voice target of a shared follower (which
-            // reads the voices' sum). Elsewhere it is direct, so a slow target keeps its once-a-block reading.
-            auto ef_late = [&](int ti) {
-                if (s.type != MOD_FOLLOW) return false;
-                if (ef_global[i] && !tgt_global[ti]) return true;
-                for (int k = 0; k < rack.n_cables; k++) {
-                    const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == s.id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
-                    if (a != RACK_NONE && (a == ti || rack_audio_reaches(&rack, ti, a))) return true;
-                }
-                return false;
-            };
-            for (int k = 0; k < nt; k++) {
-                if (per_voice && tgt_global[tg[k].ti]) continue;
-                const Target &tt = tgt[tg[k].ti];
-                const q15 d = qd(tg[k].depth / tg[k].dt.range);      // Dpth is in the target's unit
-                const bool late = ef_late(tg[k].ti);
-                b.cable(id, 0, tt.node, Dst::Param, tg[k].dt.dst, d, late);
-                if (tt.node2) b.cable(id, 0, tt.node2, Dst::Param, tg[k].dt.dst, d, late);
-            }
+            e->param[EG_SUSTAIN] = static_cast<int32_t>(s.v[MP_EG_SUS]); e->param[EG_RELEASE] = ms_i(s.v[MP_EG_REL]);
+            e->param[EG_RCURVE] = q(s.v[MP_EG_RCV] / 100.0); e->param[EG_ONESHOT] = s.v[MP_EG_ONE] > 0.5f ? 1 : 0;
+            b.cable(RN_NOTE, 1, id, Dst::In, 0);
+            tail_ms = std::max(tail_ms, static_cast<double>(s.v[MP_EG_REL]));
+        } else if (s.type == MOD_FOLLOW) {
+            if (!outp[i].built) continue;                            // (built above, with its inputs; nothing into it: no node)
+            per_voice = !ef_global[i];
+        } else {
+            continue;                                                // MS: its lanes, below
         }
-
-        // ---- motion sequencers: one engine node per MS module, one cable per lane that has a realisable target
-        for (int i = 0; i < rack.count && out.ms_count < MS_POOL; i++) {
-            if (rack.slot[i].type != MOD_MSEQ) continue;
-            const ms_pattern_t &pat = *rack_ms_const(&rack, i);
-            int wired[MS_LANES] = {};
-            bool any = false;
-            for (int l = 0; l < MS_LANES; l++) {
-                const ms_lane_t &ln = pat.lane[l];
-                const int ti = ln.tgt_id ? rack_find(&rack, ln.tgt_id) : RACK_NONE;
-                if (ti == RACK_NONE || ti == i || !tgt[ti].supported || !rack_ms_target_ok(static_cast<module_type_t>(rack.slot[ti].type), ln.tgt_param)) continue;
-                wired[l] = ti + 1;
-                any = true;
+        // A follower's cable is one block late (a delayed cable) where it closes a loop: a target whose audio reaches what the follower
+        // listens to (it follows itself: a compressor, an auto-wah on its own filter), or a voice target of a follower that runs once
+        // (which reads the voices' sum). Elsewhere it is direct, so a slow target keeps its once-a-block reading.
+        auto ef_late = [&](int ti) {
+            if (s.type != MOD_FOLLOW) return false;
+            if (ef_global[i] && !tgt_global[ti]) return true;
+            for (int k = 0; k < rack.n_cables; k++) {
+                const int a = rack.cable[k].kind == CABLE_AUDIO && rack.cable[k].to == s.id ? rack_find(&rack, rack.cable[k].from) : RACK_NONE;
+                if (a != RACK_NONE && (a == ti || rack_audio_reaches(&rack, ti, a))) return true;
             }
-            if (!any) continue;
-            const int id = node_of(rack.slot[i].id);
-            if (!b.add(id, T_MSEQ)) break;
-            for (int l = 0; l < MS_LANES; l++) {
-                if (!wired[l]) continue;
-                const ms_lane_t &ln = pat.lane[l];
-                const int ti = wired[l] - 1;
-                const rack_slot_t &t = rack.slot[ti];
-                DepthTarget dt;
-                if (!depth_target(t, ln.tgt_param, true, dt)) continue;
-                b.cable(id, l, tgt[ti].node, Dst::Param, dt.dst, qd(ln.depth / dt.range));
-                if (tgt[ti].node2) b.cable(id, l, tgt[ti].node2, Dst::Param, dt.dst, qd(ln.depth / dt.range));
-            }
-            MotionBlob &mb = out.ms_blob[out.ms_count];
-            for (int l = 0; l < MS_LANES; l++) {
-                for (int k = 0; k < MS_STEPS; k++) mb.val[l][k] = pat.lane[l].val[k];
-                mb.active[l] = pat.lane[l].active;
-                mb.linear[l] = pat.lane[l].linear;
-                mb.bipolar[l] = pat.lane[l].bipolar;
-            }
-            out.ms_node[out.ms_count++] = id;
+            return false;
+        };
+        for (int k = 0; k < nt; k++) {
+            if (per_voice && tgt_global[tg[k].ti]) continue;
+            const Target &tt = tgt[tg[k].ti];
+            const q15 d = qd(tg[k].depth / tg[k].dt.range);          // Dpth is in the target's unit
+            const bool late = ef_late(tg[k].ti);
+            b.cable(id, 0, tt.node, Dst::Param, tg[k].dt.dst, d, late);
+            if (tt.node2) b.cable(id, 0, tt.node2, Dst::Param, tg[k].dt.dst, d, late);
         }
     }
+
+    // ---- motion sequencers: one engine node per MS module, one cable per lane that has a realisable target
+    for (int i = 0; i < count && out.ms_count < MS_POOL; i++) {
+        if (rack.slot[i].type != MOD_MSEQ || !plays(i)) continue;
+        const ms_pattern_t &pat = *rack_ms_const(&rack, i);
+        int wired[MS_LANES] = {};
+        bool any = false;
+        for (int l = 0; l < MS_LANES; l++) {
+            const ms_lane_t &ln = pat.lane[l];
+            const int ti = ln.tgt_id ? rack_find(&rack, ln.tgt_id) : RACK_NONE;
+            if (ti == RACK_NONE || ti == i || ti >= RACK_MAX || !tgt[ti].supported || !rack_ms_target_ok(static_cast<module_type_t>(rack.slot[ti].type), ln.tgt_param)) continue;
+            wired[l] = ti + 1;
+            any = true;
+        }
+        if (!any) continue;
+        const int id = node_of(rack.slot[i].id);
+        if (!b.add(id, T_MSEQ)) break;
+        for (int l = 0; l < MS_LANES; l++) {
+            if (!wired[l]) continue;
+            const ms_lane_t &ln = pat.lane[l];
+            const int ti = wired[l] - 1;
+            DepthTarget dt;
+            if (!depth_target(rack.slot[ti], ln.tgt_param, true, dt)) continue;
+            b.cable(id, l, tgt[ti].node, Dst::Param, dt.dst, qd(ln.depth / dt.range));
+            if (tgt[ti].node2) b.cable(id, l, tgt[ti].node2, Dst::Param, dt.dst, qd(ln.depth / dt.range));
+        }
+        MotionBlob &mb = out.ms_blob[out.ms_count];
+        for (int l = 0; l < MS_LANES; l++) {
+            for (int k = 0; k < MS_STEPS; k++) mb.val[l][k] = pat.lane[l].val[k];
+            mb.active[l] = pat.lane[l].active;
+            mb.linear[l] = pat.lane[l].linear;
+            mb.bipolar[l] = pat.lane[l].bipolar;
+        }
+        out.ms_node[out.ms_count++] = id;
+    }
+
+    // ---- the voice's end (ADR-054): when it falls silent after its key, at the latest after the longest release of the envelopes (or the
+    //      release fade, the synth's own release) and 400 ms more
+    vo->param[VO_TAIL_MS] = ms_i(std::max(tail_ms, static_cast<double>(kFadeMs)) + 400.0);
     return b.ok;
 }
 

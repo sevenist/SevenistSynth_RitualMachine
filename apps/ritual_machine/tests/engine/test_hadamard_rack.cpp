@@ -14,7 +14,7 @@ TEST(the_hadamard_reverbs_knobs_never_rebuild_the_graph) {
     synth_params_default(&p);
     rack_init(&r);
     rack_m_clear(r);
-    const int k = rack_add_m(&r, MOD_HADAMARD);
+    const int k = rack_append(&r, MOD_HADAMARD);
     CHECK(k != RACK_NONE);
     CHECK(rack_is_fx(MOD_HADAMARD) && rack_type_shared_only(MOD_HADAMARD));
     std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);

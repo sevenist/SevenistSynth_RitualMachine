@@ -1,12 +1,10 @@
 #pragma once
-// Rack -> engine graph (ADR-026). Translates the application's data (rack_t with its general settings, the amp
-// envelope in synth_params_t) into a GraphDesc for the engine, with the same signal semantics as before:
-//   audio modules form one chain per row in slot order; a source (OC) adds to the running signal, a processor (FL, SA) acts on
-//   everything to its left; modulators (LF, EN, an OC with a target) are cables with depth into the target's parameter.
-// Voice:  NoteIn -> [branch b] -> amp VCA (amp envelope) -> VoiceOut input b (voice bus b)     FM mode: NoteIn -> Dx7 -> VoiceOut
-//         (Para: the branch's shared part runs after its BusIn)
-// Master: each branch's output at its MIX level / pan -> row M's modules in slot order -> MasterOut (ADR-041)
-// A branch's shared part (after its Para point) and row M use one builder: mono until a stereo effect, then a node per channel.
+// Rack -> engine graph (ADR-026, ADR-054). Translates the application's data (rack_t with its general settings; synth_params_t for the
+// FM, Strings and Input voices) into a GraphDesc for the engine. The audio is the rack's audio cables; each module runs per voice or once
+// (rack_slot_is_shared). Where per-voice audio enters something that runs once (a module's input, or OUT) the voices are summed on a
+// voice bus: VoiceOut input b -> BusIn b (RN_BUSIN0 + b); a per-voice source with no amplitude envelope on its way goes in through a
+// Para gate (an envelope that runs once follows: paraphony) or a short release fade. FM / Strings: NoteIn -> their voice -> VoiceOut
+// input 0 -> BusIn 0, then into the part that runs once where rack_voice_into says; Input: the AudioIn there. -> MasterOut.
 // Node ids are stable (derived from the rack module ids), so a rebuild keeps the state of untouched modules.
 #include "core/rack.h"
 #include "core/synth_params.h"
@@ -33,16 +31,17 @@ struct RackGraph {
 };
 
 enum RackNode : int {
-    RN_NOTE = 1, RN_AMP_ENV, RN_AMP_VCA, RN_VOICE_OUT, RN_BUS, RN_MASTER, RN_DX7,
+    RN_NOTE = 1, RN_VOICE_OUT, RN_MASTER, RN_DX7,
     RN_STR, RN_STR_FLT_L, RN_STR_FLT_R,     // the Strings type: its voice module and the shared stereo filter
-    RN_GATE_IN, RN_PARA_GATE, RN_PARA_AMP_ENV, RN_PARA_AMP_VCA,   // Para: the keyboard gate, the voice gate, the shared amp
-    RN_AMP_VCA2, RN_PARA_GATE2, RN_PARA_AMP_ENV2, RN_PARA_AMP_VCA2, RN_BUS2,   // the same for the rack's branch 2 (ADR-041; the amp env is shared)
-    RN_PARA_AMP_VCA_R, RN_PARA_AMP_VCA2_R,                           // a branch's shared amp on the right channel, once its shared part is stereo
-    RN_SEND_VCA, RN_SEND_VCA2, RN_SEND_BUS, RN_SEND_BUS2,            // a voice module cabled into a shared one: the voice's amp, then the voices summed
-    RN_AUDIO_IN,                                                     // the Input type: the live input, row M's source (ADR-053)
+    RN_GATE_IN,                             // the keyboard gate of the envelopes that run once
+    RN_AUDIO_IN,                            // the Input type: the live input, its voice (ADR-053)
+    RN_BUSIN0, RN_FADE_ENV = RN_BUSIN0 + RACK_VOICE_BUSES,   // the voice buses' BusIn; the release fade's envelope (per voice)
+    RN_FADE_VCA0, RN_PGATE0 = RN_FADE_VCA0 + RACK_VOICE_BUSES,   // per voice bus: its release fade's VCA, its Para gate
+    RN_IDS_END = RN_PGATE0 + RACK_VOICE_BUSES,
     RN_MODULES = 32,         // module nodes: RN_MODULES + 2 * (rack id % 100) (+1 for the helper node of the same module, or the right channel of a pair)
     RN_EXTRA = 232           // RN_EXTRA + slot: a third node of a module (the envelope of a filter that is a pair), up to 255
 };
+static_assert(RN_IDS_END <= RN_MODULES && RN_MODULES + 2 * RACK_MAX <= RN_EXTRA && RN_EXTRA + RACK_MAX <= 256, "the rack's node ids do not overlap");
 
 // The Pads section's graph (ADR-041 decisions 23, 47-49): the Pads player's four stereo buses (Dry, A, B, C), the three FX chains and
 // the output. `fx` is the pads' FX rack (core/rack.h: rack_t.fx, its rows are the chains FXA / FXB / FXC, its fx_route how they follow

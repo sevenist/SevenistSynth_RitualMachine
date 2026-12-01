@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-01: an empty graph is compiled in the bulk heap
+
+- `engine/core/engine.cpp` (`Engine::load`): a graph with no node (the silence a section switch loads between two graphs) has its plan
+  in the bulk heap. In the fast heap it sat between the old graph's freed modules and split the room the next one is built in: the
+  Ritual Machine's synth came back from the Pads section with 12 KB less fast heap than at a fresh start (its free-routing graph,
+  ADR-054, filled the heap closer than before and showed it). The library's tests: 211 pass.
+
 ## 2026-12-01: tried on the second prototype (no code change)
 
 - **Tried by the user on HWV2 and working**: the USB card reader firmware (`hwv2_card_reader`), the codec's output levels on the

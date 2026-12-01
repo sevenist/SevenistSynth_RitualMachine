@@ -80,6 +80,7 @@ TEST(every_oscillator_plays_a_c3_with_a_timbre_sweep) {
         rack_m_dry(rack);
         rack_clear(&rack);
         CHECK(rack_insert(&rack, 0, MOD_OSC));
+        rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
         rack.slot[0].v[MP_OC_WAVE] = static_cast<float>(wav);
         rack.slot[0].v[MP_OC_PW] = static_cast<float>(kTimbreLo);
         params.amp_env.attack_ms = 2; params.amp_env.decay_ms = 1; params.amp_env.sustain = 1.0f; params.amp_env.release_ms = 100;

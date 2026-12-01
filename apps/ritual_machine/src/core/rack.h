@@ -139,11 +139,11 @@ typedef struct {
 /* ---- The cables: the synth's whole audio (ADR-054) and a modulator's targets after its first.
  *      Audio: an audio module (or RACK_ID_VOICE) into a module that takes audio (or RACK_ID_OUT), at a level, into one of its inputs
  *      (`param`: 0, a Mixer's 0..3). Modulation: a modulator's targets after its first (tgt_id / tgt_param and its Dpth), each with its
- *      parameter and depth. At most RACK_AUDIO_MAX audio cables into an input and out of a module (OUT: RACK_OUT_MAX), RACK_MOD_MAX
+ *      parameter and depth. At most RACK_AUDIO_MAX audio cables out of a module, RACK_IN_MAX into an input (OUT too: the engine's fan-in), RACK_MOD_MAX
  *      targets per modulator. A cable joins modules by id; deleting a module deletes its cables. ---- */
 #define RACK_CABLES    48
 #define RACK_AUDIO_MAX 4
-#define RACK_OUT_MAX   8
+#define RACK_IN_MAX    8
 #define RACK_MOD_MAX   6
 #define RACK_VOICE_BUSES 4     // places where per-voice audio enters something that runs once (OUT included): the engine's voice buses
 typedef enum { CABLE_AUDIO, CABLE_MOD } rack_cable_kind_t;
@@ -187,12 +187,16 @@ bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to 
 int  rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms);   // a copy of a module, a new id (see rack.c); its slot or RACK_NONE
 int  rack_add(rack_t *r, module_type_t type);               // a module at the end of the order, no cables (its drawing row from its type); its slot
 int  rack_append(rack_t *r, module_type_t type);            // the synth: a module at the end of the signal (what went into OUT goes into it, it
-                                                            // into OUT; FM / Strings / Input: the voice into it when nothing went into OUT); its slot
+                                                            // into OUT; nothing went into OUT: the audio modules whose audio goes nowhere, FM /
+                                                            // Strings / Input: their voice); its slot
 int  rack_insert_on_cable(rack_t *r, int k, module_type_t type);   // audio cable k (a -> b) becomes a -> new -> b; its slot, RACK_NONE: refused, unchanged
 // The cables the rows of ADR-041 implied, for patches set up on rows (the tests, the serial `patch` builders): in each of rows 0 and 1
-// (Modular) a source adds to the running signal and a processor takes it; the rows' ends meet in row M's first processor (FM, Strings,
+// (Modular) a source adds to the running signal (n sources into one processor at 1 / sqrt(n) each, as the rows summed) and a processor takes it; the rows' ends meet in row M's first processor (FM, Strings,
 // Input: the voice), row M runs in order, its end into OUT. Audio modules only; the cables already there stay.
 void rack_cables_from_rows(rack_t *r);
+// The effects after the voices go (what the old row M held): the audio modules that run once whatever the Para switches say; each
+// deleted with its path kept (rack_delete). A Para module stays.
+void rack_remove_effects(rack_t *r);
 
 // Scope, Para (ADR-054)
 bool rack_is_fx(module_type_t t);                // an FX module

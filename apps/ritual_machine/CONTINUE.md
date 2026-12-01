@@ -17,10 +17,11 @@ are the ADRs.
 - [x] **ADR-054 step 1, the model** (2026-12-01, branch `graph-routing`): the rack a graph, the UI on it; 292 UI tests pass. My
   choices to confirm are in the ADR's "Chosen by me in step 1" (the FM voice in the per-voice part's place, the Mixer mono per voice,
   Delete keeping the path). **The engine side does not build until step 2.**
-- [ ] **ADR-054 steps 2-6** (one commit each): 2 the engine bridge (`rack_graph.cpp` from the cables, `rack_voice_into`, the voice's
-  end, a fade where no envelope; the engine tests rewritten, the serial `patch` builders through `rack_cables_from_rows`), 3 the map and
-  node pages (its own layout; ask the user's "default view" question there), 4 FM / Strings / Input source nodes, 5 the Studio's RITUAL
-  tab, 6 docs + the user's try on HWV2 (from: user)
+- [x] **ADR-054 step 2, the engine bridge** (2026-12-01): the graph plays (154 engine tests, 292 UI tests); the release fade, the Para
+  gates, the voice buses. Not flashed, not heard on the board.
+- [ ] **ADR-054 steps 3-6** (one commit each): 3 the map and node pages (its own layout; ask the user's "default view" question there),
+  4 FM / Strings / Input source nodes (step 2 already plays them through `rack_voice_into`: what is left is their node on the map and
+  any per-voice effects after them), 5 the Studio's RITUAL tab (it does not build since step 1), 6 docs + the user's try on HWV2 (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
 

@@ -28,6 +28,7 @@ void make_rack(rack_t &r, synth_params_t &p) {
     r.slot[0].v[MP_OC_WAVE] = static_cast<float>(rack_wave_pos(3));
     r.cfg.type = SYNTH_MODULAR;
     r.cfg.voices = 2;
+    rack_cables_from_rows(&r);                                          // (set up on rows: OC (-> FL) -> OUT, ADR-054)
     p.amp_env.attack_ms = 1; p.amp_env.decay_ms = 1; p.amp_env.sustain = 1.0f; p.amp_env.release_ms = 50;
     p.amp_env.a_curve = p.amp_env.d_curve = p.amp_env.r_curve = 0;
 }
@@ -62,7 +63,11 @@ TEST(every_mix_is_a_target_in_percent) {
     CHECK_EQ(rack_mix_param(MOD_COMP), -1);
 }
 
-// Shared (row M): a global LFO's cable into the node's Mix; per voice (a branch's cheap effect, the resonator, the saturator): the voice LFO's.
+// A module on the oscillator's path into OUT (ADR-054: onto that cable); its slot.
+int on_path(rack_t &r, module_type_t t) { const int k = rack_audio_cable(&r, 0, RACK_OUT, 0); CHECK(k >= 0); return rack_insert_on_cable(&r, k, t); }
+
+// Once (at the end, a heavy effect or a Para one): a global LFO's cable into the node's Mix; per voice (a cheap effect on the path, the
+// resonator, the saturator): the voice LFO's.
 TEST(a_modulator_reaches_a_mix_shared_or_per_voice) {
     struct Case { module_type_t t; bool row_m; int dst; };
     const Case cases[] = {{MOD_REVERB, true, RVB_MIX}, {MOD_DELAY, true, DLY_MIX}, {MOD_CHORUS, true, CHR_MIX}, {MOD_HADAMARD, true, HDM_MIX},
@@ -71,9 +76,10 @@ TEST(a_modulator_reaches_a_mix_shared_or_per_voice) {
     for (const Case &c : cases) {
         rack_t r; synth_params_t p;
         make_rack(r, p);
-        const int fx = c.row_m ? rack_add_m(&r, c.t) : (rack_insert_row(&r, 1, 0, c.t) ? 1 : RACK_NONE);
+        const int fx = c.row_m ? rack_append(&r, c.t) : on_path(r, c.t);
         CHECK(fx != RACK_NONE);
         if (fx == RACK_NONE) continue;
+        if (c.row_m && rack_can_para(&r, fx)) CHECK(rack_set_para(&r, fx, true));   // (the old row M ran once)
         CHECK(rack_insert_row(&r, r.count, 0, MOD_LFO));
         const int lfo = r.count - 1;
         CHECK(rack_mod_connect(&r, lfo, fx, rack_mix_param(c.t)));
@@ -91,9 +97,9 @@ TEST(a_follower_ducks_a_shared_delays_mix) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     CHECK(rack_insert_row(&r, 1, 0, MOD_FOLLOW));
-    const int ef = 1, dl = rack_add_m(&r, MOD_DELAY);
+    const int ef = 1, dl = rack_append(&r, MOD_DELAY);
     CHECK(dl != RACK_NONE);
-    CHECK(rack_audio_connect(&r, 0, ef));
+    CHECK(rack_audio_connect(&r, 0, ef, 0));
     CHECK(rack_mod_connect(&r, ef, dl, rack_mix_param(MOD_DELAY)));
     r.slot[ef].v[MP_EF_DEPTH] = -100.0f;
     RackGraph rg;

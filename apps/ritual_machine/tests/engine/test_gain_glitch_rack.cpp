@@ -28,11 +28,14 @@ void make_rack(rack_t &r, synth_params_t &p) {
     r.slot[0].v[MP_OC_WAVE] = static_cast<float>(rack_wave_pos(3));
     r.cfg.type = SYNTH_MODULAR;
     r.cfg.voices = 2;
+    rack_cables_from_rows(&r);                                          // (set up on rows: OC (-> FL) -> OUT, ADR-054)
     p.amp_env.attack_ms = 1; p.amp_env.decay_ms = 1; p.amp_env.sustain = 1.0f; p.amp_env.release_ms = 50;
     p.amp_env.a_curve = p.amp_env.d_curve = p.amp_env.r_curve = 0;
 }
 
 int node_of_slot(const rack_t &r, int slot) { return RN_MODULES + 2 * (r.slot[slot].id % 100); }
+// A module on the oscillator's path into OUT (ADR-054: onto that cable); its slot.
+int on_path(rack_t &r, module_type_t t) { const int k = rack_audio_cable(&r, 0, RACK_OUT, 0); CHECK(k >= 0); return rack_insert_on_cable(&r, k, t); }
 int type_of_node(const RackGraph &rg, int id) {
     for (int i = 0; i < rg.g.n_nodes; i++) if (rg.g.node[i].id == id) return rg.g.node[i].type;
     return -1;
@@ -83,13 +86,14 @@ TEST(gain_and_glitch_are_effects_with_their_targets) {
     CHECK(!rack_mparam_is_continuous(MOD_GLITCH, MP_GL_DIV));
 }
 
-// Per voice before a Para point, once after it, once in row M; its values as the engine's.
+// Per voice on the oscillator's path, once with its Para on, once after a delay; its values as the engine's.
 TEST(gain_runs_where_it_sits_and_scales_the_sound) {
     struct Case { bool para, row_m; int type; };
     for (const Case &c : {Case{false, false, T_GAIN_V}, Case{true, false, T_GAIN}, Case{false, true, T_GAIN}}) {
         rack_t r; synth_params_t p;
         make_rack(r, p);
-        const int gn = c.row_m ? rack_add_m(&r, MOD_GAIN) : (rack_insert_row(&r, 1, 0, MOD_GAIN) ? 1 : RACK_NONE);
+        if (c.row_m) CHECK(rack_append(&r, MOD_DELAY) != RACK_NONE);
+        const int gn = c.row_m ? rack_append(&r, MOD_GAIN) : on_path(r, MOD_GAIN);
         CHECK(gn != RACK_NONE);
         if (gn == RACK_NONE) continue;
         r.slot[gn].para = c.para;
@@ -103,10 +107,10 @@ TEST(gain_runs_where_it_sits_and_scales_the_sound) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     const double dry = rms(r, p);
-    CHECK(rack_insert_row(&r, 1, 0, MOD_GAIN));
-    r.slot[1].v[MP_GN_LVL] = 0.5f;
+    const int g = on_path(r, MOD_GAIN);
+    r.slot[g].v[MP_GN_LVL] = 0.5f;
     const double half = rms(r, p);
-    r.slot[1].v[MP_GN_LVL] = 0;
+    r.slot[g].v[MP_GN_LVL] = 0;
     const double none = rms(r, p);
     std::printf("    the saw %.0f; through Lvl 0.5 %.0f; Lvl 0 %.0f\n", dry, half, none);
     CHECK(std::fabs(half / dry - 0.5) < 0.02);
@@ -118,12 +122,11 @@ TEST(a_modulator_moves_the_gains_level_and_the_glitchs_act) {
     {
         rack_t r; synth_params_t p;
         make_rack(r, p);
-        CHECK(rack_insert_row(&r, 1, 0, MOD_GAIN));
-        CHECK(rack_insert_row(&r, 2, 0, MOD_LFO));
-        CHECK(rack_mod_connect(&r, 2, 1, 0));
+        const int g = on_path(r, MOD_GAIN), lf = rack_add(&r, MOD_LFO);
+        CHECK(rack_mod_connect(&r, lf, g, 0));
         RackGraph rg;
         CHECK(loads(r, p, rg));
-        const int k = param_cable(rg, node_of_slot(r, 2), node_of_slot(r, 1), GAIN_LEVEL);
+        const int k = param_cable(rg, node_of_slot(r, lf), node_of_slot(r, g), GAIN_LEVEL);
         CHECK(k >= 0);
         CHECK(k >= 0 && std::abs(rg.g.edge[k].depth - 16384) < 400);        // the LFO's default: 50 % of the level's range
     }
@@ -131,9 +134,9 @@ TEST(a_modulator_moves_the_gains_level_and_the_glitchs_act) {
         rack_t r; synth_params_t p;
         make_rack(r, p);
         CHECK(rack_insert_row(&r, 1, 0, MOD_FOLLOW));
-        const int gl = rack_add_m(&r, MOD_GLITCH);
+        const int gl = rack_append(&r, MOD_GLITCH);
         CHECK(gl != RACK_NONE);
-        CHECK(rack_audio_connect(&r, 0, 1));
+        CHECK(rack_audio_connect(&r, 0, 1, 0));
         CHECK(rack_mod_connect(&r, 1, gl, 0));
         RackGraph rg;
         CHECK(loads(r, p, rg));
@@ -142,18 +145,18 @@ TEST(a_modulator_moves_the_gains_level_and_the_glitchs_act) {
     }
 }
 
-// The Glitch in a branch starts its shared part (like a delay); with Act off the sound goes through it unchanged.
+// The Glitch always runs once (like a delay); with Act off the sound goes through it unchanged.
 TEST(the_glitch_runs_once_and_passes_the_sound_while_off) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     const double dry = rms(r, p);
-    CHECK(rack_insert_row(&r, 1, 0, MOD_GLITCH));
-    CHECK(rack_slot_is_shared(&r, 1));
+    const int gl = on_path(r, MOD_GLITCH);
+    CHECK(rack_slot_is_shared(&r, gl));
     RackGraph rg;
     CHECK(loads(r, p, rg));
-    CHECK_EQ(type_of_node(rg, node_of_slot(r, 1)), T_GLITCH);
+    CHECK_EQ(type_of_node(rg, node_of_slot(r, gl)), T_GLITCH);
     const double through = rms(r, p);
-    r.slot[1].v[MP_GL_ACT] = 1;                                             // on from the start: it repeats the silence before the note
+    r.slot[gl].v[MP_GL_ACT] = 1;                                             // on from the start: it repeats the silence before the note
     const double on = rms(r, p);
     std::printf("    the saw %.0f; through the glitch, Act 0: %.0f, Act 1: %.0f\n", dry, through, on);
     CHECK(std::fabs(through / dry - 1.0) < 0.01);
@@ -182,7 +185,7 @@ TEST(the_pads_fx_chains_take_gain_and_glitch) {
 TEST(the_glitchs_values_move_live_and_repeat_plays_the_note_before_act) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    const int gl = rack_add_m(&r, MOD_GLITCH);
+    const int gl = rack_append(&r, MOD_GLITCH);
     CHECK(gl != RACK_NONE);
     std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);
     CHECK_EQ(engine_synth_init(fast.data(), fast.size(), bulk.data(), bulk.size()), 0);

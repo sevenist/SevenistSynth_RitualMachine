@@ -36,7 +36,7 @@ struct InApp {
         params.in.level = 1.0f;
     }
     ~InApp() { engine_synth_set_input(nullptr); engine_synth_shutdown(); }
-    void build() { engine_synth_build(&rack, &params); }
+    void build() { rows_cabled(rack); engine_synth_build(&rack, &params); }
     void live() { engine_synth_set_params(&rack, &params); }
     // the last frame after `seconds` (the input is steady: every frame is the same once the master's ramp is over)
     void last(double seconds, double *l, double *r) {
@@ -78,7 +78,7 @@ TEST(input_type_plays_the_input_through_row_m) {
     a.last(0.05, &l, &r);
     CHECK_NEAR(l, 16000, 2);
 
-    const int gn = rack_add_m(&a.rack, MOD_GAIN);                   // row M's chain processes it: a Gain at half
+    const int gn = rack_append(&a.rack, MOD_GAIN);                   // row M's chain processes it: a Gain at half
     CHECK(gn != RACK_NONE);
     a.rack.slot[gn].v[MP_GN_LVL] = 0.5f;
     a.rack.slot[gn].v[MP_GN_GAIN] = 0;

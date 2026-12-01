@@ -92,6 +92,7 @@ TEST(sm_module_plays_the_assigned_file_at_the_played_pitch) {
     params.amp_env.attack_ms = 2; params.amp_env.sustain = 1.0f;
     rack_clear(&rack);
     CHECK(rack_insert(&rack, 0, MOD_SAMPLER));
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_SM_FILE] = 1;                                         // the catalog's first file
     rack.slot[0].v[MP_SM_LOOP] = 0;                                         // File default (none here)
     engine_synth_build(&rack, &params);
@@ -131,6 +132,7 @@ TEST(sm_slices_start_where_asked_and_drum_mode_ignores_the_note) {
     params.amp_env.attack_ms = 2; params.amp_env.sustain = 1.0f; params.amp_env.release_ms = 20;
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_SAMPLER);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_SM_FILE] = 1;
     rack.slot[0].v[MP_SM_TRACK] = 1;                                        // Drum: original speed whatever the key
     rack.slot[0].v[MP_SM_SMODE] = 1;                                        // stop at the next slice
@@ -167,6 +169,7 @@ TEST(a_file_that_is_not_in_the_library_makes_no_sound_and_no_node) {
     synth_params_default(&params);
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_SAMPLER);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[0].v[MP_SM_FILE] = 9;                                         // beyond the library
     engine_synth_build(&rack, &params);
     engine_synth_note_on(69);
@@ -207,6 +210,7 @@ TEST(a_pending_file_is_converted_when_a_sampler_uses_it) {
     params.amp_env.attack_ms = 2; params.amp_env.sustain = 1.0f;
     rack_clear(&rack);
     rack_insert(&rack, 0, MOD_SAMPLER);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     // not assigned: nothing converted
     engine_synth_build(&rack, &params);
     CHECK_EQ(g_lazy_conversions, 0);

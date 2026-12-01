@@ -51,13 +51,13 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | --- | --- |
 | `patch startup` | the default patch: four oscillator engines (Karplus, Modal, Supersaw, Additive) into one filter, delay and reverb |
 | `patch sampler F L` | one sampler into one filter, every effect off. F = file index from `samples`; L = loop mode: 0 as in the file, 1 off, 2 forward, 3 ping-pong |
-| `patch para N V` | N Strng oscillators (1..8, saw, detuned, every third one an octave up) into one filter with Para on (ADR-041), V voices (1..8). Defaults: 4 and 4 |
-| `patch strings` | switches the current synth to the Strings type (keeps its pages and row M's effects) |
-| `patch input` | switches the current synth to the Input type: the board's input jack through row M (ADR-053) |
+| `patch para N V` | N Strng oscillators (1..8, saw, detuned, every third one an octave up) into one filter with Para on, it into OUT (ADR-054), V voices (1..8). Defaults: 4 and 4 |
+| `patch strings` | switches the current synth to the Strings type (keeps its pages and the effects that run once: its voice takes the per-voice part's place, ADR-054) |
+| `patch input` | switches the current synth to the Input type: the board's input jack through the effects that run once (ADR-053, ADR-054) |
 | `patch print` | prints the working sound as its patch text (the `.preset` format), one `[PATCH] ` line each between `[CMD] patch print begin` and `end`; changes nothing. To read a sound on the board without its card |
 | `mode mono [G] [L]` | Voices 1 = mono (Modular or FM, ADR-041). G = glide index 0..6 (Off, 25, 50, 100, 200, 400, 800 ms), L = legato 0 / 1. Omitted values stay as they are |
 | `mode poly` | 8 voices when the synth was mono (a voice count above 1 stays) |
-| `mode para [E]` | Para on the first filter of branch 1 (8 voices if it was mono). E = envelope policy of that Para point: 0 Legato, 1 Retrig, 2 Voice |
+| `mode para [E]` | Para on the first filter (8 voices if it was mono). E = how the envelopes that run once after it follow the keys: 0 Legato, 1 Retrig (one amp per voice: a Gain and an envelope before the Para filter, ADR-054) |
 | `voices N` | voice count of Modular / FM, 1..8 (1 = mono; Strings has its own 1..32, set on its GENERAL page) |
 
 ### Sound settings (live, no rebuild unless noted)
@@ -68,7 +68,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `eng a b c d` | engines of the first 1..4 oscillators that already use an engine (Wav set to an engine): 0 Karplus, 1 Modal, 2 FM2, 3 Fold, 4 Supersaw, 5 Vowel, 6 Additive, 7 Dust, 8 Strng. Plain-wave oscillators are skipped |
 | `mi M [T] [MO] [H]` | every oscillator of the rack plays Mutable Instruments model M (rebuilds): a number, a name as `mi list` prints it (any case), `next` or `prev`. Optional values, 0..1 each: T = timbre (kept within 0.05..0.95), MO = morph, H = harmonics; a value left out stays as it is. Answers with the model and the number of oscillators changed. `mi list` prints every model with its number and changes nothing |
 | `str F V` | Strings settings (rebuilds): `wave` 0 Saw / 1 Pulse / 2 Tri, `osc` 0 Naive / 1 Mip, `det` cents, `mix` 0..1, `lvl` 0..1, `lp` 0 / 1 (voice low-pass), `ftype` 0..8 (shared filter, same numbers as `flt`), `fx 0` = row M emptied (no effects) |
-| `fx C [v0 .. v7]` | appends module C to row M (ADR-041: the effects are rack modules) with its values in the module's own units, as its page shows them (missing ones = defaults; rebuilds). C = the RACK tab's code: SA, FL, TR, EQ, RG (Ring / Shift), PH, FG (Flanger), CP, DL, RV, CH, SP (Spectral), CB (Cab), ES (Ensemble), HD (Hadamard: Mix, Dec s, Size, Damp, Diff, Mod). Spectral values: Mode (0 Thru, 1 Freeze, 2 Gate, 3 Robot, 4 Whisper, 5 Pitch), Shft (semitones), Amt (0..1), Mix (0..1), Hold (0 / 1), Lo, Hi (Hz). Example: `fx SP 5 7` = a Spectral module pitching up a fifth. `fx clear` empties row M |
+| `fx C [v0 .. v7]` | appends module C at the end of the signal, before OUT, running once (its Para on where it has one: the old row M, ADR-054) with its values in the module's own units, as its page shows them (missing ones = defaults; rebuilds). C = the RACK tab's code: SA, FL, TR, EQ, RG (Ring / Shift), PH, FG (Flanger), CP, DL, RV, CH, SP (Spectral), CB (Cab), ES (Ensemble), HD (Hadamard: Mix, Dec s, Size, Damp, Diff, Mod). Spectral values: Mode (0 Thru, 1 Freeze, 2 Gate, 3 Robot, 4 Whisper, 5 Pitch), Shft (semitones), Amt (0..1), Mix (0..1), Hold (0 / 1), Lo, Hi (Hz). Example: `fx SP 5 7` = a Spectral module pitching up a fifth. `fx clear` removes the effects that run once (the old row M; a Para module stays, the path is kept) |
 
 ### Information and measurement
 
@@ -215,7 +215,6 @@ release
 ```
 serial_test.py --cmd "patch para 8 4" --chords 1,2,4
 mode para 1            (Retrig)    then: chord 3
-mode para 2            (one amp envelope per voice)
 ```
 
 **Compare the filter types by cost (4 voices):**

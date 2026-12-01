@@ -30,6 +30,7 @@ void make_rack(rack_t &r, synth_params_t &p) {
     r.slot[1].v[MP_FL_CUT] = 30; r.slot[1].v[MP_FL_ENVAMT] = 0;
     r.cfg.type = SYNTH_MODULAR;
     r.cfg.voices = 2;
+    rack_cables_from_rows(&r);                                          // (set up on rows: OC (-> FL) -> OUT, ADR-054)
     p.amp_env.attack_ms = 1; p.amp_env.decay_ms = 1; p.amp_env.sustain = 1.0f; p.amp_env.release_ms = 50;
     p.amp_env.a_curve = p.amp_env.d_curve = p.amp_env.r_curve = 0;
 }
@@ -81,10 +82,10 @@ TEST(the_follower_takes_audio_cables_and_gives_none) {
     CHECK(rack_is_modulator(MOD_FOLLOW) && rack_can_target(MOD_FOLLOW) && !rack_is_audio(MOD_FOLLOW) && rack_takes_audio(MOD_FOLLOW));
     CHECK_EQ(rack_depth_index(MOD_FOLLOW), MP_EF_DEPTH);
     CHECK_EQ(rack_audio_ins(&r, 2), 0);                                 // (no chain into it: it is not in the row's chain)
-    CHECK(rack_audio_can(&r, 0, 2, nullptr, 0));                        // an oscillator into it
-    CHECK(rack_audio_can(&r, 1, 2, nullptr, 0));                        // a filter's output
-    CHECK(!rack_audio_can(&r, 2, 1, nullptr, 0));                       // nothing comes out of it
-    CHECK(rack_audio_connect(&r, 0, 2));
+    CHECK(rack_audio_can(&r, 0, 2, 0, nullptr, 0));                        // an oscillator into it
+    CHECK(rack_audio_can(&r, 1, 2, 0, nullptr, 0));                        // a filter's output
+    CHECK(!rack_audio_can(&r, 2, 1, 0, nullptr, 0));                       // nothing comes out of it
+    CHECK(rack_audio_connect(&r, 0, 2, 0));
     CHECK_EQ(rack_audio_ins(&r, 2), 1);
     CHECK(!rack_slot_is_shared(&r, 2));
     RackGraph rg;
@@ -96,7 +97,7 @@ TEST(a_follower_on_the_oscillator_opens_the_filter_per_voice) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     const double closed = rms(r, p);
-    CHECK(rack_audio_connect(&r, 0, 2));                                // it listens to the oscillator
+    CHECK(rack_audio_connect(&r, 0, 2, 0));                                // it listens to the oscillator
     CHECK(rack_mod_connect(&r, 2, 1, 0));                               // and moves the cutoff
     r.slot[2].v[MP_EF_DEPTH] = 5.0f;                                    // +5 octaves at full level
     RackGraph rg;
@@ -114,7 +115,7 @@ TEST(a_follower_on_the_oscillator_opens_the_filter_per_voice) {
 TEST(a_follower_on_its_own_target_closes_the_loop_one_block_late) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    CHECK(rack_audio_connect(&r, 1, 2));                                // it listens to the filter
+    CHECK(rack_audio_connect(&r, 1, 2, 0));                                // it listens to the filter
     CHECK(rack_mod_connect(&r, 2, 1, 0));                               // and moves that filter's cutoff
     CHECK(rack_mod_connect(&r, 2, 0, 1));                               // and the oscillator's level (before the filter)
     RackGraph rg;
@@ -129,11 +130,11 @@ TEST(a_follower_on_its_own_target_closes_the_loop_one_block_late) {
 TEST(a_follower_of_a_shared_module_runs_once_and_reaches_the_voices_late) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    const int m = rack_add_m(&r, MOD_FILTER);                           // row M: shared
-    CHECK(m != RACK_NONE);
+    const int m = rack_append(&r, MOD_FILTER);                           // at the end, run once (its Para on: the old row M)
+    CHECK(m != RACK_NONE && rack_set_para(&r, m, true));
     r.slot[m].v[MP_FL_CUT] = 15000;
     const int ef = 2;
-    CHECK(rack_audio_connect(&r, m, ef));
+    CHECK(rack_audio_connect(&r, m, ef, 0));
     CHECK(rack_slot_is_shared(&r, ef));
     CHECK(rack_mod_connect(&r, ef, 1, 0));                              // a voice target: branch 1's filter
     CHECK(rack_mod_connect(&r, ef, m, 0));                              // and a shared one: its own source (a loop)
@@ -150,10 +151,11 @@ TEST(a_follower_of_a_shared_module_runs_once_and_reaches_the_voices_late) {
 TEST(a_voice_source_into_a_follower_of_a_shared_target_comes_on_a_send_bus) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    const int m = rack_add_m(&r, MOD_FILTER);
+    const int m = rack_append(&r, MOD_FILTER);
+    CHECK(m != RACK_NONE && rack_set_para(&r, m, true));                 // (run once: the old row M)
     r.slot[m].v[MP_FL_CUT] = 300;
     const int ef = 2;
-    CHECK(rack_audio_connect(&r, 0, ef));                               // the oscillator (per voice)
+    CHECK(rack_audio_connect(&r, 0, ef, 0));                               // the oscillator (per voice)
     CHECK(!rack_slot_is_shared(&r, ef));
     CHECK(rack_mod_connect(&r, ef, m, 0));                              // row M's cutoff: the follower runs once, on the voices' sum
     CHECK(rack_slot_is_shared(&r, ef));
@@ -170,7 +172,7 @@ TEST(a_voice_source_into_a_follower_of_a_shared_target_comes_on_a_send_bus) {
 TEST(the_followers_knobs_never_rebuild_the_graph) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    CHECK(rack_audio_connect(&r, 0, 2));
+    CHECK(rack_audio_connect(&r, 0, 2, 0));
     CHECK(rack_mod_connect(&r, 2, 1, 0));
     std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);
     CHECK_EQ(engine_synth_init(fast.data(), fast.size(), bulk.data(), bulk.size()), 0);

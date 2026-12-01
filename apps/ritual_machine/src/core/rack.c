@@ -537,20 +537,21 @@ bool rack_can_para(const rack_t *r, int slot) {
     return rack_is_processor(t) && !rack_type_voice_only(t) && !rack_type_shared_only(t);
 }
 
-// The places where per-voice audio enters something that runs once (OUT, a module, a follower): the voices are summed there, one
-// engine voice bus each.
+// The places where per-voice audio enters something that runs once (OUT, a module's input, a follower): the voices are summed there,
+// one engine voice bus each (a bus feeds one input: a Mixer that runs once with voices on two inputs takes two).
 int rack_voice_buses(const rack_t *r) {
     if (r->fx) return 0;
-    uint8_t seen[RACK_CABLES];
+    uint16_t seen[RACK_CABLES];
     int n = 0;
     for (int k = 0; k < r->n_cables; k++) {
         const rack_cable_t *c = &r->cable[k];
         if (c->kind != CABLE_AUDIO || c->from == RACK_ID_VOICE) continue;
         const int a = rack_find(r, c->from), b = rack_find_end(r, c->to);
         if (a == RACK_NONE || b == RACK_NONE || rack_slot_is_shared(r, a) || !rack_slot_is_shared(r, b)) continue;
+        const uint16_t key = (uint16_t)(c->to << 4 | (c->param & 15));
         bool dup = false;
-        for (int i = 0; i < n; i++) dup |= seen[i] == c->to;
-        if (!dup) seen[n++] = c->to;
+        for (int i = 0; i < n; i++) dup |= seen[i] == key;
+        if (!dup) seen[n++] = key;
     }
     return n;
 }
@@ -694,8 +695,17 @@ int rack_append(rack_t *r, module_type_t type) {
     const int m = rack_add(r, type);
     if (m == RACK_NONE) return RACK_NONE;
     bool any = false;
-    for (int k = 0; k < r->n_cables; k++)
-        if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].to == RACK_ID_OUT) { r->cable[k].to = r->slot[m].id; r->cable[k].param = 0; any = true; }
+    const bool voice = synth_type_has_voice(r->cfg.type);                    // (their per-voice part does not play: only what runs once counts)
+    for (int k = 0; k < r->n_cables; k++) {
+        rack_cable_t *c = &r->cable[k];
+        if (c->kind != CABLE_AUDIO || c->to != RACK_ID_OUT) continue;
+        const int a = rack_find_end(r, c->from);
+        if (voice && a != RACK_VOICE && (a == RACK_NONE || !rack_slot_is_shared(r, a))) continue;
+        c->to = r->slot[m].id; c->param = 0; any = true;
+    }
+    if (!any && synth_type_is_rack(r->cfg.type))                            // nothing into OUT yet: what goes nowhere goes into it
+        for (int i = 0; i < r->count; i++)
+            if (i != m && rack_slot_is_audio(r, i) && rack_audio_outs(r, i) == 0) any |= rack_audio_connect(r, i, m, 0);
     bool ok = graph_ok(r, NULL, 0, "");
     if (ok && !any && synth_type_has_voice(r->cfg.type)) ok = rack_audio_connect(r, RACK_VOICE, m, 0);
     if (ok) ok = rack_audio_connect(r, m, RACK_OUT, 0);
@@ -730,7 +740,9 @@ void rack_cables_from_rows(rack_t *r) {
                 const rack_slot_t *s = &r->slot[i];
                 if (s->row != row || !info[s->type].audio) continue;
                 if (is_source((module_type_t)s->type)) { run[n++] = s->id; continue; }
-                for (int j = 0; j < n; j++) rack_audio_connect(r, rack_find(r, run[j]), i, 0);
+                if (!n) continue;                                            // nothing to its left: it did nothing (no cables)
+                for (int j = 0; j < n; j++)                                  // n sources summed at 1 / sqrt(n) each, as the rows did
+                    if (rack_audio_connect(r, rack_find(r, run[j]), i, 0) && n > 1) r->cable[r->n_cables - 1].amt = 1.0f / sqrtf((float)n);
                 run[0] = s->id;
                 n = 1;
             }
@@ -745,6 +757,16 @@ void rack_cables_from_rows(rack_t *r) {
         n_end = 1;
     }
     for (int j = 0; j < n_end; j++) rack_audio_connect(r, rack_find_end(r, end[j]), RACK_OUT, 0);
+}
+
+void rack_remove_effects(rack_t *r) {
+    if (r->fx) return;
+    uint8_t para[RACK_MAX];
+    bool once[RACK_MAX] = {false};
+    for (int i = 0; i < r->count; i++) { para[i] = r->slot[i].para; r->slot[i].para = 0; }
+    for (int i = 0; i < r->count; i++) once[i] = rack_slot_is_audio(r, i) && rack_slot_is_shared(r, i);
+    for (int i = 0; i < r->count; i++) r->slot[i].para = para[i];
+    for (int i = r->count - 1; i >= 0; i--) if (once[i]) rack_delete(r, i);
 }
 
 bool rack_set_row(rack_t *r, int slot, int row) {
@@ -981,8 +1003,7 @@ bool rack_audio_can(const rack_t *r, int from, int to, int port, char *why, int 
     if (port < 0 || port >= inputs) return says(why, n, "%s has no such input", name);
     if (rack_audio_cable(r, from, to, port) >= 0) return says(why, n, "Already cabled to %s", name);
     if (rack_audio_outs(r, from) >= RACK_AUDIO_MAX) return says(why, n, "4 audio cables out at most", name);
-    if (to == RACK_OUT ? audio_ins_port(r, to, port) >= RACK_OUT_MAX : audio_ins_port(r, to, port) >= RACK_AUDIO_MAX)
-        return says(why, n, to == RACK_OUT ? "OUT: 8 audio cables in at most" : "%s: 4 audio cables in at most", name);
+    if (audio_ins_port(r, to, port) >= RACK_IN_MAX) return says(why, n, "%s: 8 audio cables in at most", name);
     if (r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
     if (rack_audio_reaches(r, to, from)) return says(why, n, "%s is before it: a loop", name);
     // the graph's rules with the cable in: a resonator fed by something that runs once, the voice buses

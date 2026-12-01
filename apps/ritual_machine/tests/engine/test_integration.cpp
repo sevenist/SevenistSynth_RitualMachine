@@ -29,7 +29,7 @@ struct App {
         rack_m_dry(rack);                       // the demo patch has delay and reverb on (row M); these tests start dry
     }
     ~App() { engine_synth_shutdown(); }
-    void build() { engine_synth_build(&rack, &params); }
+    void build() { rows_cabled(rack); engine_synth_build(&rack, &params); }
     // renders `seconds` of audio; returns the left channel and optionally the right
     std::vector<double> run(double seconds, std::vector<double> *right = nullptr) {
         const int frames = static_cast<int>(seconds * engine_synth_sample_rate());
@@ -163,7 +163,7 @@ TEST(master_effects_add_a_tail_an_echo_and_stereo_width) {
         App a;
         a.params.amp_env.attack_ms = 2; a.params.amp_env.decay_ms = 60; a.params.amp_env.sustain = 0; a.params.amp_env.release_ms = 30;
         rack_m_clear(a.rack);                                                    // row M: chorus -> delay -> reverb
-        const int ch = rack_add_m(&a.rack, MOD_CHORUS), dl = rack_add_m(&a.rack, MOD_DELAY), rv = rack_add_m(&a.rack, MOD_REVERB);
+        const int ch = rack_append(&a.rack, MOD_CHORUS), dl = rack_append(&a.rack, MOD_DELAY), rv = rack_append(&a.rack, MOD_REVERB);
         a.rack.slot[ch].v[MP_CH_MODE] = static_cast<float>(chorus);
         a.rack.slot[dl].v[MP_DL_MIX] = static_cast<float>(dly) / 100.0f;
         a.rack.slot[dl].v[MP_DL_TIME] = 250;
@@ -436,7 +436,7 @@ TEST(fx_rack_slots_run_in_order_and_edit_live) {
         rack_insert(&a.rack, 0, MOD_OSC);
         a.rack.slot[0].v[MP_OC_WAVE] = 3;                                     // SawUp
         a.params.amp_env.attack_ms = 2; a.params.amp_env.sustain = 1.0f;
-        for (int t : {t0, t1, t2}) if (t != kNone) CHECK(rack_add_m(&a.rack, static_cast<module_type_t>(t)) != RACK_NONE);   // row M in order
+        for (int t : {t0, t1, t2}) if (t != kNone) CHECK(rack_append(&a.rack, static_cast<module_type_t>(t)) != RACK_NONE);   // row M in order
         a.build();
         engine_synth_note_on(48);
         *out = a.run(0.5);
@@ -457,7 +457,7 @@ TEST(fx_rack_slots_run_in_order_and_edit_live) {
     rack_clear(&a.rack);
     rack_insert(&a.rack, 0, MOD_OSC);
     a.params.amp_env.attack_ms = 2; a.params.amp_env.decay_ms = 40; a.params.amp_env.sustain = 0; a.params.amp_env.release_ms = 20;
-    const int dl = rack_add_m(&a.rack, MOD_DELAY);
+    const int dl = rack_append(&a.rack, MOD_DELAY);
     a.rack.slot[dl].v[MP_DL_TIME] = 200; a.rack.slot[dl].v[MP_DL_MIX] = 0;
     a.build();
     engine_synth_note_on(60);
@@ -500,7 +500,7 @@ TEST(row_m_builds_every_effect_module_after_the_voices) {
         if (!rack_is_processor(static_cast<module_type_t>(t)) || rack_type_voice_only(static_cast<module_type_t>(t))) continue;
         App a;
         rack_m_clear(a.rack);
-        CHECK(rack_add_m(&a.rack, static_cast<module_type_t>(t)) != RACK_NONE);
+        CHECK(rack_append(&a.rack, static_cast<module_type_t>(t)) != RACK_NONE);
         a.build();
         engine_synth_note_on(57);
         std::vector<double> y = a.run(0.4);
@@ -517,7 +517,7 @@ TEST(fm_voices_feed_row_m) {
         a.rack.cfg.type = SYNTH_FM;
         a.rack.cfg.voices = 8;
         rack_m_clear(a.rack);
-        if (reverb) { const int k = rack_add_m(&a.rack, MOD_REVERB); a.rack.slot[k].v[MP_RV_MIX] = 0.6f; a.rack.slot[k].v[MP_RV_DEC] = 0.9f; }
+        if (reverb) { const int k = rack_append(&a.rack, MOD_REVERB); a.rack.slot[k].v[MP_RV_MIX] = 0.6f; a.rack.slot[k].v[MP_RV_DEC] = 0.9f; }
         a.build();
         engine_synth_note_on(60);
         a.run(0.1);
@@ -530,18 +530,22 @@ TEST(fm_voices_feed_row_m) {
     CHECK(wet > 4.0 * (dry + 1.0));
 }
 
-TEST(mix_level_of_branch_one_is_live) {
+// A cable's level is a live gain (never exactly unity below 1, so a change is a write, not a rebuild): the old MIX level's job.
+TEST(a_cables_level_is_live) {
     App a;
+    const int k = rack_audio_cable(&a.rack, 2, 4, 0);                  // the saturator into the amp's Gain (after it: linear)
+    CHECK(k >= 0);
+    a.rack.cable[k].amt = 0.9f;
     a.build();
     engine_synth_note_on(57);
     a.run(0.3);
     const double full = rms(a.run(0.2));
     const unsigned before = engine_synth_build_count();
-    a.rack.br_lvl[0] = 0.5f;
+    a.rack.cable[k].amt = 0.45f;
     engine_synth_set_params(&a.rack, &a.params);
     a.run(0.05);
     const double half = rms(a.run(0.2));
-    std::printf("    branch 1 level 100 %% rms %.0f, 50 %% rms %.0f\n", full, half);
+    std::printf("    cable at 90 %% rms %.0f, at 45 %% rms %.0f\n", full, half);
     CHECK_EQ(engine_synth_build_count(), before);
     CHECK(half > full * 0.4 && half < full * 0.6);
 }

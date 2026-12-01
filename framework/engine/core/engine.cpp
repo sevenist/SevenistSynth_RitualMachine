@@ -94,7 +94,9 @@ int Engine::find_rec(int id, int type, int nv) const {
 Err Engine::load(const GraphDesc &g, int nvoices) {
     const int nv = nvoices <= 0 ? default_nv_ : (nvoices > kMaxVoices ? kMaxVoices : nvoices);
     Plan *pl = nullptr;
-    Err e = compile_plan(g, reg_, *mem_.fast, nv, &pl, mem_.bulk);      // (the compiler's working tables in the bulk heap)
+    // (the compiler's working tables in the bulk heap; an empty graph, a section switch's silence, compiled there too: in the fast heap it
+    // would sit between the old graph's freed modules and split the room the new graph is built in)
+    Err e = compile_plan(g, reg_, g.n_nodes || !mem_.bulk ? *mem_.fast : *mem_.bulk, nv, &pl, mem_.bulk);
     if (e != Err::Ok) return e;
 
     bool created[kMaxRecs] = {};

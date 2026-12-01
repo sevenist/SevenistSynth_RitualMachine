@@ -1,4 +1,8 @@
-// Dev serial commands (DEV_SERIAL_CMD). Every command, its options and examples: apps/ritual_machine/docs/SERIAL_COMMANDS.md (keep it in step when adding one).
+| para [env 0-1]\n"); return; }        else if (!strcmp(name, "para")) {                 // mode para [env 0 legato / 1 retrig]
+            int f = RACK_NONE;
+            for (int i = 0; i < rk.count && f == RACK_NONE; i++) if (rk.slot[i].type == MOD_FILTER) f = i;
+            if (f == RACK_NONE || !rack_set_para(&rk, f, true)) { Serial.println("[CMD] mode para: no filter that takes Para"); return; }
+            rk.slot[f].penv = (uint8_t)(glide < 0 || glide >= PARA_ENV_COUNT ? 0 : glide);// Dev serial commands (DEV_SERIAL_CMD). Every command, its options and examples: apps/ritual_machine/docs/SERIAL_COMMANDS.md (keep it in step when adding one).
 #if defined(ARDUINO_ARCH_ESP32) && defined(DEV_SERIAL_CMD)
 #include <Arduino.h>
 #include <stdlib.h>
@@ -134,9 +138,7 @@ void vol_sweep_tick() {
     if (dt > g_vs.max_us) g_vs.max_us = dt;
 }
 
-void clear_row_m() {                                                // every module of row M goes (the effects of every synth type, ADR-041)
-    for (int i = g_app->rack.count - 1; i >= 0; i--) if (g_app->rack.slot[i].row == ROW_M) rack_delete(&g_app->rack, i);
-}
+void clear_row_m() { rack_remove_effects(&g_app->rack); }          // the effects after the voices go (the old row M, ADR-054: what runs once)
 
 void run(char *line) {
     char *arg = strchr(line, ' ');
@@ -333,6 +335,7 @@ void run(char *line) {
                 s.v[MP_OC_QUAL] = 1;                                         // Mip
             }
             rack_insert(&g_app->rack, n, MOD_FILTER);
+            rack_cables_from_rows(&g_app->rack);                         // (the oscillators into the filter, it into OUT: ADR-054)
             rack_set_para(&g_app->rack, n, true);
             g_app->rack.cfg.voices = (uint8_t)(b < 1 ? 4 : (b > SYNTH_MAX_VOICES ? SYNTH_MAX_VOICES : b));
         }
@@ -341,7 +344,7 @@ void run(char *line) {
         Serial.printf("[CMD] patch %s %d %d\n", name, a, b);
         return;
     }
-    if (!strcmp(line, "mode") && g_app) {                 // mode mono | poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on branch 1's first filter (a rebuild)
+    if (!strcmp(line, "mode") && g_app) {                 // mode mono | poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on the first filter (a rebuild)| poly [glide_index] [legato 0/1] | para [env]: Voices 1 / several (ADR-041), or Para on branch 1's first filter (a rebuild)
         char name[8] = {};
         int glide = g_app->rack.cfg.glide, legato = g_app->rack.cfg.legato;
         sscanf(arg ? arg : "", "%7s %d %d", name, &glide, &legato);
@@ -508,7 +511,7 @@ void run(char *line) {
             Serial.printf("[CMD] pad verify %d: %u sectors read back, %u differed\n", a != 0, (unsigned)n, (unsigned)bad);
             return;
         }
-        if (!strcmp(sub, "fx")) {                         // fx clear | fx route N | fx <A|B|C> <code> [values]: the Pads section's FX chains
+        if (!strcmp(sub, "fx")) {                         // fx clear | fx <code> [v0 .. v7]: append an FX module at the end of the signal, run once (code as on the RACK tab| fx route N | fx <A|B|C> <code> [values]: the Pads section's FX chains
             rack_t *fx = &g_app->pads.fx;
             char w[8] = {}, code[8] = {};
             int n = 0;
@@ -573,8 +576,9 @@ void run(char *line) {
         if (!strcmp(code, "clear")) { clear_row_m(); audio_build(&g_app->rack, &g_app->params); Serial.println("[CMD] fx clear"); return; }
         int t = MOD_TYPE_COUNT;
         for (int k = 0; k < MOD_TYPE_COUNT; k++) if (!strcasecmp(code, rack_type_code((module_type_t)k)) && rack_is_processor((module_type_t)k)) t = k;
-        const int slot = t < MOD_TYPE_COUNT ? rack_add_m(&g_app->rack, (module_type_t)t) : RACK_NONE;
-        if (slot == RACK_NONE) { Serial.printf("[CMD] fx: '%s' is not a row M module, or the rack is full\n", code); return; }
+        const int slot = t < MOD_TYPE_COUNT ? rack_append(&g_app->rack, (module_type_t)t) : RACK_NONE;   // at the end of the signal
+        if (slot == RACK_NONE) { Serial.printf("[CMD] fx: '%s' is not an effect, or the rack is full\n", code); return; }
+        if (rack_can_para(&g_app->rack, slot)) rack_set_para(&g_app->rack, slot, true);   // (it runs once, as row M did)
         s += used;
         float x = 0;
         int n = 0;
@@ -582,7 +586,7 @@ void run(char *line) {
         audio_build(&g_app->rack, &g_app->params);
         char desc[32];
         rack_describe(&g_app->rack, slot, desc, sizeof desc);
-        Serial.printf("[CMD] fx %s in row M\n", desc);
+        Serial.printf("[CMD] fx %s at the end\n", desc);
         return;
     }
 #if defined(HWV1) || defined(HWV2)

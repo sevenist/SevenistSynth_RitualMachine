@@ -33,9 +33,22 @@ struct ParaApp {
         CHECK(rack_set_para(&rack, 1, true));                       // Para on the filter (ADR-041; was the Mod Para type)
         rack.slot[1].penv = static_cast<uint8_t>(policy);
         rack.cfg.voices = 4;
-        rack_m_clear(rack);                                         // no effects
-        params.amp_env.attack_ms = 1; params.amp_env.decay_ms = 1; params.amp_env.sustain = 1.0f; params.amp_env.release_ms = 400;
-        params.amp_env.a_curve = params.amp_env.d_curve = params.amp_env.r_curve = 0;
+        rack_m_clear(rack);                                         // no effects (OC -> FL -> SA -> GN -> OUT)
+        flat_env(5, 400);                                           // the patch's amp (slot 5 on slot 4's Gain): once after the Para filter
+    }
+    void flat_env(int e, double rel_ms) {                           // A 1 ms, full sustain, release rel_ms, straight curves
+        rack_slot_t &s = rack.slot[e];
+        CHECK_EQ(s.type, MOD_ENV);
+        s.v[MP_EN_A] = 1; s.v[MP_EN_D] = 1; s.v[MP_EN_S] = 1; s.v[MP_EN_R] = static_cast<float>(rel_ms);
+        s.v[MP_EN_ACV] = s.v[MP_EN_DCV] = s.v[MP_EN_RCV] = 0;
+    }
+    // a Gain and an envelope per voice between the oscillator and the Para filter: each voice its own amp (what the policy Voice was)
+    void voice_amp(double rel_ms) {
+        const int g = rack_insert_on_cable(&rack, rack_audio_cable(&rack, 0, 1, 0), MOD_GAIN), e = rack_add(&rack, MOD_ENV);
+        CHECK(g != RACK_NONE && e != RACK_NONE && rack_set_target(&rack, e, g, 0));
+        rack.slot[g].v[MP_GN_LVL] = 0;
+        rack.slot[e].v[MP_EN_DEPTH] = 100;
+        flat_env(e, rel_ms);
     }
     ~ParaApp() { engine_synth_shutdown(); }
     void build() { engine_synth_build(&rack, &params); }
@@ -114,9 +127,9 @@ TEST(para_envelope_policies_legato_retrigger_and_per_voice) {
     double bump[2] = {0, 0};
     for (int policy : {PARA_ENV_LEGATO, PARA_ENV_RETRIG}) {
         ParaApp a(policy);
-        a.params.amp_env.attack_ms = 100;
-        a.params.amp_env.decay_ms = 50;
-        a.params.amp_env.sustain = 0.3f;
+        a.rack.slot[5].v[MP_EN_A] = 100;                                 // the amp that runs once (the patch's envelope on its Gain)
+        a.rack.slot[5].v[MP_EN_D] = 50;
+        a.rack.slot[5].v[MP_EN_S] = 0.3f;
         a.build();
         engine_synth_note_on(60);
         std::vector<double> y1 = a.run(0.4);                             // at sustain
@@ -131,8 +144,8 @@ TEST(para_envelope_policies_legato_retrigger_and_per_voice) {
     CHECK(bump[PARA_ENV_LEGATO] < 1.8);
     CHECK(bump[PARA_ENV_RETRIG] > bump[PARA_ENV_LEGATO] * 1.5);
 
-    ParaApp v(PARA_ENV_VOICE);                                            // every voice its own amp envelope: a released key decays alone
-    v.params.amp_env.release_ms = 200;
+    ParaApp v(PARA_ENV_LEGATO);                                           // every voice its own amp envelope: a released key decays alone
+    v.voice_amp(200);
     v.build();
     engine_synth_note_on(60);
     engine_synth_note_on(67);
@@ -141,7 +154,7 @@ TEST(para_envelope_policies_legato_retrigger_and_per_voice) {
     std::vector<double> y = v.run(0.6);                                  // (the 4096-sample window at 300 ms must fit at 32 kHz too)
     const double c_early = power_at(y, 0, 2048, hz_of(60)), c_late = power_at(y, static_cast<size_t>(0.3 * sr), 4096, hz_of(60));
     const double g_late = power_at(y, static_cast<size_t>(0.3 * sr), 4096, hz_of(67));
-    std::printf("    policy Voice: C4 just after its release %.3g, 300 ms later %.3g; G4 held %.3g\n", c_early, c_late, g_late);
+    std::printf("    a Gain + envelope per voice: C4 just after its release %.3g, 300 ms later %.3g; G4 held %.3g\n", c_early, c_late, g_late);
     CHECK(c_early > c_late * 100);
     CHECK(g_late > 1e6);
 }

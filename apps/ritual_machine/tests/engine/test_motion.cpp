@@ -184,6 +184,7 @@ TEST(motion_sequencer_in_the_rack_moves_the_filter_in_time) {
     rack_insert(&rack, 0, MOD_OSC);
     rack.slot[0].v[MP_OC_WAVE] = 3;                                         // SawUp
     rack_insert(&rack, 1, MOD_FILTER);
+    rack_cables_from_rows(&rack);                                     // (set up on rows: their cables, ADR-054)
     rack.slot[1].v[MP_FL_CUT] = 1000.0f;
     CHECK(rack_insert(&rack, 2, MOD_MSEQ));
     ms_lane_t *ln = &rack_ms(&rack, 2)->lane[0];

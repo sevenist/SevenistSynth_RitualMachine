@@ -1360,7 +1360,7 @@ Tried on the board by the user (2026-11-30): "all working"; a guitar will need a
 codec's inputs do not give: hardware). Not measured: the duplex read's cost under a full synth, the meter's cost. Open: the IN module
 (decision 1), the input in the Pads section (decision 3), monitoring off while recording Dry.
 
-### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; step 1 of 6 built on branch `graph-routing`)
+### ADR-054: Free routing: the synth's rack becomes a graph of modules and cables; no rows, no AMP (Accepted; user choices of 2026-12-01; steps 1 and 2 of 6 built on branch `graph-routing`)
 
 **Why.** The user (2026-12-01): "modular routing, envelope per lane, is the lane system not already replaced by just an audio tree?, env
 per osc or a VCA module like in the Studio?". The engine has been a free graph since ADR-041, but the rack is rows (branch 1, branch 2,
@@ -1428,10 +1428,33 @@ failures of the legend and MULTI tests were there before; the engine side does N
   Lvl2 / Pan2, `MACRO_MIX` and the MIX focus gone; "Audio to" can end in OUT; Insert puts a processor on the selected module's
   first cable in, or at the end of the signal on a "+" (else it has no cables); Delete reconnects what fed the module to where it went.
 
-**Chosen by me in step 1** (say if one is wrong):
+**Chosen by me in step 1** (confirmed by the user, 2026-12-01):
 - **FM, Strings, Input and the modules a Modular patch leaves them** (for step 4): the voice node's own cables, or, with none, it takes
   the per-voice part's place: it goes where per-voice audio entered something that runs once (where the old row M began), so a
   Modular sound switched to FM plays its effects on the FM voice, as row M did. The per-voice part stays in the rack, silent and off
   the map, as the branches were.
 - **Per voice, the Mixer is mono**: its pans act only where it runs once (a voice is panned as a whole).
 - **Delete keeps the path**: each cable in x each cable out, at both levels multiplied, into the cable out's input.
+
+**Step 2 as built (2026-12-01, the engine bridge; 154 engine tests and 292 UI tests pass, the library's 211):**
+- `platform/engine/rack_graph.cpp` builds the synth from the cables: each module after what feeds it (a walk up the cables), per
+  voice or once (`rack_slot_is_shared`); once, mono until a stereo input, then a filter / saturator / mixer is a node per channel and an
+  effect its stereo node. Per-voice audio entering something that runs once (a module's input, OUT) comes summed on a voice bus
+  (`VoiceOut` input b -> `BusIn` b, `RN_BUSIN0` + b, 4 of them; one per module input). FM / Strings / Input: only the part that runs
+  once is built, their voice where `rack_voice_into` says (else straight into OUT). The old branch, Para-split, AMP and send nodes are
+  gone (`RN_AMP_*`, `RN_PARA_*`, `RN_SEND_*`, `RN_BUS2`).
+- **The voice's end**: a per-voice source with an amplitude envelope on its way (an EN / EG on a Gain's Lvl, an oscillator's Lvl, a
+  mixer's input) goes into its bus as it is; without one, through a Para gate when an envelope that runs once follows (paraphony: a
+  released key stops while others play, the last chord sounds through that envelope), else through the **release fade** (an 8 ms
+  envelope per voice, one VCA per bus). `VO_TAIL_MS` = the longest envelope release (+ hold) + 400 ms.
+- A filter switched Off passes what comes in (as it is, or summed). A source with one audio cable out carries that cable's level in its
+  own (a live value, the cable a plain wire, as the rows' sources were). An input takes up to 8 cables (`RACK_IN_MAX`, the engine's
+  fan-in; out of a module still 4). `rack_cables_from_rows` gives n sources into one processor 1 / sqrt(n) each, and a row with no
+  source no cables; `rack_append` with nothing into OUT takes what goes nowhere (FM / Strings / Input: only what runs once, else the
+  voice); `rack_remove_effects` (the serial `fx clear`, the tests' `rack_m_clear`): what runs once whatever the Para switches say.
+- The library (framework/CHANGELOG.md): an empty graph (a section switch's silence) is compiled in the bulk heap: in the fast heap it
+  split the room the next graph is built in (the synth came back from the Pads section with 12 KB less fast heap than at a fresh start).
+- Tests: `test_branches.cpp` became `test_graph_engine.cpp` (parallel paths, a mixer live, Para on either path, effects per voice or
+  once, modulators, the amp, the fade, paraphony); the others set up on rows get their cables (`rack_cables_from_rows`, `rows_cabled`).
+- The serial commands: `fx` appends at the end of the signal (Para on where it has one), `fx clear` removes the effects, `patch para`
+  cabled, `mode para` on the first filter (Legato / Retrig).

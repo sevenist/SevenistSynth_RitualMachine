@@ -1,6 +1,5 @@
-// The cables beyond the chains (core/rack.h rack_cable_t; apps/ritual_machine/docs/UI.md step 12): an audio cable from a module into a
-// later one (it sums what comes in), the chain's own cable cut or at a level, a modulator with more than one target. Each rack below must
-// load (the plan refuses a loop or a voice module feeding a shared one) and sound as its cables say.
+// The audio cables (core/rack.h rack_cable_t, ADR-054: the whole audio path) and a modulator with more than one target. Each rack
+// below must load and sound as its cables say.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -23,7 +22,7 @@ using namespace tst;
 
 namespace {
 
-// Branch 1: an oscillator into a filter; branch 2: a filter alone (no source of its own); no effects, a flat amp envelope.
+// An oscillator into a filter into OUT; a second filter alone (nothing into it, nothing out); no effects, no envelope (the release fade).
 void make_rack(rack_t &r, synth_params_t &p) {
     synth_params_default(&p);
     rack_clear(&r);
@@ -34,8 +33,7 @@ void make_rack(rack_t &r, synth_params_t &p) {
     r.slot[0].v[MP_OC_WAVE] = 1;
     r.cfg.type = SYNTH_MODULAR;
     r.cfg.voices = 2;
-    p.amp_env.attack_ms = 1; p.amp_env.decay_ms = 1; p.amp_env.sustain = 1.0f; p.amp_env.release_ms = 50;
-    p.amp_env.a_curve = p.amp_env.d_curve = p.amp_env.r_curve = 0;
+    rack_cables_from_rows(&r);                                           // OC -> FL -> OUT
 }
 
 int cables_into(const RackGraph &rg, int node, Dst kind) {
@@ -71,38 +69,40 @@ double rms(const rack_t &r, const synth_params_t &p) {
 
 }  // namespace
 
-TEST(an_audio_cable_feeds_a_filter_of_the_other_branch) {
+TEST(an_audio_cable_feeds_a_second_filter) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     RackGraph rg;
     CHECK(loads(r, p, rg));
-    CHECK(cables_into(rg, node_of_slot(r, 2), Dst::In) == 0);          // branch 2's filter: nothing into it, not built
+    CHECK(cables_into(rg, node_of_slot(r, 2), Dst::In) == 0);          // the second filter: nothing into it, not built
     const double one = rms(r, p);
     CHECK(one > 300);
-    CHECK(rack_audio_connect(&r, 0, 2));                                // the oscillator into branch 2's filter too
+    CHECK(rack_audio_connect(&r, 0, 2, 0));                             // the oscillator into the second filter too, it into OUT
+    CHECK(rack_audio_connect(&r, 2, RACK_OUT, 0));
     CHECK(loads(r, p, rg));
     CHECK_EQ(cables_into(rg, node_of_slot(r, 2), Dst::In), 1);
     const double both = rms(r, p);
-    CHECK(both > one * 1.2);                                            // two paths to the MIX now
-    r.slot[0].cut = 1;                                                  // its chain cable cut: only the cable remains
-    r.cable[0].amt = 0.5f;
+    CHECK(both > one * 1.2);                                            // two paths to OUT now
+    rack_cable_remove(&r, rack_audio_cable(&r, 0, 1, 0));               // the first path's cable gone: only the second remains
+    const int k = rack_audio_cable(&r, 0, 2, 0);
+    r.cable[k].amt = 0.5f;
     CHECK(loads(r, p, rg));
     const double half = rms(r, p);
     CHECK(half > 100 && half < one);
-    r.cable[0].amt = 0;
+    r.cable[k].amt = 0;
     CHECK(rms(r, p) < 20);                                              // the cable at level 0: silence
 }
 
-TEST(a_cut_chain_cable_ends_the_signal_and_a_chain_level_scales_it) {
+TEST(a_cables_level_scales_the_signal_and_no_cable_ends_it) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     const double full = rms(r, p);
-    r.slot[1].out_lvl = 0.5f;                                           // the filter's chain cable (into the MIX) at half
+    r.cable[rack_audio_cable(&r, 1, RACK_OUT, 0)].amt = 0.5f;          // the filter's cable into OUT at half
     RackGraph rg;
     CHECK(loads(r, p, rg));
     const double half = rms(r, p);
     CHECK(std::fabs(half / full - 0.5) < 0.1);
-    r.slot[1].cut = 1;
+    rack_cable_remove(&r, rack_audio_cable(&r, 1, RACK_OUT, 0));
     CHECK(loads(r, p, rg));
     CHECK(rms(r, p) < 20);
 }
@@ -113,9 +113,9 @@ TEST(a_modulator_drives_each_of_its_targets) {
     CHECK(rack_insert_row(&r, 3, 0, MOD_LFO));
     CHECK(rack_mod_connect(&r, 3, 1, 0));                               // its first target: the filter's cutoff
     CHECK_EQ(r.slot[3].tgt_id, r.slot[1].id);
-    CHECK_EQ(r.n_cables, 0);
+    CHECK_EQ(r.n_cables, 2);                                            // (the audio cables)
     CHECK(rack_mod_connect(&r, 3, 0, 0));                               // then the oscillator's pitch: a cable
-    CHECK_EQ(r.n_cables, 1);
+    CHECK_EQ(r.n_cables, 3);
     CHECK_EQ(rack_mod_targets(&r, 3), 2);
     RackGraph rg;
     CHECK(loads(r, p, rg));
@@ -160,78 +160,59 @@ TEST(the_rack_refuses_a_loop_a_source_input_and_too_many_cables) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
     char why[32];
-    CHECK(!rack_audio_can(&r, 1, 0, why, sizeof why));                  // into an oscillator: it takes no audio
+    CHECK(!rack_audio_can(&r, 1, 0, 0, why, sizeof why));                  // into an oscillator: it takes no audio
     CHECK(std::string(why).find("takes no audio") != std::string::npos);
-    CHECK(!rack_audio_can(&r, 0, 1, why, sizeof why));                  // already its chain cable
-    CHECK(rack_audio_connect(&r, 1, 2));                                // branch 1's filter into branch 2's
-    CHECK(!rack_audio_can(&r, 2, 1, why, sizeof why));                  // back: a loop
+    CHECK(!rack_audio_can(&r, 0, 1, 0, why, sizeof why));                  // already cabled
+    CHECK(rack_audio_connect(&r, 1, 2, 0));                                // the first filter into the second
+    CHECK(!rack_audio_can(&r, 2, 1, 0, why, sizeof why));                  // back: a loop
     CHECK(std::string(why).find("loop") != std::string::npos);
     CHECK(rack_insert_row(&r, 3, ROW_M, MOD_DELAY));
-    CHECK(rack_audio_can(&r, 0, 3, why, sizeof why));                   // a voice module into a shared one: through a send bus
+    CHECK(rack_audio_can(&r, 0, 3, 0, why, sizeof why));                   // per voice into what runs once: through a voice bus
     CHECK(rack_insert_row(&r, 4, 0, MOD_SAT));
     for (int i = 0; i < 4; i++) CHECK(rack_insert_row(&r, r.count, 1, MOD_FILTER));
     int made = 0;
-    for (int t = 5; t < r.count; t++) made += rack_audio_connect(&r, 0, t);
-    CHECK_EQ(rack_audio_outs(&r, 0), RACK_AUDIO_MAX);                   // the chain cable + 3: at most 4 out
+    for (int t = 5; t < r.count; t++) made += rack_audio_connect(&r, 0, t, 0);
+    CHECK_EQ(rack_audio_outs(&r, 0), RACK_AUDIO_MAX);                   // its first cable + 3: at most 4 out
     CHECK_EQ(made, RACK_AUDIO_MAX - 1);
     CHECK(rack_insert_row(&r, r.count, 0, MOD_LFO));
     const int lfo = r.count - 1;
     for (int t = 0; t < lfo; t++) rack_mod_connect(&r, lfo, t, 0);
     CHECK_EQ(rack_mod_targets(&r, lfo), RACK_MOD_MAX);
     CHECK(rack_delete(&r, 0));                                          // a deleted module takes its cables with it
-    for (int k = 0; k < r.n_cables; k++) CHECK(rack_find(&r, r.cable[k].from) != RACK_NONE && rack_find(&r, r.cable[k].to) != RACK_NONE);
+    for (int k = 0; k < r.n_cables; k++) CHECK(rack_find_end(&r, r.cable[k].from) != RACK_NONE && rack_find_end(&r, r.cable[k].to) != RACK_NONE);
     RackGraph rg;
     CHECK(loads(r, p, rg));
 }
 
-// A voice module into a shared one: through the voice's amp and a send bus (VoiceOut's input 3 / 4, the voices summed), at most two shared
-// modules fed that way.
-TEST(a_voice_module_cabled_into_row_m_sounds_through_a_send_bus) {
+// Per-voice audio into something that runs once: summed on a voice bus (VoiceOut's input b, BusIn b); at most 4 such places.
+TEST(a_voice_module_cabled_into_what_runs_once_sounds_through_a_voice_bus) {
     rack_t r; synth_params_t p;
     make_rack(r, p);
-    CHECK(rack_insert_row(&r, 3, ROW_M, MOD_FILTER));                   // row M: a filter (shared, mono)
+    CHECK(rack_insert_row(&r, 3, ROW_M, MOD_FILTER));                   // a filter that runs once (its Para on)
     r.slot[3].v[MP_FL_CUT] = 12000; r.slot[3].v[MP_FL_ENVAMT] = 0;
-    r.slot[0].cut = 1;                                                  // the oscillator's chain cable cut: silence ...
+    CHECK(rack_set_para(&r, 3, true));
+    rack_cable_remove(&r, rack_audio_cable(&r, 0, 1, 0));               // the oscillator's cable gone: silence ...
+    rack_cable_remove(&r, rack_audio_cable(&r, 1, RACK_OUT, 0));      // (and the first filter's into OUT: per voice into OUT takes a bus too)
     RackGraph rg;
     CHECK(loads(r, p, rg));
     CHECK(rms(r, p) < 20);
-    CHECK(rack_audio_connect(&r, 0, 3));                                // ... then its cable straight into row M's filter
+    CHECK(rack_audio_connect(&r, 0, 3, 0));                             // ... then a cable straight into the filter that runs once
+    CHECK(rack_audio_connect(&r, 3, RACK_OUT, 0));
     CHECK(loads(r, p, rg));
-    CHECK_EQ(cables_into(rg, node_of_slot(r, 3), Dst::In), 2);         // (the MIX, silent here, and the send bus)
+    CHECK_EQ(cables_into(rg, node_of_slot(r, 3), Dst::In), 1);         // (the voice bus)
     CHECK(rms(r, p) > 300);
-    CHECK(rack_insert_row(&r, 4, ROW_M, MOD_FILTER));                   // two more shared modules: the second takes the other bus,
-    CHECK(rack_insert_row(&r, 5, ROW_M, MOD_FILTER));                   // the third is refused
-    CHECK(rack_audio_connect(&r, 1, 4));
+    for (int k = 0; k < 4; k++) {                                       // three more such places take the other buses; a fifth is refused
+        CHECK(rack_insert_row(&r, r.count, ROW_M, MOD_FILTER));
+        CHECK(rack_set_para(&r, r.count - 1, true));
+    }
+    for (int k = 4; k <= 5; k++) CHECK(rack_audio_connect(&r, 0, k, 0));   // (the oscillator's 4 cables out: FL1, FL3, FL4, FL5)
+    CHECK(rack_insert_row(&r, r.count, 0, MOD_OSC));                   // a second oscillator: the fourth place, then a fifth
+    const int o2 = r.count - 1;
+    CHECK(rack_audio_connect(&r, o2, 6, 0));
     char why[48];
-    CHECK(!rack_audio_can(&r, 0, 5, why, sizeof why));
-    CHECK(std::string(why).find("2 shared") != std::string::npos);
-    CHECK(rack_audio_can(&r, 1, 3, why, sizeof why));                   // (one already fed: its bus takes more)
-    CHECK(loads(r, p, rg));
-}
-
-// A loose module (the map's Add): outside its row's chain, its neighbours chain past it; fed by a cable, it sounds; the rack loads either way.
-TEST(a_loose_module_joins_no_chain_until_cabled) {
-    rack_t r; synth_params_t p;
-    make_rack(r, p);
-    const double before = rms(r, p);
-    const int fl = rack_add_loose(&r, 0, MOD_FILTER);                    // branch 1's end: after its filter, outside the chain
-    CHECK(fl != RACK_NONE);
-    if (fl == RACK_NONE) return;
-    CHECK(r.slot[fl].loose);
-    CHECK_EQ(rack_audio_next(&r, 1), RACK_OUT);
-    RackGraph rg;
-    CHECK(loads(r, p, rg));
-    CHECK_EQ(cables_into(rg, node_of_slot(r, fl), Dst::In), 0);         // nothing into it: not built
-    CHECK(std::fabs(rms(r, p) - before) < before * 0.05);               // the sound as before
-    int b2 = RACK_NONE;                                                 // (branch 2's filter: one slot further now)
-    for (int i = 0; i < r.count; i++) if (r.slot[i].row == 1 && r.slot[i].type == MOD_FILTER) b2 = i;
-    CHECK(rack_audio_connect(&r, 0, fl));                               // the oscillator into it, it into branch 2's filter
-    CHECK(rack_audio_connect(&r, fl, b2));
-    CHECK(loads(r, p, rg));
-    CHECK_EQ(cables_into(rg, node_of_slot(r, fl), Dst::In), 1);
-    CHECK(rms(r, p) > before * 1.2);                                    // a second path to the MIX
-    const int dl = rack_add_loose(&r, ROW_M, MOD_DELAY);                // row M: loose too, the MIX goes on to the output past it
-    CHECK(dl != RACK_NONE);
+    CHECK(!rack_audio_can(&r, o2, 7, 0, why, sizeof why));
+    CHECK(std::string(why).find("4 places") != std::string::npos);
+    CHECK(rack_audio_can(&r, o2, 3, 0, why, sizeof why));               // (one already fed: its bus takes more)
     CHECK(loads(r, p, rg));
 }
 
@@ -240,13 +221,15 @@ TEST(a_loose_module_joins_no_chain_until_cabled) {
 TEST(the_master_volume_never_rebuilds_the_graph_whatever_the_cables) {
     for (int k = 0; k < 4; k++) {
         rack_t r; synth_params_t p;
-        if (k == 0) { synth_params_default(&p); rack_init(&r); }            // the demo rack, its row M effects on
+        if (k == 0) { synth_params_default(&p); rack_init(&r); }            // the demo rack, its effects on
         else make_rack(r, p);
-        if (k >= 2) {                                                       // a send bus: a voice module into row M
+        if (k >= 2) {                                                       // a voice bus: per voice into a filter that runs once
             CHECK(rack_insert_row(&r, 3, ROW_M, MOD_FILTER));
-            CHECK(rack_audio_connect(&r, 0, 3));
+            CHECK(rack_set_para(&r, 3, true));
+            CHECK(rack_audio_connect(&r, 0, 3, 0));
+            CHECK(rack_audio_connect(&r, 3, RACK_OUT, 0));
         }
-        if (k == 3) { CHECK(rack_add_loose(&r, ROW_M, MOD_DELAY) != RACK_NONE); r.slot[0].cut = 1; }
+        if (k == 3) { CHECK(rack_add(&r, MOD_DELAY) != RACK_NONE); rack_cable_remove(&r, rack_audio_cable(&r, 0, 1, 0)); }
         std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);
         CHECK_EQ(engine_synth_init(fast.data(), fast.size(), bulk.data(), bulk.size()), 0);
         engine_synth_build(&r, &p);

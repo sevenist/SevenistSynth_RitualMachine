@@ -2,6 +2,14 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-02: RITUAL's oscilloscope and waveform viewer
+
+- **Scope and Wave**, a strip under the rack (`scope.cpp`): the engine's output now, held still by a trigger, and its last seconds.
+  Hold stops both: the wave zooms down to 2 ms, a click in it shows that place in the scope. Time, Level, the peak in dB, CLIP.
+- **The tab draws in 2 ms, was 54 ms** (about 18 pictures a second): it read the presets' folder and looked for cards on every drive
+  each frame. Now every 2 s, and the presets after a save.
+- `--shot` of the RITUAL tab with `--note N [--secs S]`: that note held first. Self-test 9827 checks.
+
 ## 2026-12-02: RITUAL's Env trig
 
 - **Env trig** (Legato / Retrig) on a module with Para on, beside Para and in the module's menu: how the envelopes that run once from

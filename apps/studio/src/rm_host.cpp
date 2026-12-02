@@ -1,8 +1,10 @@
 #ifdef PLATFORM_SIM
 // The Ritual Machine in the studio (rm_host.h).
 #include "rm_host.h"
+#include "scope.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -112,6 +114,7 @@ bool ready() { return g_ready; }
 void render(int16_t *stereo, int frames) {
     if (g_ready) engine_synth_render(stereo, frames);
     else std::memset(stereo, 0, sizeof(int16_t) * 2 * static_cast<size_t>(frames));
+    scope::push(stereo, frames);                            // (the RITUAL tab's oscilloscope and waveform viewer)
 }
 
 void update() {
@@ -183,8 +186,22 @@ void init_sound(Sound &s) {
 
 std::string sim_card_dir() { return g_card; }
 
+// The tab asks for the drives and the presets every frame: they are read again every 2 s, the presets also after a save or another card.
+namespace {
+using Clock = std::chrono::steady_clock;
+bool stale(Clock::time_point &at) {
+    const Clock::time_point now = Clock::now();
+    if (at != Clock::time_point{} && now - at < std::chrono::seconds(2)) return false;
+    at = now;
+    return true;
+}
+Clock::time_point g_drives_at, g_presets_at;
+}  // namespace
+
 std::vector<std::string> card_drives() {
-    std::vector<std::string> out;
+    static std::vector<std::string> out;
+    if (!stale(g_drives_at)) return out;
+    out.clear();
     for (char d = 'D'; d <= 'Z'; d++) {
         const std::string root = std::string(1, d) + ":/";
         std::error_code ec;
@@ -199,7 +216,7 @@ void list_presets(const fs::path &dir, std::vector<std::string> &out) {
     if (!fs::is_directory(dir, ec)) return;
     for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec) || it->path().extension() != PRESET_EXT) continue;
-        std::string rel = fs::relative(it->path(), dir, ec).generic_string();
+        std::string rel = it->path().lexically_relative(dir).generic_string();      // (fs::relative asks the disk about every folder on the way)
         rel.resize(rel.size() - std::strlen(PRESET_EXT));
         if (rel.size() < PRESET_NAME_MAX) out.push_back(rel);
     }
@@ -211,10 +228,14 @@ bool less_nocase(const std::string &a, const std::string &b) {
 }  // namespace
 
 std::vector<PresetName> preset_names() {
+    static std::vector<PresetName> out;
+    static std::string of_card;
+    if (of_card != card_drive) { of_card = card_drive; g_presets_at = {}; }
+    if (!stale(g_presets_at)) return out;
+    out.clear();
     std::vector<std::string> sim, card;
     list_presets(fs::path(g_card) / "presets", sim);
     if (!card_drive.empty()) list_presets(fs::path(card_drive) / "presets", card);
-    std::vector<PresetName> out;
     for (const std::string &n : sim) out.push_back({n, false});
     for (const std::string &n : card) if (std::find(sim.begin(), sim.end(), n) == sim.end()) out.push_back({n, true});
     std::sort(out.begin(), out.end(), [](const PresetName &a, const PresetName &b) { return less_nocase(a.name, b.name); });
@@ -226,6 +247,7 @@ bool save(const char *name, std::string &where) {
     if (text.empty()) { where = "the preset does not fit in a file"; return false; }
     const fs::path a = preset_path(g_card, name);
     bool ok = write_file(a, text);
+    g_presets_at = {};                                      // (the list: read again)
     where = a.lexically_normal().generic_string();
     if (ok && !card_drive.empty()) {
         const fs::path b = preset_path(card_drive, name);

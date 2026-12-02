@@ -9,6 +9,7 @@
 //   studio.exe --shot out.png [--tab layout|patch|ritual] [--preset name] [--synth N] [--try] [--auto rows|knobs] [--scale N] [--size WxH]   one frame into a PNG
 //   studio.exe --export synth|engine|patch [--patch file.patch]   the PATCH tab's exports of the saved Modular patch (or that file)
 //   studio.exe --selftest              checks the models and the widgets, prints PASS / FAIL
+//   studio.exe --shot a.png --tab ritual --preset NAME --note 45 [--secs 1]   ... with that note held: the scope and the wave show it
 //   studio.exe --preset NAME --ritual-text out.txt     the RITUAL preset NAME as the tab reads it (its text written back)
 //   studio.exe --preset NAME --ritual-render out.raw [--note 57] [--secs 1]   ... as it plays: a note held, the left channel (16-bit)
 //   studio.exe --preset NAME --ritual-cost out.txt     ... what it costs the board (rack_cost.h): its graph's nodes and the estimate
@@ -599,6 +600,7 @@ int main(int argc, char **argv) {
     bool list_modules = false;
     const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr, *rm_send = nullptr;
     int rm_note = 57;
+    bool rm_play = false;                       // --note given: --shot of the RITUAL tab plays it first
     double rm_secs = 1.0;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -624,7 +626,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--ritual-render") && i + 1 < argc) rm_render = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-cost") && i + 1 < argc) rm_cost = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-send") && i + 1 < argc) rm_send = argv[++i];
-        else if (!std::strcmp(argv[i], "--note") && i + 1 < argc) rm_note = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--note") && i + 1 < argc) { rm_note = std::max(0, std::min(127, std::atoi(argv[++i]))); rm_play = true; }
         else if (!std::strcmp(argv[i], "--secs") && i + 1 < argc) rm_secs = std::atof(argv[++i]);
     }
     constexpr size_t kFastBytes = 32u << 20, kBulkBytes = 16u << 20;   // (a Modular voice reserves 2 MB, its FX 4 MB: kModularVoiceBytes)
@@ -750,6 +752,13 @@ int main(int argc, char **argv) {
     if (shot) {                                 // one frame, the pointer outside the window
         wg_input_t in{};
         in.x = in.y = -100;
+        if (rm_play && st.tab == kTabRitual) {  // a note held for --secs: the scope and the wave have something to show
+            int16_t blk[2 * 32];
+            rm::update();
+            rm::note_on(rm_note);
+            st.last_note = rm_note;
+            for (int n = static_cast<int>(rm_secs * engine_synth_sample_rate()); n > 0; n -= 32) { rm::render(blk, 32); rm::update(); }
+        }
         run_frame(c, in);
         run_frame(c, in);
         const bool ok = png_write_rgb565(shot, pixels, cv.w, g_h, shot_scale);

@@ -20,6 +20,7 @@
 #include "nulltest.h"
 #include "params.h"
 #include "rm_host.h"
+#include "scope.h"
 #include "undo.h"
 #include "studio.h"
 #include "synth.h"
@@ -1924,6 +1925,66 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         rack_set_para(&r, rack_find(&r, fl), false);
         rm::reload();
         step();
+    }
+    // the oscilloscope and the waveform viewer (scope.h): a sine stands still whatever was rendered between two frames; Hold stops both
+    {
+        key(WG_KEY_ESC, 0);                                             // (nothing selected: the panel is short, the pictures have room)
+        step();
+        step();
+        CHECK(scope::rect(0).h >= 28 && scope::rect(1).h >= 28, "the scope and the wave are drawn (%d x %d)", scope::rect(0).w, scope::rect(0).h);
+        const double period = 197.3;
+        int64_t n = 0;
+        int16_t sine[2 * 733];
+        auto play = [&](int frames, bool left) {
+            while (frames > 0) {
+                const int k = std::min(frames, 733);
+                for (int i = 0; i < k; i++, n++) {
+                    const int16_t x = static_cast<int16_t>(std::lround(9000.0 * std::sin(2.0 * 3.14159265358979 * static_cast<double>(n) / period)));
+                    sine[2 * i] = left ? x : 0;
+                    sine[2 * i + 1] = left ? 0 : x;
+                }
+                scope::push(sine, k);
+                frames -= k;
+            }
+        };
+        for (bool left : {true, false}) {                               // (on the right alone: it triggers on that)
+            play(20000, left);
+            step();
+            const double at = scope::trace_start();
+            double worst = 0;
+            for (int f = 0; f < 12; f++) {
+                play(601 + 37 * f, left);
+                step();
+                const double p = (scope::trace_start() - at) / period;
+                worst = std::max(worst, std::fabs(p - std::round(p)));
+            }
+            CHECK(scope::trace_start() > at && worst < 0.005, "a sine on the %s stands still in the scope (off by %.4f of a cycle)", left ? "left" : "right", worst);
+        }
+        click(scope::rect(4), 0);
+        CHECK(scope::held(), "Hold holds");
+        const double kept = scope::trace_start();
+        play(300000, true);                                             // (more than the ring: what is held is a copy)
+        step();
+        CHECK(scope::trace_start() == kept, "held: the scope's picture stays");
+        const double secs = scope::wave_seconds();
+        const gui_rect_t w = scope::rect(1);
+        in.x = w.x + w.w / 2; in.y = w.y + w.h / 2; in.wheel = 3; step();
+        CHECK(scope::wave_seconds() < secs, "the wheel zooms into the held wave (%.2f s -> %.2f s)", secs, scope::wave_seconds());
+        click(gui_rect(w.x + w.w / 4, w.y, 2, w.h), 0);
+        CHECK(scope::trace_start() != kept, "a click in the wave: the scope shows that place");
+        click(scope::rect(4), 0);
+        step();
+        CHECK(!scope::held() && scope::trace_start() > kept + 200000, "Hold again: both run on");
+        const gui_rect_t rack = ritual_rect(4, 0);
+        click(scope::rect(2), 0);
+        click(scope::rect(3), 0);
+        step();
+        CHECK(scope::rect(0).w == 0 && scope::rect(1).w == 0 && ritual_rect(4, 0).h > rack.h, "Scope and Wave off: the rack takes their room (%d -> %d)", rack.h, ritual_rect(4, 0).h);
+        click(scope::rect(2), 0);
+        click(scope::rect(3), 0);
+        step();
+        CHECK(scope::rect(0).h >= 28 && scope::rect(1).h >= 28, "... and on again");
+        in.x = in.y = -100;
     }
     // the menus: a right click on a tile
     {

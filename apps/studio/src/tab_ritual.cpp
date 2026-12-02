@@ -22,9 +22,11 @@
 #include "file_block.h"
 #include "board_link.h"
 #include "rm_host.h"
+#include "scope.h"
 #include "studio.h"
 #include "control/curve.h"
 #include "core/nav_graph.h"
+#include "platform/engine/engine_synth.h"
 #include "platform/engine/rack_cost.h"
 #include "platform/engine/rack_costs_table.h"
 
@@ -1542,14 +1544,17 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     const gui_rect_t left = gui_rect(area.x, area.y, kLeftW, area.h);
     const gui_rect_t right = gui_rect(area.x + area.w - kMacW, area.y, kMacW, area.h);
     const gui_rect_t mid = gui_rect(left.x + left.w + 2, area.y, area.w - kLeftW - kMacW - 4, area.h);
-    // The inspector as tall as its content was last frame (a selection that changes it settles in one frame), the rack the rest; the
-    // rack keeps 150 at least.
-    const int rack_h = std::max(150, mid.h - kGenH - 4 - std::max(40, g.insp_need));
+    // The inspector as tall as its content was last frame (a selection that changes it settles in one frame), the scope and the wave at
+    // the bottom (what can be spared, scope::height), the rack the rest; the rack keeps 150 at least.
+    const int above = mid.h - kGenH - 4 - std::max(40, g.insp_need);
+    const int scope_h = scope::height(mid.h, above - 150);
+    const int rack_h = std::max(150, above - scope_h);
     wg_fill(&c, left, c.theme.panel);
     draw_general(c, gui_rect(mid.x, mid.y, mid.w, kGenH));
     draw_rack(c, gui_rect(mid.x, mid.y + kGenH + 2, mid.w, rack_h));
     const int iy = mid.y + kGenH + 4 + rack_h;
-    draw_inspector(c, gui_rect(mid.x, iy, mid.w, mid.y + mid.h - iy));
+    draw_inspector(c, gui_rect(mid.x, iy, mid.w, mid.y + mid.h - scope_h - iy));
+    scope::draw(c, gui_rect(mid.x, mid.y + mid.h - scope_h, mid.w, scope_h), engine_synth_sample_rate(), st.last_note);
     draw_palette(c, gui_rect(left.x, left.y, left.w, left.h - kFileH));
     draw_file(c, left);
     draw_macros(c, right);

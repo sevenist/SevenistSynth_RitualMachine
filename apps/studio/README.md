@@ -32,7 +32,7 @@ at the next build.
 .\apps\studio\build\studio.exe              # the window: resize it freely, F11 (or Alt+Enter) for full screen; the picture fills it
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
-.\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054)
+.\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054); --note 45 [--secs 1]: that note held, in the scope
 .\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
 .\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
@@ -255,6 +255,14 @@ The status line at the bottom says what the control under the pointer is and wha
 - **Para and Env trig** (beside the selected module's name, and in its menu): Para runs the module once on the voices' sum, and what
   it feeds too. With Para on, Env trig says how the envelopes that run once from there on follow the keys: Legato, the first key
   starts them and added keys do not; Retrig, every new key restarts them. The board's map menu has the same two.
+- **The oscilloscope and the waveform viewer** (the strip at the bottom of the middle): what the engine puts out, before the studio's
+  volume; the left channel in blue, the right one behind it in orange. **Scope** is the output now, a repeating sound held still by
+  a trigger. Its width is Time (the wheel over it): Auto is four cycles of the last note played. **Wave** is the last seconds (the
+  wheel: 0.25 to 5 s). **Hold**, or a click in the wave, stops both pictures while the sound goes on: the wheel then zooms into the
+  wave (down to 2 ms), Shift+wheel moves along it, and a click or a drag in it shows that place in the scope (the two lines mark
+  it). Level: Fit makes the pictures as tall as their box, x1 is the output's full scale. The peak at the right (CLIP at full
+  scale) is the last half second's; held, the wave's. Scope and Wave show or hide each picture. In a small window they shrink, then
+  go: the module's values come first. They show the whole output only, not one module's.
 - **Macros:** turn one; drag the handle under it onto a value's knob (or another macro's: it drives that one). It starts 30 % wide
   around the value, so nothing jumps; drag the ring around the knob to set Max (Shift: Min). Under the macros: the selected one's
   destinations (x removes), Min, Max, Curve. A right click on a macro: clear it, set it to 50 %, drive another macro.

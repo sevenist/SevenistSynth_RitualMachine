@@ -10,6 +10,7 @@
 #include <vector>
 #include "engine/modules/mi_osc.h"
 #include "engine/modules/osc_engines.h"
+#include "board_link.h"
 #include "export.h"
 #include "file_block.h"
 #include "modular/cost.h"
@@ -1692,6 +1693,11 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     CHECK(rm::ready(), "the Ritual Machine's engine started");
     if (!rm::ready()) return;
     std::string where;
+    {                                                                   // Send with no board port: refused, with a reason (board_link.h)
+        std::string msg;
+        CHECK(!board::send_now("", "zz", "patch 3\n", msg) && msg.find("no board port") != std::string::npos, "Send without a port says so (%s)", msg.c_str());
+        for (const board::Port &p : board::ports()) CHECK(p.name.compare(0, 3, "COM") == 0, "a serial port's name (%s)", p.name.c_str());
+    }
     rack_t &r = rm::sound().rack;
     rm::init_sound(rm::sound());
     CHECK(r.count == 4 && rack_audio_outs(&r, 0) == 1, "New: an oscillator into a filter and the amp (%d modules)", r.count);
@@ -1898,6 +1904,27 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     click(ritual_rect(0, fl), 0);
     key(WG_KEY_DOWN, 0);
     CHECK(!ritual_selection().empty() && ritual_selection()[0] != fl && ritual_rect(0, ritual_selection()[0]).y > ritual_rect(0, fl).y, "Down: a module under the filter");
+    // Para on the filter: its Env trig (Legato, Retrig) shows, a click changes it, Ctrl+Z takes it back
+    {
+        show(0, fl);
+        click(ritual_rect(0, fl), 0);
+        step();
+        CHECK(ritual_rect(6, 0).w == 0, "no Env trig on a filter that runs per voice");
+        const int fk = rack_find(&r, fl);
+        CHECK(rack_set_para(&r, fk, true), "Para on the filter");
+        rm::reload();
+        step();
+        step();
+        CHECK(ritual_rect(6, 0).w > 0 && r.slot[fk].penv == PARA_ENV_LEGATO, "Para on: its Env trig, Legato");
+        click(ritual_rect(6, 0), 0);
+        CHECK(r.slot[fk].penv == PARA_ENV_RETRIG, "a click: Retrig");
+        step();
+        key('z', WG_MOD_CTRL);
+        CHECK(r.slot[rack_find(&r, fl)].penv == PARA_ENV_LEGATO, "Ctrl+Z: Legato again");
+        rack_set_para(&r, rack_find(&r, fl), false);
+        rm::reload();
+        step();
+    }
     // the menus: a right click on a tile
     {
         show(0, fl);

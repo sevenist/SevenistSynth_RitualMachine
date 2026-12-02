@@ -12,6 +12,7 @@
 //   studio.exe --preset NAME --ritual-text out.txt     the RITUAL preset NAME as the tab reads it (its text written back)
 //   studio.exe --preset NAME --ritual-render out.raw [--note 57] [--secs 1]   ... as it plays: a note held, the left channel (16-bit)
 //   studio.exe --preset NAME --ritual-cost out.txt     ... what it costs the board (rack_cost.h): its graph's nodes and the estimate
+//   studio.exe --preset NAME --ritual-send COM16|auto  ... onto the board over its COM port, playing (board_link.h)
 //                                      (for apps/ritual_machine/tools/board/preset_check.py and module_costs.py: the board and the Studio)
 #define SDL_MAIN_HANDLED
 #include <algorithm>
@@ -44,6 +45,7 @@
 #include "modular_synth.h"
 #include "nulltest.h"
 #include "params.h"
+#include "board_link.h"
 #include "rm_host.h"
 #include "platform/engine/engine_synth.h"
 #include "platform/engine/rack_cost.h"
@@ -370,6 +372,7 @@ void global_keys(const wg_input_t &in) {
     if (ctrl && wg_key_pressed(&in, WG_KEY_TAB)) set_tab((st.tab + (shift ? 3 : 1)) % 4);            // Ctrl+Tab, Ctrl+Shift+Tab
     if (wg_key_pressed(&in, ' ') && !ctrl && !alt) play();
     if (ctrl && wg_key_pressed(&in, 's')) { if (shift) save_as(); else save_now(); }
+    if (ctrl && !shift && wg_key_pressed(&in, 'b') && ritual()) ritual_send();                       // Ctrl+B: RITUAL's sound onto the board
     if (ctrl && wg_key_pressed(&in, 'z')) do_undo(shift);
     if (ctrl && wg_key_pressed(&in, 'y')) do_undo(true);
     if (ctrl && wg_key_pressed(&in, 'n')) new_document();
@@ -594,7 +597,7 @@ int main(int argc, char **argv) {
     int auto_style = -1;
     const char *export_what = nullptr, *patch_file = nullptr, *null_synth = nullptr, *want_preset = nullptr;
     bool list_modules = false;
-    const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr;
+    const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr, *rm_send = nullptr;
     int rm_note = 57;
     double rm_secs = 1.0;
     for (int i = 1; i < argc; i++) {
@@ -620,6 +623,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--ritual-text") && i + 1 < argc) rm_text = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-render") && i + 1 < argc) rm_render = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-cost") && i + 1 < argc) rm_cost = argv[++i];
+        else if (!std::strcmp(argv[i], "--ritual-send") && i + 1 < argc) rm_send = argv[++i];
         else if (!std::strcmp(argv[i], "--note") && i + 1 < argc) rm_note = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--secs") && i + 1 < argc) rm_secs = std::atof(argv[++i]);
     }
@@ -629,9 +633,19 @@ int main(int argc, char **argv) {
     st.preset_dir = base_dir();
     if (!rm::init(st.preset_dir + "../../ritual_machine/")) std::fprintf(stderr, "the Ritual Machine's engine did not start: the RITUAL tab stays silent\n");
     if (want_preset) { std::string where; if (!rm::load(want_preset, where)) std::fprintf(stderr, "cannot read the preset %s\n", where.c_str()); }
-    if (rm_text || rm_render || rm_cost) {      // --ritual-text / -render / -cost: the RITUAL tab's preset as it reads it, plays it, what it costs
-        if (!want_preset) { std::fprintf(stderr, "--ritual-text / --ritual-render / --ritual-cost need --preset NAME\n"); return 1; }
+    if (rm_text || rm_render || rm_cost || rm_send) {   // --ritual-text / -render / -cost / -send: the RITUAL tab's preset as it reads it, plays it, costs, onto the board
+        if (!want_preset) { std::fprintf(stderr, "--ritual-text / --ritual-render / --ritual-cost / --ritual-send need --preset NAME\n"); return 1; }
         int r = 0;
+        if (rm_send) {                          // onto the board over its COM port (board_link.h); "auto": the ESP32's own USB port
+            std::string port = rm_send, msg;
+            if (port == "auto") {
+                const std::vector<board::Port> ps = board::ports();
+                port = !ps.empty() && ps[0].esp ? ps[0].name : "";
+            }
+            const bool ok = board::send_now(port, want_preset, rm::to_text(rm::sound()), msg);
+            std::printf("%s%s\n", ok ? "" : "not sent: ", msg.c_str());
+            if (!ok) r = 1;
+        }
         if (rm_cost) {                          // its graph's nodes and the estimate (rack_cost.h)
             static RackCost cost;
             static char text[8192];
@@ -662,7 +676,7 @@ int main(int argc, char **argv) {
             if (!f || std::fwrite(left.data(), sizeof(int16_t), left.size(), f) != left.size()) r = 1;
             if (f) std::fclose(f);
         }
-        std::printf("%s %s at %d Hz\n", r ? "could not write" : "wrote", want_preset, engine_synth_sample_rate());
+        if (rm_text || rm_render || rm_cost) std::printf("%s %s at %d Hz\n", r ? "could not write" : "wrote", want_preset, engine_synth_sample_rate());
         rm::shutdown();
         synth_shutdown();
         return r;

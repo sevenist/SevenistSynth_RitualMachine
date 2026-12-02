@@ -2,6 +2,20 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-02: RITUAL's Env trig
+
+- **Env trig** (Legato / Retrig) on a module with Para on, beside Para and in the module's menu: how the envelopes that run once from
+  there on follow the keys. The board had it as "PEnv"; the RITUAL tab played it but could not change it. Both say Env trig now.
+
+## 2026-12-02: RITUAL's Send: the sound onto the board over its COM port
+
+- The preset block has a **Board** row: the port (the ESP32's own USB found by itself, `board_link.cpp`: Windows' SetupAPI) and
+  **Send** (Ctrl+B): the sound being edited, as its preset text, through the board's `pput` command (written on its card, loaded, it
+  plays). On a thread; the status bar says what the board answered. Command line: `--preset NAME --ritual-send COM16|auto`.
+  Tried on HWV2 (COM16): sent and playing in under 4 s. Self-test 9812 checks.
+- **The rack takes the room:** the panel under it (the selection's values, or the help) is as tall as what it shows (it was 55 % of
+  the middle, mostly empty); the help's paragraphs wrap to the panel's width (a wide window: 6 lines, was 13).
+
 ## 2026-12-02: RITUAL plays what the board plays, and shows what it costs
 
 - **The engine runs at 44.1 kHz**, the boards' rate (`build.ps1`: `-DENGINE_SR=44100`; it was 48 kHz): a RITUAL preset now plays

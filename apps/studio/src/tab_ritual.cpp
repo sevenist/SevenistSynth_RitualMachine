@@ -13,12 +13,14 @@
 // the wheel scrolls (on a knob: turns it). The keys (nothing focused): the arrows walk the nodes, Delete, Ctrl+C / X / V / D / A, Ctrl+R
 // randomize (Ctrl+Shift+R: a variation), Esc.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "file_block.h"
+#include "board_link.h"
 #include "rm_host.h"
 #include "studio.h"
 #include "control/curve.h"
@@ -35,7 +37,8 @@ constexpr int kLeftW = 152, kMacW = 190;
 constexpr int kGenH = 18, kTileW = 54, kTileH = 38, kGapX = 12, kGapY = 18, kPad = 6;
 constexpr int kCellW = 46, kCellH = 58;
 constexpr int kVoice = 1000, kOut = 1001;                   // the voice (FM, Strings, Input) and OUT as nodes (module ids are 1..253)
-constexpr int kFileRows = 6;
+std::string g_board_port;                                   // the board's COM port for Send ("" none)
+constexpr int kFileRows = 7;
 constexpr int kFileH = file_block_h(kFileRows, true);
 constexpr int kPalRow = 11;
 
@@ -67,10 +70,12 @@ struct Ritual {
     int scrolled_for = 0;                       // the selection the view last followed
     // this frame's layout
     gui_rect_t rack{}, insp{};
-    std::vector<Tile> tiles;                    // the nodes on show: modules, the voice, OUT
+    int insp_need = 120;                        // the height the inspector's content took last frame (the rack gets the rest)
+    std::vector<Tile> tiles;                   // the nodes on show: modules, the voice, OUT
     bool over_knob = false;                     // the pointer is on a value's knob (Ctrl+C / V copy a value, not modules)
     std::vector<gui_rect_t> knob_r;             // the inspector's knobs, the macros' handles, the list's entries (the self-test's)
     gui_rect_t handle_r[SYNTH_UI_MACROS]{};
+    gui_rect_t env_trig_r{};                    // the inspector's Env trig (a Para module; else empty)
     gui_rect_t pal_r[MOD_TYPE_COUNT]{};
 } g;
 
@@ -514,6 +519,38 @@ void draw_file(wg_ctx_t &c, gui_rect_t R) {
         wg_set_hint(&c, drives.empty() ? "No board card found (a drive with system/config): Save writes on the simulator's card only"
                                        : "The board's card in a card reader: Save writes the preset there too");
     fb.next();
+    // The board on a COM port: its serial ports (listed again every 2 s), Send: the sound as it is here, onto the board (board_link.h)
+    static std::vector<board::Port> ports;
+    static auto listed = std::chrono::steady_clock::time_point{};
+    if (std::chrono::steady_clock::now() - listed > std::chrono::seconds(2)) {
+        ports = board::ports();
+        listed = std::chrono::steady_clock::now();
+        if (g_board_port.empty() || std::none_of(ports.begin(), ports.end(), [](const board::Port &p) { return p.name == g_board_port; }))
+            g_board_port = !ports.empty() && ports[0].esp ? ports[0].name : "";     // (the ESP32's own USB by itself)
+    }
+    char bl[40];
+    std::snprintf(bl, sizeof bl, "Board: %s", g_board_port.empty() ? "none" : g_board_port.c_str());
+    if (const int bs = wg_stepper(&c, WG_ID(F_RM_FILE, 9), gui_rect(fb.x, fb.y, fb.w / 2 - 2, 14), bl)) {
+        const int n = static_cast<int>(ports.size()) + 1;
+        int at = 0;
+        for (size_t i = 0; i < ports.size(); i++) if (ports[i].name == g_board_port) at = static_cast<int>(i) + 1;
+        at = ((at + bs) % n + n) % n;
+        g_board_port = at ? ports[static_cast<size_t>(at - 1)].name : "";
+    }
+    if (c.hot == WG_ID(F_RM_FILE, 9)) {
+        const board::Port *p = nullptr;
+        for (const board::Port &q : ports) if (q.name == g_board_port) p = &q;
+        wg_set_hint(&c, "The board's serial port (its USB cable; a serial monitor must let it go): %s", p ? p->desc.c_str() : ports.empty() ? "no serial port" : "none picked");
+    }
+    if (fb.button(WG_ID(F_RM_FILE, 10), board::busy() ? "Sending" : "Send", 1)) ritual_send();
+    if (c.hot == WG_ID(F_RM_FILE, 10))
+        wg_set_hint(&c, "Ctrl+B: the sound as it is here onto the board over its port: presets/%s.preset on its card, and it plays it (a firmware with pput)", rm::preset_name);
+    {
+        bool ok;
+        std::string msg;
+        if (board::poll(ok, msg)) message("%s%s", ok ? "" : "Not sent: ", msg.c_str());
+    }
+    fb.next();
     fb.heading("SOUND DESIGN");
     if (fb.button(WG_ID(F_RM_FILE, 7), "Random", 0)) {
         const std::vector<int> ks = sel_slots();
@@ -594,6 +631,10 @@ void tile_menu(wg_ctx_t &c) {
     wg_menu_separator(&c, m);
     if (rack_can_para(&r, k) && wg_menu_check(&c, m, "Para (once on the voices' sum)", "", true, r.slot[k].para)) {
         if (rack_set_para(&r, k, !r.slot[k].para)) changed(); else message("Para refused: a module after it runs per voice only (a resonator), or no voice bus is left");
+    }
+    if (rack_can_para(&r, k) && r.slot[k].para && wg_menu_check(&c, m, "Env trig: Retrig (every key)", "", true, r.slot[k].penv == PARA_ENV_RETRIG)) {
+        r.slot[k].penv = r.slot[k].penv == PARA_ENV_RETRIG ? PARA_ENV_LEGATO : PARA_ENV_RETRIG;
+        changed();
     }
     if (wg_menu_item(&c, m, "Remove its cables", "", rack_audio_ins(&r, k) + rack_audio_outs(&r, k) + rack_mod_targets(&r, k) > 0))
         if (rack_unlink(&r, k)) changed();
@@ -1187,29 +1228,38 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
         line(c, R, y, "Its own values are edited on the board (its page). Its cables: drag the square on its edge onto a module or OUT.", t.dim);
         y += 2;
         draw_voice(c, R, y);
+        g.insp_need = y - R.y + 6;
         return;
     }
     const int k = slot_of(g.primary);
     if (k == RACK_NONE) {
-        static const char *const help[] = {
-            "Nothing selected. Drag a module from the list onto a module (after it), OUT",
-            "(the end of the signal) or the ground (no cables yet), then click it: its",
-            "values and cables show here.",
-            "",
-            "MOUSE  click: select (Ctrl adds, Shift a range); the square on a module's",
-            "edge: drag a cable onto another module or OUT; right click: a menu",
-            "(modules, the ground, knobs, macros); wheel: turn a knob, scroll.",
-            "KEYS   arrows: walk the nodes; Delete (the path is kept);",
-            "Ctrl+C / X / V / D / A; Ctrl+Z / Y: undo / redo; Ctrl+R: random values",
-            "(Ctrl+Shift+R: a variation); Ctrl+S / Ctrl+Shift+S: save / save as;",
-            "Ctrl+N: new; Esc: nothing selected.",
-            "MACROS drag the handle under a macro onto a value's knob, then the ring.",
+        static const char *const help[] = {       // (paragraphs, wrapped to the panel's width: a wide window takes few lines)
+            "Nothing selected. Drag a module from the list onto a module (after it), OUT (the end of the signal) or the ground (no "
+            "cables yet), then click it: its values and cables show here.",
+            "MOUSE  click: select (Ctrl adds, Shift a range); the square on a module's edge: drag a cable onto another module or OUT; "
+            "right click: a menu (modules, the ground, knobs, macros); wheel: turn a knob, scroll.",
+            "KEYS  arrows: walk the nodes; Delete (the path is kept); Ctrl+C / X / V / D / A; Ctrl+Z / Y: undo / redo; Ctrl+R: random "
+            "values (Ctrl+Shift+R: a variation); Ctrl+S / Ctrl+Shift+S: save / save as; Ctrl+N: new; Ctrl+B: send to the board; Esc: "
+            "nothing selected.",
+            "MACROS  drag the handle under a macro onto a value's knob, then the ring.",
         };
-        for (const char *h : help) line(c, R, y, h, t.dim);
+        for (const char *h : help) {
+            std::string cur, word;
+            auto flush = [&] { if (!cur.empty()) line(c, R, y, cur.c_str(), t.dim); cur.clear(); };
+            for (const char *p = h;; p++) {
+                if (*p && *p != ' ') { word += *p; continue; }
+                const std::string next = cur.empty() ? word : cur + " " + word;
+                if (!cur.empty() && wg_text_w(&c, next.c_str(), true) > R.w - 12) { flush(); cur = word; } else cur = next;
+                word.clear();
+                if (!*p) break;
+            }
+            flush();
+        }
         char info[96];
         std::snprintf(info, sizeof info, "%d of %d modules, %d of %d cables; the engine plays %d voice(s) now.", r.count, RACK_MAX, r.n_cables, RACK_CABLES, rm::active_voices());
         y += 4;
         line(c, R, y, info, t.text);
+        g.insp_need = y - R.y + 6;
         return;
     }
     const rack_slot_t &s = r.slot[k];
@@ -1223,8 +1273,20 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
         if (wg_button(&c, WG_ID(F_RM_INSP, 110), gui_rect(x, y, 36, 12), "Para", s.para)) {
             if (rack_set_para(&r, k, !s.para)) changed(); else message("Para refused: a module after it runs per voice only (a resonator), or no voice bus is left");
         }
-        if (c.hot == WG_ID(F_RM_INSP, 110)) wg_set_hint(&c, "Para: it runs once, on the sum of the voices that reach it (paraphonic), and so does what it feeds");
+        if (c.hot == WG_ID(F_RM_INSP, 110)) wg_set_hint(&c, "Para: it and what it feeds run once, on the sum of the voices that reach it (paraphonic)");
         x += 40;
+        if (s.para) {                                         // how the envelopes that run once from here on follow the keys
+            char et[32];
+            std::snprintf(et, sizeof et, "Env trig: %s", rack_penv_name(s.penv));
+            g.env_trig_r = gui_rect(x, y, 124, 12);
+            if (wg_stepper(&c, WG_ID(F_RM_INSP, 111), g.env_trig_r, et)) {      // (two choices: either way is the other one)
+                r.slot[k].penv = s.penv == PARA_ENV_RETRIG ? PARA_ENV_LEGATO : PARA_ENV_RETRIG;
+                changed();
+            }
+            if (c.hot == WG_ID(F_RM_INSP, 111))
+                wg_set_hint(&c, "A new key while others are held: the shared envelopes go on (Legato) or restart (Retrig)");
+            x += 128;
+        }
     }
     wg_text_small(&c, x + 2, y + 9, rack_slot_is_shared(&r, k) ? "runs once" : "runs per voice", t.dim);
     y += 16;
@@ -1232,6 +1294,7 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
     y = knob_rows(c, R, y, ks, 0);
     y += 2;
     draw_cables_of(c, R, y, k);
+    g.insp_need = y - R.y + 6;
 }
 
 
@@ -1423,6 +1486,15 @@ void ritual_save() {
     message(rm::save(rm::preset_name, where) ? "Saved %s" : "Could not save: %s", where.c_str());
 }
 
+void ritual_send() {
+    const std::string text = rm::to_text(rm::sound());
+    const std::string name = rm::preset_name[0] ? rm::preset_name : "Studio";
+    if (text.empty()) { message("The sound does not fit in a preset file"); return; }
+    if (g_board_port.empty()) { message("No board port: plug the board in (its USB port), then pick it under the presets (Board:)"); return; }
+    if (!board::send(g_board_port, name, text)) { message("A send is still on its way"); return; }
+    message("Sending %s to the board on %s...", name.c_str(), g_board_port.c_str());
+}
+
 void ritual_save_as() {
     st.editing = true;
     st.edit_what = kEditPresetAs;
@@ -1454,6 +1526,7 @@ gui_rect_t ritual_rect(int what, int index) {
     case 3: return index >= 0 && index < MOD_TYPE_COUNT ? g.pal_r[index] : gui_rect(0, 0, 0, 0);
     case 4: return g.rack;
     case 5: return tile_of(index == 0 ? kOut : kVoice);
+    case 6: return g.env_trig_r;
     default: return gui_rect(0, 0, 0, 0);
     }
 }
@@ -1464,11 +1537,14 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     tidy_sel();
     g.over_knob = false;
     g.knob_r.clear();
+    g.env_trig_r = gui_rect(0, 0, 0, 0);
     for (gui_rect_t &r : g.pal_r) r = gui_rect(0, 0, 0, 0);
     const gui_rect_t left = gui_rect(area.x, area.y, kLeftW, area.h);
     const gui_rect_t right = gui_rect(area.x + area.w - kMacW, area.y, kMacW, area.h);
     const gui_rect_t mid = gui_rect(left.x + left.w + 2, area.y, area.w - kLeftW - kMacW - 4, area.h);
-    const int rack_h = std::max(150, (mid.h - kGenH) * 45 / 100);
+    // The inspector as tall as its content was last frame (a selection that changes it settles in one frame), the rack the rest; the
+    // rack keeps 150 at least.
+    const int rack_h = std::max(150, mid.h - kGenH - 4 - std::max(40, g.insp_need));
     wg_fill(&c, left, c.theme.panel);
     draw_general(c, gui_rect(mid.x, mid.y, mid.w, kGenH));
     draw_rack(c, gui_rect(mid.x, mid.y + kGenH + 2, mid.w, rack_h));

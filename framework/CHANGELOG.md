@@ -2,11 +2,17 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-02: the card writer makes a file's folders
+
+- `boards/esp32/card_task.cpp` (`run_file_job`): a file written whole (`storage_write`) gets the folders that lead to it first
+  (`make_parents`): a preset sent into a sub-folder (`presets/Bass/Wobble.preset`, the Studio's Send) failed there. Not tried on the
+  board yet (the next flash).
+
 ## 2026-12-01: the Shaper: one Lofi mode, an output gain, bits and rate after every mode
 
 - `engine/modules/synth_modules.*` (`Shaper`): Crush and Decim shared one `default:` case (the hold's length from the drive, the
   bits from `SHP_BITS`): two names for one effect. Now `SHPM_LOFI` (3) replaces both (`SHPM_DECIM` is gone, `SHPM_N` = 9): no
-  curve, the gain in clipped. After every mode a lo-fi stage: `SHP_RATE` (a sample-and-hold at 12 * 256 * log2(Hz), a fractional
+  curve, the gain in clipped. After every mode a lo-fi stage: `SHP_RATE` (a sample-and-hold at `12 * 256 * log2(Hz)`, a fractional
   phase step, off at or above the sample rate: the default) then `SHP_BITS` (1..16, default 16 = off; was 8). `SHP_OUT`: the gain
   on the wet signal before Mix, in 1/256 octave (-4..+2). `drive` now goes down to -2 octaves. `modular/engine_adapter.cpp`'s
   mode names follow. Tests: `shaper_curves` (Lofi, the bits after Tanh, Out), the decimate test on `SHP_RATE` (1/8 of the

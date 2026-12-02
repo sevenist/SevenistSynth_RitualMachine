@@ -22,6 +22,11 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-02: "PEnv" is now "Env trig" (branch `graph-routing`)
+
+- The map menu's row under Para has a clearer name: **Env trig**, Legato (the first key starts the envelopes that run once, added keys
+  do not) or Retrig (every new key restarts them). Same setting, same presets. SynthLab Studio's RITUAL tab has it too.
+
 ## 2026-12-02: the board against the Studio, and what a sound costs (branch `graph-routing`)
 
 - **Same preset, same sound.** `tools/board/preset_check.py make` writes 14 test presets (`Test SA ...`, `Test FL ...`) into the

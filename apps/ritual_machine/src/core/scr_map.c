@@ -4,7 +4,7 @@
 //   joystick       to the nearest node on that side of the screen (nav_graph.h: nav_move)
 //   push           the node's menu, the same at every zoom: Edit (the node's page: scr_node.c), Type and Insert (a processor on its cable
 //                  in), Mod to, Audio to (then a push on the target), a row per cable out of it (left / right its level or depth, a push
-//                  removes it), Para, PEnv, Disconnect all, Delete; on a "+" (the end of the signal, among the modulators) Type and Insert;
+//                  removes it), Para, Env trig, Disconnect all, Delete; on a "+" (the end of the signal, among the modulators) Type and Insert;
 //                  on FM's, Strings' or the Input's voice Edit (its page), Audio to and its cables (ADR-054 step 4). Back closes it; Back
 //                  never deletes (ADR-046)
 //   header push    the Add menu: a module of any type, with no cables yet
@@ -880,7 +880,7 @@ static void insert_activate(const ui_ctx_t *c) {
 
 // Mod to (from what can modulate: a modulator, an oscillator, not a motion sequencer, whose lanes have their own targets, while it has
 // fewer than 6 targets) and Audio to (from an audio module with fewer than 4 cables out): then a push on the target. Then a row per
-// cable out of it (its audio cables, its targets): left / right its level or depth, a push removes it. Para and PEnv (a processor that
+// cable out of it (its audio cables, its targets): left / right its level or depth, a push removes it. Para and Env trig (a processor that
 // can run once). Disconnect all while it has a cable. Delete.
 // On the voice (FM, Strings, Input): Edit, Audio to and its routes; its last one stays (the voice always goes somewhere).
 // OUT_VOICE: one of the voice's routes while it has no cables of its own (k: its index in rack_voice_into); an edit makes them its own.
@@ -997,7 +997,7 @@ static void item_value(const ui_ctx_t *c, char *out, int n) {
     switch (c->arg) {
         case MAP_TYPE: case MAP_ATYPE: snprintf(out, (size_t)n, "%s", rack_type_name((module_type_t)c->ui->rack_type)); return;
         case MAP_PARA: if (slot >= 0) snprintf(out, (size_t)n, "%s", r->slot[slot].para ? "On" : "Off"); return;
-        case MAP_PENV: if (slot >= 0) snprintf(out, (size_t)n, "%s", r->slot[slot].penv == PARA_ENV_RETRIG ? "Retrig" : "Legato"); return;
+        case MAP_PENV: if (slot >= 0) snprintf(out, (size_t)n, "%s", rack_penv_name(r->slot[slot].penv)); return;
         case MAP_FPRM: {
             const int ti = slot >= 0 && r->slot[slot].tgt_id ? rack_find(r, r->slot[slot].tgt_id) : RACK_NONE;
             snprintf(out, (size_t)n, "%s", ti != RACK_NONE ? rack_param_name((module_type_t)r->slot[ti].type, r->slot[slot].tgt_param) : "--");
@@ -1143,7 +1143,7 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
         case MAP_INSERT: label = ins_end(c) == RACK_NONE ? "Insert" : ins_after(c) ? "Insert after" : "Insert before"; break;
         case MAP_CONNECT: label = "Mod to"; break;
         case MAP_AUDIO: label = "Audio to"; break;     case MAP_PARA: label = "Para"; break;
-        case MAP_PENV: label = "PEnv"; break;          case MAP_UNLINK: label = "Disconnect all"; break;
+        case MAP_PENV: label = "Env trig"; break;      case MAP_UNLINK: label = "Disconnect all"; break;
         case MAP_DELETE: label = "Delete"; break;      case MAP_FPRM: case MAP_CPRM: label = "Prm"; break;
         case MAP_FDPTH: label = "Dpth"; break;         case MAP_AADD: label = "Add"; break;
         case MAP_CAMT: label = new_cable(c) && new_cable(c)->kind == CABLE_AUDIO ? "Lvl" : "Dpth"; break;
@@ -1273,7 +1273,7 @@ static const el_def_t elements[E_COUNT] = {
     ITEM(24, EL_BUTTON, MAP_AADD),
 };
 _Static_assert(RACK_MAX == 24 && NAV_NODES == RACK_MAX + 4, "N4 x 6 covers the module nodes, then the OUT, the two +, the voice");
-_Static_assert(N_ITEMS == 25 && OUT_MAX == 10 && E_COUNT == E_M0 + N_ITEMS, "the menu: Edit, Type, Insert, Mod to, Audio to, 10 cables, Para, PEnv, Disconnect all, Delete, Prm, Dpth, Prm, Dpth/Lvl, Type, Add");
+_Static_assert(N_ITEMS == 25 && OUT_MAX == 10 && E_COUNT == E_M0 + N_ITEMS, "the menu: Edit, Type, Insert, Mod to, Audio to, 10 cables, Para, Env trig, Disconnect all, Delete, Prm, Dpth, Prm, Dpth/Lvl, Type, Add");
 
 const screen_def_t scr_map_screen = {elements, E_COUNT, false, false, layout, map_back, NULL, draw_extra, node_move, header_push};
 

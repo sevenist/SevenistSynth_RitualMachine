@@ -776,7 +776,7 @@ then at the zoom last used, the cursor where it was left).
 
   | Node | Items |
   | --- | --- |
-  | a module | Edit (its page), Type, Insert, Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it), Para, PEnv, Disconnect all, Delete |
+  | a module | Edit (its page), Type, Insert, Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it), Para, Env trig, Disconnect all, Delete |
   | the voice (FM, Strings, Input) | Edit, Type, Insert (after it), Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable") |
   | OUT | Type, Insert (before it: the end of the signal) |
   | a "+" | Type, Insert (at the end of the signal: `rack_append`; among the modulators: a modulator with no target) |
@@ -790,8 +790,9 @@ then at the zoom last used, the cursor where it was left).
   reason in a popup, `rack_mod_can` / `rack_audio_can`, and the choosing goes on); then the menu shows the new cable's Prm and Dpth
   (a modulation) or its Lvl (audio). From the voice, its implied routes become its own cables first (`rack_voice_own`: the sound
   unchanged). Back or a zoom cancels.
-- **Para / PEnv**: a processor that can run once on the voices' sum (`rack_can_para`) and its envelope's mode. **Delete** keeps the
-  path (what fed the module feeds where it went). Back closes the menu and never deletes (ADR-046).
+- **Para**: a processor that can run once on the voices' sum (`rack_can_para`). On, **Env trig** (`slot.penv`; "PEnv" until
+  2026-12-02) is under it: how the envelopes of what runs once from there on follow the keys. Legato: they start with the first key
+  and keep running while keys are added; Retrig: every new key restarts them. **Delete** keeps the path (what fed the module feeds where it went). Back closes the menu and never deletes (ADR-046).
 - The rack's rules hold everywhere (24 modules, 48 cables, 8 cables into an input, 4 places where the voices meet what runs once, a
   resonator never fed by what runs once; FM / Strings / Input take no source and no per-voice-only module): each refusal says why.
 - Edits set `rack_dirty`, applied once no menu, cable pick or PICK list is open (`synth_ui_handle`).

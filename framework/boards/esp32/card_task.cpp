@@ -209,6 +209,7 @@ void run_file_job() {
         j.len = ::unlink(path) == 0 ? 0 : -1;
         Serial.printf("[SD] %s %s\n", j.len == 0 ? "removed" : "could not remove", path);
     } else if (j.write) {
+        make_parents(j.name);                       // (a preset in a sub-folder: presets/Bass/Wobble.preset; the folders the card lacks)
         const bool ok = write_file(path, tmp, j.data, j.len);
         Serial.printf("[SD] %s %s (%d bytes)\n", ok ? "wrote" : "could not write", path, j.len);
         j.len = ok ? j.len : -1;

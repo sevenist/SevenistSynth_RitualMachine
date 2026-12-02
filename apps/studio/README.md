@@ -36,6 +36,7 @@ at the next build.
 .\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
 .\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
+.\apps\studio\build\studio.exe --preset "name" --ritual-send auto      # onto the board over its COM port (auto: the ESP32's USB; or COM16)
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
@@ -63,6 +64,7 @@ Everywhere:
 | Ctrl+S | save (Save in the top bar); Revert goes back to what was saved |
 | Ctrl+Shift+S | save as: SOUND the named sound, RITUAL the preset under a name typed then |
 | Ctrl+N | new: SOUND every value at its default, RITUAL one oscillator into a filter and the amp (a Gain and its envelope) |
+| Ctrl+B | RITUAL: Send, the sound as it is onto the board over its COM port |
 | typing a name | Ctrl+V pastes, Backspace (Ctrl: a word), Enter keeps, Esc drops |
 
 The status line at the bottom says what the control under the pointer is and what it does.
@@ -211,6 +213,11 @@ The status line at the bottom says what the control under the pointer is and wha
 - **The layout:** on the left the modules (by kind) and the preset's block; in the middle the general settings (Voices, Glide,
   Legato) with the **CPU bar**, the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
   Shift, with Mod, with both), and the selected macro's destinations.
+- **Send to the board** (the preset block's Board row, Ctrl+B): the sound as it is here (saved or not) goes to the board over its USB
+  serial port, the board's dev command `pput`: written to its card as `presets/<name>.preset`, then loaded as its PRESETS page loads
+  one, so it plays at once. Board: the port (the ESP32's own USB, VID 303A, by itself; the arrows pick another). The port is opened
+  only while sending, with DTR / RTS low (no reset); a serial monitor holding it makes Send say so. Needs a firmware with
+  `-DDEV_SERIAL_CMD` from 2026-12-02 (a sub-folder in the name: from the firmware after that day, which makes the card's folders).
 - **The CPU bar:** what the sound costs the board's audio core with every voice sounding: the graph the rack builds, priced node
   by node from cycles measured on HWV2 (`apps/ritual_machine/src/platform/engine/rack_cost.h`, its table written by
   `tools/board/module_costs.py`). The engine's part, a slice per voice, then what runs once; amber over 75 %, red over 90 %. Its
@@ -231,7 +238,7 @@ The status line at the bottom says what the control under the pointer is and wha
 - **Editing:** Ctrl+C / X / V / D (the copy keeps its values, its targets and its cables out: between the copied modules, to OUT,
   to a module outside the copy when it is there), Delete or Backspace (what fed the module then feeds where it went).
 - **A module's menu (right click):** Insert before..., Insert after...; Cut, Copy, Paste, Duplicate, Delete; Random values, Vary
-  values, Init values; Para; Remove its cables.
+  values, Init values; Para, and with it Env trig; Remove its cables.
 - **Insert** (the board's rules, `rack_insert_by`): a menu of the types that place takes, in the list's groups (one the rack would
   refuse there is greyed). Before what takes audio: a processor on its first audio cable in (none: cabled into it); before a source
   or a modulator: a modulator on its first value; after an audio module or the voice: a processor on its first cable out (none:
@@ -245,6 +252,9 @@ The status line at the bottom says what the control under the pointer is and wha
 - **Values:** the selected module's as knobs (drag, wheel, arrows; double click or Ctrl+click: default; right click: menu); a
   modulator's depth in its target's unit. The amp is a Gain and an envelope on its Lvl (New has one). With nothing selected: the
   help, and what the rack holds.
+- **Para and Env trig** (beside the selected module's name, and in its menu): Para runs the module once on the voices' sum, and what
+  it feeds too. With Para on, Env trig says how the envelopes that run once from there on follow the keys: Legato, the first key
+  starts them and added keys do not; Retrig, every new key restarts them. The board's map menu has the same two.
 - **Macros:** turn one; drag the handle under it onto a value's knob (or another macro's: it drives that one). It starts 30 % wide
   around the value, so nothing jumps; drag the ring around the knob to set Max (Shift: Min). Under the macros: the selected one's
   destinations (x removes), Min, Max, Curve. A right click on a macro: clear it, set it to 50 %, drive another macro.

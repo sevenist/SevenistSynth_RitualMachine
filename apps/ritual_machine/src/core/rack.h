@@ -216,6 +216,7 @@ bool rack_is_processor(module_type_t t);         // an audio module that process
 bool rack_takes_audio(module_type_t t);          // audio cables may come into it: a processor, or the envelope follower
 int  rack_audio_inputs(module_type_t t);         // its audio inputs (a cable's `param`): a Mixer 4, a module that takes audio 1, else 0
 bool rack_can_para(const rack_t *r, int slot);   // a synth processor that may carry the Para switch (not a heavy FX: always once)
+const char *rack_penv_name(int penv);               // a para_env_t's name ("Legato", "Retrig"): the Env trig setting of a Para module
 bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice-only module would take its audio, or no voice bus left)
 bool rack_slot_is_shared(const rack_t *r, int slot);   // runs once (see the top of this file); a modulator: where its target runs
 bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t);   // what rack_insert_row checks

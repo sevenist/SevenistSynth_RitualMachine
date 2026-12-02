@@ -97,6 +97,7 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area);
 void ritual_new();
 void ritual_save();                              // under its name, on both cards
 void ritual_save_as();                           // its name typed first (kEditPresetAs), then saved
+void ritual_send();                              // the sound as it is, onto the board over its COM port (board_link.h)
 void ritual_named(const std::string &name, bool save);   // the typed name: kept (kEditPreset), or kept and saved (kEditPresetAs)
 void ritual_revert();                            // back to the preset as it is on the card
 // The self-test's view of the RITUAL tab as it was last drawn: what 0 a module's tile (index: its id), 1 the inspector's knob index,

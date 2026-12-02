@@ -269,8 +269,8 @@ TEST(fx_modules_have_pages_and_spectral_a_cog) {
     }
 }
 
-// The map's menu on a filter: its Para row, then PEnv on it. ui->row of a node is its index + 1 (nav_graph.h); of the menu's items
-// NAV_NODES + 2 + item (0 Edit, 1 Type, 2 Insert, 3 Connect, 4 Audio, 5..14 the cables, 15 Para, 16 PEnv, 17 Unlink, 18 Delete: scr_map.c).
+// The map's menu on a filter: its Para row, then Env trig under it. ui->row of a node is its index + 1 (nav_graph.h); of the menu's items
+// NAV_NODES + 2 + item (0 Edit, 1 Type, 2 Insert, 3 Connect, 4 Audio, 5..14 the cables, 15 Para, 16 Env trig, 17 Unlink, 18 Delete: scr_map.c).
 #define MAP_ITEM(i) (NAV_NODES + 2 + (i))
 enum { MENU_PARA = MAP_ITEM(15), MENU_PENV = MAP_ITEM(16) };
 
@@ -293,7 +293,7 @@ TEST(map_menu_para_row) {
     ev_turn(CTL_ENC_B, 1);
     CHECK_EQ(ui_app.rack.slot[fl].para, 1);
     CHECK(rack_slot_is_shared(&ui_app.rack, fl));
-    ui_app.ui.row = MENU_PENV;                                    // a Para module offers PEnv
+    ui_app.ui.row = MENU_PENV;                                    // a Para module offers Env trig
     ev_turn(CTL_ENC_B, 1);
     CHECK_EQ(ui_app.rack.slot[fl].penv, PARA_ENV_RETRIG);
     ev_turn(CTL_ENC_B, 1);                                        // (two choices: Legato, Retrig)

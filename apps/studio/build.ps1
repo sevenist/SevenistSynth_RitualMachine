@@ -34,6 +34,6 @@ try {
                "-DLAB_STUDIO", "-DLAB_MAX_PARAMS=256",     # (SynthLab's list gets the Modular synth; a patch's list can be long)
                "-DENGINE_SR=44100")                        # the boards' rate (both prototypes, one budget): the RITUAL tab plays what HWV2 plays
     if ($Defs) { $flags += @($Defs -split '\s+' | Where-Object { $_ }) }
-    if (-not (Invoke-SimBuild -CSources $cSrc -CppSources $cppSrc -Flags $flags -ObjDir $objDir -Out "build/$name.exe")) { exit 1 }
+    if (-not (Invoke-SimBuild -CSources $cSrc -CppSources $cppSrc -Flags $flags -ObjDir $objDir -Out "build/$name.exe" -Libs @("-LC:/msys64/ucrt64/lib", "-lSDL2", "-lm", "-lole32", "-lwinmm", "-lsetupapi"))) { exit 1 }   # (setupapi: the COM ports, board_link.cpp)
     exit 0
 } finally { Pop-Location }

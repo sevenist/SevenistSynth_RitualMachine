@@ -655,6 +655,8 @@ bool rack_set_para(rack_t *r, int slot, bool on) {
     return false;
 }
 
+const char *rack_penv_name(int penv) { return penv == PARA_ENV_RETRIG ? "Retrig" : "Legato"; }
+
 // The drawing row of a new synth module (until the map lays the graph out by itself): the heavy effects with the old row M.
 static int draw_row(module_type_t t) { return rack_type_shared_only(t) ? ROW_M : 0; }
 

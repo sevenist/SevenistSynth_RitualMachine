@@ -824,6 +824,8 @@ uint32_t engine_synth_millis(void) {
 
 }  // extern "C"
 
+const Registry *engine_synth_registry() { return ready() ? &s_synth.eng.registry() : nullptr; }   // (rack_cost.cpp)
+
 bool engine_synth_attach_storage(StorageDevice *dev) {
     if (!ready() || !dev) return false;
     std::lock_guard<std::mutex> lk(s_synth.mx);

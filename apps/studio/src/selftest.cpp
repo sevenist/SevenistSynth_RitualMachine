@@ -1297,7 +1297,7 @@ void test_math_and_names() {
           "RMOscEngines' engine by name (%s)", label("RMOscEngines", "engine", 0));
     CHECK(!std::strcmp(label("RMMiOsc", "model", 0), "CSaw") && !std::strcmp(label("RMMiOsc", "model", sc::MI_MODELS - 1), "PHat2"), "RMMiOsc's model by name");
     CHECK(!std::strcmp(label("RMFilter", "mode", 4), "AP") && !std::strcmp(label("RMFilter", "sections", 4), "48dB"), "RMFilter's mode and slope by name");
-    CHECK(!std::strcmp(label("RMShaper", "mode", 9), "Decim") && !std::strcmp(label("RMDelay", "pingpong", 1), "On"), "RMShaper's mode, a 0..1 value Off / On");
+    CHECK(!std::strcmp(label("RMShaper", "mode", 3), "Lofi") && !std::strcmp(label("RMDelay", "pingpong", 1), "On"), "RMShaper's mode, a 0..1 value Off / On");
     CHECK(!std::strcmp(label("RMShaper", "bits", 8), "(none)"), "a plain number stays a number (RMShaper's bits)");
     const char *unused = nullptr;
     const int nu = engine_names_unused(&unused);

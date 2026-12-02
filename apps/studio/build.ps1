@@ -31,7 +31,8 @@ try {
             $rmCore + @(Get-Item "$rm/src/platform/sim/audio_sim.c") + @(Get-ChildItem $u8g2/csrc/*.c) + @(Get-ChildItem $u8g2/sys/sdl/common/*.c)
     $flags = @("-O2", "-DPLATFORM_SIM", "-Isrc", "-I$lab/src", "-I$fw", "-I$rm/src", "-I$u8g2/csrc", "-IC:/msys64/ucrt64/include/SDL2", "-I../../lib/minimp3",
                "-DDISPLAY_WIDTH=128", "-DDISPLAY_HEIGHT=160", "-DCANVAS_MAX_W=2040", "-DCANVAS_MAX_H=1280",
-               "-DLAB_STUDIO", "-DLAB_MAX_PARAMS=256")     # (SynthLab's list gets the Modular synth; a patch's list can be long)
+               "-DLAB_STUDIO", "-DLAB_MAX_PARAMS=256",     # (SynthLab's list gets the Modular synth; a patch's list can be long)
+               "-DENGINE_SR=44100")                        # the boards' rate (both prototypes, one budget): the RITUAL tab plays what HWV2 plays
     if ($Defs) { $flags += @($Defs -split '\s+' | Where-Object { $_ }) }
     if (-not (Invoke-SimBuild -CSources $cSrc -CppSources $cppSrc -Flags $flags -ObjDir $objDir -Out "build/$name.exe")) { exit 1 }
     exit 0

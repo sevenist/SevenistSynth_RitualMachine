@@ -22,6 +22,38 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-02: the board against the Studio, and what a sound costs (branch `graph-routing`)
+
+- **Same preset, same sound.** `tools/board/preset_check.py make` writes 14 test presets (`Test SA ...`, `Test FL ...`) into the
+  simulator's card; `check` sends each to the board over serial, reads it back and captures A3 held, and compares with the Studio's
+  RITUAL tab (its own reading and render). Result on HWV2: the texts the same for all 14; the 12 Saturator presets bit-identical
+  (8192 of 8192 samples); the two with a filter within 2 LSB on 1 and 5 samples (-113 / -116 dB: floating-point rounding that
+  differs between the ESP32 and the PC).
+- **The cost table.** `tools/board/module_costs.py` measured 148 test sounds on HWV2 (every oscillator wave and quality, filter type,
+  Saturator mode with and without Bits / Rate, effect, modulator, FM, Strings) from the board's `[PROF]` lines and wrote
+  `src/platform/engine/rack_costs_table.h`; `rack_cost.h` prices a rack's graph from it (each node per voice x the voices, the
+  engine's 5580 cycles + 814 per voice, the cable mixes). Against the board's real render: within 5 % on 53 of 57 sounds, median
+  -1.8 %, worst -14 % (Velocity on an oscillator's level). SynthLab Studio's RITUAL tab shows it as a CPU bar.
+- Serial commands: `pput` (a preset sent as text: written to the card's presets/, then loaded as the PRESETS page does) and
+  `volume`; `patch print` waits for each line (the USB console dropped some); the `[PROF]` line lists 24 module types (was 14).
+- Seen on the way, not fixed: a voice once stayed sounding with no key held (it doubled the next captures; a restart cleared it),
+  and the board restarted during 256 quick `on` / `off` commands. Neither came back in the later runs.
+- Firmware: the board ran the build with `pput`; `volume` and the `patch print` wait are not flashed yet.
+
+## 2026-12-01: the Saturator: Crush and Decim fixed, Out, Bits and Rate (branch `graph-routing`)
+
+- **The bug** (found by the user): Crush and Decim were one piece of code doing both at once (4 bits, a sample held Drv
+  times), so they sounded the same. Drv only changed how many samples were held (1 to 16, barely heard), and nothing brought the
+  level back down after Drv in the other modes.
+- **The SA page has six values**: Mod, **Drv** (the gain in, -12..+36 dB, was x1..x16), **Out** (the gain on the wet signal,
+  -24..+12 dB), Mix, **Bits** (16 = off, down to 1) and **Rate** (the sample-and-hold's rate, 48 kHz = off, down to 100 Hz,
+  fractional so it sweeps smoothly). Bits and Rate work after every mode (Tanh then crushed, for example). Crush and Decim are now
+  one mode, **Lofi**: no curve, only Bits and Rate. The graph shows Bits' steps and Out.
+- Saved sounds: an old Saturator's Drv is converted to dB on load; an old Crush or Decim becomes Lofi at 4 bits and the rate its
+  hold gave.
+- For developers: `core/rack.c` (`sat_mp`, `MP_SA_OUT / BITS / RATE`), `core/patch.c` (`sat_upgrade`), `core/ui_graphs.c`
+  (`draw_sat` takes the slot), `platform/engine/rack_graph.cpp` (`sat_params`). Tests: `tests/engine/test_sat_rack.cpp`.
+
 ## 2026-12-01: free routing, step 6: the docs (ADR-054; branch `graph-routing`)
 
 - The guides describe the graph: docs/UI.md (the map, its menu on every node, Insert, the voice), docs/DEVELOPING.md's screens, the

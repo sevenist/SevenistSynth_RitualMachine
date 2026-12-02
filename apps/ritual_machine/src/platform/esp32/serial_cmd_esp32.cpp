@@ -20,6 +20,13 @@
 #include "boards/esp32/card_task.h"
 #include "hal/hal_power.h"
 #include "engine/offline/process.h"
+#include "hal/hal_storage.h"
+
+extern "C" {                                              // (app/app_internal.h: the PRESETS page's load, for pput)
+bool app_preset_browse_begin(app_t *app);
+bool app_preset_try(app_t *app, const char *name);
+void app_preset_browse_end(app_t *app, const char *chosen);
+}
 #if defined(HWV1) || defined(HWV2)
 #include "boards/esp32/leds_esp32.h"
 #endif
@@ -136,11 +143,51 @@ void vol_sweep_tick() {
 
 void clear_row_m() { rack_remove_effects(&g_app->rack); }          // the effects after the voices go (the old row M, ADR-054: what runs once)
 
+// pput: a preset sent as text, line by line (`pput begin`, `pput <line>` ..., `pput end NAME`): written to the card as
+// presets/NAME.preset, then loaded the way the PRESETS page loads one (tools/board/preset_check.py; the Studio's RITUAL presets).
+struct PresetPut { char *text; int len; bool over; };
+PresetPut g_pput = {nullptr, 0, false};
+
+void preset_put(const char *arg) {
+    if (!g_pput.text) g_pput.text = static_cast<char *>(heap_caps_malloc(STORAGE_FILE_MAX + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!g_pput.text) { Serial.println("[CMD] pput: no memory"); return; }
+    if (!strcmp(arg, "begin")) { g_pput.len = 0; g_pput.over = false; Serial.println("[CMD] pput begin"); return; }
+    if (strncmp(arg, "end ", 4) != 0) {                        // a line of the preset
+        const int n = static_cast<int>(strlen(arg));
+        if (g_pput.len + n + 1 > STORAGE_FILE_MAX) { g_pput.over = true; return; }
+        memcpy(g_pput.text + g_pput.len, arg, n);
+        g_pput.len += n;
+        g_pput.text[g_pput.len++] = '\n';
+        return;
+    }
+    const char *name = arg + 4;
+    char file[PRESET_NAME_MAX + 24];
+    if (g_pput.over) { Serial.printf("[CMD] pput %s: more than %d bytes\n", name, STORAGE_FILE_MAX); return; }
+    if (!name[0] || !preset_file(name, file, sizeof file)) { Serial.println("[CMD] pput: no name"); return; }
+    g_pput.text[g_pput.len] = 0;
+    if (!storage_write(file, g_pput.text, g_pput.len)) { Serial.printf("[CMD] pput %s: not written (no card?)\n", name); return; }
+    release_all();
+    app_preset_browse_begin(g_app);                            // as the PRESETS page: the browser opens, the preset is tried, then chosen
+    const bool ok = app_preset_try(g_app, name);
+    app_preset_browse_end(g_app, ok ? name : nullptr);
+    Serial.printf("[CMD] pput %s: %d bytes, %s\n", name, g_pput.len, ok ? "loaded" : "NOT loaded");
+}
+
 void run(char *line) {
     char *arg = strchr(line, ' ');
     if (arg) { *arg++ = 0; while (*arg == ' ') arg++; }
     const int v = arg ? atoi(arg) : 0;
     if (!strcmp(line, "ping")) { Serial.println("[CMD] pong"); return; }
+    if (!strcmp(line, "pput") && g_app) { preset_put(arg ? arg : ""); return; }
+    if (!strcmp(line, "volume") && g_app) {               // volume [X]: the master volume (0..2, a machine setting: not in a preset), live
+        if (arg) {
+            const float x = static_cast<float>(atof(arg));
+            g_app->rack.cfg.volume = x < 0 ? 0 : (x > 2 ? 2 : x);
+            engine_synth_set_master(&g_app->rack);
+        }
+        Serial.printf("[CMD] volume %.2f\n", g_app->rack.cfg.volume);
+        return;
+    }
     if (!strcmp(line, "nosave")) {                        // nosave 1|0: the settings files are not written to the card (a test's pads and sounds stay in RAM; a restart reads the card's back)
         if (arg) card_task_dev_readonly(v != 0);
         Serial.printf("[CMD] nosave %d\n", card_task_dev_is_readonly() ? 1 : 0);
@@ -306,6 +353,9 @@ void run(char *line) {
             for (char *s = text; *s;) {                   // line by line (the USB console drops long writes)
                 char *e = strchr(s, '\n');
                 if (e) *e = 0;
+                // (a fast run of lines lost whole lines on the USB console, 2026-12-02; Serial.flush() lost more: wait for room instead)
+                const int need = static_cast<int>(strlen(s)) + 12;
+                for (const uint32_t t0 = millis(); Serial.availableForWrite() < need && millis() - t0 < 100;) delay(1);
                 Serial.printf("[PATCH] %s\n", s);
                 if (!e) break;
                 s = e + 1;
@@ -670,7 +720,7 @@ extern "C" uint32_t dev_cycles(void) { return esp_cpu_get_cycle_count(); }   // 
 #endif
 
 extern "C" void serial_cmd_poll(void) {
-    static char buf[112];
+    static char buf[320];                                 // (a preset's line through pput: a module's values, a sequence's steps)
     static int n = 0;
     vol_sweep_tick();
     while (Serial.available() > 0) {

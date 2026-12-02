@@ -2,6 +2,18 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-02: RITUAL plays what the board plays, and shows what it costs
+
+- **The engine runs at 44.1 kHz**, the boards' rate (`build.ps1`: `-DENGINE_SR=44100`; it was 48 kHz): a RITUAL preset now plays
+  here sample for sample as on HWV2 (the Ritual Machine's `tools/board/preset_check.py`: 12 test presets bit-identical, two with a
+  filter within 2 LSB on a few samples).
+- **The CPU bar** in RITUAL's general settings: the sound's cost on the board's audio core with every voice sounding (the Ritual
+  Machine's `rack_cost.h`: the graph priced node by node from cycles measured on HWV2), a slice per voice; the hint gives the sum,
+  the voices that fit in 90 % and the costliest node types.
+- Command line: `--preset NAME --ritual-text FILE` (the preset as RITUAL reads it), `--ritual-render FILE [--note N] [--secs S]` (a
+  note held, the left channel, 16-bit), `--ritual-cost FILE` (the graph's nodes and the estimate). The self-test (`RMShaper`'s mode
+  names: Lofi in place of Crush / Decim) passes, 9809 checks.
+
 ## 2026-12-01: Insert on every node
 
 - Insert uses the Ritual Machine's own rules (`rack_insert_by`, shared with the board's map): **Insert before...** is on every

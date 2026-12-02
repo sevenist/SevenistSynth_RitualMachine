@@ -22,7 +22,7 @@ Two sections, one switch away from each other: a synth and a sampler.
 - **Oscillators**: 6 classic waves, 21 engines written for it (Karplus string, modal, FM, wavefolder, supersaw, vowel,
   additive, dust, string machine, Gendy, Roessler chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned,
   wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.
-- **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 10 saturation modes, a comb resonator.
+- **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 9 saturation modes (with bit crush and sample-rate reduction after any of them), a comb resonator.
 - **Modulation, at audio rate**: LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity,
   an envelope follower on any audio; every effect's mix is a target too.
 - **Effects**: delay, plate reverb, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator,

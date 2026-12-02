@@ -17,13 +17,13 @@ double power_at(const std::vector<double> &x, size_t from, size_t to, double hz)
 double peak_of(const std::vector<double> &x) { double p = 0; for (double v : x) p = std::fmax(p, std::fabs(v)); return p; }
 
 // global sine (1 kHz, level) -> shaper -> master
-std::vector<double> shape(int mode, int drive_q8, double level = 0.5, int bits = 8) {
+std::vector<double> shape(int mode, int drive_q8, double level = 0.5, int bits = 16, int32_t rate = 17 * 12 * 256) {
     DspRig rig;
     GraphDesc g;
     NodeDesc *o = rig.add(g, 1, T_OSC_G);
     o->param[OSC_WAVE] = WAVE_SINE_; o->param[OSC_PITCH] = hz_to_pitch(1000.0); o->param[OSC_LEVEL] = static_cast<int32_t>(level * 32767);
     NodeDesc *s = rig.add(g, 2, T_SHAPER_G);
-    s->param[SHP_MODE] = mode; s->param[SHP_DRIVE] = drive_q8; s->param[SHP_BITS] = bits;
+    s->param[SHP_MODE] = mode; s->param[SHP_DRIVE] = drive_q8; s->param[SHP_BITS] = bits; s->param[SHP_RATE] = rate;
     rig.add(g, 3, T_MASTER_OUT);
     g.connect(1, 0, 2, Dst::In, 0);
     g.connect(2, 0, 3, Dst::In, 0);
@@ -62,9 +62,13 @@ TEST(tape_rolls_off_the_top_and_decimate_holds_samples) {
     const double r_tanh = power_at(tanh_y, a, z, 7000) + 1.0, r_tape = power_at(tape, a, z, 7000) + 1.0;
     std::printf("    tape vs tanh at 7 kHz (harmonic of a 1 kHz sine): %.1f dB\n", 10.0 * std::log10(r_tape / r_tanh));
     CHECK(r_tape < 0.7 * r_tanh);
-    // decimate by 8x: the held steps repeat 8 samples at a time
-    std::vector<double> d = shape(SHPM_DECIM, 3 * 256, 0.5, 15);
-    int equal = 0;
-    for (size_t i = 8001; i < 9000; i++) equal += d[i] == d[i - 1];
-    CHECK(equal > 800);                                                         // 7 of every 8 samples repeat the previous one
+    // the rate at 1/8 of the sample rate: the held steps repeat 8 samples at a time; at 300 Hz (a fractional hold, 160 samples at 48 kHz) far longer
+    auto held = [](const std::vector<double> &d) { int equal = 0; for (size_t i = 8001; i < 9000; i++) equal += d[i] == d[i - 1]; return equal; };
+    const int32_t r8 = static_cast<int32_t>(std::lround(12.0 * 256.0 * std::log2(kSampleRate / 8.0)));
+    const int32_t r300 = static_cast<int32_t>(std::lround(12.0 * 256.0 * std::log2(300.0)));
+    const int h8 = held(shape(SHPM_LOFI, 0, 0.5, 16, r8)), h300 = held(shape(SHPM_LOFI, 0, 0.5, 16, r300)), off = held(shape(SHPM_LOFI, 0, 0.5, 16));
+    std::printf("    held samples of 999: rate sr/8 %d, 300 Hz %d, off %d\n", h8, h300, off);
+    CHECK(h8 > 800 && h8 < 900);                                                // 7 of every 8 samples repeat the previous one
+    CHECK(h300 > 980);
+    CHECK(off < 50);
 }

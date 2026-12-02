@@ -2,6 +2,16 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-01: the Shaper: one Lofi mode, an output gain, bits and rate after every mode
+
+- `engine/modules/synth_modules.*` (`Shaper`): Crush and Decim shared one `default:` case (the hold's length from the drive, the
+  bits from `SHP_BITS`): two names for one effect. Now `SHPM_LOFI` (3) replaces both (`SHPM_DECIM` is gone, `SHPM_N` = 9): no
+  curve, the gain in clipped. After every mode a lo-fi stage: `SHP_RATE` (a sample-and-hold at 12 * 256 * log2(Hz), a fractional
+  phase step, off at or above the sample rate: the default) then `SHP_BITS` (1..16, default 16 = off; was 8). `SHP_OUT`: the gain
+  on the wet signal before Mix, in 1/256 octave (-4..+2). `drive` now goes down to -2 octaves. `modular/engine_adapter.cpp`'s
+  mode names follow. Tests: `shaper_curves` (Lofi, the bits after Tanh, Out), the decimate test on `SHP_RATE` (1/8 of the
+  sample rate and 300 Hz); the library's 211 pass.
+
 ## 2026-12-01: an empty graph is compiled in the bulk heap
 
 - `engine/core/engine.cpp` (`Engine::load`): a graph with no node (the silence a section switch loads between two graphs) has its plan

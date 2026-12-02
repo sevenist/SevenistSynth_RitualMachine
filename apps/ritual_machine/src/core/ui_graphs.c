@@ -273,7 +273,12 @@ void draw_filter(u8g2_t *g, gui_rect_t box, int type, float cutoff_hz, float res
 }
 
 // Transfer curve of the saturator (input -1..1 on x, output on y), blended with the dry line by mix.
-void draw_sat(u8g2_t *g, gui_rect_t box, int mode, float drive, float mix) {
+// The transfer curve: Drv (dB) into the mode's curve, Bits' steps, Out (dB), Mix. (Rate does not change the curve: not drawn.)
+void draw_sat(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms) {
+    const int mode = (int)ms->v[MP_SA_MODE];
+    const float drive = powf(10.0f, ms->v[MP_SA_DRIVE] / 20.0f), out = powf(10.0f, ms->v[MP_SA_OUT] / 20.0f), mix = ms->v[MP_SA_MIX];
+    const int bits = (int)ms->v[MP_SA_BITS];
+    const float levels = bits < 16 ? (float)(1 << (bits - 1)) : 0.0f;
     const int w = box.w - 2, cy = box.y + box.h / 2, amp = box.h / 2 - 3;
     for (int x = box.x + 1; x < box.x + box.w - 1; x += 3) u8g2_DrawPixel(g, x, cy);   // zero line
     int px = 0, py = 0;
@@ -284,7 +289,7 @@ void draw_sat(u8g2_t *g, gui_rect_t box, int mode, float drive, float mix) {
             case 0:  y = tanhf(d); break;                                 // Tanh
             case 1:  y = d; break;                                        // Clip (clamped below)
             case 2:  y = sinf(d * PI_F / 2.0f); break;                    // Fold
-            case 3:  y = floorf(d * 4.0f + 0.5f) / 4.0f; break;           // Crush (coarse steps)
+            case 3:  y = d; break;                                        // Lofi (clamped below; Bits' steps after)
             case 4:  y = tanhf(d + 0.3f) - tanhf(0.3f); break;            // Tube
             case 5:  y = tanhf(d) * 0.9f; break;                          // Tape
             case 6:  y = d >= 0 ? tanhf(d) : 0.6f * tanhf(0.45f * d); break;   // Diode
@@ -293,8 +298,12 @@ void draw_sat(u8g2_t *g, gui_rect_t box, int mode, float drive, float mix) {
                 y = ((4 * c * c * c - 3 * c) + (16 * powf(c, 5) - 20 * c * c * c + 5 * c)) * 0.5f;
             } break;
             case 8:  y = 2.0f * fabsf(d > 1 ? 1 : (d < -1 ? -1 : d)) - 0.5f; break;   // Rect (DC removed on the real signal)
-            default: y = floorf(d * 8.0f + 0.5f) / 8.0f; break;           // Decim
+            default: y = d; break;
         }
+        if (y > 1) y = 1;
+        if (y < -1) y = -1;
+        if (levels > 0) y = floorf(y * levels + 0.5f) / levels;
+        y *= out;
         if (y > 1) y = 1;
         if (y < -1) y = -1;
         y = x + (y - x) * mix;

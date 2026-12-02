@@ -9,6 +9,10 @@
 //   studio.exe --shot out.png [--tab layout|patch|ritual] [--preset name] [--synth N] [--try] [--auto rows|knobs] [--scale N] [--size WxH]   one frame into a PNG
 //   studio.exe --export synth|engine|patch [--patch file.patch]   the PATCH tab's exports of the saved Modular patch (or that file)
 //   studio.exe --selftest              checks the models and the widgets, prints PASS / FAIL
+//   studio.exe --preset NAME --ritual-text out.txt     the RITUAL preset NAME as the tab reads it (its text written back)
+//   studio.exe --preset NAME --ritual-render out.raw [--note 57] [--secs 1]   ... as it plays: a note held, the left channel (16-bit)
+//   studio.exe --preset NAME --ritual-cost out.txt     ... what it costs the board (rack_cost.h): its graph's nodes and the estimate
+//                                      (for apps/ritual_machine/tools/board/preset_check.py and module_costs.py: the board and the Studio)
 #define SDL_MAIN_HANDLED
 #include <algorithm>
 #include <atomic>
@@ -41,6 +45,8 @@
 #include "nulltest.h"
 #include "params.h"
 #include "rm_host.h"
+#include "platform/engine/engine_synth.h"
+#include "platform/engine/rack_cost.h"
 #include "undo.h"
 #include "studio.h"
 #include "synth.h"
@@ -588,6 +594,9 @@ int main(int argc, char **argv) {
     int auto_style = -1;
     const char *export_what = nullptr, *patch_file = nullptr, *null_synth = nullptr, *want_preset = nullptr;
     bool list_modules = false;
+    const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr;
+    int rm_note = 57;
+    double rm_secs = 1.0;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) {
@@ -608,6 +617,11 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--auto") && i + 1 < argc) auto_style = !std::strcmp(argv[++i], "knobs") ? kKnob : kRow;
         else if (!std::strcmp(argv[i], "--selftest")) selftest = true;
         else if (!std::strcmp(argv[i], "--modules")) list_modules = true;
+        else if (!std::strcmp(argv[i], "--ritual-text") && i + 1 < argc) rm_text = argv[++i];
+        else if (!std::strcmp(argv[i], "--ritual-render") && i + 1 < argc) rm_render = argv[++i];
+        else if (!std::strcmp(argv[i], "--ritual-cost") && i + 1 < argc) rm_cost = argv[++i];
+        else if (!std::strcmp(argv[i], "--note") && i + 1 < argc) rm_note = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--secs") && i + 1 < argc) rm_secs = std::atof(argv[++i]);
     }
     constexpr size_t kFastBytes = 32u << 20, kBulkBytes = 16u << 20;   // (a Modular voice reserves 2 MB, its FX 4 MB: kModularVoiceBytes)
     void *fast = std::malloc(kFastBytes), *bulk = std::malloc(kBulkBytes);
@@ -615,6 +629,44 @@ int main(int argc, char **argv) {
     st.preset_dir = base_dir();
     if (!rm::init(st.preset_dir + "../../ritual_machine/")) std::fprintf(stderr, "the Ritual Machine's engine did not start: the RITUAL tab stays silent\n");
     if (want_preset) { std::string where; if (!rm::load(want_preset, where)) std::fprintf(stderr, "cannot read the preset %s\n", where.c_str()); }
+    if (rm_text || rm_render || rm_cost) {      // --ritual-text / -render / -cost: the RITUAL tab's preset as it reads it, plays it, what it costs
+        if (!want_preset) { std::fprintf(stderr, "--ritual-text / --ritual-render / --ritual-cost need --preset NAME\n"); return 1; }
+        int r = 0;
+        if (rm_cost) {                          // its graph's nodes and the estimate (rack_cost.h)
+            static RackCost cost;
+            static char text[8192];
+            if (!rack_cost(rm::sound().rack, rm::sound().params, cost)) r = 1;
+            rack_cost_print(cost, text, sizeof text);
+            std::FILE *f = std::fopen(rm_cost, "wb");
+            if (!f || std::fputs(text, f) < 0) r = 1;
+            if (f) std::fclose(f);
+        }
+        if (rm_text) {
+            std::FILE *f = std::fopen(rm_text, "wb");
+            const std::string t = rm::to_text(rm::sound());
+            if (!f || std::fwrite(t.data(), 1, t.size(), f) != t.size()) r = 1;
+            if (f) std::fclose(f);
+        }
+        if (rm_render) {                        // the note held from the first block; the left channel, 16-bit little-endian
+            const int total = static_cast<int>(rm_secs * engine_synth_sample_rate());
+            std::vector<int16_t> left;
+            int16_t blk[2 * 32];
+            rm::update();
+            rm::note_on(rm_note);
+            for (int done = 0; done < total; done += 32) {
+                rm::render(blk, 32);
+                rm::update();
+                for (int i = 0; i < 32; i++) left.push_back(blk[2 * i]);
+            }
+            std::FILE *f = std::fopen(rm_render, "wb");
+            if (!f || std::fwrite(left.data(), sizeof(int16_t), left.size(), f) != left.size()) r = 1;
+            if (f) std::fclose(f);
+        }
+        std::printf("%s %s at %d Hz\n", r ? "could not write" : "wrote", want_preset, engine_synth_sample_rate());
+        rm::shutdown();
+        synth_shutdown();
+        return r;
+    }
     g_rm_audio = st.tab == kTabRitual;
     studio_undo_init();
     {                                           // the Ritual Machine's modules in the catalog (the families its engine_synth.cpp registers)

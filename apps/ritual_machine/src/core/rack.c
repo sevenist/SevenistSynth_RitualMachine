@@ -20,7 +20,7 @@ static const uint8_t wave_id[] = {0, 4, 2, 3, 1, 5, 19, 30, 29, 28, 32, 33, 26, 
 static const char wave_class[] = "AAAAAAABBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEE";
 static const char *const qual_names[]   = {"Blep", "Mip", "Naive"};
 static const char *const filter_names[] = {"Off", "LP", "BP", "HP", "LP24", "Notch", "LP6", "Ladr", "ChLP", "AP"};
-static const char *const sat_names[]    = {"Tanh", "Clip", "Fold", "Crush", "Tube", "Tape", "Diode", "Cheb", "Rect", "Decim"};
+static const char *const sat_names[]    = {"Tanh", "Clip", "Fold", "Lofi", "Tube", "Tape", "Diode", "Cheb", "Rect"};   // Lofi: no curve, only Bits / Rate
 static const char *const loop_names[]   = {"File", "Off", "Fwd", "Ping"};
 static const char *const dir_names[]    = {"Fwd", "Rev"};
 static const char *const track_names[]  = {"Key", "Drum"};
@@ -65,9 +65,12 @@ static const mp_t flt_mp[] = {
     [MP_FL_FMQ]    = {"FMq", 0, 2, 0, "", PARAM_ENUM, hml_names, 1, 0, PARAM_TEXT_FIXED},     // audio-rate cutoff FM: exact, or cheaper (a quality trade)
 };
 static const mp_t sat_mp[] = {
-    [MP_SA_MODE]  = {"Mod", 0, 9, 1, "", PARAM_ENUM, sat_names, 1, 0, PARAM_TEXT_FIXED},
-    [MP_SA_DRIVE] = {"Drv", 1, 16, 4, "", PARAM_LOG, NULL, 1.25f, 1, PARAM_TEXT_FIXED},
+    [MP_SA_MODE]  = {"Mod", 0, 8, 1, "", PARAM_ENUM, sat_names, 1, 0, PARAM_TEXT_FIXED},
+    [MP_SA_DRIVE] = {"Drv", -12, 36, 12, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},           // the gain in
     [MP_SA_MIX]   = {"Mix", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_SA_OUT]   = {"Out", -24, 12, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},            // the gain on the wet signal
+    [MP_SA_BITS]  = {"Bits", 1, 16, 16, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED},             // 16: off
+    [MP_SA_RATE]  = {"Rate", 100, 48000, 48000, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED},  // the sample-and-hold's rate; 48 kHz: off
 };
 static const mp_t lfo_mp[] = {
     [MP_LF_SHAPE] = {"Shp", 0, 3, 0, "", PARAM_ENUM, lfo_names, 1, 0, PARAM_TEXT_FIXED},
@@ -250,7 +253,7 @@ typedef struct {
 static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_OSC]    = {"OC", "Oscillator", true,  false, 4, {"Pit", "Lvl", "PW", "Mrph"},   {"Pitch", "Level", "Pulse width", "Morph"}, osc_mp, (int)(sizeof osc_mp / sizeof osc_mp[0])},
     [MOD_FILTER] = {"FL", "Filter",     true,  false, 2, {"Cut", "Res"},         {"Cutoff", "Resonance"}, flt_mp, NMP(flt_mp)},
-    [MOD_SAT]    = {"SA", "Saturation", true,  false, 2, {"Drv", "Mix"},         {"Drive", "Mix"}, sat_mp, 3},
+    [MOD_SAT]    = {"SA", "Saturation", true,  false, 2, {"Drv", "Mix"},         {"Drive", "Mix"}, sat_mp, NMP(sat_mp)},
     [MOD_LFO]    = {"LF", "LFO",        false, true,  2, {"Rate", "Dpth"},       {"Rate", "Depth"}, lfo_mp, 3},
     [MOD_MSEQ]   = {"MS", "Motion Seq", false, true,  1, {"Dpth"},              {"Depth"}, NULL, 0},
     [MOD_ENV]    = {"EN", "Envelope",   false, true,  1, {"Dpth"},              {"Depth"}, env_mp, 10},

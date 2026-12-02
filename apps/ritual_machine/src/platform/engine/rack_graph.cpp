@@ -124,9 +124,12 @@ int32_t fx_rate(double hz) { return static_cast<int32_t>(std::lround(12.0 * kSem
 
 void sat_params(NodeDesc *n, const rack_slot_t &s) {
     n->param[SHP_MODE] = static_cast<int>(s.v[MP_SA_MODE]) % SHPM_N;        // the rack's list is the engine's order
-    n->param[SHP_DRIVE] = static_cast<int32_t>(std::lround(std::log2(s.v[MP_SA_DRIVE] < 1 ? 1 : s.v[MP_SA_DRIVE]) * kSemi));
+    const auto oct_q8 = [](float db) { return static_cast<int32_t>(std::lround(db / 6.0205999 * 256.0)); };   // dB -> 1/256 octave of gain
+    n->param[SHP_DRIVE] = oct_q8(s.v[MP_SA_DRIVE]);
+    n->param[SHP_OUT] = oct_q8(s.v[MP_SA_OUT]);
     n->param[SHP_MIX] = q(s.v[MP_SA_MIX]);
-    n->param[SHP_BITS] = 4;
+    n->param[SHP_BITS] = static_cast<int32_t>(std::lround(s.v[MP_SA_BITS]));
+    n->param[SHP_RATE] = s.v[MP_SA_RATE] >= 48000 ? 17 * 12 * kSemi : fx_rate(s.v[MP_SA_RATE]);   // the knob's top: off at any sample rate
     n->param[SHP_DRIVE_MOD] = 4 * 256;                                       // cable depth = octaves / 4
 }
 

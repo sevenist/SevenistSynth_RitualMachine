@@ -378,8 +378,10 @@ modulation targets (an engine has four: Pit Lvl Timb Mrph). The mapper builds `T
 rebuild. Costs: KS 4 KB per voice; aliasing is naive like the shaper (ADR-013); the preview in the graph box is a sketch, not the signal.
 
 ### ADR-034: Saturation modes, the FX rack and the new effects (Accepted, `modules/fx2_modules.*`, `core/fxrack.*`; user choices: all families, flexible rack of 4)
-- **Shaper** modes (also SA in the rack): Tanh, Clip, Fold, Crush, **Tube** (biased tanh, even harmonics), **Tape** (tanh + gentle high cut), **Diode**
-  (asymmetric), **Cheb** (T3 + T5), **Rect** (full-wave: octave up), **Decim** (sample-rate reduction); asymmetric ones through a DC blocker.
+- **Shaper** modes (also SA in the rack): Tanh, Clip, Fold, **Lofi** (no curve), **Tube** (biased tanh, even harmonics), **Tape** (tanh + gentle high
+  cut), **Diode** (asymmetric), **Cheb** (T3 + T5), **Rect** (full-wave: octave up); asymmetric ones through a DC blocker. After every mode a lo-fi
+  stage: a fractional sample-and-hold (`rate`) then bit reduction (`bits`), then the output gain (`out`, on the wet signal). (2026-12-01: Crush and
+  Decim had been one code path, both at once; they became Lofi with these two values.)
 - **Effects** (global, stereo): Phaser (2..8 all-pass stages), Flanger, Tremolo / Auto-pan, Compressor (linked peak detector, log-domain gain, makeup, parallel
   mix), 3-band EQ (RBJ shelves + peak; biquads with Q32 coefficients and a 12-bit-extended feedback: rounding the output inside the loop destroyed the low
   shelf at 96 kHz), Ring modulator / frequency shifter (Niemitalo all-pass Hilbert pair), **Convolver** (direct form, up to 512 taps, 8 built-in

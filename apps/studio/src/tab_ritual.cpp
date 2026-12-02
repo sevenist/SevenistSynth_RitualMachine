@@ -23,6 +23,8 @@
 #include "studio.h"
 #include "control/curve.h"
 #include "core/nav_graph.h"
+#include "platform/engine/rack_cost.h"
+#include "platform/engine/rack_costs_table.h"
 
 namespace studio {
 
@@ -658,6 +660,69 @@ void ground_menu(wg_ctx_t &c) {
     }
 }
 
+// The CPU bar: what the sound costs the board's audio core with every voice sounding (rack_cost.h: the graph the rack builds, priced
+// node by node from cycles measured on HWV2 by tools/board/module_costs.py). The preset's designer sets the voice count from it, as in
+// the PATCH tab's wallet. The bar: the engine, a slice per voice, then what runs once; over 75 % amber, over 90 % red.
+void draw_cpu(wg_ctx_t &c, gui_rect_t bar) {
+    const wg_theme_t &t = c.theme;
+    const wg_input_t &in = *c.in;
+    rm::Sound &s = rm::sound();
+    static RackCost cost;
+    static uint32_t key = 0;
+    static bool ok = false;
+    const uint32_t h = patch_hash(&s.rack, &s.params, &s.ui) * 2654435761u + static_cast<uint32_t>(synth_config_voices(&s.rack.cfg));
+    if (h != key || !key) { key = h ? h : 1; ok = rack_cost(s.rack, s.params, cost); }   // (built again only when the sound changes)
+    wg_fill(&c, bar, t.bg);
+    if (!ok || !cost.measured) {
+        wg_frame(&c, bar, t.line);
+        wg_text_small(&c, bar.x + 4, bar.y + 9, !ok ? "CPU: the graph does not fit" : "CPU: not measured", t.text);
+        if (inside(bar, in.x, in.y))
+            wg_set_hint(&c, !ok ? "The sound's graph is over the engine's limits (64 nodes, 160 cables): the board would not play it"
+                                : "No cost table yet: measure the modules on the board (tools/board/module_costs.py, then --write)");
+        return;
+    }
+    const float budget = static_cast<float>(cost.budget ? cost.budget : 1);
+    const float used = static_cast<float>(cost.total) / budget;
+    const uint16_t col = used > 0.9f ? t.warn : (used > 0.75f ? CANVAS_HEX(0xF5C542) : t.accent);
+    auto x_of = [&](uint32_t cyc) { return bar.x + static_cast<int>(std::min(1.f, static_cast<float>(cyc) / budget) * static_cast<float>(bar.w)); };
+    uint32_t at = 0;
+    auto slice = [&](uint32_t cyc, uint16_t color) {
+        const int x0 = x_of(at), x1 = x_of(at + cyc);
+        if (x1 > x0) wg_fill(&c, gui_rect(x0, bar.y, x1 - x0, bar.h), color);
+        if (x1 > x0 + 1) wg_fill(&c, gui_rect(x1 - 1, bar.y, 1, bar.h), t.bg);
+        at += cyc;
+    };
+    slice(cost.fixed, t.line);
+    for (int v = 0; v < cost.voices; v++) slice(cost.voice, wg_mix(t.panel2, col, v % 2 ? 70 : 100));
+    if (cost.once) slice(cost.once, wg_mix(t.panel2, CANVAS_HEX(0xC79BFF), 80));
+    wg_frame(&c, bar, used > 1.f ? t.warn : t.line);
+    char text[96];
+    const int pct = static_cast<int>(used * 100.f + 0.5f);
+    std::snprintf(text, sizeof text, "CPU %d %%%s at %d voice%s   %uk of %uk", pct, used > 1.f ? " OVER" : "", cost.voices, cost.voices == 1 ? "" : "s",
+                  static_cast<unsigned>((cost.total + 500) / 1000), static_cast<unsigned>((cost.budget + 500) / 1000));
+    if (wg_text_w(&c, text, true) > bar.w - 8) std::snprintf(text, sizeof text, "CPU %d %%%s", pct, used > 1.f ? " OVER" : "");
+    const int tw = wg_text_w(&c, text, true);
+    wg_fill(&c, gui_rect(bar.x + bar.w - 6 - tw, bar.y + 1, tw + 4, bar.h - 2), t.bg);
+    wg_text_small(&c, bar.x + bar.w - 4 - tw, bar.y + 9, text, used > 1.f ? t.warn : t.text);
+    if (!inside(bar, in.x, in.y)) return;
+    // the hint: the sum, then the costliest node types (one node's cycles x how many run)
+    int order[48];
+    for (int k = 0; k < cost.n_rows; k++) order[k] = k;
+    auto cyc_of = [&](int k) { const RackCostRow &r = cost.row[k]; return r.each * static_cast<uint32_t>(r.nodes) * static_cast<uint32_t>(r.per_voice ? cost.voices : 1); };
+    std::sort(order, order + cost.n_rows, [&](int a, int b) { return cyc_of(a) > cyc_of(b); });
+    char top[256];
+    int len = 0;
+    for (int i = 0; i < cost.n_rows && i < 5 && len < static_cast<int>(sizeof top) - 40; i++) {
+        const RackCostRow &r = cost.row[order[i]];
+        len += std::snprintf(top + len, sizeof top - len, "%s%s %.1fk%s%s", i ? ", " : "", r.name, static_cast<double>(r.each) / 1000.0,
+                             r.per_voice ? " x voices" : "", r.measured ? "" : "?");
+    }
+    wg_set_hint(&c, "On the board (%s): engine %u + %d x voice %u + once %u = %u of %u cycles a block, every voice sounding; %d voice(s) fit in 90 %%. "
+                    "Costliest: %s%s", kCostSource, static_cast<unsigned>(cost.fixed), cost.voices, static_cast<unsigned>(cost.voice),
+                static_cast<unsigned>(cost.once), static_cast<unsigned>(cost.total), static_cast<unsigned>(cost.budget), rack_cost_voices_fit(cost, 0.9f),
+                top, cost.unmeasured ? " (?: not measured, its type's mean or 0)" : "");
+}
+
 void draw_general(wg_ctx_t &c, gui_rect_t R) {
     const wg_theme_t &t = c.theme;
     rack_t &r = RK();
@@ -676,7 +741,9 @@ void draw_general(wg_ctx_t &c, gui_rect_t R) {
         if (c.hot == WG_ID(F_RM_GEN, i)) wg_set_hint(&c, "%s (wheel, click a side, arrows when focused)%s", synth_config_label(ids[i]), ids[i] != CFGP_VOICES ? ": with Voices 1 (mono)" : "");
         x += w + 4;
     }
-    if (has_voice())
+    const int cpu_w = std::min(330, R.x + R.w - x - 8);           // the CPU bar at the right end
+    if (cpu_w >= 120) draw_cpu(c, gui_rect(R.x + R.w - cpu_w - 4, R.y + 3, cpu_w, R.h - 6));
+    if (has_voice() && x + 4 + 360 < R.x + R.w - cpu_w - 8)
         wg_text_small(&c, x + 4, R.y + 12, "the voice's own values are edited on the board; what follows it, here", t.warn);
 }
 

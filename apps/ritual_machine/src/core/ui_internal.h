@@ -136,7 +136,7 @@ void draw_curve_seg(u8g2_t *g, int x0, int y0, int x1, int y1, float pct);
 void draw_env(u8g2_t *g, gui_rect_t box, const env_params_t *e);
 float filter_gain(int type, float f, float fc, float q);
 void draw_filter(u8g2_t *g, gui_rect_t box, int type, float cutoff_hz, float resonance);
-void draw_sat(u8g2_t *g, gui_rect_t box, int mode, float drive, float mix);
+void draw_sat(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms);
 float ms_value_at(const ms_lane_t *l, int steps, float pos);
 void draw_ms_curve(u8g2_t *g, gui_rect_t box, const ms_lane_t *l, int steps);
 void draw_comb(u8g2_t *g, gui_rect_t box, float fb_pct, float mix);

@@ -22,7 +22,7 @@ static const mpage_def_t fl_pages[] = {
     {"%d FILT ENV", GRAPH_ENV,    4, {MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R}},
     {"%d FILT CRV", GRAPH_ENV,    3, {MP_FL_ACV, MP_FL_DCV, MP_FL_RCV}},
 };
-static const mpage_def_t sa_pages[] = {{"%d SAT", GRAPH_SAT, 3, {MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX}}};
+static const mpage_def_t sa_pages[] = {{"%d SAT", GRAPH_SAT, 6, {MP_SA_MODE, MP_SA_DRIVE, MP_SA_OUT, MP_SA_MIX, MP_SA_BITS, MP_SA_RATE}}};
 static const mpage_def_t lf_pages[] = {
     {"%d LFO",      GRAPH_WAVE, 3, {MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH}},
     {"%d LFO DEST", GRAPH_WAVE, 3, {PRM_TGT, PRM_TPRM, MP_LF_DEPTH}},

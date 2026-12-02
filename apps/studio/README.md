@@ -33,6 +33,9 @@ at the next build.
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
 .\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054)
+.\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
+.\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
+.\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
@@ -206,8 +209,13 @@ The status line at the bottom says what the control under the pointer is and wha
 **RITUAL** (the Ritual Machine's presets)
 
 - **The layout:** on the left the modules (by kind) and the preset's block; in the middle the general settings (Voices, Glide,
-  Legato), the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
+  Legato) with the **CPU bar**, the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
   Shift, with Mod, with both), and the selected macro's destinations.
+- **The CPU bar:** what the sound costs the board's audio core with every voice sounding: the graph the rack builds, priced node
+  by node from cycles measured on HWV2 (`apps/ritual_machine/src/platform/engine/rack_cost.h`, its table written by
+  `tools/board/module_costs.py`). The engine's part, a slice per voice, then what runs once; amber over 75 %, red over 90 %. Its
+  hint: the sum, how many voices fit in 90 %, the costliest node types. Set Voices from it: the board does not check it.
+  The engine plays at the board's rate (44.1 kHz), so the tab sounds as the board does.
 - **The rack (ADR-054: a graph):** the modules and their cables as the board's map lays them out, the signal running down to OUT, a
   module under what feeds it, the modulators beside what they modulate. FM, Strings and Input: their voice on top (the per-voice
   part a Modular patch left them is not drawn: it does not play there). A plain line is an audio cable, a dotted one a modulation; a
@@ -281,8 +289,8 @@ Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/
 - The board reads a synth's sound (SynthLab, `synthlab/sounds/<Synth>.sound`: one per synth, its values; not its macros yet), not
   the layouts.
 - One layout per synth. Undo lives while the studio runs (it is not saved).
-- RITUAL: no CPU estimate of the rack yet (the Ritual Machine estimates only the pads' FX chains); a motion sequencer's lanes and steps
-  are edited on the board (its module's values here); FM and Strings values on the board.
+- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); a motion
+  sequencer's lanes and steps are edited on the board (its module's values here); FM and Strings values on the board.
 - The layout's drawing (`layout_draw`) uses u8g2 and the device's 5x7 font only, so the board could use it as it is.
 - Patches: a modulation moves its value once a block (32 samples), by its source's mean; audio-rate modulation goes through
   inputs (an Osc's Pitch and FM, a VCA's CV). A change of modules or cables rebuilds the voices (a note that sounds is cut). The

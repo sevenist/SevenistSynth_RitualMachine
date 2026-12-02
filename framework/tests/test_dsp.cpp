@@ -442,17 +442,31 @@ TEST(shaper_curves) {
     b.rig.eng.set_param(2, SHP_DRIVE, 256);
     CHECK_NEAR(b.at(0.75), std::sin(kPi / 2 * 1.5), 0.003);            // folds back past 1.0
 
-    b.rig.eng.set_param(2, SHP_MODE, SHPM_CRUSH);
+    auto levels_of = [&]() {
+        std::vector<double> levels;
+        for (int i = -100; i <= 100; i++) {
+            double v = b.at(i / 100.0 * 0.999);
+            bool seen = false;
+            for (double l : levels) if (l == v) seen = true;
+            if (!seen) levels.push_back(v);
+        }
+        return levels.size();
+    };
+    b.rig.eng.set_param(2, SHP_MODE, SHPM_LOFI);
     b.rig.eng.set_param(2, SHP_DRIVE, 0);
+    CHECK_NEAR(b.at(0.4), 0.4, 0.001);                                 // Lofi, bits and rate off: as it is
     b.rig.eng.set_param(2, SHP_BITS, 3);
-    std::vector<double> levels;
-    for (int i = -100; i <= 100; i++) {
-        double v = b.at(i / 100.0 * 0.999);
-        bool seen = false;
-        for (double l : levels) if (l == v) seen = true;
-        if (!seen) levels.push_back(v);
-    }
-    CHECK(levels.size() <= 9);
+    CHECK(levels_of() <= 9);
+    b.rig.eng.set_param(2, SHP_MODE, SHPM_TANH);                       // the bits follow any mode
+    CHECK(levels_of() <= 9);
+    b.rig.eng.set_param(2, SHP_BITS, 16);
+    CHECK(levels_of() > 100);
+
+    b.rig.eng.set_param(2, SHP_MODE, SHPM_CLIP);                       // Out: the gain on the wet signal
+    b.rig.eng.set_param(2, SHP_OUT, -256);                             // -1 octave: half
+    CHECK_NEAR(b.at(0.4), 0.2, 0.001);
+    CHECK_NEAR(b.at(0.9), 0.45, 0.001);
+    b.rig.eng.set_param(2, SHP_OUT, 0);
 
     b.rig.eng.set_param(2, SHP_MODE, SHPM_CLIP);
     b.rig.eng.set_param(2, SHP_DRIVE, 4 * 256);

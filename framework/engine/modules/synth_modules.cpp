@@ -726,20 +726,27 @@ class Shaper : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Shaper", S, 1, 1, SHP_N, false, {"in"}, {"out"},
-            {{"mode", SHPM_TANH, 0, SHPM_N - 1}, {"drive", 256, 0, 4 * 256}, {"mix", kUnity, 0, kUnity}, {"bits", 8, 1, 15}, {"drive_mod", 2 * 256, 0, 6 * 256}}, Rate::Follow};
+            {{"mode", SHPM_TANH, 0, SHPM_N - 1}, {"drive", 256, -2 * 256, 6 * 256}, {"mix", kUnity, 0, kUnity}, {"bits", 16, 1, 16}, {"drive_mod", 2 * 256, 0, 6 * 256},
+             {"out", 0, -4 * 256, 2 * 256}, {"rate", kRateOff, 6 * 12 * 256, kRateOff}}, Rate::Follow};
         return i;
     }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
-            case SHP_MODE: mode_ = v; break;
+            case SHP_MODE: mode_ = clamp_i32(v, 0, SHPM_N - 1); break;
             case SHP_DRIVE: drive_ = v; break;
             case SHP_MIX: mix_ = static_cast<q15>(v); break;
-            case SHP_BITS: bits_ = clamp_i32(v, 1, 15); break;
+            case SHP_BITS: bits_ = clamp_i32(v, 1, 16); break;
             case SHP_DRIVE_MOD: dmod_ = v; break;
+            case SHP_OUT: og_ = static_cast<int32_t>(exp2_scale(4096u, clamp_i32(v, -4 * 256, 2 * 256) * 256)); break;   // Q12
+            case SHP_RATE: {                                          // the hold's phase step a sample, Q16 (65536: every sample, off)
+                const double hz = std::exp2(static_cast<double>(v) / (12.0 * 256.0));
+                inc_ = static_cast<int32_t>(std::fmin(65536.0, std::fmax(1.0, std::lround(65536.0 * hz / kSampleRate))));
+                break;
+            }
         }
     }
     bool init(Memory &) override { dc_.set_corner(15.0f); return true; }
-    void reset() override { dc_.reset(); lp_ = 0; hold_ = 0; cnt_ = 0; rd_ = ModRamp{}; }
+    void reset() override { dc_.reset(); lp_ = 0; hold_ = 0; ph_ = 65535; rd_ = ModRamp{}; }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const q15 *md = p.mod[SHP_DRIVE];
         const int n = ctx.frames;
@@ -765,6 +772,8 @@ public:
 private:
     template <int G>
     SC_HOT void run(int n, const q15 *in, q15 *out, const q15 *md, int32_t gain, int32_t gq, int32_t dgq, int32_t mv, int32_t ms) {
+        const bool lofi = inc_ < 65536 || bits_ < 16, post = og_ != 4096;
+        const int sh = 16 - bits_;
         for (int i = 0; i < n; i++) {
             if (G == 1) { gain = gq >> 8; gq += dgq; }
             else if (G == 2) gain = gain_q8(drive_ + scaled(md[i], dmod_));
@@ -785,14 +794,15 @@ private:
                     break;
                 }
                 case SHPM_RECT: { const int32_t c = sat16(v >> 8); y = dc_.process(sat16(c < 0 ? -2 * c : 2 * c)); break; }
-                default: {                                                                              // decimate + crush
-                    const int32_t every = gain >> 8 < 1 ? 1 : (gain >> 8 > 16 ? 16 : gain >> 8);
-                    if (++cnt_ >= every) { cnt_ = 0; hold_ = x; }
-                    const int sh = 16 - bits_;
-                    y = sat16(((hold_ + (1 << (sh - 1))) >> sh) << sh);
-                    break;
-                }
+                default: y = sat16(v >> 8); break;                                                      // LOFI: the gain in, clipped
             }
+            if (lofi) {                                                                                 // the sample rate, then the bits
+                ph_ += inc_;
+                if (ph_ >= 65536) { ph_ -= 65536; hold_ = y; }
+                y = hold_;
+                if (sh > 0) y = sat16(((static_cast<int32_t>(y) + (1 << (sh - 1))) >> sh) << sh);
+            }
+            if (post) y = sat16((static_cast<int32_t>(y) * og_) >> 12);
             const int32_t m = mv >> 8;
             mv += ms;
             out[i] = m == kUnity ? y : static_cast<q15>(x + (((static_cast<int32_t>(y) - x) * m) >> 15));
@@ -804,8 +814,9 @@ private:
         const uint32_t u = static_cast<uint32_t>(c + (4 << 23));
         return lerp15(kTanhTab[u >> 16], kTanhTab[(u >> 16) + 1], u & 0xFFFFu);
     }
-    static int32_t gain_q8(int32_t drive) { return static_cast<int32_t>(exp2_scale(256u, clamp_i32(drive, 0, 6 * 256) * 256)); }
-    int32_t mode_ = SHPM_TANH, drive_ = 256, bits_ = 8, dmod_ = 2 * 256, lp_ = 0, cnt_ = 0;
+    static int32_t gain_q8(int32_t drive) { return static_cast<int32_t>(exp2_scale(256u, clamp_i32(drive, -2 * 256, 6 * 256) * 256)); }
+    static constexpr int32_t kRateOff = 17 * 12 * 256;                // 2^17 Hz: above every sample rate
+    int32_t mode_ = SHPM_TANH, drive_ = 256, bits_ = 16, dmod_ = 2 * 256, lp_ = 0, og_ = 4096, inc_ = 65536, ph_ = 65535;
     q15 mix_ = kUnity, hold_ = 0;
     DcBlocker dc_;
     ModRamp rd_;                            // the drive modulation's line (ADR-050)

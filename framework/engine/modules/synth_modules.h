@@ -49,9 +49,11 @@ enum { FLTM_LP, FLTM_BP, FLTM_HP, FLTM_NOTCH, FLTM_AP };      // AP: all-pass, x
 enum { FLTA_SVF, FLTA_LP6, FLTA_LADDER, FLTA_CHAM };
 enum { FLTQ_EXACT, FLTQ_EVERY2, FLTQ_EVERY4 };
 
-// Shaper (naive, no anti-aliasing: ADR-013): in 0, out 0.   drive in 1/256 octave of gain.   mod: drive
-enum { SHP_MODE, SHP_DRIVE, SHP_MIX, SHP_BITS, SHP_DRIVE_MOD, SHP_N };   // drive_mod: octaves of gain at full-scale modulation
-enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_CRUSH, SHPM_TUBE, SHPM_TAPE, SHPM_DIODE, SHPM_CHEB, SHPM_RECT, SHPM_DECIM, SHPM_N };
+// Shaper (naive, no anti-aliasing: ADR-013): in 0, out 0.   drive (the gain in) and out (the gain on the wet signal) in 1/256 octave,
+// drive -2..+6 octaves, out -4..+2.   mod: drive.   After the mode's curve a lo-fi stage: rate (the sample-and-hold's rate, 12 * 256 * log2(Hz),
+// fractional; at or above the sample rate: off), then bits (1..16; 16: off). LOFI: no curve (the gain in, clipped), only that stage.
+enum { SHP_MODE, SHP_DRIVE, SHP_MIX, SHP_BITS, SHP_DRIVE_MOD, SHP_OUT, SHP_RATE, SHP_N };   // drive_mod: octaves of gain at full-scale modulation
+enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_LOFI, SHPM_TUBE, SHPM_TAPE, SHPM_DIODE, SHPM_CHEB, SHPM_RECT, SHPM_N };
 // TUBE: biased tanh (even harmonics).  TAPE: tanh followed by a gentle high cut.  DIODE: soft on the positive half, harder and smaller on the
 // negative half.  CHEB: Chebyshev T3 + T5 (odd harmonics at an exact ratio).  RECT: full-wave rectifier (octave up).  DECIM: sample-rate
 // reduction by `drive` (1x .. 16x hold) plus the bit depth.  The asymmetric ones go through a DC blocker.

@@ -88,9 +88,9 @@ void report(const audio_out_stats_t *s) {
                 }, &acc, &nblocks);
                 for (int i = 1; i < acc.n; i++)                                       // insertion sort, biggest first
                     for (int j = i; j > 0 && acc.row[j].cyc > acc.row[j - 1].cyc; j--) { const Row t = acc.row[j]; acc.row[j] = acc.row[j - 1]; acc.row[j - 1] = t; }
-                char line[480];
+                static char line[900];                                                     // (static: the audio task's stack is small)
                 int len = 0;
-                for (int i = 0; i < acc.n && i < 14 && len < (int)sizeof line - 40; i++)
+                for (int i = 0; i < acc.n && i < 24 && len < (int)sizeof line - 40; i++)
                     len += snprintf(line + len, sizeof line - len, " %s=%u(x%u)", acc.row[i].name, (unsigned)acc.row[i].cyc, (unsigned)acc.row[i].calls);
                 Serial.printf("[PROF] cycles per block (budget %u), total %u:%s\n", (unsigned)(ESP.getCpuFreqMHz() * 1000000ull * ENGINE_BLOCK / ENGINE_SR), (unsigned)acc.sum, line);
                 if (nblocks) {                                                              // inside the reverb (0..5) and the delay (8..11), per engine block

@@ -152,6 +152,21 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
 
 static int clampi_(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+// A Saturator saved before Out / Bits / Rate (3 values: Mode, Drv as a gain 1..16, Mix). Drv becomes dB; the old Crush (3) and Decim (9),
+// one effect then (4 bits, a sample held Drv times), become Lofi at 4 bits and the rate that hold gave, the gain in at 0 dB.
+static void sat_upgrade(rack_slot_t *s) {
+    const float x = s->v[MP_SA_DRIVE] < 1 ? 1 : s->v[MP_SA_DRIVE];
+    const int mode = (int)s->v[MP_SA_MODE];
+    s->v[MP_SA_DRIVE] = roundf(20.0f * log10f(x));
+    if (mode == 3 || mode == 9) {
+        const float every = floorf(x) < 1 ? 1 : floorf(x) > 16 ? 16 : floorf(x);
+        s->v[MP_SA_MODE] = 3;
+        s->v[MP_SA_DRIVE] = 0;
+        s->v[MP_SA_BITS] = 4;
+        s->v[MP_SA_RATE] = every > 1 ? 48000.0f / every : 48000.0f;
+    }
+}
+
 // Up to `max` numbers from `s` into out; how many were there. A number that is not one (nan, inf) ends the list.
 static int floats(const char *s, float *out, int max) {
     int n = 0;
@@ -293,6 +308,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             for (int k = 0; k < got; k++) s->v[k] = v[k];
             if (type == MOD_MSEQ) s->v[MP_MS_POOL] = pool;
             if (type == MOD_SAMPLER) s->v[MP_SM_FILE] = 0;
+            if (type == MOD_SAT && got <= MP_SA_MIX + 1) sat_upgrade(s);
         } else if (word(line, "smp")) {
             char name[AUDIO_NAME_MAX];
             if (sscanf(line, "smp %d%n", &a, &at) != 1 || !at) continue;

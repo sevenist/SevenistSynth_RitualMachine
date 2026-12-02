@@ -70,7 +70,7 @@ enum { MP_OC_WAVE, MP_OC_PW, MP_OC_LEVEL, MP_OC_COARSE, MP_OC_FINE, MP_OC_MUTE, 
                                // MP_OC_QUAL: Blep / Mip / Naive for Saw, Pulse, Tri and the Strng engine (Blep = Mip there)
 enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R, MP_FL_ACV, MP_FL_DCV, MP_FL_RCV, MP_FL_FMQ };
                                // MP_FL_FMQ (its cog): Hi / Mid / Lo, the coefficients under audio-rate cutoff FM every 1 / 2 / 4 samples (engine FLT_FM_Q)
-enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX };
+enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX, MP_SA_OUT, MP_SA_BITS, MP_SA_RATE };   // Drv / Out in dB; Bits 16 and Rate 48 kHz: off
 enum { MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH };
 enum { MP_VL_DEPTH };
 enum { MP_EN_A, MP_EN_D, MP_EN_S, MP_EN_DEPTH, MP_EN_R, MP_EN_HOLD, MP_EN_START, MP_EN_ACV, MP_EN_DCV, MP_EN_RCV };

@@ -55,6 +55,8 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `patch strings` | switches the current synth to the Strings type (keeps its pages and the effects that run once: its voice takes the per-voice part's place, ADR-054) |
 | `patch input` | switches the current synth to the Input type: the board's input jack through the effects that run once (ADR-053, ADR-054) |
 | `patch print` | prints the working sound as its patch text (the `.preset` format), one `[PATCH] ` line each between `[CMD] patch print begin` and `end`; changes nothing. To read a sound on the board without its card |
+| `pput begin`, `pput <line>` ..., `pput end NAME` | a preset sent as text, line by line (up to 4 KB, lines up to 300 characters): written to the card as `presets/NAME.preset` (no sub-folder: the card makes none), then loaded the way the PRESETS page loads one. Answers `[CMD] pput NAME: N bytes, loaded`. `tools/board/preset_check.py` (the board against the Studio) and `module_costs.py` use it |
+| `volume [X]` | the master volume, 0..2 (a machine setting, not in a preset), live; alone: prints it. (Since 2026-12-02: not in the firmware flashed that day) |
 | `mode mono [G] [L]` | Voices 1 = mono (Modular or FM, ADR-041). G = glide index 0..6 (Off, 25, 50, 100, 200, 400, 800 ms), L = legato 0 / 1. Omitted values stay as they are |
 | `mode poly` | 8 voices when the synth was mono (a voice count above 1 stays) |
 | `mode para [E]` | Para on the first filter (8 voices if it was mono). E = how the envelopes that run once after it follow the keys: 0 Legato, 1 Retrig (one amp per voice: a Gain and an envelope before the Para filter, ADR-054) |

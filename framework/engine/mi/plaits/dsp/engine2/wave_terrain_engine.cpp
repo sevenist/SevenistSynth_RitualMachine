@@ -122,10 +122,10 @@ inline float TerrainLookupWT(float x, float y, int bank) {
 
 inline float Squash(float x, float a) {
   x *= a;
-  return x / (1.0f + fabsf(x));
+  return x * Recip(1.0f + fabsf(x));
 }
 
-inline float WaveTerrainEngine::Terrain(float x, float y, int terrain_index) {
+inline __attribute__((always_inline)) float WaveTerrainEngine::Terrain(float x, float y, int terrain_index) {
   // The Sine function only works for a positive argument.
   // Thus, all calls to Sine include a positive offset of the argument!
   const float k = 4.0f;
@@ -139,27 +139,27 @@ inline float WaveTerrainEngine::Terrain(float x, float y, int terrain_index) {
     case 1:
       {
         const float xy = x * y;
-        return Sine(k + Sine(k + (x + y) * 0.637f) / (0.2f + xy * xy) * 0.159f);
+        return Sine(k + Sine(k + (x + y) * 0.637f) * Recip(0.2f + xy * xy) * 0.159f);
       }
       break;
     case 2:
       {
         const float xy = x * y;
-        return Sine(k + Sine(k + 2.387f * xy) / (0.350f + xy * xy) * 0.159f);
+        return Sine(k + Sine(k + 2.387f * xy) * Recip(0.350f + xy * xy) * 0.159f);
       }
       break;
     case 3:
       {
         const float xy = x * y;
         const float xys = (x - 0.25f) * (y + 0.25f);
-        return Sine(k + xy / (2.0f + fabsf(5.0f * xys)) * 6.366f);
+        return Sine(k + xy * Recip(2.0f + fabsf(5.0f * xys)) * 6.366f);
       }
       break;
     case 4:
       {
         return Sine(
-          0.159f / (0.170f + fabsf(y - 0.25f)) + \
-          0.477f / (0.350f + fabsf((x + 0.5f) * (y + 1.5f))) + k);
+          0.159f * Recip(0.170f + fabsf(y - 0.25f)) + \
+          0.477f * Recip(0.350f + fabsf((x + 0.5f) * (y + 1.5f))) + k);
       }
       break;
     case 5:
@@ -199,36 +199,33 @@ void WaveTerrainEngine::Render(
   path_.RenderQuadrature(
       f0 * kScale, radius, path_x, path_y, size * kOversampling);
   
-  ParameterInterpolator offset(&offset_, 1.9f * parameters.morph - 1.0f, size);
-  int num_terrains = user_terrain_ ? 9 : 8;
-  ParameterInterpolator terrain(
+  Line offset(&offset_, 1.9f * parameters.morph - 1.0f, size);
+  const int num_terrains = user_terrain_ ? 9 : 8;
+  Line terrain(
       &terrain_,
       min(parameters.harmonics * 1.05f, 1.0f) * float(num_terrains - 1.0001f),
       size);
-  
+
+  // (SevenSynth: AUX is gone, MiOsc plays `out`.)
   size_t ij = 0;
   for (size_t i = 0; i < size; ++i) {
     const float x_offset = offset.Next();
-    
+    const float x_scale = 1.0f - fabsf(x_offset);
+
     const float z = terrain.Next();
     MAKE_INTEGRAL_FRACTIONAL(z);
 
     float out_s = 0.0f;
-    float aux_s = 0.0f;
-    
     for (size_t j = 0; j < kOversampling; ++j) {
-      const float x = path_x[ij] * (1.0f - fabsf(x_offset)) + x_offset;
+      const float x = path_x[ij] * x_scale + x_offset;
       const float y = path_y[ij];
       ++ij;
-      
+
       const float z0 = Terrain(x, y, z_integral);
       const float z1 = Terrain(x, y, z_integral + 1);
-      const float z = (z0 + (z1 - z0) * z_fractional);
-      out_s += z;
-      aux_s += y + z;
+      out_s += z0 + (z1 - z0) * z_fractional;
     }
     out[i] = kScale * out_s;
-    aux[i] = Sine(1.0f + 0.5f * kScale * aux_s);
   }
 }
 

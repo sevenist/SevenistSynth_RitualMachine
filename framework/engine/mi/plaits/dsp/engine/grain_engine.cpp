@@ -36,12 +36,8 @@ using namespace std;
 using namespace sc::fdsp;
 
 void GrainEngine::Init(BufferAllocator* allocator) {
-  grainlet_[0].Init();
-  grainlet_[1].Init();
-  // vosim_oscillator_.Init();
-  z_oscillator_.Init();
-  dc_blocker_[0].Init();
-  dc_blocker_[1].Init();
+  grainlets_.Init();
+  dc_state_ = 0.0f;
 }
 
 void GrainEngine::Reset() {
@@ -66,24 +62,16 @@ void GrainEngine::Render(
   const float carrier_shape = 0.33f + (parameters.morph - 0.33f) * \
       max(1.0f - f0 * 24.0f, 0.0f);
   
-  grainlet_[0].Render(f0, f1, carrier_shape, carrier_bleed_fixed, out, size);
-  grainlet_[1].Render(f0, f1 * ratio, carrier_shape, carrier_bleed_fixed, aux, size);
-  dc_blocker_[0].set_f<FREQUENCY_DIRTY>(0.3f * f0);
+  // (SevenSynth: the Z oscillator's version, AUX, is gone: MiOsc plays `out`.)
+  grainlets_.Render(f0, f1, f1 * ratio, carrier_shape, carrier_bleed_fixed, out, size);
+  const float g = OnePole::tan<FREQUENCY_DIRTY>(0.3f * f0), gi = Recip(1.0f + g);
+  float state = dc_state_;
   for (size_t i = 0; i < size; ++i) {
-    out[i] = dc_blocker_[0].Process<FILTER_MODE_HIGH_PASS>(out[i] + aux[i]);
+    const float in = out[i], lp = (g * in + state) * gi;
+    out[i] = in - lp;
+    state = g * (in - lp) + lp;
   }
-
-  const float cutoff = NoteToFrequency(root + 96.0f * parameters.timbre);
-  z_oscillator_.Render(
-      f0,
-      cutoff,
-      parameters.morph,
-      parameters.harmonics,
-      aux,
-      size);
-  
-  dc_blocker_[1].set_f<FREQUENCY_DIRTY>(0.3f * f0);
-  dc_blocker_[1].Process<FILTER_MODE_HIGH_PASS>(aux, size);
+  dc_state_ = state;
 }
 
 }  // namespace plaits

@@ -52,16 +52,16 @@ class VirtualAnalogVCFEngine : public Engine {
       bool* already_enveloped);
   
  private:
-  sc::fdsp::Svf svf_[2];
+  struct Filter { float s1, s2, r, h; };      // the two integrators; 1 / Q, 1 / (1 + r g + g^2)
+  Filter svf_[2];
   VariableShapeOscillator oscillator_;
   VariableShapeOscillator sub_oscillator_;
-  
-  float previous_cutoff_;
-  float previous_stage2_gain_;
-  float previous_q_;
-  float previous_gain_;
-  float previous_sub_gain_;
-  
+
+  float g_;                                   // their frequency
+  float stage2_gain_;
+  float gain_;
+  float sub_gain_;
+
   DISALLOW_COPY_AND_ASSIGN(VirtualAnalogVCFEngine);
 };
 

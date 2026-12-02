@@ -22,6 +22,11 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-03: VA, VAVcf, PhDist, Grain and Terrn cost much less (branch `graph-routing`)
+
+- Measured on HWV2, a voice: VA -77 %, PhDist -74 %, Grain -72 %, VAVcf -66 %, Terrn -46 %. The same sound (the numbers:
+  framework/CHANGELOG.md). The CPU bar's table is measured again.
+
 ## 2026-12-02: cheaper oscillators, and a filter that need not clip (branch `graph-routing`)
 
 - **The oscillators cost less**, with the same sound. Measured on HWV2: Pulse -27 %, Tri -24 %, the Mip quality -48 to -65 %, Naive

@@ -104,6 +104,8 @@ Hermite read 64 (RAM) / 70 (PSRAM), linear read 18 | PSRAM sequential access is 
 Consequences that held up:
 - The FPU wins on a **chain of multiply-adds on state** (the filter tick: 202 -> 25 cycles) and loses on conversions, divides, bit tricks and indexed memory work. Measure before moving something to float.
 - Dependency **latency** dominates: a long chain of FPU ops costs 4-6 cycles each even when few instructions. Batch independent work, divide once for several sections.
+- A float reciprocal is cheap with the FPU's seed: `recip0.s` and two Newton steps, 7 instructions (`fdsp::Recip`, 2026-12-03). Any `a / b` in
+  a sample loop: `a * Recip(b)`, or once a block when b is still. (QEMU has no `recip0.s`: build there with `-DSC_NO_RECIP0`.)
 - Kill 64-bit math in the audio path: use int32 with `mulh()`/`shl_sat()` (`dsp/q.h`) where the value range allows.
 - Anything per-sample that is constant per block belongs in a **per-block setup, cached on its inputs** (`OscEngines::prepare` key cache).
 

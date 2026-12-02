@@ -146,12 +146,13 @@ TEST(osc_output_is_bit_for_bit_the_pinned_one) {
 }
 
 // MiOsc: the Braids models made of its analog oscillators (CSaw .. SwSync, 3Saw .. 3Sine: their waves, folds, syncs and mixes) and the
-// Plaits chord machine (Chip), the pitch held, gliding and fast, Timbre and Morph at their ends, between, and moving.
+// Plaits models rewritten since (Chip, PhDist, VA, VAVcf, Grain, Terrn: pinned as rewritten), the pitch held, gliding and fast, Timbre and Morph at their ends, between, and moving.
 TEST(mi_osc_analog_models_are_bit_for_bit_the_pinned_ones) {
-    uint32_t h = 2166136261u, hc = 2166136261u;
+    uint32_t h = 2166136261u, hc = 2166136261u, hp = 2166136261u;
     for (int model : {MI_CSAW, MI_MORPH, MI_SAW_SQUARE, MI_SINE_TRI, MI_BUZZ, MI_SQUARE_SUB, MI_SAW_SUB, MI_SQUARE_SYNC, MI_SAW_SYNC,
-                      MI_TRI_SAW, MI_TRI_SQUARE, MI_TRI_TRIANGLE, MI_TRI_SINE, MI_P_CHIP}) {
-        uint32_t &sum = model == MI_P_CHIP ? hc : h;
+                      MI_TRI_SAW, MI_TRI_SQUARE, MI_TRI_TRIANGLE, MI_TRI_SINE, MI_P_CHIP,
+                      MI_P_PHASE_DIST, MI_P_VA, MI_P_VA_VCF, MI_P_GRAIN, MI_P_TERRAIN}) {
+        uint32_t &sum = model == MI_P_CHIP ? hc : model > MI_P_CHIP ? hp : h;
         for (int32_t timbre : {0, 7000, 16384, 25000, 32767})
             for (int32_t morph : {0, 16384, 32767})
                 for (int pitch : {33 * 256, 60 * 256 + 40, 100 * 256})
@@ -166,8 +167,8 @@ TEST(mi_osc_analog_models_are_bit_for_bit_the_pinned_ones) {
                 sum = module_sum(sum, T_MIOSC, {{MI_MODEL, model}, {MI_LEVEL, 30000}}, d);
             }
     }
-    std::printf("    MiOsc analog models checksum %08x, Chip %08x\n", static_cast<unsigned>(h), static_cast<unsigned>(hc));
-    if (pinned_config()) { CHECK_EQ(h, 0x0d12b0e5u); CHECK_EQ(hc, 0xdd2e4db7u); }  // (Braids: its loops before 2026-12-02; Chip: of 2026-12-02)
+    std::printf("    MiOsc analog models checksum %08x, Chip %08x, the other Plaits ones %08x\n", static_cast<unsigned>(h), static_cast<unsigned>(hc), static_cast<unsigned>(hp));
+    if (pinned_config()) { CHECK_EQ(h, 0x0d12b0e5u); CHECK_EQ(hc, 0xdd2e4db7u); CHECK_EQ(hp, 0xb30c9c87u); }  // (Braids: its loops before 2026-12-02; Chip: of 2026-12-02)
 }
 
 // Vca: levels 0 (the rack's amp VCAs), positive, negative and full, the level still, a knob's move and every way it is modulated.

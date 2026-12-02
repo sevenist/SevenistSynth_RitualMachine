@@ -44,7 +44,11 @@ the ARM-only `ssat` / `usat` paths are gone. Replacing more helpers by our own (
    loop). The same samples, bit for bit (`framework/tests/test_exact.cpp`).
 6. **Plaits Chip** (`chiptune_engine`, `super_square_oscillator.h`, 2026-12-02): **its fifth voice is initialised** (upstream's `Init` stops at
    `kChordNumNotes`: a bug); the bass only when `aux` is asked for; a voice at level 0 is skipped (`Skip`); `RenderAdd`, the faster loop.
-7. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
+7. **Plaits VA, VAVcf, PhDist, Grain, Terrn** (2026-12-03): the main output only (no `aux`; VA is upstream's `VA_VARIANT` 2, the others
+   deleted; `z_oscillator.h`, `vosim_oscillator.h` deleted); `VariableShapeOscillator` by compile-time shape, `GrainletPair` (the two grainlets
+   at once); `Recip` and `Line` (`engine/dsp/fdsp.h`) for the divisions and the parameters' lines; the filters' coefficients once a block.
+   Not bit for bit: framework/CHANGELOG.md, 2026-12-03.
+8. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
 
 ## Updating from upstream
 

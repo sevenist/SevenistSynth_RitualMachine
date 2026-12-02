@@ -210,7 +210,7 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
             float o[kChunk], aux[kChunk];
             bool enveloped = d.perc;
             if (d.aux) plaits_engine()->Render(ep, nullptr, o, static_cast<size_t>(len), &enveloped);
-            else plaits_engine()->Render(ep, o, d.perc || d.id == P_CHIP ? nullptr : aux, static_cast<size_t>(len), &enveloped);   // a drum skips its other model, Chip its bass
+            else plaits_engine()->Render(ep, o, d.id == P_NOISE ? aux : nullptr, static_cast<size_t>(len), &enveloped);   // `o` alone is played: no second output but PNoise's
             const float g = (d.gain < 0 ? -d.gain : d.gain) * q15_to_float(level_);
             if (ml) {
                 const float g1 = d.gain < 0 ? -d.gain : d.gain;

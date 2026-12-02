@@ -57,7 +57,7 @@ class VariableSawOscillator {
     waveshape_ = 0.0f;
   }
   
-  void Render(
+  inline __attribute__((always_inline)) void Render(
       float frequency,
       float pw,
       float waveshape,
@@ -73,63 +73,69 @@ class VariableSawOscillator {
       CONSTRAIN(pw, frequency * 2.0f, 1.0f - 2.0f * frequency);
     }
 
-    sc::fdsp::ParameterInterpolator fm(&frequency_, frequency, size);
-    sc::fdsp::ParameterInterpolator pwm(&pw_, pw, size);
-    sc::fdsp::ParameterInterpolator waveshape_modulation(
-        &waveshape_, waveshape, size);
+    // SevenSynth: the slopes once when the width is still, the state in locals, a sample without an edge by a short way
+    using namespace sc::fdsp;
+    Line fm(&frequency_, frequency, size);
+    Line pwm(&pw_, pw, size);
+    Line waveshape_modulation(&waveshape_, waveshape, size);
 
     float next_sample = next_sample_;
-    
-    while (size--) {
-      float this_sample = next_sample;
-      next_sample = 0.0f;
-    
-      const float frequency = fm.Next();
-      const float pw = pwm.Next();
-      const float waveshape = waveshape_modulation.Next();
-      const float triangle_amount = waveshape;
-      const float notch_amount = 1.0f - waveshape;
-      const float slope_up = 1.0f / (pw);
-      const float slope_down = 1.0f / (1.0f - pw);
+    float phase = phase_;
+    float previous_pw = previous_pw_;
+    bool high = high_;
+    const bool moves = pwm.moves() || waveshape_modulation.moves();
+    pw = pwm.value;
+    float triangle_amount = waveshape_modulation.value;
+    float notch_amount = 1.0f - triangle_amount;
+    float slope_up = Recip(pw);
+    float slope_down = Recip(1.0f - pw);
+    const float kScale = 1.0f / (1.0f + kVariableSawNotchDepth);
 
-      phase_ += frequency;
-      
-      if (!high_ && phase_ >= pw) {
-        const float triangle_step = (slope_up + slope_down) * frequency * triangle_amount;
-        const float notch = (kVariableSawNotchDepth + 1.0f - pw) * notch_amount;
-        const float t = (phase_ - pw) / (previous_pw_ - pw + frequency);
-        this_sample += notch * sc::fdsp::ThisBlepSample(t);
-        next_sample += notch * sc::fdsp::NextBlepSample(t);
-        this_sample -= triangle_step * sc::fdsp::ThisIntegratedBlepSample(t);
-        next_sample -= triangle_step * sc::fdsp::NextIntegratedBlepSample(t);
-        high_ = true;
-      } else if (phase_ >= 1.0f) {
-        phase_ -= 1.0f;
-        const float triangle_step = (slope_up + slope_down) * frequency * triangle_amount;
-        const float notch = (kVariableSawNotchDepth + 1.0f) * notch_amount;
-        const float t = phase_ / frequency;
-        this_sample -= notch * sc::fdsp::ThisBlepSample(t);
-        next_sample -= notch * sc::fdsp::NextBlepSample(t);
-        this_sample += triangle_step * sc::fdsp::ThisIntegratedBlepSample(t);
-        next_sample += triangle_step * sc::fdsp::NextIntegratedBlepSample(t);
-        high_ = false;
+    for (size_t i = 0; i < size; ++i) {
+      const float f = fm.Next();
+      if (moves) {
+        pw = pwm.Next();
+        triangle_amount = waveshape_modulation.Next();
+        notch_amount = 1.0f - triangle_amount;
+        slope_up = Recip(pw);
+        slope_down = Recip(1.0f - pw);
       }
-    
-      next_sample += ComputeNaiveSample(
-          phase_,
-          pw,
-          slope_up,
-          slope_down,
-          triangle_amount,
-          notch_amount);
-      previous_pw_ = pw;
-
-      *out++ = (2.0f * this_sample - 1.0f) / (1.0f + kVariableSawNotchDepth);
+      float this_sample = next_sample;
+      phase += f;
+      if (phase < (high ? 1.0f : pw)) {
+        next_sample = ComputeNaiveSample(phase, pw, slope_up, slope_down, triangle_amount, notch_amount);
+      } else {
+        const float triangle_step = (slope_up + slope_down) * f * triangle_amount;
+        next_sample = 0.0f;
+        if (!high) {
+          const float notch = (kVariableSawNotchDepth + 1.0f - pw) * notch_amount;
+          const float t = (phase - pw) * Recip(previous_pw - pw + f);
+          this_sample += notch * ThisBlepSample(t);
+          next_sample += notch * NextBlepSample(t);
+          this_sample -= triangle_step * ThisIntegratedBlepSample(t);
+          next_sample -= triangle_step * NextIntegratedBlepSample(t);
+          high = true;
+        } else {
+          phase -= 1.0f;
+          const float notch = (kVariableSawNotchDepth + 1.0f) * notch_amount;
+          const float t = phase * Recip(f);
+          this_sample -= notch * ThisBlepSample(t);
+          next_sample -= notch * NextBlepSample(t);
+          this_sample += triangle_step * ThisIntegratedBlepSample(t);
+          next_sample += triangle_step * NextIntegratedBlepSample(t);
+          high = false;
+        }
+        next_sample += ComputeNaiveSample(phase, pw, slope_up, slope_down, triangle_amount, notch_amount);
+      }
+      previous_pw = pw;
+      out[i] = (2.0f * this_sample - 1.0f) * kScale;
     }
-    
-    next_sample_ = next_sample;
-  }
 
+    next_sample_ = next_sample;
+    phase_ = phase;
+    previous_pw_ = previous_pw;
+    high_ = high;
+  }
 
  private:
   inline float ComputeNaiveSample(

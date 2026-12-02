@@ -2,6 +2,31 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-03: five Plaits models at a quarter to a half of their cost
+
+Cycles per 32-frame block, one voice, on HWV2 (A3, held):
+
+| | before | now |
+|---|---|---|
+| MiOsc VA | 46408 | 10828 |
+| MiOsc VAVcf | 47320 | 16089 |
+| MiOsc PhDist | 45824 | 11814 |
+| MiOsc Grain | 39846 | 11062 |
+| MiOsc Terrn | 34530 | 18698 |
+
+- **Their second output (`aux`) is gone**: MiOsc plays the main one only. It was two of VA's four oscillators, half of PhDist, the Z
+  oscillator of Grain, VAVcf's high-pass.
+- **Divisions**: a float division is a library call of about 60 cycles, and these did up to ten a sample. `fdsp::Recip`: the FPU's seed
+  (`recip0.s`) and two Newton steps, 7 instructions (QEMU has no `recip0.s`: `-DSC_NO_RECIP0`). What does not move (the slopes of a wave,
+  the filters' coefficients, Grain's window) is worked out once a block, along a line when it moves.
+- **`fdsp::Line`**: `ParameterInterpolator` ends a rounding short of its target, so a held note never was still. `Line` ends on it.
+- A sample with no edge and no reset in it by a short way; Grain's two grainlets share the carrier they have in common.
+- The sound: Grain, Terrn, VA and PhDist within -55 dB of before at worst, the median -87 dB or lower; VAVcf within a few LSB once the
+  note has settled (its first ring, at a high resonance, is a little different). The board against the Studio: within 2 LSB.
+- Not done: their code in internal RAM. Four measured: 3 000 to 4 200 cycles less each, but the five take 17 KB, and the fast heap went from
+  38.9 to 20.4 KB.
+- Tests: their checksums in `mi_osc_analog_models_are_bit_for_bit_the_pinned_ones`.
+
 ## 2026-12-02: cheaper oscillators; the Filter's clip setting
 
 Cycles per 32-frame block, one voice, on HWV2 (`module_costs.py`, the same day before and after; A3, a saw's or a pulse's edges cost more

@@ -43,14 +43,13 @@ void VirtualAnalogVCFEngine::Init(BufferAllocator* allocator) {
   oscillator_.Init();
   sub_oscillator_.Init();
   
-  svf_[0].Init();
-  svf_[1].Init();
-  
-  previous_sub_gain_ = 0.0f;
-  previous_cutoff_ = 0.0f;
-  previous_stage2_gain_ = 0.0f;
-  previous_q_ = 0.0f;
-  previous_gain_ = 0.0f;
+  for (int i = 0; i < 2; ++i) {
+    svf_[i].s1 = svf_[i].s2 = 0.0f;
+    svf_[i].r = 2.0f;
+    svf_[i].h = 1.0f;
+  }
+  g_ = 0.0f;
+  sub_gain_ = stage2_gain_ = gain_ = 0.0f;
 }
 
 void VirtualAnalogVCFEngine::Reset() {
@@ -77,15 +76,17 @@ void VirtualAnalogVCFEngine::Render(
   
   float sub_gain = max(fabsf(parameters.morph - 0.5f) - 0.3f, 0.0f) * 5.0f;
 
-  oscillator_.Render(f0, pw, shape, out, size);
-  sub_oscillator_.Render(f0 * 0.501f, 0.5f, 1.0f, aux, size);
-  
-  const float cutoff = f0 * SemitonesToRatio(
-      (parameters.timbre - 0.2f) * 120.0f);
+  // SevenSynth: the filters' coefficients once a block, along a line when they move (upstream: four divisions a sample), the soft clips with
+  // the fast reciprocal; the high-pass output (AUX) is gone, MiOsc plays `out`.
+  float sub[kMaxBlockSize];
+  oscillator_.Render<SHAPE_SAW_SQUARE, false, false>(0.0f, f0, pw, (shape - 0.5f) * 2.0f, 0.0f, out, size);
+  sub_oscillator_.Render<SHAPE_SQUARE, false, false>(0.0f, f0 * 0.501f, 0.5f, 1.0f, 0.0f, sub, size);
+
+  const float cutoff = min(f0 * SemitonesToRatio((parameters.timbre - 0.2f) * 120.0f), 0.25f);
 
   float stage2_gain = 1.0f - (parameters.harmonics - 0.4f) * 4.0f;
   CONSTRAIN(stage2_gain, 0.0f, 1.0f);
-  
+
   const float resonance = 2.667f * \
       max(fabsf(parameters.harmonics - 0.5f) - 0.125f, 0.0f);
   const float resonance_sqr = resonance * resonance;
@@ -93,39 +94,49 @@ void VirtualAnalogVCFEngine::Render(
   float gain = (parameters.harmonics - 0.7f) + 0.85f;
   CONSTRAIN(gain, 0.7f - resonance_sqr * 0.3f, 1.0f);
 
-  ParameterInterpolator sub_gain_modulation(
-      &previous_sub_gain_, sub_gain, size);
-  ParameterInterpolator cutoff_modulation(
-      &previous_cutoff_, cutoff, size);
-  ParameterInterpolator stage2_gain_modulation(
-      &previous_stage2_gain_, stage2_gain, size);
-  ParameterInterpolator q_modulation(
-      &previous_q_, q, size);
-  ParameterInterpolator gain_modulation(&previous_gain_, gain, size);
-  
+  const float g = OnePole::tan<FREQUENCY_FAST>(cutoff);
+  const float r0 = Recip(0.5f + q), r1 = Recip(0.5f + 0.025f * q);
+  Line g_line(&g_, g, size);
+  Line r0_line(&svf_[0].r, r0, size), h0_line(&svf_[0].h, Recip(1.0f + r0 * g + g * g), size);
+  Line r1_line(&svf_[1].r, r1, size), h1_line(&svf_[1].h, Recip(1.0f + r1 * g + g * g), size);
+  Line sub_line(&sub_gain_, sub_gain, size), stage2_line(&stage2_gain_, stage2_gain, size), gain_line(&gain_, gain, size);
+  const bool moves = g_line.moves() || r0_line.moves() || sub_line.moves() || stage2_line.moves() || gain_line.moves();
+
+  float a1 = svf_[0].s1, a2 = svf_[0].s2, b1 = svf_[1].s1, b2 = svf_[1].s2;
+  float gg = g_line.value, gn = gain_line.value, sg = sub_line.value, st = stage2_line.value;
+  float ra = r0_line.value + gg, ha = h0_line.value, rb = r1_line.value + gg, hb = h1_line.value;      // (r + g: what both take of the state)
   for (size_t i = 0; i < size; ++i) {
-    const float cutoff = min(cutoff_modulation.Next(), 0.25f);
-    const float q = q_modulation.Next();
-    const float stage2_gain = stage2_gain_modulation.Next();
+    if (moves) {
+      gg = g_line.Next();
+      ra = r0_line.Next() + gg;
+      ha = h0_line.Next();
+      rb = r1_line.Next() + gg;
+      hb = h1_line.Next();
+      gn = gain_line.Next();
+      sg = sub_line.Next();
+      st = stage2_line.Next();
+    }
+    const float input = SoftClipFast((out[i] + sub[i] * sg) * gn);
+    float ghp = gg * ((input - ra * a1 - a2) * ha);
+    float bp = ghp + a1;
+    a1 = ghp + bp;
+    float gbp = gg * bp;
+    float lp = gbp + a2;
+    a2 = gbp + lp;
 
-    svf_[0].set_f_q<FREQUENCY_FAST>(cutoff, 0.5f + q);
-    svf_[1].set_f_q<FREQUENCY_FAST>(cutoff, 0.5f + 0.025f * q);
-    
-    const float gain = gain_modulation.Next();
-    const float input = SoftClip(
-        (out[i] + aux[i] * sub_gain_modulation.Next()) * gain);
-    
-    float lp, hp;
-    svf_[0].Process<FILTER_MODE_LOW_PASS, FILTER_MODE_HIGH_PASS>(
-        input, &lp, &hp);
-
-    lp = SoftClip(lp * gain);
-    lp += stage2_gain * \
-        (SoftClip(svf_[1].Process<FILTER_MODE_LOW_PASS>(lp)) - lp);
-    
-    out[i] = lp;
-    aux[i] = SoftClip(hp * gain);
+    lp = SoftClipFast(lp * gn);
+    ghp = gg * ((lp - rb * b1 - b2) * hb);
+    bp = ghp + b1;
+    b1 = ghp + bp;
+    gbp = gg * bp;
+    const float lp2 = gbp + b2;
+    b2 = gbp + lp2;
+    out[i] = lp + st * (SoftClipFast(lp2) - lp);
   }
+  svf_[0].s1 = a1;
+  svf_[0].s2 = a2;
+  svf_[1].s1 = b1;
+  svf_[1].s2 = b2;
 }
 
 }  // namespace plaits

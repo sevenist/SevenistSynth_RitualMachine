@@ -91,6 +91,32 @@ inline float Crossfade(float a, float b, float fade) {
   return a + (b - a) * fade;
 }
 
+// 1 / x to about the last bit, for x away from 0 and infinity. On the ESP32-S3 the FPU's seed and two Newton steps (libgcc's
+// __recipsf2, inline): 7 instructions, against a division's library call of about 60 cycles. SC_NO_RECIP0: a plain division (QEMU, which
+// has no recip0.s).
+inline __attribute__((always_inline)) float Recip(float x) {
+#if defined(__XTENSA__) && !defined(SC_NO_RECIP0)
+  float r, e;
+  __asm__("recip0.s %0, %2\n const.s %1, 1\n msub.s %1, %2, %0\n madd.s %0, %0, %1\n const.s %1, 1\n msub.s %1, %2, %0\n madd.s %0, %0, %1"
+          : "=&f"(r), "=&f"(e) : "f"(x));
+  return r;
+#else
+  return 1.0f / x;
+#endif
+}
+
+// A value's line over a block, as ParameterInterpolator, but ending on its target exactly: a value that does not move is then still (step
+// 0: the loops without its updates). ParameterInterpolator ends on the rounded sum, a bit off, and so never stops moving.
+struct Line {
+  float value, step;
+  inline __attribute__((always_inline)) Line(float* state, float target, size_t size) : value(*state), step(0.0f) {
+    if (target != value) step = (target - value) * (size == 16 ? 0.0625f : 1.0f / static_cast<float>(size));
+    *state = target;
+  }
+  inline __attribute__((always_inline)) float Next() { value += step; return value; }
+  inline bool moves() const { return step != 0.0f; }
+};
+
 inline float SoftLimit(float x) {
   return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
 }
@@ -103,6 +129,14 @@ inline float SoftClip(float x) {
   } else {
     return SoftLimit(x);
   }
+}
+
+// SoftClip with the fast reciprocal
+inline __attribute__((always_inline)) float SoftClipFast(float x) {
+  if (x < -3.0f) return -1.0f;
+  if (x > 3.0f) return 1.0f;
+  const float x2 = x * x;
+  return x * (27.0f + x2) * Recip(27.0f + 9.0f * x2);
 }
 
 inline int32_t Clip16(int32_t x) { return sat16(x); }               // our q.h saturation (identical)

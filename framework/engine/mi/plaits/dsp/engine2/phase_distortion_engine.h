@@ -51,8 +51,6 @@ class PhaseDistortionEngine : public Engine {
   
  private:
   VariableShapeOscillator shaper_;
-  VariableShapeOscillator modulator_;
-  float* temp_buffer_;
   
   DISALLOW_COPY_AND_ASSIGN(PhaseDistortionEngine);
 };

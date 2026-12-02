@@ -42,9 +42,7 @@ using namespace std;
 using namespace sc::fdsp;
 
 void PhaseDistortionEngine::Init(BufferAllocator* allocator) {
-  modulator_.Init();
   shaper_.Init();
-  temp_buffer_ = allocator->Allocate<float>(kMaxBlockSize * 4);
 }
 
 void PhaseDistortionEngine::Reset() {
@@ -66,21 +64,14 @@ void PhaseDistortionEngine::Render(
   const float amount = 8.0f * parameters.timbre * parameters.timbre * \
       (1.0f - modulator_f * 3.8f);
   
-  // Upsample by 2x
-  float* synced = &temp_buffer_[0];
-  float* free_running = &temp_buffer_[2 * size];
-  shaper_.Render<true, true>(
+  // Upsample by 2x. (SevenSynth: the free-running modulator's version, AUX, is gone: MiOsc plays `out`.)
+  float synced[2 * kMaxBlockSize];
+  shaper_.Render<SHAPE_TRIANGLE, true, true>(
       f0, modulator_f, pw, 0.0f, amount, synced, 2 * size);
-  modulator_.Render<false, true>(
-      f0, modulator_f, pw, 0.0f, amount, free_running, 2 * size);
-  
+
   for (size_t i = 0; i < size; ++i) {
     // Naive 0.5x downsampling.
-    out[i] = 0.5f * Sine(*synced++ + 0.25f);
-    out[i] += 0.5f * Sine(*synced++ + 0.25f);
-    
-    aux[i] = 0.5f * Sine(*free_running++ + 0.25f);
-    aux[i] += 0.5f * Sine(*free_running++ + 0.25f);
+    out[i] = 0.5f * (Sine(synced[2 * i] + 0.25f) + Sine(synced[2 * i + 1] + 0.25f));
   }
 }
 

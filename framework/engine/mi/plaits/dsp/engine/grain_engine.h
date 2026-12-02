@@ -33,8 +33,6 @@
 
 #include "engine/mi/plaits/dsp/engine/engine.h"
 #include "engine/mi/plaits/dsp/oscillator/grainlet_oscillator.h"
-#include "engine/mi/plaits/dsp/oscillator/vosim_oscillator.h"
-#include "engine/mi/plaits/dsp/oscillator/z_oscillator.h"
 
 namespace plaits {
   
@@ -53,12 +51,8 @@ class GrainEngine : public Engine {
       bool* already_enveloped);
     
  private:
-  GrainletOscillator grainlet_[2];
-  // VOSIMOscillator vosim_oscillator_;
-  ZOscillator z_oscillator_;
-  sc::fdsp::OnePole dc_blocker_[2];
-  
-  float grain_balance_;
+  GrainletPair grainlets_;
+  float dc_state_;
   
   DISALLOW_COPY_AND_ASSIGN(GrainEngine);
 };

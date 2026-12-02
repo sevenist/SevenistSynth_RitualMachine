@@ -33,7 +33,6 @@
 #include "engine/mi/plaits/dsp/oscillator/variable_saw_oscillator.h"
 #include "engine/mi/plaits/dsp/oscillator/variable_shape_oscillator.h"
 
-#define VA_VARIANT 2
 
 namespace plaits {
   
@@ -54,15 +53,11 @@ class VirtualAnalogEngine : public Engine {
  private:
   float ComputeDetuning(float detune) const;
   
-  VariableShapeOscillator primary_;
-  VariableShapeOscillator auxiliary_;
-
   VariableShapeOscillator sync_;
   VariableSawOscillator variable_saw_;
 
-  float auxiliary_amount_;
-  float xmod_amount_;
-  float* temp_buffer_;
+  float square_gain_;
+  float saw_gain_;
   
   DISALLOW_COPY_AND_ASSIGN(VirtualAnalogEngine);
 };

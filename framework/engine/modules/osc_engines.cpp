@@ -25,6 +25,17 @@ constexpr int kGenN = 12, kCaN = 64;                   // GENDY breakpoints; the
 inline int32_t scaled(q15 m, int32_t range) { return static_cast<int32_t>((static_cast<int64_t>(m) * range) >> 15); }
 inline q15 clamp_unit(int32_t v) { return static_cast<q15>(v < 0 ? 0 : (v > 32767 ? 32767 : v)); }
 
+// The band-limited waves beside an edge (a handful of samples a cycle): out of line, one copy each, in internal RAM. Elsewhere a saw is its
+// ramp and a square a constant.
+SC_HOT __attribute__((noinline)) int32_t saw_edge(uint32_t t, uint32_t dt) { return osc_saw(t, dt); }
+SC_HOT __attribute__((noinline)) int32_t square_edge(uint32_t t, uint32_t dt) { return osc_pulse(t, dt, 0x80000000u); }
+SC_INLINE int32_t saw(uint32_t t, uint32_t dt) { return near_edge(t, dt) ? saw_edge(t, dt) : static_cast<int32_t>(t >> 16) - 32768; }
+// (its two edges half a cycle apart: one test at twice the phase)
+SC_INLINE int32_t square(uint32_t t, uint32_t dt) {
+    if (dt >= 0x40000000u || near_edge(2u * t, 2u * dt)) return square_edge(t, dt);
+    return t < 0x80000000u ? 32767 : -32768;
+}
+
 // Constant tables of the engines, built once and shared by every instance (there are 32 instances in a 4-oscillator, 8-voice patch: per-instance copies
 // were 1.3 KB each of the scarce internal RAM).
 struct Tabs {
@@ -322,16 +333,31 @@ private:
                 pu_n_ = 0.5f * std::exp2f(static_cast<float>(morph) * (5.0f / 32768.0f));               // its cycles: 0.5 .. 16
                 break;
             case OSCX_TONEW: {
-                static const uint8_t rank[9] = {1, 3, 0, 2, 5, 4, 7, 6, 8};                              // the order the drawbars come in (16', 5 1/3, 8', 4' ...)
-                float lv[9], sum = 0.0f;
-                for (int j = 0; j < 9; j++) {
-                    const float l = static_cast<float>(timbre) * (8.0f / 32768.0f) - static_cast<float>(rank[j]) + 1.0f;
-                    lv[j] = l < 0.0f ? 0.0f : (l > 1.0f ? 1.0f : l);
-                    if (static_cast<uint64_t>(inc >> 1) * kTwMul[j] >= 2147483648ull) lv[j] = 0.0f;     // above Nyquist
-                    sum += lv[j];
+                // Timbre brings the drawbars in one after the other (kDrawbarMul): `full` of them are in, the next one at `part`
+                const float pos = static_cast<float>(timbre) * (8.0f / 32768.0f);
+                const int full = static_cast<int>(pos) + 1;                                             // 1 .. 8 (timbre < 32768)
+                const float part = pos - static_cast<float>(full - 1);
+                int top = 0;                                                                            // the highest of them all
+                for (int j = 0; j <= full; j++) top = kDrawbarMul[j] > top ? kDrawbarMul[j] : top;
+                tw_tab_ = nullptr;
+                tw_n_ = 0;
+                if (static_cast<uint64_t>(inc >> 1) * static_cast<uint32_t>(top) < 2147483648ull) {     // none above Nyquist: the full ones are one wave
+                    const float g = 23000.0f / (static_cast<float>(full) + part);
+                    tw_tab_ = kDrawbarSum[full - 1];
+                    tw_sum_ = static_cast<int32_t>(static_cast<float>(full) * g);
+                    tw_a_[0] = static_cast<int32_t>(part * g);
+                    tw_mul_[0] = kDrawbarMul[full];
+                    tw_n_ = tw_a_[0] ? 1 : 0;
+                } else {                                                                                // a high note: each sine, without those above it
+                    float lv[kDrawbars], sum = 0.0f;
+                    for (int j = 0; j <= full; j++) {
+                        if (static_cast<uint64_t>(inc >> 1) * kDrawbarMul[j] >= 2147483648ull) continue;
+                        tw_mul_[tw_n_] = kDrawbarMul[j];
+                        lv[tw_n_] = j < full ? 1.0f : part;
+                        sum += lv[tw_n_++];
+                    }
+                    for (int j = 0; j < tw_n_; j++) tw_a_[j] = static_cast<int32_t>(lv[j] * (23000.0f / sum));
                 }
-                const float g = sum > 0.0f ? 23000.0f / sum : 0.0f;
-                for (int j = 0; j < 9; j++) tw_a_[j] = static_cast<int32_t>(lv[j] * g);
                 const float m = static_cast<float>(morph) * (1.0f / 32768.0f);
                 tw_click_ = static_cast<int32_t>(m * 14000.0f);                                         // the key click's start level
                 tw_leak_ = static_cast<int32_t>(m * m * 900.0f);                                        // the leakage bed
@@ -528,22 +554,22 @@ private:
 
     int32_t ssaw(uint32_t, q15, q15 morph) {
         // The band-limiting correction only matters within one step of the saw's wrap point (about 1 sample in 100 per saw), so the plain ramp is
-        // taken directly and osc_saw() only when a saw is at its edge: same output, without the call for the other samples.
+        // taken directly and the band-limited one only beside its edge (saw()): same output, without the call for the other samples.
         int32_t side = 0;
         for (int k = 1; k < kSaws; k++) {
             const uint32_t t = (ph_[k] += saw_inc_[k]), dt = saw_inc_[k];
-            side += (t < dt || t > 0u - dt) ? osc_saw(t, dt) : static_cast<int32_t>(t >> 16) - 32768;
+            side += saw(t, dt);
         }
         ph_[0] += saw_inc_[0];
         const uint32_t t0 = ph_[0], dt0 = saw_inc_[0];
-        const int32_t centre = (t0 < dt0 || t0 > 0u - dt0) ? osc_saw(t0, dt0) : static_cast<int32_t>(t0 >> 16) - 32768;
+        const int32_t centre = saw(t0, dt0);
         const int32_t wc = 32767 - (morph >> 1), ws = (5000 + ((morph * 6000) >> 15)) * 3 / 2;      // four side saws carry what six did: x 6/4
         return (((centre * wc) >> 15) * 9 / 20) + (((side * ws) >> 15) * 9 / 20);
     }
 
-    int32_t vowel(uint32_t inc) {
+    SC_INLINE int32_t vowel(uint32_t inc) {          // (left to itself the compiler put it out of line, in flash: +27 % on the board)
         ph_[0] += inc;
-        const float x = static_cast<float>(osc_saw(ph_[0], inc)) * (0.5f / 32768.0f);
+        const float x = static_cast<float>(saw(ph_[0], inc)) * (0.5f / 32768.0f);
         float sum = 0.0f;
         for (int f = 0; f < 3; f++) {
             float lp, bp, hp;
@@ -598,7 +624,7 @@ private:
 
     // SUBH: the base square and three squares at f / n. A sub's phase is (its count of base cycles + the base phase) / n, so the subs stay
     // locked to the base (no drift from a rounded increment); each square is band-limited (PolyBLEP).
-    int32_t subh(uint32_t inc) {
+    SC_HOT __attribute__((noinline)) int32_t subh(uint32_t inc) {
         const uint32_t prev = ph_[0];
         ph_[0] += inc;
         const uint32_t ph = ph_[0];
@@ -606,9 +632,9 @@ private:
         int32_t subs = 0;
         for (int k = 0; k < 3; k++) {
             const uint32_t t = sh_c_[k] * sh_rcp_[k] + static_cast<uint32_t>((static_cast<uint64_t>(ph) * sh_rcp_[k]) >> 32);
-            subs += osc_pulse(t, sh_dt_[k], 0x80000000u);
+            subs += square(t, sh_dt_[k]);
         }
-        const int32_t base = osc_pulse(ph, inc, 0x80000000u);
+        const int32_t base = square(ph, inc);
         return (base * sh_wb_ + subs * sh_ws_) >> 15;
     }
 
@@ -789,13 +815,15 @@ private:
     // TONEW: nine sines of a tonewheel organ's drawbars (16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1'), all multiples of half the pitch, each a table
     // read at a whole multiple of one phase. Timbre brings the drawbars in (8' alone .. all nine), Morph is the key click and the leakage bed.
     int32_t tonew(uint32_t inc) {
-        ph_[0] += inc >> 1;
-        int32_t s = 0;
-        for (int j = 0; j < 9; j++) s += tw_a_[j] * sine(ph_[0] * kTwMul[j]);
+        const uint32_t ph = ph_[0] += inc >> 1;
+        int32_t s = tw_tab_ ? tw_sum_ * mip_read(tw_tab_, ph) : 0;                                      // (the sum stays below 23000 x 32767)
+        for (int j = 0; j < tw_n_; j++) s += tw_a_[j] * sine(ph * tw_mul_[j]);
         s >>= 15;
-        const int32_t n = noise_.next();
-        s += (n * (tw_leak_ + tw_ck_)) >> 15;
-        tw_ck_ -= tw_ck_ >> 8;
+        const int32_t level = tw_leak_ + tw_ck_;
+        if (level) {                                                                                    // (Morph at 0: no click, no leakage)
+            s += (noise_.next() * level) >> 15;
+            tw_ck_ -= tw_ck_ >> 8;                                                                      // (it stops at 255, a faint hiss under the note: part of the sound, the user's choice)
+        }
         return s;
     }
 
@@ -972,10 +1000,11 @@ private:
     float ca_period_ = 0.0f, ca_count_ = 0.0f;
     uint64_t row_ = 1;
     // PULSAR, TONEW, FOF, TERRA, SCAN, WIND, FOLEY
-    static constexpr uint32_t kTwMul[9] = {1, 3, 2, 4, 6, 8, 10, 12, 16};
     int scratch_owner_ = -1, wd_w_ = 0, fo_cnt_ = 0;
     float pu_inv_ = 1.0f, pu_n_ = 2.0f;
-    int32_t tw_a_[9] = {}, tw_click_ = 0, tw_leak_ = 0, tw_ck_ = 0;
+    const int16_t *tw_tab_ = nullptr;                    // the drawbars fully in, as one wave (nullptr: a high note, each its own sine)
+    int32_t tw_a_[kDrawbars] = {}, tw_sum_ = 0, tw_n_ = 0, tw_click_ = 0, tw_leak_ = 0, tw_ck_ = 0;    // tw_n_ sines beside it (the one partly in)
+    uint8_t tw_mul_[kDrawbars] = {};
     float fof_rc_[4] = {}, fof_rs_[4] = {}, fof_a_[4] = {}, fof_x_[4] = {}, fof_y_[4] = {};
     float te_r_ = 0.25f, te_cx_ = 0.5f, te_cy_ = 0.5f, te_dx_ = 0.0f, te_dy_ = 0.0f;
     float sc_k_ = 0.3f, sc_damp_ = 0.01f, sc_period_ = 100.0f, sc_count_ = 0.0f;

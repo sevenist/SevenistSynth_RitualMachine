@@ -28,6 +28,7 @@
 
 #include "engine/mi/braids/analog_oscillator.h"
 
+#include "engine/dsp/config.h"   // (SC_HOT)
 #include "engine/dsp/fdsp.h"
 
 #include "engine/mi/braids/resources.h"
@@ -43,7 +44,7 @@ static const uint16_t kHighestNote = 128 * 128;
 static const uint16_t kPitchTableStart = 128 * 128;
 static const uint16_t kOctave = 12 * 128;
 
-uint32_t AnalogOscillator::ComputePhaseIncrement(int16_t midi_pitch) {
+SC_HOT uint32_t AnalogOscillator::ComputePhaseIncrement(int16_t midi_pitch) {
   if (midi_pitch >= kHighestNote) {
     midi_pitch = kHighestNote - 1;
   }
@@ -65,7 +66,7 @@ uint32_t AnalogOscillator::ComputePhaseIncrement(int16_t midi_pitch) {
   return phase_increment;
 }
 
-void AnalogOscillator::Render(
+SC_HOT void AnalogOscillator::Render(
     const uint8_t* sync_in,
     int16_t* buffer,
     uint8_t* sync_out,
@@ -88,20 +89,26 @@ void AnalogOscillator::Render(
   (this->*fn)(sync_in, buffer, sync_out, size);
 }
 
-void AnalogOscillator::RenderCSaw(
+template <bool kSync>
+SC_INLINE void AnalogOscillator::CSaw(
     const uint8_t* sync_in,
     int16_t* buffer,
     uint8_t* sync_out,
     size_t size) {
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   int32_t next_sample = next_sample_;
+  uint32_t phase = phase_;
+  bool high = high_;
+  int16_t depth = discontinuity_depth_;
+  const int16_t reset_depth = -2048 + (aux_parameter_ >> 2);
+  const uint32_t width = static_cast<uint32_t>(parameter_) * 49152;
   while (size--) {
     bool sync_reset = false;
     bool self_reset = false;
     bool transition_during_reset = false;
     uint32_t reset_time = 0;
     INTERPOLATE_PHASE_INCREMENT
-    uint32_t pw = static_cast<uint32_t>(parameter_) * 49152;
+    uint32_t pw = width;
     if (pw < 8 * phase_increment) {
       pw = 8 * phase_increment;
     }
@@ -109,83 +116,92 @@ void AnalogOscillator::RenderCSaw(
     int32_t this_sample = next_sample;
     next_sample = 0;
 
-    if (*sync_in) {
+    if (kSync && *sync_in) {
       // sync_in contain the fractional reset time.
       reset_time = static_cast<uint32_t>(*sync_in - 1) << 9;
-      uint32_t phase_at_reset = phase_ + \
+      uint32_t phase_at_reset = phase + \
           (65535 - reset_time) * (phase_increment >> 16);
       sync_reset = true;
       transition_during_reset = false;
-      if (phase_at_reset < phase_ || (!high_ && phase_at_reset >= pw)) {
+      if (phase_at_reset < phase || (!high && phase_at_reset >= pw)) {
         transition_during_reset = true;
       }
-      if (phase_ >= pw) {
-        discontinuity_depth_ = -2048 + (aux_parameter_ >> 2);
+      if (phase >= pw) {
+        depth = reset_depth;
         int32_t before = (phase_at_reset >> 18);
-        int16_t after = discontinuity_depth_;
+        int16_t after = depth;
         int32_t discontinuity = after - before;
         this_sample += discontinuity * ThisBlepSample(reset_time) >> 15;
         next_sample += discontinuity * NextBlepSample(reset_time) >> 15;
       }
     }
-    sync_in++;
+    if (kSync) sync_in++;
 
-    phase_ += phase_increment;
-    if (phase_ < phase_increment) {
+    phase += phase_increment;
+    if (phase < phase_increment) {
       self_reset = true;
     }
+    if (!kSync && !sync_out && !self_reset && (high || phase < pw)) {      // (no edge in this sample: nearly always)
+      next_sample = phase < pw ? depth : phase >> 18;
+      *buffer++ = (this_sample - 8192) << 1;
+      continue;
+    }
     if (sync_out) {
-      if (phase_ < phase_increment) {
-        *sync_out++ = phase_ / (phase_increment >> 7) + 1;
+      if (phase < phase_increment) {
+        *sync_out++ = phase / (phase_increment >> 7) + 1;
       } else {
         *sync_out++ = 0;
       }
     }
     
-    while (transition_during_reset || !sync_reset) {
-      if (!high_) {
-        if (phase_ < pw) {
+    while ((transition_during_reset || !sync_reset) && (self_reset || (!high && phase >= pw))) {
+      if (!high) {
+        if (phase < pw) {
           break;
         }
-        uint32_t t = (phase_ - pw) / (phase_increment >> 16);
-        int16_t before = discontinuity_depth_;
-        int16_t after = phase_ >> 18;
+        uint32_t t = (phase - pw) / (phase_increment >> 16);
+        int16_t before = depth;
+        int16_t after = phase >> 18;
         int16_t discontinuity = after - before;
         this_sample += discontinuity * ThisBlepSample(t) >> 15;
         next_sample += discontinuity * NextBlepSample(t) >> 15;
-        high_ = true;
+        high = true;
       }
-      if (high_) {
+      if (high) {
         if (!self_reset) {
           break;
         }
         self_reset = false;
-        discontinuity_depth_ = -2048 + (aux_parameter_ >> 2);
-        uint32_t t = phase_ / (phase_increment >> 16);
+        depth = reset_depth;
+        uint32_t t = phase / (phase_increment >> 16);
         int16_t before = 16383;
-        int16_t after = discontinuity_depth_;
+        int16_t after = depth;
         int16_t discontinuity = after - before;
         this_sample += discontinuity * ThisBlepSample(t) >> 15;
         next_sample += discontinuity * NextBlepSample(t) >> 15;
-        high_ = false;
+        high = false;
       }
     }
 
     if (sync_reset) {
-      phase_ = reset_time * (phase_increment >> 16);
-      high_ = false;
+      phase = reset_time * (phase_increment >> 16);
+      high = false;
     }
 
-    next_sample += phase_ < pw
-        ? discontinuity_depth_
-        : phase_ >> 18;
+    next_sample += phase < pw
+        ? depth
+        : phase >> 18;
     *buffer++ = (this_sample - 8192) << 1;
   }
   next_sample_ = next_sample;
+  phase_ = phase;
+  high_ = high;
+  discontinuity_depth_ = depth;
   END_INTERPOLATE_PHASE_INCREMENT
 }
 
-void AnalogOscillator::RenderSquare(
+template <bool kSync>
+SC_INLINE void AnalogOscillator::Square(
     const uint8_t* sync_in,
     int16_t* buffer,
     uint8_t* sync_out,
@@ -196,6 +212,9 @@ void AnalogOscillator::RenderSquare(
   }
   
   int32_t next_sample = next_sample_;
+  uint32_t phase = phase_;
+  const uint32_t pw = static_cast<uint32_t>(32768 - parameter_) << 16;
+  bool high = high_;
   while (size--) {
     bool sync_reset = false;
     bool self_reset = false;
@@ -203,18 +222,17 @@ void AnalogOscillator::RenderSquare(
     uint32_t reset_time = 0;
     
     INTERPOLATE_PHASE_INCREMENT
-    uint32_t pw = static_cast<uint32_t>(32768 - parameter_) << 16;
     
     int32_t this_sample = next_sample;
     next_sample = 0;
     
-    if (*sync_in) {
+    if (kSync && *sync_in) {
       // sync_in contain the fractional reset time.
       reset_time = static_cast<uint32_t>(*sync_in - 1) << 9;
-      uint32_t phase_at_reset = phase_ + \
+      uint32_t phase_at_reset = phase + \
           (65535 - reset_time) * (phase_increment >> 16);
       sync_reset = true;
-      if (phase_at_reset < phase_ || (!high_ && phase_at_reset >= pw)) {
+      if (phase_at_reset < phase || (!high && phase_at_reset >= pw)) {
         transition_during_reset = true;
       }
       if (phase_at_reset >= pw) {
@@ -222,62 +240,72 @@ void AnalogOscillator::RenderSquare(
         next_sample -= NextBlepSample(reset_time);
       }
     }
-    sync_in++;
+    if (kSync) sync_in++;
     
-    phase_ += phase_increment;
-    if (phase_ < phase_increment) {
+    phase += phase_increment;
+    if (phase < phase_increment) {
       self_reset = true;
+    }
+    if (!kSync && !sync_out && !self_reset && (high || phase < pw)) {      // (no edge in this sample: nearly always)
+      next_sample = phase < pw ? 0 : 32767;
+      *buffer++ = (this_sample - 16384) << 1;
+      continue;
     }
     
     if (sync_out) {
-      if (phase_ < phase_increment) {
-        *sync_out++ = phase_ / (phase_increment >> 7) + 1;
+      if (phase < phase_increment) {
+        *sync_out++ = phase / (phase_increment >> 7) + 1;
       } else {
         *sync_out++ = 0;
       }
     }
     
-    while (transition_during_reset || !sync_reset) {
-      if (!high_) {
-        if (phase_ < pw) {
+    while ((transition_during_reset || !sync_reset) && (self_reset || (!high && phase >= pw))) {
+      if (!high) {
+        if (phase < pw) {
           break;
         }
-        uint32_t t = (phase_ - pw) / (phase_increment >> 16);
+        uint32_t t = (phase - pw) / (phase_increment >> 16);
         this_sample += ThisBlepSample(t);
         next_sample += NextBlepSample(t);
-        high_ = true;
+        high = true;
       }
-      if (high_) {
+      if (high) {
         if (!self_reset) {
           break;
         }
         self_reset = false;
-        uint32_t t = phase_ / (phase_increment >> 16);
+        uint32_t t = phase / (phase_increment >> 16);
         this_sample -= ThisBlepSample(t);
         next_sample -= NextBlepSample(t);
-        high_ = false;
+        high = false;
       }
     }
     
     if (sync_reset) {
-      phase_ = reset_time * (phase_increment >> 16);
-      high_ = false;
+      phase = reset_time * (phase_increment >> 16);
+      high = false;
     }
     
-    next_sample += phase_ < pw ? 0 : 32767;
+    next_sample += phase < pw ? 0 : 32767;
     *buffer++ = (this_sample - 16384) << 1;
   }
   next_sample_ = next_sample;
+  phase_ = phase;
+  high_ = high;
   END_INTERPOLATE_PHASE_INCREMENT
 }
 
-void AnalogOscillator::RenderSaw(
+template <bool kSync>
+SC_INLINE void AnalogOscillator::Saw(
     const uint8_t* sync_in,
     int16_t* buffer,
     uint8_t* sync_out,
     size_t size) {
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   int32_t next_sample = next_sample_;
+  uint32_t phase = phase_;
+  bool high = high_;
   while (size--) {
     bool sync_reset = false;
     bool self_reset = false;
@@ -288,62 +316,73 @@ void AnalogOscillator::RenderSaw(
     int32_t this_sample = next_sample;
     next_sample = 0;
 
-    if (*sync_in) {
+    if (kSync && *sync_in) {
       // sync_in contain the fractional reset time.
       reset_time = static_cast<uint32_t>(*sync_in - 1) << 9;
-      uint32_t phase_at_reset = phase_ + \
+      uint32_t phase_at_reset = phase + \
           (65535 - reset_time) * (phase_increment >> 16);
       sync_reset = true;
-      if (phase_at_reset < phase_) {
+      if (phase_at_reset < phase) {
         transition_during_reset = true;
       }
       int32_t discontinuity = phase_at_reset >> 17;
       this_sample -= discontinuity * ThisBlepSample(reset_time) >> 15;
       next_sample -= discontinuity * NextBlepSample(reset_time) >> 15;
     }
-    sync_in++;
+    if (kSync) sync_in++;
 
-    phase_ += phase_increment;
-    if (phase_ < phase_increment) {
+    phase += phase_increment;
+    if (phase < phase_increment) {
       self_reset = true;
+    }
+    if (!kSync && !sync_out && !self_reset) {      // (no edge in this sample: nearly always)
+      next_sample = phase >> 17;
+      *buffer++ = (this_sample - 16384) << 1;
+      continue;
     }
 
     if (sync_out) {
-      if (phase_ < phase_increment) {
-        *sync_out++ = phase_ / (phase_increment >> 7) + 1;
+      if (phase < phase_increment) {
+        *sync_out++ = phase / (phase_increment >> 7) + 1;
       } else {
         *sync_out++ = 0;
       }
     }
 
     if ((transition_during_reset || !sync_reset) && self_reset) {
-      uint32_t t = phase_ / (phase_increment >> 16);
+      uint32_t t = phase / (phase_increment >> 16);
       this_sample -= ThisBlepSample(t);
       next_sample -= NextBlepSample(t);
     }
 
     if (sync_reset) {
-      phase_ = reset_time * (phase_increment >> 16);
-      high_ = false;
+      phase = reset_time * (phase_increment >> 16);
+      high = false;
     }
     
-    next_sample += phase_ >> 17;
+    next_sample += phase >> 17;
     *buffer++ = (this_sample - 16384) << 1;
   }
   next_sample_ = next_sample;
+  phase_ = phase;
+  high_ = high;
   END_INTERPOLATE_PHASE_INCREMENT
 }
 
-void AnalogOscillator::RenderVariableSaw(
+template <bool kSync>
+SC_INLINE void AnalogOscillator::VariableSaw(
     const uint8_t* sync_in,
     int16_t* buffer,
     uint8_t* sync_out,
     size_t size) {
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   int32_t next_sample = next_sample_;
+  uint32_t phase = phase_;
+  bool high = high_;
   if (parameter_ < 1024) {
     parameter_ = 1024;
   }
+  const uint32_t pw = static_cast<uint32_t>(parameter_) << 16;
   while (size--) {
     bool sync_reset = false;
     bool self_reset = false;
@@ -351,18 +390,17 @@ void AnalogOscillator::RenderVariableSaw(
     uint32_t reset_time = 0;
 
     INTERPOLATE_PHASE_INCREMENT
-    uint32_t pw = static_cast<uint32_t>(parameter_) << 16;
 
     int32_t this_sample = next_sample;
     next_sample = 0;
 
-    if (*sync_in) {
+    if (kSync && *sync_in) {
       // sync_in contain the fractional reset time.
       reset_time = static_cast<uint32_t>(*sync_in - 1) << 9;
-      uint32_t phase_at_reset = phase_ + \
+      uint32_t phase_at_reset = phase + \
           (65535 - reset_time) * (phase_increment >> 16);
       sync_reset = true;
-      if (phase_at_reset < phase_ || (!high_ && phase_at_reset >= pw)) {
+      if (phase_at_reset < phase || (!high && phase_at_reset >= pw)) {
         transition_during_reset = true;
       }
       int32_t before = (phase_at_reset >> 18) + ((phase_at_reset - pw) >> 18);
@@ -371,199 +409,183 @@ void AnalogOscillator::RenderVariableSaw(
       this_sample += discontinuity * ThisBlepSample(reset_time) >> 15;
       next_sample += discontinuity * NextBlepSample(reset_time) >> 15;
     }
-    sync_in++;
+    if (kSync) sync_in++;
 
-    phase_ += phase_increment;
-    if (phase_ < phase_increment) {
+    phase += phase_increment;
+    if (phase < phase_increment) {
       self_reset = true;
+    }
+    if (!kSync && !sync_out && !self_reset && (high || phase < pw)) {      // (no edge in this sample: nearly always)
+      next_sample = (phase >> 18) + ((phase - pw) >> 18);
+      *buffer++ = (this_sample - 16384) << 1;
+      continue;
     }
 
     if (sync_out) {
-      if (phase_ < phase_increment) {
-        *sync_out++ = phase_ / (phase_increment >> 7) + 1;
+      if (phase < phase_increment) {
+        *sync_out++ = phase / (phase_increment >> 7) + 1;
       } else {
         *sync_out++ = 0;
       }
     }
 
-    while (transition_during_reset || !sync_reset) {
-      if (!high_) {
-        if (phase_ < pw) {
+    while ((transition_during_reset || !sync_reset) && (self_reset || (!high && phase >= pw))) {
+      if (!high) {
+        if (phase < pw) {
           break;
         }
-        uint32_t t = (phase_ - pw) / (phase_increment >> 16);
+        uint32_t t = (phase - pw) / (phase_increment >> 16);
         this_sample -= ThisBlepSample(t) >> 1;
         next_sample -= NextBlepSample(t) >> 1;
-        high_ = true;
+        high = true;
       }
-      if (high_) {
+      if (high) {
         if (!self_reset) {
           break;
         }
         self_reset = false;
-        uint32_t t = phase_ / (phase_increment >> 16);
+        uint32_t t = phase / (phase_increment >> 16);
         this_sample -= ThisBlepSample(t) >> 1;
         next_sample -= NextBlepSample(t) >> 1;
-        high_ = false;
+        high = false;
       }
     }
 
     if (sync_reset) {
-      phase_ = reset_time * (phase_increment >> 16);
-      high_ = false;
+      phase = reset_time * (phase_increment >> 16);
+      high = false;
     }
     
-    next_sample += phase_ >> 18;
-    next_sample += (phase_ - pw) >> 18;
+    next_sample += phase >> 18;
+    next_sample += (phase - pw) >> 18;
     *buffer++ = (this_sample - 16384) << 1;
   }
   next_sample_ = next_sample;
+  phase_ = phase;
+  high_ = high;
   END_INTERPOLATE_PHASE_INCREMENT
 }
 
-void AnalogOscillator::RenderTriangle(
-    const uint8_t* sync_in,
+// (SevenSynth: the plain waves and the folded ones never take a sync here: sync_in is read by no model that uses them)
+SC_HOT void AnalogOscillator::RenderTriangle(
+    const uint8_t*,
     int16_t* buffer,
-    uint8_t* sync_out,
+    uint8_t*,
     size_t size) {
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   uint32_t phase = phase_;
   while (size--) {
     INTERPOLATE_PHASE_INCREMENT
-    
-    int16_t triangle;
-    uint16_t phase_16;
-    
-    if (*sync_in++) {
-      phase = 0;
-    }
-    
     phase += phase_increment >> 1;
-    phase_16 = phase >> 16;
-    triangle = (phase_16 << 1) ^ (phase_16 & 0x8000 ? 0xffff : 0x0000);
-    triangle += 32768;
-    *buffer = triangle >> 1;
-    
+    const int16_t a = TriangleAt(phase) >> 1;
     phase += phase_increment >> 1;
-    phase_16 = phase >> 16;
-    triangle = (phase_16 << 1) ^ (phase_16 & 0x8000 ? 0xffff : 0x0000);
-    triangle += 32768;
-    *buffer++ += triangle >> 1;
+    *buffer++ = a + (TriangleAt(phase) >> 1);
   }
   phase_ = phase;
   END_INTERPOLATE_PHASE_INCREMENT
 }
 
-void AnalogOscillator::RenderSine(
-    const uint8_t* sync_in,
+SC_HOT void AnalogOscillator::RenderSine(
+    const uint8_t*,
     int16_t* buffer,
-    uint8_t* sync_out,
+    uint8_t*,
     size_t size) {
   uint32_t phase = phase_;
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   while (size--) {
     INTERPOLATE_PHASE_INCREMENT
     phase += phase_increment;
-    if (*sync_in++) {
-      phase = 0;
-    }
     *buffer++ = Interpolate824(wav_sine, phase);
   }
   END_INTERPOLATE_PHASE_INCREMENT
   phase_ = phase;
 }
 
-void AnalogOscillator::RenderTriangleFold(
-    const uint8_t* sync_in,
-    int16_t* buffer,
-    uint8_t* sync_out,
-    size_t size) {
+// The two folded waves: 2x oversampled, the fold's gain along a line when Timbre moves, constant (kMoving false) when it does not.
+template <bool kSine, bool kMoving>
+SC_INLINE void AnalogOscillator::Fold(int16_t* buffer, size_t size) {
   uint32_t phase = phase_;
-  
+  const int16_t* const table = kSine ? ws_sine_fold : ws_tri_fold;
   BEGIN_INTERPOLATE_PHASE_INCREMENT
   BEGIN_INTERPOLATE_PARAMETER
-  
+  int32_t gain = 2048 + (parameter_start * 30720 >> 15);
   while (size--) {
-    INTERPOLATE_PARAMETER
-    INTERPOLATE_PHASE_INCREMENT
-    
-    uint16_t phase_16;
-    int16_t triangle;
-    int16_t gain = 2048 + (parameter * 30720 >> 15);
-    
-    if (*sync_in++) {
-      phase = 0;
+    if (kMoving) {
+      INTERPOLATE_PARAMETER
+      gain = 2048 + (parameter * 30720 >> 15);
     }
-    
-    // 2x oversampled WF.
+    INTERPOLATE_PHASE_INCREMENT
     phase += phase_increment >> 1;
-    phase_16 = phase >> 16;
-    triangle = (phase_16 << 1) ^ (phase_16 & 0x8000 ? 0xffff : 0x0000);
-    triangle += 32768;
-    triangle = triangle * gain >> 15;
-    triangle = Interpolate88(ws_tri_fold, triangle + 32768);
-    *buffer = triangle >> 1;
-    
+    int32_t x = kSine ? Lerp824(wav_sine, phase) : TriangleAt(phase);
+    const int32_t a = Lerp88(table, (x * gain >> 15) + 32768) >> 1;
     phase += phase_increment >> 1;
-    phase_16 = phase >> 16;
-    triangle = (phase_16 << 1) ^ (phase_16 & 0x8000 ? 0xffff : 0x0000);
-    triangle += 32768;
-    triangle = triangle * gain >> 15;
-    triangle = Interpolate88(ws_tri_fold, triangle + 32768);
-    *buffer++ += triangle >> 1;
+    x = kSine ? Lerp824(wav_sine, phase) : TriangleAt(phase);
+    *buffer++ = a + (Lerp88(table, (x * gain >> 15) + 32768) >> 1);
   }
-  
   END_INTERPOLATE_PARAMETER
   END_INTERPOLATE_PHASE_INCREMENT
-    
   phase_ = phase;
 }
 
-void AnalogOscillator::RenderSineFold(
-    const uint8_t* sync_in,
-    int16_t* buffer,
-    uint8_t* sync_out,
-    size_t size) {
-  uint32_t phase = phase_;
-  
-  BEGIN_INTERPOLATE_PHASE_INCREMENT
-  BEGIN_INTERPOLATE_PARAMETER
-  
-  while (size--) {
-    INTERPOLATE_PARAMETER
-    INTERPOLATE_PHASE_INCREMENT
-    
-    int16_t sine;
-    int16_t gain = 2048 + (parameter * 30720 >> 15);
-    
-    if (*sync_in++) {
-      phase = 0;
-    }
-    
-    // 2x oversampled WF.
-    phase += phase_increment >> 1;
-    sine = Interpolate824(wav_sine, phase);
-    sine = sine * gain >> 15;
-    sine = Interpolate88(ws_sine_fold, sine + 32768);
-    *buffer = sine >> 1;
-    
-    phase += phase_increment >> 1;
-    sine = Interpolate824(wav_sine, phase);
-    sine = sine * gain >> 15;
-    sine = Interpolate88(ws_sine_fold, sine + 32768);
-    *buffer++ += sine >> 1;
-  }
-  
-  END_INTERPOLATE_PARAMETER
-  END_INTERPOLATE_PHASE_INCREMENT
-  
-  phase_ = phase;
+SC_HOT void AnalogOscillator::RenderTriangleFold(
+    const uint8_t*, int16_t* buffer, uint8_t*, size_t size) {
+  if (parameter_ == previous_parameter_) Fold<false, false>(buffer, size);
+  else Fold<false, true>(buffer, size);
 }
 
-void AnalogOscillator::RenderBuzz(
-    const uint8_t* sync_in,
+SC_HOT void AnalogOscillator::RenderSineFold(
+    const uint8_t*, int16_t* buffer, uint8_t*, size_t size) {
+  if (parameter_ == previous_parameter_) Fold<true, false>(buffer, size);
+  else Fold<true, true>(buffer, size);
+}
+
+SC_HOT bool AnalogOscillator::RenderFoldPair(
+    AnalogOscillator* sine, AnalogOscillator* tri, uint16_t balance, int16_t* buffer, size_t size) {
+  if (sine->previous_shape_ != OSC_SHAPE_SINE_FOLD || tri->previous_shape_ != OSC_SHAPE_TRIANGLE_FOLD ||
+      sine->parameter_ != sine->previous_parameter_ || tri->parameter_ != tri->previous_parameter_ || sine->phase_ != tri->phase_ ||
+      sine->previous_phase_increment_ != tri->previous_phase_increment_) {
+    return false;
+  }
+  const uint32_t target = sine->ComputePhaseIncrement(sine->pitch_);
+  uint32_t phase = sine->phase_, phase_increment = sine->previous_phase_increment_;
+  // (BEGIN_INTERPOLATE_PHASE_INCREMENT's line)
+  const uint32_t step = phase_increment < target ? (target - phase_increment) / size : ~((phase_increment - target) / size);
+  const int32_t gain_sine = 2048 + (sine->parameter_ * 30720 >> 15), gain_tri = 2048 + (tri->parameter_ * 30720 >> 15);
+  const int32_t to_tri = balance, to_sine = 65535 - balance;
+  for (size_t i = 0; i < size; i++) {
+    phase_increment += step;
+    phase += phase_increment >> 1;
+    int32_t s = Lerp88(ws_sine_fold, (Lerp824(wav_sine, phase) * gain_sine >> 15) + 32768) >> 1;
+    int32_t t = Lerp88(ws_tri_fold, (TriangleAt(phase) * gain_tri >> 15) + 32768) >> 1;
+    phase += phase_increment >> 1;
+    s += Lerp88(ws_sine_fold, (Lerp824(wav_sine, phase) * gain_sine >> 15) + 32768) >> 1;
+    t += Lerp88(ws_tri_fold, (TriangleAt(phase) * gain_tri >> 15) + 32768) >> 1;
+    buffer[i] = (s * to_sine + t * to_tri) >> 16;
+  }
+  sine->phase_ = tri->phase_ = phase;
+  sine->previous_phase_increment_ = tri->previous_phase_increment_ = phase_increment;
+  return true;
+}
+
+// (The templates are inlined into these: a template in internal RAM by itself is a comdat function, which does not link: mi_osc.cpp)
+// Without a sync (kSync false: every model but the second oscillator of the two Sync ones) its tests are not compiled in.
+SC_HOT void AnalogOscillator::RenderSaw(const uint8_t* sync_in, int16_t* buffer, uint8_t* sync_out, size_t size) {
+  if (sync_in) Saw<true>(sync_in, buffer, sync_out, size); else Saw<false>(sync_in, buffer, sync_out, size);
+}
+SC_HOT void AnalogOscillator::RenderSquare(const uint8_t* sync_in, int16_t* buffer, uint8_t* sync_out, size_t size) {
+  if (sync_in) Square<true>(sync_in, buffer, sync_out, size); else Square<false>(sync_in, buffer, sync_out, size);
+}
+SC_HOT void AnalogOscillator::RenderVariableSaw(const uint8_t*, int16_t* buffer, uint8_t* sync_out, size_t size) {
+  VariableSaw<false>(NULL, buffer, sync_out, size);
+}
+SC_HOT void AnalogOscillator::RenderCSaw(const uint8_t*, int16_t* buffer, uint8_t* sync_out, size_t size) {
+  CSaw<false>(NULL, buffer, sync_out, size);
+}
+
+SC_HOT void AnalogOscillator::RenderBuzz(
+    const uint8_t*,
     int16_t* buffer,
-    uint8_t* sync_out,
+    uint8_t*,
     size_t size) {
   int32_t shifted_pitch = pitch_ + ((32767 - parameter_) >> 1);
   uint16_t crossfade = shifted_pitch << 6;
@@ -577,13 +599,21 @@ void AnalogOscillator::RenderBuzz(
     index = kNumZones - 1;
   }
   const int16_t* wave_2 = waveform_table[WAV_BANDLIMITED_COMB_0 + index];
-  while (size--) {
-    phase_ += phase_increment_;
-    if (*sync_in++) {
-      phase_ = 0;
+  uint32_t phase = phase_;
+  const uint32_t phase_increment = phase_increment_;
+  if (wave_1 == wave_2) {
+    // (the last zone, twice the same table: a crossfade of a value with itself is that value)
+    while (size--) {
+      phase += phase_increment;
+      *buffer++ = Interpolate824(wave_1, phase);
     }
-    *buffer++ = Crossfade(wave_1, wave_2, phase_, crossfade);
+  } else {
+    while (size--) {
+      phase += phase_increment;
+      *buffer++ = Crossfade(wave_1, wave_2, phase, crossfade);
+    }
   }
+  phase_ = phase;
 }
 
 /* static */

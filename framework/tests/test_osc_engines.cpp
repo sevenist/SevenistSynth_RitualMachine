@@ -310,6 +310,51 @@ TEST(tonewheel_drawbars_come_in_with_timbre) {
     CHECK(h[1] > 0.05);                                                       // all nine: the upper drawbars
 }
 
+// The tonewheel reads the sum of the drawbars fully in from a table (kDrawbarSum): against nine sines in double precision, every drawbar
+// coming in, low to high notes (the highest: the drawbars above Nyquist left out), Timbre still.
+TEST(tonewheel_is_its_nine_sines) {
+    static const int mul[9] = {2, 1, 4, 3, 8, 6, 12, 10, 16};
+    double worst = -200.0;
+    for (int note : {33, 57, 81, 103, 115})
+        for (int timbre : {0, 2000, 4096, 9000, 17000, 26000, 32767}) {
+            DspRig rig;
+            Memory mem{&rig.heap, &rig.heap, nullptr};
+            Module *m = rig.eng.registry().get(T_OSCX)->create(mem);
+            for (int j = 0; j < m->info().n_param; j++) m->set_param(j, m->info().param[j].def);
+            m->set_param(OSCX_ENGINE, OSCX_TONEW); m->set_param(OSCX_TIMBRE, timbre); m->set_param(OSCX_MORPH, 0); m->set_param(OSCX_PITCH, note * 256);
+            m->reset();
+            q15 cv[kBlock] = {}, gate[kBlock], out[kBlock];
+            for (q15 &g : gate) g = kUnity;
+            VoiceState vs;
+            ProcessCtx ctx{kBlock, 0, &vs, nullptr, nullptr, nullptr, nullptr};
+            const uint32_t inc = pitch_to_inc(note * 256, inc_a4()) >> 1;
+            uint32_t ph = 0;
+            double lv[9], sum = 0, e = 0, r = 0;
+            for (int j = 0; j < 9; j++) {
+                lv[j] = std::fmin(1.0, std::fmax(0.0, timbre * 8.0 / 32768.0 - j + 1.0));
+                if (static_cast<double>(inc) * mul[j] >= 2147483648.0) lv[j] = 0;
+                sum += lv[j];
+            }
+            for (int b = 0; b < 60; b++) {
+                Ports p{};
+                for (auto &i : p.in) i = cv;
+                p.in[1] = gate; p.in_slow = 3; p.out[0] = out;
+                m->process(ctx, p);
+                for (q15 o : out) {
+                    ph += inc;
+                    double w = 0;
+                    for (int j = 0; j < 9; j++) if (lv[j] > 0) w += lv[j] * std::sin(kTwoPi * std::fmod(static_cast<double>(ph) / 4294967296.0 * mul[j], 1.0));
+                    w *= 23000.0 / sum;
+                    e += (o - w) * (o - w); r += w * w;
+                }
+            }
+            destroy_module(rig.heap, m);
+            worst = std::fmax(worst, 10.0 * std::log10(e / r));
+        }
+    std::printf("    tonewheel against nine double precision sines: %.1f dB at worst\n", worst);
+    CHECK(worst < -68.0);                                                     // (the table's interpolation, at the high drawbars; -90 dB with the first ones)
+}
+
 TEST(fof_keeps_its_formants_where_they_are_as_the_pitch_moves) {
     // the vowel A (timbre 0): F1 800 Hz, F2 1150 Hz. Harmonics near 800 Hz are far stronger than near 2000 Hz, at a low and a higher pitch
     for (int note : {45, 57}) {

@@ -427,7 +427,7 @@ at every build), `tools/board/` the tests on the prototype over its serial port 
 | `gen_module_sprites.py` | `apps/ritual_machine/src/core/module_sprites.h` (module sprites with 2-letter codes) | `python apps/ritual_machine/tools/gen/gen_module_sprites.py` |
 | `gen_dx7.py` | `apps/ritual_machine/src/core/dx7_factory.c` and `apps/ritual_machine/src/core/dx7_algos.c` (needs `lib/amy`) | `python apps/ritual_machine/tools/gen/gen_dx7.py` |
 | `gen_engine_tables.py` | `framework/engine/dsp/tables.cpp` (sine, exp2, tan, tanh, FFT twiddles, window, CORDIC) | `python framework/tools/gen_engine_tables.py` |
-| `gen_wavetables.py` | `framework/engine/dsp/wavetables.cpp`: band-limited saw / triangle tables, 10 octave bands, for the Strings oscillators (41 KB, flash) | `python framework/tools/gen_wavetables.py` |
+| `gen_wavetables.py` | `framework/engine/dsp/wavetables.cpp`: band-limited saw / triangle tables, 10 octave bands, for the Strings oscillators (41 KB, flash), and the tonewheel's drawbar sums (16 KB) | `python framework/tools/gen_wavetables.py` |
 | `make_demo_samples.py` | five synthetic demo samples into `samples/` (the simulator's card folder) | `python framework/tools/make_demo_samples.py` |
 | `smp_convert.cpp` | every `.wav` / `.mp3` of a folder -> `.smp` (new or changed files only; shares `framework/host/sample_convert.h` with the simulator's importer). build.ps1 builds and runs it on `samples_src/` | `build\smp_convert.exe samples_src samples [--force]` |
 | `wav2smp.py` | one WAV (8..32 bit, mono/stereo, `smpl` loops) -> cooked `.smp` sample, with `--slices` / `--loop` / `--root` options the converter has no way to give | `python framework/tools/wav2smp.py in.wav out.smp --root 60 --slices 0 12000` |

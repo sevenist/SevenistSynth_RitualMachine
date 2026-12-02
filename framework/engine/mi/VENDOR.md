@@ -39,7 +39,12 @@ the ARM-only `ssat` / `usat` paths are gone. Replacing more helpers by our own (
 3. **Braids settings.** `braids/settings.h` keeps only the `MacroOscillatorShape` enum (the module's UI settings and flash storage are not used).
 4. **Plaits drums.** `bass_drum_engine`, `snare_drum_engine`, `hi_hat_engine`: each of the two models (main / aux output) is rendered only when
    its output pointer is not NULL. `MiOsc` exposes them as separate models (PBass / PBassS, PSnare / PSnrS, PHat / PHat2): one model's cost each.
-5. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
+5. **Braids' analog oscillators** (2026-12-02): `AnalogOscillator`'s loops without the external sync (NULL from `MacroOscillator`: no model
+   takes one here), the state in locals, the samples with no edge apart, the folds' gain constant when still, `RenderFoldPair` (SinTri in one
+   loop). The same samples, bit for bit (`framework/tests/test_exact.cpp`).
+6. **Plaits Chip** (`chiptune_engine`, `super_square_oscillator.h`, 2026-12-02): **its fifth voice is initialised** (upstream's `Init` stops at
+   `kChordNumNotes`: a bug); the bass only when `aux` is asked for; a voice at level 0 is skipped (`Skip`); `RenderAdd`, the faster loop.
+7. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
 
 ## Updating from upstream
 

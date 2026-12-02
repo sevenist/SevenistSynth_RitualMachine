@@ -23,6 +23,13 @@ constexpr int kMipBands = 10;
 extern const int16_t kMipSaw[kMipBands][kMipSize + 1];
 extern const int16_t kMipTri[kMipBands][kMipSize + 1];
 
+// The tonewheel engine's drawbars (osc_engines.cpp): they come in one after the other, so those fully in are always the first m of them,
+// and their sum is one fixed wave. kDrawbarSum[m - 1]: the sum of the first m sines, divided by m; one cycle = the 16' drawbar's.
+// kDrawbarMul: their frequencies in that order (8' 16' 4' 5 1/3' 2' 2 2/3' 1 1/3' 1 3/5' 1'), as multiples of the 16'. 16 KB of flash.
+constexpr int kDrawbars = 9;
+constexpr uint8_t kDrawbarMul[kDrawbars] = {2, 1, 4, 3, 8, 6, 12, 10, 16};
+extern const int16_t kDrawbarSum[kDrawbars - 1][kMipSize + 1];
+
 // The band for a phase increment: the first k with (512 >> k) * inc < 2^31.
 inline int mip_band(uint32_t inc) {
     int k = 0;

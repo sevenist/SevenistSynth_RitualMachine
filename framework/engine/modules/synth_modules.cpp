@@ -19,15 +19,19 @@ inline int32_t scaled(q15 m, int32_t range) { return static_cast<int32_t>((stati
 
 /* ------------------------------------------------------------------ Osc */
 
-template <Scope S>
-class Osc : public Module {
+// A band-limited sample beside an edge: a handful of samples a cycle, so out of line, one copy for every loop (in internal RAM: SC_HOT).
+SC_HOT __attribute__((noinline)) q15 saw_at_edge(uint32_t ph, uint32_t inc) { return osc_saw(ph, inc); }
+SC_HOT __attribute__((noinline)) q15 pulse_at_edge(uint32_t ph, uint32_t inc, uint32_t pw17) { return osc_pulse(ph, inc, pw17); }
+SC_HOT __attribute__((noinline)) q15 tri_at_edge(uint32_t ph, uint32_t inc) { return osc_tri(ph, inc); }
+// The same away from the edges (what osc_saw / osc_tri give there)
+SC_INLINE q15 saw_naive(uint32_t ph) { return static_cast<q15>(static_cast<int32_t>(ph >> 16) - 32768); }
+SC_INLINE q15 tri_naive(uint32_t ph) {
+    return static_cast<q15>(ph < 0x80000000u ? 32767 - static_cast<int32_t>(ph >> 15) : static_cast<int32_t>(ph >> 15) - 98303);
+}
+
+// Everything but the scope: one copy of the loops for the voices' oscillator and the global one (they are in internal RAM).
+class OscBase : public Module {
 public:
-    const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"Osc", S, 1, 1, OSC_N, false, {"pitch"}, {"out"},
-            {{"wave", WAVE_SAW_, 0, 5}, {"pitch", 60 * kSemi, 0, 127 * kSemi}, {"pw", 16384, 1024, 31744},
-             {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}}};
-        return i;
-    }
     bool init(Memory &) override { a4_ = inc_a4(); return true; }
     void reset() override { ph_ = 0; }
     void set_param(int idx, int32_t v) override {
@@ -45,7 +49,7 @@ public:
         const q15 *cv = p.in[0], *mp = p.mod[OSC_PITCH], *mw = p.mod[OSC_PW], *ml = p.mod[OSC_LEVEL];
         // ADR-050: a pitch that only slow sources move (the note and its glide, envelopes, LFOs under 100 Hz) follows a straight line of
         // the increment over the block (dsp/phase.h pitch_line): three pitch_to_inc a block instead of one a sample. A steady pitch gives
-        // the same increment as before, bit for bit.
+        // the same increment as before, bit for bit (its line's step is 0).
         const bool slow = n > 1 && slow_in(p, 0) && (!mp || slow_mod(p, OSC_PITCH));
         const bool varying = !slow && (mp || cv[0] != cv[n - 1]);
         uint32_t inc = pitch_to_inc(pitch_ + scaled(cv[0], kPitchCvSpan), a4_);
@@ -56,93 +60,139 @@ public:
             pitch_line(at(0), (at(n / 2 - 1) + at(n / 2)) / 2, at(n - 1), n, a4_, &inc, &d);
             dinc = static_cast<uint32_t>(d);
         }
-        // (two copies of the sample loops: the increment's line costs an add a sample, kept out of a steady pitch's loop)
-        if (dinc) run<true>(n, cv, mp, mw, ml, p.out[0], varying, inc, dinc);
-        else run<false>(n, cv, mp, mw, ml, p.out[0], varying, inc, 0);
+        if (varying || ml) general(n, cv, mp, mw, ml, p.out[0], varying, inc, dinc);
+        else steady(n, mw, p.out[0], inc, dinc);
     }
 private:
-    template <bool Ramp>
-    __attribute__((always_inline)) inline void run(int n, const q15 *cv, const q15 *mp, const q15 *mw, const q15 *ml, q15 *out, bool varying,
-                                                   uint32_t inc, uint32_t dinc) {
+    // Neither a per-sample pitch nor a moving level (the usual case): one tight loop per wave.
+    SC_HOT void steady(int n, const q15 *mw, q15 *out, uint32_t inc, uint32_t dinc) {
         // (the phase and the settings in locals: a store to `out` could alias a member, the compiler would reload them every sample)
         uint32_t ph = ph_;
-        const int wave = wave_;
-        const q15 pw0 = pw_, lv0 = level_;
-        if (qual_ != 0 && wave != WAVE_SINE_ && wave != WAVE_NOISE_) {     // table / naive waves (the table band is chosen once per block)
-            const int w = wave == WAVE_PULSE_ ? WT_PULSE : (wave == WAVE_TRI_ ? WT_TRI : WT_SAW);
-            const bool mip = qual_ == 1, down = wave == WAVE_SAW_DOWN_;
-            const int16_t *tab = mip ? wt_table(w, inc) : nullptr;
-            for (int i = 0; i < n; i++) {
-                if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
-                q15 pw = mw ? sat16(pw0 + mw[i]) : pw0;
-                if (pw < 1024) pw = 1024;
-                int32_t s = wt_osc_any(w, mip, ph, static_cast<uint32_t>(pw) << 17, tab);
-                if (down) s = -s;
-                const q15 lv = ml ? sat16(lv0 + ml[i]) : lv0;
-                out[i] = mul15(sat16(s), lv);
-                ph += inc;
-                if (Ramp) inc += dinc;
+        const q15 lv = level_;
+        if (qual_ != 0 && wave_ != WAVE_SINE_ && wave_ != WAVE_NOISE_) {     // table / naive waves (the table band is chosen once per block)
+            const bool mip = qual_ == 1;
+            if (wave_ == WAVE_PULSE_) {
+                if (mip) ph = table<WT_PULSE, true>(n, out, ph, inc, dinc, mw, lv, 0);
+                else ph = table<WT_PULSE, false>(n, out, ph, inc, dinc, mw, lv, 0);
+            } else if (mip) {                                                // (the triangle's table or the saw's: the same loop)
+                ph = table<WT_SAW, true>(n, out, ph, inc, dinc, nullptr, lv, wave_ == WAVE_SAW_DOWN_ ? -1 : 0);
+            } else if (wave_ == WAVE_TRI_) {
+                ph = table<WT_TRI, false>(n, out, ph, inc, dinc, nullptr, lv, 0);
+            } else {
+                ph = table<WT_SAW, false>(n, out, ph, inc, dinc, nullptr, lv, wave_ == WAVE_SAW_DOWN_ ? -1 : 0);
             }
             ph_ = ph;
             return;
         }
-        // No per-sample pitch, PW or level (the usual case): one loop per wave, without the wave switch and the tests of each sample (the
-        // same arithmetic as the general loop below: bit for bit)
-        if (!varying && !mw && !ml) {
-            const q15 pw = pw0 < 1024 ? q15(1024) : pw0;
-            switch (wave) {
-                case WAVE_SINE_: plain<WAVE_SINE_, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
-                case WAVE_SAW_: plain<WAVE_SAW_, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
-                case WAVE_PULSE_: plain<WAVE_PULSE_, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
-                case WAVE_TRI_: plain<WAVE_TRI_, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
-                case WAVE_SAW_DOWN_: plain<WAVE_SAW_DOWN_, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
-                default: plain<-1, Ramp>(n, out, ph, inc, dinc, pw, lv0); break;
+        // PolyBLEP: a sample is corrected beside an edge only (near: within one increment, the block's highest). m, w: one add and one
+        // compare a sample say whether phase t is near the edge at 0 (t + m < w); out of range (no increment, or Nyquist): always near.
+        const uint32_t last = inc + dinc * static_cast<uint32_t>(n - 1), top = inc > last ? inc : last;
+        const bool all = top == 0 || top >= 0x40000000u;
+        const uint32_t m = all ? 0u : top - 1u, w = all ? 0xFFFFFFFFu : 2u * top - 1u;
+        switch (wave_) {
+            case WAVE_SINE_: for (int i = 0; i < n; i++) { out[i] = mul15(sine(ph), lv); ph += inc; inc += dinc; } break;
+            case WAVE_SAW_:
+                for (int i = 0; i < n; i++) { out[i] = mul15(ph + m < w ? saw_at_edge(ph, inc) : saw_naive(ph), lv); ph += inc; inc += dinc; }
+                break;
+            case WAVE_SAW_DOWN_:
+                for (int i = 0; i < n; i++) { out[i] = mul15(neg15(ph + m < w ? saw_at_edge(ph, inc) : saw_naive(ph)), lv); ph += inc; inc += dinc; }
+                break;
+            case WAVE_PULSE_:
+                ph = mw ? pulse<true>(n, out, ph, inc, dinc, mw, lv, m, w) : pulse<false>(n, out, ph, inc, dinc, mw, lv, m, w);
+                break;
+            case WAVE_TRI_: {                                                // (its corners half a cycle apart: one test at twice the phase)
+                const uint32_t m2 = 2u * m, w2 = all ? 0xFFFFFFFFu : 4u * top - 2u;
+                for (int i = 0; i < n; i++) {
+                    out[i] = mul15(2u * ph + m2 < w2 ? tri_at_edge(ph, inc) : tri_naive(ph), lv);
+                    ph += inc;
+                    inc += dinc;
+                }
+                break;
             }
-            ph_ = ph;
-            return;
-        }
-        for (int i = 0; i < n; i++) {
-            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
-            q15 pw = mw ? sat16(pw0 + mw[i]) : pw0;
-            if (pw < 1024) pw = 1024;
-            q15 s;
-            switch (wave) {
-                case WAVE_SINE_: s = sine(ph); break;
-                case WAVE_SAW_: s = osc_saw(ph, inc); break;
-                case WAVE_PULSE_: s = osc_pulse(ph, inc, static_cast<uint32_t>(pw) << 17); break;
-                case WAVE_TRI_: s = osc_tri(ph, inc); break;
-                case WAVE_SAW_DOWN_: s = neg15(osc_saw(ph, inc)); break;
-                default: s = noise_.next(); break;
-            }
-            const q15 lv = ml ? sat16(lv0 + ml[i]) : lv0;
-            out[i] = mul15(s, lv);
-            ph += inc;
-            if (Ramp) inc += dinc;
+            default: for (int i = 0; i < n; i++) out[i] = mul15(noise_.next(), lv); ph += inc * static_cast<uint32_t>(n) + dinc * static_cast<uint32_t>(n * (n - 1) / 2); break;
         }
         ph_ = ph;
     }
-    template <int W, bool Ramp>
-    SC_INLINE void plain(int n, q15 *out, uint32_t &ph_io, uint32_t inc, uint32_t dinc, q15 pw, q15 lv) {
-        uint32_t ph = ph_io;
-        const uint32_t pw17 = static_cast<uint32_t>(pw) << 17;
+    // The pulse: a constant, high or low, but beside its two edges.
+    template <bool Pwm>
+    SC_INLINE uint32_t pulse(int n, q15 *out, uint32_t ph, uint32_t inc, uint32_t dinc, const q15 *mw, q15 lv, uint32_t m, uint32_t w) const {
+        const q15 hi = mul15(kQ15Max, lv), lo = mul15(kQ15Min, lv), pw0 = pw_;
+        uint32_t pw17 = width(pw0);
         for (int i = 0; i < n; i++) {
-            q15 s;
-            if (W == WAVE_SINE_) s = sine(ph);
-            else if (W == WAVE_SAW_) s = osc_saw(ph, inc);
-            else if (W == WAVE_PULSE_) s = osc_pulse(ph, inc, pw17);
-            else if (W == WAVE_TRI_) s = osc_tri(ph, inc);
-            else if (W == WAVE_SAW_DOWN_) s = neg15(osc_saw(ph, inc));
-            else s = noise_.next();
-            out[i] = mul15(s, lv);
+            if (Pwm) pw17 = width(sat16(pw0 + mw[i]));
+            q15 s = ph < pw17 ? hi : lo;
+            if (ph + m < w || ph - pw17 + m < w) s = mul15(pulse_at_edge(ph, inc, pw17), lv);
+            out[i] = s;
             ph += inc;
-            if (Ramp) inc += dinc;
+            inc += dinc;
         }
-        ph_io = ph;
+        return ph;
     }
+    // The Mip and Naive qualities of one wave (the same arithmetic as wt_osc_any: bit for bit); `neg` -1 turns it upside down (the
+    // falling saw), mw: the pulse's width modulated.
+    template <int W, bool Mip>
+    SC_INLINE uint32_t table(int n, q15 *out, uint32_t ph, uint32_t inc, uint32_t dinc, const q15 *mw, q15 lv, int32_t neg) const {
+        const int16_t *tab = Mip ? wt_table(wave_ == WAVE_TRI_ ? WT_TRI : WT_SAW, inc) : nullptr;
+        const q15 pw0 = pw_;
+        uint32_t pw17 = width(pw0);
+        for (int i = 0; i < n; i++) {
+            if (W == WT_PULSE && mw) pw17 = width(sat16(pw0 + mw[i]));
+            const int32_t s = (wt_osc<W, Mip>(ph, pw17, tab) ^ neg) - neg;
+            out[i] = mul15(sat16(s), lv);
+            ph += inc;
+            inc += dinc;
+        }
+        return ph;
+    }
+    // The pitch read per sample (audio-rate FM) or the level modulated: every choice made each sample.
+    SC_HOT void general(int n, const q15 *cv, const q15 *mp, const q15 *mw, const q15 *ml, q15 *out, bool varying, uint32_t inc, uint32_t dinc) {
+        uint32_t ph = ph_;
+        const int wave = wave_;
+        const q15 pw0 = pw_, lv0 = level_;
+        const bool table = qual_ != 0 && wave != WAVE_SINE_ && wave != WAVE_NOISE_, mip = qual_ == 1;
+        const int w = wave == WAVE_PULSE_ ? WT_PULSE : (wave == WAVE_TRI_ ? WT_TRI : WT_SAW);
+        const int16_t *tab = table && mip ? wt_table(w, inc) : nullptr;
+        for (int i = 0; i < n; i++) {
+            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
+            const uint32_t pw17 = width(mw ? sat16(pw0 + mw[i]) : pw0);
+            q15 s;
+            if (table) {
+                const int32_t v = wt_osc_any(w, mip, ph, pw17, tab);
+                s = sat16(wave == WAVE_SAW_DOWN_ ? -v : v);
+            } else {
+                switch (wave) {
+                    case WAVE_SINE_: s = sine(ph); break;
+                    case WAVE_SAW_: s = near_edge(ph, inc) ? saw_at_edge(ph, inc) : saw_naive(ph); break;
+                    case WAVE_PULSE_:
+                        s = near_edge(ph, inc) || near_edge(ph - pw17, inc) ? pulse_at_edge(ph, inc, pw17) : (ph < pw17 ? kQ15Max : kQ15Min);
+                        break;
+                    case WAVE_TRI_: s = near_edge(ph, inc) || near_edge(ph + 0x80000000u, inc) ? tri_at_edge(ph, inc) : tri_naive(ph); break;
+                    case WAVE_SAW_DOWN_: s = neg15(near_edge(ph, inc) ? saw_at_edge(ph, inc) : saw_naive(ph)); break;
+                    default: s = noise_.next(); break;
+                }
+            }
+            out[i] = mul15(s, ml ? sat16(lv0 + ml[i]) : lv0);
+            ph += inc;
+            inc += dinc;
+        }
+        ph_ = ph;
+    }
+    static SC_INLINE uint32_t width(q15 pw) { return static_cast<uint32_t>(pw < 1024 ? q15(1024) : pw) << 17; }    // the falling edge's phase
     int32_t wave_ = WAVE_SAW_, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi, qual_ = 0;
     q15 pw_ = 16384, level_ = kUnity;
     uint32_t ph_ = 0, a4_ = 0;
     Noise noise_{0xC0FFEEu};
+};
+
+template <Scope S>
+class Osc : public OscBase {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Osc", S, 1, 1, OSC_N, false, {"pitch"}, {"out"},
+            {{"wave", WAVE_SAW_, 0, 5}, {"pitch", 60 * kSemi, 0, 127 * kSemi}, {"pw", 16384, 1024, 31744},
+             {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}}};
+        return i;
+    }
 };
 
 /* ------------------------------------------------------------------ Env */
@@ -443,6 +493,23 @@ SC_HOT void svf_section_per_sample(int mode, float k, const float *a1, const flo
     }
 }
 
+// Above the knee (FLTC_SOFT / ROOM): 0.7 + 0.3 tanh((|y| - 0.7) / 0.3), from the tanh table.
+SC_HOT __attribute__((noinline)) float soft_knee(float y) {
+    const float u = ((y < 0.0f ? -y : y) - 0.7f) * (128.0f / 0.3f);                  // in the table's steps (1/128), from its middle
+    float t = static_cast<float>(kTanhTab[kTanhSize]);
+    if (u < static_cast<float>(kTanhSize / 2)) {
+        const int32_t i = static_cast<int32_t>(u);
+        const float a = static_cast<float>(kTanhTab[kTanhSize / 2 + i]), b = static_cast<float>(kTanhTab[kTanhSize / 2 + i + 1]);
+        t = a + (b - a) * (u - static_cast<float>(i));
+    }
+    t = 0.7f + t * (0.3f / 32767.0f);
+    return y < 0.0f ? -t : t;
+}
+SC_HOT __attribute__((noinline)) void filter_out_block(const float *x, q15 *out, int n, bool soft) {
+    if (soft) for (int i = 0; i < n; i++) out[i] = svf_out_f(x[i] > 0.7f || x[i] < -0.7f ? soft_knee(x[i]) : x[i]);
+    else for (int i = 0; i < n; i++) out[i] = svf_out_f(x[i]);
+}
+
 // (SC_HOT too: the compiler inlines the sections into this one, which must then sit in internal RAM. Without it the Filter ran from flash
 // on HWV2: 29 % of its cycles waiting on code, 2026-11-19)
 template <bool G>
@@ -489,16 +556,9 @@ SC_HOT __attribute__((noinline)) void svf_fm_sets4(const SvfFmSets &f) {
     }
 }
 
-template <Scope S>
-class Filter : public Module {
+// Everything but the scope: one copy of the loops for the voices' filter and the global one (they are in internal RAM).
+class FilterBase : public Module {
 public:
-    const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"Filter", S, 1, 1, FLT_N, false, {"in"}, {"out"},
-            {{"mode", FLTM_LP, 0, FLTM_AP}, {"sections", 2, 1, 4}, {"cutoff", 96 * kSemi, 0, 135 * kSemi}, {"res", 0, 0, kUnity},
-             {"cut_mod", 60 * kSemi, 0, 120 * kSemi}, {"algo", FLTA_SVF, FLTA_SVF, FLTA_CHAM}, {"fm_q", FLTQ_EXACT, FLTQ_EXACT, FLTQ_EVERY4}},
-            Rate::Follow};
-        return i;
-    }
     bool init(Memory &) override { a4_ = inc_a4(); update_k(); return true; }
     void reset() override {
         for (auto &s : st_) s = SvfStateF{};
@@ -506,16 +566,18 @@ public:
         lp6_ = ch_lp_ = ch_bp_ = 0.0f;
         cut_s_ = cutoff_; cut_q_ = cutoff_ << 8;
         last_ok_ = false;
+        in_ = in_to_;
     }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
-            case FLT_MODE: mode_ = v; break;
+            case FLT_MODE: mode_ = v; update_in(); break;
             case FLT_SECTIONS: n_ = clamp_i32(v, 1, 4); update_k(); break;
             case FLT_CUTOFF: cutoff_ = v; break;
             case FLT_RES: res_ = v; update_k(); break;
             case FLT_CUT_MOD: cmod_ = v; break;
-            case FLT_ALGO: algo_ = clamp_i32(v, FLTA_SVF, FLTA_CHAM); break;
+            case FLT_ALGO: algo_ = clamp_i32(v, FLTA_SVF, FLTA_CHAM); update_in(); break;
             case FLT_FM_Q: fmq_ = clamp_i32(v, FLTQ_EXACT, FLTQ_EVERY4); break;
+            case FLT_CLIP: clip_ = clamp_i32(v, FLTC_HARD, FLTC_ROOM); update_in(); break;
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
@@ -526,7 +588,10 @@ public:
         cut_q_ += ((cutoff_ << 8) - cut_q_) / kCutGlideDiv;
         cut_s_ = cut_q_ >> 8;
         if (cut_s_ - cutoff_ < 2 && cutoff_ - cut_s_ < 2) { cut_s_ = cutoff_; cut_q_ = cutoff_ << 8; }
-        if (algo_ != FLTA_SVF) { process_lite(ctx, p, prev); return; }
+        if (algo_ != FLTA_SVF) {
+            if (clip_ == FLTC_HARD && in_ == in_to_) process_lite<false>(ctx, p, prev); else process_lite<true>(ctx, p, prev);
+            return;
+        }
         SvfCoefF c[4], dc[4];
         const int frames = ctx.frames;
         // Cutoff modulation. The coefficients cost about 150 cycles per section set, five times the filter itself, so they are not recomputed per
@@ -564,14 +629,12 @@ public:
         if (!moving || glide) {                                         // the usual case: section by section over the block
             last_ok_ = false;
             float x[kBlock];
-            const q15 *in = p.in[0];
-            for (int i = 0; i < frames; i++) x[i] = static_cast<float>(in[i]) * (1.0f / 32768.0f);
+            load(p.in[0], x, frames);
             for (int s = 0; s < n_; s++) {
                 if (glide) svf_section_mode<true>(mode_, c[s], dc[s], st_[s], x, frames);
                 else svf_section_mode<false>(mode_, c[s], dc[s], st_[s], x, frames);
             }
-            q15 *out = p.out[0];
-            for (int i = 0; i < frames; i++) out[i] = svf_out_f(x[i]);
+            filter_out_block(x, p.out[0], frames, clip_ != FLTC_HARD);
             return;
         }
         // Fast modulation (audio-rate FM of the cutoff: an oscillator aimed at it): the coefficients per sample. All of the block's first
@@ -579,7 +642,6 @@ public:
         // as above. The same operations in the same order as one sample through every section: bit for bit (tests/test_exact.cpp).
         // fm_q EVERY2 / EVERY4: a set at every 2nd / 4th sample, interpolated (the quality trade, FLT_FM_Q).
         float a[4][3][kBlock], x[kBlock];
-        const q15 *in = p.in[0];
         if (mc && fmq_ == FLTQ_EVERY2) coefs_every<2>(mc, frames, a, c);
         else if (mc && fmq_ == FLTQ_EVERY4) coefs_every<4>(mc, frames, a, c);
         else if (mc) { last_ok_ = false; coefs_per_sample(mc, frames, a, c); }
@@ -588,12 +650,31 @@ public:
             coefs(c, pitch_to_inc(cut_s_, a4_));
             for (int i = 0; i < frames; i++) for (int s = 0; s < n_; s++) { a[s][0][i] = c[s].a1; a[s][1][i] = c[s].a2; a[s][2][i] = c[s].a3; }
         }
-        for (int i = 0; i < frames; i++) x[i] = static_cast<float>(in[i]) * (1.0f / 32768.0f);
+        load(p.in[0], x, frames);
         for (int s = 0; s < n_; s++) svf_section_per_sample(mode_, c[s].k, a[s][0], a[s][1], a[s][2], st_[s], x, frames);
-        q15 *out = p.out[0];
-        for (int i = 0; i < frames; i++) out[i] = svf_out_f(x[i]);
+        filter_out_block(x, p.out[0], frames, clip_ != FLTC_HARD);
     }
 private:
+    // The input as float, at in_ (FLTC_ROOM turns it down; a change of it is a line over the block).
+    SC_INLINE void load(const q15 *in, float *x, int frames) {
+        float g = in_;
+        if (in_ == in_to_) { for (int i = 0; i < frames; i++) x[i] = static_cast<float>(in[i]) * g; return; }
+        const float d = (in_to_ - in_) / static_cast<float>(frames);
+        for (int i = 0; i < frames; i++) { g += d; x[i] = static_cast<float>(in[i]) * g; }
+        in_ = in_to_;
+    }
+    // How much of the input goes in: all of it, but with FLTC_ROOM 1 / (what the peak of a full-scale saw gains at this resonance: measured
+    // over cutoffs of 200 .. 4000 Hz, one section 5 / 7 / 8.5 dB at Q 2 / 4 / 10, two 2.8 / 4 / 5.2 dB).
+    void update_in() {
+        float g = 1.0f;
+        const bool svf = algo_ == FLTA_SVF;
+        if (clip_ == FLTC_ROOM && ((svf && (mode_ == FLTM_LP || mode_ == FLTM_HP)) || algo_ == FLTA_CHAM)) {
+            const float q = (svf ? 1.0f / kf_[n_ - 1] : 0.5f + 9.5f * static_cast<float>(res_) * (1.0f / 32768.0f)) - 0.7f;
+            const bool one = !svf || n_ == 1;
+            if (q > 0.0f) g = 1.0f / (1.0f + (one ? 2.1f : 1.0f) * q / (q + (one ? 1.6f : 1.8f)));
+        }
+        in_to_ = g * (1.0f / 32768.0f);
+    }
     // The light low-passes (FLT_ALGO). Float, one coefficient per block end, interpolated.
     static float lite_coef(int algo, uint32_t inc) {
         const float x = static_cast<float>(inc) * 2.3283064e-10f;                 // cycles per sample
@@ -601,6 +682,8 @@ private:
         const float g = 1.0f - std::exp(-6.2831853f * x);                       // one-pole: exact pole at the cutoff
         return algo == FLTA_LADDER && g > 0.95f ? 0.95f : g;
     }
+    // Buf: the input's level and the knee outside the loop, through a buffer (Hard: neither, one loop).
+    template <bool Buf>
     SC_HOT void process_lite(const ProcessCtx &ctx, const Ports &p, int32_t prev) {
         const q15 *mc = p.mod[FLT_CUTOFF];
         const int frames = ctx.frames;
@@ -610,19 +693,23 @@ private:
         const float r = static_cast<float>(res_) * (1.0f / 32768.0f);
         const q15 *in = p.in[0];
         q15 *out = p.out[0];
+        float x[kBlock];
+        if (Buf) load(in, x, frames);
+        auto get = [&](int i) __attribute__((always_inline)) { return Buf ? x[i] : static_cast<float>(in[i]) * (1.0f / 32768.0f); };
+        auto put = [&](int i, float y) __attribute__((always_inline)) { if (Buf) x[i] = y; else out[i] = svf_out_f(y); };
         if (algo_ == FLTA_LP6) {
             float y = lp6_;
-            for (int i = 0; i < frames; i++) { y += c * (static_cast<float>(in[i]) * (1.0f / 32768.0f) - y); out[i] = svf_out_f(y); c += dc; }
+            for (int i = 0; i < frames; i++) { y += c * (get(i) - y); put(i, y); c += dc; }
             lp6_ = y;
         } else if (algo_ == FLTA_LADDER) {
             const float k = 3.9f * r, comp = 1.0f + 0.5f * k;                     // feedback near self-oscillation at full resonance; level partly restored
             float s0 = lad_[0], s1 = lad_[1], s2 = lad_[2], s3 = lad_[3];
             for (int i = 0; i < frames; i++) {
-                float u = static_cast<float>(in[i]) * (1.0f / 32768.0f) - k * s3;
+                float u = get(i) - k * s3;
                 u = u > 1.5f ? 1.5f : (u < -1.5f ? -1.5f : u);
                 u = u - 0.14814815f * u * u * u;                                  // cubic soft clip: 1.0 at 1.5, bounds the resonance
                 s0 += c * (u - s0); s1 += c * (s0 - s1); s2 += c * (s1 - s2); s3 += c * (s2 - s3);
-                out[i] = svf_out_f(s3 * comp);
+                put(i, s3 * comp);
                 c += dc;
             }
             lad_[0] = s0; lad_[1] = s1; lad_[2] = s2; lad_[3] = s3;
@@ -631,15 +718,16 @@ private:
             float lp = ch_lp_, bp = ch_bp_;
             for (int i = 0; i < frames; i++) {
                 lp += c * bp;
-                const float hp = static_cast<float>(in[i]) * (1.0f / 32768.0f) - lp - q * bp;
+                const float hp = get(i) - lp - q * bp;
                 bp += c * hp;
                 lp = lp > 2.0f ? 2.0f : (lp < -2.0f ? -2.0f : lp);               // keep states bounded: prevents resonance blow-up and loud reset transients
                 bp = bp > 2.0f ? 2.0f : (bp < -2.0f ? -2.0f : bp);
-                out[i] = svf_out_f(lp);
+                put(i, lp);
                 c += dc;
             }
             ch_lp_ = lp; ch_bp_ = bp;
         }
+        if (Buf) filter_out_block(x, out, frames, clip_ != FLTC_HARD);
     }
     // Coefficients are computed in integer (table + reciprocal) and converted; the per-sample filter itself runs in single-precision float,
     // which the ESP32-S3's FPU does in about 25 cycles against 200 for the saturating fixed-point version.
@@ -707,16 +795,31 @@ private:
             if (s == n_ - 1) qs *= 1.0f + 15.0f * static_cast<float>(res_) / 32768.0f;
             kf_[s] = 1.0f / qs;                                     // 1/Q
         }
+        update_in();
     }
     static constexpr int kCutGlideDiv = kControlRate / 50 > 1 ? kControlRate / 50 : 1;     // blocks in 20 ms: the knob glide's time constant
     int32_t mode_ = FLTM_LP, n_ = 2, cutoff_ = 96 * kSemi, cut_s_ = 96 * kSemi, cut_q_ = 96 * kSemi << 8, cmod_ = 60 * kSemi, res_ = 0;
     float kf_[4] = {};
     SvfStateF st_[4];
-    int32_t algo_ = FLTA_SVF, fmq_ = FLTQ_EXACT;
+    int32_t algo_ = FLTA_SVF, fmq_ = FLTQ_EXACT, clip_ = FLTC_HARD;
+    float in_ = 1.0f / 32768.0f, in_to_ = 1.0f / 32768.0f;          // q15 -> the filter's float, times FLTC_ROOM's input level (load)
     float last_[4][3] = {};                                         // fm_q EVERY2 / 4: the last coefficient set (a1 a2 a3 per section)
     bool last_ok_ = false;
     float lad_[4] = {}, lp6_ = 0.0f, ch_lp_ = 0.0f, ch_bp_ = 0.0f;
     uint32_t a4_ = 0;
+};
+
+template <Scope S>
+class Filter : public FilterBase {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Filter", S, 1, 1, FLT_N, false, {"in"}, {"out"},
+            {{"mode", FLTM_LP, 0, FLTM_AP}, {"sections", 2, 1, 4}, {"cutoff", 96 * kSemi, 0, 135 * kSemi}, {"res", 0, 0, kUnity},
+             {"cut_mod", 60 * kSemi, 0, 120 * kSemi}, {"algo", FLTA_SVF, FLTA_SVF, FLTA_CHAM}, {"fm_q", FLTQ_EXACT, FLTQ_EXACT, FLTQ_EVERY4},
+             {"clip", FLTC_HARD, FLTC_HARD, FLTC_ROOM}},
+            Rate::Follow};
+        return i;
+    }
 };
 
 /* ------------------------------------------------------------------ Shaper (naive, ADR-013) */

@@ -568,7 +568,7 @@ two-state row), `ui_page_row_target` (the row as a knob / Learn target), `ui_pag
 - **Pseudo indexes**: `PRM_TGT` and `PRM_TPRM` are a modulator's target module and parameter (the `... DEST` pages): they
   live in the slot, not in `slot.v[]`. `page_row_step` (editing) and `row_text` (display) both test for them.
 - **SET** (what the cog of the first page opened until 2026-11-27): the rarely used settings (`mod_hidden[]`: the oscillator's
-  Qual / Mute / Harm, Spectral's Hold / Lo / Hi, Hadamard's Diff / Mod, the costs: the filter's FMq Hi / Mid / Lo under audio-rate
+  Qual / Mute / Harm, Spectral's Hold / Lo / Hi, Hadamard's Diff / Mod, the filter's Clip Hard / Soft / Room (above full scale), the costs: the filter's FMq Hi / Mid / Lo under audio-rate
   cutoff FM, the reverb's Qual Hi / Lo and Out Mono / Stereo), then **Reset** (`PRM_RESET`, ADR-046 phase 5): a push sets
   `ui->reset_id`, the app asks (`app_module_reset_ask`), then `rack_slot_reset` puts every value back to its default (the sampler's
   File kept). The motion sequencer and the EG have no SET page (`type_has_cog`).

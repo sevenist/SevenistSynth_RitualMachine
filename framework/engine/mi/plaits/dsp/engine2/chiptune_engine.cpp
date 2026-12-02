@@ -28,6 +28,8 @@
 
 #include "engine/mi/plaits/dsp/engine2/chiptune_engine.h"
 
+#include "engine/dsp/config.h"   // (SC_HOT)
+
 #include <algorithm>
 
 namespace plaits {
@@ -37,7 +39,7 @@ using namespace sc::fdsp;
 
 void ChiptuneEngine::Init(BufferAllocator* allocator) {
   bass_.Init();
-  for (int i = 0; i < kChordNumNotes; ++i) {
+  for (int i = 0; i < kChordNumVoices; ++i) {   // (SevenSynth: upstream stops at kChordNumNotes, the fifth voice started from garbage)
     voice_[i].Init();
   }
   
@@ -56,7 +58,9 @@ void ChiptuneEngine::Reset() {
   chords_.Reset();
 }
 
-void ChiptuneEngine::Render(
+// SevenSynth: `aux` (the bass, a NES triangle an octave down) is optional: NULL, it is not rendered (MiOsc plays `out` only). In the chord a
+// voice at level 0 is not rendered either (with Timbre still on a whole inversion: one of the five).
+SC_HOT void ChiptuneEngine::Render(
     const EngineParameters& parameters,
     float* out,
     float* aux,
@@ -97,16 +101,13 @@ void ChiptuneEngine::Render(
   
     fill(&out[0], &out[size], 0.0f);
     for (int voice = 0; voice < kChordNumVoices; ++voice) {
-      const float voice_f0 = f0 * ratios[voice];
-      voice_[voice].Render(voice_f0, shape, aux, size);
-      for (size_t j = 0; j < size; ++j) {
-        out[j] += aux[j] * amplitudes[voice];
-      }
+      if (amplitudes[voice] == 0.0f) voice_[voice].Skip(f0 * ratios[voice], shape, size);
+      else voice_[voice].RenderAdd(f0 * ratios[voice], shape, amplitudes[voice], out, size);
     }
   }
   
   // Render bass note.
-  bass_.Render(f0 * 0.5f * root_transposition, aux, size);
+  if (aux) bass_.Render(f0 * 0.5f * root_transposition, aux, size);
   
   // Apply envelope if necessary.
   if (envelope_shape_ != NO_ENVELOPE) {
@@ -120,7 +121,7 @@ void ChiptuneEngine::Render(
       ONE_POLE(aux_envelope_amount_, aux_envelope_amount, 0.01f);
       envelope_state_ *= decay;
       out[i] *= envelope_state_;
-      aux[i] *= 1.0f + aux_envelope_amount_ * (envelope_state_ - 1.0f);
+      if (aux) aux[i] *= 1.0f + aux_envelope_amount_ * (envelope_state_ - 1.0f);
     }
   }
 }

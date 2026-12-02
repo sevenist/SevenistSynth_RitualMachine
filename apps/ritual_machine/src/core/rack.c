@@ -29,6 +29,7 @@ static const char *const smode_names[]  = {"On", "Stop"};
 static const char *const out_names[]    = {"On", "Mute"};
 static const char *const lfo_names[]    = {"Sine", "Tri", "SawDn", "Pulse"};
 static const char *const hml_names[]    = {"Hi", "Mid", "Lo"};
+static const char *const clip_names[]   = {"Hard", "Soft", "Room"};
 static const char *const hl_names[]     = {"Hi", "Lo"};
 static const char *const mst_names[]    = {"Mono", "Stereo"};
 
@@ -63,6 +64,7 @@ static const mp_t flt_mp[] = {
     [MP_FL_DCV]    = {"DCv", -100, 100, 60, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
     [MP_FL_RCV]    = {"RCv", -100, 100, 60, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
     [MP_FL_FMQ]    = {"FMq", 0, 2, 0, "", PARAM_ENUM, hml_names, 1, 0, PARAM_TEXT_FIXED},     // audio-rate cutoff FM: exact, or cheaper (a quality trade)
+    [MP_FL_CLIP]   = {"Clip", 0, 2, 0, "", PARAM_ENUM, clip_names, 1, 0, PARAM_TEXT_FIXED},   // above full scale: cut off, a soft knee, or the input turned down as Res goes up
 };
 static const mp_t sat_mp[] = {
     [MP_SA_MODE]  = {"Mod", 0, 8, 1, "", PARAM_ENUM, sat_names, 1, 0, PARAM_TEXT_FIXED},

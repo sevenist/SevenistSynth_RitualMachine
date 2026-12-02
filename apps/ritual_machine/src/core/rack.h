@@ -68,8 +68,9 @@ enum { MP_OC_WAVE, MP_OC_PW, MP_OC_LEVEL, MP_OC_COARSE, MP_OC_FINE, MP_OC_MUTE, 
 #define OC_WAVE_COUNT 74       // 6 classic waves + 21 engines + 47 models; MP_OC_HARM: the models' third control (Plaits' harmonics)
 #define OC_FIRST_ENGINE 6      // generator numbers 0..5 are the classic waves, 6.. the engines (Karp Modal FM2 Fold SSaw Vowel Add Dust Strng Gendy Rossl CA Pulsar Tonew FOF Terra Scan Wind Foley Byte SubH); PW becomes Timbre, Mrph = morph
                                // MP_OC_QUAL: Blep / Mip / Naive for Saw, Pulse, Tri and the Strng engine (Blep = Mip there)
-enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R, MP_FL_ACV, MP_FL_DCV, MP_FL_RCV, MP_FL_FMQ };
+enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R, MP_FL_ACV, MP_FL_DCV, MP_FL_RCV, MP_FL_FMQ, MP_FL_CLIP };
                                // MP_FL_FMQ (its cog): Hi / Mid / Lo, the coefficients under audio-rate cutoff FM every 1 / 2 / 4 samples (engine FLT_FM_Q)
+                               // MP_FL_CLIP (its cog): Hard / Soft / Room, what it does above full scale (engine FLT_CLIP)
 enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX, MP_SA_OUT, MP_SA_BITS, MP_SA_RATE };   // Drv / Out in dB; Bits 16 and Rate 48 kHz: off
 enum { MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH };
 enum { MP_VL_DEPTH };

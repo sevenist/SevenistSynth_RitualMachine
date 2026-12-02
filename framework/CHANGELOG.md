@@ -2,6 +2,49 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-02: cheaper oscillators; the Filter's clip setting
+
+Cycles per 32-frame block, one voice, on HWV2 (`module_costs.py`, the same day before and after; A3, a saw's or a pulse's edges cost more
+on high notes). The work was done on instruction counts in Espressif's QEMU, then measured here.
+
+| | before | now | output |
+|---|---|---|---|
+| Osc Pulse, Tri, Saw (Sine: 910) | 1518, 1694, 1086 | 1110, 1286, 992 | bit for bit |
+| Osc Mip: Saw, Tri, Pulse | 2690, 2855, 3099 | 1024, 1012, 1622 | bit for bit |
+| Osc Naive: Saw, Tri, Pulse | 2366, 2530, 2548 | 680, 742, 872 | bit for bit |
+| OscEngines Tonewheel | 7943 | 2558 | -70 dB from nine ideal sines at worst |
+| OscEngines SSaw, SubH | 7425, 7410 | 5288, 4864 | bit for bit |
+| MiOsc SinTri, SawSq, Morph, SqSub, SawSub, Buzz | 9054, 7560, 7778, 7482, 7622, 5464 | 4880, 3969, 4428, 4070, 4124, 2840 | bit for bit |
+| MiOsc CSaw, SqSync, SwSync | 4558, 7470, 4902 | 2506, 4593, 3483 | bit for bit |
+| MiOsc 3Saw, 3Sq, 3Tri, 3Sine | 7181, 10612, 7334, 6530 | 4882, 5726, 4745, 4268 | bit for bit |
+| MiOsc Chip | 27107 | 7280 | a few LSB (about -80 dB) |
+
+The board against the Studio, A3 held: 17 of these waves identical on all 8192 samples, Vowel and the filter's three Clip settings within
+1 LSB on 20 to 30 samples.
+
+- **Osc** (`synth_modules.cpp`): the Mip and Naive qualities ran the general loop, which chooses the wave again at each sample: they
+  cost twice the PolyBLEP they were meant to save on. One loop per wave now; the pulse is a constant but beside its edges; the edges'
+  distances by a 32-bit divide (`dsp/osc.h` `edge_q15`, exact) instead of the 64-bit library call. One copy of the code for both scopes
+  (`OscBase`, and `FilterBase` the same way).
+- **Tonewheel**: Timbre brings the drawbars in one after the other, so those fully in are always the first m: their sum is a table
+  (`kDrawbarSum`, 16 KB of flash, `gen_wavetables.py`), the one partly in a sine beside it. A high note whose drawbars pass Nyquist plays
+  its sines as before.
+- **Braids' analog oscillators**: no sync where there is none, the state in locals, a still parameter not interpolated, the samples
+  without an edge apart; SinTri's two folded waves in one loop. They and the macro oscillator's renders run from internal RAM.
+- **Chip** is a chord machine: five hard-synced squares and a NES triangle bass. The bass was rendered and thrown away (MiOsc plays the
+  main output); a voice at level 0 was rendered; a held note never was still (the frequencies' lines ended a rounding short of their
+  target, so each block divided and ramped again).
+- **A bug of Plaits' Chip, fixed**: its fifth voice was never initialised (upstream stops at the chord's four notes). It started from
+  what the memory held, the model selected before: a random phase, or a value that made its loop endless (seen on the desktop).
+- **Filter**: `FLT_CLIP` Hard (as before, the default), Soft (a knee from -3 dB), Room (the input turned down as the resonance goes up,
+  then the knee): the filter asks for 3 to 9 dB over full scale from one full-scale saw as soon as it resonates, its q15 output cut that
+  off. Distortion of a 110 Hz saw at 587 Hz, Q 4: Hard -11 dB, Soft -11 dB, Room -40 dB. All three stay, the
+  player's choice (the user, 2026-12-03).
+- **Internal RAM**: these modules' code there went from 64.6 to 56.4 KB, the Braids and Chip loops now in it included.
+- **SSaw, SubH, Vowel**: their saws and squares tested for an edge once. Vowel is forced inline: an edit elsewhere in the file made the
+  compiler put it out of line, in flash (+27 % on the board): compare every engine after an edit of `osc_engines.cpp`.
+- Tests: `mi_osc_analog_models_are_bit_for_bit_the_pinned_ones`, `tonewheel_is_its_nine_sines`, `filter_clip_settings`.
+
 ## 2026-12-02: the card writer makes a file's folders
 
 - `boards/esp32/card_task.cpp` (`run_file_job`): a file written whole (`storage_write`) gets the folders that lead to it first

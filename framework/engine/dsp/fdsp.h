@@ -172,10 +172,23 @@ inline uint16_t Mix(uint16_t a, uint16_t b, uint16_t balance) {
   return (a * (65535 - balance) + b * balance) >> 16;
 }
 
+// The same in 32 bits for the hot loops (one pointer for both neighbours). For a table whose neighbours are less than 32768 apart (the
+// sines, the folds): further apart (Braids' band-limited combs) the product overflows, and only Interpolate824's 16 bits are right.
+inline __attribute__((always_inline)) int32_t Lerp824(const int16_t* table, uint32_t phase) {
+  const int16_t* p = table + (phase >> 24);
+  const int32_t a = p[0];
+  return a + ((p[1] - a) * static_cast<int32_t>((phase >> 8) & 0xffff) >> 16);
+}
+
+// index: 0 .. 65535
+inline __attribute__((always_inline)) int32_t Lerp88(const int16_t* table, int32_t index) {
+  const int16_t* p = table + (index >> 8);
+  const int32_t a = p[0];
+  return a + ((p[1] - a) * (index & 0xff) >> 8);
+}
+
 inline int16_t Interpolate824(const int16_t* table, uint32_t phase) {
-  int32_t a = table[phase >> 24];
-  int32_t b = table[(phase >> 24) + 1];
-  return a + ((b - a) * static_cast<int32_t>((phase >> 8) & 0xffff) >> 16);
+  return static_cast<int16_t>(Lerp824(table, phase));
 }
 
 inline uint16_t Interpolate824(const uint16_t* table, uint32_t phase) {
@@ -198,9 +211,7 @@ inline uint16_t Interpolate88(const uint16_t* table, uint16_t index) {
 }
 
 inline int16_t Interpolate88(const int16_t* table, uint16_t index) {
-  int32_t a = table[index >> 8];
-  int32_t b = table[(index >> 8) + 1];
-  return a + ((b - a) * static_cast<int32_t>(index & 0xff) >> 8);
+  return static_cast<int16_t>(Lerp88(table, index));
 }
 
 inline int16_t Interpolate1022(const int16_t* table, uint32_t phase) {

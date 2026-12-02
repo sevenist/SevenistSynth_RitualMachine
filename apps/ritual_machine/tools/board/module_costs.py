@@ -180,7 +180,8 @@ def write_table(res):
                         continue                                 # (not in the Studio's list, or two variants in one sound)
                     (variant, voice, mod), = k
                     per.setdefault((name, variant, voice, mod), []).append(cyc / calls)
-    rows = sorted((name, variant, voice, mod, round(statistics.median(v))) for (name, variant, voice, mod), v in per.items())
+    # (the low median: a sound's first reading can straddle the notes' start, its cycles counted over fewer nodes than ran)
+    rows = sorted((name, variant, voice, mod, round(statistics.median_low(v))) for (name, variant, voice, mod), v in per.items())
     fixed, per_voice = res["engine"]
     stamp = time.strftime("%Y-%m-%d")
     lines = ["#pragma once",

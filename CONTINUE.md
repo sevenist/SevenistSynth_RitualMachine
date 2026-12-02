@@ -54,6 +54,8 @@ priority next is the Ritual Machine's modular routing** (apps/ritual_machine/CON
 - [ ] **The modules' cost table is empty** (2026-11-30): measure every module again with `tools/module_bench` (HWV2, then QEMU, now
   installed) and make it write `framework/modular/module_costs.h` (the structs it has; SynthLab Studio's wallet shows "not measured"
   until then).
+- [ ] **Plaits' other models** (PhDist, VA, VAVcf, Grain, Terrn, PNoise: 27 000 .. 47 000 cycles a voice on the board): they also render
+  an `aux` output that MiOsc throws away, as Chip did.
 - [ ] **For the user's ear** (2026-11-20, behind the modules' cogs): Filter **FMq** Hi / Mid / Lo (under audio-rate cutoff FM), the
   Reverb's **Qual** Lo and **Out** Stereo, the filter's four coefficient sets per divide; Spectral's Gate / Robot / Whisper.
 - [ ] **Code still in flash on the audio path**: Sampler::process (10 KB), SpectralFx, Granular, TunedComb, Phaser, Vocoder,

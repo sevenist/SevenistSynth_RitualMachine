@@ -108,6 +108,10 @@ class AnalogOscillator {
       uint8_t* sync_out,
       size_t size);
   
+  // SevenSynth: SinTri (its two folded waves at the same pitch, and their mix) in one loop, when the folds and the balance are still.
+  // false: something moved, nothing rendered (Render both, then Mix).
+  static bool RenderFoldPair(AnalogOscillator* sine, AnalogOscillator* tri, uint16_t balance, int16_t* buffer, size_t size);
+
  private:
   void RenderSquare(const uint8_t*, int16_t*, uint8_t*, size_t);
   void RenderSaw(const uint8_t*, int16_t*, uint8_t*, size_t);
@@ -118,6 +122,19 @@ class AnalogOscillator {
   void RenderTriangleFold(const uint8_t*, int16_t*, uint8_t*, size_t);
   void RenderSineFold(const uint8_t*, int16_t*, uint8_t*, size_t);
   void RenderBuzz(const uint8_t*, int16_t*, uint8_t*, size_t);
+  // (SevenSynth: the same loops without the sync's tests, the state in locals, a still parameter not interpolated; bit for bit)
+  template <bool kSync> inline void Square(const uint8_t*, int16_t*, uint8_t*, size_t);
+  template <bool kSync> inline void Saw(const uint8_t*, int16_t*, uint8_t*, size_t);
+  template <bool kSync> inline void VariableSaw(const uint8_t*, int16_t*, uint8_t*, size_t);
+  template <bool kSync> inline void CSaw(const uint8_t*, int16_t*, uint8_t*, size_t);
+  template <bool kSine, bool kMoving> inline void Fold(int16_t*, size_t);
+
+  // The triangle at a phase, as Braids computes it: -32768 at phase 0, its top at half a cycle. (The phase as a signed number, folded:
+  // the same value as Braids' 16-bit steps.)
+  static inline __attribute__((always_inline)) int32_t TriangleAt(uint32_t phase) {
+    const int32_t s = 2 * (static_cast<int32_t>(phase) >> 16);
+    return (s ^ (s >> 31)) - 32768;
+  }
   
   uint32_t ComputePhaseIncrement(int16_t midi_pitch);
   

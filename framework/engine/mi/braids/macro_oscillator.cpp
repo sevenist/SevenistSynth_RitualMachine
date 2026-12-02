@@ -40,6 +40,8 @@ namespace braids {
   
 using namespace sc::fdsp;
 
+// SevenSynth: no model takes an external sync here (MiOsc has none), so the analog oscillators get NULL: their loops without its tests.
+
 // (SC_HOT: internal RAM, with RenderDigital: the path of every Braids digital model, 2026-11-20)
 SC_HOT void MacroOscillator::Render(
     const uint8_t* sync,
@@ -49,7 +51,7 @@ SC_HOT void MacroOscillator::Render(
   (this->*fn)(sync, buffer, size);
 }
 
-void MacroOscillator::RenderCSaw(
+SC_HOT void MacroOscillator::RenderCSaw(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -57,7 +59,7 @@ void MacroOscillator::RenderCSaw(
   analog_oscillator_[0].set_shape(OSC_SHAPE_CSAW);
   analog_oscillator_[0].set_parameter(parameter_[0]);
   analog_oscillator_[0].set_aux_parameter(parameter_[1]);
-  analog_oscillator_[0].Render(sync, buffer, NULL, size);
+  analog_oscillator_[0].Render(NULL, buffer, NULL, size);
   int16_t shift = -(parameter_[1] - 32767) >> 4;
   while (size--) {
     int32_t s = *buffer + shift;
@@ -65,7 +67,7 @@ void MacroOscillator::RenderCSaw(
   }
 }
 
-void MacroOscillator::RenderMorph(
+SC_HOT void MacroOscillator::RenderMorph(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -95,8 +97,8 @@ void MacroOscillator::RenderMorph(
   
   int16_t* shape_1 = buffer;
   int16_t* shape_2 = temp_buffer_;
-  analog_oscillator_[0].Render(sync, shape_1, NULL, size);
-  analog_oscillator_[1].Render(sync, shape_2, NULL, size);
+  analog_oscillator_[0].Render(NULL, shape_1, NULL, size);
+  analog_oscillator_[1].Render(NULL, shape_2, NULL, size);
   
   int32_t lp_cutoff = pitch_ - (parameter_[1] >> 1) + 128 * 128;
   if (lp_cutoff < 0) {
@@ -118,6 +120,10 @@ void MacroOscillator::RenderMorph(
     int32_t shifted_sample = sample;
     lp_state += (shifted_sample - lp_state) * f >> 15;
     CLIP(lp_state)
+    if (!fuzz_amount) {                                  // (SevenSynth: no fuzz, its table is not read)
+      *buffer++ = Mix(sample, static_cast<int16_t>(0), 0);
+      continue;
+    }
     shifted_sample = lp_state + 32768;
   
     int16_t fuzzed = Interpolate88(ws_violent_overdrive, shifted_sample);
@@ -126,7 +132,7 @@ void MacroOscillator::RenderMorph(
   lp_state_ = lp_state;
 }
 
-void MacroOscillator::RenderSawSquare(
+SC_HOT void MacroOscillator::RenderSawSquare(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -141,8 +147,8 @@ void MacroOscillator::RenderSawSquare(
   int16_t* saw_buffer = buffer;
   int16_t* square_buffer = temp_buffer_;
   
-  analog_oscillator_[0].Render(sync, saw_buffer, NULL, size);
-  analog_oscillator_[1].Render(sync, square_buffer, NULL, size);
+  analog_oscillator_[0].Render(NULL, saw_buffer, NULL, size);
+  analog_oscillator_[1].Render(NULL, square_buffer, NULL, size);
   
   BEGIN_INTERPOLATE_PARAMETER_1
   while (size--) {
@@ -177,7 +183,7 @@ const int16_t intervals[65] = {
   24 SEMI - 4, 24 SEMI, 24 SEMI
 };
 
-void MacroOscillator::RenderTriple(
+SC_HOT void MacroOscillator::RenderTriple(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -216,14 +222,14 @@ void MacroOscillator::RenderTriple(
 
   std::fill(&buffer[0], &buffer[size], 0);
   for (size_t i = 0; i < 3; ++i) {
-    analog_oscillator_[i].Render(sync, temp_buffer_, NULL, size);
+    analog_oscillator_[i].Render(NULL, temp_buffer_, NULL, size);
     for (size_t j = 0; j < size; ++j) {
       buffer[j] += temp_buffer_[j] * 21 >> 6;
     }
   }
 }
 
-void MacroOscillator::RenderSub(
+SC_HOT void MacroOscillator::RenderSub(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -238,8 +244,8 @@ void MacroOscillator::RenderSub(
   int16_t octave = parameter_[1] < 16384 ? (24 << 7) : (12 << 7);
   analog_oscillator_[1].set_pitch(pitch_ - octave);
 
-  analog_oscillator_[0].Render(sync, buffer, NULL, size);
-  analog_oscillator_[1].Render(sync, temp_buffer_, NULL, size);
+  analog_oscillator_[0].Render(NULL, buffer, NULL, size);
+  analog_oscillator_[1].Render(NULL, temp_buffer_, NULL, size);
   
   BEGIN_INTERPOLATE_PARAMETER_1
 
@@ -256,7 +262,7 @@ void MacroOscillator::RenderSub(
   END_INTERPOLATE_PARAMETER_1
 }
 
-void MacroOscillator::RenderDualSync(
+SC_HOT void MacroOscillator::RenderDualSync(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -270,7 +276,7 @@ void MacroOscillator::RenderDualSync(
   analog_oscillator_[1].set_shape(base_shape);
   analog_oscillator_[1].set_pitch(pitch_ + (parameter_[0] >> 2));
 
-  analog_oscillator_[0].Render(sync, buffer, sync_buffer_, size);
+  analog_oscillator_[0].Render(NULL, buffer, sync_buffer_, size);
   analog_oscillator_[1].Render(sync_buffer_, temp_buffer_, NULL, size);
   
   BEGIN_INTERPOLATE_PARAMETER_1
@@ -288,7 +294,7 @@ void MacroOscillator::RenderDualSync(
   END_INTERPOLATE_PARAMETER_1
 }
 
-void MacroOscillator::RenderSineTriangle(
+SC_HOT void MacroOscillator::RenderSineTriangle(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -309,8 +315,12 @@ void MacroOscillator::RenderSineTriangle(
   analog_oscillator_[0].set_shape(OSC_SHAPE_SINE_FOLD);
   analog_oscillator_[1].set_shape(OSC_SHAPE_TRIANGLE_FOLD);
 
-  analog_oscillator_[0].Render(sync, buffer, NULL, size);
-  analog_oscillator_[1].Render(sync, temp_buffer_, NULL, size);
+  if (parameter_[1] == previous_parameter_[1] &&
+      AnalogOscillator::RenderFoldPair(&analog_oscillator_[0], &analog_oscillator_[1], static_cast<uint16_t>(parameter_[1] << 1), buffer, size)) {
+    return;
+  }
+  analog_oscillator_[0].Render(NULL, buffer, NULL, size);
+  analog_oscillator_[1].Render(NULL, temp_buffer_, NULL, size);
 
   int16_t* temp_buffer = temp_buffer_;
   
@@ -328,7 +338,7 @@ void MacroOscillator::RenderSineTriangle(
   END_INTERPOLATE_PARAMETER_1
 }
 
-void MacroOscillator::RenderBuzz(
+SC_HOT void MacroOscillator::RenderBuzz(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
@@ -340,8 +350,8 @@ void MacroOscillator::RenderBuzz(
   analog_oscillator_[1].set_shape(OSC_SHAPE_BUZZ);
   analog_oscillator_[1].set_pitch(pitch_ + (parameter_[1] >> 8));
 
-  analog_oscillator_[0].Render(sync, buffer, NULL, size);
-  analog_oscillator_[1].Render(sync, temp_buffer_, NULL, size);
+  analog_oscillator_[0].Render(NULL, buffer, NULL, size);
+  analog_oscillator_[1].Render(NULL, temp_buffer_, NULL, size);
   int16_t* temp_buffer = temp_buffer_;
   while (size--) {
     *buffer >>= 1;
@@ -369,7 +379,7 @@ void MacroOscillator::RenderSawComb(
   analog_oscillator_[0].set_parameter(0);
   analog_oscillator_[0].set_pitch(pitch_);
   analog_oscillator_[0].set_shape(OSC_SHAPE_SAW);
-  analog_oscillator_[0].Render(sync, buffer, NULL, size);
+  analog_oscillator_[0].Render(NULL, buffer, NULL, size);
   
   digital_oscillator_.set_parameters(parameter_[0], parameter_[1]);
   digital_oscillator_.set_pitch(pitch_);

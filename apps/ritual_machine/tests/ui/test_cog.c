@@ -41,8 +41,8 @@ TEST(set_page_reset_asks_then_puts_every_value_of_the_module_back) {
     CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, fl, UI_PAGE_SET));
     page_t pg;
     ui_node_page_now(&pg);
-    CHECK(pg.count == 2 && pg.params[0] == MP_FL_FMQ && pg.params[1] == PRM_RESET);   // a filter's: FMq (its cost under audio-rate FM), Reset
-    ui_app.ui.row = 5 + 1;
+    CHECK(pg.count == 3 && pg.params[0] == MP_FL_FMQ && pg.params[1] == MP_FL_CLIP && pg.params[2] == PRM_RESET);   // a filter's: FMq (its cost under audio-rate FM), Clip, Reset
+    ui_app.ui.row = 5 + 2;
     ev_tap(CTL_JOY_SW);                                        // Reset: asked, No focused
     CHECK(popup_modal(&ui_app.popup));
     ev_tap(CTL_JOY_SW);

@@ -5,6 +5,8 @@
   kMipTri[kMipBands][1025]  triangle (odd harmonics, 1/n^2, alternating sign), same bands
 
 Band k is used while (512 >> k) * f0 stays below half the sample rate (see wavetables.h), so the highest harmonic of a table never aliases.
+  kDrawbarSum[8][1025]      the tonewheel engine: the sum of the first 1 .. 8 drawbars (DRAWBARS: their order), divided by their number
+
 Every band of a wave is scaled by the same factor (the peak of its fullest band, Gibbs overshoot included) so the level does not jump between bands.
 Pulse waves are the difference of two saw reads (no table of their own).
 
@@ -16,6 +18,7 @@ import os
 N = 1024          # samples per cycle (the highest harmonic a table can hold is N / 2 - 1 = 511)
 BANDS = 10        # 511, 256, 128, 64, 32, 16, 8, 4, 2, 1 harmonics
 PEAK = 0.95       # full scale of the loudest table
+DRAWBARS = [2, 1, 4, 3, 8, 6, 12, 10, 16]     # wavetables.h kDrawbarMul: multiples of the 16' drawbar, in the order Timbre brings them in
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = os.path.join(root, "engine", "dsp", "wavetables.cpp")
@@ -77,6 +80,16 @@ lines = [
 ]
 emit("kMipSaw", build(saw_coef), lines)
 emit("kMipTri", build(tri_coef), lines)
+lines.append("WT_TABLE const int16_t kDrawbarSum[kDrawbars - 1][kMipSize + 1] = {")
+for m in range(1, len(DRAWBARS)):                         # (all nine are never fully in: the last one is at most partly)
+    vals = [round(32767.0 / m * sum(sin_tab[(k * i) % N] for k in DRAWBARS[:m])) for i in range(N)]
+    vals.append(vals[0])
+    lines.append("    {")
+    for i in range(0, len(vals), 16):
+        lines.append("        " + ", ".join(str(v) for v in vals[i:i + 16]) + ",")
+    lines.append("    },")
+lines.append("};")
+lines.append("")
 lines.append("}  // namespace sc")
 lines.append("")
 with open(out, "w", encoding="utf-8", newline="\n") as f:

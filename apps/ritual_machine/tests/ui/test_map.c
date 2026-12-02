@@ -339,7 +339,7 @@ TEST(a_node_page_turns_through_the_modules_pages_then_its_settings) {
     CHECK(strstr(pg.title, "FILTER") != NULL);                                      // round to the first again
     ev(UI_NAV_LEFT);
     node_page(&pg);
-    CHECK(pg.count == 2 && pg.params[0] == MP_FL_FMQ && pg.params[1] == PRM_RESET); // SET: FMq, then Reset
+    CHECK(pg.count == 3 && pg.params[0] == MP_FL_FMQ && pg.params[1] == MP_FL_CLIP && pg.params[2] == PRM_RESET); // SET: FMq, Clip, then Reset
     open_node(0);                                                                   // another module: its first page
     node_page(&pg);
     CHECK_EQ(pg.def, 0);
@@ -356,7 +356,7 @@ TEST(a_node_pages_set_page_asks_then_resets_the_module) {
     s->v[MP_FL_CUT] = cut0 * 0.25f;
     open_node(1);
     ui_app.ui.map_mpage = 3; ui_app.ui.map_mpage_id = s->id;                        // SET
-    ui_app.ui.row = 5 + 1;                                                          // Reset
+    ui_app.ui.row = 5 + 2;                                                          // Reset
     ev_tap(CTL_JOY_SW);
     ev_idle(1);
     CHECK(popup_modal(&ui_app.popup));                                              // asked, No focused

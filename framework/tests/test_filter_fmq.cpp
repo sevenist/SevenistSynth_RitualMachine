@@ -160,3 +160,65 @@ TEST(filter_four_sets_per_divide_equal_the_single_ones_to_rounding) {
     CHECK(worst < 1e-6);                                    // a few float steps (one step is 6e-8)
     CHECK(db < -110.0);                                     // far below the 16-bit output's step (-96 dB at full scale)
 }
+
+// FLT_CLIP: a saw at full level into a resonating low-pass, which asks for more than full scale. Hard cuts it off; Soft bends it there and
+// is Hard, bit for bit, below its knee; Room turns the input down as the resonance goes up: the same wave as the filter's own, smaller.
+namespace {
+std::vector<double> clip_render(int algo, int sections, int clip, double res_q, int amp, double *scale) {
+    DspRig rig;
+    Memory mem{&rig.heap, &rig.heap, nullptr};
+    Module *m = rig.eng.registry().get(T_FILTER_V)->create(mem);
+    for (int j = 0; j < m->info().n_param; j++) m->set_param(j, m->info().param[j].def);
+    m->set_param(FLT_ALGO, algo);
+    m->set_param(FLT_SECTIONS, sections);
+    m->set_param(FLT_CUTOFF, 74 * 256);                                // 587 Hz
+    m->set_param(FLT_RES, static_cast<int32_t>(algo == FLTA_SVF ? 32767.0 * (res_q / (sections == 2 ? 1.30656 : 0.70711) - 1.0) / 15.0 : 32767.0 * (res_q - 0.5) / 9.5));
+    m->set_param(FLT_CLIP, clip);
+    m->reset();
+    q15 in[kBlock], out[kBlock];
+    VoiceState vs;
+    ProcessCtx ctx{kBlock, 0, &vs, nullptr, nullptr, nullptr, nullptr};
+    std::vector<double> y;
+    int64_t n = 0;
+    for (int b = 0; b < 500; b++) {
+        for (q15 &x : in) { x = static_cast<q15>((static_cast<int>(n % 436) * 2 - 435) * amp / 436); n++; }     // 110 Hz at 48 kHz
+        Ports p{};
+        for (auto &i : p.in) i = in;
+        p.out[0] = out;
+        m->process(ctx, p);
+        if (b >= 200) for (q15 o : out) y.push_back(o);
+    }
+    destroy_module(rig.heap, m);
+    if (scale) *scale = 32767.0 / amp;
+    return y;
+}
+// How far y is from being the shape of `ref` (at its best level), in dB.
+double shape_err(const std::vector<double> &y, const std::vector<double> &ref) {
+    double ry = 0, rr = 0, yy = 0;
+    for (size_t i = 0; i < y.size(); i++) { ry += ref[i] * y[i]; rr += ref[i] * ref[i]; yy += y[i] * y[i]; }
+    return 10.0 * std::log10((yy - ry * ry / rr) / yy + 1e-12);
+}
+}  // namespace
+
+TEST(filter_clip_settings) {
+    for (int algo : {static_cast<int>(FLTA_SVF), static_cast<int>(FLTA_CHAM)})
+        for (int sections : {1, 2}) {
+            if (algo != FLTA_SVF && sections == 2) continue;
+            for (double q : {2.0, 4.0, 10.0}) {
+                const std::vector<double> quiet = clip_render(algo, sections, FLTC_HARD, q, 2048, nullptr);      // the filter's own wave: 24 dB down, nothing clips
+                double err[3], full[3];
+                for (int clip = 0; clip < 3; clip++) {
+                    const std::vector<double> y = clip_render(algo, sections, clip, q, 32767, nullptr);
+                    err[clip] = shape_err(y, quiet);
+                    int at = 0;
+                    for (double v : y) at += std::fabs(v) >= 32766.0;
+                    full[clip] = 100.0 * at / static_cast<double>(y.size());
+                }
+                std::printf("    algo %d, %d section(s), Q %4.1f: distortion Hard %5.1f, Soft %5.1f, Room %5.1f dB; at full scale %4.1f, %4.1f, %4.1f %%\n",
+                            algo, sections, q, err[0], err[1], err[2], full[0], full[1], full[2]);
+                CHECK(err[2] < err[0] - 6.0);                                                                    // Room: far cleaner than Hard
+                CHECK(full[2] < 0.5);                                                                           // ... and off the ceiling
+            }
+            CHECK(clip_render(algo, sections, FLTC_SOFT, 0.71, 12000, nullptr) == clip_render(algo, sections, FLTC_HARD, 0.71, 12000, nullptr));   // below the knee: the same
+        }
+}

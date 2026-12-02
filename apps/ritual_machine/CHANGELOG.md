@@ -22,6 +22,18 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-02: cheaper oscillators, and a filter that need not clip (branch `graph-routing`)
+
+- **The oscillators cost less**, with the same sound. Measured on HWV2: Pulse -27 %, Tri -24 %, the Mip quality -48 to -65 %, Naive
+  about -70 %, SinTri, SawSq, Morph, SqSub, SawSub, Buzz, CSaw and 3Sq about -45 %, the other triples about -33 %, SSaw -29 %, SubH -34 %,
+  Tonewheel -68 %, Chip -73 %. The numbers: framework/CHANGELOG.md. The CPU bar's table is measured again (`rack_costs_table.h`).
+- `module_costs.py` writes the low median of a node's readings: the first one can straddle the notes' start and read up to twice too high.
+- **Chip** could freeze or start with a random voice: one of its five squares was never set up. Fixed.
+- **The filter's Clip** (its SET page, in the Studio a knob): Hard is as before, the default, so every preset sounds the same. One
+  oscillator at full level makes a resonating filter ask for 3 to 9 dB more than a cable carries, and Hard cuts that off. Soft rounds it
+  off above -3 dB (as loud, about as distorted, off the ceiling). Room turns the input down as Res goes up, so the peak fits: clean, up to
+  9 dB quieter at Res 10.
+
 ## 2026-12-02: "PEnv" is now "Env trig" (branch `graph-routing`)
 
 - The map menu's row under Para has a clearer name: **Env trig**, Legato (the first key starts the envelopes that run once, added keys

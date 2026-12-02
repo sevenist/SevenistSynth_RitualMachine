@@ -186,8 +186,9 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
     for (int c = 0; c < n; c += kChunk) {
         const int len = n - c < kChunk ? n - c : kChunk;
         const int32_t pitch = pitch_ + scaled(cv[c], kPitchCvSpan) + (mp ? scaled(mp[c], pmod_) : 0);   // ours: 1/256 semitone, MIDI note * 256
-        bool rise = false;
-        for (int i = c; i < c + len; i++) { const bool g = gate[i] > 16384; rise |= g && !gate_; gate_ = g; }
+        bool rise = false;                                                  // (only a percussive model is struck)
+        if (d.perc) for (int i = c; i < c + len; i++) { const bool g = gate[i] > 16384; rise |= g && !gate_; gate_ = g; }
+        else gate_ = gate[c + len - 1] > 16384;
         if (d.src == BRAIDS) {
             braids::MacroOscillator *o = braids_osc();
             if (rise && d.perc) o->Strike();
@@ -209,7 +210,7 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
             float o[kChunk], aux[kChunk];
             bool enveloped = d.perc;
             if (d.aux) plaits_engine()->Render(ep, nullptr, o, static_cast<size_t>(len), &enveloped);
-            else plaits_engine()->Render(ep, o, d.perc ? nullptr : aux, static_cast<size_t>(len), &enveloped);   // a drum skips its other model
+            else plaits_engine()->Render(ep, o, d.perc || d.id == P_CHIP ? nullptr : aux, static_cast<size_t>(len), &enveloped);   // a drum skips its other model, Chip its bass
             const float g = (d.gain < 0 ? -d.gain : d.gain) * q15_to_float(level_);
             if (ml) {
                 const float g1 = d.gain < 0 ? -d.gain : d.gain;

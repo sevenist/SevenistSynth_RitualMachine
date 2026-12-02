@@ -47,6 +47,7 @@ void filter_params(NodeDesc *f, int type, double cut_hz, double res_q) {
     }
 }
 int32_t filter_fmq(const rack_slot_t &s) { const int q = static_cast<int>(s.v[MP_FL_FMQ]); return q < FLTQ_EXACT ? FLTQ_EXACT : (q > FLTQ_EVERY4 ? FLTQ_EVERY4 : q); }   // Hi Mid Lo = the engine's order
+int32_t filter_clip(const rack_slot_t &s) { return std::max<int32_t>(FLTC_HARD, std::min<int32_t>(FLTC_ROOM, static_cast<int32_t>(s.v[MP_FL_CLIP]))); }      // Hard Soft Room = the engine's order
 int32_t ms_i(double ms) { return static_cast<int32_t>(std::lround(ms < 1 ? 1 : ms)); }
 
 struct B {
@@ -269,7 +270,10 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
                 const int nt = flt ? T_FILTER_G : T_SHAPER_G;
                 NodeDesc *l = b.add(id, nt), *r = b.add(id + 1, nt);
                 if (!l || !r) continue;
-                for (NodeDesc *n : {l, r}) { if (flt) filter_params(n, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); else sat_params(n, s); }
+                for (NodeDesc *n : {l, r}) {
+                    if (flt) { filter_params(n, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); n->param[FLT_CLIP] = filter_clip(s); }
+                    else sat_params(n, s);
+                }
                 take(in.L, in.n, id, 0);
                 take(in.R, in.n, id + 1, 0);
                 in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id + 1, 0, kUnity}; in.n = 1;
@@ -713,7 +717,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             NodeDesc *l = b.add(id, nt), *r = pair ? b.add(id + 1, nt) : l;
             if (!l || !r) break;
             for (NodeDesc *nd : {l, r}) {
-                if (flt) { filter_params(nd, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); nd->param[FLT_CUT_MOD] = 96 * kSemi; nd->param[FLT_FM_Q] = filter_fmq(s); }
+                if (flt) { filter_params(nd, type < FILT_COUNT ? type : FILT_LP, s.v[MP_FL_CUT], s.v[MP_FL_RES]); nd->param[FLT_CUT_MOD] = 96 * kSemi; nd->param[FLT_FM_Q] = filter_fmq(s); nd->param[FLT_CLIP] = filter_clip(s); }
                 else sat_params(nd, s);
             }
             feed_all(0, id, 0, pair ? id + 1 : -1, 0);

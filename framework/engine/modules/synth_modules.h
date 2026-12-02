@@ -18,7 +18,7 @@ enum SynthType : int {
 };
 
 // Osc: in 0 pitch CV (added to `pitch`), out 0.   mod: pitch (+-pitch_mod), pw, level
-// quality (saw / pulse / triangle only): 0 = PolyBLEP (dsp/osc.h), 1 = Mip (band-limited tables, dsp/wavetables.h, cheaper), 2 = Naive (cheapest, aliases)
+// quality (saw / pulse / triangle only): 0 = PolyBLEP (dsp/osc.h), 1 = Mip (band-limited tables, dsp/wavetables.h: the cleanest at high notes, a little dearer), 2 = Naive (cheapest, aliases)
 enum { OSC_WAVE, OSC_PITCH, OSC_PW, OSC_LEVEL, OSC_PITCH_MOD, OSC_QUAL, OSC_N };
 enum { WAVE_SINE_, WAVE_SAW_, WAVE_PULSE_, WAVE_TRI_, WAVE_NOISE_, WAVE_SAW_DOWN_ };
 
@@ -44,7 +44,13 @@ enum { LFOS_SINE, LFOS_TRI, LFOS_SAW_DOWN, LFOS_SAW_UP, LFOS_SQUARE, LFOS_SH };
 // fm_q: the SVF under fast cutoff modulation (audio-rate FM: an oscillator aimed at the cutoff). EXACT computes the coefficients every
 // sample (about 300 cycles a sample on the S3); EVERY2 / EVERY4 at every 2nd / 4th sample, exact there and interpolated linearly in between
 // (stable: an interpolated set is a contraction too), which smooths the cutoff's movement above about fs / 8 / fs / 16. A quality trade.
-enum { FLT_MODE, FLT_SECTIONS, FLT_CUTOFF, FLT_RES, FLT_CUT_MOD, FLT_ALGO, FLT_FM_Q, FLT_N };
+// clip: what happens above full scale. The filter runs in float, its output is q15, and a full-scale saw asks for 3 .. 9 dB more than that
+// as soon as it resonates (framework/docs/DESIGN.md ADR-014).
+//   HARD  cut off at full scale
+//   SOFT  untouched up to -3 dB, then a rounded knee (tanh) that reaches full scale at about +5 dB
+//   ROOM  the input turned down as the resonance goes up (low-pass and high-pass: by about what a saw's peak gains, up to 9 dB), then SOFT
+enum { FLT_MODE, FLT_SECTIONS, FLT_CUTOFF, FLT_RES, FLT_CUT_MOD, FLT_ALGO, FLT_FM_Q, FLT_CLIP, FLT_N };
+enum { FLTC_HARD, FLTC_SOFT, FLTC_ROOM };
 enum { FLTM_LP, FLTM_BP, FLTM_HP, FLTM_NOTCH, FLTM_AP };      // AP: all-pass, x - 2k bp (flat level, phase 0..-360 degrees per section)
 enum { FLTA_SVF, FLTA_LP6, FLTA_LADDER, FLTA_CHAM };
 enum { FLTQ_EXACT, FLTQ_EVERY2, FLTQ_EVERY4 };

@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 #include "rig.h"
+#include "engine/dsp/fdsp_random.h"
 
 namespace {
 using namespace tst;
@@ -169,6 +170,30 @@ TEST(mi_osc_analog_models_are_bit_for_bit_the_pinned_ones) {
     }
     std::printf("    MiOsc analog models checksum %08x, Chip %08x, the other Plaits ones %08x\n", static_cast<unsigned>(h), static_cast<unsigned>(hc), static_cast<unsigned>(hp));
     if (pinned_config()) { CHECK_EQ(h, 0x0d12b0e5u); CHECK_EQ(hc, 0xdd2e4db7u); CHECK_EQ(hp, 0xb30c9c87u); }  // (Braids: its loops before 2026-12-02; Chip: of 2026-12-02)
+}
+
+// MiOsc: the Plaits noise and drums, struck by a gate that flickers (module_sum's input 1), their values at their ends, between, and moving.
+// Their random generator is shared by everything that uses it: seeded here.
+TEST(mi_osc_noise_and_drums_are_bit_for_bit_the_pinned_ones) {
+    uint32_t h = 2166136261u;
+    fdsp::Random::Seed(0x21u);
+    for (int model : {MI_P_NOISE, MI_P_BASS_DRUM, MI_P_BASS_SYN, MI_P_SNARE, MI_P_SNARE_SYN, MI_P_HIHAT, MI_P_HIHAT_2}) {
+        for (int32_t timbre : {0, 16384, 25000, 32767})
+            for (int32_t morph : {0, 16384, 32767})
+                for (int32_t harm : {0, 16384, 32767})
+                    for (int pitch : {33 * 256, 60 * 256 + 40}) {
+                        Drive d;
+                        d.in0 = 1;
+                        h = module_sum(h, T_MIOSC, {{MI_MODEL, model}, {MI_TIMBRE, timbre}, {MI_MORPH_P, morph}, {MI_HARM, harm}, {MI_PITCH, pitch}}, d);
+                    }
+        for (int param : {MI_PITCH, MI_TIMBRE, MI_MORPH_P, MI_HARM})
+            for (Drive d : drives(param, param == MI_PITCH ? 72 * 256 : 9000)) {
+                d.in0 = 1;
+                h = module_sum(h, T_MIOSC, {{MI_MODEL, model}, {MI_LEVEL, 30000}}, d);
+            }
+    }
+    std::printf("    MiOsc noise and drums checksum %08x\n", static_cast<unsigned>(h));
+    if (pinned_config()) CHECK_EQ(h, 0x6eff96d5u);              // (PNoise and the six drums as rewritten on 2026-12-03)
 }
 
 // Vca: levels 0 (the rack's amp VCAs), positive, negative and full, the level still, a knob's move and every way it is modulated.

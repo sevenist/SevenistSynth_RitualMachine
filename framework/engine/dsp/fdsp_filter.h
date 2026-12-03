@@ -82,7 +82,7 @@ class OnePole {
   template<FrequencyApproximation approximation>
   inline void set_f(float f) {
     g_ = tan<approximation>(f);
-    gi_ = 1.0f / (1.0f + g_);
+    gi_ = Recip(1.0f + g_);
   }
   
   template<FilterMode mode>
@@ -149,14 +149,14 @@ class Svf {
   inline void set_g_r(float g, float r) {
     g_ = g;
     r_ = r;
-    h_ = 1.0f / (1.0f + r_ * g_ + g_ * g_);
+    h_ = Recip(1.0f + r_ * g_ + g_ * g_);
   }
 
   // Set frequency from LUT, resonance in true units, adjust the rest.
   inline void set_g_q(float g, float resonance) {
     g_ = g;
-    r_ = 1.0f / resonance;
-    h_ = 1.0f / (1.0f + r_ * g_ + g_ * g_);
+    r_ = Recip(resonance);
+    h_ = Recip(1.0f + r_ * g_ + g_ * g_);
   }
 
   // Set frequency and resonance from true units. Various approximations
@@ -164,8 +164,8 @@ class Svf {
   template<FrequencyApproximation approximation>
   inline void set_f_q(float f, float resonance) {
     g_ = OnePole::tan<approximation>(f);
-    r_ = 1.0f / resonance;
-    h_ = 1.0f / (1.0f + r_ * g_ + g_ * g_);
+    r_ = Recip(resonance);
+    h_ = Recip(1.0f + r_ * g_ + g_ * g_);
   }
   
   template<FilterMode mode>

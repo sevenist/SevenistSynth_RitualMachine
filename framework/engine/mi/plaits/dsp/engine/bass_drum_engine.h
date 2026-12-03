@@ -33,15 +33,14 @@
 #include "engine/mi/plaits/dsp/drums/synthetic_bass_drum.h"
 #include "engine/mi/plaits/dsp/engine/engine.h"
 #include "engine/mi/plaits/dsp/fx/overdrive.h"
-#include "engine/mi/plaits/dsp/fx/sample_rate_reducer.h"
 
 namespace plaits {
-  
+
 class BassDrumEngine : public Engine {
  public:
   BassDrumEngine() { }
   ~BassDrumEngine() { }
-  
+
   virtual void Init(sc::fdsp::BufferAllocator* allocator);
   virtual void Reset();
   virtual void LoadUserData(const uint8_t* user_data) { }
@@ -54,9 +53,9 @@ class BassDrumEngine : public Engine {
  private:
   AnalogBassDrum analog_bass_drum_;
   SyntheticBassDrum synthetic_bass_drum_;
-  
+
   Overdrive overdrive_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(BassDrumEngine);
 };
 

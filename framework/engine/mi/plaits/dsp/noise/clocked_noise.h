@@ -40,7 +40,7 @@ class ClockedNoise {
  public:
   ClockedNoise() { }
   ~ClockedNoise() { }
-  
+
   void Init() {
     phase_ = 0.0f;
     sample_ = 0.0f;
@@ -50,44 +50,45 @@ class ClockedNoise {
 
   void Render(bool sync, float frequency, float* out, size_t size) {
     CONSTRAIN(frequency, 0.0f, 1.0f);
-    
-    sc::fdsp::ParameterInterpolator fm(&frequency_, frequency, size);
+
+    sc::fdsp::Line fm(&frequency_, frequency, size);
 
     float next_sample = next_sample_;
     float sample = sample_;
-    
-    if (sync) {
-      phase_ = 1.0f;
-    }
+    float phase = sync ? 1.0f : phase_;
+    float raw_amount = RawAmount(fm.value);
 
-    while (size--) {
+    for (size_t i = 0; i < size; ++i) {
       float this_sample = next_sample;
-      next_sample = 0.0f;
-
-      const float frequency = fm.Next();
+      const float f = fm.Next();
+      if (fm.moves()) raw_amount = RawAmount(f);
       const float raw_sample = sc::fdsp::Random::GetFloat() * 2.0f - 1.0f;
-      float raw_amount = 4.0f * (frequency - 0.25f);
-      CONSTRAIN(raw_amount, 0.0f, 1.0f);
-      
-      phase_ += frequency;
-      
-      if (phase_ >= 1.0f) {
-        phase_ -= 1.0f;
-        float t = phase_ / frequency;
-        float new_sample = raw_sample;
-        float discontinuity = new_sample - sample;
+
+      phase += f;
+      if (phase >= 1.0f) {
+        phase -= 1.0f;
+        const float t = phase * sc::fdsp::Recip(f);
+        const float discontinuity = raw_sample - sample;
         this_sample += discontinuity * sc::fdsp::ThisBlepSample(t);
-        next_sample += discontinuity * sc::fdsp::NextBlepSample(t);
-        sample = new_sample;
+        next_sample = raw_sample + discontinuity * sc::fdsp::NextBlepSample(t);
+        sample = raw_sample;
+      } else {
+        next_sample = sample;
       }
-      next_sample += sample;
-      *out++ = this_sample + raw_amount * (raw_sample - this_sample);
+      out[i] = this_sample + raw_amount * (raw_sample - this_sample);
     }
     next_sample_ = next_sample;
     sample_ = sample;
+    phase_ = phase;
   }
-  
+
  private:
+  static inline float RawAmount(float frequency) {
+    float raw_amount = 4.0f * (frequency - 0.25f);
+    CONSTRAIN(raw_amount, 0.0f, 1.0f);
+    return raw_amount;
+  }
+
   // Oscillator state.
   float phase_;
   float sample_;
@@ -95,7 +96,7 @@ class ClockedNoise {
 
   // For interpolation of parameters.
   float frequency_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(ClockedNoise);
 };
 

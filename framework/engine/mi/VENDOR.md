@@ -48,7 +48,10 @@ the ARM-only `ssat` / `usat` paths are gone. Replacing more helpers by our own (
    deleted; `z_oscillator.h`, `vosim_oscillator.h` deleted); `VariableShapeOscillator` by compile-time shape, `GrainletPair` (the two grainlets
    at once); `Recip` and `Line` (`engine/dsp/fdsp.h`) for the divisions and the parameters' lines; the filters' coefficients once a block.
    Not bit for bit: framework/CHANGELOG.md, 2026-12-03.
-8. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
+8. **Plaits PNoise and the drums** (2026-12-03): PNoise's main output only; the drums struck only (no `sustain`), **PBassS's two envelope values
+   initialised** (an upstream bug); PSnare's modes that are not heard skipped; PHat2's pairs in their own loop. `sample_rate_reducer.h`, the
+   classes `Oscillator` and `SineOscillator` deleted. `fdsp_filter.h`'s coefficients and `SoftLimit` by `Recip` (no longer bit-identical to stmlib).
+9. **M_PI.** Defined in `engine/dsp/fdsp.h` (strict C++17 does not define it).
 
 ## Updating from upstream
 

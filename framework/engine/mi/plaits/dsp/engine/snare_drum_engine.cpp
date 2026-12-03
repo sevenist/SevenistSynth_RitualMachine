@@ -41,7 +41,7 @@ void SnareDrumEngine::Init(BufferAllocator* allocator) {
 }
 
 void SnareDrumEngine::Reset() {
-  
+
 }
 
 void SnareDrumEngine::Render(
@@ -51,10 +51,9 @@ void SnareDrumEngine::Render(
     size_t size,
     bool* already_enveloped) {
   const float f0 = NoteToFrequency(parameters.note);
-  
+
   if (out) {   // SevenSynth: only the variant in use is rendered (VENDOR.md)
     analog_snare_drum_.Render(
-        parameters.trigger & TRIGGER_UNPATCHED,
         parameters.trigger & TRIGGER_RISING_EDGE,
         parameters.accent,
         f0,
@@ -64,10 +63,9 @@ void SnareDrumEngine::Render(
         out,
         size);
   }
-  
+
   if (aux) {   // SevenSynth: only the variant in use is rendered (VENDOR.md)
     synthetic_snare_drum_.Render(
-        parameters.trigger & TRIGGER_UNPATCHED,
         parameters.trigger & TRIGGER_RISING_EDGE,
         parameters.accent,
         f0,

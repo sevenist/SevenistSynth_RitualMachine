@@ -39,7 +39,7 @@
 #include "engine/mi/plaits/resources.h"
 
 namespace plaits {
-  
+
 const float kSineLUTSize = 512.0f;
 const size_t kSineLUTQuadrature = 128;
 const size_t kSineLUTBits = 9;
@@ -62,7 +62,7 @@ inline float SinePM(uint32_t phase, float pm) {
   const float scale = max_uint32 / float(max_index * 2);
 
   phase += static_cast<uint32_t>((pm + offset) * scale) * max_index * 2;
-  
+
   uint32_t integral = phase >> (32 - kSineLUTBits);
   float fractional = static_cast<float>(phase << kSineLUTBits) / float(max_uint32);
   float a = lut_sine[integral];
@@ -75,86 +75,6 @@ inline float SineRaw(uint32_t phase) {
   return lut_sine[phase >> (32 - kSineLUTBits)];
 }
 
-class SineOscillator {
- public:
-  SineOscillator() { }
-  ~SineOscillator() { }
-
-  void Init() {
-    phase_ = 0.0f;
-    frequency_ = 0.0f;
-    amplitude_ = 0.0f;
-  }
-  
-  inline float Next(float frequency) {
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-    
-    phase_ += frequency;
-    if (phase_ >= 1.0f) {
-      phase_ -= 1.0f;
-    }
-    
-    return SineNoWrap(phase_);
-  }
-  
-  inline void Next(float frequency, float amplitude, float* sin, float* cos) {
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-    
-    phase_ += frequency;
-    if (phase_ >= 1.0f) {
-      phase_ -= 1.0f;
-    }
-    
-    *sin = amplitude * SineNoWrap(phase_);
-    *cos = amplitude * SineNoWrap(phase_ + 0.25f);
-  }
-  
-  void Render(float frequency, float amplitude, float* out, size_t size) {
-    RenderInternal<true>(frequency, amplitude, out, size);
-  }
-  
-  void Render(float frequency, float* out, size_t size) {
-    RenderInternal<false>(frequency, 1.0f, out, size);
-  }
-
- private:
-  template<bool additive>
-  void RenderInternal(
-      float frequency, float amplitude, float* out, size_t size) {
-    if (frequency >= 0.5f) {
-      frequency = 0.5f;
-    }
-    sc::fdsp::ParameterInterpolator fm(&frequency_, frequency, size);
-    sc::fdsp::ParameterInterpolator am(&amplitude_, amplitude, size);
-
-    while (size--) {
-      phase_ += fm.Next();
-      if (phase_ >= 1.0f) {
-        phase_ -= 1.0f;
-      }
-      float s = SineNoWrap(phase_);
-      if (additive) {
-        *out++ += am.Next() * s;
-      } else {
-        *out++ = s;
-      }
-    }
-  }
-  
-  // Oscillator state.
-  float phase_;
-
-  // For interpolation of parameters.
-  float frequency_;
-  float amplitude_;
-  
-  DISALLOW_COPY_AND_ASSIGN(SineOscillator);
-};
-
 class FastSineOscillator {
  public:
   FastSineOscillator() { }
@@ -166,13 +86,13 @@ class FastSineOscillator {
     epsilon_ = 0.0f;
     amplitude_ = 0.0f;
   }
-  
+
   enum Mode {
     NORMAL,
     ADDITIVE,
     QUADRATURE
   };
-  
+
   static inline float Fast2Sin(float f) {
     // In theory, epsilon = 2 sin(pi f)
     // Here, to avoid the call to sinf, we use a 3rd order polynomial
@@ -183,11 +103,11 @@ class FastSineOscillator {
     const float f_pi = f * float(M_PI);
     return f_pi * (2.0f - (2.0f * 0.96f / 6.0f) * f_pi * f_pi);
   }
-  
+
   void Render(float frequency, float* out, size_t size) {
     RenderInternal<NORMAL>(frequency, 1.0f, out, NULL, size);
   }
-  
+
   void Render(float frequency, float amplitude, float* out, size_t size) {
     RenderInternal<ADDITIVE>(frequency, amplitude, out, NULL, size);
   }
@@ -196,7 +116,7 @@ class FastSineOscillator {
       float frequency, float amplitude, float* x, float* y, size_t size) {
     RenderInternal<QUADRATURE>(frequency, amplitude, x, y, size);
   }
-  
+
  private:
   template<Mode mode>
   void RenderInternal(
@@ -207,19 +127,19 @@ class FastSineOscillator {
     } else {
       amplitude *= 1.0f - frequency * 4.0f;
     }
-    
+
     sc::fdsp::ParameterInterpolator epsilon(&epsilon_, Fast2Sin(frequency), size);
     sc::fdsp::ParameterInterpolator am(&amplitude_, amplitude, size);
     float x = x_;
     float y = y_;
-    
+
     const float norm = x * x + y * y;
     if (norm <= 0.5f || norm >= 2.0f) {
       const float scale = sc::fdsp::fast_rsqrt_carmack(norm);
       x *= scale;
       y *= scale;
     }
-    
+
     while (size--) {
       const float e = epsilon.Next();
       x += e * y;
@@ -237,7 +157,7 @@ class FastSineOscillator {
     x_ = x;
     y_ = y;
   }
-     
+
   // Oscillator state.
   float x_;
   float y_;
@@ -245,10 +165,10 @@ class FastSineOscillator {
   // For interpolation of parameters.
   float epsilon_;
   float amplitude_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(FastSineOscillator);
 };
-  
+
 }  // namespace plaits
 
 #endif  // PLAITS_DSP_OSCILLATOR_SINE_OSCILLATOR_H_

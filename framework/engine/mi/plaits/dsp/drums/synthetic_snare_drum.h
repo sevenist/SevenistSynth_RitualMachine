@@ -55,20 +55,18 @@ class SyntheticSnareDrum {
     snare_amplitude_ = 0.0f;
     fm_ = 0.0f;
     hold_counter_ = 0;
-    sustain_gain_ = 0.0f;
 
     drum_lp_.Init();
     snare_hp_.Init();
     snare_lp_.Init();
   }
-  
+
   inline float DistortedSine(float phase) {
     float triangle = (phase < 0.5f ? phase : 1.0f - phase) * 4.0f - 1.3f;
-    return 2.0f * triangle / (1.0f + fabsf(triangle));
+    return 2.0f * triangle * sc::fdsp::Recip(1.0f + fabsf(triangle));
   }
-  
+
   void Render(
-      bool sustain,
       bool trigger,
       float accent,
       float f0,
@@ -85,13 +83,13 @@ class SyntheticSnareDrum {
     const float snare_decay = 1.0f - 1.0f / (0.01f * kSampleRate) * \
         sc::fdsp::SemitonesToRatio(-decay * 60.0f - snappy * 7.0f);
     const float fm_decay = 1.0f - 1.0f / (0.007f * kSampleRate);
-    
+
     snappy = snappy * 1.1f - 0.05f;
     CONSTRAIN(snappy, 0.0f, 1.0f);
-    
+
     const float drum_level = sc::fdsp::Sqrt(1.0f - snappy);
     const float snare_level = sc::fdsp::Sqrt(snappy);
-    
+
     const float snare_f_min = std::min(10.0f * f0, 0.5f);
     const float snare_f_max = std::min(35.0f * f0, 0.5f);
 
@@ -99,83 +97,72 @@ class SyntheticSnareDrum {
     snare_lp_.set_f_q<sc::fdsp::FREQUENCY_FAST>(snare_f_max,
         0.5f + 2.0f * snappy);
     drum_lp_.set_f<sc::fdsp::FREQUENCY_FAST>(3.0f * f0);
-    
+
     if (trigger) {
       snare_amplitude_ = drum_amplitude_ = 0.3f + 0.7f * accent;
       fm_ = 1.0f;
       phase_[0] = phase_[1] = 0.0f;
       hold_counter_ = static_cast<int>((0.04f + decay * 0.03f) * kSampleRate);
     }
-    
-    sc::fdsp::ParameterInterpolator sustain_gain(
-        &sustain_gain_,
-        accent * decay,
-        size);
+
+    // SevenSynth: struck only (no free-running mode), the state in locals, what does not move in the block worked out once.
+    float p0 = phase_[0], p1 = phase_[1], drum_amplitude = drum_amplitude_, snare_amplitude = snare_amplitude_, fm = fm_;
+    int hold = hold_counter_;
+
+    // The 909 circuit has a funny kind of oscillator coupling - the signal
+    // leaving Q40's collector and resetting all oscillators allow some
+    // intermodulation.
+    float reset_noise_amount = (0.125f - f0) * 8.0f;
+    CONSTRAIN(reset_noise_amount, 0.0f, 1.0f);
+    reset_noise_amount *= reset_noise_amount;
+    reset_noise_amount *= fm_amount;
+    const bool coupled = reset_noise_amount > 0.1f;
+    const float reset_depth = reset_noise_amount * 0.025f, fm_depth = 4.0f * fm_amount;
+
     while (size--) {
-      if (sustain) {
-        snare_amplitude_ = sustain_gain.Next();
-        drum_amplitude_ = snare_amplitude_;
-        fm_ = 0.0f;
+      // Compute all D envelopes.
+      // The envelope for the drum has a very long tail.
+      // The envelope for the snare has a "hold" stage which lasts between
+      // 40 and 70 ms
+      if (drum_amplitude > 0.03f || !(size & 1)) drum_amplitude *= drum_decay;
+      if (hold) {
+        --hold;
       } else {
-        // Compute all D envelopes.
-        // The envelope for the drum has a very long tail.
-        // The envelope for the snare has a "hold" stage which lasts between
-        // 40 and 70 ms
-        drum_amplitude_ *= (drum_amplitude_ > 0.03f || !(size & 1))
-            ? drum_decay
-            : 1.0f;
-        if (hold_counter_) {
-          --hold_counter_;
-        } else {
-          snare_amplitude_ *= snare_decay;
-        }
-        fm_ *= fm_decay;
+        snare_amplitude *= snare_decay;
+      }
+      fm *= fm_decay;
+
+      const float f = f0 * (1.0f + fm_depth * fm);
+      if (coupled) {
+        const float end = 1.0f + ((p0 > 0.5f ? -1.0f : 1.0f) + (p1 > 0.5f ? -1.0f : 1.0f)) * reset_depth;
+        p0 += f;
+        p1 += f * 1.47f;
+        if (p0 >= end) p0 = 1.0f - p0;
+        if (p1 >= end) p1 = 1.0f - p1;
+      } else {
+        p0 += f;
+        p1 += f * 1.47f;
+        if (p0 >= 1.0f) p0 -= 1.0f;
+        if (p1 >= 1.0f) p1 -= 1.0f;
       }
 
-      // The 909 circuit has a funny kind of oscillator coupling - the signal
-      // leaving Q40's collector and resetting all oscillators allow some
-      // intermodulation.
-      float reset_noise = 0.0f;
-      float reset_noise_amount = (0.125f - f0) * 8.0f;
-      CONSTRAIN(reset_noise_amount, 0.0f, 1.0f);
-      reset_noise_amount *= reset_noise_amount;
-      reset_noise_amount *= fm_amount;
-      reset_noise += phase_[0] > 0.5f ? -1.0f : 1.0f;
-      reset_noise += phase_[1] > 0.5f ? -1.0f : 1.0f;
-      reset_noise *= reset_noise_amount * 0.025f;
-
-      float f = f0 * (1.0f + fm_amount * (4.0f * fm_));
-      phase_[0] += f;
-      phase_[1] += f * 1.47f;
-      if (reset_noise_amount > 0.1f) {
-        if (phase_[0] >= 1.0f + reset_noise) {
-          phase_[0] = 1.0f - phase_[0];
-        }
-        if (phase_[1] >= 1.0f + reset_noise) {
-          phase_[1] = 1.0f - phase_[1];
-        }
-      } else {
-        if (phase_[0] >= 1.0f) {
-          phase_[0] -= 1.0f;
-        }
-        if (phase_[1] >= 1.0f) {
-          phase_[1] -= 1.0f;
-        }
-      }
-      
-      float drum = -0.1f;
-      drum += DistortedSine(phase_[0]) * 0.60f;
-      drum += DistortedSine(phase_[1]) * 0.25f;
-      drum *= drum_amplitude_ * drum_level;
+      float drum = (DistortedSine(p0) * 0.60f + DistortedSine(p1) * 0.25f - 0.1f) * drum_amplitude * drum_level;
       drum = drum_lp_.Process<sc::fdsp::FILTER_MODE_LOW_PASS>(drum);
-      
-      float noise = sc::fdsp::Random::GetFloat();
+
+      const float noise = sc::fdsp::Random::GetFloat();
       float snare = snare_lp_.Process<sc::fdsp::FILTER_MODE_LOW_PASS>(noise);
       snare = snare_hp_.Process<sc::fdsp::FILTER_MODE_HIGH_PASS>(snare);
-      snare = (snare + 0.1f) * (snare_amplitude_ + fm_) * snare_level;
-      
+      snare = (snare + 0.1f) * (snare_amplitude + fm) * snare_level;
+
       *out++ = snare + drum;  // It's a snare, it's a drum, it's a snare drum.
     }
+
+    phase_[0] = p0;
+    phase_[1] = p1;
+    drum_amplitude_ = drum_amplitude;
+    snare_amplitude_ = snare_amplitude;
+    fm_ = fm;
+    hold_counter_ = hold;
   }
 
  private:
@@ -183,16 +170,15 @@ class SyntheticSnareDrum {
   float drum_amplitude_;
   float snare_amplitude_;
   float fm_;
-  float sustain_gain_;
   int hold_counter_;
-  
+
   sc::fdsp::OnePole drum_lp_;
   sc::fdsp::OnePole snare_hp_;
   sc::fdsp::Svf snare_lp_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(SyntheticSnareDrum);
 };
-  
+
 }  // namespace plaits
 
 #endif  // PLAITS_DSP_DRUMS_SYNTHETIC_SNARE_DRUM_H_

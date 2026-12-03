@@ -40,7 +40,7 @@ class NoiseEngine : public Engine {
  public:
   NoiseEngine() { }
   ~NoiseEngine() { }
-  
+
   virtual void Init(sc::fdsp::BufferAllocator* allocator);
   virtual void Reset();
   virtual void LoadUserData(const uint8_t* user_data) { }
@@ -49,19 +49,15 @@ class NoiseEngine : public Engine {
       float* aux,
       size_t size,
       bool* already_enveloped);
-  
+
  private:
-  ClockedNoise clocked_noise_[2];
-  sc::fdsp::Svf lp_hp_filter_;
-  sc::fdsp::Svf bp_filter_[2];
-  
-  float previous_f0_;
-  float previous_f1_;
-  float previous_q_;
-  float previous_mode_;
-  
-  float* temp_buffer_;
-  
+  ClockedNoise clocked_noise_;
+
+  // The filter: its input's gain, its coefficients, what it puts out of its three outputs, its state.
+  float gain_, g_, r_, h_;
+  float lp_gain_, bp_gain_, hp_gain_;
+  float state_1_, state_2_;
+
   DISALLOW_COPY_AND_ASSIGN(NoiseEngine);
 };
 

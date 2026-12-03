@@ -118,7 +118,8 @@ struct Line {
 };
 
 inline float SoftLimit(float x) {
-  return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
+  const float x2 = x * x;
+  return x * (27.0f + x2) * Recip(27.0f + 9.0f * x2);
 }
 
 inline float SoftClip(float x) {
@@ -129,14 +130,6 @@ inline float SoftClip(float x) {
   } else {
     return SoftLimit(x);
   }
-}
-
-// SoftClip with the fast reciprocal
-inline __attribute__((always_inline)) float SoftClipFast(float x) {
-  if (x < -3.0f) return -1.0f;
-  if (x > 3.0f) return 1.0f;
-  const float x2 = x * x;
-  return x * (27.0f + x2) * Recip(27.0f + 9.0f * x2);
 }
 
 inline int32_t Clip16(int32_t x) { return sat16(x); }               // our q.h saturation (identical)

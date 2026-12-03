@@ -38,7 +38,6 @@
 #include "engine/dsp/fdsp_random.h"
 
 #include "engine/mi/plaits/dsp/dsp.h"
-#include "engine/mi/plaits/dsp/oscillator/sine_oscillator.h"
 
 namespace plaits {
 
@@ -55,17 +54,13 @@ class AnalogSnareDrum {
     pulse_height_ = 0.0f;
     pulse_lp_ = 0.0f;
     noise_envelope_ = 0.0f;
-    sustain_gain_ = 0.0f;
-
     for (int i = 0; i < kNumModes; ++i) {
-      resonator_[i].Init();
-      oscillator_[i].Init();
+      state_1_[i] = state_2_[i] = 0.0f;
     }
     noise_filter_.Init();
   }
-  
+
   void Render(
-      bool sustain,
       bool trigger,
       float accent,
       float f0,
@@ -81,33 +76,25 @@ class AnalogSnareDrum {
     const float noise_envelope_decay = 1.0f - 0.0017f * \
         sc::fdsp::SemitonesToRatio(-decay * (50.0f + snappy * 10.0f));
     const float exciter_leak = snappy * (2.0f - snappy) * 0.1f;
-    
+
     snappy = snappy * 1.1f - 0.05f;
     CONSTRAIN(snappy, 0.0f, 1.0f);
-    
+
     if (trigger) {
       pulse_remaining_samples_ = kTriggerPulseDuration;
       pulse_height_ = 3.0f + 7.0f * accent;
       noise_envelope_ = 2.0f;
     }
-    
+
     static const float kModeFrequencies[kNumModes] = {
         1.00f,
         2.00f,
         3.18f,
         4.16f,
         5.62f};
-    
-    float f[kNumModes];
+
     float gain[kNumModes];
-    
-    for (int i = 0; i < kNumModes; ++i) {
-      f[i] = std::min(f0 * kModeFrequencies[i], 0.499f);
-      resonator_[i].set_f_q<sc::fdsp::FREQUENCY_FAST>(
-          f[i],
-          1.0f + f[i] * (i == 0 ? q : q * 0.25f));
-    }
-    
+
     if (tone < 0.666667f) {
       // 808-style (2 modes)
       tone *= 1.5f;
@@ -129,54 +116,70 @@ class AnalogSnareDrum {
     CONSTRAIN(f_noise, 0.0f, 0.499f);
     noise_filter_.set_f_q<sc::fdsp::FREQUENCY_FAST>(
         f_noise, 1.0f + f_noise * 1.5f);
-        
-    
-    sc::fdsp::ParameterInterpolator sustain_gain(
-        &sustain_gain_,
-        accent * decay,
-        size);
-    
-    while (size--) {
+
+
+    // SevenSynth: struck only (no free-running mode). One mode after the other over the block, each with its coefficients in registers, and
+    // only those that are heard: up to a tone of 2 / 3 the first two of the five (a mode not heard does not ring either).
+    using namespace sc::fdsp;
+    float pulse_block[kMaxBlockSize], click_block[kMaxBlockSize], shell[kMaxBlockSize];
+    float pulse = pulse_, pulse_lp = pulse_lp_;
+    for (size_t i = 0; i < size; ++i) {
       // Q45 / Q46
-      float pulse = 0.0f;
       if (pulse_remaining_samples_) {
         --pulse_remaining_samples_;
         pulse = pulse_remaining_samples_ ? pulse_height_ : pulse_height_ - 1.0f;
-        pulse_ = pulse;
       } else {
-        pulse_ *= 1.0f - 1.0f / kPulseDecayTime;
-        pulse = pulse_;
+        pulse *= 1.0f - 1.0f / kPulseDecayTime;
       }
-      
-      float sustain_gain_value = sustain_gain.Next();
-      
       // R189 / C57 / R190 + C58 / C59 / R197 / R196 / IC14
-      ONE_POLE(pulse_lp_, pulse, 0.75f);
-      
-      float shell = 0.0f;
-      for (int i = 0; i < kNumModes; ++i) {
-        float excitation = i == 0
-            ? (pulse - pulse_lp_) + 0.006f * pulse
-            : 0.026f * pulse;
-        shell += gain[i] * (sustain
-            ? oscillator_[i].Next(f[i]) * sustain_gain_value * 0.25f
-            : resonator_[i].Process<sc::fdsp::FILTER_MODE_BAND_PASS>(
-                  excitation) + excitation * exciter_leak);
+      ONE_POLE(pulse_lp, pulse, 0.75f);
+      pulse_block[i] = 0.026f * pulse;
+      click_block[i] = (pulse - pulse_lp) + 0.006f * pulse;
+      shell[i] = 0.0f;
+    }
+    pulse_ = pulse;
+    pulse_lp_ = pulse_lp;
+
+    for (int m = 0; m < kNumModes; ++m) {
+      if (gain[m] == 0.0f) {
+        state_1_[m] = state_2_[m] = 0.0f;
+        continue;
       }
-      shell = sc::fdsp::SoftClip(shell);
-      
+      const float f = std::min(f0 * kModeFrequencies[m], 0.499f);
+      const float g = OnePole::tan<FREQUENCY_FAST>(f);
+      const float rg = Recip(1.0f + f * (m == 0 ? q : q * 0.25f)) + g;
+      const float h = Recip(1.0f + rg * g);
+      const float level = gain[m], leak = exciter_leak;
+      const float* in = m == 0 ? click_block : pulse_block;
+      float s1 = state_1_[m], s2 = state_2_[m];
+      for (size_t i = 0; i < size; ++i) {
+        const float x = in[i];
+        const float ghp = g * ((x - rg * s1 - s2) * h);
+        const float bp = ghp + s1;
+        s1 = ghp + bp;
+        s2 += 2.0f * g * bp;
+        shell[i] += level * (bp + x * leak);
+      }
+      state_1_[m] = s1;
+      state_2_[m] = s2;
+    }
+
+    const float noise_level = snappy * 2.0f, shell_level = 1.0f - snappy;
+    float noise_envelope = noise_envelope_;
+    for (size_t i = 0; i < size; ++i) {
       // C56 / R194 / Q48 / C54 / R188 / D54
-      float noise = 2.0f * sc::fdsp::Random::GetFloat() - 1.0f;
+      float noise = 2.0f * Random::GetFloat() - 1.0f;
       if (noise < 0.0f) noise = 0.0f;
-      noise_envelope_ *= noise_envelope_decay;
-      noise *= (sustain ? sustain_gain_value : noise_envelope_) * snappy * 2.0f;
+      noise_envelope *= noise_envelope_decay;
+      noise *= noise_envelope * noise_level;
 
       // C66 / R201 / C67 / R202 / R203 / Q49
-      noise = noise_filter_.Process<sc::fdsp::FILTER_MODE_BAND_PASS>(noise);
-      
+      noise = noise_filter_.Process<FILTER_MODE_BAND_PASS>(noise);
+
       // IC13
-      *out++ = noise + shell * (1.0f - snappy);
+      out[i] = noise + SoftClip(shell[i]) * shell_level;
     }
+    noise_envelope_ = noise_envelope;
   }
 
  private:
@@ -185,17 +188,13 @@ class AnalogSnareDrum {
   float pulse_height_;
   float pulse_lp_;
   float noise_envelope_;
-  float sustain_gain_;
-  
-  sc::fdsp::Svf resonator_[kNumModes];
+  float state_1_[kNumModes];      // the resonators
+  float state_2_[kNumModes];
   sc::fdsp::Svf noise_filter_;
 
-  // Replace the resonators in "free running" (sustain) mode.
-  SineOscillator oscillator_[kNumModes];
-  
   DISALLOW_COPY_AND_ASSIGN(AnalogSnareDrum);
 };
-  
+
 }  // namespace plaits
 
 #endif  // PLAITS_DSP_DRUMS_ANALOG_SNARE_DRUM_H_

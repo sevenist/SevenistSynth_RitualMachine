@@ -207,10 +207,10 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
             ep.morph = q15_to_float(morph);
             ep.harmonics = q15_to_float(harm);
             ep.accent = ctx.voice ? 0.5f + 0.5f * q15_to_float(ctx.voice->velocity) : 0.8f;
-            float o[kChunk], aux[kChunk];
+            float o[kChunk];
             bool enveloped = d.perc;
             if (d.aux) plaits_engine()->Render(ep, nullptr, o, static_cast<size_t>(len), &enveloped);
-            else plaits_engine()->Render(ep, o, d.id == P_NOISE ? aux : nullptr, static_cast<size_t>(len), &enveloped);   // `o` alone is played: no second output but PNoise's
+            else plaits_engine()->Render(ep, o, nullptr, static_cast<size_t>(len), &enveloped);
             const float g = (d.gain < 0 ? -d.gain : d.gain) * q15_to_float(level_);
             if (ml) {
                 const float g1 = d.gain < 0 ? -d.gain : d.gain;

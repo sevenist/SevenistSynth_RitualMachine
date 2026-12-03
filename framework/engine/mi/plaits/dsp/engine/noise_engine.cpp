@@ -28,6 +28,8 @@
 
 #include "engine/mi/plaits/dsp/engine/noise_engine.h"
 
+#include <algorithm>
+
 #include "engine/dsp/fdsp.h"
 
 namespace plaits {
@@ -36,22 +38,17 @@ using namespace std;
 using namespace sc::fdsp;
 
 void NoiseEngine::Init(BufferAllocator* allocator) {
-  clocked_noise_[0].Init();
-  clocked_noise_[1].Init();
-  lp_hp_filter_.Init();
-  bp_filter_[0].Init();
-  bp_filter_[1].Init();
-
-  previous_f0_ = 0.0f;
-  previous_f1_ = 0.0f;
-  previous_q_ = 0.0f;
-  previous_mode_ = 0.0f;
-
-  temp_buffer_ = allocator->Allocate<float>(kMaxBlockSize);
+  clocked_noise_.Init();
+  gain_ = 0.0f;
+  g_ = 0.0f;
+  r_ = 2.0f;
+  h_ = 1.0f;
+  lp_gain_ = bp_gain_ = hp_gain_ = 0.0f;
+  state_1_ = state_2_ = 0.0f;
 }
 
 void NoiseEngine::Reset() {
-  
+
 }
 
 void NoiseEngine::Render(
@@ -60,43 +57,39 @@ void NoiseEngine::Render(
     float* aux,
     size_t size,
     bool* already_enveloped) {
+  // SevenSynth: the main output only, a noise through a filter that goes from low-pass to high-pass (AUX: two band-passes, one on a second
+  // noise). The coefficients once a block, along a line when they move (upstream: a square root and seven divisions a sample).
   const float f0 = NoteToFrequency(parameters.note);
-  const float f1 = NoteToFrequency(
-      parameters.note + parameters.harmonics * 48.0f - 24.0f);
   const float clock_lowest_note = parameters.trigger & TRIGGER_UNPATCHED
       ? 0.0f
       : -24.0f;
   const float clock_f = NoteToFrequency(
       parameters.timbre * (128.0f - clock_lowest_note) + clock_lowest_note);
   const float q = 0.5f * SemitonesToRatio(parameters.morph * 120.0f);
-  const bool sync = parameters.trigger & TRIGGER_RISING_EDGE;
-  clocked_noise_[0].Render(sync, clock_f, aux, size);
-  clocked_noise_[1].Render(sync, clock_f * f1 / f0, temp_buffer_, size);
-  
-  ParameterInterpolator f0_modulation(&previous_f0_, f0, size);
-  ParameterInterpolator f1_modulation(&previous_f1_, f1, size);
-  ParameterInterpolator q_modulation(&previous_q_, q, size);
-  ParameterInterpolator mode_modulation(
-      &previous_mode_, parameters.harmonics, size);
-  
-  const float* in_1 = aux;
-  const float* in_2 = temp_buffer_;
-  while (size--) {
-    const float f0 = f0_modulation.Next();
-    const float f1 = f1_modulation.Next();
-    const float q = q_modulation.Next();
-    const float gain = 1.0f / Sqrt((0.5f + q) * 40.0f * f0);
-    lp_hp_filter_.set_f_q<FREQUENCY_ACCURATE>(f0, q);
-    bp_filter_[0].set_f_q<FREQUENCY_ACCURATE>(f0, q);
-    bp_filter_[1].set_f_q<FREQUENCY_ACCURATE>(f1, q);
-    
-    float input_1 = *in_1++ * gain;
-    float input_2 = *in_2++ * gain;
-    lp_hp_filter_.ProcessMultimodeLPtoHP(
-        &input_1, out++, 1, mode_modulation.Next());
-    *aux++ = bp_filter_[0].Process<FILTER_MODE_BAND_PASS>(input_1) + \
-        bp_filter_[1].Process<FILTER_MODE_BAND_PASS>(input_2);
+  const float mode = parameters.harmonics;
+  clocked_noise_.Render(parameters.trigger & TRIGGER_RISING_EDGE, clock_f, out, size);
+
+  const float g = OnePole::tan<FREQUENCY_ACCURATE>(f0), r = Recip(q);
+  Line gain_line(&gain_, Recip(Sqrt((0.5f + q) * 40.0f * f0)), size);
+  Line g_line(&g_, g, size), r_line(&r_, r, size), h_line(&h_, Recip(1.0f + r * g + g * g), size);
+  Line lp_line(&lp_gain_, max(1.0f - mode * 2.0f, 0.0f), size);
+  Line bp_line(&bp_gain_, 1.0f - 2.0f * fabsf(mode - 0.5f), size);
+  Line hp_line(&hp_gain_, min(1.0f - mode * 2.0f, 0.0f), size);
+
+  float s1 = state_1_, s2 = state_2_;
+  for (size_t i = 0; i < size; ++i) {
+    const float gg = g_line.Next();
+    const float hp = (out[i] * gain_line.Next() - (r_line.Next() + gg) * s1 - s2) * h_line.Next();
+    const float ghp = gg * hp;
+    const float bp = ghp + s1;
+    s1 = ghp + bp;
+    const float gbp = gg * bp;
+    const float lp = gbp + s2;
+    s2 = gbp + lp;
+    out[i] = hp_line.Next() * hp + bp_line.Next() * bp + lp_line.Next() * lp;
   }
+  state_1_ = s1;
+  state_2_ = s2;
 }
 
 }  // namespace plaits

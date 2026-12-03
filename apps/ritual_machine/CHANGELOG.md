@@ -22,6 +22,12 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-03: PNoise and the Plaits drums cost less (branch `graph-routing`)
+
+- Measured on HWV2, a voice: PNoise -69 %, PBass and PSnare -41 %, PHat2 -36 %, PSnrS -26 %, PBassS and PHat -23 %. The same sounds (the
+  numbers: framework/CHANGELOG.md). The CPU bar's table is measured again.
+- PBassS could start a note from a random envelope. Fixed.
+
 ## 2026-12-03: VA, VAVcf, PhDist, Grain and Terrn cost much less (branch `graph-routing`)
 
 - Measured on HWV2, a voice: VA -77 %, PhDist -74 %, Grain -72 %, VAVcf -66 %, Terrn -46 %. The same sound (the numbers:

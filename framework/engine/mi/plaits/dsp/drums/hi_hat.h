@@ -53,13 +53,13 @@ class SquareNoise {
   void Init() {
     std::fill(&phase_[0], &phase_[6], 0);
   }
-    
-  void Render(float f0, float* temp_1, float* temp_2, float* out, size_t size) {
+
+  void Render(float f0, float* out, size_t size) {
     const float ratios[6] = {
         // Nominal f0: 414 Hz
         1.0f, 1.304f, 1.466f, 1.787f, 1.932f, 2.536f
     };
-  
+
     uint32_t increment[6];
     uint32_t phase[6];
     for (int i = 0; i < 6; ++i) {
@@ -85,7 +85,7 @@ class SquareNoise {
       noise += (phase[5] >> 31);
       *out++ = 0.33f * static_cast<float>(noise) - 1.0f;
     }
-  
+
     for (int i = 0; i < 6; ++i) {
       phase_[i] = phase[i];
     }
@@ -97,50 +97,83 @@ class SquareNoise {
   DISALLOW_COPY_AND_ASSIGN(SquareNoise);
 };
 
+// A square times a saw, three pairs. SevenSynth: upstream's Oscillator (its polyBLEP square and saw), both of a pair in one loop, a sample
+// without an edge by a short way.
 class RingModNoise {
  public:
   RingModNoise() { }
   ~RingModNoise() { }
 
   void Init() {
-    for (int i = 0; i < 6; ++i) {
-      oscillator_[i].Init();
-    }
-  }
-  
-  void Render(float f0, float* temp_1, float* temp_2, float* out, size_t size) {
-    const float ratio = f0 / (0.01f + f0);
-    const float f1a = 200.0f / kSampleRate * ratio;
-    const float f1b = 7530.0f / kSampleRate * ratio;
-    const float f2a = 510.0f / kSampleRate * ratio;
-    const float f2b = 8075.0f / kSampleRate * ratio;
-    const float f3a = 730.0f / kSampleRate * ratio;
-    const float f3b = 10500.0f / kSampleRate * ratio;
-    const float f[3][2] = { { f1a, f1b }, { f2a, f2b }, { f3a, f3b } };
-    
-    std::fill(&out[0], &out[size], 0.0f);
-    
     for (int i = 0; i < 3; ++i) {
-      RenderPair(&oscillator_[2 * i], f[i], temp_1, temp_2, out, size);
+      pair_[i].square_phase = pair_[i].saw_phase = 0.5f;
+      pair_[i].square_next = pair_[i].saw_next = 0.0f;
+      pair_[i].square_f = pair_[i].saw_f = 0.001f;
+      pair_[i].high = true;
     }
   }
 
- private:
-  void RenderPair(
-      Oscillator* osc,
-      const float* f,
-      float* temp_1,
-      float* temp_2,
-      float* out,
-      size_t size) {
-    osc[0].Render<OSCILLATOR_SHAPE_SQUARE>(f[0], 0.5f, temp_1, size);
-    osc[1].Render<OSCILLATOR_SHAPE_SAW>(f[1], 0.5f, temp_2, size);
-    while (size--) {
-      *out++ += *temp_1++ * *temp_2++;
-    }
+  void Render(float f0, float* out, size_t size) {
+    const float ratio = f0 * sc::fdsp::Recip(0.01f + f0);
+    std::fill(&out[0], &out[size], 0.0f);
+    RenderPair(&pair_[0], 200.0f / kSampleRate * ratio, 7530.0f / kSampleRate * ratio, out, size);
+    RenderPair(&pair_[1], 510.0f / kSampleRate * ratio, 8075.0f / kSampleRate * ratio, out, size);
+    RenderPair(&pair_[2], 730.0f / kSampleRate * ratio, 10500.0f / kSampleRate * ratio, out, size);
   }
-  Oscillator oscillator_[6];
-  
+
+ private:
+  struct Pair {
+    float square_phase, square_next, square_f, saw_phase, saw_next, saw_f;
+    bool high;
+  };
+
+  static void RenderPair(Pair* p, float square_f, float saw_f, float* out, size_t size) {
+    using namespace sc::fdsp;
+    CONSTRAIN(square_f, kMinFrequency, kMaxFrequency);
+    CONSTRAIN(saw_f, kMinFrequency, kMaxFrequency);
+    Line square_line(&p->square_f, square_f, size), saw_line(&p->saw_f, saw_f, size);
+    float a = p->square_phase, a_next = p->square_next, b = p->saw_phase, b_next = p->saw_next;
+    bool high = p->high;
+    for (size_t i = 0; i < size; ++i) {
+      const float fa = square_line.Next(), fb = saw_line.Next();
+      float square = a_next;
+      a += fa;
+      if (a < (high ? 1.0f : 0.5f)) {
+        a_next = high ? 1.0f : 0.0f;
+      } else if (!high) {
+        const float t = (a - 0.5f) * Recip(fa);
+        square += ThisBlepSample(t);
+        a_next = 1.0f + NextBlepSample(t);
+        high = true;
+      } else {
+        a -= 1.0f;
+        const float t = a * Recip(fa);
+        square -= ThisBlepSample(t);
+        a_next = -NextBlepSample(t);
+        high = false;
+      }
+
+      float saw = b_next;
+      b += fb;
+      if (b >= 1.0f) {
+        b -= 1.0f;
+        const float t = b * Recip(fb);
+        saw -= ThisBlepSample(t);
+        b_next = b - NextBlepSample(t);
+      } else {
+        b_next = b;
+      }
+      out[i] += (2.0f * square - 1.0f) * (2.0f * saw - 1.0f);
+    }
+    p->square_phase = a;
+    p->square_next = a_next;
+    p->saw_phase = b;
+    p->saw_next = b_next;
+    p->high = high;
+  }
+
+  Pair pair_[3];
+
   DISALLOW_COPY_AND_ASSIGN(RingModNoise);
 };
 
@@ -148,7 +181,7 @@ class SwingVCA {
  public:
   float operator()(float s, float gain) {
    s *= s > 0.0f ? 4.0f : 0.1f;
-   s = s / (1.0f + fabsf(s));
+   s = s * sc::fdsp::Recip(1.0f + fabsf(s));
    return (s + 0.1f) * gain;
   }
 };
@@ -174,36 +207,32 @@ class HiHat {
     envelope_ = 0.0f;
     noise_clock_ = 0.0f;
     noise_sample_ = 0.0f;
-    sustain_gain_ = 0.0f;
 
     metallic_noise_.Init();
     noise_coloration_svf_.Init();
     hpf_.Init();
   }
-  
+
   void Render(
-      bool sustain,
       bool trigger,
       float accent,
       float f0,
       float tone,
       float decay,
       float noisiness,
-      float* temp_1,
-      float* temp_2,
       float* out,
       size_t size) {
     const float envelope_decay = 1.0f - 0.003f * sc::fdsp::SemitonesToRatio(
         -decay * 84.0f);
     const float cut_decay = 1.0f - 0.0025f * sc::fdsp::SemitonesToRatio(
         -decay * 36.0f);
-    
+
     if (trigger) {
       envelope_ = (1.5f + 0.5f * (1.0f - decay)) * (0.3f + 0.7f * accent);
     }
 
     // Render the metallic noise.
-    metallic_noise_.Render(2.0f * f0, temp_1, temp_2, out, size);
+    metallic_noise_.Render(2.0f * f0, out, size);
 
     // Apply BPF on the metallic noise.
     float cutoff = 150.0f / kSampleRate * sc::fdsp::SemitonesToRatio(
@@ -213,36 +242,32 @@ class HiHat {
         cutoff, resonance ? 3.0f + 3.0f * tone : 1.0f);
     noise_coloration_svf_.Process<sc::fdsp::FILTER_MODE_BAND_PASS>(
         out, out, size);
-    
+
     // This is not at all part of the 808 circuit! But to add more variety, we
     // add a variable amount of clocked noise to the output of the 6 schmitt
     // trigger oscillators.
     noisiness *= noisiness;
     float noise_f = f0 * (16.0f + 16.0f * (1.0f - noisiness));
     CONSTRAIN(noise_f, 0.0f, 0.5f);
-    
-    for (size_t i = 0; i < size; ++i) {
-      noise_clock_ += noise_f;
-      if (noise_clock_ >= 1.0f) {
-        noise_clock_ -= 1.0f;
-        noise_sample_ = sc::fdsp::Random::GetFloat() - 0.5f;
-      }
-      out[i] += noisiness * (noise_sample_ - out[i]);
-    }
 
-    // Apply VCA.
-    sc::fdsp::ParameterInterpolator sustain_gain(
-        &sustain_gain_,
-        accent * decay,
-        size);
+    // Then the VCA. (SevenSynth: in the same loop, the state in locals; struck only, no free-running mode.)
+    VCA vca;
+    float noise_clock = noise_clock_, noise_sample = noise_sample_, envelope = envelope_;
     for (size_t i = 0; i < size; ++i) {
-      VCA vca;
-      envelope_ *= envelope_ > 0.5f || !two_stage_envelope
+      noise_clock += noise_f;
+      if (noise_clock >= 1.0f) {
+        noise_clock -= 1.0f;
+        noise_sample = sc::fdsp::Random::GetFloat() - 0.5f;
+      }
+      envelope *= envelope > 0.5f || !two_stage_envelope
           ? envelope_decay
           : cut_decay;
-      out[i] = vca(out[i], sustain ? sustain_gain.Next() : envelope_);
+      out[i] = vca(out[i] + noisiness * (noise_sample - out[i]), envelope);
     }
-    
+    noise_clock_ = noise_clock;
+    noise_sample_ = noise_sample;
+    envelope_ = envelope;
+
     hpf_.set_f_q<sc::fdsp::FREQUENCY_ACCURATE>(cutoff, 0.5f);
     hpf_.Process<sc::fdsp::FILTER_MODE_HIGH_PASS>(out, out, size);
   }
@@ -251,15 +276,14 @@ class HiHat {
   float envelope_;
   float noise_clock_;
   float noise_sample_;
-  float sustain_gain_;
 
   MetallicNoiseSource metallic_noise_;
   sc::fdsp::Svf noise_coloration_svf_;
   sc::fdsp::Svf hpf_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(HiHat);
 };
-  
+
 }  // namespace plaits
 
 #endif  // PLAITS_DSP_DRUMS_HI_HAT_H_

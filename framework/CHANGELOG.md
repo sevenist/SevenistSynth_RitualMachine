@@ -2,6 +2,29 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-03: PNoise and the Plaits drums
+
+Cycles per 32-frame block, one voice, on HWV2 (A3, held):
+
+| | before | now |
+|---|---|---|
+| MiOsc PNoise | 29578 | 9212 |
+| MiOsc PBass, PBassS | 26372, 19442 | 15524, 14878 |
+| MiOsc PSnare, PSnrS | 21368, 19994 | 12672, 14882 |
+| MiOsc PHat, PHat2 | 13152, 22120 | 10134, 14154 |
+
+- The ways of the five models below (`Recip`, `Line`, the state in locals, no second output). `SoftLimit`, `SoftClip` and the filters'
+  coefficients (`fdsp_filter.h`) use `Recip` too.
+- **PNoise**: a square root and seven divisions a sample were the coefficients of three filters, two of them for `aux`: one filter, its
+  coefficients once a block.
+- **PSnare**: five resonators, of which Tone lets two be heard up to 2 / 3: the others are not rendered, and do not ring.
+- **PHat2**: its six oscillators as three pairs in their own loop. **The drums' free-running mode is gone**: MiOsc always strikes them.
+- **A bug of Plaits' PBassS, fixed**: two of its envelope's values were never initialised (a note could start from what the memory held).
+- The sound: PBass, PHat, PSnrS within 1 LSB of before; PBassS and PHat2 within about 65 LSB (the median -90 and -75 dB); PSnare within
+  3 LSB, but when Tone moves during a hit; PNoise the same noise, its filter along a line a block when Morph or Harm moves at audio rate.
+  The board against the Studio (the ones without noise): within 1 LSB, PBass at full Harm within 30 (it feeds back on itself).
+- Deleted, unused: `sample_rate_reducer.h`, `Oscillator`, `SineOscillator`. Test: `mi_osc_noise_and_drums_are_bit_for_bit_the_pinned_ones`.
+
 ## 2026-12-03: five Plaits models at a quarter to a half of their cost
 
 Cycles per 32-frame block, one voice, on HWV2 (A3, held):

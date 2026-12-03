@@ -34,12 +34,12 @@
 #include "engine/mi/plaits/dsp/engine/engine.h"
 
 namespace plaits {
-  
+
 class HiHatEngine : public Engine {
  public:
   HiHatEngine() { }
   ~HiHatEngine() { }
-  
+
   virtual void Init(sc::fdsp::BufferAllocator* allocator);
   virtual void Reset();
   virtual void LoadUserData(const uint8_t* user_data) { }
@@ -52,9 +52,7 @@ class HiHatEngine : public Engine {
  private:
   HiHat<SquareNoise, SwingVCA, true, false> hi_hat_1_;
   HiHat<RingModNoise, LinearVCA, false, true> hi_hat_2_;
-  
-  float* temp_buffer_;
-  
+
   DISALLOW_COPY_AND_ASSIGN(HiHatEngine);
 };
 

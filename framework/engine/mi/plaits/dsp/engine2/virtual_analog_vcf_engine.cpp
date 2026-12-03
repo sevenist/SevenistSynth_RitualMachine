@@ -42,7 +42,7 @@ using namespace sc::fdsp;
 void VirtualAnalogVCFEngine::Init(BufferAllocator* allocator) {
   oscillator_.Init();
   sub_oscillator_.Init();
-  
+
   for (int i = 0; i < 2; ++i) {
     svf_[i].s1 = svf_[i].s2 = 0.0f;
     svf_[i].r = 2.0f;
@@ -53,7 +53,7 @@ void VirtualAnalogVCFEngine::Init(BufferAllocator* allocator) {
 }
 
 void VirtualAnalogVCFEngine::Reset() {
-  
+
 }
 
 void VirtualAnalogVCFEngine::Render(
@@ -73,7 +73,7 @@ void VirtualAnalogVCFEngine::Render(
     pw = 2.5f - parameters.morph * 2.0f;
   }
   CONSTRAIN(pw, 0.5f, 0.98f);
-  
+
   float sub_gain = max(fabsf(parameters.morph - 0.5f) - 0.3f, 0.0f) * 5.0f;
 
   // SevenSynth: the filters' coefficients once a block, along a line when they move (upstream: four divisions a sample), the soft clips with
@@ -116,7 +116,7 @@ void VirtualAnalogVCFEngine::Render(
       sg = sub_line.Next();
       st = stage2_line.Next();
     }
-    const float input = SoftClipFast((out[i] + sub[i] * sg) * gn);
+    const float input = SoftClip((out[i] + sub[i] * sg) * gn);
     float ghp = gg * ((input - ra * a1 - a2) * ha);
     float bp = ghp + a1;
     a1 = ghp + bp;
@@ -124,14 +124,14 @@ void VirtualAnalogVCFEngine::Render(
     float lp = gbp + a2;
     a2 = gbp + lp;
 
-    lp = SoftClipFast(lp * gn);
+    lp = SoftClip(lp * gn);
     ghp = gg * ((lp - rb * b1 - b2) * hb);
     bp = ghp + b1;
     b1 = ghp + bp;
     gbp = gg * bp;
     const float lp2 = gbp + b2;
     b2 = gbp + lp2;
-    out[i] = lp + st * (SoftClipFast(lp2) - lp);
+    out[i] = lp + st * (SoftClip(lp2) - lp);
   }
   svf_[0].s1 = a1;
   svf_[0].s2 = a2;

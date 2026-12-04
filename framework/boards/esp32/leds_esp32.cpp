@@ -35,8 +35,10 @@ void leds_init(void) {
     FastLED.clear(true);
     dirty = false;
 }
-void leds_set_brightness(uint8_t level) {
-    if (level > HW_LED_MAX_BRIGHTNESS) level = HW_LED_MAX_BRIGHTNESS;
+void leds_set_brightness(uint8_t percent) {
+    if (percent > 100) percent = 100;
+    uint8_t level = (uint8_t)((percent * HW_LED_MAX_BRIGHTNESS + 50) / 100);
+    if (percent && !level) level = 1;                    // only 0 % is off
     if (FastLED.getBrightness() != level) { FastLED.setBrightness(level); dirty = true; }
 }
 void leds_clear(void) { for (int i = 0; i < HW_NUM_LEDS; i++) if (!(HW_LED_NOT_APP >> i & 1)) put(i, led_color_t{0, 0, 0}); }

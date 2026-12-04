@@ -174,5 +174,6 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
         }
     if (preview) pot_preview(app, preview_idle);
     else { pot_leds(app); enc_led(app, now_ms); }
+    leds_set_brightness(app->rack.cfg.led_pct);              // (the MACHINE tab's LEDs)
     leds_show();                                             // the driver sends only when something changed
 }

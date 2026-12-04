@@ -1,7 +1,7 @@
 #pragma once
 // The link between hardware controls and what they do: ONE table (bindings.c). Changing what a button, encoder or knob does
-// means changing a row there; no other file needs to know which control triggers which action. The keys of the matrix are the
-// exception: their functions come from the key layout chosen at run time (core/keymap.h), with the same actions.
+// means changing a row there; no other file needs to know which control triggers which action. The keys (the matrix's,
+// Play, B1..B3) are the exception: their functions come from the key layout chosen at run time (core/keymap.h), with the same actions.
 //
 //   control (a role: core/controls.h) + kind of event + modifier state  ->  action + argument
 //

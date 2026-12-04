@@ -50,7 +50,7 @@
 #define HW_LED_MAX_BRIGHTNESS 51   // 20 % of 255: the user's limit (power: full white on 36 LEDs ~2 A browns out the board / USB). The driver never exceeds it
 #endif
 #ifndef HW_LED_BRIGHTNESS
-#define HW_LED_BRIGHTNESS HW_LED_MAX_BRIGHTNESS   // at boot: the cap (leds_set_brightness may lower it; nothing calls it yet)
+#define HW_LED_BRIGHTNESS HW_LED_MAX_BRIGHTNESS   // at boot: the cap (leds_set_brightness lowers it)
 #endif
 
 // Soft power-off. The power button is a latching push switch (user, 2026-10-11): down = on. PWR_SENSE reads HW_PWR_SENSE_ON while it

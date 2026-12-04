@@ -1,4 +1,4 @@
-// The KEYS tab of the menu: what every key of the matrix does (core/keymap.h). Layout picks one of the built-in layouts or User 1..4; Key
+// The KEYS tab of the menu: what every key does, the panel's buttons Play, B1..B3 too (core/keymap.h). Layout picks one of the built-in layouts or User 1..4; Key
 // picks a key (pressing a key on the board does the same); Func gives it a function (on a built-in layout: copied into the User layout
 // chosen last, a popup says which); Reset goes back to the first layout. On the right: the list of the keys with their functions, the
 // selected one highlighted. Saved to the card when the tab is left.
@@ -6,17 +6,14 @@
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
 #include "core/keymap.h"
+#include "core/modifiers.h"
 #include "core/controls.h"
 #include <stdio.h>
 
-// "F1".."F8" for the function row, then "A1".."D8" for the note rows from the top.
-static void key_label(int key, char *out, int n) {
-    const int r = key / KEY_COLS, c = key % KEY_COLS;
-    if (r == 0) snprintf(out, (size_t)n, "F%d", c + 1);
-    else        snprintf(out, (size_t)n, "%c%d", 'A' + r - 1, c + 1);
-}
+// "F1".."F8" for the function row, "A1".."D8" for the note rows from the top, then "Play", "B1".."B3" (the MODIFIERS tab's names).
+static void key_label(int key, char *out, int n) { modifiers_ctl_name(keymap_ctl_of(key), out, n); }
 
-static bool present(int key) { return controls_key_present(key / KEY_COLS, key % KEY_COLS); }
+static bool present(int key) { return key < KEYMAP_BTN ? controls_key_present(key / KEY_COLS, key % KEY_COLS) : controls_present(keymap_ctl_of(key)); }
 
 static void layout_value(const ui_ctx_t *c, char *out, int n) { (void)c; snprintf(out, (size_t)n, "%s", keymap_layout_name(keymap_layout())); }
 static bool layout_adjust(const ui_ctx_t *c, int dir) {
@@ -28,8 +25,8 @@ static bool layout_adjust(const ui_ctx_t *c, int dir) {
 static void key_value(const ui_ctx_t *c, char *out, int n) { key_label(c->ui->key_cur, out, n); }
 static bool key_adjust(const ui_ctx_t *c, int dir) {
     int k = c->ui->key_cur;
-    for (int i = 0; i < KEY_COUNT; i++) {                     // the next key the board has
-        k = (k + dir + KEY_COUNT) % KEY_COUNT;
+    for (int i = 0; i < KEYMAP_KEYS; i++) {                     // the next key the board has
+        k = (k + dir + KEYMAP_KEYS) % KEYMAP_KEYS;
         if (present(k)) break;
     }
     c->ui->key_cur = k;
@@ -67,17 +64,17 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     const int lh = gui_text_h(g) + 1;
     const int lines = (box.h - 2) / lh;
-    int keys[KEY_COUNT], n = 0, sel = 0;
-    for (int k = 0; k < KEY_COUNT; k++) if (present(k)) { if (k == c->ui->key_cur) sel = n; keys[n++] = k; }
+    int keys[KEYMAP_KEYS], n = 0, sel = 0;
+    for (int k = 0; k < KEYMAP_KEYS; k++) if (present(k)) { if (k == c->ui->key_cur) sel = n; keys[n++] = k; }
     int first = sel - lines / 3;
     if (first > n - lines) first = n - lines;
     if (first < 0) first = 0;
     for (int i = 0; i < lines && first + i < n; i++) {
         const int k = keys[first + i];
-        char name[6], fn[12], line[20];
+        char name[8], fn[12], line[24];
         key_label(k, name, sizeof name);
         keymap_fn_name(keymap_get(k), fn, sizeof fn);
-        snprintf(line, sizeof line, "%-3s %s", name, fn);
+        snprintf(line, sizeof line, "%-5s%s", name, fn);
         const gui_rect_t r = gui_rect(box.x + 1, box.y + 1 + i * lh, box.w - 2, lh);
         if (k == c->ui->key_cur) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
         u8g2_DrawStr(g, r.x + 2, r.y + lh - 2, line);

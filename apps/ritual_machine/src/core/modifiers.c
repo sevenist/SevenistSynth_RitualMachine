@@ -9,7 +9,7 @@
 #include <string.h>
 
 static mod_entry_t g_e[MODL_COUNT][CTL_COUNT];          // the set in use
-static unsigned    g_rev, g_user_rev;                   // every change; a change of a User layout's set (keys.cfg holds those)
+static unsigned    g_rev, g_user_rev, g_base_rev;       // every change; a User layout's set (keys.cfg holds those); the built-in layouts' (ui.cfg)
 
 /* ---------------- the controls ---------------- */
 
@@ -133,7 +133,7 @@ static const struct { uint8_t act; int8_t arg; const char *name; const char *tok
 static bool key_fn_ok(key_fn_t f) { return f.act != ACT_SHIFT && f.act != ACT_MOD; }
 
 // Knobs can also drive these GENERAL settings straight from the list (the ones that change live; any other parameter needs learn).
-static const uint8_t knob_cfgs[] = {CFGP_VOLUME, CFGP_SPEAKER, CFGP_OUTPUT, CFGP_GLIDE, CFGP_LEGATO, CFGP_PATCH, CFGP_KNOB_MODE};
+static const uint8_t knob_cfgs[] = {CFGP_VOLUME, CFGP_SPEAKER, CFGP_OUTPUT, CFGP_GLIDE, CFGP_LEGATO, CFGP_PATCH, CFGP_KNOB_MODE, CFGP_LEDS};
 #define N_KNOB_CFGS ((int)(sizeof knob_cfgs / sizeof knob_cfgs[0]))
 
 int modifiers_fn_count(control_id_t c) {
@@ -239,18 +239,20 @@ static void load(int k) {                               // set k -> g_e
     for (int i = 0; i < s->n; i++) g_e[s->d[i].lc / CTL_COUNT][s->d[i].lc % CTL_COUNT] = s->d[i].e;
 }
 static void switch_to(int k) { if (k != g_set) { store(g_set); g_set = k; load(k); } }   // (no revision: the same layers come back)
-static void edited(void) { g_rev++; if (g_set != 0) g_user_rev++; }   // an entry of the set in use changed
+static void changed_set(int k) { g_rev++; if (k != 0) g_user_rev++; else g_base_rev++; }
+static void edited(void) { changed_set(g_set); }   // an entry of the set in use changed
 
 void modifiers_init(void) {
     set_defaults();
     memcpy(g_def, g_e, sizeof g_def);
     memset(g_sets, 0, sizeof g_sets);
     g_set = 0;
-    g_rev++;
+    changed_set(0);
 }
 
 void modifiers_reset(void) { memcpy(g_e, g_def, sizeof g_e); edited(); }
 unsigned modifiers_user_rev(void) { return g_user_rev; }
+unsigned modifiers_base_rev(void) { return g_base_rev; }
 
 void modifiers_use_set(int k) {
     if (k < 0 || k >= MODS_SETS || k == g_set) return;
@@ -264,8 +266,7 @@ void modifiers_copy_set(int from, int to) {
     store(g_set);
     g_sets[to] = g_sets[from];
     if (to == g_set) load(to);
-    g_rev++;
-    if (to != 0) g_user_rev++;
+    changed_set(to);
 }
 
 int modifiers_set_to_text(int k, char *buf, int cap) {
@@ -284,8 +285,7 @@ void modifiers_set_from_text(int k, const char *txt) {
     modifiers_from_text_begin();
     for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) modifiers_from_line(line);
     switch_to(was);
-    g_rev++;
-    if (k != 0) g_user_rev++;
+    changed_set(k);
 }
 
 mod_entry_t modifiers_get(int layer, control_id_t c) {

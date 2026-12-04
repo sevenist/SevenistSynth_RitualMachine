@@ -152,6 +152,7 @@ static void init_answer(void *ctx, bool yes) {
     const synth_config_t machine = app->rack.cfg;            // the machine's settings stay (ui.cfg)
     rack_init_startup(&app->rack);
     app->rack.cfg.volume = machine.volume; app->rack.cfg.mono = machine.mono; app->rack.cfg.speaker = machine.speaker; app->rack.cfg.knob_mode = machine.knob_mode;
+    app->rack.cfg.led_pct = machine.led_pct;
     synth_params_default(&app->params);
     sound_replaced(app, true);
     set_preset(app, "", false);

@@ -22,12 +22,14 @@ typedef enum {
 } synth_type_t;
 
 #define FM_PATCH_COUNT 128      // the 128 DX7 factory patches
+#define LED_PCT_MIN 15           // under it the dim idle colours fall under the LEDs' lowest step and go dark (the user, 2026-12-04)
 #define SYNTH_MAX_VOICES 8      // Modular / FM
 #define SYNTH_STR_MAX_VOICES 32 // Strings (the engine's ceiling, ENGINE_MAX_VOICES)
 
 typedef enum {
     CFGP_TYPE, CFGP_PATCH, CFGP_VOICES, CFGP_GLIDE, CFGP_LEGATO, CFGP_VOLUME, CFGP_OUTPUT, CFGP_SPEAKER,    // GENERAL tab
     CFGP_KNOB_MODE,                                                                                        // GENERAL tab: column knobs catch the value or set it at once
+    CFGP_LEDS,                                                                                             // MACHINE tab: the brightness of every LED
     CFGP_GENERAL_COUNT,
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
@@ -48,6 +50,7 @@ typedef struct {
     float   volume;      // master volume 0..2 (applied at the very end of the chain, after the master effects)
     uint8_t mono;        // 0 = stereo output, 1 = (L + R) / 2 on both channels
     uint8_t speaker;     // built-in loudspeaker level in 5 % steps: 0 = off (amplifier shut down), 1..20 = 5..100 % (the board scales the channel that feeds it)
+    uint8_t led_pct;     // the LEDs' brightness in % of the board's limit, LED_PCT_MIN .. 100 in 5 % steps (hal_leds.h leds_set_brightness)
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;
 

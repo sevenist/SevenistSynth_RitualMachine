@@ -8,16 +8,17 @@
 //            (left / right: "OSC", "OSC TUNE", "OSC DEST" while it modulates, then SET: the hidden settings and Reset), the page's picture,
 //            then its rows, as on the old pages: push latches a value (the joystick or encoder B changes it), flips a two-state row (a motion
 //            sequencer step's On, a lane's Mode / Pol), asks for Reset; the EG's point and the motion sequencer's lane and step are rows.
-//            A value a modulator drives shows "~" (and an amber line in colour).
-//            Mod + Select puts the value on the module's wide tile of the map (zoom 1), where R1..R3 drive it, or takes it off
-//            (synth_ui_node_show_toggle); a value on the tile shows "R1".."R3" at the right end of its label.
+//            A value a modulator drives shows "~" (amber in colour).
+//            R1..R3 drive the page's values that have a bar, from the top (2026-12-04, page_knobs): each shows its "R1".."R3" and that
+//            knob's colour. Past the third, the cursor on a value gives it its knob. A page with none: the map tile's values, as elsewhere.
+//            Mod + Select puts the value on the module's wide tile of the map (zoom 1), or takes it off (synth_ui_node_show_toggle).
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
 // The voice's page (2026-11-27: the synth's own page that was the main view's): VALUES only. FM's voice: FM SYNTH (Patch, Algo, Fb, Vol: the operator tree), then each operator's OPn (Lvl, Crs, Fine, Fix:
 // the tree, the operator marked) and OPn ENV (Pt, Lvl, Time: its envelope). Strings': STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER,
 // AMP ENV. MULTI has no list of values: its table is the page (Vox above it; the cells: the MULTI section below).
-// The values R1..R3 drive show "R1".."R3" (synth_ui_node_r_target: fixed, Mod + Select does nothing there).
+// Its wide tile's values are fixed (synth_ui_node_r_target: Mod + Select does nothing there).
 // Back: the map, the cursor on this node.
 //
 // The PICK list: the modulators of the rack (and the oscillators: FM), each with where it goes now; "To" picks which parameter of this module
@@ -65,6 +66,7 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
 
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
+    r.w -= ui_marks_w(g, c->ui);                                                   // (the corner: the battery, the modifier held)
     if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "STR", is_fm(c) ? "FM synth" : "strings", UC_SRC); return; }
     char name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
@@ -111,6 +113,55 @@ static int row_param(const page_t *pg, int i) {
     return p >= 0 && p < MOD_PARAM_MAX ? p : -1;
 }
 
+// A value R1..R3 can sweep: it has a bar (not a list, a switch, a selector; FM's volume has its own knob).
+static bool row_sweeps(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int i, macro_t *t) {
+    if (!ui_page_row_knobbable(rack, pg, i + 1) || !ui_page_row_target(ui, rack, pg, i + 1, t)) return false;
+    switch (t->kind) {
+        case MACRO_MODULE: return rack_mparam_is_continuous((module_type_t)rack->slot[pg->slot].type, t->prm);
+        case MACRO_GLOBAL: return param_is_continuous((param_id_t)t->prm);
+        case MACRO_FM:     return t->id == DX7_GLOBAL_OP || t->prm != DXV_FIXED;
+        default:           return false;
+    }
+}
+
+// The rows R1..R3 drive on page `pg` (row[k]: R(k+1)'s, 0-based, -1 none): three of the values that sweep, the first ones, or the cursor's
+// and the two before it when it is further down. A value keeps its knob wherever the cursor is: the 1st and 4th R1, the 2nd and 5th R2 ...
+// Returns how many values sweep.
+static int page_knobs(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row[RACK_SHOWN]) {
+    int sweep[VALUES], n = 0, cur = 0;
+    macro_t t;
+    for (int k = 0; k < RACK_SHOWN; k++) row[k] = -1;
+    for (int i = 0; i < pg->count && i < VALUES; i++) {
+        if (!row_sweeps(ui, rack, pg, i, &t)) continue;
+        if (i <= ui->row - 1 - E_V0) cur = n;                                       // (the cursor on it, or under it)
+        sweep[n++] = i;
+    }
+    const int first = cur < RACK_SHOWN ? 0 : cur - (RACK_SHOWN - 1);
+    for (int j = first; j < n && j < first + RACK_SHOWN; j++) row[j % RACK_SHOWN] = sweep[j];
+    return n;
+}
+
+int synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t) {
+    const int node = ui->map_at - 1;
+    if (k < 0 || k >= RACK_SHOWN || !ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_pick || ui->map_page != 0 ||
+        !synth_ui_node_has_page(rack, node)) return -1;
+    page_t pg;
+    int row[RACK_SHOWN];
+    page_on_show(ui, rack, node, &pg);
+    if (!page_knobs(ui, rack, &pg, row)) return -1;
+    return row[k] >= 0 && row_sweeps(ui, rack, &pg, row[k], t) ? 1 : 0;
+}
+
+// The knob of row i: 1..3, 0 none. *tick: where it stands until it has caught the value, else -1.
+static int row_knob(const ui_ctx_t *c, const page_t *pg, int i, float *tick) {
+    int row[RACK_SHOWN], k = RACK_SHOWN;
+    page_knobs(c->ui, c->rack, pg, row);
+    while (k > 0 && row[k - 1] != i) k--;
+    const uint8_t key = is_own(c) ? own_key(node_of(c)) : slot_of(c)->id;
+    if (k == 0 || c->ui->focus_id != key || synth_ui_r_knob_caught(c->ui, c->rack, k - 1, tick)) *tick = -1.0f;
+    return k;
+}
+
 // The page picker: the page's name without the module's number ("FILT ENV"; the synth's own pages whole: "OP2 ENV"), which of how many.
 static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)latched;
@@ -122,7 +173,7 @@ static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     char title[28], at[8];
     snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
     snprintf(at, sizeof at, "%d/%d", i + 1, n);
-    uw_value_row(g, st, r, title, at, -1.0f, family_of(c), focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
+    uw_value_row(g, st, r, title, at, -1.0f, family_of(c), focused ? GUI_FOCUSED : GUI_PLAIN, false, 0, -1.0f);
 }
 static bool page_adjust(const ui_ctx_t *c, int dir) {
     int n;
@@ -176,22 +227,16 @@ static bool modulated(const ui_ctx_t *c, int i) {
 
 static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(type_of(c)); }
 
-static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
-
-// A row of the synth's own settings (the AMP's, the voice's): its text, a bar for a value read exactly (not a list: Wav, Patch), "R1".."R3"
-// on the values R1..R3 drive (with the tick until caught, while the node is the focus).
+// A row of the synth's own settings (the voice's): its text, a bar for a value read exactly (not a list: Wav, Patch), its knob.
 static void global_row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, const page_t *pg, gui_state_t state) {
-    char v[24], label[16];
+    char v[24];
     const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, pg, c->arg + 1, v, sizeof v);
-    macro_t t, rt;
+    macro_t t;
     const bool has = ui_page_row_target(c->ui, c->rack, pg, c->arg + 1, &t);
-    int k = has ? RACK_SHOWN : 0;
-    while (k > 0 && !(synth_ui_node_r_target(c->rack, node_of(c), k - 1, &rt) && rt.kind == t.kind && rt.id == t.id && rt.prm == t.prm)) k--;
-    if (k > 0) snprintf(label, sizeof label, "%s R%d", lab, k); else snprintf(label, sizeof label, "%s", lab);
-    float knob = -1.0f;
-    if (k > 0 && c->ui->focus_id == own_key(node_of(c)) && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
+    float knob;
+    const int k = row_knob(c, pg, c->arg, &knob);
     const float frac = has ? synth_ui_target_peek(c->params, c->seq, c->rack, &t) : -1.0f;
-    uw_value_row(g, st, r, label, v, frac, k > 0 ? knob_col[k - 1] : family_of(c), state, false, knob);
+    uw_value_row(g, st, r, lab, v, frac, family_of(c), state, false, k, knob);
 }
 
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
@@ -201,10 +246,14 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const gui_state_t state = latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
     if (pg.slot == GLOBAL_PAGE) { global_row_draw(g, st, c, r, &pg, state); return; }
     const rack_slot_t *s = slot_of(c);
+    float knob;                                                                      // ("R1".."R3" and that knob's colour)
+    const int k = row_knob(c, &pg, c->arg, &knob);
     if (prm < 0) {                                                                   // a selector, Reset, a hand-drawn page's row: its text
         char v[24];
+        macro_t t;                                                                   // (the EG's point: values, with their bar)
+        const float f = k && ui_page_row_target(c->ui, c->rack, &pg, c->arg + 1, &t) ? rack_mparam_norm(s, t.prm) : -1.0f;
         const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, v, sizeof v);
-        uw_value_row(g, st, r, lab, v, -1.0f, ui_family(type_of(c)), state, false, -1.0f);
+        uw_value_row(g, st, r, lab, v, f, ui_family(type_of(c)), state, false, k, knob);
         return;
     }
     char val[16];
@@ -213,15 +262,7 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (is_depth(c, prm)) { rack_depth_format(c->rack, node_of(c), val, sizeof val); frac = rack_depth_norm(c->rack, node_of(c)); }   // as on its own page
     if (s->type == MOD_SAMPLER && prm == MP_SM_FILE) ui_page_row_text(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, val, sizeof val);
     const char *name = rack_slot_mparam_label(s, prm);
-    int shown[RACK_SHOWN], k = RACK_SHOWN;                                           // on the map's wide tile: "R1".."R3", the knob's colour
-    synth_ui_map_shown(c->rack, node_of(c), shown);
-    while (k > 0 && shown[k - 1] != prm) k--;
-    char label[16];
-    if (k > 0) snprintf(label, sizeof label, "%s R%d", name, k);
-    else snprintf(label, sizeof label, "%s", name);
-    float knob = -1.0f;                                                              // R1..R3 drive it and have not caught it: a tick
-    if (k > 0 && slot_of(c)->id == c->ui->focus_id && synth_ui_r_knob_caught(c->ui, c->rack, k - 1, &knob)) knob = -1.0f;
-    uw_value_row(g, st, r, label, val, frac, k > 0 ? knob_col[k - 1] : ui_family(type_of(c)), state, modulated(c, prm), knob);
+    uw_value_row(g, st, r, name, val, frac, ui_family(type_of(c)), state, modulated(c, prm), k, knob);
 }
 
 // Left / right (dir +1 / -1): one step, as on the old pages (the depth in its target's unit, the sampler's File and Slice kept to what
@@ -278,7 +319,7 @@ static void mvox_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     snprintf(label, sizeof label, "Vox (%d key%s)", keys, keys == 1 ? "" : "s");           // the keys that sound together
     param_format(c->params, P_STR_VOX, v, sizeof v);
     uw_value_row(g, st, r, label, v, param_norm(c->params, P_STR_VOX), UC_SRC, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN,
-                 false, -1.0f);
+                 false, 0, -1.0f);
 }
 
 static void mhead_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
@@ -536,7 +577,7 @@ static bool node_back(const ui_ctx_t *c) {
 #define TABS_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 1}}
 #define PAGE_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
 #define PIC_BOX   {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {28, UN_PCT, 0}}
-#define ROW_FIRST {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}          // under the picture
+#define ROW_FIRST {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 3}}          // under the picture
 #define ROW_NEXT  {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {0, UN_SAME, 0}}
 #define PORT_FIRST {PL_BELOW, UI_REF(E_TABS), {0, UN_PX, 0}, {3, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 1}}   // under the tabs
 #define LIST (EF_SCROLL | EF_HIDE_WHEN_DISABLED)
@@ -570,7 +611,7 @@ static const el_def_t node_el[E_COUNT] = {
 };
 _Static_assert(VALUES == 6 && PORTS == 10 && LINES == 4 && CELLS == 9, "the tables below list them");
 
-const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, node_move, NULL};
+const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, node_move, true};
 
 /* ---------------- PICK ---------------- */
 
@@ -583,6 +624,7 @@ static int sources(const ui_ctx_t *c, int *out) {
 
 static void pick_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
+    r.w -= ui_marks_w(g, c->ui);
     char t[24], name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
     snprintf(t, sizeof t, "PATCH %s", name);
@@ -598,7 +640,7 @@ static bool to_adjust(const ui_ctx_t *c, int dir) {
 static void to_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     char v[20];
     to_value(c, v, sizeof v);
-    uw_value_row(g, st, r, "To", v, -1.0f, UC_MOD, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, false, -1.0f);
+    uw_value_row(g, st, r, "To", v, -1.0f, UC_MOD, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, false, 0, -1.0f);
 }
 
 // Where a source goes now: "-> FL2 Res", or "free".
@@ -670,4 +712,4 @@ static const el_def_t pick_el[K_COUNT] = {
     SRC(0, SRC_FIRST), SRC(1, ROW_NEXT), SRC(2, ROW_NEXT), SRC(3, ROW_NEXT), SRC4(4), SRC4(8), SRC4(12),
 };
 
-const screen_def_t scr_pick_screen = {pick_el, K_COUNT, true, true, NULL, pick_back, NULL, NULL, NULL};
+const screen_def_t scr_pick_screen = {pick_el, K_COUNT, true, true, NULL, pick_back, NULL, NULL, NULL, true};

@@ -4,7 +4,7 @@
 // What it holds: the rack (modules, their values, rows, Para, targets, the motion sequences), the MIX, the synth type and its voice
 // settings (voices, glide, legato), the amp envelope and the other global sound values, the Strings settings, the FM patch being
 // edited (FM type only), a sampler's file by NAME (the catalog index changes from one start to the next), the macros and the joystick's
-// X / Y bindings. What it does not: the machine's settings (volume, output, speaker, knob mode, key layout, LED colours, the Shift /
+// X / Y bindings. What it does not: the machine's settings (volume, output, speaker, knob mode, LED brightness, key layout, LED colours, the Shift /
 // Mod layers: ui.cfg and keys.cfg).
 //
 // Two kinds of file use it:

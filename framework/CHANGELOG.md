@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-03: `leds_set_brightness` takes a percentage
+
+- `hal_leds.h`: 0 (off) .. 100 % of the board's limit (`HW_LED_MAX_BRIGHTNESS`), so an app need not know the limit. It was 0..255, cut at
+  the limit, and nothing called it. An app that does not call it keeps the limit, as before.
+
 ## 2026-12-03: PNoise and the Plaits drums
 
 Cycles per 32-frame block, one voice, on HWV2 (A3, held):

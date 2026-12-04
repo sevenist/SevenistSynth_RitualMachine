@@ -123,6 +123,7 @@ typedef struct {
     int rack_cur;   // selected rack slot (== rack.count: the empty slot at the end)
     int rack_scroll; // first visible cell of the rack strip
     int rack_type;  // module type that Insert will add
+    int mod_type;   // ... and the modulator Add mod will (the map's node menu)
     int rack_row;   // RACK tab (ADR-041): the row whose cell is selected (the menu acts on it)
     int rack_col[RACK_ROWS];    // the selected column of each row (row M: the MIX, its modules, the + cell, the OUT; a branch: its modules, the + cell)
     bool rack_menu; // the push menu of the selected cell is open
@@ -134,8 +135,9 @@ typedef struct {
     uint8_t map_menu;   // ... the rack's cell menu opened on the map: the map's focus to come back to (node + 1); 0: not from the map
     int8_t  map_zoom;   // ... the map's zoom (scr_map.c): 0 tiles, 1 wide tiles with more values, -1 / -2 the floating graph (synth_ui_map_zoom)
     uint32_t now_ms;    // the app's clock for the frame being drawn (set by the app; the map's animation); 0: none (a step a frame)
-    uint8_t map_act;    // ... zoomed out, what a push is doing (scr_map.c MAP_ACT_*): the node's menu, a Connect choosing its target, then its parameter
-    uint8_t map_src;    // ... the Connect's source: its node + 1 (a module's is its slot; the voice: NAV_VOICE)
+    uint8_t map_act;    // ... what a push is doing (scr_map.c MAP_ACT_*): the node's menu, a Connect choosing its target, then its parameter, Insert placing the new module
+    uint8_t map_src;    // ... the Connect's source: its node + 1 (a module's is its slot; the voice: NAV_VOICE); Insert: the node the new module is by
+    bool    map_after;  // ... Insert: the new module is after that node, else before it
     uint8_t map_cable;  // ... the cable it just made (its parameter, its depth or level: MAP_ACT_CABLE): its index + 1
     char    rack_msg[28];  // what the map just did or refused ("Connect cancelled"), for the app to show (a popup); "" = nothing
     int  fm_op;            // FM editor: selected operator 0..5
@@ -286,6 +288,9 @@ int  synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]);
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n);
 // The map zoomed out is still moving (its nodes settling): the app draws frames until it stops.
 bool synth_ui_map_animating(const synth_ui_t *ui);
+// Every step of the app: a cable choosing its target or a module being placed (Insert) when another screen came up ends as with Back (the
+// module is taken out again). True when something was.
+bool synth_ui_map_watch(synth_ui_t *ui, rack_t *rack);
 
 // Knobs (value 0..INPUT_VALUE_MAX = the whole range of the parameter). All return true when a sound value changed.
 bool synth_ui_knob_row(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int row, int value);   // row 1..4 of the current page
@@ -317,11 +322,15 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
 void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const mapping_t *tgt);
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K1..K4 set the screen's values (the sequencer's step), not macros
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
+// While its page is open (2026-12-04): the values of the page on show (synth_ui_node_page_r_target).
 #define SYNTH_UI_FOCUS_VOICE 0xFD                                   // (no module has that id: they are numbered 1..RACK_MAX)
 int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the voice)
 // What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Algo Fb; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t);
 bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the voice while on the map
+// What R(k+1) drives on the node page on show (scr_node.c, page_knobs): 1 = *t, 0 = nothing in that place, -1 = no page open, or one with no
+// value to sweep (the motion sequencer's, MULTI, PORTS): the tile's values then.
+int  synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);
 int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
 bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);
 bool synth_ui_r_knob_caught(const synth_ui_t *ui, const rack_t *rack, int k, float *knob);   // knob: where it stands, 0..1 (-1: not moved yet)
@@ -345,6 +354,10 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 // The marks at the right end of a header (both sections): the battery (ui->batt_pct), the modifier held (ui->layer_held). Returns the
 // width they took, so the header's own right-hand text goes left of it.
 int  ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui);
+// The same on a screen with no header (the RACK tab): in the top right corner, over whatever is there. ui_marks_w: the room they take.
+int  ui_marks_w(u8g2_t *g, const synth_ui_t *ui);
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui);
+#define UI_MARKS_H 11                                         // ... and their height
 bool synth_ui_set_volume(synth_ui_t *ui, rack_t *rack, int value);                                              // master volume
 // Macros. macro: knob `knob` (a slot as for knob_target) plays macro k (every destination, no catch); macro_row: col knob row 1..4 plays it
 // with the catch on its first destination; macro_step: an encoder, n steps of every destination.

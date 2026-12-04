@@ -126,39 +126,68 @@ void ui_legend_draw(u8g2_t *g, const legend_cell_t cell[SYNTH_UI_COL_KNOBS]) {
 #define BATT_W 12                    // the battery: a 10 x 7 body and its 2 px nub
 #define BATT_H 7
 
-int ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui) {
-    const uint8_t color = g->draw_color;                                  // XOR: seen on a plain header and on a focused (filled) one
-    u8g2_SetDrawColor(g, 2);
+// Drawn from `right` to the left, or (draw false) only measured: the room they take.
+static int marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui, bool draw) {
+    const uint8_t color = g->draw_color, mode = g->font_decode.is_transparent;   // XOR: seen on a plain header and on a focused (filled) one
     int x = right;
+    if (draw) { u8g2_SetDrawColor(g, 2); u8g2_SetFontMode(g, 1); }                 // (transparent: a letter XORs its own pixels, not its cell)
     if (ui->batt_pct >= 0) {                                              // the battery: filled as it is charged, hollow and cut when nearly empty
         x -= BATT_W;
         const int by = y + (h - BATT_H) / 2;
-        u8g2_DrawFrame(g, x, by, BATT_W - 2, BATT_H);
-        u8g2_DrawBox(g, x + BATT_W - 2, by + 2, 2, BATT_H - 4);
         const int fill = (ui->batt_pct * (BATT_W - 6) + 50) / 100;
-        if (fill > 0) u8g2_DrawBox(g, x + 2, by + 2, fill, BATT_H - 4);
-        else u8g2_DrawLine(g, x + 2, by + BATT_H - 3, x + BATT_W - 5, by + 2);   // empty: a stroke across
+        if (draw) {
+            u8g2_DrawFrame(g, x, by, BATT_W - 2, BATT_H);
+            u8g2_DrawBox(g, x + BATT_W - 2, by + 2, 2, BATT_H - 4);
+            if (fill > 0) u8g2_DrawBox(g, x + 2, by + 2, fill, BATT_H - 4);
+            else u8g2_DrawLine(g, x + 2, by + BATT_H - 3, x + BATT_W - 5, by + 2);   // empty: a stroke across
+        }
         x -= 2;
     }
+    const int my = y + (h - LEGEND_LINE_H) / 2;
     if (ui->rec_mark != REC_MARK_NONE) {                                   // recording: armed (framed) or running (inverted)
         const char *m = ui->rec_mark == REC_MARK_ERASE ? "ERS" : "REC";
-        const int w = u8g2_GetStrWidth(g, m) + 3, my = y + (h - LEGEND_LINE_H) / 2;
+        const int w = u8g2_GetStrWidth(g, m) + 3;
         x -= w;
-        if (ui->rec_mark == REC_MARK_ARMED) u8g2_DrawFrame(g, x, my, w, LEGEND_LINE_H);
-        else u8g2_DrawBox(g, x, my, w, LEGEND_LINE_H);
-        u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
+        if (draw) {
+            if (ui->rec_mark == REC_MARK_ARMED) u8g2_DrawFrame(g, x, my, w, LEGEND_LINE_H);
+            else u8g2_DrawBox(g, x, my, w, LEGEND_LINE_H);
+            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
+        }
         x -= 2;
     }
     if (ui->layer_held >= 0) {                                            // a modifier held: "S", "M" or "SM" inverted (the legend shows its layer)
         const char *m = modifiers_layer_mark(ui->layer_held);
-        const int w = u8g2_GetStrWidth(g, m) + 3, my = y + (h - LEGEND_LINE_H) / 2;
+        const int w = u8g2_GetStrWidth(g, m) + 3;
         x -= w;
-        u8g2_DrawBox(g, x, my, w, LEGEND_LINE_H);
-        u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
+        if (draw) {
+            u8g2_DrawBox(g, x, my, w, LEGEND_LINE_H);
+            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
+        }
         x -= 2;
     }
-    u8g2_SetDrawColor(g, color);
+    if (draw) u8g2_SetDrawColor(g, color);
+    if (ui->joy_xy) {                                                     // joystick XY mode is on: 8/ui_xy.png (text when there is no image)
+        const gui_sprite_t *xy = ui_sprite("8/ui_xy");
+        x -= xy ? xy->w : u8g2_GetStrWidth(g, "XY");
+        if (draw && xy) gui_draw_sprite(g, xy, x, y + (h - xy->h) / 2);
+        else if (draw) u8g2_DrawStr(g, x, my + LEGEND_LINE_H - 2, "XY");
+        x -= 2;
+    }
+    if (draw) u8g2_SetFontMode(g, mode);
     return right - x;
+}
+
+int ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui) { return marks(g, right, y, h, ui, true); }
+
+int ui_marks_w(u8g2_t *g, const synth_ui_t *ui) { return marks(g, 0, 0, UI_MARKS_H, ui, false); }
+
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
+    const int w = ui_marks_w(g, ui), W = u8g2_GetDisplayWidth(g);
+    if (!w) return;
+    u8g2_SetDrawColor(g, 0);
+    u8g2_DrawBox(g, W - w, 0, w, UI_MARKS_H);
+    u8g2_SetDrawColor(g, 1);
+    marks(g, W - 1, 0, UI_MARKS_H, ui, true);
 }
 
 /* ---------------- the header's view badge and title (ADR-046 phase 3) ---------------- */

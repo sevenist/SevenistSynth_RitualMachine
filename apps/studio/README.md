@@ -228,7 +228,7 @@ The status line at the bottom says what the control under the pointer is and wha
   part a Modular patch left them is not drawn: it does not play there). A plain line is an audio cable, a dotted one a modulation; a
   module that runs once (Para, a heavy effect, what one of those feeds) has a tinted frame and says "once". The wheel scrolls it;
   the view follows the selection.
-- **Adding a module:** drag it from the list onto a module (a processor goes after it, on its first cable out; a modulator
+- **Adding a module:** drag it from the list onto a module (a processor goes after it, between it and all it goes to; a modulator
   modulates its first value; a source feeds it), onto OUT (at the end of the signal) or onto the empty ground (no cables yet); or
   double click it / Enter: as a drop on the selection. A right click on the empty ground: Paste, Select all, Add (the common
   modules, no cables). The rack's rules hold, and a refusal says why: 24 modules at most, a resonator never after what runs once,
@@ -240,9 +240,9 @@ The status line at the bottom says what the control under the pointer is and wha
 - **A module's menu (right click):** Insert before..., Insert after...; Cut, Copy, Paste, Duplicate, Delete; Random values, Vary
   values, Init values; Para, and with it Env trig; Remove its cables.
 - **Insert** (the board's rules, `rack_insert_by`): a menu of the types that place takes, in the list's groups (one the rack would
-  refuse there is greyed). Before what takes audio: a processor on its first audio cable in (none: cabled into it); before a source
-  or a modulator: a modulator on its first value; after an audio module or the voice: a processor on its first cable out (none:
-  cabled from it into OUT). A right click on OUT is Insert before it (the end of the signal), on the voice Insert after it. Every
+  refuse there is greyed). Before what takes audio: a processor between it and all that goes into it (none: cabled into it); before a
+  source or a modulator: a modulator on its first value; after an audio module or the voice: a processor between it and all it goes to
+  (none: cabled from it into OUT). A right click on OUT is Insert before it (the end of the signal), on the voice Insert after it. Every
   module has Insert before; Insert after is on what makes audio.
 - **Cables:** drag the small square on a module's (or the voice's) right edge onto another module or OUT: a menu says what it can
   do there (its audio in, a Mixer's input 1..4; "Modulate <value>" for a modulator or an oscillator; a refusal and why). A knob's

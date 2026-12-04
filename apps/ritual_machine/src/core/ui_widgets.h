@@ -43,8 +43,11 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family);
 void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, bool focused);
+// A value's row on the node page: its label and text, under them its bar as on the wide tiles (frac < 0: none, a list value), in `family`.
+// modulated: "~" after the label, amber. r_knob 1..3: R1..R3 drive it: "R1" after the label and the bar in that knob's colour, its LED's
+// (0: none). knob >= 0: that knob has not caught it yet: the bar is dim, as its LED, and a tick marks where the knob stands.
 void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label, const char *value, float frac, ui_colour_t family,
-                  gui_state_t state, bool modulated, float knob);   // knob >= 0: a knob not caught yet stands there (a tick)                            // frac < 0: no bar (a list value)
+                  gui_state_t state, bool modulated, int r_knob, float knob);
 // A row of a menu or a page in colour (the node page's look): its label left and its value right on a tile; focused: the cursor's frame;
 // latched: the value <between> in the accent, an accent frame; dim: a value that does not apply (n/a). One colour: the drawing kit's
 // field (gui_draw_field_state), as before.

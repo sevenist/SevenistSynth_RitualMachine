@@ -1,4 +1,4 @@
-// Where an input event goes: a matrix key takes its function from the key layout (core/keymap.h), the other controls theirs from the
+// Where an input event goes: a key (the matrix's, Play, B1..B3) takes its function from the key layout (core/keymap.h), the other controls theirs from the
 // binding table (core/bindings.h), after the Shift / Mod layers (app_layers.c). The joystick is four buttons, or an XY controller.
 #include "app/app_internal.h"
 #include "core/keymap.h"
@@ -21,17 +21,16 @@ static void app_dispatch(app_t *app, input_event_t e) {
     }
 }
 
-// Every control but the matrix keys and the joystick axes.
+// Every control but the keys and the joystick axes.
 static void control_event(app_t *app, input_event_t e) {
     if (e.kind == IN_RELEASE) { app_seq_note_up(app, e.ctl); app_seq_erase_up(app, e.ctl); app_menu_up(app, e.ctl); app_push_up(app, e.ctl); app_note_off(app, e.ctl); app_dispatch(app, e); return; }   // a layer may have started a note on it
     if (app_curves_tab_knob(app, e) || app_mods_tab_select(app, e) || app_layer_event(app, e) || app_map_knob(app, e)) return;
     app_dispatch(app, e);
 }
 
-/* ---------------- the matrix keys: their function comes from the key layout (core/keymap.h) ---------------- */
+/* ---------------- the keys: their function comes from the key layout (core/keymap.h) ---------------- */
 
-static void key_event(app_t *app, input_event_t e, uint32_t now) {
-    const int key = e.ctl - CTL_KEY_FIRST;
+static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
     if (e.kind == IN_RELEASE) {
         app_seq_note_up(app, e.ctl);                        // (the key is up, whether its note is latched or not: Rec, app_seq.c)
         app_seq_erase_up(app, e.ctl);
@@ -51,12 +50,16 @@ static void key_event(app_t *app, input_event_t e, uint32_t now) {
     if (e.ctl == KEYMAP_RESET_KEY && now - app->boot_ms < KEYMAP_RESET_WINDOW_MS) { app->reset_held = true; app->reset_since = now; }
     const key_fn_t f = keymap_get(key);
     const bool modifier = f.act == ACT_SHIFT || f.act == ACT_MOD;      // a modifier key is always itself (a layer never takes it)
-    if (synth_ui_on_keys_tab(&app->ui, &app->rack)) {       // the KEYS tab: a key selects itself in the list; only notes, the modifiers and Menu still act
+    const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack), mods_tab = synth_ui_on_mods_tab(&app->ui, &app->rack);
+    const bool header = app->ui.row == 0;                   // (the focus on the header: no key is being chosen)
+    const bool back = f.act == ACT_BACK && (header || (keys_tab && app->ui.key_cur == key) || (mods_tab && app->ui.mods_ctl == e.ctl));   // (Back twice: the second goes back)
+    const bool popup = popup_modal(&app->popup);            // (a popup takes the key)
+    if (keys_tab && !back && !popup) {                      // the KEYS tab: a key selects itself in the list; only notes, the modifiers and Menu still act
         app->ui.key_cur = key;
         app->dirty = true;
         if (f.act != ACT_NOTE && !modifier && f.act != ACT_MENU) return;
     }
-    if (!modifier && f.act != ACT_MENU && app_mods_tab_select(app, e) && f.act != ACT_NOTE) return;   // the MODIFIERS tab: the same
+    if (!modifier && f.act != ACT_MENU && !back && !popup && app_mods_tab_select(app, e) && f.act != ACT_NOTE) return;   // the MODIFIERS tab: the same
     if (f.act == ACT_SHIFT) app->in.shift_key = e.ctl;
     if (f.act == ACT_MOD)   app->in.mod_key = e.ctl;
     if (!modifier && app_layer_event(app, e)) return;
@@ -172,13 +175,14 @@ static void joy_repeat(app_t *app, uint32_t now) {
 
 /* ---------------- the step's side ---------------- */
 
-// One input event: a joystick axis, a matrix key, or any other control.
+// One input event: a joystick axis, a key, or any other control.
 void app_input_event(app_t *app, input_event_t e, uint32_t now) {
+    const int key = keymap_key_of(e.ctl);
     if (e.ctl == CTL_JOY_X || e.ctl == CTL_JOY_Y) {
         if (e.ctl == CTL_JOY_X) app->in.axis_x = e.value; else app->in.axis_y = e.value;
         joy_update(app, now);
-    } else if (e.ctl >= CTL_KEY_FIRST && e.ctl <= CTL_KEY_LAST) {
-        key_event(app, e, now);
+    } else if (key >= 0) {
+        key_event(app, e, key, now);
     } else {
         control_event(app, e);
     }

@@ -32,6 +32,7 @@ extern "C" {
 #define KEY_COLS 8
 #define KEY_ROWS 5                                  // row 0 = the function row above the note rows
 #define KEY_COUNT (KEY_ROWS * KEY_COLS)
+#define KEY_BUTTONS 4                               // the panel's buttons: Play, B1, B2, B3 (core/keymap.h: functions from the key layout too)
 #define CTL_KEY(row, col) (CTL_KEY_FIRST + (row) * KEY_COLS + (col))
 
 typedef enum {

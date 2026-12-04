@@ -22,6 +22,32 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-04: the rack's map after the first try on the board (branch `graph-routing`)
+
+- **The map is the whole screen**: no top bar on the RACK tab, only the battery and the modifier held (the recording and XY marks while
+  they are on) in the corner. SOUND and the other screens: Menu (held: the pages of the view), Shift + Menu, Shift + encoder A.
+- **Insert is placed with the joystick**: in a node's menu, Insert with its type (left / right); a push puts the module on the map and
+  the joystick moves it, before and after the nodes; a push leaves it, Back takes it out. Before a module is now before everything that
+  goes into it. A source added chooses where it goes right away.
+- **Add mod** in a module's menu: a modulator of it, then its parameter and depth. From the modulators' "+", the module first.
+- **A menu's changes are heard at once**: a modulation's depth, a cable's level, and every other edit (they waited for the menu to close).
+- **The panel's buttons Play, B1, B2, B3 take any function**, per key layout, in the KEYS tab with the keys (they were fixed). On that tab
+  Back selects itself first; pushed again it goes back. In `keys.cfg`: `key b1 zoom+`.
+- **On a module's page R1..R3 follow the page**: its values that have a bar, from the top (they kept the three of the map's tile). A page
+  with more than three: put the cursor on the fourth and R1 drives it, the fifth R2, the sixth R3. On the map, on PORTS and on every other
+  screen: the tile's three, as before. FM's operators, the multi-stage envelope's points and Strings' pages too.
+- **A module's page in the knobs' colours**: the values R1..R3 drive have a bar and their "R1" in the colour of that knob's LED (it was a
+  dark shade of it); a modulated value's "~" is amber (the amber line looked like a full R1 bar).
+- **Fixed: `ui.cfg` was lost at every start** once a User layout was saved: volume, output, speaker, knob mode, the LEDs' colours and
+  brightness, the jump slots and the built-in layouts' Shift / Mod layers went back to their defaults, on the card too. Reading the User
+  layouts counted as an edit of `ui.cfg`, so it was written over instead of read (since 2026-11-27).
+
+## 2026-12-03: the LEDs' brightness (branch `graph-routing`)
+
+- **SETUP > MACHINE > LEDs**: the brightness of every LED at once (the keys, the pots, the VU meter), 15 to 100 % in 5 % steps (under 15 %
+  the dim colours go dark). 100 % is the brightness the machine had, and the default. Saved with the machine's settings (`ui.cfg`, `bright 100`), not with a sound; a
+  knob can drive it (the Shift / Mod layers). The simulator's panel does not dim.
+
 ## 2026-12-03: PNoise and the Plaits drums cost less (branch `graph-routing`)
 
 - Measured on HWV2, a voice: PNoise -69 %, PBass and PSnare -41 %, PHat2 -36 %, PSnrS -26 %, PBassS and PHat -23 %. The same sounds (the

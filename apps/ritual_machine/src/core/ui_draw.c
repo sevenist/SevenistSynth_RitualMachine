@@ -430,13 +430,23 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
 
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), content_h), st->margin);
     int row_h = gui_row_h(g, st);
+    if (ui->in_rack) {                                                     // a screen with no top bar (the RACK tab): the battery and the marks in the corner
+        const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
+        if (s->no_header) {
+            const ui_ctx_t ctx = {(synth_ui_t *)ui, (rack_t *)rack, 0, (synth_params_t *)p, (seq_t *)seq};   // drawing only reads
+            ui_accent_set(tab_accent(tab_kind(rack, ui->menu_tab)));
+            screen_draw(s, g, st, &ctx, screen);
+            ui_marks_draw(g, ui);
+            return;
+        }
+    }
     gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);                     // the top bar: one 16 px grid row, its last pixel row is the rule
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
 
     // header (row 0), ADR-046 phase 3: the view's badge at the left (its own focus: ui->view_sel), where the page is in the view ("3/19"),
     // then the page selector with arrows (the page's title, or the menu tab's name), the marks at the right
     char title[24];
-    if (ui->in_rack) snprintf(title, sizeof title, "%s%s", tab_name(tab_kind(rack, ui->menu_tab)), ui->rack_dirty ? "*" : "");   // "*": structural edits, applied when the rack's tabs are left
+    if (ui->in_rack) snprintf(title, sizeof title, "%s", tab_name(tab_kind(rack, ui->menu_tab)));
     else { get_page(ui, rack, ui->page, &pg); snprintf(title, sizeof title, "%s", pg.title); }
     const view_t view = synth_ui_view(ui, rack);
     ui_accent_set(ui->in_rack ? tab_accent(tab_kind(rack, ui->menu_tab)) : UC_UTL);
@@ -457,11 +467,6 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     const int used = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);   // the battery, the modifier held
     const gui_rect_t room = gui_rect(x, header.y, header.x + header.w - used - x, header.h);
     ui_header_title(g, room, title, n_pages > 1);
-    if (ui->joy_xy) {                            // joystick XY mode is on: 8/ui_xy.png left of the marks (text when there is no image)
-        const gui_sprite_t *xy = ui_sprite("8/ui_xy");
-        if (xy) gui_draw_sprite(g, xy, header.x + header.w - used - xy->w, bar.y + (GUI_BAR_H - xy->h) / 2);
-        else u8g2_DrawStr(g, header.x + header.w - used - u8g2_GetStrWidth(g, "XY"), gui_text_center(g, header, "XY").y, "XY");
-    }
     u8g2_SetDrawColor(g, 1);
 
     if (ui->in_rack) {                           // every tab of the menu is a declarative screen (ui_screen.h)

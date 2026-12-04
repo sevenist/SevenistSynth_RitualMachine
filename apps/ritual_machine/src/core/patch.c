@@ -211,6 +211,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     rack_t r;
     rack_clear(&r);
     r.cfg.volume = rack->cfg.volume; r.cfg.mono = rack->cfg.mono; r.cfg.speaker = rack->cfg.speaker; r.cfg.knob_mode = rack->cfg.knob_mode;
+    r.cfg.led_pct = rack->cfg.led_pct;
     synth_params_t p;
     synth_params_default(&p);
     static macro_def_t macro[SYNTH_UI_MACROS];                // (2.5 KB: not on the UI task's stack; a sound loads on the UI thread only)

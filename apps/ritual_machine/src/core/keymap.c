@@ -6,6 +6,22 @@
 #include <stdio.h>
 #include <string.h>
 
+/* ---------------- the keys ---------------- */
+
+// The panel's buttons, what they do in every built-in layout (as before they were in the layouts) and their words in keys.cfg.
+static const struct { control_id_t ctl; const char *tok; } btn[KEY_BUTTONS] = {{CTL_PLAY, "play"}, {CTL_BTN_1, "b1"}, {CTL_BTN_2, "b2"}, {CTL_BTN_3, "b3"}};
+
+int keymap_key_of(control_id_t c) {
+    if (c >= CTL_KEY_FIRST && c <= CTL_KEY_LAST) return c - CTL_KEY_FIRST;
+    for (int i = 0; i < KEY_BUTTONS; i++) if (btn[i].ctl == c) return KEYMAP_BTN + i;
+    return -1;
+}
+
+control_id_t keymap_ctl_of(int key) {
+    if (key < 0 || key >= KEYMAP_KEYS) return CTL_NONE;
+    return key < KEYMAP_BTN ? (control_id_t)(CTL_KEY_FIRST + key) : btn[key - KEYMAP_BTN].ctl;
+}
+
 /* ---------------- the functions a key can take ---------------- */
 
 typedef struct { uint8_t act; int8_t arg; const char *name; const char *tok; } fn_def_t;     // tok: the word in keys.cfg
@@ -143,9 +159,15 @@ static int note_cols(void) {
 //              prototype's 8 columns, 32 notes; +4 on the panel's 4 columns, 16 notes: no note is skipped on either)
 //   Two 4x4    the left block 0..15 (+4 per row, as on the 4 x 4 block of the panel), the right block continues with 16..31
 //   Notes+Nav  the left block 0..15, the right block navigates the menus (nav_block)
-static void preset(int p, key_fn_t out[KEY_COUNT]) {
+static void preset_buttons(key_fn_t out[KEYMAP_KEYS]) {
+    static const uint8_t fn[KEY_BUTTONS] = {F_PLAY, F_MENU, F_BACK, F_SHIFT};
+    for (int i = 0; i < KEY_BUTTONS; i++) out[KEYMAP_BTN + i] = FN(fn[i]);
+}
+
+static void preset(int p, key_fn_t out[KEYMAP_KEYS]) {
     static const uint8_t fn_row[KEY_COLS] = {F_SHIFT, F_MENU, F_BACK, F_PLAY, F_OCT_DN, F_OCT_UP, F_PAGE_DN, F_PAGE_UP};
     const int cols = note_cols();
+    preset_buttons(out);
     for (int c = 0; c < KEY_COLS; c++) out[c] = FN(fn_row[c]);
     for (int r = 1; r < KEY_ROWS; r++) {
         const int up = KEY_ROWS - 1 - r;                          // note rows counted from the bottom
@@ -165,7 +187,7 @@ static void preset(int p, key_fn_t out[KEY_COUNT]) {
 // reading order, as on the screen's grid), the right block = Bank A-D on its top row, then Select, Mute and Stop all, then Tap, Click (the
 // metronome), BPM -1 / +1. A board with only
 // the 4 left columns gets the pads; its functions are Shift + pad (app/app_pads.c) and the encoders.
-static void preset_pads(key_fn_t out[KEY_COUNT]) {
+static void preset_pads(key_fn_t out[KEYMAP_KEYS]) {
     static const uint8_t fn_row[KEY_COLS] = {F_SHIFT, F_MENU, F_BACK, F_PLAY, F_NONE, F_NONE, F_NONE, F_NONE};
     static const uint8_t right[4][4] = {
         {F_BANK_A,  F_BANK_B,   F_BANK_C, F_BANK_D},
@@ -173,6 +195,7 @@ static void preset_pads(key_fn_t out[KEY_COUNT]) {
         {F_TAP,     F_CLICK,    F_BPM_DN, F_BPM_UP},
         {F_NONE,    F_NONE,     F_NONE,   F_NONE},
     };
+    preset_buttons(out);
     for (int c = 0; c < KEY_COLS; c++) out[c] = FN(fn_row[c]);
     for (int r = 1; r < KEY_ROWS; r++)
         for (int c = 0; c < KEY_COLS; c++)
@@ -183,8 +206,8 @@ static void preset_pads(key_fn_t out[KEY_COUNT]) {
 
 static bool     g_pads;                     // the Pads section is on: its layout replaces the chosen one (not saved, not editable yet)
 static int      g_layout;
-static key_fn_t g_active[KEY_COUNT];        // the keys of g_layout (a built-in one is expanded here)
-static key_fn_t g_user[KEYMAP_USERS][KEY_COUNT];
+static key_fn_t g_active[KEYMAP_KEYS];        // the keys of g_layout (a built-in one is expanded here)
+static key_fn_t g_user[KEYMAP_USERS][KEYMAP_KEYS];
 static int      g_last_user;                // the User layout chosen last (0..3): where an edit of a built-in layout goes
 static int      g_copied = -1;              // keymap_copied()
 static bool     g_dirty;
@@ -225,10 +248,10 @@ void keymap_select(int l) {
     g_dirty = true;
 }
 
-key_fn_t keymap_get(int key) { return key >= 0 && key < KEY_COUNT ? g_active[key] : (key_fn_t){ACT_NONE, 0}; }
+key_fn_t keymap_get(int key) { return key >= 0 && key < KEYMAP_KEYS ? g_active[key] : (key_fn_t){ACT_NONE, 0}; }
 
 void keymap_set(int key, key_fn_t f) {
-    if (key < 0 || key >= KEY_COUNT) return;
+    if (key < 0 || key >= KEYMAP_KEYS) return;
     if (!is_user(g_layout)) {                                    // a built-in layout: into the User layout chosen last, its layers along
         const int u = g_last_user;
         memcpy(g_user[u], g_active, sizeof g_user[u]);
@@ -263,6 +286,7 @@ void keymap_layers_loaded(void) {
 //   user 1 two4x4            then each User layout: the built-in layout it is nearest (the file stays small), its keys that differ
 //   key 0.0 shift            from it (row.col and the function word), then its modifier layers (core/modifiers.h's ui.cfg lines)
 //   key 1.0 note 24          a note: semitones above the base note
+//   key b1 zoom+             a button of the panel: play, b1, b2, b3
 //   shift k1 act macro5      a layer entry that differs from the defaults
 //   user 2 ...
 // A file of before 2026-11-27 ("layout user", its keys without a "user" line) is User 1's; its layers were ui.cfg's (keymap_layers_loaded).
@@ -272,20 +296,23 @@ int keymap_to_text(char *buf, int cap) {
     int n = snprintf(buf, (size_t)cap, "# SynthCore key layouts (keys.cfg). Layouts: keys8x4 two4x4 notesnav user1 user2 user3 user4\nlayout %s\n",
                      layout_toks[g_layout]);
     for (int u = 0; u < KEYMAP_USERS && n < cap; u++) {
-        key_fn_t base[KEY_COUNT], b[KEY_COUNT];                   // the nearest built-in layout
-        int best = 0, best_n = KEY_COUNT + 1;
+        key_fn_t base[KEYMAP_KEYS], b[KEYMAP_KEYS];                   // the nearest built-in layout
+        int best = 0, best_n = KEYMAP_KEYS + 1;
         for (int l = 0; l < KEYMAP_USER; l++) {
             preset(l, b);
             int d = 0;
-            for (int k = 0; k < KEY_COUNT; k++) d += b[k].act != g_user[u][k].act || b[k].arg != g_user[u][k].arg;
+            for (int k = 0; k < KEYMAP_KEYS; k++) d += b[k].act != g_user[u][k].act || b[k].arg != g_user[u][k].arg;
             if (d < best_n) { best = l; best_n = d; memcpy(base, b, sizeof base); }
         }
         n += snprintf(buf + n, (size_t)(cap - n), "user %d %s\n", u + 1, layout_toks[best]);
-        for (int k = 0; k < KEY_COUNT && n < cap; k++) {
+        for (int k = 0; k < KEYMAP_KEYS && n < cap; k++) {
             const key_fn_t f = g_user[u][k];
             if (f.act == base[k].act && f.arg == base[k].arg) continue;
-            if (f.act == ACT_NOTE) n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d note %d\n", k / KEY_COLS, k % KEY_COLS, f.arg);
-            else                   n += snprintf(buf + n, (size_t)(cap - n), "key %d.%d %s\n", k / KEY_COLS, k % KEY_COLS, fns[keymap_fn_index(f)].tok);
+            char at[8], fn[16];
+            if (k < KEYMAP_BTN) snprintf(at, sizeof at, "%d.%d", k / KEY_COLS, k % KEY_COLS);
+            else                snprintf(at, sizeof at, "%s", btn[k - KEYMAP_BTN].tok);
+            keymap_fn_token(f, fn, sizeof fn);
+            n += snprintf(buf + n, (size_t)(cap - n), "key %s %s\n", at, fn);
         }
         if (n < cap) {                                            // its layers (without the "modifiers" line ui.cfg starts them with)
             const int at = n;
@@ -300,7 +327,7 @@ int keymap_to_text(char *buf, int cap) {
 bool keymap_from_text(const char *txt) {
     int layout = -1, sec = 0;
     bool sections = false;
-    static key_fn_t user[KEYMAP_USERS][KEY_COUNT];               // (static: 320 bytes off the stack)
+    static key_fn_t user[KEYMAP_USERS][KEYMAP_KEYS];             // (static: 352 bytes off the stack)
     memcpy(user, g_user, sizeof user);
     const char *start[KEYMAP_USERS] = {NULL};                     // where each User layout's lines start
     for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
@@ -316,9 +343,11 @@ bool keymap_from_text(const char *txt) {
             start[sec] = line;
             for (int l = 0; got >= 3 && l < KEYMAP_USER; l++) if (!strcmp(w3, layout_toks[l])) preset(l, user[sec]);   // its base
         } else if (got >= 3 && !strcmp(w1, "key")) {
-            int r, c;
-            if (sscanf(w2, "%d.%d", &r, &c) != 2 || r < 0 || r >= KEY_ROWS || c < 0 || c >= KEY_COLS) continue;
-            key_fn_t *k = &user[sec][r * KEY_COLS + c];
+            int r, c, key = -1;
+            if (sscanf(w2, "%d.%d", &r, &c) == 2) { if (r >= 0 && r < KEY_ROWS && c >= 0 && c < KEY_COLS) key = r * KEY_COLS + c; }
+            else for (int i = 0; i < KEY_BUTTONS; i++) if (!strcmp(w2, btn[i].tok)) key = KEYMAP_BTN + i;
+            if (key < 0) continue;
+            key_fn_t *k = &user[sec][key];
             int at = 0;
             sscanf(line, "%*s %*s %n", &at);
             if (at > 0) keymap_fn_parse(line + at, k);

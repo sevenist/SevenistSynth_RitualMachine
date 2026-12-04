@@ -86,12 +86,13 @@ static bool entry_drive(app_t *app, mod_entry_t me, int col, knob_drive_t *d) {
     c->value = synth_ui_target_peek(&app->params, &app->seq, &app->rack, &me.m);
     if (me.m.kind == MACRO_CFG && me.m.prm == CFGP_VOLUME) { c->value = app->rack.cfg.volume / 2.0f; d->role = LR_VOLUME; }   // (walked settings: read here)
     if (me.m.kind == MACRO_CFG && me.m.prm == CFGP_SPEAKER) c->value = app->rack.cfg.speaker / 20.0f;
+    if (me.m.kind == MACRO_CFG && me.m.prm == CFGP_LEDS) c->value = app->rack.cfg.led_pct / 100.0f;
     if (c->value < 0.0f && col >= 0) c->value = app->ui.knob_norm[col];
     return true;
 }
 
-// R1..R3 (2026-11-27): place k of the focused module (synth_ui_map_shown), a branch's level when the focus is the MIX, the AMP's or the
-// voice's values (synth_ui_node_r_target), from every screen of the synth (synth_ui_focus_target: 1 = *t, 0 = nothing there, -1 = no focus). In the
+// R1..R3 (2026-11-27): the values of the page open on the focused module (synth_ui_node_page_r_target), else its tile's
+// (synth_ui_map_shown; the voice's: synth_ui_node_r_target), from every screen of the synth (synth_ui_focus_target: 1 = *t, 0 = nothing there, -1 = no focus). In the
 // Pads section they play macros 1..3, as before (the synth's modules are not on show there): -2.
 static int r_target(app_t *app, int k, macro_t *t) {
     if (in_pads(app)) return -2;

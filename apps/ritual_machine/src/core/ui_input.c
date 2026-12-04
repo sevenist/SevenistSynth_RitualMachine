@@ -890,9 +890,9 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     const bool changed = handle_event(ui, params, seq, rack, e);
     if (ui->page != page || ui->in_rack != menu) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered: its knobs must move again before they write
     if (ui->row != 0) ui->view_sel = false;
-    // The rack's structural edits (rack_dirty) are applied once nothing on the map is under way: its menu closed, no cable choosing its
-    // target, no PICK list (home is the map: the menu is no longer left to apply them, 2026-11-27).
-    if (ui->in_rack && ui->rack_dirty && !ui->rack_menu && ui->map_act == 0 && !ui->map_pick && !rack->fx) {
+    // The rack's structural edits (rack_dirty) are applied at once, the node's menu open or not (the user, 2026-12-04: what a menu changes
+    // is heard while it is changed).
+    if (ui->in_rack && ui->rack_dirty && !rack->fx) {
         ui->rebuild = true; ui->rack_dirty = false;
         synth_ui_rebuild_pages(ui, rack);
     }
@@ -917,12 +917,13 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
         }
         case UI_BACK:
             ui->view_sel = false;
-            if (!synth_ui_at_home(ui, rack)) { synth_ui_go_home(ui, rack); ui->row = 0; }
+            if (!synth_ui_at_home(ui, rack)) synth_ui_go_home(ui, rack);
             return true;
         default: ui->view_sel = false; return false;                           // anything else: as from the page selector
     }
+    ui->view_sel = false;
     view_t v = synth_ui_view(ui, rack);
-    do v = (view_t)((v + dir + VIEW_COUNT) % VIEW_COUNT); while (v == VIEW_EDIT);   // (the synth has no EDIT view)
+    do v = (view_t)((v + dir + VIEW_COUNT) % VIEW_COUNT); while (v == VIEW_EDIT || v == VIEW_RACK);   // (no EDIT view; the map has no header to step on from: Menu, Back)
     synth_ui_view_go(ui, rack, v);
     ui->row = 0;
     ui->view_sel = true;
@@ -931,6 +932,16 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
 
 static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     if (e == UI_PLAY) { seq_set_running(seq, !seq->running); return false; }
+    if (ui->in_rack) {                                           // a screen with no header (the RACK tab): the focus is always on it
+        const ui_ctx_t ctx = {ui, rack, 0, params, seq};
+        const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
+        if (s->no_header) {
+            ui->view_sel = false;
+            if (e == UI_ROW_TOP && !ui->rack_menu) ui->latched = false;
+            if (ui->row < 1 || (e == UI_ROW_TOP && !ui->rack_menu)) ui->row = screen_first_row(s, &ctx);
+            if (e == UI_ROW_TOP) return false;
+        }
+    }
     if (e == UI_ROW_TOP) {                                       // to the page selector, then the view selector
         ui->view_sel = ui->row == 0 && !ui->view_sel;
         ui->row = 0; ui->latched = false;
@@ -1010,7 +1021,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         const int saved = ui->row;
         synth_ui_view_step(ui, rack, e == UI_PAGE_NEXT ? 1 : -1);
         const int rows = rows_on_screen(ui, rack);
-        ui->row = saved > rows ? rows : saved;
+        if (!synth_ui_at_home(ui, rack)) ui->row = saved > rows ? rows : saved;   // (the map: its own cursor)
         ui->latched = false;
         return false;
     }
@@ -1030,8 +1041,9 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         if (e == UI_BACK) {                                      // Back goes up one level and never destroys (ADR-046 rule R10): a latch, the
             if (ui->latched) { ui->latched = false; return false; }          // screen's own (RACK: its cell menu), the focus to the header, then
             if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // home (the map)
+            if (s->no_header) return false;                      // (the map: nowhere further up)
             if (ui->row > 0) { ui->row = 0; return false; }
-            if (!synth_ui_at_home(ui, rack)) { synth_ui_go_home(ui, rack); ui->row = 0; }
+            synth_ui_go_home(ui, rack);
             return false;
         }
         return screen_event(s, &ctx, e);

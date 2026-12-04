@@ -61,17 +61,27 @@ int screen_grid_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir
     return best;
 }
 
-// Linear move for encoder A: through the header and the enabled elements in table order.
+int screen_first_row(const screen_def_t *s, const ui_ctx_t *c) {
+    const int top = s->move ? s->move(c, -1, 'd') : -1;
+    if (top >= 0 && top < s->n && el_focusable(s, c, top)) return top + 1;
+    for (int i = 0; i < s->n; i++) if (el_focusable(s, c, i)) return i + 1;
+    return 0;
+}
+
+// Linear move for encoder A: through the header (a screen that has one) and the enabled elements in table order.
 static int linear(const screen_def_t *s, const ui_ctx_t *c, int row, int step) {
     for (int k = 0; k <= s->n; k++) {
         row = (row + step + s->n + 1) % (s->n + 1);
-        if (row == 0 || el_focusable(s, c, row - 1)) return row;
+        if (row == 0 ? !s->no_header : el_focusable(s, c, row - 1)) return row;
     }
     return row;
 }
 
 // The joystick's move: the screen's own (`move`), or the grid.
-static int go(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) { return s->move ? s->move(c, cur, dir) : screen_grid_move(s, c, cur, dir); }
+static int go(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) {
+    const int to = s->move ? s->move(c, cur, dir) : screen_grid_move(s, c, cur, dir);
+    return to < 0 && s->no_header ? cur : to;
+}
 
 /* ---------------- events ---------------- */
 
@@ -80,6 +90,7 @@ static void fix_focus(const screen_def_t *s, const ui_ctx_t *c) {
     synth_ui_t *ui = c->ui;
     if (ui->row > s->n) { ui->row = s->n; ui->latched = false; }        // a focus past this screen's last element (a shorter page)
     while (ui->row >= 1 && !el_focusable(s, c, ui->row - 1)) { ui->row--; ui->latched = false; }
+    if (ui->row < 1 && s->no_header) ui->row = screen_first_row(s, c);
 }
 
 static bool adjust_el(const screen_def_t *s, const ui_ctx_t *c, int i, int dir) {
@@ -106,6 +117,7 @@ static void header_step(const ui_ctx_t *c, int dir) { synth_ui_view_step(c->ui, 
 
 bool screen_event(const screen_def_t *s, const ui_ctx_t *c, ui_event_t ev) {
     synth_ui_t *ui = c->ui;
+    if (ui->row < 1 && s->no_header) ui->row = screen_first_row(s, c);
     int cur = ui->row - 1;                                      // -1 = header
     if (cur >= s->n) cur = s->n - 1;
 
@@ -147,7 +159,7 @@ bool screen_event(const screen_def_t *s, const ui_ctx_t *c, ui_event_t ev) {
             ui->latched = false;
             return false;
         case UI_LATCH:
-            if (cur < 0) { if (s->header_push) { s->header_push(c); fix_focus(s, c); } return false; }
+            if (cur < 0) return false;
             if ((s->el[cur].flags & EF_PUSH) && s->el[cur].adjust && el_enabled(s, c, cur)) {
                 const ui_ctx_t x = ctx_for(s, c, cur);
                 const bool changed = s->el[cur].adjust(&x, 0);
@@ -179,6 +191,7 @@ void screen_draw(const screen_def_t *s, u8g2_t *g, const gui_style_t *st0, const
     gui_rect_t rect[MAX_ELEMENTS];
     if (s->layout) s->layout(g, st, c, area, rect);
     else memset(rect, 0, sizeof rect);
+    if (c->ui->row < 1 && s->no_header) c->ui->row = screen_first_row(s, c);
     ui_layout_boxes(g, st, area, s->el, s->n, rect);                // the elements placed by data (their `box`)
     // a list (EF_SCROLL rows): moved up together until the focused row is in view; rows moved above the list's top are not drawn
     int list_top = 1 << 20;

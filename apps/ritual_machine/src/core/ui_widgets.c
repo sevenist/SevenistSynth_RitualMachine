@@ -285,9 +285,12 @@ void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, 
 }
 
 void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label, const char *value, float frac, ui_colour_t family,
-                  gui_state_t state, bool modulated, float knob) {
-    char lab[16];
-    snprintf(lab, sizeof lab, "%s%s", label, modulated ? "~" : "");
+                  gui_state_t state, bool modulated, int r_knob, float knob) {
+    static const ui_colour_t knob_col[4] = {UC_TEXT, UC_R1, UC_R2, UC_R3};
+    if (r_knob < 0 || r_knob > 3) r_knob = 0;
+    char mark[6] = "", lab[24];
+    if (r_knob) snprintf(mark, sizeof mark, " R%d", r_knob);
+    snprintf(lab, sizeof lab, "%s%s%s", label, modulated ? "~" : "", mark);
     if (frac > 1) frac = 1;
     if (!ui_colour(g)) {
         gui_draw_field_state(g, st, r, lab, value, state);
@@ -295,19 +298,28 @@ void uw_value_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *la
         if (knob >= 0) { u8g2_SetDrawColor(g, 2); u8g2_DrawVLine(g, r.x + (int)((knob > 1 ? 1 : knob) * (float)(r.w - 1) + 0.5f), r.y, r.h); u8g2_SetDrawColor(g, 1); }
         return;
     }
-    const int base = baseline_mid(g, r);
+    const ui_colour_t bc = r_knob ? knob_col[r_knob] : family;
+    const bool away = knob >= 0;
+    const int base = baseline_mid(g, r) - (frac >= 0 ? 1 : 0);             // (a bar under the text)
     ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
-    if (frac > 0) ui_fill(g, r.x, r.y, (int)(frac * (float)r.w + 0.5f), r.h, ui_dim(family));
-    if (modulated) ui_fill(g, r.x, r.y + r.h - 2, r.w, 2, UC_MOD);
-    if (knob >= 0) ui_fill(g, r.x + (int)((knob > 1 ? 1 : knob) * (float)(r.w - 1) + 0.5f), r.y, 1, r.h, UC_TEXT);   // a knob not caught yet
+    if (frac >= 0) {
+        const int bx = r.x + 3, bw = r.w - 6, by = r.y + r.h - 3, w = (int)(frac * (float)bw + 0.5f);
+        ui_fill(g, bx, by, bw, 2, away ? UC_PANEL : ui_dim(bc));
+        ui_fill(g, bx, by, w > 0 ? w : 1, 2, away ? ui_dim(bc) : bc);
+        if (away) ui_fill(g, bx + (int)((knob > 1 ? 1 : knob) * (float)(bw - 1) + 0.5f), by - 2, 1, 5, UC_TEXT);
+    }
     char val[28];
     snprintf(val, sizeof val, state == GUI_LATCHED ? "<%s>" : "%s", value);
-    if (!pair_fits(g, r, lab, val)) pair_overflow(g, r, base, lab, val, UC_TEXT, state == GUI_LATCHED ? family : UC_TEXT, state != GUI_PLAIN);
+    if (!pair_fits(g, r, lab, val)) pair_overflow(g, r, base, lab, val, UC_TEXT, state == GUI_LATCHED ? bc : UC_TEXT, state != GUI_PLAIN);
     else {
-        uw_text(g, r.x + 3, base, lab, UC_TEXT);
-        uw_text(g, r.x + r.w - 2 - u8g2_GetStrWidth(g, val), base, val, state == GUI_LATCHED ? family : UC_TEXT);
+        int x = r.x + 3;
+        uw_text(g, x, base, label, UC_TEXT);
+        x += u8g2_GetStrWidth(g, label);
+        if (modulated) { uw_text(g, x, base, "~", UC_MOD); x += u8g2_GetStrWidth(g, "~"); }
+        if (r_knob) uw_text(g, x, base, mark, bc);
+        uw_text(g, r.x + r.w - 2 - u8g2_GetStrWidth(g, val), base, val, state == GUI_LATCHED ? bc : UC_TEXT);
     }
-    if (state != GUI_PLAIN) { ui_ink(g, state == GUI_LATCHED ? family : UC_CURSOR); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); }
+    if (state != GUI_PLAIN) { ui_ink(g, state == GUI_LATCHED ? bc : UC_CURSOR); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); }
 }
 
 // A label and a value that do not fit side by side: each its window (the value at most half, the label the rest), sliding while focused.

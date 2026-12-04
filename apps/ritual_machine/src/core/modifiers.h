@@ -61,6 +61,7 @@ int         modifiers_set_to_text(int k, char *buf, int cap);
 void        modifiers_set_from_text(int k, const char *txt);
 unsigned    modifiers_rev(void);                            // changes on every edit (the settings file compares it)
 unsigned    modifiers_user_rev(void);                       // ... of a User layout's set (keys.cfg compares it)
+unsigned    modifiers_base_rev(void);                       // ... of the built-in layouts' set (ui.cfg compares it)
 void        modifiers_prune(const rack_t *rack);            // clears Param entries whose module is no longer in the rack
 const char *modifiers_layer_name(int layer);                // "Shift", "Mod", "Sh+Mod"
 const char *modifiers_layer_mark(int layer);                // the header's mark: "S", "M", "SM"

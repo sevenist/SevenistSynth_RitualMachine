@@ -1,5 +1,6 @@
 #pragma once
-// What every key of the matrix does (the keys only: knobs, encoders, the joystick and the buttons keep the fixed table of bindings.c).
+// What every key does: the matrix's and, since 2026-12-04, the panel's buttons Play, B1, B2, B3 (the rest, knobs, encoders, the joystick,
+// keep the fixed table of bindings.c).
 //
 // A LAYOUT gives each key one function: a note (semitones above the keyboard's base note, the octave is added) or a control action
 // (Shift, Menu, Back, Play, Octave, the navigation moves). Three layouts are built in (in flash, never changed); four more, User 1..4,
@@ -20,6 +21,12 @@
 extern "C" {
 #endif
 
+// A key's number: row * KEY_COLS + col, then KEYMAP_BTN .. the buttons (Play, B1, B2, B3).
+#define KEYMAP_BTN  KEY_COUNT
+#define KEYMAP_KEYS (KEY_COUNT + KEY_BUTTONS)
+int          keymap_key_of(control_id_t c);                 // -1: not a key
+control_id_t keymap_ctl_of(int key);
+
 typedef struct { uint8_t act; int8_t arg; } key_fn_t;      // action_id_t + its argument (ACT_NOTE: semitones 0..KEYMAP_NOTE_MAX)
 
 enum { KEYMAP_USER = 3, KEYMAP_USERS = 4, KEYMAP_LAYOUTS = KEYMAP_USER + KEYMAP_USERS };   // 0..2 built in, 3..6 User 1..4
@@ -33,7 +40,7 @@ void        keymap_init(void);                              // first built-in la
 int         keymap_layout(void);
 const char *keymap_layout_name(int layout);
 void        keymap_select(int layout);
-key_fn_t    keymap_get(int key);                            // key = row * KEY_COLS + col, in the active layout
+key_fn_t    keymap_get(int key);                            // in the active layout
 void        keymap_set(int key, key_fn_t f);                // on a built-in layout: copied into the User layout chosen last first
 int         keymap_copied(void);                            // the User layout (KEYMAP_USER + k) the last keymap_set copied into, -1: none (read once)
 void        keymap_reset(void);                             // first built-in layout, every User = a copy of it (layers too), saved at the next keymap_save()

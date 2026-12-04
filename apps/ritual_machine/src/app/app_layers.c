@@ -2,6 +2,7 @@
 // (the legend, their LEDs) and the column knobs' catch: the knob resolver, app_knobs.c.
 #include "app/app_internal.h"
 #include "core/modifiers.h"
+#include "core/keymap.h"
 #include "core/curves.h"
 #include <stdio.h>
 #include <string.h>
@@ -186,7 +187,7 @@ bool app_layer_event(app_t *app, input_event_t e) {
 // tab; with Shift or Mod held, the tab shows that layer. Returns true when the event was used for that.
 bool app_mods_tab_select(app_t *app, input_event_t e) {
     if (!synth_ui_on_mods_tab(&app->ui, &app->rack) || modifiers_ctl_index(e.ctl) < 0) return false;
-    const bool key = e.ctl >= CTL_KEY_FIRST && e.ctl <= CTL_KEY_LAST;
+    const bool key = keymap_key_of(e.ctl) >= 0;
     const bool knob = (is_col_knob(e.ctl) || (e.ctl >= CTL_KNOB_R1 && e.ctl <= CTL_KNOB_R3)) && e.kind == IN_VALUE;
     if (!(key && e.kind == IN_PRESS) && !knob) return false;
     app->ui.mods_ctl = e.ctl;

@@ -16,10 +16,7 @@ TEST(safety_back_on_rack_never_deletes_and_goes_up) {
     ev_tap(BACK);
     CHECK_EQ(ui_app.rack.count, count);                                 // (it used to delete the module)
     CHECK(!ui->rack_dirty);
-    CHECK_EQ(ui->row, 0);                                               // up: the header
-    CHECK(ui->in_rack);
-    ev_tap(BACK);                                                       // up again: nothing (the map is home)
-    CHECK(synth_ui_at_home(ui, &ui_app.rack) && ui->row == 0);
+    CHECK(synth_ui_at_home(ui, &ui_app.rack) && ui->row == 1);         // (the map is home and has no header: the cursor stays)
     CHECK_EQ(ui_app.rack.count, count);
 }
 
@@ -50,20 +47,15 @@ TEST(safety_back_in_a_list_tab_goes_to_the_header_then_out) {
     CHECK(synth_ui_at_home(ui, &ui_app.rack));
 }
 
-TEST(safety_pending_rack_edits_are_said_when_applied) {
+TEST(safety_rack_edits_are_applied_at_the_next_event) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ui_app.ui.in_rack = true;
-    ui->menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
-    CHECK(rack_delete(&ui_app.rack, ui_app.rack.count - 1));            // an edit waits (the header reads "< RACK* >")
+    CHECK(synth_ui_at_home(ui, &ui_app.rack));
+    CHECK(rack_delete(&ui_app.rack, ui_app.rack.count - 1));
     ui->rack_dirty = true;
-    ui->row = 0;
-    ev_tap(BACK);                                                       // the next event with no menu open on the map applies it
+    ev_tap(BACK);
     ev_idle(1);
-    CHECK(ui->in_rack);
-    CHECK(!ui->rack_dirty);
-    CHECK_STR(ui_app.popup.info.title, "RACK");
-    CHECK_STR(ui_app.popup.info.text, "Applied");
+    CHECK(!ui->rack_dirty && !ui->rebuild);
 }
 
 TEST(safety_header_shows_the_recording) {

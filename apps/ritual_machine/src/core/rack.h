@@ -193,9 +193,9 @@ int  rack_append(rack_t *r, module_type_t type);            // the synth: a modu
                                                             // Strings / Input: their voice); its slot
 int  rack_insert_on_cable(rack_t *r, int k, module_type_t type);   // audio cable k (a -> b) becomes a -> new -> b; its slot, RACK_NONE: refused, unchanged
 // Insert by a node (the map's menu, the studio's): a new module before or after `end` (a slot, RACK_VOICE, RACK_OUT), in what feeds it
-// or what it feeds. Before what takes audio: a processor on its first audio cable in (none: cabled into it); before OUT: at the end
-// of the signal (rack_append); before a source or a modulator: a modulator on its first value. After an audio module or the voice: a
-// processor on its first audio cable out (none: cabled from it into OUT). rack_insert_place: that place exists; rack_insert_fits: the
+// or what it feeds. Before what takes audio: a processor between it and all that goes into it (a Mixer: into the input its first
+// cable takes; none: cabled into it); before OUT: at the end of the signal (rack_append); before a source or a modulator: a modulator on its
+// first value. After an audio module or the voice: a processor between it and all it goes to (nothing: cabled from it into OUT). rack_insert_place: that place exists; rack_insert_fits: the
 // type is of the kind it takes (and the rack has room for it); rack_insert_by: its slot, RACK_NONE refused (the graph's rules), the
 // rack unchanged.
 bool rack_insert_place(const rack_t *r, int end, bool after);

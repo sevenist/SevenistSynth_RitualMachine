@@ -1523,5 +1523,25 @@ options available in both zoom levels must be available too, so no audio connect
 
 **Step 6, the docs (2026-12-01):** UI.md (its banner, a log entry for this ADR, the files, the cursor state, the node pages, the
 RACK tab rewritten as the map: the layout, the menu per node, Insert, Mod to / Audio to; the Pads FX strip; the typical changes, the
-tests by index, the map's levels), DEVELOPING.md's screens and the README's feature line, synth_config.h's comments. **Left: the
-user's try on HWV2** (the firmware not built since step 3).
+tests by index, the map's levels), DEVELOPING.md's screens and the README's feature line, synth_config.h's comments.
+
+**After the user's first try on HWV2 (2026-12-04), their words, and what was built (306 UI tests; tried on HWV2 the same day, "all working"):**
+- "Add option add modulator to a selected module; group insert before and after to just insert and let the user choose on the graph the
+  position of the new inserted module with the joystick (no menu style selection)": **Insert** shows the module on the graph and the
+  joystick moves it (UI.md, "Insert is placed on the graph"); **Add mod** in the node's menu. The Type row is gone: both rows hold
+  their own type. `rack_insert_by` now takes **all** the cables of that side (it took the first: with four oscillators into a filter,
+  "before the filter" was on one of them). The Studio's Insert has the same rule.
+- "On adding a modulator, make the user choose the target module and parameter right away": from the "+", the target then Prm and Dpth.
+  Chosen by me: a **source** added goes the same way (its Audio to), as the Add menu that left it loose is gone with the header.
+- "Changing modulation index should be updated dynamically (not only on closing the menu)": levels and depths in the menu are live
+  values; every edit of the structure is applied at once. Gone with it: the pending `*` and the "Applied" popup (ADR-046 rule R21).
+- "The rack view should be visually the main view, ditch its top bar, keep just the battery and modifier symbols": the RACK tab (the
+  map, and by my choice a module's page and PICK) has no header. Its tabs are reached by Menu (held: the view's pages), Shift + Menu
+  and Page - / +. The recording and XY marks stay beside the modifier's, only while they are on.
+- "R1-R3 should follow the page" (asked after the colours): on a module's or the voice's page they drive the page's values that have a
+  bar, from the top (`page_knobs`, `synth_ui_node_page_r_target` in `scr_node.c`). Chosen by me: a page with more than three slides with
+  the cursor, and a value's knob never changes (the 1st and 4th R1, the 2nd and 5th R2); a page with no such value (the motion
+  sequencer's, MULTI, PORTS) leaves them on the map tile's three; FM's volume stays on its own knob.
+- "The color matching on parameter edit is wrong": the module page drew a value R1..R3 drive in that knob's colour at 35 %, and the
+  modulated mark as an amber line that read as a full R1 bar. Now a bar in the LED's own colour, as the map's wide tiles, and an amber "~".
+

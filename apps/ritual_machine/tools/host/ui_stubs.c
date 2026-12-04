@@ -158,7 +158,8 @@ int  audio_input_peak(void) { return 0; }
 void ui_stub_library_reset(void) { stub_n_extra = stub_listed = 0; stub_render_state = 0; ui_stub_cap_state = CAPTURE_ST_IDLE; ui_stub_cap_seq = 0; ui_stub_cap_listening = 1; ui_stub_seq_rec_skip = -2; ui_stub_seq_halts = 0; stub_asked[0] = 0; ui_stub_request_steps = 0; }
 sd_state_t audio_sd_state(void) { return getenv("UI_DUMP_SD_SLOW") ? SD_SLOW : SD_OK; }
 uint32_t audio_sd_read_us(void) { return 81000; }
-uint32_t audio_sd_generation(void) { static int calls; return getenv("UI_DUMP_SD_SLOW") && calls++ > 0 ? 1 : 0; }   // slow card: the first call (app_init) sees 0, the card "arrives" afterwards
+uint32_t ui_stub_sd_gen;                                             // the tests: raised = the card was put in again
+uint32_t audio_sd_generation(void) { static int calls; return ui_stub_sd_gen ? ui_stub_sd_gen : getenv("UI_DUMP_SD_SLOW") && calls++ > 0 ? 1 : 0; }   // slow card: the first call (app_init) sees 0, the card "arrives" afterwards
 bool audio_sample_prepare(int i) { (void)i; return true; }
 // The machine clock: what the app last asked for (the UI tests read it); audio_transport reports bar 1 beat 1 while it "runs".
 int ui_stub_clock_bpm, ui_stub_clock_run, ui_stub_metronome;
@@ -348,4 +349,6 @@ void display_boot_progress(int percent) { if (percent < ui_stub_boot_progress) u
 bool input_pending(void) { return false; }
 led_color_t ui_stub_led[CTL_COUNT];                                  // the last colour each role's LED was given (the UI tests read it)
 void controls_led(control_id_t ctl, led_color_t color) { if (ctl > CTL_NONE && ctl < CTL_COUNT) ui_stub_led[ctl] = color; }
+int ui_stub_led_pct = -1;                                            // the brightness last set
+void leds_set_brightness(uint8_t percent) { ui_stub_led_pct = percent; }
 void leds_show(void) {}

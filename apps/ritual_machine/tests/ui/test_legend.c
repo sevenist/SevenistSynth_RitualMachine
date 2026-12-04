@@ -156,7 +156,11 @@ TEST(header_shows_the_battery) {
     ui_stub_battery = 50;
     ev_idle(600);                                                       // (looked at every 5 s)
     CHECK_EQ(ui_app.ui.batt_pct, 50);
-    ui_app.ui.row = 1;                                                  // (a plain header: on a focused one the marks are drawn inverted)
+    app_draw_frame(&ui_app);                                            // the map: no header, the battery alone in the corner
+    CHECK(px(126, 5) || px(125, 5));                                    // its nub
+    CHECK(!px(126, 0) && !px(125, 0));
+    CHECK(!px(20, 5));                                                  // (no bar)
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);              // a screen with its header (row 1: a plain one, on a focused one the marks are drawn inverted)
     app_draw_frame(&ui_app);
     CHECK(px(127, 7) || px(126, 7));                                    // the nub at the right end of the header
     CHECK(!px(127, 1) && !px(126, 1));

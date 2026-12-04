@@ -6,9 +6,10 @@ static const char *const type_names[SYNTH_TYPE_COUNT] = {"Modular", "FM", "Strin
 static const int glide_ms[] = {0, 25, 50, 100, 200, 400, 800};
 #define GLIDE_STEPS ((int)(sizeof glide_ms / sizeof glide_ms[0]))
 #define SPEAKER_STEPS 20                   // 5 % each
+#define LED_STEP_PCT 5
 #define VOLUME_STEPS_PER_UNIT 20           // 0.05 each
 
-static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob"};
+static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs"};
 
 void synth_config_init(synth_config_t *c) {
     c->type = SYNTH_MODULAR;
@@ -20,6 +21,7 @@ void synth_config_init(synth_config_t *c) {
     c->volume = 1.0f;
     c->knob_mode = 0;
     c->mono = 1;
+    c->led_pct = 100;
 #ifdef DEV_SPEAKER_DEFAULT
     c->speaker = DEV_SPEAKER_DEFAULT;      // dev only (platformio.ini): 0 = the speaker starts off while testing with headphones
 #else
@@ -84,6 +86,11 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
         if (v < 0 || v > 1) return CFG_UNCHANGED;
         c->knob_mode = (uint8_t)v;
         return CFG_LIVE;
+    case CFGP_LEDS:
+        v = (c->led_pct / LED_STEP_PCT + dir) * LED_STEP_PCT;
+        if (v < LED_PCT_MIN || v > 100) return CFG_UNCHANGED;
+        c->led_pct = (uint8_t)v;
+        return CFG_LIVE;
     case CFGP_SPEAKER:
         v = c->speaker + dir;
         if (v < 0 || v > SPEAKER_STEPS) return CFG_UNCHANGED;
@@ -104,6 +111,7 @@ void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, 
     case CFGP_OUTPUT: snprintf(out, n, "%s", c->mono ? "Mono" : "Stereo"); break;
     case CFGP_SPEAKER: if (c->speaker == 0) snprintf(out, n, "Off"); else snprintf(out, n, "%d%%", synth_config_speaker_pct(c)); break;
     case CFGP_KNOB_MODE: snprintf(out, n, "%s", c->knob_mode ? "Direct" : "Catch"); break;
+    case CFGP_LEDS: snprintf(out, n, "%d%%", c->led_pct); break;
     default: out[0] = 0;
     }
 }

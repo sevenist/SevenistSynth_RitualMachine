@@ -1,6 +1,7 @@
 // Key LED colours by role (core/led_roles.h, key_leds.c) and the LEDS tab (scr_leds.c). The stubs record the colour of every LED.
 #include "ui_test.h"
 #include "core/led_roles.h"
+#include "core/patch.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -170,6 +171,77 @@ TEST(leds_saved_in_ui_cfg) {
     CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
     CHECK(near_rgb(led_role_rgb(LR_MOD, false), 128, 0, 0));
     CHECK(near_rgb(led_role_rgb(LR_MOD, true), 140, 255, 0));
+}
+
+// The brightness of every LED: MACHINE > LEDs, 15 to 100 % in 5 % steps; the machine's, not the sound's.
+TEST(leds_brightness_is_set_in_machine_and_saved_in_ui_cfg) {
+    extern int ui_stub_led_pct;
+    ui_fresh();
+    ev_idle(2);
+    CHECK_EQ(ui_stub_led_pct, 100);
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE);
+    ui_app.ui.row = 4;
+    ev_turn(CTL_ENC_B, 1);                                                      // already full
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 100);
+    ev_turn(CTL_ENC_B, -1);
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 95);
+    ev_idle(2);
+    CHECK_EQ(ui_stub_led_pct, 95);
+    char v[16];
+    for (int i = 0; i < 25; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, -1);
+    synth_config_format(&ui_app.rack.cfg, CFGP_LEDS, v, sizeof v);
+    CHECK_STR(v, "15%");                                                        // (the least)
+    for (int i = 0; i < 4; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, 1);
+    synth_config_format(&ui_app.rack.cfg, CFGP_LEDS, v, sizeof v);
+    CHECK_STR(v, "35%");
+
+    static char txt[STORAGE_FILE_MAX];
+    ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
+    CHECK(strstr(txt, "\nbright 35\n") != NULL);
+    ui_app.rack.cfg.led_pct = 100;
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "knob catch\nbright 101\n"));   // out of range, or not in the file: as it was
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "bright 5\n"));         // (a file of before the least)
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 15);
+    ui_app.rack.cfg.led_pct = 35;
+
+    char preset[256] = "";                                                       // a sound loaded leaves it
+    bool edited = false;
+    patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, "", false, txt, sizeof txt);
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, preset, &edited, txt));
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
+}
+
+// The user, 2026-12-04: the brightness was not kept. At the start the board's card shows up after the app has started: reading keys.cfg with its
+// User layouts counted as an edit of ui.cfg's layers, so ui.cfg was written with the defaults instead of read.
+TEST(ui_cfg_is_read_when_the_card_shows_up_after_the_start) {
+    extern uint32_t ui_stub_sd_gen;
+    ui_stub_ramcard(true);
+    ui_fresh();
+    keymap_select(KEYMAP_USER);
+    keymap_set(1 * KEY_COLS, (key_fn_t){ACT_TAP, 0});
+    CHECK(keymap_save());
+    ui_app.rack.cfg.led_pct = 40;
+    ui_app.rack.cfg.volume = 0.5f;
+    CHECK(ui_settings_save(&ui_app.ui, &ui_app.rack));
+    static char keys[STORAGE_FILE_MAX], ui[STORAGE_FILE_MAX], now[STORAGE_FILE_MAX];
+    const int nk = storage_read(KEYMAP_FILE, keys, sizeof keys), nu = storage_read(UI_SETTINGS_FILE, ui, sizeof ui);
+    CHECK(nk > 0 && nu > 0);
+    ui_stub_ramcard(false);                                                     // the start: no card yet
+    ui_fresh();
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 100);
+    ui_stub_ramcard(true);
+    CHECK(storage_write(KEYMAP_FILE, keys, nk) && storage_write(UI_SETTINGS_FILE, ui, nu));
+    ui_stub_sd_gen = 1;                                                         // it shows up
+    ev_idle(2);
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 40);
+    CHECK(ui_app.rack.cfg.volume == 0.5f);
+    CHECK_EQ(keymap_get(1 * KEY_COLS).act, ACT_TAP);
+    ev_idle(400);                                                               // ... and it stays on the card
+    CHECK(storage_read(UI_SETTINGS_FILE, now, sizeof now) > 0 && strstr(now, "\nbright 40\n") != NULL);
+    ui_stub_sd_gen = 0;
 }
 
 /* ---------------- the pots' LEDs (ADR-045): the Knob and Volume roles ---------------- */

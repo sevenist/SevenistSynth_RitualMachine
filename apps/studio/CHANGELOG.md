@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-04: RITUAL, Insert takes every cable of that side
+
+- **Insert before...** is between the module and all that goes into it (a Mixer: into that input), **Insert after...** between it and all it
+  goes to; it was on the first cable only. The board's rule too (`rack_insert_by`).
+
 ## 2026-12-02: RITUAL's oscilloscope and waveform viewer
 
 - **Scope and Wave**, a strip under the rack (`scope.cpp`): the engine's output now, held still by a trigger, and its last seconds.

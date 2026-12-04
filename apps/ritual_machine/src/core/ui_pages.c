@@ -294,7 +294,7 @@ void ui_node_page(const rack_t *rack, int node, int def, page_t *out) {
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_row_back = SEQ_ROW_NOTE; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL;
-    ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_OSC;
+    ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_FILTER; ui->mod_type = MOD_LFO;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M; ui->rack_menu = false;
     ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
@@ -319,6 +319,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
 
 void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
     ui->page = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_knob_key = 0; ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_menu = false; ui->map_at = 0; ui->map_menu = 0; ui->map_pick = false;
+    ui->map_act = 0; ui->map_src = 0;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->fm_op = 0; ui->fm_pt = 0; ui->ms_lane = 0; ui->ms_step = 0; ui->eg_pt = 0; ui->smp_tgt = 0; ui->macro_cur = 0; ui->macro_dest = 0;
@@ -427,13 +428,18 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack) {
 
 bool synth_ui_at_home(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK; }
 
+// Coming to the RACK tab from another: the map's cursor as it was left (a node page: its first value row); 0: the screen's first row.
+static void map_arrive(synth_ui_t *ui, const rack_t *rack, bool was) {
+    if (!was && synth_ui_at_home(ui, rack)) ui->row = ui->map_at ? scr_node_first_row(ui, rack, ui->map_at - 1) : ui->map_row;
+}
+
 void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack) {
     ui_view_note(ui, rack);
     const bool was = synth_ui_at_home(ui, rack);
     ui->in_rack = true;
     ui->menu_tab = tab_index_of(rack, TAB_RACK);
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
-    if (!was) ui->row = ui->map_at ? 5 : ui->map_row;           // the map's cursor as it was left (a node page: its first value row)
+    map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
 }
 
@@ -463,6 +469,7 @@ bool synth_ui_view_go(synth_ui_t *ui, const rack_t *rack, view_t v) {
     if (v < 0 || v >= VIEW_COUNT) return false;
     if (v == VIEW_EDIT) { synth_ui_go_home(ui, rack); return true; }   // (home now: the map)
     ui_view_note(ui, rack);
+    const bool was = synth_ui_at_home(ui, rack);
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
     if (v == VIEW_SEQ) ui_leave_menu(ui, rack);
     int first;
@@ -471,6 +478,7 @@ bool synth_ui_view_go(synth_ui_t *ui, const rack_t *rack, view_t v) {
     const int at = ui->view_at[v] < 0 ? 0 : ui->view_at[v] >= n ? n - 1 : ui->view_at[v];
     if (v == VIEW_SEQ) ui->page = first + at;
     else { ui->in_rack = true; ui->menu_tab = first + at; }
+    map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
     return true;
 }
@@ -489,8 +497,10 @@ bool synth_ui_view_page_go(synth_ui_t *ui, const rack_t *rack, view_t v, int i) 
     if (i < 0 || i >= count) return false;
     if (v == VIEW_SEQ) return synth_ui_go_page(ui, rack, first + i);
     ui_view_note(ui, rack);
+    const bool was = synth_ui_at_home(ui, rack);
     if (!ui->in_rack || ui->menu_tab != first + i) { ui->row = 1; ui->latched = false; }
     ui->in_rack = true; ui->menu_tab = first + i; ui->view_sel = false; ui->seq_knob_key = 0;
+    map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
     return true;
 }
@@ -499,8 +509,10 @@ void synth_ui_view_step(synth_ui_t *ui, const rack_t *rack, int dir) {
     int first;
     const int n = synth_ui_view_pages(ui, rack, synth_ui_view(ui, rack), &first);
     if (n <= 0) return;
+    const bool was = synth_ui_at_home(ui, rack);
     if (ui->in_rack) ui->menu_tab = first + ((ui->menu_tab - first + dir) % n + n) % n;
     else ui->page = first + ((ui->page - first + dir) % n + n) % n;
+    map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
 }
 
@@ -558,10 +570,12 @@ bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where) {
     if (where == SYNTH_GO_MAIN) { synth_ui_go_home(ui, rack); return true; }   // home: the map as it was left
     const int t = tab_index_of(rack, go_tab[where]);
     if (t < 0) return false;
-    if (!ui->in_rack || ui->menu_tab != t) { ui->row = 1; ui->latched = false; }
     ui_view_note(ui, rack);
+    const bool was = synth_ui_at_home(ui, rack);
+    if (!ui->in_rack || ui->menu_tab != t) { ui->row = 1; ui->latched = false; }
     ui->in_rack = true;
     ui->menu_tab = t;
+    map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
     return true;
 }

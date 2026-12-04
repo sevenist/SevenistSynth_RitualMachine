@@ -12,7 +12,7 @@ static led_color_t shown[SIM_CONTROL_COUNT];              // what leds_show last
 static unsigned    rev;                                   // counts the pushes that changed a LED
 
 void leds_init(void) { leds_clear(); }
-void leds_set_brightness(uint8_t level) { (void)level; }
+void leds_set_brightness(uint8_t percent) { (void)percent; }
 void leds_clear(void) { for (int i = 0; i < SIM_CONTROL_COUNT; i++) frame[i] = (led_color_t){0, 0, 0}; }
 void leds_set(int ctl, led_color_t color) { if (ctl >= 0 && ctl < SIM_CONTROL_COUNT) frame[ctl] = color; }
 void leds_set_all(led_color_t color) { for (int i = 0; i < SIM_CONTROL_COUNT; i++) frame[i] = color; }

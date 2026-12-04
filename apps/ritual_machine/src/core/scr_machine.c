@@ -1,5 +1,5 @@
 // The MACHINE tab (SETUP view; apps/ritual_machine/docs/DESIGN.md ADR-046 decision 4: Out, Spk and Knob came from SOUND): the machine's own settings, the
-// output, the speaker, the knobs' mode, and Storage (the USB card reader: the app asks, saves everything, then restarts). The picture
+// output, the speaker, the knobs' mode, the LEDs' brightness, and Storage (the USB card reader: the app asks, saves everything, then restarts). The picture
 // on the right: the battery. A declarative screen (see ui_screen.h): list on the left, picture on the right.
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -17,7 +17,8 @@ static const el_def_t elements[] = {
     {"Out",     EL_VALUE,  0, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_OUTPUT, 0},
     {"Spk",     EL_VALUE,  1, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_SPEAKER, 0},
     {"Knob",    EL_VALUE,  2, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_KNOB_MODE, 0},
-    {"Storage", EL_BUTTON, 3, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
+    {"LEDs",    EL_VALUE,  3, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_LEDS, 0},
+    {"Storage", EL_BUTTON, 4, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 
@@ -35,7 +36,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const int rh = gui_row_h(g, st);
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     char buf[32];
-    if (c->ui->row == 4) {
+    if (c->ui->row == N_ELEMENTS) {
         gui_draw_text_centered(g, gui_rect(box.x, box.y + 2, box.w, rh), "USB card");
         gui_draw_text_centered(g, gui_rect(box.x, box.y + 2 + rh, box.w, rh), "reader");
         return;

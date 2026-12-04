@@ -32,7 +32,7 @@ are the ADRs.
 - [ ] **The simulator card's presets** (`sdcard/presets`, not in git): patch 1 / 2, not read since step 1; to remake as graphs if
   wanted (ask the user: decision 7 said none to keep).
 - [x] **ADR-054 step 6, the docs** (2026-12-01): UI.md (the map, the menu per node, Insert, the voice), DEVELOPING.md, README.
-- [ ] **ADR-054: the user's try on HWV2** (the firmware not built since step 3: the user builds it in VS Code; the board's card
+- [x] **ADR-054: the user's try on HWV2** (2026-12-03 and 2026-12-04; the firmware not built since step 3: the user builds it in VS Code; the board's card
   presets are an older format, not read). Then merge `graph-routing` into main if the user agrees (from: user)
 
 ### Done 2026-12-01 (tried by the user on HWV2)
@@ -48,6 +48,13 @@ are the ADRs.
 
 ### Built, waiting for the user's try on the board
 
+- [x] **The round of 2026-12-04** (tried on HWV2 the same day: "all working") (the user's list after the first try of the graph; CHANGELOG, DESIGN.md ADR-054's last part): the map with
+  no top bar, Insert placed by the joystick, Add mod, live depths, the buttons in the key layouts, the module page's colours, `ui.cfg`
+  kept, R1..R3 on the page open. To confirm: my choices there (a fourth value takes R1 when the cursor is on it; the motion sequencer's,
+  MULTI's and PORTS' pages keep the map tile's three; the module page without the bar too; a source added chooses where it goes; "before" takes all the
+  cables in, in the Studio too) (from: user)
+- [ ] **The LEDs' brightness** (SETUP > MACHINE > LEDs): 15 to 100 % for now; the user gives the values and their labels, which replace
+  the 5 % steps (`synth_config.c`, `CFGP_LEDS`) (from: user)
 - [ ] **The OSC's SubH and Byte waves; a Mix as a modulation target** (2026-11-29): host-tested, not listened to (from: user)
 - [ ] **The knob resolver** (ADR-047): Shift / Mod held in Pads (the knobs, the legend, the "S"); on GRV-mini the pot LEDs on the
   SEQUENCER, CURVES and Pads screens and over the pads (from: notes)
@@ -63,6 +70,8 @@ are the ADRs.
 
 ### Wanted, not started
 
+- [ ] **The menus as pie menus** (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
+  pies, an item per joystick direction. The user groups pages together if that keeps them consistent and quick to reach (from: user)
 - [ ] **A guitar on the input needs a preamp** (the user, 2026-11-30, after trying the Input type: "all working"): the codec's inputs
   are a mic level, low impedance load; a pickup wants about 1 MOhm. Hardware (a buffer before CN3 / CN4, or an outboard preamp), not
   firmware. Later on the same engine node: the IN module for the other types, the input in the Pads section (ADR-053) (from: user)

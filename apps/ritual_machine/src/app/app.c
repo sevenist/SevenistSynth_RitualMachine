@@ -271,11 +271,11 @@ bool app_step(app_t *app, input_event_t e) {
         snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
     app->menu_open = keys_tab;
 
+    if (synth_ui_map_watch(&app->ui, &app->rack)) app->dirty = true;   // (the map left with a module being placed: taken out again)
     if (app->ui.rebuild && in_pads(app)) app->ui.rebuild = false;      // (the synth is built again when its section comes back)
-    if (app->ui.rebuild) {              // the rack editor was just left: rebuild the synth from it
+    if (app->ui.rebuild) {              // the rack's structure was edited: the synth is built from it
         app->ui.rebuild = false;
         audio_build(&app->rack, &app->params);
-        popup_info(&app->popup, "RACK", "Applied", 0, now, POPUP_INFO_MS);   // the pending "*" is gone: say so (ADR-046 rule R21)
         app->dirty = true;
     }
 

@@ -149,7 +149,7 @@ void insert_new(module_type_t type, int at, bool after) {
 }
 
 // A new module put by a node (`at`: a module's id, kVoice, kOut; 0: none). Onto an audio module or the voice, a processor goes after it
-// (on its first audio cable out; with none, cabled from it into OUT); onto OUT, at the end of the signal (rack_append); a modulator onto
+// (between it and all it goes to; with nothing, cabled from it into OUT); onto OUT, at the end of the signal (rack_append); a modulator onto
 // a module modulates its first value; a source onto a module that takes audio feeds it; anywhere else it has no cables yet.
 void place_new(module_type_t type, int at) {
     rack_t &r = RK();

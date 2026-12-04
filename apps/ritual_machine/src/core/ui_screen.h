@@ -90,7 +90,8 @@ typedef struct {
     // The joystick's move from element `cur` (-1: the header) towards 'l', 'r', 'u' or 'd': the element it lands on, -1 for the header, `cur` when
     // there is nowhere to go. NULL: the grid of the elements' row / col fields (screens whose elements are not at fixed cells, such as the MAP)
     int (*move)(const ui_ctx_t *c, int cur, char dir);
-    void (*header_push)(const ui_ctx_t *c);                       // a push while the focus is on the header (NULL: nothing; the map: its Add menu)
+    bool no_header;                                               // no top bar, so no focus on it (the RACK tab: the map, a node's page, PICK): the screen has its
+                                                                  // room, the battery and the marks are drawn in its top right corner (ui_marks_draw)
 } screen_def_t;
 
 // Element 0..n-1 is focused when ui->row == index + 1; ui->row == 0 is the header (page / tab selector).
@@ -102,6 +103,8 @@ void screen_draw(const screen_def_t *s, u8g2_t *g, const gui_style_t *st, const 
 // The grid's move (the elements' row / col fields): from element `cur` (-1: the header) towards 'l', 'r', 'u', 'd'; what a screen's own
 // `move` falls back to.
 int screen_grid_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir);
+// The row a screen starts on: what is below the header (`move` from it), else its first element the focus can land on; 0: none.
+int screen_first_row(const screen_def_t *s, const ui_ctx_t *c);
 
 // Resolves the `box` of every element of `el` (n of them) into rect[i], inside `area`; the elements without a box keep their rect.
 void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect);
@@ -125,7 +128,7 @@ extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
 int scr_general_setting(int row);
 // The focus a node's page opens on (ui->row): its first value row; the MULTI page (its table, no rows): Vox.
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
-int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob)
+int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob, LEDs)
 
 #ifdef __cplusplus
 }

@@ -11,10 +11,11 @@
 typedef struct {
     uint8_t     knob_mode;
     jump_slot_t jump[SYNTH_UI_JUMP_SLOTS];
-    unsigned    mods_rev;       // the modifier layers: their edit counter (core/modifiers.h)
+    unsigned    mods_rev;       // the built-in layouts' modifier layers: their edit counter (core/modifiers.h; a User layout's are in keys.cfg)
     unsigned    leds_rev;       // the key LED colours (core/led_roles.h)
     float       volume;         // the GENERAL tab's machine settings: master volume, output (mono / stereo), speaker level
     uint8_t     mono, speaker;
+    uint8_t     led_pct;        // the LEDs' brightness
 } saved_t;
 
 static saved_t g_saved;
@@ -27,11 +28,12 @@ static void capture(const synth_ui_t *ui, const rack_t *rack, saved_t *s) {
         const jump_slot_t *j = &ui->jump[i];          // what the slot points at; `at` is derived from it, not saved
         if (j->valid) s->jump[i] = (jump_slot_t){.valid = true, .in_rack = j->in_rack, .mod_id = j->mod_id, .mod_type = j->mod_type, .def = j->def, .tab = j->tab, .row = j->row};
     }
-    s->mods_rev = modifiers_rev();
+    s->mods_rev = modifiers_base_rev();
     s->leds_rev = led_roles_rev();
     s->volume = rack->cfg.volume;
     s->mono = rack->cfg.mono;
     s->speaker = rack->cfg.speaker;
+    s->led_pct = rack->cfg.led_pct;
 }
 
 static bool same(const saved_t *a, const saved_t *b) {
@@ -41,7 +43,8 @@ static bool same(const saved_t *a, const saved_t *b) {
         if (x->valid != y->valid || (x->valid && (x->in_rack != y->in_rack || x->mod_id != y->mod_id || x->mod_type != y->mod_type || x->def != y->def ||
                                                   x->tab != y->tab || x->row != y->row))) return false;
     }
-    return a->mods_rev == b->mods_rev && a->leds_rev == b->leds_rev && a->volume == b->volume && a->mono == b->mono && a->speaker == b->speaker;
+    return a->mods_rev == b->mods_rev && a->leds_rev == b->leds_rev && a->volume == b->volume && a->mono == b->mono && a->speaker == b->speaker &&
+           a->led_pct == b->led_pct;
 }
 
 // The word of a GENERAL setting in the file: its label in lower case ("Vol" -> "vol").
@@ -51,8 +54,8 @@ static void cfg_token(cfg_param_id_t id, char *out, int n) {
 }
 
 int ui_settings_to_text(const synth_ui_t *ui, const rack_t *rack, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# SynthCore UI settings (ui.cfg)\nknob %s\nvol %g\nout %s\nspk %d\n", rack->cfg.knob_mode ? "direct" : "catch",
-                     (double)rack->cfg.volume, rack->cfg.mono ? "mono" : "stereo", rack->cfg.speaker);
+    int n = snprintf(buf, (size_t)cap, "# SynthCore UI settings (ui.cfg)\nknob %s\nvol %g\nout %s\nspk %d\nbright %d\n", rack->cfg.knob_mode ? "direct" : "catch",
+                     (double)rack->cfg.volume, rack->cfg.mono ? "mono" : "stereo", rack->cfg.speaker, rack->cfg.led_pct);
     for (int i = 0; i < SYNTH_UI_JUMP_SLOTS && n < cap; i++) {
         const jump_slot_t *j = &ui->jump[i];
         if (!j->valid) continue;
@@ -67,7 +70,7 @@ int ui_settings_to_text(const synth_ui_t *ui, const rack_t *rack, char *buf, int
 
 bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
     bool any = false;
-    int knob_mode = rack->cfg.knob_mode, mono = rack->cfg.mono, speaker = rack->cfg.speaker;
+    int knob_mode = rack->cfg.knob_mode, mono = rack->cfg.mono, speaker = rack->cfg.speaker, led_pct = rack->cfg.led_pct;
     float volume = rack->cfg.volume;
     jump_slot_t jump[SYNTH_UI_JUMP_SLOTS] = {{0}};
     bool mods = false, legacy = false, leds = false;                          // the modifier layers are in the file; the first format's "shift N" lines
@@ -89,6 +92,8 @@ bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
             else if (!strcmp(w2, "stereo")) { mono = 0; any = true; }
         } else if (got >= 2 && !strcmp(w1, "spk")) {
             if (sscanf(w2, "%d", &a) == 1 && a >= 0 && a <= 20) { speaker = a; any = true; }
+        } else if (got >= 2 && !strcmp(w1, "bright")) {              // the LEDs' brightness
+            if (sscanf(w2, "%d", &a) == 1 && a >= 0 && a <= 100) { led_pct = a < LED_PCT_MIN ? LED_PCT_MIN : a; any = true; }
         } else if (got >= 2 && !strcmp(w1, "knob")) {
             if (!strcmp(w2, "catch")) { knob_mode = 0; any = true; }
             else if (!strcmp(w2, "direct")) { knob_mode = 1; any = true; }
@@ -132,6 +137,7 @@ bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
     rack->cfg.volume = volume;
     rack->cfg.mono = (uint8_t)mono;
     rack->cfg.speaker = (uint8_t)speaker;
+    rack->cfg.led_pct = (uint8_t)led_pct;
     memcpy(ui->jump, jump, sizeof jump);
     if (leds) {                                                 // the key LED colours: the file lists the roles that differ from the defaults
         led_roles_from_text_begin();

@@ -82,7 +82,7 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(on_tab(TAB_KEYS));
     // Back on the map: nothing changes
     shift_menu();
-    ev_tap(CTL_BTN_2);
+    ev_tap(CTL_BTN_2);                                                  // (on the KEYS tab too: the popup takes the key)
     CHECK(!popup_modal(&ui_app.popup) && on_tab(TAB_KEYS));
     // Synth in the synth: nothing moves
     shift_menu(); CHECK(ui_list_pick("Synth"));

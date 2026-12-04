@@ -49,6 +49,48 @@ TEST(each_user_layout_keeps_its_own_keys_and_layers) {
     CHECK(modifiers_get(MODL_MOD, CTL_KEY(4, 6)).act == ACT_PLAY);
 }
 
+// The panel's buttons Play, B1, B2, B3 have a function in each layout (the user, 2026-12-04), as the keys; keys.cfg names them.
+TEST(the_panels_buttons_take_a_function_in_a_layout) {
+    ui_fresh();
+    static const uint8_t was[KEY_BUTTONS] = {ACT_PLAY, ACT_MENU, ACT_BACK, ACT_SHIFT};
+    for (int l = 0; l < KEYMAP_USER; l++) { keymap_select(l); for (int i = 0; i < KEY_BUTTONS; i++) CHECK_EQ(keymap_get(KEYMAP_BTN + i).act, was[i]); }
+    CHECK_EQ(keymap_key_of(CTL_BTN_1), KEYMAP_BTN + 1);
+    CHECK_EQ(keymap_ctl_of(KEYMAP_BTN), CTL_PLAY);
+    CHECK_EQ(keymap_key_of(CTL_ENC_A), -1);
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_KEYS);               // the KEYS tab: a push on the button selects it, Func gives it one
+    ev_tap(CTL_BTN_2);
+    CHECK_EQ(ui_app.ui.key_cur, KEYMAP_BTN + 2);
+    CHECK(synth_ui_on_keys_tab(&ui_app.ui, &ui_app.rack));
+    ev_tap(CTL_PLAY);
+    CHECK_EQ(ui_app.ui.key_cur, KEYMAP_BTN);
+    CHECK(!ui_app.seq.running);
+    ui_app.ui.row = 3;
+    ev_turn(CTL_ENC_B, 1);                                              // Play -> the next one: Oct -
+    CHECK_EQ(keymap_get(KEYMAP_BTN).act, ACT_OCTAVE);
+    CHECK_EQ(keymap_layout(), KEYMAP_USER);                             // (a built-in layout: copied)
+    keymap_set(KEYMAP_BTN + 1, (key_fn_t){ACT_NOTE, 7});
+    static char txt[STORAGE_FILE_MAX];
+    keymap_to_text(txt, sizeof txt);
+    CHECK(strstr(txt, "key play oct-\n") != NULL && strstr(txt, "key b1 note 7\n") != NULL && strstr(txt, "key b2") == NULL);
+    keymap_init();
+    CHECK(keymap_from_text(txt));
+    CHECK(keymap_get(KEYMAP_BTN).act == ACT_OCTAVE && keymap_get(KEYMAP_BTN + 1).arg == 7 && keymap_get(KEYMAP_BTN + 3).act == ACT_SHIFT);
+    ev_tap(CTL_BTN_2); ev_tap(CTL_BTN_2);                               // Back twice leaves the tab (the first selected it)
+    ev_tap(CTL_BTN_2); ev_tap(CTL_BTN_2);
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));
+    const int oct = ui_app.in.octave;
+    ev_tap(CTL_PLAY);                                                   // and the buttons do it
+    CHECK_EQ(ui_app.in.octave, oct - 1);
+    CHECK(!ui_app.seq.running);
+    ev_press(CTL_BTN_1);
+    CHECK(ui_app.in.held[CTL_BTN_1] != 0);
+    ev_release(CTL_BTN_1);
+    CHECK_EQ(ui_app.in.held[CTL_BTN_1], 0);
+    app_set_section(&ui_app, true);                                     // the Pads section's layout: as before
+    CHECK_EQ(keymap_get(KEYMAP_BTN).act, ACT_PLAY);
+    app_set_section(&ui_app, false);
+}
+
 TEST(a_layout_function_goes_to_its_user_layout_from_a_key_and_a_modifier) {
     ui_fresh();
     keymap_set(4 * KEY_COLS + 7, kLay2);                              // (a built-in layout edited: into User 1)

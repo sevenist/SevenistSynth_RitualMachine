@@ -12,6 +12,7 @@
 #include <esp_heap_caps.h>
 #include "core/ui_settings.h"
 #include "core/patch.h"
+#include "core/nav_force.h"
 #include "core/pads.h"
 #include "platform/esp32/serial_cmd_esp32.h"
 #include "platform/esp32/perf_stream_esp32.h"
@@ -179,6 +180,20 @@ void run(char *line) {
     const int v = arg ? atoi(arg) : 0;
     if (!strcmp(line, "ping")) { Serial.println("[CMD] pong"); return; }
     if (!strcmp(line, "pput") && g_app) { preset_put(arg ? arg : ""); return; }
+    if (!strcmp(line, "force")) {                         // force: the map's layout numbers (core/nav_force.h); force NAME VALUE: one changed, the map settles again
+        if (arg) {                                        // from where it is; force spawn: laid out from scratch; force defaults
+            char name[16] = {0};
+            float x = 0;
+            const int n = sscanf(arg, "%15s %f", name, &x);
+            const bool bare = !strcmp(name, "spawn") || !strcmp(name, "defaults");
+            if (n < 1 || (n < 2 && !bare) || !nav_tune_set(name, x)) Serial.printf("[CMD] force: no %s, or out of its range\n", name);
+            if (g_app) g_app->redraw_owed = true;          // (not `dirty`: app_step clears that before it looks)
+        }
+        char buf[256];
+        nav_tune_format(buf, sizeof buf);
+        Serial.printf("[CMD] force %s\n", buf);
+        return;
+    }
     if (!strcmp(line, "volume") && g_app) {               // volume [X]: the master volume (0..2, a machine setting: not in a preset), live
         if (arg) {
             const float x = static_cast<float>(atof(arg));

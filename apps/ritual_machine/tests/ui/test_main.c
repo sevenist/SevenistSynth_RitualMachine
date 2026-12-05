@@ -28,6 +28,8 @@ void ui_fresh(void) {
     ev_idle(1);
 }
 
+void ui_demo_pattern(void) { seq_init(&ui_app.seq); ev_idle(1); }
+
 static void send(input_event_t e) { app_step(&ui_app, e); }
 void ev_press(control_id_t c)   { send((input_event_t){c, IN_PRESS, 0, false}); }
 void ev_release(control_id_t c) { send((input_event_t){c, IN_RELEASE, 0, false}); }
@@ -70,9 +72,7 @@ int ui_open_node_row(int node, int param) {
 }
 
 void ui_node_page_now(page_t *pg) {
-    int defs[UI_NODE_PAGES];
-    const int node = ui_app.ui.map_at - 1, n = ui_node_page_list(&ui_app.rack, node, defs);
-    ui_node_page(&ui_app.rack, node, n > 0 ? defs[ui_app.ui.map_mpage < n ? ui_app.ui.map_mpage : 0] : 0, pg);
+    ui_node_page_shown(&ui_app.ui, &ui_app.rack, ui_app.ui.map_at - 1, pg);
 }
 
 void ui_page_title(char *out, int n) {

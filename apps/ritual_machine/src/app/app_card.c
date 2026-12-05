@@ -22,10 +22,11 @@ void app_check_sd(app_t *app) {
     app->rec_next = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
     if (audio_sd_state() != SD_NONE) {
-        const bool ui_changed = ui_settings_changed(&app->ui, &app->rack);      // (before the other files are read: they may change the jump slots)
+        const bool ui_changed = ui_settings_changed(&app->ui, &app->rack);      // (before the other files are read)
         if (keymap_dirty()) keymap_save(); else keymap_load();
         if (curves_changed()) curves_save(); else curves_load();
-        if (app_state_unsaved(app)) app_state_save(app); else app_state_load(app);   // (before ui.cfg: its jump slots name the sound's modules)
+        app_engines_card(app);                                                       // the sounds of the other engines
+        if (app_state_unsaved(app)) app_state_save(app); else app_state_load(app);
         if (app_seq_unsaved(app)) app_seq_save(app); else app_seq_load(app);         // the sequencer's patterns
         if (app_pseq_unsaved(app)) app_pseq_save(app); else app_pseq_load(app);      // ... and the Pads section's
         if (ui_changed) ui_settings_save(&app->ui, &app->rack); else ui_settings_load(&app->ui, &app->rack);
@@ -33,6 +34,7 @@ void app_check_sd(app_t *app) {
         if (app->fx_pending) { if (pads_fx_save(&app->pads.fx)) app->fx_pending = false; } else pads_fx_load(&app->pads.fx);
         history_load(&app->history);
     }
+    app_import_card(app);
     if (in_pads(app)) audio_pads_build(&app->pads, &app->rack);         // the samples are looked up again by name
     else audio_build_patch(&app->rack, &app->params);                  // (the card's sound: a patch of its own)
     app->dirty = true;
@@ -57,10 +59,11 @@ static void fx_autosave(app_t *app, uint32_t now) {
 
 static void settings_autosave(app_t *app, uint32_t now) {
     const bool ui = ui_settings_changed(&app->ui, &app->rack), cv = curves_changed();      // ui.cfg and curves.cfg
-    if (!ui && !cv) { app->settings_pending = false; return; }
+    const bool keys = keymap_dirty() && !app->menu_open;                                   // (the KEYS and MODIFIERS tabs save when they are left)
+    if (!ui && !cv && !keys) { app->settings_pending = false; return; }
     if (!app->settings_pending) { app->settings_pending = true; app->settings_ms = now; return; }
     if (now - app->settings_ms < SETTINGS_SAVE_MS || audio_sd_state() == SD_NONE) return;   // no card: saved when one shows up (app_check_sd)
-    const bool ok = (!cv || curves_save()) & (!ui || ui_settings_save(&app->ui, &app->rack));
+    const bool ok = (!cv || curves_save()) & (!ui || ui_settings_save(&app->ui, &app->rack)) & (!keys || keymap_save());
     if (ok) app->settings_pending = false;
     else app->settings_ms = now;                                    // try again a bit later
 }
@@ -78,6 +81,7 @@ void app_save_now(app_t *app) {
     if (audio_sd_state() == SD_NONE) return;
     if (keymap_dirty()) keymap_save();
     if (curves_changed()) curves_save();
+    app_engines_save(app);
     if (app_state_unsaved(app)) app_state_save(app);
     if (app_seq_unsaved(app)) app_seq_save(app);
     if (app_pseq_unsaved(app)) app_pseq_save(app);

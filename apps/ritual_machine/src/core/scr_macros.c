@@ -1,12 +1,15 @@
-// The MACROS tab of the menu: macros 1..16 (4 layers of 4: the column knob and the modifier that plays it are named), each driving up to 8 parameters at once (synth_ui.h: macro_def_t). Macro picks a macro; Value
+// Two tabs on one screen: MACROS (PERFORM), the sound's macros 1..12, saved with it (core/patch.h), and GLOBAL (SETUP), the machine's 13..16
+// (ui.cfg), the same whatever the sound: they drive the machine's settings, the clock and the sound macros (synth_ui_macro_takes), and their Add
+// lists those instead of Learn (the user, 2026-12-04).
+// The macros come in 4 layers of 4 (the column knob and the modifier that plays one are named), each driving up to 8 parameters at once (synth_ui.h: macro_def_t). Macro picks a macro; Value
 // plays it as its knob would, 5 % a step (Shift: 1 %), for a macro no knob plays (ADR-046 phase 5: HWV1 plays 1 and 2 only); Dest
 // picks one of its destinations; Tgt names it; Min / Max (% of the parameter's range, Min > Max inverts) and Curve shape how the knob's
 // travel reaches it (core/curves.h); Add (left / right: what it adds) is Learn, which goes back to the pages where the next push on a row
-// adds that row's parameter as a destination (Shift + R knob or a "Learn M" entry does the same from the pages), or another macro M2..M8:
+// adds that row's parameter as a destination (Shift + R knob or a "Learn M" entry does the same from the pages), or another macro:
 // this macro then drives that one's position, and that one its own destinations (framework/control/macro.h; a macro that would drive
 // itself back is not offered); Remove drops the destination.
-// On the right: the selected destination's response (knob left to right, the parameter bottom to top) and the destination count.
-// A macro is played by R1..R3 (macros 1..3) or by any knob given "Macro N" in the MODIFIERS tab. Saved with the sound (core/patch.h).
+// On the right: the knob that plays it, the selected destination's response (knob left to right, the parameter bottom to top).
+// A macro is played by its column knob or by any knob given "Macro N" in the MODIFIERS tab.
 // A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -15,7 +18,15 @@
 #include "core/fine_step.h"
 #include <stdio.h>
 
-static macro_def_t *mac(const ui_ctx_t *c) { return &c->ui->macro[c->ui->macro_cur % SYNTH_UI_MACROS]; }
+static bool on_global(const ui_ctx_t *c) { return tab_kind(c->rack, c->ui->menu_tab) == TAB_GMACROS; }
+static int  first_of(const ui_ctx_t *c)  { return on_global(c) ? SYNTH_UI_SOUND_MACROS : 0; }
+static int  count_of(const ui_ctx_t *c)  { return on_global(c) ? SYNTH_UI_MACROS - SYNTH_UI_SOUND_MACROS : SYNTH_UI_SOUND_MACROS; }
+static int  cur(const ui_ctx_t *c) {                            // the macro on show: one of the tab's
+    synth_ui_t *ui = c->ui;
+    if (ui->macro_cur < first_of(c) || ui->macro_cur >= first_of(c) + count_of(c)) { ui->macro_cur = first_of(c); ui->macro_dest = ui->macro_link = 0; }
+    return ui->macro_cur;
+}
+static macro_def_t *mac(const ui_ctx_t *c) { return &c->ui->macro[cur(c)]; }
 static mapping_t *dest(const ui_ctx_t *c) {
     macro_def_t *m = mac(c);
     if (m->n == 0) return NULL;
@@ -23,9 +34,9 @@ static mapping_t *dest(const ui_ctx_t *c) {
     return &m->d[c->ui->macro_dest];
 }
 
-static void macro_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "M%d", c->ui->macro_cur + 1); }
+static void macro_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "M%d", cur(c) + 1); }
 static bool macro_adjust(const ui_ctx_t *c, int dir) {
-    c->ui->macro_cur = (c->ui->macro_cur + dir + SYNTH_UI_MACROS) % SYNTH_UI_MACROS;
+    c->ui->macro_cur = first_of(c) + (cur(c) - first_of(c) + dir + count_of(c)) % count_of(c);
     c->ui->macro_dest = 0;
     c->ui->macro_link = 0;
     return false;
@@ -35,11 +46,11 @@ static bool has_dest(const ui_ctx_t *c) { return mac(c)->n > 0; }
 
 // Value: where the macro is (synth_ui_macro_pos), set like a knob at that position (every destination through its mapping).
 static void pos_value(const ui_ctx_t *c, char *out, int n) {
-    const int p = synth_ui_macro_pos(c->ui, c->params, c->seq, c->rack, c->ui->macro_cur, true);
+    const int p = synth_ui_macro_pos(c->ui, c->params, c->seq, c->rack, cur(c), true);
     if (p < 0) snprintf(out, (size_t)n, "--"); else snprintf(out, (size_t)n, "%d%%", p);
 }
 static bool pos_adjust(const ui_ctx_t *c, int dir) {
-    const int k = c->ui->macro_cur;
+    const int k = cur(c);
     if (!c->params || !c->seq) return false;
     int p = synth_ui_macro_pos(c->ui, c->params, c->seq, c->rack, k, false);
     p = (p < 0 ? 50 : p) + dir * fine_int_step(5);
@@ -87,32 +98,49 @@ static bool map_adjust(const ui_ctx_t *c, int dir) {
     return false;
 }
 
-// Add: 0 = Learn (back to the pages: the app closes the menu), k + 1 = a link to macro k (one this macro can take: mac_can_link).
+// Add: what it adds, in order. A sound macro: Learn (back to the pages: the app closes the menu), then a link to each macro it can take. A
+// global one: the machine's values, then the sound macros.
+static const macro_t global_to[] = {
+    {MACRO_CFG, 0, CFGP_VOLUME}, {MACRO_CFG, 0, CFGP_SPEAKER}, {MACRO_CFG, 0, CFGP_LEDS},
+    {MACRO_SEQ, 0, SQP_BPM}, {MACRO_SEQ, 0, SQP_SWING}, {MACRO_SEQ, 0, SQP_TRANSPOSE}, {MACRO_SEQ, 0, SQP_RATE},
+};
+#define N_GLOBAL_TO ((int)(sizeof global_to / sizeof global_to[0]))
+static int add_count(const ui_ctx_t *c) { return (on_global(c) ? N_GLOBAL_TO : 1) + SYNTH_UI_SOUND_MACROS; }
+// Choice a as a target (kind MACRO_NONE: Learn); false when this macro cannot take it (itself, a loop, already in it).
+static bool add_at(const ui_ctx_t *c, int a, macro_t *t) {
+    const int fixed = on_global(c) ? N_GLOBAL_TO : 1;
+    *t = a >= fixed ? mac_target(a - fixed) : on_global(c) ? global_to[a] : ctl_target(MACRO_NONE, 0, 0);
+    return (a < fixed || mac_can_link(c->ui->macro, cur(c), a - fixed)) && mac_find(mac(c), t) < 0;
+}
 static int add_choice(const ui_ctx_t *c) {
-    const int j = c->ui->macro_link - 1;
-    return j >= 0 && mac_can_link(c->ui->macro, c->ui->macro_cur, j) ? c->ui->macro_link : 0;
+    macro_t t;
+    const int n = add_count(c), from = c->ui->macro_link;
+    for (int i = 0; i < n; i++) if (add_at(c, (from + i) % n, &t)) return (from + i) % n;
+    return 0;
 }
 static void add_value(const ui_ctx_t *c, char *out, int n) {
-    const int a = add_choice(c);
-    if (a == 0) snprintf(out, (size_t)n, "Learn"); else snprintf(out, (size_t)n, "M%d", a);
+    macro_t t;
+    char name[24];
+    add_at(c, add_choice(c), &t);
+    if (t.kind == MACRO_NONE || !synth_ui_target_describe(NULL, NULL, c->rack, &t, name, sizeof name, NULL, 0)) snprintf(name, sizeof name, "Learn");
+    snprintf(out, (size_t)n, "%s", name);
 }
 static bool add_adjust(const ui_ctx_t *c, int dir) {
+    const int n = add_count(c);
+    macro_t t;
     int a = add_choice(c);
-    for (int i = 0; i <= SYNTH_UI_MACROS; i++) {
-        a = (a + dir + SYNTH_UI_MACROS + 1) % (SYNTH_UI_MACROS + 1);
-        if (a == 0 || mac_can_link(c->ui->macro, c->ui->macro_cur, a - 1)) break;
-    }
+    for (int i = 0; i < n; i++) { a = (a + dir + n) % n; if (add_at(c, a, &t)) break; }
     c->ui->macro_link = a;
     return false;
 }
 static void add_activate(const ui_ctx_t *c) {
-    const int a = add_choice(c);
-    if (a == 0) { c->ui->learn_macro = (int8_t)c->ui->macro_cur; c->ui->learn_req = true; return; }
-    const macro_t t = mac_target(a - 1);
-    if (synth_ui_macro_add(c->ui, c->ui->macro_cur, &t)) c->ui->macro_dest = mac(c)->n - 1;
+    macro_t t;
+    if (!add_at(c, add_choice(c), &t)) return;
+    if (t.kind == MACRO_NONE) { c->ui->learn_macro = (int8_t)cur(c); c->ui->learn_req = true; return; }
+    if (synth_ui_macro_add(c->ui, cur(c), &t)) c->ui->macro_dest = mac(c)->n - 1;
     c->ui->macro_link = 0;
 }
-static void remove_activate(const ui_ctx_t *c) { synth_ui_macro_remove(c->ui, c->ui->macro_cur, c->ui->macro_dest); if (c->ui->macro_dest > 0) c->ui->macro_dest--; }
+static void remove_activate(const ui_ctx_t *c) { synth_ui_macro_remove(c->ui, cur(c), c->ui->macro_dest); if (c->ui->macro_dest > 0) c->ui->macro_dest--; }
 
 static const el_def_t elements[] = {
     {"Macro",  EL_VALUE,  0, 0, 1, macro_value, macro_adjust, NULL, NULL, NULL},
@@ -140,8 +168,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     char line[32];
     static const char *const layer[4] = {"", "Sh+", "Mod+", "SM+"};             // who plays it: the layer, the column knob
-    snprintf(line, sizeof line, "M%d %sK%d: %d dest", c->ui->macro_cur + 1, layer[c->ui->macro_cur / SYNTH_UI_COL_KNOBS % 4],
-             c->ui->macro_cur % SYNTH_UI_COL_KNOBS + 1, mac(c)->n);
+    snprintf(line, sizeof line, "M%d %sK%d", cur(c) + 1, layer[cur(c) / SYNTH_UI_COL_KNOBS % 4], cur(c) % SYNTH_UI_COL_KNOBS + 1);
     const int lh = gui_text_h(g) + 1;
     u8g2_DrawStr(g, box.x + 3, box.y + lh, line);
     const mapping_t *d = dest(c);

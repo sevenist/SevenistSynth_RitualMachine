@@ -99,6 +99,11 @@ static int r_target(app_t *app, int k, macro_t *t) {
     return synth_ui_focus_target(&app->ui, &app->rack, k, t);
 }
 
+void app_knob_info(app_t *app, const char *name, const char *val, int arrow) {
+    const uint32_t now = audio_millis();
+    if (!synth_ui_map_info(&app->ui, name, val, arrow, now)) popup_info(&app->popup, name, val, arrow, now, POPUP_INFO_MS);
+}
+
 bool app_map_knob(app_t *app, input_event_t e) {
     if (e.kind != IN_VALUE || e.ctl < CTL_KNOB_R1 || e.ctl > CTL_KNOB_R3 || in_pads(app)) return false;
     const int k = e.ctl - CTL_KNOB_R1;
@@ -119,7 +124,7 @@ bool app_map_knob(app_t *app, input_event_t e) {
     }
     const int cd = app->ui.knob_catch_dir[SYNTH_UI_COL_KNOBS + k];
     if (synth_ui_target_describe(&app->params, &app->seq, &app->rack, &t, name, sizeof name, val, sizeof val))
-        popup_info(&app->popup, name, val, cd == 1 || cd == -1 ? cd : 0, audio_millis(), POPUP_INFO_MS);   // the way to turn, until caught
+        app_knob_info(app, name, val, cd == 1 || cd == -1 ? cd : 0);    // the way to turn, until caught
     app->dirty = true;
     return true;
 }

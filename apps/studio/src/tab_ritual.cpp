@@ -5,7 +5,7 @@
 //   left     the modules (drag one onto a module: after it, a modulator on it; onto OUT: at the end of the signal; onto the ground: no
 //            cables yet; or double click / Enter: after the selection), then the preset's file block
 //   centre   the general settings, the rack (the graph; FM, Strings and Input: their voice on top), the selection's values and cables
-//   right    the 16 macros (4 layers of 4: none held, Shift, Mod, Shift + Mod on the board) and the selected one's destinations
+//   right    the 12 sound macros (3 layers of 4: none held, Shift, Mod on the board; 13..16 are the board's own, not a sound's) and the selected one's destinations
 //
 // The pointer: a click selects (Ctrl: adds or takes away, Shift: a range), a drag on the rack's empty ground selects a zone, the small
 // square on a module's right edge drags a cable (onto another module or OUT: a menu of what it can drive), a right click opens a menu
@@ -76,7 +76,7 @@ struct Ritual {
     std::vector<Tile> tiles;                   // the nodes on show: modules, the voice, OUT
     bool over_knob = false;                     // the pointer is on a value's knob (Ctrl+C / V copy a value, not modules)
     std::vector<gui_rect_t> knob_r;             // the inspector's knobs, the macros' handles, the list's entries (the self-test's)
-    gui_rect_t handle_r[SYNTH_UI_MACROS]{};
+    gui_rect_t handle_r[SYNTH_UI_SOUND_MACROS]{};
     gui_rect_t env_trig_r{};                    // the inspector's Env trig (a Para module; else empty)
     gui_rect_t pal_r[MOD_TYPE_COUNT]{};
 } g;
@@ -349,7 +349,7 @@ void draw_knob(wg_ctx_t &c, int id, gui_rect_t cell, KnobSpec &k) {
     const int di = macroable ? mac_find(&sel, &k.t) : -1;
     uint16_t dots[8];
     int nd = 0;
-    if (macroable) for (int m = 0; m < SYNTH_UI_MACROS && nd < 8; m++) if (mac_find(&set[m], &k.t) >= 0) dots[nd++] = macro_color(m);
+    if (macroable) for (int m = 0; m < SYNTH_UI_SOUND_MACROS && nd < 8; m++) if (mac_find(&set[m], &k.t) >= 0) dots[nd++] = macro_color(m);
     wg_knob_t kd{};
     kd.label = k.label;
     kd.value = k.value;
@@ -1054,7 +1054,7 @@ void knob_menu(wg_ctx_t &c) {
     const bool has = mac_find(&mc, &k.t) >= 0;
     std::snprintf(lab, sizeof lab, has ? "Remove from M%d" : "Drive with M%d (the selected macro)", g.macro_sel + 1);
     if (wg_menu_item(&c, m, lab, "", true)) assign_macro(g.macro_sel, k.t, has);
-    for (int q = 0; q < SYNTH_UI_MACROS; q++) {
+    for (int q = 0; q < SYNTH_UI_SOUND_MACROS; q++) {
         if (q == g.macro_sel || mac_find(&S().ui.macro[q], &k.t) < 0) continue;
         std::snprintf(lab, sizeof lab, "Remove from M%d", q + 1);
         if (wg_menu_item(&c, m, lab, "", true)) assign_macro(q, k.t, true);
@@ -1313,7 +1313,7 @@ void macro_menu(wg_ctx_t &c) {
     wg_menu_title(&c, m, title);
     if (wg_menu_item(&c, m, "Clear its destinations", "", mc.n > 0)) { mc.n = 0; changed(); }
     if (wg_menu_item(&c, m, "To 50 %", "", true)) { rm::macro_turn(S(), g.macro_sel, 0.5f); changed(); }
-    for (int j = 0; j < SYNTH_UI_MACROS; j++) {
+    for (int j = 0; j < SYNTH_UI_SOUND_MACROS; j++) {
         if (j == g.macro_sel || !mac_can_link(S().ui.macro, g.macro_sel, j)) continue;
         if (j > g.macro_sel + 4 && j != 0) continue;            // (the next few: the menu stays short; any other by its handle)
         char lab[32];
@@ -1329,7 +1329,7 @@ void draw_macros(wg_ctx_t &c, gui_rect_t R) {
     wg_fill(&c, R, t.panel);
     wg_text(&c, R.x + 6, R.y + 12, "MACROS", t.dim);
     const int cw = (R.w - 8) / 4;
-    for (int m = 0; m < SYNTH_UI_MACROS; m++) {
+    for (int m = 0; m < SYNTH_UI_SOUND_MACROS; m++) {
         const int l = m / 4;
         const gui_rect_t cell = gui_rect(R.x + 4 + (m % 4) * cw, R.y + 26 + l * 64, cw, 56);
         if (m % 4 == 0) {
@@ -1378,7 +1378,7 @@ void draw_macros(wg_ctx_t &c, gui_rect_t R) {
 
     // the selected macro's destinations, the selected one's range and curve
     mac_t &mc = set[g.macro_sel];
-    int y = R.y + 26 + 4 * 64 - 6;
+    int y = R.y + 26 + SYNTH_UI_SOUND_MACROS / 4 * 64 - 6;
     char head[40];
     std::snprintf(head, sizeof head, "M%d  %s knob %d", g.macro_sel + 1, layer_name(g.macro_sel / 4), g.macro_sel % 4 + 1);
     wg_text(&c, R.x + 6, y + 9, head, macro_color(g.macro_sel));
@@ -1524,7 +1524,7 @@ gui_rect_t ritual_rect(int what, int index) {
     switch (what) {
     case 0: return tile_of(index);
     case 1: return index >= 0 && index < static_cast<int>(g.knob_r.size()) ? g.knob_r[static_cast<size_t>(index)] : gui_rect(0, 0, 0, 0);
-    case 2: return index >= 0 && index < SYNTH_UI_MACROS ? g.handle_r[index] : gui_rect(0, 0, 0, 0);
+    case 2: return index >= 0 && index < SYNTH_UI_SOUND_MACROS ? g.handle_r[index] : gui_rect(0, 0, 0, 0);
     case 3: return index >= 0 && index < MOD_TYPE_COUNT ? g.pal_r[index] : gui_rect(0, 0, 0, 0);
     case 4: return g.rack;
     case 5: return tile_of(index == 0 ? kOut : kVoice);

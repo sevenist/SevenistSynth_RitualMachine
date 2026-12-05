@@ -11,6 +11,7 @@
 #include <esp_heap_caps.h>
 #endif
 #include "engine/sampler/capture.h"
+#include "engine/sampler/running_peaks.h"
 #include "engine/sampler/smp_format.h"
 #include "core/card_layout.h"
 #include "platform/engine/engine_synth.h"
@@ -32,9 +33,7 @@ struct Cap {
     uint32_t arm_limit = 0;
     bool arm_seq = false;                                                 // ... or for the step sequencer's marked pass, with its tail
     uint32_t arm_tail = 0;
-    // the overview while the length is unknown: the peak of every `win` frames; when the 64 are used, pairs merge and win doubles
-    uint8_t pk[kSmpPeaks] = {};
-    uint32_t pk_n = 0, pk_win = 512, pk_fill = 0, pk_cur = 0;
+    RunningPeaks peaks;                                                   // the overview while the length is unknown
     q15 chunk[kChunkFrames];
 };
 
@@ -57,24 +56,6 @@ void mem_free(void *m) {
 #else
     ::operator delete(m);
 #endif
-}
-
-void peaks_add(Cap &c, const q15 *x, uint32_t n) {
-    for (uint32_t i = 0; i < n; i++) {
-        const uint32_t a = static_cast<uint32_t>(x[i] < 0 ? -x[i] : x[i]);
-        if (a > c.pk_cur) c.pk_cur = a;
-        if (++c.pk_fill < c.pk_win) continue;
-        if (c.pk_n == kSmpPeaks) {                                        // full: halve the resolution
-            for (int k = 0; k < kSmpPeaks / 2; k++) c.pk[k] = c.pk[2 * k] > c.pk[2 * k + 1] ? c.pk[2 * k] : c.pk[2 * k + 1];
-            c.pk_n = kSmpPeaks / 2;
-            c.pk_win *= 2;
-            // (the window just finished is half of a new one: it goes on filling)
-            c.pk_fill = c.pk_win / 2;
-            continue;
-        }
-        c.pk[c.pk_n++] = static_cast<uint8_t>(c.pk_cur >> 7 > 255 ? 255 : c.pk_cur >> 7);
-        c.pk_fill = 0; c.pk_cur = 0;
-    }
 }
 
 void finish(Cap &c, bool ok) {
@@ -105,7 +86,7 @@ bool start(const char *name, int threshold, int at_bar, uint32_t limit_frames, b
     std::snprintf(c.tmp, sizeof c.tmp, "%s.tmp", c.dst);
     c.f = nullptr;
     c.frames = 0;
-    c.pk_n = 0; c.pk_win = 512; c.pk_fill = 0; c.pk_cur = 0;
+    c.peaks.reset();
     capture_tap().set_buffer(c.ring, kRing);
     c.arm_threshold = static_cast<q15>(threshold < 0 ? 0 : threshold > 32767 ? 32767 : threshold);
     c.arm_bar = at_bar != 0;
@@ -167,7 +148,7 @@ bool engine_synth_capture_step(void) {
     const uint32_t n = tap.take(c.chunk, kChunkFrames);
     if (n) {
         if (std::fwrite(c.chunk, sizeof(q15), n, c.f) != n) { tap.stop(); finish(c, false); return false; }
-        peaks_add(c, c.chunk, n);
+        c.peaks.add(c.chunk, n);
         c.frames += n;
     }
     if (!ended || tap.waiting()) return true;
@@ -182,9 +163,7 @@ bool engine_synth_capture_step(void) {
     h.sample_rate = static_cast<uint32_t>(engine_synth_sample_rate());
     h.frames = c.frames;
     h.root_note = 60;
-    if (c.pk_fill && c.pk_n < kSmpPeaks) c.pk[c.pk_n++] = static_cast<uint8_t>(c.pk_cur >> 7 > 255 ? 255 : c.pk_cur >> 7);
-    for (int b = 0; b < kSmpPeaks; b++) h.peaks[b] = c.pk_n ? c.pk[static_cast<uint32_t>(b) * c.pk_n / kSmpPeaks] : 0;
-    if (!h.peaks[0]) h.peaks[0] = 1;                                       // (all zero would read as "not stored")
+    c.peaks.finish(h.peaks);
     const uint32_t tail = h.blocks() * kSmpBlockFrames - h.frames;
     std::memset(c.chunk, 0, sizeof c.chunk);
     bool ok = !tail || std::fwrite(c.chunk, sizeof(q15), tail, c.f) == tail;

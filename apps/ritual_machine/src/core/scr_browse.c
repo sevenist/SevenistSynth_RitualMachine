@@ -134,6 +134,7 @@ void browse_ui_event(synth_ui_t *ui, ui_event_t e, uint32_t now) {
             else if (en) ui->br_done = 1;
         } break;
         case UI_BACK: ui->br_done = 2; break;
+        case UI_ROW_TOP: if (!br_presets(ui)) ui->br_listen = true; break;              // encoder A's push: listen (the user, 2026-12-05)
         default: break;
     }
 }

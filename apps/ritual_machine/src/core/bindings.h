@@ -55,7 +55,8 @@ typedef enum {
     ACT_PAD_REC,            // capture / resampling: arm a recording of what plays, push again to stop; with Shift: its length (bars)
     ACT_VALUE_RESET,        // the focused value back to its default (ADR-046 phase 5; Shift + push does it while a value is latched)
     ACT_ZOOM,               // the RACK map's zoom: +1 = in (synth_ui_map_zoom); on no control by default: the KEYS and MODIFIERS tabs give it one
-    ACT_LAYOUT,             // arg = 0..3: the keys go to User layout arg + 1, with its modifier layers (core/keymap.h); on no control by default
+    ACT_KEY_PAGE,           // arg = 0..3: that page of the key layout, with its modifier layers; 4: the next one (core/keymap.h)
+    ACT_KEYS,               // arg = octaves: a key of the keyboard (core/keyboard.h): the key code turns it into the ACT_NOTE it plays (keymap_resolve)
     ACT_COUNT
 } action_id_t;
 

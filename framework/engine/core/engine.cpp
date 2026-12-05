@@ -3,6 +3,7 @@
 #include "engine/dsp/block.h"
 #include "engine/dsp/phase.h"
 #include "engine/modules/builtin.h"
+#include "engine/modules/sampler_modules.h"
 
 #ifdef ENGINE_PROFILE
 #if defined(ARDUINO_ARCH_ESP32)
@@ -189,6 +190,8 @@ void Engine::shutdown() {
     free_retired();
     for (auto &r : rec_) if (r.alive) destroy_rec(r);
     for (auto &v : voices_) v = VoiceState{};
+    if (Module *m = preview_.exchange(nullptr)) destroy_module(*mem_.fast, m);
+    preview_on_ = false;
     if (mem_.fast) cmd_.detach(mem_.bulk ? *mem_.bulk : *mem_.fast);    // (init() takes it again)
 }
 
@@ -327,6 +330,21 @@ bool Engine::set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_v
     return cmd_.push(c);
 }
 
+bool Engine::preview(int slot) {
+    if (!preview_.load(std::memory_order_acquire)) {
+        if (slot < 0 || !mem_.bank || !mem_.fast) return false;
+        const ModuleType *t = reg_.get(T_SAMPLER);
+        Module *m = t ? t->create(mem_) : nullptr;
+        if (!m) return false;
+        m->set_param(SMPR_TRACK, 0);                    // its own pitch
+        m->set_param(SMPR_LOOP, 0);                     // once
+        preview_.store(m, std::memory_order_release);
+    }
+    Command c;
+    c.type = Cmd::Preview; c.value = slot;
+    return cmd_.push(c);
+}
+
 bool Engine::set_transport(int bpm, bool running, bool click) {
     Command c;
     c.type = Cmd::Transport;
@@ -391,6 +409,20 @@ bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool
 // The metronome click (a 1.5 kHz sine burst, 3 kHz on beat 1 of the bar, decaying in a few ms, at about -12 dBFS) is added after the
 // master output: the master volume does not change it. Then the position moves by the block.
 SC_HOT void Engine::transport_block(q15 *l, q15 *r) {   // (every block: in internal RAM)
+    if (preview_on_) {                                   // the browser's preview, at -6 dB
+        Module *m = preview_.load(std::memory_order_acquire);
+        alignas(16) q15 buf[kBlock];
+        static const q15 silence[kBlock] = {};
+        ProcessCtx pc{};
+        pc.frames = kBlock;
+        pc.time = time_.load(std::memory_order_relaxed);
+        pc.voice = &preview_vs_;
+        Ports p{};
+        p.in[0] = silence;
+        p.out[0] = buf;
+        m->process(pc, p);
+        for (int i = 0; i < kBlock; i++) { const int32_t s = buf[i] >> 1; l[i] = sat16(l[i] + s); r[i] = sat16(r[i] + s); }
+    }
     if (tr_.running && click_on_) {
         const uint64_t next = (tr_.beat_q32 + 0xFFFFFFFFull) & ~0xFFFFFFFFull;    // the first beat at or after the block start
         const int k = tr_.sample_at(next, kBlock);
@@ -427,6 +459,16 @@ void Engine::apply(const Command &c) {
         click_on_ = c.idx != 0;
         if (!click_on_) click_env_ = 0;
         break;
+    case Cmd::Preview: {
+        Module *m = preview_.load(std::memory_order_acquire);
+        if (!m) break;
+        m->set_param(SMPR_SAMPLE, c.value);
+        m->reset();                                      // (a slot < 0: it finds nothing to play)
+        preview_vs_ = VoiceState{};
+        preview_vs_.note = 60; preview_vs_.velocity = 32767; preview_vs_.gate = true; preview_vs_.active = true;
+        preview_on_ = c.value >= 0;
+        break;
+    }
     case Cmd::SeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); seq_.setup(s); break; }
     case Cmd::SeqSteps: { SeqChunk k; std::memcpy(&k, c.blob, sizeof k); seq_.chunk(k); break; }
     case Cmd::SeqRecord: seq_.record_pass(c.value, c.idx != 0); break;

@@ -289,10 +289,17 @@ extern "C" int  audio_rate(void)                                            { re
 extern "C" void audio_pad_push(int pad)                                     { engine_synth_pad_push(pad); }
 extern "C" void audio_pad_release(int pad)                                  { engine_synth_pad_release(pad); }
 extern "C" void audio_pads_stop(void)                                       { engine_synth_pads_stop(); }
+extern "C" void audio_preview(int i)                                        { engine_synth_preview(i); }
 extern "C" uint64_t audio_pads_playing(void)                                { return engine_synth_pads_playing(); }
 extern "C" int32_t audio_pad_position(int pad)                              { return engine_synth_pad_position(pad); }
 extern "C" int audio_sample_onsets(int i, uint32_t *f, uint16_t *s, int max) { return engine_synth_sample_onsets(i, f, s, max); }
 extern "C" int64_t audio_sample_zero(int i, uint32_t frame, int dir)        { return engine_synth_sample_zero(i, frame, dir); }
+extern "C" bool audio_import_look(void)                                     { return engine_synth_import_look(); }
+extern "C" bool audio_import_start(void)                                    { return engine_synth_import_start(); }
+extern "C" void audio_import_stop(void)                                     { engine_synth_import_stop(); }
+extern "C" void audio_import_cancel(void)                                   { engine_synth_import_cancel(); }
+extern "C" int  audio_import_poll(audio_import_t *out)                      { return engine_synth_import_poll(out); }
+extern "C" void audio_import_done(void)                                     { engine_synth_import_done(); }
 extern "C" bool audio_render_start(const char *s, const char *d, int op, int a, int a2) { return engine_synth_render_start(s, d, op, a, a2); }
 extern "C" int audio_render_poll(int *percent)                              { return static_cast<int>(engine_synth_render_poll(percent)); }
 extern "C" void audio_render_done(void)                                     { engine_synth_render_done(); }

@@ -15,6 +15,7 @@ static bool sample_in_use(const app_t *app, int index, const char *name) {
         if (app->rack.slot[i].type == MOD_SAMPLER && (int)app->rack.slot[i].v[MP_SM_FILE] - 1 == index) return true;
     if (app->ui.smp_cur == index && !in_pads(app)) return true;
     if (app->ui.br_open == BROWSE_PAD && !strcmp(app->ui.br_pad.file, name)) return true;     // (Back puts that pad back)
+    if (app->ui.br_open == BROWSE_SAMPLER && (int)app->ui.br_was[0] - 1 == index) return true;  // (... that sampler's File)
     if (app->render.stage && (!strcmp(app->render.name, name) || !strcmp(app->render.parent, name))) return true;
     return app->capture.stage && !strcmp(app->capture.name, name);
 }
@@ -105,6 +106,20 @@ void app_pads_resolve(app_t *app) {
 
 /* ---------------- the sample browser ---------------- */
 
+// The Sampler module the browser is for (BROWSE_SAMPLER): its slot, NULL when it has gone.
+static rack_slot_t *browse_sampler(app_t *app) {
+    const int slot = rack_find(&app->rack, app->ui.br_mod);
+    return slot != RACK_NONE && app->rack.slot[slot].type == MOD_SAMPLER ? &app->rack.slot[slot] : NULL;
+}
+
+// The sampler's File (a catalog index + 1, 0 = none) and Slc, sent to the engine.
+static void sampler_set(app_t *app, rack_slot_t *s, float file, float slice) {
+    if (s->v[MP_SM_FILE] == file && s->v[MP_SM_SLICE] == slice) return;
+    s->v[MP_SM_FILE] = file;
+    s->v[MP_SM_SLICE] = slice;
+    audio_set_params(&app->rack, &app->params);
+}
+
 // A new file on a pad: the whole file, with its own loop points when it has some (user, 2026-10-10), the pad's other settings kept.
 static void pad_take_file(app_t *app, int pad, const audio_sample_info_t *in) {
     pad_t *p = &app->pads.pad[pad];
@@ -122,8 +137,16 @@ void app_browse_open(app_t *app, int what) {
     const int pad = pads_ui_pad(ui);
     const bool presets = what == BROWSE_PRESET;
     const char *const title = presets ? "PRESETS" : "SAMPLES";
-    if (presets) snprintf(cur, sizeof cur, "%s", app->preset);
+    if (presets && app->preset[0]) snprintf(cur, sizeof cur, "%s", app->preset);
+    else if (presets) snprintf(cur, sizeof cur, "%s/", synth_type_name((synth_type_t)app->rack.cfg.type));      // (no preset yet: the engine's folder)
     else if (what == BROWSE_PAD) snprintf(cur, sizeof cur, "%s", app->pads.pad[pad].file);
+    else if (what == BROWSE_SAMPLER) {                      // the sampler's file, and what Back puts back
+        const rack_slot_t *s = browse_sampler(app);
+        if (!s) return;
+        ui->br_was[0] = s->v[MP_SM_FILE];
+        ui->br_was[1] = s->v[MP_SM_SLICE];
+        if (audio_sample_info((int)s->v[MP_SM_FILE] - 1, &in)) snprintf(cur, sizeof cur, "%s", in.name);
+    }
     else if (audio_sample_info(ui->smp_cur, &in)) snprintf(cur, sizeof cur, "%s", in.name);
     if (audio_sd_state() == SD_OK) {                        // a long folder takes a moment on the board: the screen says so first
         ui->br_open = (uint8_t)what;
@@ -166,7 +189,30 @@ bool app_browse_load(app_t *app, bool wait) {
         pad_take_file(app, ui->br_target, &ui->br_info);
         audio_sample_info(index, &ui->br_info);              // (a .wav / .mp3 was converted for the pad: its length is known now)
     }
+    rack_slot_t *s = ui->br_open == BROWSE_SAMPLER ? browse_sampler(app) : NULL;
+    if (s && (int)s->v[MP_SM_FILE] - 1 != index && audio_sample_prepare(index)) {   // onto the sampler: the keys play it, from its start
+        sampler_set(app, s, (float)(index + 1), 0.0f);
+        audio_sample_info(index, &ui->br_info);
+    }
     return true;
+}
+
+// After a browser event: encoder A's push plays the highlighted sample on its own (the user, 2026-12-05: outside the Pads nothing let a
+// sample be heard); the highlight moving or the browser closing stops it. `was`: the highlight before the event.
+static bool s_listening;
+static void listen_stop(void) { if (s_listening) { audio_preview(-1); s_listening = false; } }
+void app_browse_listen(app_t *app, int was) {
+    synth_ui_t *ui = &app->ui;
+    if (ui->br_cur != was || ui->br_done) listen_stop();
+    if (!ui->br_listen) return;
+    ui->br_listen = false;
+    if (ui->br_state == BR_FRESH) app_browse_load(app, true);                // (pushed before it rested: read it now)
+    if (ui->br_state != BR_SHOWN) return;
+    const int index = app_lib_index(ui->br_info.name);
+    if (index < 0 || !audio_sample_prepare(index)) return;
+    listen_stop();
+    audio_preview(index);
+    s_listening = true;
 }
 
 // The browser closes: on a choice the pad keeps the sample (the SAMPLES tab: it becomes its File), else the pad is as it was.
@@ -174,6 +220,7 @@ void app_browse_close(app_t *app, bool chosen) {
     synth_ui_t *ui = &app->ui;
     const int what = ui->br_open, pad = ui->br_target;
     ui->br_done = 0;
+    listen_stop();
     if (chosen && ui->br_state == BR_FRESH) app_browse_load(app, true);         // chosen before the highlight rested, or before the card answered
     if (chosen && ui->br_state != BR_SHOWN) {                               // nothing to take: the browser stays
         popup_info(&app->popup, what == BROWSE_PRESET ? "PRESETS" : "SAMPLES", what == BROWSE_PRESET ? "This preset cannot be read" : "This sample cannot be read", 0,
@@ -189,6 +236,9 @@ void app_browse_close(app_t *app, bool chosen) {
     } else if (what == BROWSE_PAD) {
         if (!chosen && memcmp(&app->pads.pad[pad], &ui->br_pad, sizeof(pad_t))) { app->pads.pad[pad] = ui->br_pad; app_pad_changed(app, pad); }
         if (ui->pad_page == 2) pads_ui_chop_refresh(ui);
+    } else if (what == BROWSE_SAMPLER) {
+        rack_slot_t *s = browse_sampler(app);
+        if (s && !chosen) sampler_set(app, s, ui->br_was[0], ui->br_was[1]);
     } else if (chosen) {
         const int index = app_lib_index(ui->br_info.name);
         if (index >= 0) ui->smp_cur = index;

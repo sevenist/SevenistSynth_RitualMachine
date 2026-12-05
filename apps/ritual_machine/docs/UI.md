@@ -79,6 +79,10 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   cutoff, a saturator's drive, an LFO's rate, else the first continuous value), the cursor as an outline, colour cables, and a three-line
 >   strip with the ports as chips on a tall screen (128 x 160: 28 x 14 tiles in 32 x 16 cells); a short one (128 x 128) keeps 12 px tiles
 >   and the two-line strip. **A push opens the node's page** (it opened the module's first main-view page in step 2).
+> - **The map's cog** (2026-12-05, `scr_map.c` `E_COG`, after the menu's items): the top left corner, the first layer lowered under it as
+>   under the battery; `node_move` reaches it up from the top layer, down / right leave it for the top node; a push = `synth_ui_go(SOUND)`
+>   on Load with `sound_from_cog`, which SOUND's `back` turns into `synth_ui_go_home` (the map's row: the cog). `activate_el` no longer
+>   fixes the old screen's focus when the push went to another tab.
 > - **The node page and the PICK list: `core/scr_node.c`**, two declarative screens placed entirely by data (boxes, no `layout()`).
 >   `screen_shown(ui, rack, tab)` (`ui_screen.c`, used by `ui_draw.c` and `ui_input.c` in place of `screen_for_tab`) picks map / node / PICK
 >   from `synth_ui_t.map_at` (0 = the map, n = node n - 1), `map_page` (0 VALUES, 1 PORTS), `map_pick`, `pick_param`.
@@ -393,7 +397,8 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   (`ui_page_row_text`, `ui_page_row_step`, `ui_page_row_flips`, all ED's own code, now shared). `ui_node_page_list` / `ui_node_page`
 >   give any node's pages: a module's (`ui_module_page_list`, the last one `UI_PAGE_SET`: its hidden settings, then `PRM_RESET`), the AMP's,
 >   the voice's (global page defs). `EF_PUSH` (`ui_screen.h`): a push calls `adjust(c, 0)`, the row's own action; latched, up / down step
->   four times.
+>   four times. A Sampler's File: the push opens the sample browser (`br_req = BROWSE_SAMPLER`, `br_mod` = the module's id; the app,
+>   `app_library.c`, puts the highlighted sample on it and Back puts `br_was` back; 2026-12-05).
 > - **Two nodes that are not modules** (`nav_graph.h`): `NAV_AMP` (`NODE_AMP`, Modular: both branches into it, it into the MIX) and
 >   `NAV_VOICE` (`NODE_VOICE`, FM / Strings: on top of row M). A push opens their page at once (`open_page` in `scr_map.c`);
 >   `synth_ui_node_has_page` says which nodes have one; `screen_shown` routes them to `scr_node_screen`.
@@ -426,6 +431,12 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   and the AMP page went.
 > - Tests: `test_map.c` (the layout, the cursor, the menu at every zoom, the voice, Insert on every node), `test_graph.c` (the model);
 >   300 UI tests. NOT flashed when written (the user's try on HWV2 is ADR-054's step 6).
+>
+> **2026-12-04: the engines' sounds, the global macros, the layouts' pages, the keyboard** (ADR-055 in DESIGN.md). Where the notes of 2026-11-27
+> above say five layer sets, `ACT_LAYOUT`, or jump slots in `ui.cfg`, these replace them: `core/keymap.c` (4 pages a layout, `keymap_own`,
+> `keymap_page_ctl`: a control of the board as the page's own), `core/modifiers.c` (one list of differences for the layout in use, shown
+> through `modifiers_view`), `core/keyboard.c`, `app_engine_switch` in `app_preset.c`, `macros_to_text` / `macros_from_line` and the `jump` lines in
+> `core/patch.c`. Two tabs more: `TAB_GMACROS`, `TAB_KEYBOARD`. Tests: `test_layouts.c`, `test_preset.c`, `test_mappings.c`; 311 UI tests.
 >
 > The UI has **two ways of writing a screen**, and knowing which one a screen uses is the first thing to find out:
 
@@ -714,15 +725,17 @@ them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
 | RACK | `scr_map.c` (the map and its node menu), `scr_node.c` (a node's page, the PICK list) | the nodes, the node menu | the cables, the strip naming the selection and its cables |
-| PRESETS | `scr_preset.c` | Load, Save, Save as, Init: each only raises `ui->preset_req`, the app does the work | the preset's name, `edited` or `saved` |
-| SOUND | `scr_sound.c` | Type, Patch (FM), Voices, Glide and Legato (Voices 1), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the info box (`draw_synth_info`), the file's overview, or the operator tree |
-| KEYS | `scr_keys.c` | Layout (3 built in, User 1..4), Key, Func (a built-in layout edited: copied into the User layout chosen last, a popup says which), Reset | the keys with their functions |
+| PRESETS | `scr_preset.c` | Load, Save, Save as, Init: each only raises `ui->preset_req`, the app does the work; Seq: the linked pattern (`ui->seq_link`, `app_seq_link`) | the preset's name, `edited` or `saved` |
+| SOUND | `scr_sound.c` | Load, Save, Save as, Init, Seq (the PRESETS tab's rows, `scr_preset_*`; the map's cog opens this tab on Load and Back goes back to the map: `sound_from_cog`), Type (raises `ui->engine_req`: the app puts the sound away and brings the other engine's, `app_engine_switch`), Patch (FM), Voices, Glide and Legato (Voices 1), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the preset's box, the info box (`draw_synth_info`), the file's overview, or the operator tree |
+| KEYBOARD | `scr_keyboard.c` | Scale, Root, Mode, Dir (`core/keyboard.c`) | the page's keys with the note each plays |
+| KEYS | `scr_keys.c` | Layout (Default 1, 2, User 1..4), Page, Key, Func (a Default layout edited becomes the first free User one: `keymap_own`, a popup says which), Erase (raises `ui->key_erase`: the app asks) | the keys with their functions |
 | LEDS | `scr_leds.c` | Role, Idle, Idle %, Active, Act %, Value (the pots' roles), Reset; for Knob the shades read Away / Caught, for Enc A Synth / Pads (ADR-045) | the keys of that role filled, or which pots / encoder A |
 | MODIFIERS | `scr_mods.c` | Layer, Ctrl, Func, Min, Max, Curve, Learn, Reset | the controls with their function in the layer |
 | MACROS | `scr_macros.c` | Macro, Value (the macro played from the tab: `synth_ui_macro_pos`, `macro[k].pos`; ADR-046 phase 5), Color (its LED's, ADR-045), Dest, Tgt, Min, Max, Curve, Add (left / right: Learn, or another macro to drive: `macro_link`; push: do it), Remove | the selected destination's response |
+| GLOBAL | `scr_macros.c` (the same screen) | the machine's macros M13..M16; Add lists the machine's values and M1..M12 (`synth_ui_macro_takes`) | the same |
 | JOY | `scr_joy.c` | Axis, Tgt, Min, Max, Curve, Clear | the axis' response, XY mode on or off |
 | CURVES | `scr_curves.c` | Curve, New, Point, X, Y, Seg, Add, Del pt, Delete | the curve and its points |
-| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery |
+| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
 
 All but RACK use `ui_layout_column` (a list on the left, the picture on the right) and no latch. Edits that change the
 structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` (applied at the end
@@ -761,20 +774,51 @@ The synth's rack is a graph of modules and cables, and the map is its only edito
 then at the zoom last used, the cursor where it was left).
 
 ```text
-                          [batt] no header: the battery and the marks in the corner
-   OC1   OC2     LF1             the nodes: each module under what feeds it, OUT under the deepest, the
-     |    |     :                modulators beside their first target (a dotted cable), a "+" at the end
-      FL1 ......                 of the signal and one among the modulators; FM / Strings / Input: the
-       |                         voice on top
-      DL1
-       |
-      OUT   +
+ [cog]                    [batt] no header: the cog and the battery in the corners, the map under them
+          [1]OC|||               the nodes float (a force graph): boxes in their family's colour, "1OC" (the
+            |                    number on a dark tab: the font draws 0 and O alike), at zoom 0 R1..R3's values
+  [4]LF ..[2]FL.. [6]EN          as 2 px bars (|||); S-curve cables, the selected node's bright and over the
+            |                    nodes, the others dim. Audio leaves a box's bottom and enters the next one's
+          [3]FL   [7]OC          top; a box's two inputs side by side; a modulation enters its target's left
+              \   /              or right side, the modulators shared out on both sides
+             [5]DL
+               |
+              OUT
  the strip: the node's name, its cables in and out as chips
 ```
 
-- **The layout** is `nav_build` (the nodes and edges from the rack) then `nav_place` (pixels; laid out by itself: no position is
-  saved). **The cursor** is `nav_move` (down / up follow the cables, left / right the neighbours in a layer). Zoom 1 (wide tiles
-  with values), 0 (the tiles), -1 / -2 (the floating graph, small nodes): `synth_ui_map_zoom`, the same nodes and menu at each.
+- **A knob's change shows in the strip, not in a popup** (the user, 2026-12-06: "the popup screen is hiding the ui"): R1..R3, the
+  column knobs and the macros write what they changed ("2 FL Cut", dim) and its value under it, with an arrow the way to turn while
+  the knob has not caught the value, in place of the cables for 750 ms from the last move (`synth_ui_map_info`, `app_knob_info`;
+  `synth_ui_map_info_tick` brings the cables back). On every other screen the same change is still a popup.
+
+- **The layout** is a force graph at every zoom (`core/nav_force.[ch]`; the user, 2026-12-05: "make all zoom levels have the same
+  floating boxes mechanics"), where the cables make the forces (the user, the same day, after trying the first version: boxes "can
+  align themselves and hide a parallel path ... audio cables are inserted on top and bottom of a box, and modulations are on the left
+  or right, so many modulators don't crowd the left side"). Each cable has a slot for its target: audio under its source, `rest` px
+  between the boxes, a box's several outputs (inputs) side by side in the order of the other ends; a modulation beside its target, the
+  left half of its modulators (by where they are) on its left, the others on its right, stacked. Each step a cable moves its two ends
+  part of the way to its slot (`strong`: audio, FM, pitch; `weak`: other modulations), a box a cable runs across moves off it
+  (`cross`), two boxes never overlap (soft over the first 60 steps so they slide past each other; a modulator going to its other side
+  passes through its target), a little push between all nodes and a weak pull to a centre (forces with a speed). A step moves a node at
+  most 4 px, less as the steps go by: it glides and always comes to rest. `cable_draw` draws the cables from the same ports. A new
+  graph (the first show, another sound: most of its nodes new; a node is known by its module's number and type, as sounds use the
+  numbers again) starts from `nav_place`'s layers and is settled at once (`force_spawn`), always with zoom 0's boxes and then spread
+  to the zoom in use (laid out from scratch with the wide tiles, a modulator could stay stuck on a cable); an edit moves the nodes from where they were, a frame at a time (`synth_ui_map_animating`). No position is saved.
+  **The cursor** is `nav_move` on the positions drawn. The view glides after it (`cam_ease`: 30 % of the way every 16 ms; no clock,
+  as in the tests: at once), centred when the graph fits.
+- **Three zoom levels** (`synth_ui_map_zoom`, the same nodes and menu at each): 1 wide tiles (84 px: the number, the type, the values
+  R1..R3 drive as bars), 0 boxes 34 x 14 with the label in the screen's font and the same values as three upright 2 px bars on a dark
+  strip at the right end, in R1..R3's colours (the user, 2026-12-06; dim with a white dot where the knob stands until the knob catches
+  the value, as on the wide tiles), -1 boxes 24 x 12 with the label alone, closer together. A zoom scales the
+  graph to the new boxes about its centre (no overlap at once), keeps the cursor's node where it was on the screen, then the nodes
+  glide to the level's rest. No "+" on the map: the OUT's Insert adds at the end of the signal.
+- **The numbers are live** (`nav_tune`, `nav_force.h`): the board's serial command `force` prints them, `force NAME VALUE` changes one
+  (the map settles again from where it is), `force spawn` lays it out from scratch, `force defaults`. The names: `rest_out` / `rest` /
+  `rest_in` (px between two boxes an audio cable joins, at -1 / 0 / 1), `gap_out` / `gap` / `gap_in` (px kept between two boxes),
+  `push` (x (box width + gap)²), `pull` (the gravity), `strong` / `weak` (how far a cable moves its ends each step), `mod` (a
+  modulator's distance beside its target, x rest), `cross` (cables push boxes off), `damp`. Found a good set: copy it into `k_defaults`.
+  The page `tools/force_tune/force_tune.py` (http://localhost:8766) has a slider per number and writes the set as C text.
 - **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply, stacked in a
   box over the map):
 
@@ -782,9 +826,7 @@ then at the zoom last used, the cursor where it was left).
   | --- | --- |
   | a module | Edit (its page), Insert (an audio module: left / right the type, a push adds it), Add mod (the same, a modulator of it), Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it), Para, Env trig, Disconnect all, Delete |
   | the voice (FM, Strings, Input) | Edit, Insert, Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable") |
-  | OUT | Insert |
-  | the "+" at the end of the signal | Insert (there: `rack_append`) |
-  | the "+" among the modulators | Add mod (any modulator, then the module it modulates) |
+  | OUT | Insert (at the end of the signal) |
 
 - **Insert is placed on the graph** (`MAP_ACT_PLACE`: `place_start`, `place_move`, `place_end`; the user, 2026-12-04). The new module is in
   the rack at once, by the node the menu was on, and the joystick moves it: down and up the signal, after and before each node, left /
@@ -793,8 +835,8 @@ then at the zoom last used, the cursor where it was left).
   a knob moved meanwhile with it. Where it goes is `rack_insert_by`, the rule the Studio shares: before a node, between it and **all**
   that goes into it (a Mixer: into that input); after it, between it and all it goes to; before OUT, the end of the signal. A place the
   rack refuses is passed over. A **source** (Modular) has no place: its Audio to chooses at once, from that node.
-- **Add mod** adds a modulator of this module on its first parameter, then shows its Prm and Dpth. On the modulators' "+" its Mod to
-  chooses the module first, from the one the cursor was last on; a motion sequencer opens its LANE page (each lane has its target).
+- **Add mod** adds a modulator of this module on its first parameter, then shows its Prm and Dpth; a motion sequencer gets its first
+  lane on this module and opens its LANE page (each lane has its target).
 - **Mod to / Audio to** choose their target with a push on it, at any zoom (`map_act` `MAP_ACT_PICK` / `_PICK_AUDIO`; refused with the
   reason in a popup, `rack_mod_can` / `rack_audio_can`, and the choosing goes on); then the menu shows the new cable's Prm and Dpth
   (a modulation) or its Lvl (audio). From the voice, its implied routes become its own cables first (`rack_voice_own`: the sound
@@ -832,7 +874,8 @@ state:
 - **The grid**: the joystick moves the selection, encoder A steps through the pads, encoder B or Page changes the bank, a
   push opens the editor. A pad that sounds is drawn inverted.
 - **The editor**: left / right on the header (or Page - / + from any row) change the page; Back goes to PLAY, then to the
-  grid. PLAY's layout is the sample overview across the top, the sample row, then two columns of 8 px rows. A push on the
+  grid. PLAY's layout is the sample overview across the top, the sample row, then two columns of 8 px rows, then Clear (on a pad that holds a
+  sample: raises `pad_clear_req`, the app asks and empties the pad, `app_pads.c`). A push on the
   sample row asks for the browser (`br_req`).
 - **STEPS**: the joystick moves the cursor over the steps and its push switches the hit; encoder A picks the field
   (`PSF_*`), encoder B changes it.
@@ -855,7 +898,10 @@ section and has its own event and draw functions (`browse_ui_event`, `browse_ui_
 | `BROWSE_PRESET` | the PRESETS tab's Load | the sound: the highlighted preset plays under the keys; Back brings the sound back |
 
 A screen only sets `ui->br_req`; the app opens the browser (`app/app_library.c`, `app_browse_open`), because reading a
-folder is card work. Up / down move the highlight, Page - / + by a screen; right or a push opens a folder, left or the `..`
+folder is card work. **Encoder A's push plays the highlighted sample on its own** (any sample browser, not presets; the user,
+2026-12-05: outside the Pads nothing let a sample be heard): `ui->br_listen`, then `app_browse_listen` loads it and calls
+`audio_preview` (the engine's `Engine::preview`: a Sampler of its own, outside the graph, after the master at -6 dB); a move of the
+highlight or closing the browser stops it. Up / down move the highlight, Page - / + by a screen; right or a push opens a folder, left or the `..`
 row goes to its parent; a push on a file chooses it (`br_done = 1`), Back cancels (`br_done = 2`). The screen holds only the
 rows it shows (`br_page[]`); the app reads the highlighted file once the highlight has rested for `BROWSE_REST_MS`.
 
@@ -905,9 +951,10 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
   in `knob_catch_dir[]` (K1..K4, then R1..R3); what the player sees is in DEVELOPING.md, the controls table of "Quick start".
 - **Parameters are generic**: every parameter set has `*_adjust(dir)`, `*_label`, `*_format`. That is what lets one list
   renderer show any of them and lets the knobs drive any row.
-- **What is saved**: the UI's own settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
-  built-in key layouts' layers); the key layouts and the User layouts' layers in `system/config/keys.cfg` (`core/keymap.c`); the
-  macros and the joystick's bindings belong to the sound (`core/patch.h`: `synth.cfg` and the presets).
+- **What is saved**: the machine's settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
+  keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
+  choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the jump slots belong to the sound
+  (`core/patch.h`: `synth.cfg`, the presets, and `synth_<engine>.cfg` for the engines that do not play).
 
 ## 12. Typical changes and where to make them
 

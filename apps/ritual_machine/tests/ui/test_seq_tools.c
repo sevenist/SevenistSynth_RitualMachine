@@ -23,7 +23,7 @@ static void tool(int which, int scope) {                                 // the 
 }
 
 TEST(seq_tools_copy_paste_clear_and_undo) {
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     CHECK(open_page("SEQUENCER"));
     seq_t *q = &ui_app.seq;
     const seq_t demo = *q;
@@ -111,7 +111,7 @@ TEST(seq_tools_shift_reverse_and_double) {
 }
 
 TEST(seq_tools_randomise_inside_the_pattern_and_keep_rests) {
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     CHECK(open_page("SEQUENCER"));
     seq_t *q = &ui_app.seq;
     const seq_t demo = *q;                                               // notes 48..63, rests in between

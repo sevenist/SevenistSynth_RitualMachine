@@ -387,6 +387,13 @@ void rack_init_startup(rack_t *r) {
     add_delay_reverb(r);
 }
 
+void rack_init_engine(rack_t *r, synth_type_t type) {
+    if (type == SYNTH_MODULAR) { rack_init_startup(r); return; }
+    rack_clear(r);
+    r->cfg.type = (uint8_t)type;
+    add_delay_reverb(r);
+}
+
 // Measurement patch for the sampler: nothing but a sampler and one filter (wide open), no effects, no amp (the voice fades at the
 // release), so what is measured or heard is the sampler path.
 void rack_init_sampler(rack_t *r, int file, int loop) {

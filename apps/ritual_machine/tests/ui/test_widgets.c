@@ -80,9 +80,9 @@ static void preset_matches_the_old_layout(u8g2_t *g) {
     CHECK(s->layout == NULL);
     gui_rect_t r[8] = {{0}}, col[8];
     ui_layout_boxes(g, &st, area, s->el, s->n, r);
-    ui_layout_column(g, &st, area, 4, col);
-    for (int i = 0; i < 4; i++) CHECK(same(r[i], col[i]));
-    CHECK(same(r[4], ui_picture_box(&st)));
+    ui_layout_column(g, &st, area, 5, col);
+    for (int i = 0; i < 5; i++) CHECK(same(r[i], col[i]));
+    CHECK(same(r[5], ui_picture_box(&st)));
 }
 
 TEST(the_presets_tab_sits_where_its_column_layout_put_it) {

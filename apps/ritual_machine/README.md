@@ -29,11 +29,12 @@ Two sections, one switch away from each other: a synth and a sampler.
   FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain.
 - **Sequencers**: 64 steps with chords, velocity, probability and ratchets for the synth; a step sequencer over all
   64 pads; 8 patterns and a chain for each; step and live recording.
+- **Your own samples**: put `.wav` / `.mp3` files in the card's `import` folder; the machine converts them while you play.
 - **Sample tools on the machine**: chop to pads, then trim, normalize, reverse, time-stretch, pitch, Paulstretch and
   lo-fi, with a version history to undo. **Capture** records whatever plays onto a pad: resample, mangle, repeat.
-- **Hands on**: the whole sound edited on one node map, three knobs on the module you picked, 16 macros on four knobs, the
-  joystick as an XY controller, Shift and Mod layers for every control, four key layouts of your own (each with its layers),
-  presets, and a sound that comes back as you left it.
+- **Hands on**: the whole sound edited on one node map, three knobs on the module you picked, 16 macros on four knobs (12 of the
+  sound, 4 global), the joystick as an XY controller, Shift and Mod layers for every control, four key layouts of your own (four pages
+  each), scales, presets, and a sound per engine that comes back as you left it.
 
 <!-- ![signal flow diagram](../../docs/images/signal_flow.png) -->
 <!-- ![OLED screen pages walkthrough](../../docs/images/oled_pages.png) -->

@@ -22,6 +22,83 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-05: the map floats at every zoom, cogs for the settings, a sample heard in any browser (branch `graph-routing`)
+
+- **The map is a floating graph at every zoom.** Three levels instead of four: 1 the wide tiles with their values, 0 boxes with the
+  module's number and code in full ("1OC", the number on a dark tab so it never reads as "10C"), -1 the same boxes closer together. A
+  zoom keeps the selected module where it is on the screen and the graph spreads or draws in around it; the view glides after the
+  cursor instead of jumping. Cables are S curves; the selected module's are bright and drawn over the others. The "+" nodes are gone:
+  Insert on the OUT adds at the end of the signal, Add mod on a module adds a modulator (a motion sequencer too: its first lane on
+  that module).
+- **The cables make the layout**: audio leaves a box's bottom and enters the next box's top, so a signal reads downward and two
+  parallel paths sit side by side instead of one hiding the other; modulations enter their target's left or right side, the
+  modulators shared out on both sides and stacked. A box a cable runs across moves off it.
+- **On the map, a knob's change no longer covers it with a popup**: the name and the new value take the place of the cable list
+  under the map for 3/4 of a second, then the cables come back. Other screens keep the popup.
+- **The boxes at zoom 0 show the module's three R1..R3 values** as small upright bars at their right end, in the knobs' colours; the
+  boxes are a little wider and taller for them. Zoom -1 keeps the small boxes.
+- **Another sound on the map is laid out anew** even when it uses the same module numbers (its 3 an LFO where the last sound's 3 was
+  an oscillator): before, the nodes kept the old sound's places and could stay tangled. A sound laid out at the wide tiles no longer
+  leaves a modulator stuck on a cable.
+- **The layout's numbers can be tuned live** from the serial port: `force` prints them, `force NAME VALUE` changes one and the map
+  settles again (rest, gap, push, pull, strong, weak, mod, cross, damp; per zoom for rest and gap), `force spawn` lays it out anew,
+  `force defaults` goes back. `tools/force_tune/force_tune.py` serves a page with a slider per number (snapshots, the set as
+  C text for the defaults).
+- **Cogs for the rare settings:** SEQ SETUP is behind a cog on the SEQUENCER page (its second line, with the sequencer's Mode: Poly
+  for now), a module's SET page behind a cog left of its title, a pad pattern's settings (Steps, Rate, Swing, Dir, Seq, Chain ...)
+  behind a "Setup" cog on STEPS. Back from each returns to its cog.
+- **The sample browser plays the highlighted sample on its own with encoder A's push**, wherever it was opened (a Sampler's File,
+  SOUND's File); moving the highlight or closing stops it.
+
+## 2026-12-05: Clear on a pad, the browser for a Sampler, the map's cog (branch `graph-routing`)
+
+- **The pad editor's PLAY page has Clear** (its last row, on a pad that holds a sample): it asks, then the pad is empty, its settings back to
+  their defaults. The sample stays in the library; the pad's steps in the patterns stay.
+- **A push on a Sampler module's File opens the sample browser**, as on a pad: the highlighted sample plays on the sampler (the keys play
+  it), a push keeps it, Back puts the sampler's own back. Left / right still go through the samples already in use.
+- **A cog in the map's top left corner**: up from the top row of modules reaches it, a push opens SOUND, and Back comes back to it.
+  SOUND now starts with the preset's rows (Load, Save, Save as, Init, Seq, the box naming the preset on the right), then the synth's
+  settings as before. The PRESETS page is still there too.
+
+## 2026-12-04: the card's import folder (branch `graph-routing`)
+
+- **Put `.wav` or `.mp3` files in the card's `import` folder**, loose or in folders, and they become samples of the library on the machine itself. Up to 10
+  new files are converted as soon as the card is read; for more it asks first, and a No is remembered until the folder's files change. It works in the
+  background while you play; it waits while you record or process a sample.
+- Folders are kept: `import/Drums/kick.wav` is `Drums/kick` in the browser; a loose file goes to `Import`. A sample of the library is never
+  replaced (the new one is `kick 2`). The originals stay where they are: `import/converted.txt` lists each one converted and the sample it
+  became (or "(not readable)"). Delete a line to have that file converted again; a file deleted from `import` leaves the list at the next start.
+- **SETUP > MACHINE > Import** converts what waits, shows how far it is, and is Stop meanwhile.
+- WAV: 8 to 32 bits, float, up to 8 channels, its loop and root note. MP3: any rate, without the silence the encoder added. All mixed to mono, 5 minutes at
+  most. A note at the end of the name is the root (`pad_c4`).
+- *For developers:* `platform/engine/import_job.cpp` (the card's thread), `app/app_import.c`, `framework/engine/offline/import.*`. ADR-056.
+
+## 2026-12-04: each engine its own sound, global macros, keyboard layouts of four pages, scales (branch `graph-routing`)
+
+- **Each engine has its own sound.** SOUND > Type (Modular, FM, Strings, Input) puts the sound that plays away as it is, unsaved edits
+  included, and brings back the one the other engine had, after a restart too. A preset is the whole sound: the nodes, macros 1 to 12, the
+  joystick and now the **jump views**. Save as puts it in its engine's folder (`presets/FM/Preset 1`); the browser shows every folder, and a
+  preset of another engine goes to that engine. Init starts a new sound of the engine you are in.
+- **A preset can be linked to a sequence**: PRESETS > Seq, Pat 1 to 8 or "--". Loading the preset (or coming back to its engine) goes to that pattern: at
+  once when stopped, at the end of the playing one when it runs; a chain that plays is turned off. The patterns live apart: no preset holds
+  one, a note in a pattern is no edit of the preset. A pattern that is not on the card is blank, and a new machine starts with a blank one (it
+  had a demo).
+- **The LEDs' brightness has four levels**: Eco (20 %), Low (40 %), Medium (60 %), High (100 %), in SETUP > MACHINE. Another value saved before
+  becomes the nearest.
+- **Macros 13 to 16 are global** (Shift + Mod + K1..K4): the machine's, the same with every sound, in SETUP > GLOBAL. They drive the volume, the
+  speaker, the LEDs, the tempo, the swing, and macros 1 to 12 of whatever sound is loaded. A preset's own macros 13 to 16 are no longer read.
+- **A keyboard layout is four pages**, each with its keys and its Shift, Mod and Shift + Mod layers. HWV2 shows one page, HWV1 two side by
+  side. Two layouts are built in, four more (User 1 to 4) live on the card. **Default 1** has the user's own two pages, F4 goes from one to
+  the other; Shift + F4: the keyboard an octave up, Mod + F4: navigation and the tempo. **Default 2** is the keyboard on every page.
+  Changing a key of a Default layout makes it the first free User one. The old layouts (Keys 8x4, Two 4x4, Notes+Nav) are gone, and a
+  `keys.cfg` of before is not read (Default 1 is what it had).
+- **SETUP > KEYBOARD**: a scale (13 of them) and its root, In key (the keys play its notes only) or Chromatic (every semitone, the LEDs show the
+  scale), and the direction: Straight, From top, Vertical. A page's "Keys" keys play it; "Keys +1", "Keys -1" ... are its octaves.
+- LEDS: a new role, Off key (the notes out of the scale, dark at first).
+
+For developers: `core/keyboard.[ch]`, `core/keymap.[ch]` and the layers of `core/modifiers.[ch]` rewritten, `app_engine_switch`
+(`app_preset.c`), `macros_to_text` (`patch.c`). ADR-055.
+
 ## 2026-12-04: the rack's map after the first try on the board (branch `graph-routing`)
 
 - **The map is the whole screen**: no top bar on the RACK tab, only the battery and the modifier held (the recording and XY marks while

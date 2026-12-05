@@ -238,48 +238,29 @@ static int key_cols_bound(void) {
     return cols;
 }
 
-// The notes of a board's note keys in a layout: every note from the base up to the highest, each once.
-static void check_notes_have_no_gap(int layout, int cols, int expect) {
-    bool seen[KEYMAP_NOTE_MAX + 1] = {false};
-    int notes = 0, top = -1;
-    keymap_init();
-    keymap_select(layout);
-    for (int r = 1; r < KEY_ROWS; r++)
-        for (int c = 0; c < cols; c++) {
-            const key_fn_t f = keymap_get(r * KEY_COLS + c);
-            if (f.act != ACT_NOTE) continue;
-            CHECK(!seen[f.arg]);
-            seen[f.arg] = true;
-            notes++;
-            if (f.arg > top) top = f.arg;
-        }
-    CHECK_EQ(notes, expect);
-    CHECK_EQ(top, expect - 1);
-}
-
-// Found by the user in the simulator (2026-10-14): "Keys 8x4" counted 8 notes a row on the panel's 4 columns, which played
-// 0..3, 8..11, 16..19, 24..27. A row now starts where the row under it ends, on any board.
+// Found by the user in the simulator (2026-10-14): the keyboard skipped notes on the panel's 4 columns. A row starts where the row under it
+// ends, on any board (Default 2's page 1; the prototype: pages 1 and 2 side by side).
 TEST(keymap_layouts_skip_no_note_on_either_board) {
     bind_panel();
     ui_stub_key_cols = key_cols_bound();
     CHECK_EQ(ui_stub_key_cols, 4);
-    check_notes_have_no_gap(0, 4, 16);
-    CHECK_EQ(keymap_get(4 * KEY_COLS + 0).arg, 0);                              // bottom left = the base note
-    CHECK_EQ(keymap_get(4 * KEY_COLS + 3).arg, 3);
-    CHECK_EQ(keymap_get(3 * KEY_COLS + 0).arg, 4);                              // the row above goes on
-    CHECK_EQ(keymap_get(1 * KEY_COLS + 3).arg, 15);
-    check_notes_have_no_gap(1, 4, 16);
-    check_notes_have_no_gap(2, 4, 16);
+    keymap_init();
+    for (int i = 0; i < 16; i++) CHECK(keymap_get((4 - i / 4) * KEY_COLS + i % 4).act == ACT_NOTE && keymap_get((4 - i / 4) * KEY_COLS + i % 4).arg == i);
+    CHECK_EQ(keymap_get(4 * KEY_COLS + 4).act, ACT_NONE);                       // (no such key)
 
     bind_hwv1();
     ui_stub_key_cols = key_cols_bound();
     CHECK_EQ(ui_stub_key_cols, 8);
-    check_notes_have_no_gap(0, 8, 32);
-    CHECK_EQ(keymap_get(4 * KEY_COLS + 7).arg, 7);                              // the prototype: as before, 8 a row
-    CHECK_EQ(keymap_get(3 * KEY_COLS + 0).arg, 8);
-    CHECK_EQ(keymap_get(1 * KEY_COLS + 7).arg, 31);
-    check_notes_have_no_gap(1, 8, 32);
-    check_notes_have_no_gap(2, 8, 16);
+    keymap_init();
+    CHECK(keymap_select(1));
+    for (int i = 0; i < 16; i++) {
+        CHECK_EQ(keymap_get((4 - i / 4) * KEY_COLS + i % 4).arg, i);
+        CHECK_EQ(keymap_get((4 - i / 4) * KEY_COLS + 4 + i % 4).arg, 12 + i);   // page 2: an octave up
+    }
+    ui_board(true);                                                             // no Play, B1..B3 on the prototype: its function keys are those
+    keymap_init();
+    CHECK(keymap_get(0).act == ACT_SHIFT && keymap_get(1).act == ACT_MENU && keymap_get(2).act == ACT_BACK && keymap_get(3).act == ACT_PLAY);
+    ui_board(false);
     keymap_init();
 }
 

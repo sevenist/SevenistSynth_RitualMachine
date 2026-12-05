@@ -83,6 +83,7 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack);   // the pads
 void engine_synth_pad_push(int pad);
 void engine_synth_pad_release(int pad);
 void engine_synth_pads_stop(void);
+void engine_synth_preview(int index);    // audio_preview
 uint64_t engine_synth_pads_playing(void);           // bit i = pad i sounds
 int32_t  engine_synth_pad_position(int pad);         // where a pad's sound is in its file (frames), -1 when it does not sound
 // The attacks of a library file (the transient chop): asks the loader to scan it (once) and returns how many onsets it copied (frame,
@@ -121,6 +122,17 @@ render_state_t engine_synth_render_poll(int *percent);
 void engine_synth_render_done(void);
 bool engine_synth_render_step(void);
 const char *engine_synth_card_root(void);
+
+// The card's import folder (core/audio.h audio_import_*; platform/engine/import_job.cpp). The thread that owns the card runs it
+// (import_step: true while there is more), not while a recording or a processing job is on. abort, on that thread: the card is gone.
+bool engine_synth_import_look(void);
+bool engine_synth_import_start(void);
+void engine_synth_import_stop(void);
+void engine_synth_import_cancel(void);
+int  engine_synth_import_poll(audio_import_t *out);
+void engine_synth_import_done(void);
+void engine_synth_import_abort(void);
+bool engine_synth_import_step(void);
 
 // Capture / resampling (ADR-041; platform/engine/capture_job.cpp, engine/sampler/capture.h): what the master output receives (before
 // the volume, mono) is recorded into a new library file `name` on the card. start arms it: it begins at the next bar line when `at_bar`

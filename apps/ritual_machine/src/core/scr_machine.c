@@ -1,6 +1,6 @@
 // The MACHINE tab (SETUP view; apps/ritual_machine/docs/DESIGN.md ADR-046 decision 4: Out, Spk and Knob came from SOUND): the machine's own settings, the
-// output, the speaker, the knobs' mode, the LEDs' brightness, and Storage (the USB card reader: the app asks, saves everything, then restarts). The picture
-// on the right: the battery. A declarative screen (see ui_screen.h): list on the left, picture on the right.
+// output, the speaker, the knobs' mode, the LEDs' brightness, Import (the card's import folder: converts what is in it, app_import.c; Stop while it
+// runs) and Storage (the USB card reader: the app asks, saves everything, then restarts). The picture on the right: the battery; on the buttons what they do. A declarative screen (see ui_screen.h): list on the left, picture on the right.
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
 #include "hal/hal_power.h"
@@ -11,6 +11,8 @@ static const char *cfg_label(const ui_ctx_t *c) { return synth_config_label((cfg
 static void cfg_value(const ui_ctx_t *c, char *out, int n) { synth_config_format(&c->rack->cfg, (cfg_param_id_t)c->arg, out, (size_t)n); }
 static bool cfg_adjust(const ui_ctx_t *c, int dir) { return synth_config_adjust(&c->rack->cfg, (cfg_param_id_t)c->arg, dir) == CFG_LIVE; }
 
+static const char *import_label(const ui_ctx_t *c) { return c->ui->import_n ? "Stop" : "Import"; }
+static void import_activate(const ui_ctx_t *c) { c->ui->import_req = true; }
 static void storage_activate(const ui_ctx_t *c) { c->ui->storage_req = true; }
 
 static const el_def_t elements[] = {
@@ -18,7 +20,8 @@ static const el_def_t elements[] = {
     {"Spk",     EL_VALUE,  1, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_SPEAKER, 0},
     {"Knob",    EL_VALUE,  2, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_KNOB_MODE, 0},
     {"LEDs",    EL_VALUE,  3, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_LEDS, 0},
-    {"Storage", EL_BUTTON, 4, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
+    {"Import",  EL_BUTTON, 4, 0, 1, NULL,      NULL,       import_activate,  NULL, NULL, import_label, 0, 0},
+    {"Storage", EL_BUTTON, 5, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 
@@ -29,7 +32,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     ui_layout_column(g, st, area, N_ELEMENTS, rect);
 }
 
-// The battery's voltage and charge, or that none is measured; on Storage what it does.
+// The battery's voltage and charge, or that none is measured; on Import the files that wait, or how far it is; on Storage what it does.
 static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
     (void)area; (void)rect;
     const gui_rect_t box = ui_picture_box(st);
@@ -39,6 +42,14 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (c->ui->row == N_ELEMENTS) {
         gui_draw_text_centered(g, gui_rect(box.x, box.y + 2, box.w, rh), "USB card");
         gui_draw_text_centered(g, gui_rect(box.x, box.y + 2 + rh, box.w, rh), "reader");
+        return;
+    }
+    if (c->ui->row == N_ELEMENTS - 1) {
+        if (c->ui->import_n) snprintf(buf, sizeof buf, "%d / %d", c->ui->import_at, c->ui->import_n);
+        else if (c->ui->import_new) snprintf(buf, sizeof buf, "%d new", c->ui->import_new);
+        else snprintf(buf, sizeof buf, "nothing new");
+        gui_draw_text_centered(g, gui_rect(box.x, box.y + 2, box.w, rh), "Samples");
+        gui_draw_text_centered(g, gui_rect(box.x, box.y + 2 + rh, box.w, rh), buf);
         return;
     }
     const int pct = power_battery_percent();

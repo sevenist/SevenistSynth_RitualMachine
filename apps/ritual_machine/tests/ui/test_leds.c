@@ -173,7 +173,7 @@ TEST(leds_saved_in_ui_cfg) {
     CHECK(near_rgb(led_role_rgb(LR_MOD, true), 140, 255, 0));
 }
 
-// The brightness of every LED: MACHINE > LEDs, 15 to 100 % in 5 % steps; the machine's, not the sound's.
+// The brightness of every LED: MACHINE > LEDs, Eco 20, Low 40, Medium 60, High 100 % (the user, 2026-12-04); the machine's, not the sound's.
 TEST(leds_brightness_is_set_in_machine_and_saved_in_ui_cfg) {
     extern int ui_stub_led_pct;
     ui_fresh();
@@ -184,27 +184,30 @@ TEST(leds_brightness_is_set_in_machine_and_saved_in_ui_cfg) {
     ev_turn(CTL_ENC_B, 1);                                                      // already full
     CHECK_EQ(ui_app.rack.cfg.led_pct, 100);
     ev_turn(CTL_ENC_B, -1);
-    CHECK_EQ(ui_app.rack.cfg.led_pct, 95);
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 60);
     ev_idle(2);
-    CHECK_EQ(ui_stub_led_pct, 95);
+    CHECK_EQ(ui_stub_led_pct, 60);
     char v[16];
-    for (int i = 0; i < 25; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, -1);
-    synth_config_format(&ui_app.rack.cfg, CFGP_LEDS, v, sizeof v);
-    CHECK_STR(v, "15%");                                                        // (the least)
-    for (int i = 0; i < 4; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, 1);
-    synth_config_format(&ui_app.rack.cfg, CFGP_LEDS, v, sizeof v);
-    CHECK_STR(v, "35%");
+    static const struct { int pct; const char *name; } level[4] = {{20, "Eco"}, {40, "Low"}, {60, "Medium"}, {100, "High"}};
+    for (int i = 0; i < 5; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, -1);
+    for (int i = 0; i < 4; i++) {
+        synth_config_format(&ui_app.rack.cfg, CFGP_LEDS, v, sizeof v);
+        CHECK_STR(v, level[i].name);
+        CHECK_EQ(ui_app.rack.cfg.led_pct, level[i].pct);
+        synth_config_adjust(&ui_app.rack.cfg, CFGP_LEDS, 1);
+    }
+    ui_app.rack.cfg.led_pct = 40;
 
     static char txt[STORAGE_FILE_MAX];
     ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
-    CHECK(strstr(txt, "\nbright 35\n") != NULL);
+    CHECK(strstr(txt, "\nbright 40\n") != NULL);
     ui_app.rack.cfg.led_pct = 100;
     CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
-    CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 40);
     CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "knob catch\nbright 101\n"));   // out of range, or not in the file: as it was
-    CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "bright 5\n"));         // (a file of before the least)
-    CHECK_EQ(ui_app.rack.cfg.led_pct, 15);
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 40);
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "bright 50\n"));        // (a file of before the levels: the nearest)
+    CHECK_EQ(ui_app.rack.cfg.led_pct, 60);
     ui_app.rack.cfg.led_pct = 35;
 
     char preset[256] = "";                                                       // a sound loaded leaves it
@@ -214,26 +217,26 @@ TEST(leds_brightness_is_set_in_machine_and_saved_in_ui_cfg) {
     CHECK_EQ(ui_app.rack.cfg.led_pct, 35);
 }
 
-// The user, 2026-12-04: the brightness was not kept. At the start the board's card shows up after the app has started: reading keys.cfg with its
-// User layouts counted as an edit of ui.cfg's layers, so ui.cfg was written with the defaults instead of read.
+// The user, 2026-12-04: the brightness was not kept. At the start the board's card shows up after the app has started: reading the key layout
+// counted as an edit of ui.cfg, so ui.cfg was written with the defaults instead of read.
 TEST(ui_cfg_is_read_when_the_card_shows_up_after_the_start) {
     extern uint32_t ui_stub_sd_gen;
     ui_stub_ramcard(true);
     ui_fresh();
-    keymap_select(KEYMAP_USER);
-    keymap_set(1 * KEY_COLS, (key_fn_t){ACT_TAP, 0});
+    keymap_set(1 * KEY_COLS, (key_fn_t){ACT_TAP, 0});                           // (User 1)
     CHECK(keymap_save());
     ui_app.rack.cfg.led_pct = 40;
     ui_app.rack.cfg.volume = 0.5f;
     CHECK(ui_settings_save(&ui_app.ui, &ui_app.rack));
-    static char keys[STORAGE_FILE_MAX], ui[STORAGE_FILE_MAX], now[STORAGE_FILE_MAX];
-    const int nk = storage_read(KEYMAP_FILE, keys, sizeof keys), nu = storage_read(UI_SETTINGS_FILE, ui, sizeof ui);
-    CHECK(nk > 0 && nu > 0);
+    static char keys[STORAGE_FILE_MAX], lay[STORAGE_FILE_MAX], ui[STORAGE_FILE_MAX], now[STORAGE_FILE_MAX];
+    const int nk = storage_read(KEYMAP_FILE, keys, sizeof keys), nl = storage_read("system/config/layout1.cfg", lay, sizeof lay),
+              nu = storage_read(UI_SETTINGS_FILE, ui, sizeof ui);
+    CHECK(nk > 0 && nl > 0 && nu > 0);
     ui_stub_ramcard(false);                                                     // the start: no card yet
     ui_fresh();
     CHECK_EQ(ui_app.rack.cfg.led_pct, 100);
     ui_stub_ramcard(true);
-    CHECK(storage_write(KEYMAP_FILE, keys, nk) && storage_write(UI_SETTINGS_FILE, ui, nu));
+    CHECK(storage_write(KEYMAP_FILE, keys, nk) && storage_write("system/config/layout1.cfg", lay, nl) && storage_write(UI_SETTINGS_FILE, ui, nu));
     ui_stub_sd_gen = 1;                                                         // it shows up
     ev_idle(2);
     CHECK_EQ(ui_app.rack.cfg.led_pct, 40);

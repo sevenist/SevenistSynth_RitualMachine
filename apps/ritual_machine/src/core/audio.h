@@ -93,6 +93,26 @@ enum { RENDER_STATE_IDLE, RENDER_STATE_RUNNING, RENDER_STATE_DONE, RENDER_STATE_
 bool audio_render_start(const char *src, const char *dst, int op, int amount, int amount2);
 int  audio_render_poll(int *percent);
 void audio_render_done(void);
+// The card's import folder (engine_synth.h import_*): .wav / .mp3 files put in import/ become samples of the library, in the background.
+// look counts the files that import/converted.txt does not list yet (found, and a hash of their names; no sound file is opened) and drops
+// the list's lines whose file has gone; start converts the files it does not list (done, failed: so far), each then listed;
+// both end in DONE, taken with done. stop: after the current file; cancel: at once (the card went). why: how a run ended. folder: the library
+// folder the samples went to, "" = several. look and start: false when something runs already or there is no memory.
+enum { IMPORT_IDLE, IMPORT_LOOKING, IMPORT_RUNNING, IMPORT_DONE };
+enum { IMPORT_OK, IMPORT_STOPPED, IMPORT_CARD, IMPORT_MEMORY };     // CARD: full, or it cannot be written; MEMORY: none for a decoder
+typedef struct {
+    int      found;
+    uint32_t hash;
+    int      done, failed;
+    int      why;
+    char     folder[PAD_NAME_MAX];
+} audio_import_t;
+bool audio_import_look(void);
+bool audio_import_start(void);
+void audio_import_stop(void);
+void audio_import_cancel(void);
+int  audio_import_poll(audio_import_t *out);
+void audio_import_done(void);
 // Capture / resampling (engine_synth.h capture_*): what plays, before the volume, mono, into a new library file `name`. It begins at the
 // next bar line (`at_bar`, the clock running) or at the first sound over `threshold` (q15; 0 = at once), ends at stop or after
 // `limit_frames` (0 = none). poll: 0 idle, 1 armed, 2 recording, 3 finishing, 4 done, 5 failed, 6 empty (no sound came: no file), with
@@ -142,6 +162,7 @@ bool audio_sample_info(int index, audio_sample_info_t *out);
 // shows the model's name).
 int  audio_osc_preview(int model, float timbre, float morph, float harm, int period, int16_t *out, int n);
 bool audio_sample_prepare(int index);    // converts a pending .wav / .mp3 now (called when it is assigned); true when the file is ready to play
+void audio_preview(int index);           // the sample browser's preview: library sample `index` once, on its own, at its pitch (-1: stop)
 // The catalog by name: find = the index of the entry called `name`, -1 when it is not in the catalog. use = the same, and a file that
 // is not there yet is read from the card (its header: a few ms on the board) and added; -1 when there is no such file or it is not a
 // sample, -2 when the catalog is full (the application then takes out an entry nothing uses, audio_sample_hide, and asks again).

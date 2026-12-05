@@ -1,9 +1,14 @@
 // The working state and the presets (core/patch.h). The sound that plays is a working copy: it is written to the card a moment after
 // its last change (synth.cfg, with the sequencer) and read back at power-on. A preset is a file of the card's presets folder: Load
 // copies one into the working copy, Save and Save as write the working copy out, and nothing else ever changes a preset.
+// Each engine (Modular, FM, Strings, Input) has a working sound of its own (the user, 2026-12-04): the SOUND tab's Type, or a preset of
+// another engine, puts the one that plays away as it is, its edits and the name of its preset with it, and brings back the one the other
+// engine had (app_engine_switch; the start sound the first time). synth.cfg is the one that plays, synth_<engine>.cfg the others.
+// The presets: a folder per engine (presets/FM/...), any of them can be loaded.
 // The PRESETS tab (scr_preset.c) asks through ui.preset_req; the browser (scr_browse.c, app_library.c) lists the folder.
 #include "app/app_internal.h"
 #include "core/patch.h"
+#include "hal/hal_mem.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,9 +42,85 @@ static void sound_replaced(app_t *app, bool fresh) {
     app->dirty = true;
 }
 
+/* ---------------- the sounds of the other engines ---------------- */
+
+// An engine's sound as its patch text (with the "from" line), kept in memory: it can be changed with no card, and at once.
+typedef enum { ES_ASK, ES_NONE, ES_HAVE } engine_text_t;      // not looked for on the card yet; it has none; here
+static struct { char *text; uint8_t state; bool unsaved; } g_es[SYNTH_TYPE_COUNT];
+static char    *g_es_mem;
+static uint32_t g_es_ms;                                      // when the last one was put away
+
+static void engines_init(void) {
+    if (!g_es_mem) g_es_mem = mem_bulk_alloc((size_t)SYNTH_TYPE_COUNT * STORAGE_FILE_MAX);
+    for (int t = 0; t < SYNTH_TYPE_COUNT; t++) { g_es[t].text = g_es_mem ? g_es_mem + t * STORAGE_FILE_MAX : NULL; g_es[t].state = ES_ASK; g_es[t].unsaved = false; }
+}
+
+// The sound that plays, put away as its engine's. False: too large for a file.
+static bool engine_keep(app_t *app) {
+    const int t = app->rack.cfg.type;
+    if (!g_es[t].text) return true;
+    if (patch_to_text(&app->rack, &app->params, &app->ui, true, app->preset, edited(app), g_es[t].text, STORAGE_FILE_MAX) < 0) return false;
+    g_es[t].state = ES_HAVE;
+    g_es_ms = audio_millis();
+    return true;
+}
+
+static bool engine_save(int t) {
+    char file[48];
+    patch_engine_file(t, file, sizeof file);
+    if (!g_es[t].unsaved) return true;
+    if (!storage_write(file, g_es[t].text, (int)strlen(g_es[t].text))) return false;
+    g_es[t].unsaved = false;
+    return true;
+}
+
+void app_engines_save(app_t *app) { (void)app; for (int t = 0; t < SYNTH_TYPE_COUNT; t++) engine_save(t); }
+
+void app_engines_card(app_t *app) {
+    app_engines_save(app);
+    for (int t = 0; t < SYNTH_TYPE_COUNT; t++) if (!g_es[t].unsaved) g_es[t].state = ES_ASK;
+}
+
+void app_engine_switch(app_t *app, int type) {
+    if (type < 0 || type >= SYNTH_TYPE_COUNT || type == app->rack.cfg.type) return;
+    const int was = app->rack.cfg.type;
+    if (!engine_keep(app)) {
+        popup_error(&app->popup, "SOUND", "This sound is too large to be kept: take out macros or modules.", NULL, NULL);
+        app->dirty = true;
+        return;
+    }
+    g_es[was].unsaved = g_es[was].text != NULL;
+    if (g_es[type].state == ES_ASK && g_es[type].text) {
+        char file[48];
+        patch_engine_file(type, file, sizeof file);
+        g_es[type].state = storage_read(file, g_es[type].text, STORAGE_FILE_MAX) > 0 ? ES_HAVE : ES_NONE;
+    }
+    char name[PRESET_NAME_MAX] = "";
+    bool was_edited = false;
+    const bool ok = g_es[type].state == ES_HAVE && patch_from_text(&app->rack, &app->params, &app->ui, name, &was_edited, g_es[type].text) &&
+                    app->rack.cfg.type == type;
+    if (!ok) {                                               // never played yet: its start sound
+        const synth_config_t machine = app->rack.cfg;
+        rack_init_engine(&app->rack, (synth_type_t)type);
+        synth_config_keep_machine(&app->rack.cfg, &machine);
+        synth_params_default(&app->params);
+        name[0] = 0;
+    }
+    sound_replaced(app, !ok);
+    set_preset(app, name, !was_edited);
+    app_seq_link(app);
+    char t[POPUP_TEXT_LEN];
+    snprintf(t, sizeof t, "%s", app->preset[0] ? pad_file_base(app->preset) : ok ? "as you left it" : "new sound");
+    char title[16];
+    snprintf(title, sizeof title, "%s", synth_type_name((synth_type_t)type));
+    popup_info(&app->popup, title, t, 0, audio_millis(), PRESET_INFO_MS);
+    app->dirty = true;
+}
+
 /* ---------------- the working state (synth.cfg) ---------------- */
 
 void app_state_init(app_t *app) {
+    engines_init();
     app->preset[0] = 0;
     app->preset_tried = false;
     app->state_pending = false;
@@ -83,6 +164,8 @@ static void state_poll(app_t *app, uint32_t now) {
     if (now - app->state_look_ms < STATE_LOOK_MS) return;
     app->state_look_ms = now;
     if (app->ui.br_open == BROWSE_PRESET) return;            // a preset is being tried: the working state is what the card holds
+    if (now - g_es_ms >= STATE_SAVE_MS && audio_sd_state() != SD_NONE)      // an engine's sound that was put away, one at a look
+        for (int t = 0; t < SYNTH_TYPE_COUNT; t++) if (g_es[t].unsaved) { if (!engine_save(t)) g_es_ms = now; break; }
     const bool ed = edited(app);
     if (ed != app->ui.preset_edited) { app->ui.preset_edited = ed; app->dirty = true; }
     const uint32_t h = state_hash(app);
@@ -112,15 +195,16 @@ static bool preset_write(app_t *app, const char *name) {
     return true;
 }
 
-// The first name "Preset N" (N from 1) no preset has in the folder of the current preset (the presets folder itself without one).
+// The first name "Preset N" (N from 1) no preset has in the engine's folder, or in the folder below it the current preset is in.
 static bool preset_new_name(const app_t *app, char *out, int n) {
-    char dir[PRESET_NAME_MAX] = "", path[PRESET_NAME_MAX + 2];
-    const char *base = pad_file_base(app->preset);
-    if (base > app->preset) snprintf(dir, sizeof dir, "%.*s", (int)(base - app->preset - 1), app->preset);
+    char dir[PRESET_NAME_MAX], path[PRESET_NAME_MAX + 2];
+    const char *engine = synth_type_name((synth_type_t)app->rack.cfg.type), *base = pad_file_base(app->preset);
+    const size_t el = strlen(engine);
+    if (!strncmp(app->preset, engine, el) && app->preset[el] == '/') snprintf(dir, sizeof dir, "%.*s", (int)(base - app->preset - 1), app->preset);
+    else snprintf(dir, sizeof dir, "%s", engine);
+    if (audio_dir_open(":") < 0) return false;
     snprintf(path, sizeof path, ":%s", dir);
-    int total = audio_dir_open(path);
-    if (total < 0 && dir[0]) { dir[0] = 0; total = audio_dir_open(":"); }    // its folder is gone: the presets folder
-    if (total < 0) return false;
+    const int total = audio_dir_open(path);                  // (not there yet: the write makes it)
     int top = 0;
     audio_dir_entry_t e[BROWSE_PAGE];
     for (int k = 0; k < total;) {
@@ -130,7 +214,7 @@ static bool preset_new_name(const app_t *app, char *out, int n) {
             if (!e[i].dir && !strncmp(e[i].name, "Preset ", 7) && atoi(e[i].name + 7) > top) top = atoi(e[i].name + 7);
         k += got;
     }
-    const int len = snprintf(out, (size_t)n, dir[0] ? "%s/Preset %d" : "%sPreset %d", dir, top + 1);
+    const int len = snprintf(out, (size_t)n, "%s/Preset %d", dir, top + 1);
     return len > 0 && len < n;
 }
 
@@ -150,16 +234,19 @@ static void init_answer(void *ctx, bool yes) {
     app_t *app = (app_t *)ctx;
     if (!yes) return;
     const synth_config_t machine = app->rack.cfg;            // the machine's settings stay (ui.cfg)
-    rack_init_startup(&app->rack);
-    app->rack.cfg.volume = machine.volume; app->rack.cfg.mono = machine.mono; app->rack.cfg.speaker = machine.speaker; app->rack.cfg.knob_mode = machine.knob_mode;
-    app->rack.cfg.led_pct = machine.led_pct;
+    rack_init_engine(&app->rack, (synth_type_t)machine.type);            // (the same engine)
+    synth_config_keep_machine(&app->rack.cfg, &machine);
     synth_params_default(&app->params);
     sound_replaced(app, true);
     set_preset(app, "", false);
 }
 
+static int g_try_type;                                       // the engine that played when the browser opened
+
 bool app_preset_browse_begin(app_t *app) {
     app->preset_tried = false;
+    g_try_type = app->rack.cfg.type;
+    engine_keep(app);                                        // (a preset of another engine may be chosen)
     return app_state_save(app);                              // what plays now is on the card: Back reads it again
 }
 
@@ -172,13 +259,20 @@ bool app_preset_try(app_t *app, const char *name) {
 }
 
 void app_preset_browse_end(app_t *app, const char *chosen) {
-    if (chosen) { set_preset(app, chosen, true); app_state_save(app); }
+    if (chosen) {
+        if (app->rack.cfg.type != g_try_type && g_es[g_try_type].state == ES_HAVE) g_es[g_try_type].unsaved = true;   // the sound that played: its engine's
+        set_preset(app, chosen, true);
+        app_seq_link(app);                                   // (not while it is only tried)
+        app_state_save(app);
+    }
     else if (app->preset_tried && app_state_load(app)) sound_replaced(app, false);
     app->preset_tried = false;
     app->dirty = true;
 }
 
 void app_preset_poll(app_t *app, uint32_t now) {
+    if (app->ui.seq_link_req) { app->ui.seq_link_req = false; app_seq_link(app); }
+    if (app->ui.engine_req) { const int t = app->ui.engine_req - 1; app->ui.engine_req = 0; app_engine_switch(app, t); }
     state_poll(app, now);
     const int req = app->ui.preset_req;
     if (req == PRESET_REQ_NONE) return;

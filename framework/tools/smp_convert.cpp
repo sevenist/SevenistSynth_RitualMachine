@@ -9,32 +9,10 @@
 // (C4 = MIDI 60); otherwise it is C4. Names are cut to 23 characters (the catalog's limit).
 #include <cstdio>
 #include <cstring>
+#include "engine/offline/import.h"
 #include "host/sample_convert.h"
 
 using namespace smpconv;
-
-namespace {
-
-// "_c4", "_F#3", "_fs3", "_bb2", "_a-1" at the end of a stem -> MIDI note, or -1
-int note_from_name(const std::string &stem) {
-    const size_t us = stem.rfind('_');
-    if (us == std::string::npos) return -1;
-    const std::string t = lower(stem.substr(us + 1));
-    if (t.size() < 2 || t[0] < 'a' || t[0] > 'g') return -1;
-    static const int base[7] = {9, 11, 0, 2, 4, 5, 7};                       // a b c d e f g
-    int semi = base[t[0] - 'a'];
-    size_t i = 1;
-    if (t[i] == '#' || t[i] == 's') { semi++; i++; }
-    else if (t[i] == 'b' && i + 1 < t.size() && (std::isdigit(static_cast<unsigned char>(t[i + 1])) || t[i + 1] == '-')) { semi--; i++; }
-    if (i >= t.size()) return -1;
-    char *end = nullptr;
-    const long oct = std::strtol(t.c_str() + i, &end, 10);
-    if (end == t.c_str() + i || *end) return -1;
-    const long midi = 12 * (oct + 1) + semi;
-    return midi >= 0 && midi <= 127 ? static_cast<int>(midi) : -1;
-}
-
-}  // namespace
 
 int main(int argc, char **argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: smp_convert <src_dir> <dst_dir> [--force]\n"); return 2; }
@@ -63,7 +41,7 @@ int main(int argc, char **argv) {
         bool ok;
         if (lower(p.extension().string()) == ".wav") { std::vector<uint8_t> d; ok = read_file(p, d) && decode_wav(d, pcm); }
         else ok = decode_mp3(p, pcm);
-        if (ok && !pcm.has_root) { const int n = note_from_name(stem); if (n >= 0) pcm.root = n; }
+        if (ok && !pcm.has_root) { const int n = sc::note_from_name(stem.c_str()); if (n >= 0) pcm.root = n; }
         if (!ok || !write_smp(out, pcm)) {
             std::printf("  FAILED %s (%s)\n", p.filename().string().c_str(), ok ? "could not write the .smp" : "not a PCM / float WAV or an MP3 this decoder reads");
             failed++;

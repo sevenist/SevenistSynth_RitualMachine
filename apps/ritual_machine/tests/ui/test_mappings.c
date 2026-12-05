@@ -1,5 +1,6 @@
 // Mappings (Min / Max / curve), the catch in knob position, and macros with several destinations (core/curves.h, ui_input.c, scr_macros.c).
 #include "ui_test.h"
+#include "app/app_internal.h"
 #include "core/patch.h"
 #include "core/curves.h"
 #include <math.h>
@@ -129,21 +130,52 @@ TEST(macros_saved_with_the_sound_with_range_and_curve) {
     memset(ui_app.ui.macro, 0, sizeof ui_app.ui.macro);
     CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
     CHECK(memcmp(before, ui_app.ui.macro, sizeof before) == 0);
-    // ui.cfg no longer holds them, and reading it leaves them alone
+    // ui.cfg does not hold them (but the global ones: below), and reading it leaves them alone
     ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
     CHECK(strstr(txt, "macro") == NULL);
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "knob direct\nmacros\nmacro 1 fm 1 1\n"));
-    CHECK(memcmp(before, ui_app.ui.macro, sizeof before) == 0);
+    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "knob direct\nmacro 1 fm 1 1\n"));
+    CHECK(memcmp(before, ui_app.ui.macro, SYNTH_UI_SOUND_MACROS * sizeof before[0]) == 0);
+}
+
+// The user, 2026-12-04: macros 1..12 are the sound's, 13..16 the machine's: the same whatever sound plays, on the machine's settings, the clock
+// and the sound macros, in SETUP > GLOBAL and ui.cfg.
+TEST(the_global_macros_are_the_machines_and_drive_what_every_sound_has) {
+    ui_stub_ramcard(true);
+    ui_fresh();
+    synth_ui_t *ui = &ui_app.ui;
+    const macro_t vol = {MACRO_CFG, 0, CFGP_VOLUME}, cut = {MACRO_MODULE, ui_app.rack.slot[0].id, 1}, m1 = mac_target(0), m14 = mac_target(13);
+    CHECK(synth_ui_macro_add(ui, 12, &vol) && synth_ui_macro_add(ui, 12, &m1));
+    CHECK(!synth_ui_macro_add(ui, 12, &cut) && !synth_ui_macro_add(ui, 12, &m14) && !synth_ui_macro_add(ui, 0, &m14));   // no sound values, no global one
+    synth_ui_go(ui, &ui_app.rack, SYNTH_GO_GMACROS);                        // the tab: M13..M16, its Add lists them
+    ui->row = 1;
+    app_draw_frame(&ui_app);
+    ev_turn(CTL_ENC_B, 1);
+    CHECK_EQ(ui->macro_cur, 13);
+    ui->row = 9;
+    ev_turn(CTL_ENC_B, 3);                                                  // Vol, Spk, LEDs, BPM
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui->macro[13].n == 1 && ui->macro[13].d[0].t.kind == MACRO_SEQ && ui->macro[13].d[0].t.prm == SQP_BPM);
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, "macro 13") == NULL && strstr(txt, "macro 14") == NULL);   // not in a preset ...
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, ui, NULL, NULL, "patch 3\nmacro 2 glob 1\nmacro 13 cfg spk\n"));
+    CHECK(ui->macro[12].n == 2 && ui->macro[1].n == 1);                     // ... and a preset does not touch them
+    synth_ui_sound_new(ui, &ui_app.rack);
+    CHECK(ui->macro[12].n == 2 && ui->macro[13].n == 1);
+    ev_idle(600);
+    CHECK(storage_read(UI_SETTINGS_FILE, txt, sizeof txt) > 0 && strstr(txt, "macro 13 cfg vol\nmacro 13 mac 1\nmacro 14 seq 0\n"));
+    ui_fresh();
+    CHECK(ui_app.ui.macro[12].n == 2 && ui_app.ui.macro[13].n == 1 && mac_of(&ui_app.ui.macro[12].d[1].t) == 0);
 }
 
 TEST(mapping_saved_on_a_layer_entry) {
     ui_fresh();
     modifiers_set(MODL_MOD, CTL_COL_KNOB_1, fm_param(3, DXV_FINE, 25, 75, CURVE_LOG));
     static char txt[STORAGE_FILE_MAX];
-    ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
+    CHECK(keymap_layout_to_text(txt, sizeof txt) > 0);
     CHECK(strstr(txt, "mod k2 param fm 3 2 range 25 75 curve log\n") != NULL);
-    modifiers_init();
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
+    modifiers_clear();
+    CHECK(keymap_layout_from_text(txt));
     const mod_entry_t e = modifiers_get(MODL_MOD, CTL_COL_KNOB_1);
     CHECK(e.kind == ME_PARAM && e.min == 25 && e.max_off == 25 && e.curve == CURVE_LOG);
 }
@@ -296,7 +328,7 @@ TEST(macros_tab_add_links_another_macro) {
     CHECK(!ui->learn_req && ui->macro_link == 0);
     ui->row = 9;
     ev_tap(CTL_JOY_LEFT);
-    CHECK_EQ(ui->macro_link, SYNTH_UI_MACROS);                             // from Learn, the other way: the last macro, M16 (MAC_SET_MAX)
+    CHECK_EQ(ui->macro_link, SYNTH_UI_SOUND_MACROS);                       // from Learn, the other way: the last of the sound's, M12
     ev_tap(CTL_JOY_RIGHT);
     CHECK_EQ(ui->macro_link, 0);                                           // back to Learn
 }

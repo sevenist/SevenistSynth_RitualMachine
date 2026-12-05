@@ -1,9 +1,9 @@
 // The Ritual Machine's sample library on the first prototype: the .smp files below SD_SAMPLE_DIR of the TF card, in folders of any depth
-// (cook them on the PC with tools/wav2smp.py; there is no .wav / .mp3 import on the board). Everything that touches the card runs on
+// (cooked on the PC with tools/wav2smp.py, or here from the .wav / .mp3 files of the card's import folder). Everything that touches the card runs on
 // the library's card task (boards/esp32/card_task.h), which mounts and watches the card and serves the small files of hal_storage.h;
 // this file is the app's own card work, run there through the task's hooks: a sample's header when a file is asked for by name
 // (nothing is scanned at start: the engine's catalog holds the files in use), a folder's list for the browser, the loader of the
-// streams (engine_synth_io_pump, ADR-022), a recording's and a sample job's chunks. The audio task never waits for the card.
+// streams (engine_synth_io_pump, ADR-022), a recording's and a sample job's chunks, the import folder. The audio task never waits for the card.
 #if defined(ARDUINO_ARCH_ESP32)
 #include <Arduino.h>
 #include <ctype.h>
@@ -222,13 +222,30 @@ void card_ready(uint32_t id) {
 }
 
 void card_gone() {
+    engine_synth_import_abort();                  // (its files are gone; the source is still in import/)
     g_dir_valid = false;
     g_dir_n = 0;
 }
 
 bool calm_pending() { return g_lib.state == 1; }   // a sample's header or a folder's list, asked by the UI
 void always() { engine_synth_capture_step(); }     // a recording: its chunk first, every time
-void idle() { engine_synth_render_step(); }        // a processing job: one chunk, only while the loader has nothing waiting
+// The import folder, a small step at a time, its time in the log. It holds two files open: the header read last (SdStorage's spare) gives its
+// place back, so that a settings file or a sample's header can still be opened (sd_card.cpp kMaxOpenFiles).
+void import_step() {
+    static uint32_t t0 = 0;
+    static int was = IMPORT_IDLE;
+    const int st = engine_synth_import_poll(nullptr);
+    if (st != was) { was = st; t0 = millis(); }
+    if (st != IMPORT_LOOKING && st != IMPORT_RUNNING) return;
+    if (st == IMPORT_RUNNING) g_storage.take_spare("");
+    engine_synth_import_step();
+    audio_import_t s;
+    if (engine_synth_import_poll(&s) != IMPORT_DONE) return;
+    if (st == IMPORT_LOOKING) Serial.printf("[SD] import: %d new files, looked at in %u ms\n", s.found, (unsigned)(millis() - t0));
+    else Serial.printf("[SD] import: %d converted, %d not readable in %u ms (end %d)\n", s.done, s.failed, (unsigned)(millis() - t0), s.why);
+}
+
+void idle() { engine_synth_render_step(); import_step(); }   // a processing job: one chunk, only while the loader has nothing waiting; the import folder
 bool pump() { return engine_synth_io_pump(); }     // the loader of the streams
 
 #ifdef HWV1_DEBUG_AUDIO

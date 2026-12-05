@@ -383,6 +383,33 @@ TEST(pads_next_setting_and_file) {
     CHECK(strstr(txt, "pad A1 next right") != NULL);
 }
 
+TEST(pads_clear_empties_the_pad_after_asking) {
+    ui_fresh();
+    shift_menu();
+    pad_t *p = &ui_app.pads.pad[0];
+    snprintf(p->file, sizeof p->file, "Drums/kick");
+    p->level = 50; p->mute = 1; p->loop = PAD_LOOP_TRIM;
+    ev_tap(CTL_JOY_SW);                                                  // the editor
+    const int clear = pads_ui_row(0, PADP_BUS) + 1;                      // (the last of PLAY)
+    ui_app.ui.pad_row = clear;
+    ev_tap(CTL_JOY_SW);
+    CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK);
+    CHECK_STR(ui_app.popup.queue[0].text, "Empty A1? Its sample stays in the library.");
+    popup_confirm(&ui_app.popup);                                        // No is the focused one
+    CHECK(!strcmp(p->file, "Drums/kick") && p->level == 50);
+    ev_tap(CTL_JOY_SW);
+    const int sets = ui_stub_pad_sets;
+    ev_tap(CTL_JOY_LEFT);                                                // Yes (on the left)
+    ev_tap(CTL_JOY_SW);
+    CHECK(pad_empty(p) && p->level == 80 && !p->mute && p->loop == PAD_LOOP_OFF);
+    CHECK(ui_stub_pad_sets > sets);                                      // the engine has it
+    CHECK(popup_info_showing(&ui_app.popup) && !strcmp(ui_app.popup.info.text, "A1 is empty"));
+    CHECK_EQ(ui_app.ui.pad_row, pads_ui_row(0, PADP_FILE));              // on the sample row: a push picks another
+    ui_app.ui.pad_row = clear;                                           // an empty pad has no Clear
+    ev_tap(CTL_JOY_SW);
+    CHECK(!popup_modal(&ui_app.popup));
+}
+
 TEST(pads_chop_page_back_path_and_stop_popup) {
     ui_fresh();
     snprintf(ui_app.pads.pad[0].file, PAD_NAME_MAX, "demo0");

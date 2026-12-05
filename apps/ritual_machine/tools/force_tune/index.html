@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map force tuning</title>
+<style>
+  :root { --bg:#16181c; --panel:#1f2228; --line:#30343c; --text:#e4e6ea; --dim:#8b919c; --acc:#5fb3ff; --chg:#ffc14d; --bad:#ff6b6b; --ok:#6bd68a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 12px 0 0; font-weight:600; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); display:inline-block; }
+  .dot.on { background:var(--ok); }
+  button, select, input[type=text] { background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:5px 10px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--acc); }
+  button.main { background:#1d4f7a; border-color:#2b6aa1; }
+  main { display:grid; grid-template-columns: minmax(520px, 1fr) 380px; gap:16px; padding:16px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:16px; }
+  section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 8px; font-weight:600; }
+  .row { display:grid; grid-template-columns: 92px 1fr 78px 26px; gap:10px; align-items:center; padding:5px 0; }
+  .row .name { font-family:ui-monospace, Consolas, monospace; }
+  .row.changed .name { color:var(--chg); }
+  .row .help { grid-column: 2 / 5; color:var(--dim); font-size:12px; margin-top:-4px; }
+  .row input[type=number] { width:78px; background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 5px; font:inherit; }
+  .row input.bad { border-color:var(--bad); }
+  .row .reset { padding:2px 6px; color:var(--dim); }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .opts { display:flex; gap:16px; flex-wrap:wrap; color:var(--dim); font-size:13px; }
+  #log { height:320px; overflow:auto; font:12px/1.35 ui-monospace, Consolas, monospace; background:#111317; border:1px solid var(--line); border-radius:5px; padding:6px; white-space:pre-wrap; }
+  #log .out { color:var(--acc); } #log .err { color:var(--bad); }
+  #cmdline { display:flex; gap:6px; margin-top:6px; } #cmdline input { flex:1; }
+  textarea { width:100%; height:100px; white-space:pre; overflow-x:auto; background:#111317; color:var(--text); border:1px solid var(--line); border-radius:5px; font:12px ui-monospace, Consolas, monospace; padding:6px; }
+  .snap { display:flex; gap:6px; align-items:center; padding:3px 0; }
+  .snap .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .snap button { padding:2px 8px; }
+  .hint { color:var(--dim); font-size:12px; margin:6px 0 0; }
+  #msg { color:var(--bad); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Map force tuning</h1>
+  <span class="dot" id="dot"></span>
+  <select id="port"></select>
+  <button id="connect">Open</button>
+  <button id="refresh" title="List the serial ports again">&#x21bb;</button>
+  <span style="flex:1"></span>
+  <button id="read" title="force: the board's numbers now">Read</button>
+  <button id="spawn" class="main" title="force spawn: the map laid out from scratch">Spawn</button>
+  <button id="defaults" title="force defaults: the firmware's numbers, laid out from scratch">Defaults</button>
+  <span id="msg"></span>
+</header>
+<main>
+  <div id="groups"></div>
+  <div>
+    <section>
+      <h2>Options</h2>
+      <div class="opts">
+        <label><input type="checkbox" id="live" checked> send while dragging</label>
+        <label><input type="checkbox" id="respawn"> spawn after each change</label>
+      </div>
+      <p class="hint">Without "spawn", a change moves the nodes from where they are (what an edit on the board does). With it, every change
+        lays the map out from scratch (what opening the map does). Zoom on the board with its keys: the page can't.</p>
+    </section>
+    <section>
+      <h2>Snapshots</h2>
+      <div style="display:flex; gap:6px"><input type="text" id="snapname" placeholder="name" style="flex:1"><button id="snapsave">Save</button></div>
+      <div id="snaps" style="margin-top:6px"></div>
+      <p class="hint">Kept in this browser. Load sends the whole set to the board.</p>
+    </section>
+    <section>
+      <h2>For nav_force.c</h2>
+      <textarea id="code" readonly></textarea>
+      <div style="display:flex; gap:6px; margin-top:6px"><button id="copy">Copy</button><span class="hint" style="margin:0">paste it to Claude: it becomes <code>k_defaults</code></span></div>
+    </section>
+    <section>
+      <h2>Serial</h2>
+      <div id="log"></div>
+      <div id="cmdline"><input type="text" id="cmd" placeholder="any serial command (docs/SERIAL_COMMANDS.md)"><button id="send">Send</button></div>
+    </section>
+  </div>
+</main>
+<script>
+// The numbers of src/core/nav_force.c: name, range, slider step, the firmware's default, what it does.
+const GROUPS = [
+  ["Audio cable length (px between the boxes)", [
+    ["rest_out", 2, 200, 1, 8,  "zoom -1 (zoomed out): the room between a box and the one under it"],
+    ["rest",     2, 200, 1, 12, "zoom 0 (the boxes)"],
+    ["rest_in",  2, 300, 1, 14, "zoom 1 (the wide tiles)"],
+  ]],
+  ["Gap between boxes (px)", [
+    ["gap_out", 0, 40, 1, 3, "zoom -1: the least room between two boxes; also the spacing of side-by-side inputs"],
+    ["gap",     0, 40, 1, 4, "zoom 0"],
+    ["gap_in",  0, 60, 1, 6, "zoom 1"],
+  ]],
+  ["Cables", [
+    ["strong", 0, 1, 0.01, 0.5, "audio, FM, pitch: how much of the way to its slot a cable moves its ends each step"],
+    ["weak",   0, 1, 0.01, 0.2, "other modulations: the same, for the modulators beside their target"],
+    ["mod",    0, 4, 0.05, 1,   "a modulator's distance beside its target, x the audio cable length"],
+    ["cross",  0, 2, 0.05, 0.5, "how much of the way a box a cable runs across moves off it each step"],
+  ]],
+  ["Forces", [
+    ["push",   0, 5,    0.005, 0.05,  "repulsion between all nodes: push x (box width + gap)² / distance²"],
+    ["pull",   0, 0.2,  0.001, 0.002, "gravity: every node is pulled toward the centre"],
+    ["damp",   0.1, 0.98, 0.01, 0.6,  "speed kept each step (push and pull only): low = quick to rest, high = floaty"],
+  ]],
+];
+const FIELDS = {}; GROUPS.forEach(g => g[1].forEach(f => FIELDS[f[0]] = {lo:f[1], hi:f[2], step:f[3], def:f[4]}));
+const ORDER = Object.keys(FIELDS);
+const vals = {}; ORDER.forEach(k => vals[k] = FIELDS[k].def);
+const $ = id => document.getElementById(id);
+const rows = {};
+let dragging = null;
+
+function fmt(v) { return String(+(+v).toPrecision(4)); }
+
+// ---- the sliders
+GROUPS.forEach(([title, list]) => {
+  const s = document.createElement("section");
+  s.innerHTML = `<h2>${title}</h2>`;
+  list.forEach(([name, lo, hi, step, def, help]) => {
+    const r = document.createElement("div");
+    r.className = "row";
+    r.innerHTML = `<span class="name">${name}</span><input type="range" min="${lo}" max="${hi}" step="${step}">`
+      + `<input type="number" min="${lo}" max="${hi}" step="${step}"><button class="reset" title="back to ${def}">&#x21ba;</button>`
+      + `<span class="help">${help} <span style="opacity:.7">(${lo}..${hi}, default ${def})</span></span>`;
+    const [range, num, reset] = [r.children[1], r.children[2], r.children[3]];
+    range.addEventListener("pointerdown", () => dragging = name);
+    range.addEventListener("pointerup", () => dragging = null);
+    range.addEventListener("input", () => { num.value = fmt(range.value); change(name, range.value, false); });
+    range.addEventListener("change", () => change(name, range.value, true));
+    num.addEventListener("change", () => change(name, num.value, true));
+    reset.addEventListener("click", () => change(name, def, true));
+    rows[name] = {r, range, num};
+    s.appendChild(r);
+  });
+  $("groups").appendChild(s);
+});
+
+function show(name) {
+  const w = rows[name], v = vals[name];
+  if (dragging !== name) { w.range.value = v; w.num.value = fmt(v); }
+  w.num.classList.remove("bad");
+  w.r.classList.toggle("changed", Math.abs(v - FIELDS[name].def) > 1e-9);
+}
+function showAll() { ORDER.forEach(show); code(); }
+
+// ---- sending: while dragging, at most one command every 120 ms per field, and always the last value
+const pending = {}, timers = {};
+function change(name, v, final) {
+  v = +v;
+  const f = FIELDS[name];
+  if (!(v >= f.lo && v <= f.hi)) { rows[name].num.classList.add("bad"); return; }
+  vals[name] = v; show(name); code();
+  if (!final && !$("live").checked) return;
+  pending[name] = v;
+  if (timers[name] && !final) return;
+  clearTimeout(timers[name]);
+  flush(name);
+  timers[name] = setTimeout(function again() { if (name in pending) { flush(name); timers[name] = setTimeout(again, 120); } else timers[name] = null; }, 120);
+}
+function flush(name) {
+  const v = pending[name]; delete pending[name];
+  send(`force ${name} ${fmt(v)}` + ($("respawn").checked ? "\nforce spawn" : ""));
+}
+function send(text) { return fetch("/cmd", {method:"POST", body:text}); }
+
+// ---- what the board says
+function log(text) {
+  const d = document.createElement("div");
+  d.textContent = text;
+  if (text.startsWith(">")) d.className = "out";
+  if (/out of its range|unknown|error/.test(text)) d.className = "err";
+  const L = $("log"), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 4;
+  L.appendChild(d);
+  while (L.childNodes.length > 400) L.removeChild(L.firstChild);
+  if (atEnd) L.scrollTop = L.scrollHeight;
+}
+const es = new EventSource("/events");
+es.onmessage = e => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "log") {
+    log(ev.text);
+    if (ev.values) { for (const k in ev.values) if (k in vals && !(k in pending)) vals[k] = ev.values[k]; showAll(); }
+  } else if (ev.type === "status") {
+    $("dot").classList.toggle("on", ev.open);
+    $("connect").textContent = ev.open ? "Close" : "Open";
+    $("connect").dataset.open = ev.open ? "1" : "";
+    if (ev.port) $("port").value = ev.port;
+    $("port").disabled = ev.demo;
+    $("connect").disabled = ev.demo;
+  }
+};
+
+// ---- the port
+async function ports() {
+  const r = await (await fetch("/ports")).json();
+  const sel = $("port");
+  sel.innerHTML = "";
+  const list = r.ports.length ? r.ports : (r.port ? [{device:r.port, desc:"", esp:false}] : []);
+  list.forEach(p => { const o = document.createElement("option"); o.value = p.device; o.textContent = `${p.device}  ${p.esp ? "(ESP32 USB) " : ""}${p.desc}`; sel.appendChild(o); });
+  if (r.port) sel.value = r.port;
+  if (r.open) send("force");
+}
+$("refresh").onclick = ports;
+$("connect").onclick = async () => {
+  $("msg").textContent = "";
+  if ($("connect").dataset.open) { await fetch("/close", {method:"POST"}); return; }
+  const r = await fetch("/open", {method:"POST", body:$("port").value});
+  if (r.status !== 204) { $("msg").textContent = (await r.json()).error; return; }
+  setTimeout(() => send("force"), 300);
+};
+$("read").onclick = () => send("force");
+$("spawn").onclick = () => send("force spawn");
+$("defaults").onclick = () => send("force defaults");
+$("send").onclick = () => { if ($("cmd").value.trim()) { send($("cmd").value); $("cmd").value = ""; } };
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+
+// ---- the C text
+function code() {
+  const v = k => fmt(vals[k]) + (Number.isInteger(vals[k]) ? ".0f" : "f");
+  $("code").value =
+    `static const nav_tune_t k_defaults = {\n`
+  + `    {${v("rest_out")}, ${v("rest")}, ${v("rest_in")}},  // rest\n`
+  + `    {${v("gap_out")}, ${v("gap")}, ${v("gap_in")}},     // gap\n`
+  + `    ${["push","pull","strong","weak","mod","cross","damp"].map(v).join(", ")},   // push, pull, strong, weak, mod, cross, damp\n};`;
+}
+$("copy").onclick = () => { navigator.clipboard.writeText($("code").value); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy", 1200); };
+
+// ---- snapshots (this browser's localStorage)
+const KEY = "force_tune_snaps";
+const snaps = () => JSON.parse(localStorage.getItem(KEY) || "{}");
+function drawSnaps() {
+  const box = $("snaps"); box.innerHTML = "";
+  const all = snaps();
+  Object.keys(all).forEach(n => {
+    const d = document.createElement("div"); d.className = "snap";
+    const diff = ORDER.filter(k => Math.abs(all[n][k] - FIELDS[k].def) > 1e-9).map(k => `${k} ${fmt(all[n][k])}`).join(", ") || "the defaults";
+    d.innerHTML = `<span class="n" title="${diff}"></span><button>Load</button><button>&#x2715;</button>`;
+    d.children[0].textContent = n;
+    d.children[1].onclick = () => { Object.assign(vals, all[n]); showAll(); send(ORDER.map(k => `force ${k} ${fmt(vals[k])}`).join("\n") + "\nforce spawn"); };
+    d.children[2].onclick = () => { const a = snaps(); delete a[n]; localStorage.setItem(KEY, JSON.stringify(a)); drawSnaps(); };
+    box.appendChild(d);
+  });
+}
+$("snapsave").onclick = () => {
+  const n = $("snapname").value.trim() || new Date().toLocaleTimeString();
+  const a = snaps(); a[n] = {...vals}; localStorage.setItem(KEY, JSON.stringify(a)); $("snapname").value = ""; drawSnaps();
+};
+
+showAll(); drawSnaps(); ports();
+</script>
+</body>
+</html>

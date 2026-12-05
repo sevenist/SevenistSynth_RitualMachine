@@ -2,7 +2,7 @@
 // parameter (bound on the pages: a push on a row); Min / Max (% of the parameter's range, Min > Max inverts) and Curve shape how the stick's
 // travel reaches it (core/curves.h); Clear unbinds the axis. XY mode itself is toggled on the pages (Shift + push: the "Joy XY" function).
 // On the right: the axis' response (stick left / down to right / up, the parameter bottom to top) and whether XY mode is on.
-// Saved in ui.cfg. A declarative screen (see ui_screen.h).
+// Saved with the sound (core/patch.h). A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
 #include "core/curves.h"

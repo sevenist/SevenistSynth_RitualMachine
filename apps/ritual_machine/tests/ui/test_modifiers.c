@@ -24,7 +24,7 @@ TEST(modifiers_shift_starting_entries) {
     CHECK(modifiers_get(MODL_SHIFT, CTL_ENC_A).act == ACT_PAGE_MOVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_JOY_UP).act == ACT_OCTAVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_KNOB_R1).act == ACT_MACRO_LEARN);
-    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c)) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
+    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c) && (c < CTL_KEY_FIRST || c > CTL_KEY_LAST)) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
 }
 
 TEST(modifiers_shift_and_a_column_knob_play_macros_5_to_8) {
@@ -63,15 +63,15 @@ TEST(modifiers_layer_action_overrides_the_table) {
     ui_fresh();
     mod_key();
     modifiers_set(MODL_MOD, CTL_ENC_A, (mod_entry_t){ME_ACTION, ACT_PAGE_MOVE, 1, {0, 0, 0}});
-    ui_app.ui.in_rack = false; ui_app.ui.page = 0; ui_app.ui.row = 0;   // (the SEQ view: three pages)
+    ui_app.ui.in_rack = false; ui_app.ui.page = 0; ui_app.ui.row = 0;   // (the SEQ view: two pages in its ring)
     const int page0 = ui_app.ui.page, row0 = ui_app.ui.row;
     ev_press(MOD); ev_turn(CTL_ENC_A, 1); ev_release(MOD);
     CHECK_EQ(ui_app.ui.page, page0 + 1);
     CHECK_EQ(ui_app.ui.row, row0);
     ev_turn(CTL_ENC_A, 1);                                            // without a modifier: rows
     CHECK_EQ(ui_app.ui.row, row0 + 1);
-    ev_press(SHIFT); ev_turn(CTL_ENC_A, 1); ev_release(SHIFT);        // Shift's starting entry: pages
-    CHECK_EQ(ui_app.ui.page, page0 + 2);
+    ev_press(SHIFT); ev_turn(CTL_ENC_A, 1); ev_release(SHIFT);        // Shift's starting entry: pages (around)
+    CHECK_EQ(ui_app.ui.page, page0);
 }
 
 TEST(modifiers_key_entry_overrides_its_layout_function) {
@@ -212,7 +212,7 @@ TEST(modifiers_func_list_keeps_the_settings) {
         CHECK_EQ(modifiers_fn_index(CTL_KEY(2, 2), modifiers_fn_at(CTL_KEY(2, 2), j)), j);
 }
 
-TEST(modifiers_ui_cfg_round_trip) {
+TEST(modifiers_a_layouts_text_round_trip) {
     ui_fresh();
     modifiers_set(MODL_SHIFT, CTL_JOY_UP, (mod_entry_t){ME_DEFAULT, ACT_NONE, 0, {0, 0, 0}});            // a cleared starting entry
     modifiers_set(MODL_MOD, CTL_ENC_A, (mod_entry_t){ME_ACTION, ACT_PAGE_MOVE, 1, {0, 0, 0}});
@@ -223,25 +223,15 @@ TEST(modifiers_ui_cfg_round_trip) {
     mod_entry_t before[MODL_COUNT][CTL_COUNT];
     for (int l = 0; l < MODL_COUNT; l++) for (int c = 1; c < CTL_COUNT; c++) before[l][c] = modifiers_get(l, (control_id_t)c);
     static char txt[STORAGE_FILE_MAX];
-    ui_settings_to_text(&ui_app.ui, &ui_app.rack, txt, sizeof txt);
+    CHECK(keymap_layout_to_text(txt, sizeof txt) > 0);
     CHECK(strstr(txt, "shift joyu act default") != NULL);
     CHECK(strstr(txt, "mod k1 param fm 2 10") != NULL);
     CHECK(strstr(txt, "shiftmod f2 act ") != NULL);
-    modifiers_init();
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, txt));
+    modifiers_clear();
+    CHECK(keymap_layout_from_text(txt));
     int diff = 0;
     for (int l = 0; l < MODL_COUNT; l++) for (int c = 1; c < CTL_COUNT; c++) diff += !same_entry(before[l][c], modifiers_get(l, (control_id_t)c));
     CHECK_EQ(diff, 0);
-}
-
-TEST(modifiers_ui_cfg_first_format_still_loads) {
-    ui_fresh();
-    modifiers_set(MODL_SHIFT, CTL_COL_KNOB_2, (mod_entry_t){ME_ACTION, ACT_ROW_MOVE, 1, {0, 0, 0}});
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, "knob catch\nshift 1 none\nshift 2 cfg spk\n"));
-    const mod_entry_t k1 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_0), k2 = modifiers_get(MODL_SHIFT, CTL_COL_KNOB_1);
-    CHECK(k1.kind == ME_DEFAULT);
-    CHECK(k2.kind == ME_PARAM && k2.m.kind == MACRO_CFG && k2.m.prm == CFGP_SPEAKER);
-    CHECK(modifiers_get(MODL_SHIFT, CTL_COL_KNOB_2).kind == ME_ACTION);   // the other entries are kept
 }
 
 TEST(modifiers_saved_by_themselves_and_loaded_at_start) {
@@ -254,11 +244,15 @@ TEST(modifiers_saved_by_themselves_and_loaded_at_start) {
     CHECK(e.kind == ME_ACTION && e.act == ACT_OCTAVE);
 }
 
-TEST(modifiers_deleted_module_target_is_pruned) {
+// A layout is the machine's, a module a sound's: an entry on a module this sound does not have stays, and does nothing.
+TEST(modifiers_an_entry_on_a_module_that_is_not_there_is_kept) {
     ui_fresh();
     modifiers_set(MODL_MOD, CTL_KNOB_R1, (mod_entry_t){ME_PARAM, ACT_NONE, 0, {MACRO_MODULE, 200, 1}});   // no module 200
     synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
-    CHECK(modifiers_get(MODL_MOD, CTL_KNOB_R1).kind == ME_DEFAULT);
+    CHECK(modifiers_get(MODL_MOD, CTL_KNOB_R1).kind == ME_PARAM);
+    mod_key();
+    ev_press(MOD); ev_knob(CTL_KNOB_R1, 100); ev_knob(CTL_KNOB_R1, 900); ev_release(MOD);
+    CHECK_STR(ui_app.popup.info.text, "Its module is gone");
 }
 
 // 2026-11-27: K1..K4 play the macros of the layer held: none 1..4 (the binding), Shift 5..8, Mod 9..12, Shift + Mod 13..16 (every board).

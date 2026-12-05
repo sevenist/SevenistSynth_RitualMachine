@@ -1,0 +1,271 @@
+RITUAL MACHINE - THE UI TREE (as it is on 2026-12-05, branch graph-routing)
+==========================================================================
+
+How to read it, and how to write your changes
+---------------------------------------------
+  2 spaces       one level deeper (inside the thing above)
+  NAME           a screen or a page (capitals)
+  Row            a row or a button on that screen
+  Row -> X       a push on that row opens X
+  @ ...          how you get there (a key, a gesture)
+  Back: ...      where Back goes from there
+  // ...         a note
+
+  To change it: edit the tree freely (move lines, rename, delete), or leave marks:
+    NEW: ...     something to add here
+    MOVE: ...    this goes somewhere else (say where)
+    DEL          remove this
+    ?? ...       a question or a doubt
+  Then tell me, and I'll read the file back.
+
+
+GLOBAL KEYS (work from any screen)
+----------------------------------
+  Menu (short)        -> home (the MAP); from home -> the view last left (SEQ at first)
+  Menu (held 0.5 s)   -> PAGE LIST of the view on show (not in Pads)
+  Shift + Menu        -> MAP LIST (all places in one list)
+  Section key         -> Synth <-> Pads
+  Up from a page's selector -> the VIEW BADGE: left / right step the views
+
+
+SYNTH SECTION
+=============
+
+VIEW: RACK                                   // home
+  MAP  (the rack as a graph, no header)      @ Menu from anywhere
+    // every zoom floats (the force graph); the view glides after the cursor; a zoom keeps the cursor's node in place
+    // zoom 1: wide tiles with their values / 0: boxes "1OC" (the number on a dark tab) / -1: the same boxes, closer
+    // cables: S curves; the selected node's bright and over the nodes, the others dim
+    // serial: force (print the numbers), force NAME VALUE, force spawn, force defaults
+    COG (top left corner)  -> SOUND (on Load) // Back: the map, on the cog
+    a module node -> NODE MENU
+      Edit          -> NODE PAGE
+      Insert        // left/right: the type; push: place it with the joystick, push again: keep
+      Add mod       // a modulator of this module
+      Mod to        // then push on the target node
+      Audio to      // then push on the target node
+      cable out 1..10   // left/right: level or depth; push: remove
+      Para
+        Env trig    // only when Para is on
+      Disconnect all
+      Delete
+    the voice node (FM / Strings / Input) -> NODE MENU
+      Edit          -> NODE PAGE
+      Insert
+      Audio to
+      route 1..n    // left/right: level; push: remove
+    OUT node -> NODE MENU
+      Insert        // at the end of the signal (no "+" nodes any more)
+
+    NODE PAGE (one module)                   // Back: the map, on the node
+      < page 1 > ... < page n >              // left/right on the header: the page
+        up to 6 rows of values + a picture
+      COG (left of the title) -> SET (rare settings)   // not on the motion seq or the EG; Back: the page, on the cog
+        hidden settings
+        Reset
+      Sampler only: File -> SAMPLE BROWSER   // left/right: the samples in use
+    NODE PAGE (the voice)
+      FM:      FM SYNTH, OP1, OP1 ENV ... OP6, OP6 ENV
+      Strings: STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
+      Input:   INPUT
+    PICK list                                // choosing a module type
+
+  SOUND                                      // also: COG on the map
+    Load      -> PRESET BROWSER
+    Save
+    Save as
+    Init
+    Seq       // the pattern linked to the preset
+    Type      // the engine: Modular / FM / Strings / Input
+    Patch     // FM only
+    Voices
+    Glide     // Voices 1 only
+    Legato    // Voices 1 only
+    Vol
+    File      -> SAMPLE BROWSER   // Modular only
+    Tgt                           // Modular only
+    Assign                        // Modular only
+    Algo                          // FM only
+    Fb                            // FM only
+    Op        -> OPn page         // FM only; left/right: the operator
+
+VIEW: PERFORM
+  MACROS
+    Macro     // 1..12
+    Value
+    Color
+    Dest
+    Tgt
+    Min
+    Max
+    Curve
+    Add       // left/right: Learn or another macro; push: do it
+    Remove
+  JOY
+    Axis
+    Tgt
+    Min
+    Max
+    Curve
+    Clear
+
+VIEW: PRESETS
+  PRESETS                                    // same rows as the top of SOUND
+    Load      -> PRESET BROWSER
+    Save
+    Save as
+    Init
+    Seq
+
+VIEW: SETUP
+  KEYBOARD
+    Scale
+    Root
+    Mode
+    Dir
+  KEYS
+    Layout    // Default 1, 2, User 1..4
+    Page
+    Key
+    Func
+    Erase
+  MODIFIERS
+    Layer
+    Ctrl
+    Func
+    Min
+    Max
+    Curve
+    Learn
+    Reset
+  GLOBAL (global macros M13..M16)            // same screen as MACROS
+    Macro ... Remove                         // Add also lists the machine's values and M1..M12
+  LEDS
+    Role
+    Idle
+    Idle %
+    Active
+    Act %
+    Value
+    Reset
+  CURVES
+    Curve
+    New
+    Point
+    X
+    Y
+    Seg
+    Add
+    Del pt
+    Delete
+  MACHINE
+    Out
+    Spk
+    Knob
+    LEDs      // eco / low / medium / high
+    Import    // converts the card's import/ folder
+    Storage   // restart as a USB card reader
+
+VIEW: SEQ                                    // pages, not tabs
+  SEQUENCER
+    Mode      // Poly (the only one yet; later: classic, Euclidean, snake, chess moves, stochastic tree, chords)
+    COG       -> SEQ SETUP   // Back: SEQUENCER, on the cog
+    Note
+    Len
+    Vel
+    Prob
+    Rtch
+    Tool
+    On
+  SEQ SETUP  (behind SEQUENCER's cog, off the page ring)
+    BPM
+    Steps
+    Transpose
+    Swing
+    Rate
+    Dir
+  PATTERNS
+    Pat
+    Chain
+    Len
+    Slot
+    Is
+
+
+PADS SECTION
+============
+
+VIEW: EDIT
+  GRID (4 x 4 pads, a bank)                  // push on a pad -> PAD EDITOR
+    PAD EDITOR                               // left/right on the header: the page; Back: PLAY, then the grid
+      PLAY
+        Smp       -> SAMPLE BROWSER
+        Mode
+        Strt
+        End
+        Loop
+        LStr      // loop start
+        XFad
+        XPos
+        Tail
+        Grid
+        Sync
+        From
+        Snap
+        Next
+        Chok
+        Mute
+        Bus       // Dry / FXA / FXB / FXC
+        Clear
+      TONE
+        Lvl
+        Pan
+        Tune
+        Fine
+        Cut
+        Res
+      CHOP
+        Mode
+        Pos
+        To
+        Add
+        Del
+        Chop to pads
+      EDIT
+        Op
+        (the op's amounts)
+        Algo
+        Apply
+        Ver
+        Undo
+        Redo
+
+VIEW: SEQ
+  STEPS (the selected pad's steps)
+    Lvl, Prob, Rtch, Len, Pat, Rec
+    COG Setup -> PATTERN n (the pattern's settings)   // Back: STEPS, on the cog
+      Steps, Rate, Swing, Dir, Seq, Chain, CLen, Slot, Is
+
+VIEW: RACK
+  PAD FX (chains FXA / FXB / FXC)
+    a cell -> CELL MENU
+      Edit -> FX MODULE (its values)
+
+VIEW: PERFORM, SETUP                         // the synth's tabs, shown over the pads
+VIEW: PRESETS                                // nothing in Pads yet
+
+
+SHARED SCREENS
+==============
+  SAMPLE BROWSER   // from: pad Smp, Sampler File, SOUND File
+    // encoder A's push: the highlighted sample plays on its own (any browser); a move or closing stops it
+  PRESET BROWSER   // from: Load (SOUND, PRESETS)
+  MAP LIST         @ Shift + Menu
+    MODES:    Synth, Pads
+    EDIT:     Grid (Pads only)
+    SEQ:      Sequencer / Steps, Seq setup, Patterns
+    RACK:     Rack / Pad FX, Sound
+    PERFORM:  Macros, Joy
+    PRESETS:  Presets
+    SETUP:    Setup > -> Keyboard, Keys, Global macros, LEDs, Modifiers, Curves, Machine, Storage
+  PAGE LIST        @ Menu held: the pages or tabs of the view on show

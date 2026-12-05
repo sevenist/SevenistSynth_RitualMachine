@@ -1,7 +1,7 @@
-// The KEYS tab of the menu: what every key does, the panel's buttons Play, B1..B3 too (core/keymap.h). Layout picks one of the built-in layouts or User 1..4; Key
-// picks a key (pressing a key on the board does the same); Func gives it a function (on a built-in layout: copied into the User layout
-// chosen last, a popup says which); Reset goes back to the first layout. On the right: the list of the keys with their functions, the
-// selected one highlighted. Saved to the card when the tab is left.
+// The KEYS tab of the menu: what every key does, the panel's buttons Play, B1..B3 too (core/keymap.h). Layout picks Default 1, 2 or User 1..4;
+// Page one of its four pages (a board that shows two: the pair); Key picks a key (pressing a key on the board does the same); Func gives it a
+// function (on a Default layout: it becomes the first free User one, a popup says which); Erase removes a User layout from the card (asked).
+// On the right: the list of the keys with their functions, the selected one highlighted. Saved to the card when the tab is left.
 // A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -15,10 +15,26 @@ static void key_label(int key, char *out, int n) { modifiers_ctl_name(keymap_ctl
 
 static bool present(int key) { return key < KEYMAP_BTN ? controls_key_present(key / KEY_COLS, key % KEY_COLS) : controls_present(keymap_ctl_of(key)); }
 
-static void layout_value(const ui_ctx_t *c, char *out, int n) { (void)c; snprintf(out, (size_t)n, "%s", keymap_layout_name(keymap_layout())); }
-static bool layout_adjust(const ui_ctx_t *c, int dir) {
+static void layout_value(const ui_ctx_t *c, char *out, int n) {                     // ("Def 1", "User 1": the row is narrow)
     (void)c;
-    keymap_select((keymap_layout() + dir + KEYMAP_LAYOUTS) % KEYMAP_LAYOUTS);
+    const int l = keymap_layout();
+    if (keymap_is_user(l)) snprintf(out, (size_t)n, "%s", keymap_layout_name(l)); else snprintf(out, (size_t)n, "Def %d", l + 1);
+}
+static bool layout_adjust(const ui_ctx_t *c, int dir) {
+    if (!keymap_select((keymap_layout() + dir + KEYMAP_LAYOUTS) % KEYMAP_LAYOUTS))
+        snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "%s not saved (no card)", keymap_layout_name(keymap_layout()));   // (the app shows it)
+    return false;
+}
+
+static void page_value(const ui_ctx_t *c, char *out, int n) {
+    (void)c;
+    if (keymap_two_pages()) snprintf(out, (size_t)n, "%d + %d", keymap_page() + 1, keymap_page() + 2);
+    else                    snprintf(out, (size_t)n, "%d of %d", keymap_page() + 1, KEYMAP_PAGES);
+}
+static bool page_adjust(const ui_ctx_t *c, int dir) {
+    (void)c;
+    const int step = keymap_two_pages() ? 2 : 1;
+    keymap_go_page((keymap_page() + dir * step + KEYMAP_PAGES) % KEYMAP_PAGES);
     return false;
 }
 
@@ -33,23 +49,23 @@ static bool key_adjust(const ui_ctx_t *c, int dir) {
     return false;
 }
 
-static void fn_value(const ui_ctx_t *c, char *out, int n) { keymap_fn_name(keymap_get(c->ui->key_cur), out, n); }
+static void fn_value(const ui_ctx_t *c, char *out, int n) { keymap_fn_name(keymap_fn(c->ui->key_cur), out, n); }
 static bool fn_adjust(const ui_ctx_t *c, int dir) {
     const int count = keymap_fn_count();
-    const int i = (keymap_fn_index(keymap_get(c->ui->key_cur)) + dir + count) % count;
+    const int i = (keymap_fn_index(keymap_fn(c->ui->key_cur)) + dir + count) % count;
     keymap_set(c->ui->key_cur, keymap_fn_at(i));
-    const int to = keymap_copied();
-    if (to >= 0) snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "Copied to %s", keymap_layout_name(to));   // (the app shows it)
     return false;
 }
 
-static void reset_activate(const ui_ctx_t *c) { (void)c; keymap_reset(); }
+static bool erase_enabled(const ui_ctx_t *c) { (void)c; return keymap_is_user(keymap_layout()); }
+static void erase_activate(const ui_ctx_t *c) { c->ui->key_erase = true; }
 
 static const el_def_t elements[] = {
     {"Layout", EL_VALUE,  0, 0, 1, layout_value, layout_adjust, NULL, NULL, NULL},
-    {"Key",    EL_VALUE,  1, 0, 1, key_value,    key_adjust,    NULL, NULL, NULL},
-    {"Func",   EL_VALUE,  2, 0, 1, fn_value,     fn_adjust,     NULL, NULL, NULL},
-    {"Reset",  EL_BUTTON, 3, 0, 1, NULL,         NULL,          reset_activate, NULL, NULL},
+    {"Page",   EL_VALUE,  1, 0, 1, page_value,   page_adjust,   NULL, NULL, NULL},
+    {"Key",    EL_VALUE,  2, 0, 1, key_value,    key_adjust,    NULL, NULL, NULL},
+    {"Func",   EL_VALUE,  3, 0, 1, fn_value,     fn_adjust,     NULL, NULL, NULL},
+    {"Erase",  EL_BUTTON, 4, 0, 1, NULL,         NULL,          erase_activate, NULL, erase_enabled},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 
@@ -73,7 +89,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         const int k = keys[first + i];
         char name[8], fn[12], line[24];
         key_label(k, name, sizeof name);
-        keymap_fn_name(keymap_get(k), fn, sizeof fn);
+        keymap_fn_name(keymap_fn(k), fn, sizeof fn);
         snprintf(line, sizeof line, "%-5s%s", name, fn);
         const gui_rect_t r = gui_rect(box.x + 1, box.y + 1 + i * lh, box.w - 2, lh);
         if (k == c->ui->key_cur) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }

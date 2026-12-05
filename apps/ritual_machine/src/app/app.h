@@ -46,6 +46,16 @@ typedef struct {
     bool     chop;                      // then chop the new version (CHOP: a Grid chop that needed padding)
 } pad_render_t;
 
+// The card's import folder (app_import.c): what is being done about it.
+enum { IMPORT_STAGE_NONE, IMPORT_STAGE_LOOK, IMPORT_STAGE_LOOKING, IMPORT_STAGE_ASKED, IMPORT_STAGE_RUN };   // LOOK: as soon as it can be
+typedef struct {
+    uint8_t  stage;
+    bool     asked_for;                 // the user wants it (SETUP > MACHINE > Import): no question
+    bool     list_old;                  // the browser's folder list goes as soon as the browser is closed
+    int      found;                     // the files found last ...
+    uint32_t hash;                      // ... and the hash of their names
+} app_import_t;
+
 // A recording of what plays (capture / resampling, ADR-041): armed and recorded by the engine onto the card, then found in the
 // library and put on a pad.
 typedef struct {
@@ -120,6 +130,7 @@ typedef struct {
     history_t      history;     // the versions of the library's samples (history.cfg next to them)
     pad_render_t   render;
     pad_capture_t  capture;
+    app_import_t   import;
     uint8_t        section;     // section_t
     int8_t         sec_tab[2];  // each section's place among the synth's tabs when it was left (-1: none; Pads: PERFORM / SETUP over the pads) ...
     uint8_t        sec_row[2];  // ... and its row

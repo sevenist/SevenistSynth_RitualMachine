@@ -1,6 +1,7 @@
 // The sound's working state and the presets (core/patch.h, app/app_preset.c, scr_preset.c): the text of a patch, the sound that comes
 // back after a restart, Save as / Save / Load / Init in the PRESETS tab, the browser that tries a preset before it is kept.
 #include "ui_test.h"
+#include "app/app_internal.h"
 #include "core/patch.h"
 
 #define MENU CTL_BTN_1
@@ -129,9 +130,9 @@ TEST(preset_save_as_save_and_init) {
     CHECK_STR(ui_app.preset, "");
     ui_app.rack.slot[fl].v[MP_FL_CUT] = 500.0f;
     preset_button(3);                                                    // Save as: the first free name
-    CHECK_STR(ui_app.preset, "Preset 1");
-    CHECK_STR(ui_app.ui.preset_name, "Preset 1");
-    CHECK(storage_read("presets/Preset 1.preset", buf, sizeof buf) > 0);
+    CHECK_STR(ui_app.preset, "Modular/Preset 1");                         // (the engine's folder)
+    CHECK_STR(ui_app.ui.preset_name, "Modular/Preset 1");
+    CHECK(storage_read("presets/Modular/Preset 1.preset", buf, sizeof buf) > 0);
     CHECK_STR(ui_app.popup.info.text, "Saved: Preset 1");
     ev_idle(60);
     CHECK(!ui_app.ui.preset_edited);
@@ -139,18 +140,18 @@ TEST(preset_save_as_save_and_init) {
     ev_idle(60);
     CHECK(ui_app.ui.preset_edited);
     preset_button(3);                                                    // Save as again: another file
-    CHECK_STR(ui_app.preset, "Preset 2");
-    CHECK(storage_read("presets/Preset 2.preset", buf, sizeof buf) > 0);
+    CHECK_STR(ui_app.preset, "Modular/Preset 2");
+    CHECK(storage_read("presets/Modular/Preset 2.preset", buf, sizeof buf) > 0);
     ui_app.rack.slot[fl].v[MP_FL_CUT] = 950.0f;
     preset_button(2);                                                    // Save: asks first, Yes is the focus
     CHECK(popup_modal(&ui_app.popup));
     ev_tap(CTL_JOY_SW);
     CHECK(!popup_modal(&ui_app.popup));
-    CHECK_STR(ui_app.preset, "Preset 2");
+    CHECK_STR(ui_app.preset, "Modular/Preset 2");
     ev_idle(60);
     CHECK(!ui_app.ui.preset_edited);
     ui_fresh();                                                          // a restart: the sound, and the preset it came from
-    CHECK_STR(ui_app.preset, "Preset 2");
+    CHECK_STR(ui_app.preset, "Modular/Preset 2");
     CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 950);
     ev_idle(60);
     CHECK(!ui_app.ui.preset_edited);
@@ -182,30 +183,185 @@ TEST(preset_browser_tries_a_preset_and_back_brings_the_sound_back) {
     preset_button(1);                                                    // Load: the browser, on the preset the sound came from
     CHECK_EQ(ui_app.ui.br_open, BROWSE_PRESET);
     CHECK_EQ(ui_app.ui.br_total, 2);
-    CHECK_EQ(ui_app.ui.br_cur, 1);
+    CHECK_EQ(ui_app.ui.br_cur, 2);                                       // (after "..")
     ev_turn(CTL_ENC_A, -1);                                              // up: Preset 1, tried once the highlight rests
-    CHECK_EQ(ui_app.ui.br_cur, 0);
+    CHECK_EQ(ui_app.ui.br_cur, 1);
     ev_idle(40);
     CHECK_EQ(ui_app.ui.br_state, BR_SHOWN);
     CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 500);
     CHECK(ui_stub_builds_count() > builds);                              // the engine plays it
-    CHECK_STR(ui_app.preset, "Preset 2");                                // (not chosen yet)
+    CHECK_STR(ui_app.preset, "Modular/Preset 2");                                // (not chosen yet)
     ev_tap(BACK);                                                        // Back: the sound as it was, edits and all
     CHECK(!ui_app.ui.br_open);
     CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 1100);
-    CHECK_STR(ui_app.preset, "Preset 2");
+    CHECK_STR(ui_app.preset, "Modular/Preset 2");
     ev_idle(60);
     CHECK(ui_app.ui.preset_edited);
     preset_button(1);                                                    // again, and a push keeps it
     ev_turn(CTL_ENC_A, -1);
     ev_tap(CTL_JOY_SW);
     CHECK(!ui_app.ui.br_open);
-    CHECK_STR(ui_app.preset, "Preset 1");
+    CHECK_STR(ui_app.preset, "Modular/Preset 1");
     CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 500);
     ev_idle(600);                                                        // ... and the working state follows
     ui_fresh();
-    CHECK_STR(ui_app.preset, "Preset 1");
+    CHECK_STR(ui_app.preset, "Modular/Preset 1");
     CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 500);
+}
+
+/* ---------------- each engine has its own sound (the user, 2026-12-04) ---------------- */
+
+// SOUND: Type one step on (dir) with encoder B.
+static void type_step(int dir) {
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);
+    ui_app.ui.row = 6;                                                   // (under the preset's 5 rows)
+    ev_turn(CTL_ENC_B, dir);
+}
+
+TEST(each_engine_comes_back_as_it_was_left) {
+    ui_stub_ramcard(true);
+    ui_fresh();
+    synth_ui_t *ui = &ui_app.ui;
+    const int fl = first_of(MOD_FILTER);
+    ui_app.rack.slot[fl].v[MP_FL_CUT] = 500.0f;
+    preset_button(3);                                                    // Modular/Preset 1 ...
+    ui_app.rack.slot[fl].v[MP_FL_CUT] = 700.0f;                          // ... edited, with a macro, the joystick and a jump slot of its own
+    synth_ui_macro_add(ui, 5, &(macro_t){MACRO_MODULE, ui_app.rack.slot[fl].id, MP_FL_RES});
+    ui->joy[0] = ctl_map_plain((macro_t){MACRO_MODULE, ui_app.rack.slot[fl].id, MP_FL_CUT});
+    CHECK(synth_ui_open_node(ui, &ui_app.rack, fl, 0));
+    synth_ui_jump_save(ui, &ui_app.rack, 2);
+    ui_app.rack.cfg.volume = 0.5f;
+    const uint32_t h = sound();
+    const int modules = ui_app.rack.count;
+    type_step(1);                                                        // FM, the first time: a new sound
+    CHECK_EQ(ui_app.rack.cfg.type, SYNTH_FM);
+    CHECK_STR(ui_app.popup.info.title, "FM");
+    CHECK_STR(ui_app.popup.info.text, "new sound");
+    CHECK_STR(ui_app.preset, "");
+    CHECK(ui_app.rack.count < modules && first_of(MOD_FILTER) < 0);      // (its own modules, not the Modular's)
+    CHECK(!ui->jump[2].valid && ui->macro[5].n == 0 && ui->joy[0].t.kind == MACRO_NONE);
+    CHECK((int)(ui_app.rack.cfg.volume * 10) == 5);                      // (the machine's settings stay)
+    CHECK(synth_ui_where(ui, &ui_app.rack) == SYNTH_GO_SOUND);           // still on the Type row
+    ui_app.rack.cfg.fm.algorithm = 9;
+    type_step(-1);                                                       // back: as it was, unsaved edits and all
+    CHECK_EQ(ui_app.rack.cfg.type, SYNTH_MODULAR);
+    CHECK_EQ(sound(), h);
+    CHECK_STR(ui_app.preset, "Modular/Preset 1");
+    CHECK(ui->preset_edited && synth_ui_jump_ready(ui, &ui_app.rack, 2) && ui->macro[5].n == 1);
+    type_step(1);
+    CHECK_EQ(ui_app.rack.cfg.fm.algorithm, 9);
+    char buf[64];
+    ev_idle(900);                                                        // all of it on the card, and after a restart
+    CHECK(storage_read("system/config/synth_modular.cfg", buf, sizeof buf) > 0);
+    ui_fresh();
+    CHECK(ui_app.rack.cfg.type == SYNTH_FM && ui_app.rack.cfg.fm.algorithm == 9);
+    type_step(-1);
+    CHECK_EQ(sound(), h);
+    CHECK_STR(ui_app.preset, "Modular/Preset 1");
+}
+
+TEST(each_engine_keeps_its_sound_without_a_card_and_gives_it_to_one_that_shows_up) {
+    extern uint32_t ui_stub_sd_gen;
+    ui_fresh();
+    const int fl = first_of(MOD_FILTER);
+    ui_app.rack.slot[fl].v[MP_FL_CUT] = 321.0f;
+    type_step(-1);                                                       // the last one: Input
+    CHECK_EQ(ui_app.rack.cfg.type, SYNTH_INPUT);
+    type_step(1);
+    CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 321);
+    type_step(1);
+    ui_stub_ramcard(true);
+    ui_stub_sd_gen = 1;
+    ev_idle(2);
+    char buf[64];
+    CHECK(storage_read("system/config/synth_modular.cfg", buf, sizeof buf) > 0 && storage_read("system/config/synth_input.cfg", buf, sizeof buf) > 0);
+    ui_stub_sd_gen = 0;
+}
+
+TEST(a_preset_of_another_engine_goes_to_it_and_init_stays_in_the_engine) {
+    ui_stub_ramcard(true);
+    ui_fresh();
+    type_step(1);
+    ui_app.rack.cfg.fm.algorithm = 12;
+    preset_button(3);
+    CHECK_STR(ui_app.preset, "FM/Preset 1");
+    ui_app.rack.cfg.fm.algorithm = 20;                                   // FM as it was left: 20
+    type_step(-1);
+    const int fl = first_of(MOD_FILTER);
+    ui_app.rack.slot[fl].v[MP_FL_CUT] = 654.0f;
+    preset_button(1);                                                    // Load: every engine's folder (no preset here yet: from the top)
+    CHECK_EQ(ui_app.ui.br_open, BROWSE_PRESET);
+    CHECK(ui_app.ui.br_total == 1 && ui_app.ui.br_page[0].dir && !strcmp(ui_app.ui.br_page[0].name, "FM"));
+    ev_tap(CTL_JOY_SW);
+    ev_turn(CTL_ENC_A, 1);
+    ev_idle(40);
+    CHECK(ui_app.rack.cfg.type == SYNTH_FM && ui_app.rack.cfg.fm.algorithm == 12);   // it plays
+    ev_tap(BACK);                                                        // Back: the Modular sound
+    CHECK(ui_app.rack.cfg.type == SYNTH_MODULAR && (int)ui_app.rack.slot[fl].v[MP_FL_CUT] == 654);
+    preset_button(1);
+    ev_tap(CTL_JOY_SW); ev_turn(CTL_ENC_A, 1); ev_idle(40); ev_tap(CTL_JOY_SW);      // kept
+    CHECK_STR(ui_app.preset, "FM/Preset 1");
+    CHECK(ui_app.rack.cfg.type == SYNTH_FM && ui_app.rack.cfg.fm.algorithm == 12);
+    type_step(-1);                                                       // ... and the Modular sound was put away
+    CHECK_EQ((int)ui_app.rack.slot[fl].v[MP_FL_CUT], 654);
+    type_step(1);
+    preset_button(4);                                                    // Init: a new FM sound
+    ev_turn(CTL_ENC_B, -1);
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.rack.cfg.type, SYNTH_FM);
+    CHECK_STR(ui_app.preset, "");
+}
+
+// The user, 2026-12-04: the sequences live apart from the presets, a preset is linked to one; a missing one is blank.
+TEST(a_preset_goes_to_its_linked_pattern_and_never_holds_one) {
+    ui_stub_ramcard(true);
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    for (int i = 0; i < SEQ_MAX_STEPS; i++) CHECK(seq_step_is_rest(&q->step[i]));     // (the machine starts blank)
+    q->step[0].note[0] = 61;                                             // pattern 1
+    preset_button(5);
+    CHECK_EQ(ui_app.ui.seq_link, 0);
+    ev_turn(CTL_ENC_B, 3);                                               // Seq: Pat 3, taken at once
+    CHECK(ui_app.ui.seq_link == 3 && ui_app.bank.cur == 2);
+    q->step[0].note[0] = 63;
+    ev_idle(60);
+    preset_button(3);                                                    // Modular/Preset 1, linked to pattern 3
+    ev_idle(60);
+    CHECK(!ui_app.ui.preset_edited);
+    q->step[1].note[0] = 70;                                             // a note in the pattern is no edit of the preset
+    ev_idle(60);
+    CHECK(!ui_app.ui.preset_edited);
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(storage_read("presets/Modular/Preset 1.preset", txt, sizeof txt) > 0 && strstr(txt, "\npat 3\n") && !strstr(txt, "step "));
+    type_step(1);                                                        // FM, new: no link, the sequencer is left alone
+    CHECK(ui_app.ui.seq_link == 0 && ui_app.bank.cur == 2);
+    preset_button(5);
+    ev_turn(CTL_ENC_B, 1);
+    CHECK(ui_app.bank.cur == 0 && q->step[0].note[0] == 61);
+    type_step(-1);                                                       // the Modular sound again, and its pattern as it is now
+    CHECK(ui_app.bank.cur == 2 && q->step[0].note[0] == 63 && q->step[1].note[0] == 70);
+    type_step(1);
+    preset_button(1);                                                    // the browser: tried, it leaves the sequencer; kept, it goes to its pattern
+    ev_turn(CTL_ENC_A, 1);
+    ev_tap(CTL_JOY_SW); ev_turn(CTL_ENC_A, 1); ev_idle(40);
+    CHECK_EQ(ui_app.rack.cfg.type, SYNTH_MODULAR);
+    CHECK_EQ(ui_app.bank.cur, 0);
+    ui_app.bank.chain_on = 1;
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_app.bank.cur == 2 && !ui_app.bank.chain_on);
+    q->running = true;                                                   // while it runs: at the end of the playing pattern
+    preset_button(5);
+    ev_turn(CTL_ENC_B, 1);
+    CHECK(ui_app.bank.cur == 2 && ui_app.bank.next == 3);
+    q->running = false;
+    ev_idle(2);
+    ui_app.ui.seq_link = 3; app_seq_link(&ui_app);
+    ev_idle(900);
+    CHECK(storage_remove("system/config/pattern3.cfg"));                 // its file is gone: blank
+    ui_fresh();
+    CHECK(ui_app.bank.cur == 2 && ui_app.ui.seq_link == 3);
+    for (int i = 0; i < SEQ_MAX_STEPS; i++) CHECK(seq_step_is_rest(&q->step[i]));
+    CHECK_EQ(ui_app.bank.pat[0].step[0].note[0], 61);                    // (the others are there)
 }
 
 TEST(preset_without_a_card_says_so) {

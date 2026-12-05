@@ -1,4 +1,5 @@
 #include "core/led_roles.h"
+#include "core/keyboard.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,7 +12,7 @@ static const struct { const char *name; led_color_t rgb; } palette[LED_PALETTE] 
 };
 enum { P_OFF, P_WHITE, P_RED, P_ORANGE, P_AMBER, P_YELLOW, P_LIME, P_GREEN, P_MINT, P_TEAL, P_SKY, P_BLUE, P_INDIGO, P_VIOLET, P_PINK, P_ROSE };
 
-static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank",
+static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Off key", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank",
                                                  "Edit", "Zoom", "Tempo", "Section", "Pad fn", "Rec", "Joy XY",
                                                  "Knob", "Volume", "Enc A", "None"};
 
@@ -23,6 +24,7 @@ static const led_role_def_t defaults[LR_COUNT] = {
     [LR_NOTE]   = {SH(P_WHITE, 18),  SH(P_LIME, 100)},
     [LR_SHARP]  = {SH(P_BLUE, 16),   SH(P_LIME, 100)},
     [LR_ROOT]   = {SH(P_VIOLET, 55), SH(P_LIME, 100)},
+    [LR_OFFKEY] = {SH(P_OFF, 0),     SH(P_LIME, 100)},
     [LR_SHIFT]  = {SH(P_LIME, 31),   SH(P_LIME, 100)},
     [LR_MOD]    = {SH(P_MINT, 27),   SH(P_MINT, 100)},
     [LR_MENU]   = {SH(P_BLUE, 35),   SH(P_INDIGO, 100)},
@@ -71,9 +73,11 @@ int led_role_of(key_fn_t f) {
     switch (f.act) {
         case ACT_NOTE: {
             const int pc = ((KEYBOARD_BASE_NOTE + f.arg) % 12 + 12) % 12;       // the octave shift moves every key by 12: same role
-            if (pc == 0) return LR_ROOT;
+            if (keyboard_is_root(pc)) return LR_ROOT;
+            if (keyboard()->scale) return keyboard_in_key(pc) ? LR_NOTE : LR_OFFKEY;
             return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10 ? LR_SHARP : LR_NOTE;
         }
+        case ACT_KEYS:   return LR_NOTE;                                // (the note it plays says more: keymap_get)
         case ACT_SHIFT:  return LR_SHIFT;
         case ACT_MOD:    return LR_MOD;
         case ACT_MENU:   return LR_MENU;
@@ -86,7 +90,7 @@ int led_role_of(key_fn_t f) {
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return LR_EDIT;
         case ACT_ZOOM:   return LR_ZOOM;
         case ACT_TEMPO: case ACT_TAP: case ACT_METRONOME: return LR_TEMPO;
-        case ACT_SECTION: case ACT_LAYOUT: return LR_SECTION;   // (a layout: as the section, a switch of what the keys do)
+        case ACT_SECTION: case ACT_KEY_PAGE: return LR_SECTION;   // (a page of keys: as the section, a switch of what the keys do)
         case ACT_PAD_STOP: case ACT_PAD_SELECT: case ACT_PAD_MUTE: return LR_PADFN;
         case ACT_PAD_REC: return LR_REC;
         case ACT_JOY_MODE: return LR_JOY;

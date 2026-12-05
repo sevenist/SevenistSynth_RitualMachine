@@ -574,3 +574,31 @@ TEST(sampler_releases_every_byte) {
     CHECK_EQ(rig.bulk.used(), 0);
     CHECK(rig.heap.check() && rig.bulk.check());
 }
+
+// The sample browser's preview (2026-12-05): a sample heard on its own, outside any graph (none loaded here), at its pitch; -1 stops it;
+// its player is freed with the engine.
+TEST(preview_plays_a_sample_on_its_own_and_stops) {
+    SamplerRig rig;
+    int id = rig.add_and_load("sine", sine_smp(kSampleRate, 440.0, 16000.0), 0);
+    std::vector<double> y;
+    rig.run(4, &y);
+    for (double v : y) CHECK_EQ(v, 0.0);                                                 // nothing yet
+    CHECK(rig.eng.preview(id));
+    y.clear();
+    rig.run(SamplerRig::blocks_for(0.2), &y);
+    double peak = 0;
+    int cross = 0;
+    for (size_t i = 1; i < y.size(); i++) { peak = std::max(peak, std::fabs(y[i])); if (y[i - 1] < 0 && y[i] >= 0) cross++; }
+    const double f = cross * static_cast<double>(kSampleRate) / static_cast<double>(y.size());
+    std::printf("    preview: peak %.0f, %.1f Hz\n", peak, f);
+    CHECK(peak > 6000 && peak < 9000);                                                   // at -6 dB
+    CHECK_NEAR(f, 440.0, 12.0);                                                          // its own pitch
+    CHECK(rig.eng.preview(-1));
+    rig.run(1);
+    y.clear();
+    rig.run(4, &y);
+    for (double v : y) CHECK_EQ(v, 0.0);
+    rig.eng.shutdown();
+    rig.bank.shutdown();
+    CHECK_EQ(rig.bulk.used(), 0);
+}

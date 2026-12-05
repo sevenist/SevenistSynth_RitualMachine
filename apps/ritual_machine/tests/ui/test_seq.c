@@ -25,7 +25,7 @@ static void joy(control_id_t c, int times) {                             // the 
 }
 
 TEST(seq_page_edits_the_values_of_a_step) {
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     CHECK(open_page("SEQUENCER"));
     seq_t *q = &ui_app.seq;
     joy(CTL_JOY_RIGHT, 2);
@@ -329,4 +329,35 @@ TEST(seq_roll_follows_the_playhead_and_stays_on_the_cursor_after_an_edit) {
     synth_ui_seq_view(&ui_app.ui, q, &first, &low);
     CHECK_EQ(first, 0);
     ui_stub_seq_pos = -1;
+}
+
+// The user, 2026-12-05: SEQ SETUP behind a cog on the SEQUENCER page, like the map's; a Mode next to it (Poly, the others to come).
+TEST(the_sequencers_cog_opens_seq_setup_and_back_comes_back_to_it) {
+    ui_fresh();
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
+    ui_app.ui.row = SEQ_ROW_SCOPE;
+    ev_turn(CTL_ENC_A, 1);                                              // encoder A: after On, the cog, then Mode
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_COG);
+    ev_turn(CTL_ENC_A, 1);
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_MODE);
+    const int notes = ui_app.seq.step[ui_app.ui.cursor].note[0];
+    ev_tap(CTL_JOY_SW);                                                 // a push on Mode: nothing (no note in or out)
+    CHECK_EQ(ui_app.seq.step[ui_app.ui.cursor].note[0], notes);
+    CHECK(synth_ui_shows_seq(&ui_app.ui));
+    ui_app.ui.row = SEQ_ROW_COG;
+    ev_tap(CTL_JOY_SW);                                                 // the cog: SEQ SETUP
+    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
+    CHECK_EQ(ui_app.ui.row, 1);
+    ui_app.ui.row = 0;
+    ev_tap(CTL_JOY_RIGHT);                                              // not in the ring: the header stays on it
+    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
+    ui_app.ui.row = 2;
+    ev_tap(CTL_BTN_2);                                                  // Back: the SEQUENCER page, on the cog
+    CHECK(synth_ui_shows_seq(&ui_app.ui));
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_COG);
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ_SETUP);          // left by Menu: the SEQ view comes back on SEQUENCER
+    ev_tap(CTL_BTN_1);
+    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));
+    synth_ui_view_go(&ui_app.ui, &ui_app.rack, VIEW_SEQ);
+    CHECK(synth_ui_shows_seq(&ui_app.ui));
 }

@@ -62,7 +62,7 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(popup_modal(&ui_app.popup));
     CHECK_STR(ui_app.popup.queue[0].title, "SETUP");
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "Keys|LEDs|Modifiers|Curves|Machine|Storage");
+    CHECK_STR(all, "Keyboard|Keys|Modifiers|Global macros|LEDs|Curves|Machine|Storage");
     ev_tap(CTL_BTN_2);
     CHECK(popup_modal(&ui_app.popup));
     focused(t, (int)sizeof t);
@@ -170,11 +170,11 @@ TEST(page_list_on_a_long_menu_press_lists_the_pages_of_the_view_on_show) {
     menu_hold();
     ev_tap(CTL_BTN_2);
     CHECK(!popup_modal(&ui_app.popup) && synth_ui_at_home(&ui_app.ui, &ui_app.rack));
-    // SEQ: its three pages
+    // SEQ: its two pages (SEQ SETUP is behind the SEQUENCER page's cog)
     shift_menu(); CHECK(ui_list_pick("Sequencer"));
     menu_hold();
     CHECK_STR(ui_app.popup.queue[0].title, "SEQ");
-    CHECK_EQ(ui_app.popup.queue[0].n_options, 3);
+    CHECK_EQ(ui_app.popup.queue[0].n_options, 2);
     CHECK(ui_list_pick("PATTERNS"));
     CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_PATTERNS);
     // a view of tabs: its tabs, the pick stays in it
@@ -188,7 +188,7 @@ TEST(page_list_on_a_long_menu_press_lists_the_pages_of_the_view_on_show) {
     shift_menu(); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("Keys"));
     menu_hold();
     CHECK_STR(ui_app.popup.queue[0].title, "SETUP");
-    CHECK_EQ(ui_app.popup.queue[0].n_options, 5);
+    CHECK_EQ(ui_app.popup.queue[0].n_options, 7);
     CHECK(ui_list_pick("MACHINE"));
     CHECK(on_tab(TAB_MACHINE));
 }
@@ -249,7 +249,7 @@ static void sound_rows(char *out, int n) {
 TEST(sound_tab_holds_the_settings_then_the_sample_or_the_algorithm_by_synth_type) {
     ui_fresh();
     char all[200];
-    CHECK_EQ(tab_count(&ui_app.rack), 10);
+    CHECK_EQ(tab_count(&ui_app.rack), 12);
     CHECK_EQ(tab_kind(&ui_app.rack, 1), TAB_SOUND);                    // the RACK view's second (ADR-046 phase 3)
     CHECK_EQ(tab_index_of(&ui_app.rack, TAB_GENERAL), 1);              // a jump slot saved on GENERAL, SAMPLES or ALGORITHM lands on SOUND
     CHECK_EQ(tab_index_of(&ui_app.rack, TAB_SAMPLES), 1);

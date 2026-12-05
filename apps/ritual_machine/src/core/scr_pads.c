@@ -98,6 +98,9 @@ static bool en_loop(const ui_ctx_t *c) { return cur_pad(c)->loop != PAD_LOOP_OFF
 static bool en_trim_loop(const ui_ctx_t *c) { return cur_pad(c)->loop == PAD_LOOP_TRIM; }
 static bool en_xfade(const ui_ctx_t *c) { return cur_pad(c)->loop != PAD_LOOP_OFF && cur_pad(c)->xfade_ms > 0; }
 static bool en_from(const ui_ctx_t *c) { return cur_pad(c)->loop != PAD_LOOP_OFF && (cur_pad(c)->grid != PAD_GRID_OFF || cur_pad(c)->sync); }
+// Clear: the pad emptied (the app asks first: app_pads.c); only on a pad that holds a sample.
+static bool en_has_file(const ui_ctx_t *c) { return cur_pad(c)->file[0] != 0; }
+static void pad_clear(const ui_ctx_t *c) { c->ui->pad_clear_req = true; }
 
 #define ROW(r, col, span, k, en) {"", EL_VALUE, r, col, span, pad_value, pad_adjust, NULL, NULL, en, pad_label_dyn, k, 0}
 #define ROWH(r, col, span, k, en) {"", EL_VALUE, r, col, span, pad_value, pad_adjust, NULL, NULL, en, pad_label_dyn, k, EF_HIDE_WHEN_DISABLED}
@@ -110,6 +113,7 @@ static const el_def_t elements[] = {
     ROW(1, 1, 1, PADP_GRID, NULL), ROWH(2, 1, 1, PADP_SYNC, en_loop), ROWH(3, 1, 1, PADP_FROM, en_from), ROW(4, 1, 1, PADP_SNAP, NULL),
     ROW(5, 1, 1, PADP_NEXT, NULL), ROW(6, 1, 1, PADP_CHOKE, NULL), ROW(7, 1, 1, PADP_MUTE, NULL),
     ROW(8, 1, 1, PADP_BUS, NULL),
+    {"Clear", EL_BUTTON, 9, 0, 1, NULL, NULL, pad_clear, NULL, en_has_file, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 // TONE: level, pan, pitch, the filter (its response drawn below)
 static const el_def_t tone_elements[] = {
@@ -122,8 +126,8 @@ static const el_def_t tone_elements[] = {
 #define N_TONE ((int)(sizeof tone_elements / sizeof tone_elements[0]))
 #define WAVE_H 24                                        // the sample overview across the top (3 grid rows)
 #define ROW_H  GUI_GRID                                  // 8 px rows, as on the module pages
-#define PLAY_ROWS 9
-// The overview's height: WAVE_H, less on a screen that also shows the knob legend (PLAY's 9 rows must fit under it).
+#define PLAY_ROWS 10
+// The overview's height: WAVE_H, less on a screen that also shows the knob legend (PLAY's 10 rows must fit under it).
 static int wave_h(gui_rect_t area) { const int h = area.h - 2 - PLAY_ROWS * ROW_H; return h > WAVE_H ? WAVE_H : h < 12 ? 12 : h; }
 
 // The overview on top, the sample row across the width, then two columns of 8 px rows.
@@ -415,7 +419,7 @@ void pads_ui_op_amount(int op, int32_t a, char *out, int n) {
 void pads_ui_init(synth_ui_t *ui) {
     ui->chop_pad = -1;
     ui->render_pct = -1;
-    ui->pad_steps = false; ui->pseq_step = ui->pseq_row = ui->pseq_chain_cur = 0;
+    ui->pad_steps = false; ui->pseq_step = ui->pseq_row = ui->pseq_chain_cur = 0; ui->pseq_setup = false;
     ui->pseq_run = ui->pseq_rec = ui->pseq_rec_req = false; ui->pseq_pos = -1;
     for (int i = 0; i < PAD_EDIT_OPS; i++) ui->edit_amt[i] = op_default[i];
 }
@@ -653,18 +657,31 @@ static void fx_event(synth_ui_t *ui, ui_event_t e) {
 }
 
 /* ---------------- the sequencer's STEPS screen (ADR-042 stage 3; step mode: Select + Play) ----------------
- * The selected pad's steps, 16 a page; under them the fields: the hit of the step under the cursor (Lvl, Prob, Rtch, Len), then the
- * pattern (Pat, Steps, Rate, Swing, Dir), the sequencer On / Off and the chain (Chain, CLen, Slot, Is).
- * Joystick: the cursor over the steps (left / right through the whole pattern, up / down a row); its push: the hit on / off.
- * Encoder A: the field; encoder B: its value. Page - / +: 16 steps. Back: out of step mode. */
+ * The selected pad's steps, 16 a page; under them the fields: the hit of the step under the cursor (Lvl, Prob, Rtch, Len), the pattern
+ * edited (Pat), the live record (Rec), then a cog: the pattern's settings (Steps, Rate, Swing, Dir), the sequencer On / Off and the chain
+ * (Chain, CLen, Slot, Is) on a page of their own (the user, 2026-12-05: as SEQ SETUP behind the SEQUENCER page's cog).
+ * Joystick: the cursor over the steps (left / right through the whole pattern, up / down a row); its push: the hit on / off, on the cog:
+ * the settings. Encoder A: the field; encoder B: its value. Page - / +: 16 steps. Back: out of step mode.
+ * The settings: the joystick and encoder A move over the fields, encoder B changes the value; Back: the steps, on the cog. */
 
-enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_CHAIN, PSF_CLEN, PSF_SLOT, PSF_IS, PSF_REC, PSF_COUNT };
+enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_CHAIN, PSF_CLEN, PSF_SLOT, PSF_IS, PSF_REC, PSF_COG, PSF_COUNT };
+static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PAT, PSF_REC, PSF_COG};
+static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_CHAIN, PSF_CLEN, PSF_SLOT, PSF_IS};
+#define STEPS_MAIN  ((int)sizeof steps_main)
+#define STEPS_SETUP ((int)sizeof steps_setup)
+static int steps_list(const synth_ui_t *ui, const uint8_t **f) { *f = ui->pseq_setup ? steps_setup : steps_main; return ui->pseq_setup ? STEPS_SETUP : STEPS_MAIN; }
+static int steps_field(const synth_ui_t *ui) {                       // the field on the list on show the cursor is on
+    const uint8_t *f;
+    const int n = steps_list(ui, &f);
+    return f[ui->pseq_row < n ? ui->pseq_row : 0];
+}
 
 static pseq_pattern_t *steps_pattern(const synth_ui_t *ui) { return ui->pbank && ui->pbank->pat ? &ui->pbank->pat[ui->pbank->cur] : NULL; }
 static int steps_cursor(const synth_ui_t *ui, const pseq_pattern_t *p) { return ui->pseq_step < p->steps ? ui->pseq_step : p->steps - 1; }
 
 static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int n) {
-    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Chain", "CLen", "Slot", "Is", "Rec"};
+    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Chain", "CLen", "Slot", "Is", "Rec",
+                                                 "   Setup"};   // (the cog drawn in its spaces)
     const pseq_bank_t *b = ui->pbank;
     const pseq_pattern_t *p = steps_pattern(ui);
     val[0] = 0;
@@ -689,6 +706,7 @@ static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int 
         case PSF_CLEN:  snprintf(val, (size_t)n, "%d", b->chain_len); break;
         case PSF_SLOT:  snprintf(val, (size_t)n, "%d/%d", slot + 1, b->chain_len); break;
         case PSF_REC:   snprintf(val, (size_t)n, "%s", ui->pseq_rec ? "On" : "Off"); break;     // the live record (also Select + Rec)
+        case PSF_COG:   snprintf(val, (size_t)n, ">"); break;
         default:        snprintf(val, (size_t)n, "%d", b->chain[slot] + 1); break;
     }
     return label[f];
@@ -733,6 +751,7 @@ static void steps_field_adjust(synth_ui_t *ui, int f, int dir) {
         }
         case PSF_SLOT: ui->pseq_chain_cur = (uint8_t)((ui->pseq_chain_cur + dir + b->chain_len) % b->chain_len); break;
         case PSF_REC:  ui->pseq_rec_req = true; break;
+        case PSF_COG:  break;
         default:       b->chain[ui->pseq_chain_cur] = (uint8_t)((b->chain[ui->pseq_chain_cur] + dir + PSEQ_PATTERNS) % PSEQ_PATTERNS); break;
     }
 }
@@ -741,7 +760,26 @@ static void steps_event(synth_ui_t *ui, ui_event_t e) {
     pseq_pattern_t *p = steps_pattern(ui);
     if (!p) { ui->pad_steps = false; return; }
     int cur = steps_cursor(ui, p);
-    if (ui->pseq_row >= PSF_COUNT) ui->pseq_row = 0;
+    const uint8_t *fl;
+    const int nf = steps_list(ui, &fl);
+    if (ui->pseq_row >= nf) ui->pseq_row = 0;
+    if (ui->pseq_setup) {                                    // the pattern's settings: the fields only
+        int r = ui->pseq_row;
+        switch (e) {
+            case UI_NAV_LEFT:  case UI_UP:   r = (r + nf - 1) % nf; break;
+            case UI_NAV_RIGHT: case UI_DOWN: r = (r + 1) % nf; break;
+            case UI_NAV_UP:    if (r >= 2) r -= 2; break;
+            case UI_NAV_DOWN:  if (r + 2 < nf) r += 2; break;
+            case UI_VALUE_INC: case UI_RIGHT: steps_field_adjust(ui, fl[r], 1); break;
+            case UI_VALUE_DEC: case UI_LEFT:  steps_field_adjust(ui, fl[r], -1); break;
+            case UI_BACK:      ui->pseq_setup = false; r = STEPS_MAIN - 1; break;          // the steps, on the cog
+            default: break;
+        }
+        ui->pseq_row = (uint8_t)r;
+        p = steps_pattern(ui);
+        ui->pseq_step = (uint8_t)(cur < p->steps ? cur : p->steps - 1);
+        return;
+    }
     switch (e) {
         case UI_NAV_LEFT:  cur = (cur + p->steps - 1) % p->steps; break;
         case UI_NAV_RIGHT: cur = (cur + 1) % p->steps; break;
@@ -749,11 +787,14 @@ static void steps_event(synth_ui_t *ui, ui_event_t e) {
         case UI_NAV_DOWN:  if (cur + 4 < p->steps) cur += 4; break;
         case UI_PAGE_PREV: if (cur >= SEQ_PAGE) cur -= SEQ_PAGE; break;
         case UI_PAGE_NEXT: cur = cur + SEQ_PAGE < p->steps ? cur + SEQ_PAGE : p->steps - 1; break;
-        case UI_UP:        ui->pseq_row = (uint8_t)((ui->pseq_row + PSF_COUNT - 1) % PSF_COUNT); break;
-        case UI_DOWN:      ui->pseq_row = (uint8_t)((ui->pseq_row + 1) % PSF_COUNT); break;
-        case UI_VALUE_INC: case UI_RIGHT: steps_field_adjust(ui, ui->pseq_row, 1); break;
-        case UI_VALUE_DEC: case UI_LEFT:  steps_field_adjust(ui, ui->pseq_row, -1); break;
-        case UI_LATCH: case UI_SELECT: pseq_toggle(p, pads_ui_pad(ui), cur); break;
+        case UI_UP:        ui->pseq_row = (uint8_t)((ui->pseq_row + nf - 1) % nf); break;
+        case UI_DOWN:      ui->pseq_row = (uint8_t)((ui->pseq_row + 1) % nf); break;
+        case UI_VALUE_INC: case UI_RIGHT: steps_field_adjust(ui, fl[ui->pseq_row], 1); break;
+        case UI_VALUE_DEC: case UI_LEFT:  steps_field_adjust(ui, fl[ui->pseq_row], -1); break;
+        case UI_LATCH: case UI_SELECT:
+            if (fl[ui->pseq_row] == PSF_COG) { ui->pseq_setup = true; ui->pseq_row = 0; break; }   // the cog: the pattern's settings
+            pseq_toggle(p, pads_ui_pad(ui), cur);
+            break;
         case UI_BACK:      ui->pad_steps = false; break;
         default: break;
     }
@@ -767,9 +808,9 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
     const int pad = pads_ui_pad(ui), cursor = steps_cursor(ui, p), first = cursor / SEQ_PAGE * SEQ_PAGE;
     const uint64_t track = pseq_track(p, pad);
     const int ch = area.h >= 100 ? 14 : 8;                   // the cells' height: four rows of them, the fields under
-    const gui_rect_t grid = gui_rect(area.x, area.y, area.w, 4 * ch);
+    const gui_rect_t grid = gui_rect(area.x, area.y, area.w, ui->pseq_setup ? 0 : 4 * ch);   // (the settings: the fields only)
     char t[16], v[16];
-    for (int i = 0; i < SEQ_PAGE; i++) {
+    for (int i = 0; i < SEQ_PAGE && !ui->pseq_setup; i++) {
         const int step = first + i;
         const gui_rect_t r = gui_grid_cell(grid, 4, 4, i, 0), in = gui_inset(r, 1);
         if (step >= p->steps) { for (int x = in.x; x < gui_right(in); x += 3) u8g2_DrawPixel(g, x, in.y + in.h / 2); continue; }   // past the end
@@ -783,15 +824,19 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
     }
     // the fields: two columns, as many rows as fit; the list moves with the selected one
     const int rh = gui_row_h(g, st), rows = (area.h - grid.h - 2) / (rh + st->gap) > 0 ? (area.h - grid.h - 2) / (rh + st->gap) : 1;
-    const int sel = ui->pseq_row < PSF_COUNT ? ui->pseq_row : 0;
+    const uint8_t *fl;
+    const int nf = steps_list(ui, &fl);
+    const int sel = ui->pseq_row < nf ? ui->pseq_row : 0;
     int top = 0;                                             // the first row of fields shown
     if (sel / 2 >= rows) top = sel / 2 - rows + 1;
     const gui_rect_t fields = gui_rect(area.x, gui_bottom(grid) + 2, area.w, rows * rh + (rows - 1) * st->gap);
     for (int i = 0; i < 2 * rows; i++) {
-        const int f = 2 * top + i;
-        if (f >= PSF_COUNT) break;
-        const char *label = steps_field_text(ui, f, v, sizeof v);
-        gui_draw_field(g, st, gui_grid_cell(fields, 2, rows, i, st->gap), label, v, f == sel);
+        const int k = 2 * top + i;
+        if (k >= nf) break;
+        const char *label = steps_field_text(ui, fl[k], v, sizeof v);
+        const gui_rect_t r = gui_grid_cell(fields, 2, rows, i, st->gap);
+        gui_draw_field(g, st, r, label, v, k == sel);
+        if (fl[k] == PSF_COG) ui_cog_draw(g, gui_rect(r.x + 1, r.y, 11, r.h), k == sel);
     }
 }
 
@@ -823,6 +868,7 @@ view_t pads_ui_view(const synth_ui_t *ui) {
 // pages' header.
 static bool at_top(const synth_ui_t *ui) {
     if (ui->pad_fx) return ui->fx_row == 0 && !ui->rack_menu;
+    if (ui->pad_steps && !ui->pad_edit && ui->pseq_setup) return ui->pseq_row < 2;
     if (ui->pad_steps && !ui->pad_edit) { const pseq_pattern_t *p = steps_pattern(ui); return p && steps_cursor(ui, p) < 4; }
     return ui->pad_edit ? ui->pad_row == 0 : ui->pad_cur < 4;
 }
@@ -912,7 +958,8 @@ void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t 
     } else if (ui->pad_steps && !ui->pad_edit && steps_pattern(ui)) {    // "A1 STEPS 2/4", "REC" while the live record is armed
         const pseq_pattern_t *sp = steps_pattern(ui);
         pad_label(sel, l, sizeof l);
-        snprintf(t, sizeof t, "%s %s %d/%d", l, ui->pseq_rec ? "REC" : "STEPS", steps_cursor(ui, sp) / SEQ_PAGE + 1, (sp->steps + SEQ_PAGE - 1) / SEQ_PAGE);
+        if (ui->pseq_setup) snprintf(t, sizeof t, "PATTERN %d", ui->pbank->cur + 1);   // its cog's page: the pattern's settings
+        else snprintf(t, sizeof t, "%s %s %d/%d", l, ui->pseq_rec ? "REC" : "STEPS", steps_cursor(ui, sp) / SEQ_PAGE + 1, (sp->steps + SEQ_PAGE - 1) / SEQ_PAGE);
     } else if (ui->pad_edit) {
         pad_label(sel, l, sizeof l);
         const pad_t *p = &ui->pads->pad[sel];

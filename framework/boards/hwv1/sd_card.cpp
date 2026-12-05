@@ -21,7 +21,7 @@
 namespace {
 constexpr spi_host_device_t kHost = SPI3_HOST;      // SPI2 is the Arduino default bus, left free
 constexpr spi_dma_chan_t kDma = SPI_DMA_CH_AUTO;
-constexpr int kMaxOpenFiles = 8;                    // FATFS file objects held by the VFS (each owns a 512 byte sector buffer): SdStorage keeps 4 open, the scan 1-2
+constexpr int kMaxOpenFiles = 9;                    // FATFS file objects held by the VFS (each owns a 512 byte sector buffer): SdStorage keeps 6 open, an import 2, a small file or a header 1
 sdmmc_card_t *g_card = nullptr;
 bool g_bus = false;
 }  // namespace

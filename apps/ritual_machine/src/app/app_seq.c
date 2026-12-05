@@ -65,6 +65,19 @@ void app_seq_step(app_t *app, bool clock_running) {
     if (audio_seq_queue(&b->pat[want], want)) app->seq_queued = (int8_t)want;
 }
 
+// A linked pattern plays by itself: the chain is turned off (its entries stay).
+void app_seq_link(app_t *app) {
+    seq_bank_t *b = &app->bank;
+    const int k = app->ui.seq_link - 1;
+    if (k < 0 || k >= SEQ_PATTERNS || !b->pat) return;
+    b->chain_on = 0;
+    b->next = -1;
+    if (app->seq.running) { if (k != b->cur) b->next = (int8_t)k; }
+    else if (k != b->cur) seq_bank_select(b, &app->seq, k);
+    if (app->ui.cursor >= app->seq.steps) app->ui.cursor = app->seq.steps - 1;
+    app->dirty = true;
+}
+
 /* ---------------- patterns and chain: on the card ---------------- */
 
 static void pattern_file(int k, char *out, int n) { snprintf(out, (size_t)n, STORAGE_DIR_CONFIG "/pattern%d.cfg", k + 1); }
@@ -113,12 +126,16 @@ bool app_seq_load(app_t *app) {
     bool any = false;
     int bpm = app->seq.bpm;
     char file[48];
+    uint8_t missing = 0;
+    _Static_assert(SEQ_PATTERNS <= 8, "a bit a pattern");
     if (storage_read(SEQ_CFG_FILE, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_bank_from_text(&app->bank, &bpm, g_storage_buf)) { any = true; app->seq.bpm = bpm; }
     for (int k = 0; k < SEQ_PATTERNS && app->bank.pat; k++) {
         pattern_file(k, file, sizeof file);
         if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_pattern_from_text(&app->bank.pat[k], g_storage_buf)) any = true;
+        else missing |= (uint8_t)(1 << k);
     }
     if (!any) return false;
+    for (int k = 0; k < SEQ_PATTERNS && app->bank.pat; k++) if (missing >> k & 1) seq_pattern_clear(&app->bank.pat[k]);   // a missing one is blank (the user, 2026-12-04)
     if (app->bank.pat) seq_pattern_put(&app->seq, &app->bank.pat[app->bank.cur]); else app->bank.cur = 0;
     if (app->ui.cursor >= app->seq.steps) app->ui.cursor = app->seq.steps - 1;
     mark_saved(app);

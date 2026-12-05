@@ -1,17 +1,16 @@
 #pragma once
 // The machine's settings that survive a reboot, in UI_SETTINGS_FILE on the card (next to keys.cfg): the column knobs' mode (Catch /
-// Direct), the master volume, the output and the speaker level, the LEDs' brightness, the jump slots, the Shift / Mod layers and the key LED colours. The
-// sound is not here, nor the macros and the joystick's bindings, which belong to it (core/patch.h: synth.cfg and the presets).
+// Direct), the master volume, the output and the speaker level, the LEDs' brightness, the keyboard (core/keyboard.h), the global macros
+// M13..M16 and the key LED colours. The sound is not here, nor what belongs to it: the macros M1..M12, the joystick's bindings, the jump slots
+// (core/patch.h: synth.cfg and the presets); the key layouts with their Shift / Mod layers have their own files (core/keymap.h).
 // A text file, editable on a PC; lines that are not understood are skipped:
 //   # SynthCore UI settings (ui.cfg)
 //   knob catch                    catch | direct
 //   vol 1                         master volume 0..2        out mono | stereo        spk 20   speaker level 0..20 (5 % steps)
-//   bright 100                    the LEDs' brightness, 15..100 % of the board's limit
-//   jump 1 mod 5 type 0 def 1 row 2   a slot on a module's page: module id, module type, which of its pages, row
-//   jump 2 global 9 row 1             a slot on a global page (GP_*)
-//   jump 3 tab 1 row 4                a slot in the menu: the tab's kind (tab_t), row
-//   (the first format, "jump N page P" / "jump N menu T", stored positions: such a line takes what is at that position now)
-//   shift 1 cfg spk               Shift + column knob 1..4: a GENERAL setting (its label), or "none"
+//   bright 100                    the LEDs' brightness, % of the board's limit: 20 Eco, 40 Low, 60 Medium, 100 High (another number: the nearest)
+//   keyboard minor 9 inkey straight   the scale, its root, inkey | chromatic, straight | top | vertical
+//   macro 13 cfg vol              a global macro's destination, mcolor 13 lime: its LED (the lines of a patch)
+//   leds, led ...                 the key LED colours (core/led_roles.h)
 // The module remembers what was last loaded or saved, so the app can tell when something changed (ui_settings_changed) and save it then.
 #include <stdbool.h>
 #include "core/rack.h"

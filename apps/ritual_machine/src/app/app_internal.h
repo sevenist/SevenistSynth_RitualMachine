@@ -9,6 +9,7 @@
 //   app_pads.c      the Pads section: the switch Synth <-> Pads, the pad keys, its knobs, its screens' events, the chop to pads
 //   app_library.c   the samples in use (the catalog) and the sample browser
 //   app_render.c    a pad's sample processed into a new version (the EDIT page)
+//   app_import.c    the card's import folder: .wav / .mp3 files into the library
 //   app_capture.c   the Rec key: what plays, recorded onto a pad
 //   app_pseq.c      the Pads section's sequencer: its patterns to the engine, their files, step mode, live record
 //   app_seq.c       the step sequencer: its patterns and chain handed to the engine, their files, recording from the keys
@@ -20,6 +21,8 @@
 #include "core/audio.h"
 #include "core/modifiers.h"
 
+mod_entry_t app_layer_entry(const app_t *app, int layer, control_id_t c);   // a layer's entry as it acts now (in Pads no page of the key layout: Default)
+const char *app_macro_refused(const app_t *app, int k, const macro_t *t);   // why macro k does not take a target
 #define LEARN_INFO_MS 2500              // how long a popup about Learn, the latch or Stop all stays
 
 static inline bool in_pads(const app_t *app) { return app->section == SECTION_PADS; }
@@ -64,6 +67,8 @@ typedef struct {
     int8_t        map_place;             // >= 0: R1..R3 on the RACK map's wide tiles, the module's value in that place (its LED: led_map_knob_shade)
 } knob_drive_t;
 bool app_map_knob(app_t *app, input_event_t e);                     // R1..R3 on the wide RACK map: the values of the module under the cursor
+// A knob's change: its name, value and the way to turn (arrow, until caught) in the map's strip when the map is on show, else a popup.
+void app_knob_info(app_t *app, const char *name, const char *val, int arrow);
 void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]);
 extern bool app_catch_stale;                                        // the column knobs are to be checked against what they drive
 void app_catch_poll(app_t *app);                                    // every step: the knobs' catch, measured again when stale
@@ -106,6 +111,7 @@ void app_pads_resolve(app_t *app);                                  // every ste
 void app_browse_open(app_t *app, int what);                         // the sample browser, for a pad (BROWSE_PAD) or the SAMPLES tab
 bool app_browse_load(app_t *app, bool wait);                        // the highlighted sample into the catalog (and onto its pad)
 void app_browse_close(app_t *app, bool chosen);
+void app_browse_listen(app_t *app, int was);                       // after a browser event: encoder A's push heard, a move stops it
 void app_browse_poll(app_t *app, uint32_t now);                     // every step while the browser is open
 
 /* ---------------- app_render.c ---------------- */
@@ -113,6 +119,12 @@ void app_browse_poll(app_t *app, uint32_t now);                     // every ste
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop);
 void app_render_poll(app_t *app, uint32_t now);
+
+/* ---------------- app_import.c ---------------- */
+
+void app_import_card(app_t *app);                                   // the card changed: its import folder is looked at
+void app_import_key(app_t *app);                                    // SETUP > MACHINE > Import: look and convert, or stop
+void app_import_poll(app_t *app);                                   // every step
 
 /* ---------------- app_capture.c ---------------- */
 
@@ -124,6 +136,7 @@ void app_capture_poll(app_t *app, uint32_t now);
 
 /* ---------------- app_seq.c ---------------- */
 
+void app_seq_link(app_t *app);                                      // the sound's linked pattern is taken (running: at the playing one's end); none: nothing
 void app_seq_init(app_t *app);                                      // app_init: pattern 1 = the pattern there is, the others empty
 void app_seq_step(app_t *app, bool clock_running);                  // every step: the pattern, what follows it and the clock, to the engine
 bool app_seq_load(app_t *app);                                      // seq.cfg and the pattern files into the application
@@ -173,6 +186,9 @@ void app_state_init(app_t *app);                                    // app_init:
 bool app_state_load(app_t *app);                                    // synth.cfg into the application (the caller builds the audio)
 bool app_state_save(app_t *app);
 bool app_state_unsaved(const app_t *app);                           // the sound differs from what synth.cfg holds
+void app_engine_switch(app_t *app, int type);                       // another engine (synth_type_t), with the sound it had
+void app_engines_save(app_t *app);                                  // the sounds of the engines not playing that the card does not have yet
+void app_engines_card(app_t *app);                                  // a card showed up: those go to it, the others are read from it when wanted
 void app_preset_poll(app_t *app, uint32_t now);                     // every step: the state's autosave, the PRESETS tab's requests
 bool app_preset_browse_begin(app_t *app);                           // the preset browser opens: the state goes to the card first
 bool app_preset_try(app_t *app, const char *name);                  // the highlighted preset in place of the sound

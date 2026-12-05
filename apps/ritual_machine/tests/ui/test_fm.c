@@ -48,7 +48,7 @@ TEST(fm_tree_push_opens_the_operator_page) {
     ui_set_type(SYNTH_FM);
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_FM_ALGO);          // (the SOUND tab now: ADR-044)
-    ui_app.ui.row = 15;                                                     // Op
+    ui_app.ui.row = 17;                                                     // Op
     ui_app.ui.fm_op = 0;
     ev_tap(CTL_JOY_RIGHT);                                                  // the selector: next operator
     CHECK_EQ(ui_app.ui.fm_op, 1);

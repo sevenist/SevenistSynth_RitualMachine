@@ -156,7 +156,27 @@ void audio_capture_done(void) { ui_stub_cap_state = CAPTURE_ST_IDLE; ui_stub_cap
 int  audio_rate(void) { return 48000; }
 int  audio_input_peak(void) { return 0; }
 void ui_stub_library_reset(void) { stub_n_extra = stub_listed = 0; stub_render_state = 0; ui_stub_cap_state = CAPTURE_ST_IDLE; ui_stub_cap_seq = 0; ui_stub_cap_listening = 1; ui_stub_seq_rec_skip = -2; ui_stub_seq_halts = 0; stub_asked[0] = 0; ui_stub_request_steps = 0; }
-sd_state_t audio_sd_state(void) { return getenv("UI_DUMP_SD_SLOW") ? SD_SLOW : SD_OK; }
+// The import folder: the test says what is in it (ui_stub_import_found, _hash), how a run goes (ui_stub_import) and when it ends (state).
+int ui_stub_import_found, ui_stub_import_state, ui_stub_import_looks, ui_stub_import_starts, ui_stub_import_stops, ui_stub_import_cancels;
+uint32_t ui_stub_import_hash;
+audio_import_t ui_stub_import;
+bool audio_import_look(void) { if (ui_stub_import_state != IMPORT_IDLE) return false; ui_stub_import_looks++; ui_stub_import_state = IMPORT_DONE; return true; }
+bool audio_import_start(void) {
+    if (ui_stub_import_state != IMPORT_IDLE) return false;
+    ui_stub_import_starts++;
+    memset(&ui_stub_import, 0, sizeof ui_stub_import);
+    ui_stub_import_state = IMPORT_RUNNING;
+    return true;
+}
+void audio_import_stop(void) { ui_stub_import_stops++; }
+void audio_import_cancel(void) { ui_stub_import_cancels++; ui_stub_import_state = IMPORT_IDLE; }
+int  audio_import_poll(audio_import_t *out) {
+    if (out) { *out = ui_stub_import; out->found = ui_stub_import_found; out->hash = ui_stub_import_hash; }
+    return ui_stub_import_state;
+}
+void audio_import_done(void) { if (ui_stub_import_state == IMPORT_DONE) ui_stub_import_state = IMPORT_IDLE; }
+int ui_stub_sd = -1;                                                   // the card's state the tests set (-1: a card that is fine)
+sd_state_t audio_sd_state(void) { return ui_stub_sd >= 0 ? (sd_state_t)ui_stub_sd : getenv("UI_DUMP_SD_SLOW") ? SD_SLOW : SD_OK; }
 uint32_t audio_sd_read_us(void) { return 81000; }
 uint32_t ui_stub_sd_gen;                                             // the tests: raised = the card was put in again
 uint32_t audio_sd_generation(void) { static int calls; return ui_stub_sd_gen ? ui_stub_sd_gen : getenv("UI_DUMP_SD_SLOW") && calls++ > 0 ? 1 : 0; }   // slow card: the first call (app_init) sees 0, the card "arrives" afterwards
@@ -212,6 +232,8 @@ void audio_pads_fx(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub
 void audio_pad_push(int pad) { ui_stub_pad_pushes++; ui_stub_last_pad = pad; if (pad >= 0 && pad < 64) stub_playing |= 1ull << pad; }
 void audio_pad_release(int pad) { ui_stub_pad_releases++; if (pad >= 0 && pad < 64) stub_playing &= ~(1ull << pad); }
 void audio_pads_stop(void) { ui_stub_pads_stops++; stub_playing = 0; }
+int ui_stub_preview = -1, ui_stub_previews = 0;   // the last audio_preview, how many
+void audio_preview(int i) { ui_stub_preview = i; ui_stub_previews++; }
 uint64_t audio_pads_playing(void) { return stub_playing; }
 int32_t audio_pad_position(int pad) { (void)pad; return -1; }
 // zero crossings of the demo files: every 1000 frames
@@ -246,7 +268,7 @@ int power_battery_percent(void) { return ui_stub_battery; }
 int power_battery_mv(void) { return ui_stub_battery < 0 ? 0 : 6000 + 24 * ui_stub_battery; }
 // No card by default (the dump starts from the built-in layout). ui_stub_ramcard(true): a card in RAM that keeps what is written (the UI
 // tests save and load ui.cfg / keys.cfg with it); false empties it and takes it out.
-#define RAMCARD_FILES 16
+#define RAMCARD_FILES 32
 static struct { char name[64]; char data[STORAGE_FILE_MAX]; int len; } ramcard[RAMCARD_FILES];
 static bool ramcard_on;
 void ui_stub_ramcard(bool on) { ramcard_on = on; if (!on) memset(ramcard, 0, sizeof ramcard); }
@@ -273,6 +295,7 @@ static int stub_presets_open(const char *dir) {
                 stub_dir_add(e, 0);
             }
         }
+    if (dir[0] && !stub_dir_n) return -1;                                 // (no such folder)
     return stub_dir_n;
 }
 int storage_read(const char *name, char *buf, int cap) {

@@ -23,7 +23,14 @@ void ui_stub_pseq_take(void);
 static void pads_section(void) { ui_fresh(); app_set_section(&ui_app, true); ev_idle(1); }
 static void steps_mode(void) { ev_press(SELECT); ev_tap(PLAY); ev_release(SELECT); }
 static pseq_pattern_t *pat(void) { return &ui_app.pbank.pat[ui_app.pbank.cur]; }
-static void field_turn(int field, int detents) { ui_app.ui.pseq_row = (uint8_t)field; ev_turn(CTL_ENC_B, detents); }
+// A field by its old number (0 Lvl .. 14 Rec): Lvl, Prob, Rtch, Len, Pat, Rec on the steps, Steps .. Is (5 .. 13) behind the cog.
+static void field_turn(int field, int detents) {
+    static const int8_t on_steps[15] = {0, 1, 2, 3, 4, -1, -1, -1, -1, -1, -1, -1, -1, -1, 5};
+    ui_app.ui.pseq_setup = on_steps[field] < 0;
+    ui_app.ui.pseq_row = (uint8_t)(ui_app.ui.pseq_setup ? field - 5 : on_steps[field]);
+    ev_turn(CTL_ENC_B, detents);
+    ui_app.ui.pseq_setup = false; ui_app.ui.pseq_row = 0;
+}
 static bool same(led_color_t a, led_color_t b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
 
 TEST(pseq_pattern_is_a_compact_list_of_hits) {
@@ -305,4 +312,25 @@ TEST(pseq_patterns_are_saved_by_themselves_and_come_back) {
     CHECK(pseq_find(&ui_app.pbank.pat[0], 0, 6) >= 0 && ui_app.pbank.pat[0].hit[pseq_find(&ui_app.pbank.pat[0], 0, 6)].ratchet == 1);
     CHECK(!app_pseq_unsaved(&ui_app));
     ui_stub_ramcard(false);
+}
+
+// The user, 2026-12-05: the pattern's settings behind a cog on STEPS, as SEQ SETUP behind the SEQUENCER page's.
+TEST(the_steps_cog_opens_the_patterns_settings_and_back_comes_back_to_it) {
+    pads_section();
+    steps_mode();
+    CHECK(ui_app.ui.pad_steps);
+    ui_app.ui.pseq_row = 5;
+    ev_turn(CTL_ENC_A, 1);                                               // after Rec: the cog
+    CHECK_EQ(ui_app.ui.pseq_row, 6);
+    ev_tap(CTL_JOY_SW);                                                  // its push: the settings, on Steps
+    CHECK(ui_app.ui.pseq_setup && ui_app.ui.pseq_row == 0);
+    const int steps = pat()->steps;
+    ev_turn(CTL_ENC_B, 1);
+    CHECK(pat()->steps != steps);
+    ev_tap(CTL_JOY_DOWN);                                                // two columns: down = Swing
+    CHECK_EQ(ui_app.ui.pseq_row, 2);
+    ev_tap(BACK);                                                        // Back: the steps, on the cog
+    CHECK(!ui_app.ui.pseq_setup && ui_app.ui.pseq_row == 6 && ui_app.ui.pad_steps);
+    ev_tap(BACK);                                                        // then out of step mode
+    CHECK(!ui_app.ui.pad_steps);
 }

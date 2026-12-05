@@ -22,7 +22,7 @@ TEST(fallbacks_every_synth_verb_by_the_joystick_and_four_keys) {
     CHECK(synth_ui_at_home(ui, &ui_app.rack));
     ev_tap(F_MENU);
     CHECK(!ui->in_rack && synth_ui_view(ui, &ui_app.rack) == VIEW_SEQ);
-    // MOVE / STEP, TOP (up from row 1, then the view selector), PAGE - / + (the header's left / right): on the SEQ view's SEQ SETUP (rows)
+    // MOVE / STEP, TOP (up from row 1, then the view selector), PAGE - / + (the header's left / right): on the SEQ view's PATTERNS (rows)
     ui->page = 1; ui->row = 0;
     ev_tap(CTL_JOY_DOWN);
     CHECK_EQ(ui->row, 1);
@@ -33,7 +33,7 @@ TEST(fallbacks_every_synth_verb_by_the_joystick_and_four_keys) {
     ev_tap(CTL_JOY_DOWN);
     CHECK(!ui->view_sel && ui->row == 0);
     ev_tap(CTL_JOY_RIGHT);
-    CHECK_EQ(ui->page, 2);
+    CHECK_EQ(ui->page, 0);                                              // (two pages: around)
     ev_tap(CTL_JOY_LEFT);
     CHECK_EQ(ui->page, 1);
     ev_tap(F_BACK);                                                     // Back at the header: home

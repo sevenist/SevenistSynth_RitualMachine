@@ -33,6 +33,10 @@ static bool learn(app_t *app, int layer, control_id_t ctl) {
     return true;
 }
 
+const char *app_macro_refused(const app_t *app, int k, const macro_t *t) {
+    return !synth_ui_macro_takes(k, t) ? "Global: no sound values" : app->ui.macro[k].n >= SYNTH_UI_MACRO_DESTS ? "Full (8 destinations)" : "Already in it";
+}
+
 // While the tab's Learn button waits: a push (Latch / Select) assigns the row under the cursor, Back gives up. True when it took the action;
 // a push on the map that is not on a value (a node, its menu, the page picker) does what it does, to reach one.
 bool app_learn_push(app_t *app, action_id_t act) {
@@ -59,7 +63,7 @@ bool app_learn_push(app_t *app, action_id_t act) {
             popup_info(&app->popup, t, x, 0, audio_millis(), LEARN_INFO_MS);
             app->ui.macro_dest = app->ui.macro[k].n - 1;
         } else {
-            popup_info(&app->popup, t, app->ui.macro[k].n >= SYNTH_UI_MACRO_DESTS ? "Full (8 destinations)" : "Already in it", 0, audio_millis(), LEARN_INFO_MS);
+            popup_info(&app->popup, t, app_macro_refused(app, k, &m), 0, audio_millis(), LEARN_INFO_MS);
         }
         app->ui.learn_wait = false;
         app->ui.learn_macro = -1;
@@ -123,7 +127,7 @@ static void run_param(app_t *app, int layer, const mod_entry_t *me, int macro, i
     if (changed) audio_set_params(&app->rack, &app->params);
     char name[24], val[16], t[24];
     if (synth_ui_target_describe(&app->params, &app->seq, &app->rack, &mp.t, name, sizeof name, val, sizeof val)) {
-        popup_info(&app->popup, name, val, arrow, audio_millis(), POPUP_INFO_MS);
+        app_knob_info(app, name, val, arrow);
     } else {
         layer_title(layer, e.ctl, t, sizeof t);
         popup_info(&app->popup, t, "Its module is gone", 0, audio_millis(), POPUP_INFO_MS);
@@ -156,8 +160,16 @@ static void run_layer_action(app_t *app, const mod_entry_t *me, input_event_t e)
         if (d == 0) return;
         e = (input_event_t){e.ctl, IN_DELTA, d, false};
     }
-    const binding_t b = {e.ctl, e.kind, MODS_ANY, (action_id_t)me->act, me->arg};
+    const key_fn_t f = keymap_resolve(keymap_key_of(e.ctl), (key_fn_t){me->act, me->arg});     // (a key of the keyboard: its note)
+    const binding_t b = {e.ctl, e.kind, MODS_ANY, (action_id_t)f.act, f.arg};
     app_run_action(app, &b, e);
+}
+
+// In the Pads section the keys are the pads: a key that goes to another page of the key layout with Shift or Mod does its Pads job.
+mod_entry_t app_layer_entry(const app_t *app, int layer, control_id_t c) {
+    const mod_entry_t e = modifiers_get(layer, c);
+    if (in_pads(app) && e.kind == ME_ACTION && e.act == ACT_KEY_PAGE) return (mod_entry_t){ME_DEFAULT, ACT_NONE, 0, {MACRO_NONE, 0, 0}, 0, 0, 0};
+    return e;
 }
 
 // Shift / Mod + a control. Returns true when the layer took the event; false: the base (table or key layout) handles it.
@@ -166,7 +178,7 @@ bool app_layer_event(app_t *app, input_event_t e) {
     if (is_col_knob(e.ctl) && e.kind == IN_VALUE) app->ui.knob_val[e.ctl - CTL_COL_KNOB_0] = e.value;
     const int layer = active_layer(app);
     if (layer < 0) return false;
-    const mod_entry_t me = modifiers_get(layer, e.ctl);
+    const mod_entry_t me = app_layer_entry(app, layer, e.ctl);
     if (me.kind == ME_PARAM) { if (turn) run_param(app, layer, &me, -1, e); return true; }
     if (me.kind == ME_ACTION && me.act == ACT_MACRO && me.arg >= 0 && me.arg < SYNTH_UI_MACROS) {   // a macro: its destinations, like a Param
         if (turn) app_play_macro(app, layer, e.ctl, me.arg, e);

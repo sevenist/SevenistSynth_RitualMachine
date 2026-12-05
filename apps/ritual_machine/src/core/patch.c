@@ -59,6 +59,23 @@ int synth_ui_macro_default_color(int k) {
     return c[(k % SYNTH_UI_MACROS + SYNTH_UI_MACROS) % SYNTH_UI_MACROS % 8];
 }
 
+int macros_to_text(const macro_def_t *macro, int first, int count, char *buf, int cap, int n) {
+    for (int k = first; k < first + count; k++) {                                // a macro's colour (its LED, ADR-045) when not its default
+        if (macro[k].color == synth_ui_macro_default_color(k)) continue;
+        char cn[16];
+        int i = 0;
+        for (const char *s = led_palette_name(macro[k].color); *s && i < 15; s++) cn[i++] = (char)tolower((unsigned char)*s);
+        cn[i] = 0;
+        add(buf, cap, &n, "mcolor %d %s\n", k + 1, cn);
+    }
+    for (int k = first; k < first + count; k++)
+        for (int i = 0; i < macro[k].n && i < SYNTH_UI_MACRO_DESTS; i++) {
+            char t[64];
+            if (mapping_to_text(&macro[k].d[i], t, sizeof t)) add(buf, cap, &n, "macro %d %s\n", k + 1, t);
+        }
+    return n;
+}
+
 int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_ui_t *ui, bool state, const char *preset,
                   bool edited, char *buf, int cap) {
     int n = 0;
@@ -128,22 +145,18 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         add_f(buf, cap, &n, c->amt);
         add(buf, cap, &n, c->kind == CABLE_AUDIO && c->param ? " %d\n" : "\n", c->param);
     }
-    for (int k = 0; k < SYNTH_UI_MACROS; k++) {                                  // a macro's colour (its LED, ADR-045) when not its default
-        if (ui->macro[k].color == synth_ui_macro_default_color(k)) continue;
-        char cn[16];
-        int i = 0;
-        for (const char *s = led_palette_name(ui->macro[k].color); *s && i < 15; s++) cn[i++] = (char)tolower((unsigned char)*s);
-        cn[i] = 0;
-        add(buf, cap, &n, "mcolor %d %s\n", k + 1, cn);
-    }
-    for (int k = 0; k < SYNTH_UI_MACROS; k++)
-        for (int i = 0; i < ui->macro[k].n && i < SYNTH_UI_MACRO_DESTS; i++) {
-            char t[64];
-            if (mapping_to_text(&ui->macro[k].d[i], t, sizeof t)) add(buf, cap, &n, "macro %d %s\n", k + 1, t);
-        }
+    n = macros_to_text(ui->macro, 0, SYNTH_UI_SOUND_MACROS, buf, cap, n);
     for (int a = 0; a < 2; a++) {
         char t[64];
         if (mapping_to_text(&ui->joy[a], t, sizeof t)) add(buf, cap, &n, "joy %s %s\n", a ? "y" : "x", t);
+    }
+    if (ui->seq_link) add(buf, cap, &n, "pat %d\n", ui->seq_link);
+    for (int i = 0; i < SYNTH_UI_JUMP_SLOTS; i++) {
+        const jump_slot_t *j = &ui->jump[i];
+        if (!j->valid) continue;
+        if (j->in_rack)      add(buf, cap, &n, "jump %d tab %d row %d\n", i + 1, j->tab, j->row);
+        else if (!j->mod_id) add(buf, cap, &n, "jump %d global %d row %d\n", i + 1, j->def, j->row);
+        else                 add(buf, cap, &n, "jump %d mod %d type %d def %d row %d\n", i + 1, j->mod_id, j->mod_type, j->def, j->row);
     }
     return n < cap ? n : -1;
 }
@@ -200,6 +213,52 @@ static void rest(const char *s, char *out, int n) {
     out[k] = 0;
 }
 
+bool macros_from_line(macro_def_t *macro, int first, int count, const char *line) {
+    int a = 0, at = 0;
+    if (word(line, "mcolor")) {
+        char cn[16];
+        if (sscanf(line, "mcolor %d %15s", &a, cn) != 2 || a <= first || a > first + count) return true;
+        for (int c = 0; c < LED_PALETTE; c++) {                   // the palette's name, any case
+            const char *pn = led_palette_name(c);
+            int i = 0;
+            while (pn[i] && cn[i] && tolower((unsigned char)pn[i]) == tolower((unsigned char)cn[i])) i++;
+            if (!pn[i] && !cn[i]) macro[a - 1].color = (uint8_t)c;
+        }
+        return true;
+    }
+    if (!word(line, "macro")) return false;
+    mapping_t mp;
+    if (sscanf(line, "macro %d %n", &a, &at) == 1 && at && a > first && a <= first + count && mapping_parse(line + at, &mp) &&
+        synth_ui_macro_takes(a - 1, &mp.t)) mac_add(macro, a - 1, mp);       // (not twice, not past 8, no loop of macros)
+    return true;
+}
+
+// A global macro drives what is there with every sound: the machine's settings, the clock, the sound macros. A sound macro anything but a
+// global one. (Here, not in the UI's files: the Studio needs it without the screens.)
+bool synth_ui_macro_takes(int k, const macro_t *t) {
+    const int m = mac_of(t);
+    if (k < SYNTH_UI_SOUND_MACROS) return m < SYNTH_UI_SOUND_MACROS;
+    return (m >= 0 && m < SYNTH_UI_SOUND_MACROS) || t->kind == MACRO_CFG || t->kind == MACRO_SEQ;
+}
+
+// "jump K ...": a slot (its page is looked up when the pages are made again: synth_ui_jump_resolve).
+static void read_jump(const char *line, jump_slot_t jump[SYNTH_UI_JUMP_SLOTS]) {
+    char w[16];
+    int a = 0, b = 0, row = -1, type = 0, def = 0;
+    if (sscanf(line, "jump %d %15s %d", &a, w, &b) != 3 || a < 1 || a > SYNTH_UI_JUMP_SLOTS || b < 0 || b > 255) return;
+    jump_slot_t j = {.valid = true};
+    if (!strcmp(w, "mod")) {
+        if (b == 0 || sscanf(line, "%*s %*d %*s %*d type %d def %d row %d", &type, &def, &row) != 3) return;
+        j.mod_id = (uint8_t)b; j.mod_type = (uint8_t)type; j.def = (uint8_t)def;
+    } else if (!strcmp(w, "global")) j.def = (uint8_t)b;
+    else if (!strcmp(w, "tab")) { j.in_rack = true; j.tab = (uint8_t)b; }
+    else return;
+    if (!j.mod_id) sscanf(line, "%*s %*d %*s %*d row %d", &row);
+    if (row < 0 || row > 255) return;
+    j.row = (uint8_t)row;
+    jump[a - 1] = j;
+}
+
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
 bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char *preset, bool *edited, const char *txt) {
@@ -210,14 +269,15 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
 
     rack_t r;
     rack_clear(&r);
-    r.cfg.volume = rack->cfg.volume; r.cfg.mono = rack->cfg.mono; r.cfg.speaker = rack->cfg.speaker; r.cfg.knob_mode = rack->cfg.knob_mode;
-    r.cfg.led_pct = rack->cfg.led_pct;
+    synth_config_keep_machine(&r.cfg, &rack->cfg);
     synth_params_t p;
     synth_params_default(&p);
-    static macro_def_t macro[SYNTH_UI_MACROS];                // (2.5 KB: not on the UI task's stack; a sound loads on the UI thread only)
+    static macro_def_t macro[SYNTH_UI_SOUND_MACROS];          // (2 KB: not on the UI task's stack; a sound loads on the UI thread only)
     mapping_t joy[2];
+    jump_slot_t jump[SYNTH_UI_JUMP_SLOTS] = {{0}};
+    int link = 0;
     memset(macro, 0, sizeof macro);
-    for (int k = 0; k < SYNTH_UI_MACROS; k++) { macro[k].color = synth_ui_macro_default_color(k); macro[k].pos = ui->macro[k].pos; }   // (where they were set: kept)
+    for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) { macro[k].color = synth_ui_macro_default_color(k); macro[k].pos = ui->macro[k].pos; }   // (where they were set: kept)
     memset(joy, 0, sizeof joy);
     char from[PRESET_NAME_MAX] = "";
     int from_edited = 0;
@@ -327,19 +387,11 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             ln->tgt_id = (uint8_t)clampi_(c, 0, 255); ln->tgt_param = (uint8_t)clampi_(d, 0, 255);
             ln->linear = e ? 1 : 0; ln->bipolar = g ? 1 : 0; ln->depth = depth; ln->active = (uint16_t)active;
             if (floats(line + at, v, MS_STEPS) == MS_STEPS) for (int k = 0; k < MS_STEPS; k++) ln->val[k] = (uint8_t)clampi_((int)v[k], 0, 100);
-        } else if (word(line, "mcolor")) {
-            char cn[16];
-            if (sscanf(line, "mcolor %d %15s", &a, cn) != 2 || a < 1 || a > SYNTH_UI_MACROS) continue;
-            for (int c = 0; c < LED_PALETTE; c++) {                   // the palette's name, any case
-                const char *pn = led_palette_name(c);
-                int i = 0;
-                while (pn[i] && cn[i] && tolower((unsigned char)pn[i]) == tolower((unsigned char)cn[i])) i++;
-                if (!pn[i] && !cn[i]) macro[a - 1].color = (uint8_t)c;
-            }
-        } else if (word(line, "macro")) {
-            mapping_t mp;
-            if (sscanf(line, "macro %d %n", &a, &at) != 1 || !at || a < 1 || a > SYNTH_UI_MACROS || !mapping_parse(line + at, &mp)) continue;
-            mac_add(macro, a - 1, mp);                                                     // (not twice, not past 8, no loop of macros)
+        } else if (macros_from_line(macro, 0, SYNTH_UI_SOUND_MACROS, line)) {
+        } else if (word(line, "pat")) {
+            if (sscanf(line, "pat %d", &a) == 1 && a >= 1 && a <= SEQ_PATTERNS) link = a;
+        } else if (word(line, "jump")) {
+            read_jump(line, jump);
         } else if (word(line, "joy")) {
             mapping_t mp;
             if (sscanf(line, "joy %3s %n", w, &at) != 1 || !at || (strcmp(w, "x") && strcmp(w, "y")) || !mapping_parse(line + at, &mp)) continue;
@@ -379,6 +431,8 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     *params = p;
     memcpy(ui->macro, macro, sizeof macro);
     memcpy(ui->joy, joy, sizeof joy);
+    memcpy(ui->jump, jump, sizeof jump);
+    ui->seq_link = (uint8_t)link;
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
     ui->joy_fresh = -1;
     if (preset) snprintf(preset, PRESET_NAME_MAX, "%s", from);
@@ -394,6 +448,16 @@ static uint32_t fnv(uint32_t h, const void *data, size_t n) {
     return h;
 }
 #define H(x) h = fnv(h, &(x), sizeof(x))
+
+uint32_t macros_hash(const macro_def_t *macro, int first, int count) {
+    uint32_t h = 2166136261u;
+    for (int k = first; k < first + count; k++) {
+        const macro_def_t *m = &macro[k];
+        H(m->n); H(m->color);
+        h = fnv(h, m->d, sizeof m->d[0] * (size_t)(m->n < SYNTH_UI_MACRO_DESTS ? m->n : SYNTH_UI_MACRO_DESTS));
+    }
+    return h;
+}
 
 uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synth_ui_t *ui) {
     uint32_t h = 2166136261u;
@@ -426,8 +490,13 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
         const rack_cable_t *cb = &rack->cable[k];
         H(cb->kind); H(cb->from); H(cb->to); H(cb->param); H(cb->amt);
     }
-    for (int k = 0; k < SYNTH_UI_MACROS; k++) { H(ui->macro[k].n); H(ui->macro[k].color); h = fnv(h, ui->macro[k].d, sizeof ui->macro[k].d[0] * (ui->macro[k].n < SYNTH_UI_MACRO_DESTS ? ui->macro[k].n : SYNTH_UI_MACRO_DESTS)); }
-    H(ui->joy);
+    const uint32_t mh = macros_hash(ui->macro, 0, SYNTH_UI_SOUND_MACROS);
+    H(mh);
+    H(ui->joy); H(ui->seq_link);
+    for (int i = 0; i < SYNTH_UI_JUMP_SLOTS; i++) {            // (what each points at; where that is now is worked out)
+        const jump_slot_t *j = &ui->jump[i];
+        if (j->valid) { H(i); H(j->in_rack); H(j->mod_id); H(j->mod_type); H(j->def); H(j->tab); H(j->row); }
+    }
     return h;
 }
 
@@ -436,6 +505,12 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
 bool preset_file(const char *name, char *out, int n) {
     const int len = snprintf(out, (size_t)n, STORAGE_DIR_PRESETS "/%s" PRESET_EXT, name);
     return len > 0 && len < n;
+}
+
+void patch_engine_file(int type, char *out, int n) {
+    int k = snprintf(out, (size_t)n, STORAGE_DIR_CONFIG "/synth_");
+    for (const char *s = synth_type_name((synth_type_t)type); *s && k < n - 5; s++) out[k++] = (char)tolower((unsigned char)*s);
+    snprintf(out + k, (size_t)(n - k), ".cfg");
 }
 
 bool patch_save(const char *file, const rack_t *rack, const synth_params_t *params, const synth_ui_t *ui, bool state, const char *preset,

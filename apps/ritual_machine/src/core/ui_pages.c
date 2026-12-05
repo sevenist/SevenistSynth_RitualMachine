@@ -118,7 +118,7 @@ typedef struct { const char *title; graph_t graph; int count; int params[6]; } g
 enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT };   // (saved in jump slots: append only)
 static const gpage_def_t global_pages[] = {
     [GP_AMP_ENV] = {"AMP ENV",   GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},
-    [GP_SEQ]     = {"SEQUENCER", GRAPH_SEQ,     SEQ_ROWS, {0}},   // rows: Note, Len, Vel, Prob, Rtch, Tool, On (see handle_seq); the roll: seq_nav
+    [GP_SEQ]     = {"SEQUENCER", GRAPH_SEQ,     SEQ_ROWS, {0}},   // rows: Note, Len, Vel, Prob, Rtch, Tool, On, the cog, Mode (handle_seq); the roll: seq_nav
     [GP_SEQ_CFG] = {"SEQ SETUP", GRAPH_SEQ_CFG, 6, {SQP_BPM, SQP_STEPS, SQP_TRANSPOSE, SQP_SWING, SQP_RATE, SQP_DIR}},
     [GP_AMP_CRV] = {"AMP CURVE", GRAPH_AMP_ENV, 4, {P_AMP_HOLD, P_AMP_ACV, P_AMP_DCV, P_AMP_RCV}},
     [GP_FM]      = {"FM SYNTH",  GRAPH_FM,      4, {0}},       // FM mode: Patch, Algo, Fb, Vol (fm_page_row), then the operator pages
@@ -135,9 +135,11 @@ static const gpage_def_t global_pages[] = {
 static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_MULTI, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
 static const uint8_t in_globals[]      = {GP_INPUT};
 
-static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_CFG, GP_SEQ_PAT};
+static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_PAT, GP_SEQ_CFG};   // (SEQ SETUP last: behind the cog, out of the ring)
 
-// The main view's pages: the SEQ view's (SEQUENCER, SEQ SETUP, PATTERNS). The sound is edited on the map's node pages (2026-11-27: the
+bool ui_page_off_ring(const synth_ui_t *ui, int idx) { return idx >= 0 && idx < ui->page_count && ui->pg_def[idx] == GP_SEQ_CFG; }
+
+// The main view's pages: the SEQ view's (SEQUENCER, PATTERNS; SEQ SETUP behind the SEQUENCER page's cog). The sound is edited on the map's node pages (2026-11-27: the
 // EDIT view and its pages are gone; the module and synth pages are the node pages', ui_node_page_list).
 void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
     int n = 0;
@@ -146,8 +148,7 @@ void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
     if (ui->page >= n) ui->page = n - 1;
     if (ui->page < 0) ui->page = 0;
     synth_ui_jump_resolve(ui, rack);
-    modifiers_prune(rack);                      // a Shift / Mod knob target whose module was deleted goes back to Default
-    synth_ui_macros_prune(ui, rack);            // ... and a macro destination is dropped
+    synth_ui_macros_prune(ui, rack);            // a macro's destination whose module was deleted is dropped
 }
 
 // The node whose pages hold the synth's page `def` (the voice's), or -1; and where it is in a node's list (0: not there).
@@ -179,7 +180,7 @@ void synth_ui_jump_save(synth_ui_t *ui, const rack_t *rack, int k) {
     if (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && synth_ui_node_has_page(rack, node)) {   // a node's page: the page on show
         int defs[UI_NODE_PAGES];
         const int n = ui_node_page_list(rack, node, defs);
-        j->def = (uint8_t)(n > 0 ? defs[ui->map_mpage < n ? ui->map_mpage : 0] : 0);
+        j->def = (uint8_t)(ui->map_set ? UI_PAGE_SET : n > 0 ? defs[ui->map_mpage < n ? ui->map_mpage : 0] : 0);
         if (node < RACK_MAX) { j->mod_id = rack->slot[node].id; j->mod_type = rack->slot[node].type; }
         j->node = (int8_t)node;
         return;
@@ -296,12 +297,12 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_row_back = SEQ_ROW_NOTE; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL;
     ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_FILTER; ui->mod_type = MOD_LFO;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M; ui->rack_menu = false;
-    ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
+    ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_set = false; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
-    ui->rack_dirty = false; ui->rebuild = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0;
-    ui->view_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->reset_id = 0; ui->map_row = 0;
+    ui->rack_dirty = false; ui->rebuild = false; ui->engine_req = 0; ui->seq_link = 0; ui->seq_link_req = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0;
+    ui->view_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->import_req = false; ui->import_new = ui->import_at = ui->import_n = 0; ui->reset_id = 0; ui->map_row = 0;
     for (int v = 0; v < VIEW_COUNT; v++) ui->view_at[v] = 0;
-    ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->eg_pt = 0;
+    ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->key_erase = false; ui->kb_octave = 0; ui->eg_pt = 0;
     ui->mods_layer = 0; ui->mods_ctl = CTL_COL_KNOB_0; ui->learn_req = false; ui->learn_wait = false; ui->batt_pct = -1; ui->layer_held = -1;
     ui->learn_macro = -1; ui->macro_cur = 0; ui->macro_dest = 0; ui->macro_link = 0; ui->curve_cur = 0; ui->curve_pt = 0; ui->led_role = 0;
     ui->preset_req = PRESET_REQ_NONE;
@@ -312,6 +313,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     memset(ui->macro, 0, sizeof ui->macro);     // the rebuild below prunes the macros: none yet (macros_default sets them after it)
     synth_ui_rebuild_pages(ui, rack);
     macros_default(ui, rack);
+    for (int k = SYNTH_UI_SOUND_MACROS; k < SYNTH_UI_MACROS; k++) ui->macro[k].color = synth_ui_macro_default_color(k);
     for (int k = 0; k < SYNTH_UI_MACROS; k++) ui->macro[k].pos = -1.0f;   // not set since the start
     ui->in_rack = true;                         // home: the map (2026-11-27)
     ui->menu_tab = tab_index_of(rack, TAB_RACK);
@@ -335,6 +337,8 @@ void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
 void synth_ui_sound_new(synth_ui_t *ui, const rack_t *rack) {
     memset(ui->joy, 0, sizeof ui->joy);
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
+    memset(ui->jump, 0, sizeof ui->jump);                          // (the jump slots are the sound's: nowhere yet)
+    ui->seq_link = 0;
     synth_ui_sound_loaded(ui, rack);
     macros_default(ui, rack);
 }
@@ -348,7 +352,7 @@ bool synth_ui_shows_input_meter(const synth_ui_t *ui, const rack_t *rack) {
     if (!synth_type_is_input(rack->cfg.type) || rack->fx) return false;
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, NAV_VOICE, defs);
-    return ui->map_mpage < n && defs[ui->map_mpage] == GP_INPUT;
+    return !ui->map_set && ui->map_mpage < n && defs[ui->map_mpage] == GP_INPUT;
 }
 
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
@@ -356,20 +360,21 @@ bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
     const int slot = ui->map_at - 1;
     if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || slot < 0 || slot >= rack->count) return false;
     int defs[UI_NODE_PAGES];
-    const int n = ui_node_page_list(rack, slot, defs), d = ui->map_mpage < n ? defs[ui->map_mpage] : -1;
+    const int n = ui_node_page_list(rack, slot, defs), d = !ui->map_set && ui->map_mpage < n ? defs[ui->map_mpage] : -1;
     return d >= 0 && d != UI_PAGE_SET && mod_pages[rack->slot[slot].type].defs[d].graph == GRAPH_MS_STEPS;
 }
 
 /* ---------------- menu tabs, grouped by view ----------------
  * Every synth type, in view order (ADR-046 phase 3): RACK view: RACK (the rack as a map of nodes, scr_map.c; FM, Strings: row M only, ADR-041), SOUND (the synth's settings, then
- * the rack's sample (Modular) or the DX7 patch's algorithm (FM): ADR-044); PERFORM: MACROS, JOY; PRESETS; SETUP: KEYS, LEDS, MODIFIERS,
- * CURVES, MACHINE (Out, Spk, Knob, Storage). */
+ * the rack's sample (Modular) or the DX7 patch's algorithm (FM): ADR-044); PERFORM: MACROS, JOY; PRESETS; SETUP: KEYBOARD (the scale and the orientation),
+ * KEYS, MODIFIERS, GLOBAL (the macros M13..M16), LEDS, CURVES, MACHINE (Out, Spk, Knob, Storage). */
 
-#define TABS 10
+#define TABS 12
 
-static const tab_t tab_order[TABS] = {TAB_RACK, TAB_SOUND, TAB_MACROS, TAB_JOY, TAB_PRESET, TAB_KEYS, TAB_LEDS, TAB_MODS, TAB_CURVES, TAB_MACHINE};
+static const tab_t tab_order[TABS] = {TAB_RACK, TAB_SOUND, TAB_MACROS, TAB_JOY, TAB_PRESET,
+                                       TAB_KEYBOARD, TAB_KEYS, TAB_MODS, TAB_GMACROS, TAB_LEDS, TAB_CURVES, TAB_MACHINE};
 static const struct { uint8_t first, n; } view_tabs[VIEW_COUNT] = {
-    [VIEW_RACK] = {0, 2}, [VIEW_PERFORM] = {2, 2}, [VIEW_PRESETS] = {4, 1}, [VIEW_SETUP] = {5, 5},
+    [VIEW_RACK] = {0, 2}, [VIEW_PERFORM] = {2, 2}, [VIEW_PRESETS] = {4, 1}, [VIEW_SETUP] = {5, 7},
 };
 
 int tab_count(const rack_t *r) { (void)r; return TABS; }
@@ -380,7 +385,7 @@ tab_t tab_kind(const rack_t *r, int idx) {
 }
 
 const char *tab_name(tab_t t) {
-    static const char *const n[] = {"RACK", "GENERAL", "ALGORITHM", "OPERATOR", "ENVELOPE", "FX RACK", "SAMPLES", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "PRESETS", "SOUND", "MACHINE", "MAP"};
+    static const char *const n[] = {"RACK", "GENERAL", "ALGORITHM", "OPERATOR", "ENVELOPE", "FX RACK", "SAMPLES", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "PRESETS", "SOUND", "MACHINE", "MAP", "GLOBAL", "KEYBOARD"};
     return n[t];
 }
 
@@ -409,7 +414,11 @@ int synth_ui_view_pages(const synth_ui_t *ui, const rack_t *rack, view_t v, int 
     *first = 0;
     switch (v) {
         case VIEW_EDIT: return 0;                                    // (the synth has no EDIT view: the Pads' grid is app_pads.c's)
-        case VIEW_SEQ:  return ui->page_count;
+        case VIEW_SEQ: {                                            // the ring: the pages before SEQ SETUP
+            int n = 0;
+            while (n < ui->page_count && !ui_page_off_ring(ui, n)) n++;
+            return n;
+        }
         default:
             if (v < 0 || v >= VIEW_COUNT) return 0;
             *first = view_tabs[v].first;
@@ -421,7 +430,7 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack) {
     const view_t v = synth_ui_view(ui, rack);
     int first;
     synth_ui_view_pages(ui, rack, v, &first);
-    ui->view_at[v] = (int16_t)((ui->in_rack ? ui->menu_tab : ui->page) - first);
+    ui->view_at[v] = (int16_t)(ui->in_rack ? ui->menu_tab - first : ui_page_off_ring(ui, ui->page) ? 0 : ui->page - first);   // (SEQ SETUP: its cog's page)
     if (v != VIEW_RACK) ui->view_last = (uint8_t)v;
     if (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && !ui->map_at) ui->map_row = (uint8_t)(ui->row < 0 ? 0 : ui->row);   // (the map's cursor)
 }
@@ -434,6 +443,7 @@ static void map_arrive(synth_ui_t *ui, const rack_t *rack, bool was) {
 }
 
 void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack) {
+    ui->sound_from_cog = false;
     ui_view_note(ui, rack);
     const bool was = synth_ui_at_home(ui, rack);
     ui->in_rack = true;
@@ -451,7 +461,8 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->rack_menu = false; ui->map_act = 0; ui->map_pick = false; ui->map_src = 0;
     ui->map_at = (uint8_t)(node + 1);
     ui->map_page = 0;
-    ui->map_mpage = (uint8_t)page_in_list(rack, node, def);
+    ui->map_mpage = (uint8_t)page_in_list(rack, node, def);       // (SET: scr_node.c turns it into map_set)
+    ui->map_set = false;
     ui->map_mpage_id = node == NAV_VOICE ? SYNTH_UI_FOCUS_VOICE : rack->slot[node].id;
     ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (MULTI: Vox)
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
@@ -468,6 +479,7 @@ void ui_leave_menu(synth_ui_t *ui, const rack_t *rack) {
 bool synth_ui_view_go(synth_ui_t *ui, const rack_t *rack, view_t v) {
     if (v < 0 || v >= VIEW_COUNT) return false;
     if (v == VIEW_EDIT) { synth_ui_go_home(ui, rack); return true; }   // (home now: the map)
+    ui->sound_from_cog = false;
     ui_view_note(ui, rack);
     const bool was = synth_ui_at_home(ui, rack);
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
@@ -509,6 +521,7 @@ void synth_ui_view_step(synth_ui_t *ui, const rack_t *rack, int dir) {
     int first;
     const int n = synth_ui_view_pages(ui, rack, synth_ui_view(ui, rack), &first);
     if (n <= 0) return;
+    if (!ui->in_rack && ui_page_off_ring(ui, ui->page)) return;   // (SEQ SETUP: Back goes back to its cog)
     const bool was = synth_ui_at_home(ui, rack);
     if (ui->in_rack) ui->menu_tab = first + ((ui->menu_tab - first + dir) % n + n) % n;
     else ui->page = first + ((ui->page - first + dir) % n + n) % n;
@@ -557,7 +570,8 @@ static const tab_t go_tab[SYNTH_GO_COUNT] = {
     [SYNTH_GO_MAIN] = NOT_A_TAB, [SYNTH_GO_RACK] = TAB_RACK, [SYNTH_GO_PRESETS] = TAB_PRESET, [SYNTH_GO_SOUND] = TAB_SOUND,
     [SYNTH_GO_SEQ] = NOT_A_TAB, [SYNTH_GO_MACROS] = TAB_MACROS, [SYNTH_GO_KEYS] = TAB_KEYS, [SYNTH_GO_LEDS] = TAB_LEDS,
     [SYNTH_GO_MODS] = TAB_MODS, [SYNTH_GO_JOY] = TAB_JOY, [SYNTH_GO_CURVES] = TAB_CURVES,
-    [SYNTH_GO_SEQ_SETUP] = NOT_A_TAB, [SYNTH_GO_PATTERNS] = NOT_A_TAB, [SYNTH_GO_MACHINE] = TAB_MACHINE,
+    [SYNTH_GO_SEQ_SETUP] = NOT_A_TAB, [SYNTH_GO_PATTERNS] = NOT_A_TAB, [SYNTH_GO_MACHINE] = TAB_MACHINE, [SYNTH_GO_GMACROS] = TAB_GMACROS,
+    [SYNTH_GO_KEYBOARD] = TAB_KEYBOARD,
 };
 
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where) {

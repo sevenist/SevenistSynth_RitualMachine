@@ -43,6 +43,7 @@ void app_init(app_t *app, u8g2_t *display) {
     app->display = display;
     synth_params_default(&app->params);
     seq_init(&app->seq);
+    for (int i = 0; i < SEQ_MAX_STEPS; i++) seq_step_clear(&app->seq.step[i]);   // (blank, as every pattern the card does not have)
     seq_tools_reset();
     memset(&app->rec, 0, sizeof app->rec);
     app_seq_init(app);
@@ -65,6 +66,8 @@ void app_init(app_t *app, u8g2_t *display) {
     history_load(&app->history);
     app->ui.history = &app->history;
     memset(&app->render, 0, sizeof app->render);
+    memset(&app->import, 0, sizeof app->import);
+    app->import.stage = IMPORT_STAGE_LOOK;  // (the simulator has its card at once; the board's: app_check_sd)
     app->section = SECTION_SYNTH;
     app->sec_tab[0] = (int8_t)app->ui.menu_tab;                       // the synth starts home, on the map (synth_ui_init); Pads on its grid
     app->sec_tab[1] = -1;
@@ -152,6 +155,12 @@ static void start_poll(app_t *app, uint32_t now) {
 /* ---------------- notices: the key layout was reset ---------------- */
 
 #define KEYS_NOTICE_MS 3000
+
+static void on_erase(void *ctx, bool yes) {
+    app_t *app = ctx;
+    if (yes) keymap_erase();
+    app->dirty = true;
+}
 
 static void draw_keys_notice(app_t *app) {
     u8g2_t *g = app->display;
@@ -264,6 +273,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_browse_poll(app, now);
     app_pads_resolve(app);
     start_poll(app, now);
+    app_import_poll(app);
     app_pads_poll(app, now);
 
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack) || synth_ui_on_mods_tab(&app->ui, &app->rack);
@@ -271,6 +281,18 @@ bool app_step(app_t *app, input_event_t e) {
         snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
     app->menu_open = keys_tab;
 
+    char note[28];
+    if (keymap_notice(note, sizeof note)) {                            // (an edit made a Default layout a User one, or could not)
+        popup_info(&app->popup, "KEYS", note, 0, now, POPUP_INFO_MS);
+        app->dirty = true;
+    }
+    if (app->ui.key_erase) {                                           // (the KEYS tab's Erase)
+        app->ui.key_erase = false;
+        char t[POPUP_TEXT_LEN];
+        snprintf(t, sizeof t, "Erase %s? The keys go to Default 1.", keymap_layout_name(keymap_layout()));
+        popup_ask(&app->popup, "KEYS", t, false, on_erase, app);
+        app->dirty = true;
+    }
     if (synth_ui_map_watch(&app->ui, &app->rack)) app->dirty = true;   // (the map left with a module being placed: taken out again)
     if (app->ui.rebuild && in_pads(app)) app->ui.rebuild = false;      // (the synth is built again when its section comes back)
     if (app->ui.rebuild) {              // the rack's structure was edited: the synth is built from it
@@ -282,6 +304,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_learn_poll(app, now);
     app_catch_poll(app);
     if (popup_tick(&app->popup, now)) app->dirty = true;
+    if (synth_ui_map_info_tick(&app->ui, now)) app->dirty = true;        // a knob's value in the map's strip: the cables again
 
     audio_update();
 

@@ -13,6 +13,7 @@
 #include "core/modifiers.h"
 #include "core/ui_sprites_gen.h"
 #include "core/ui_internal.h"
+#include "core/ui_theme.h"
 #include "ui/gui.h"
 #include <stdio.h>
 #include <string.h>
@@ -191,6 +192,36 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
 }
 
 /* ---------------- the header's view badge and title (ADR-046 phase 3) ---------------- */
+
+void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on) {
+    if (r.w <= 0) return;
+    u8g2_SetDrawColor(g, 0);
+    u8g2_DrawBox(g, r.x, r.y, r.w, r.h);                       // (zoomed out a node may float under it)
+    ui_ink(g, on ? UC_TEXT : UC_DIM);                          // (colour 1: the ink; 0: the background)
+    u8g2_SetDrawColor(g, 1);
+    if (on) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
+    const int x = r.x + r.w / 2, y = r.y + r.h / 2;
+    if (r.h < 11) {                                            // a 9 px one, for a row of text
+        u8g2_DrawDisc(g, x, y, 2, U8G2_DRAW_ALL);
+        u8g2_DrawBox(g, x - 1, y - 4, 3, 2); u8g2_DrawBox(g, x - 1, y + 3, 3, 2);
+        u8g2_DrawBox(g, x - 4, y - 1, 2, 3); u8g2_DrawBox(g, x + 3, y - 1, 2, 3);
+        u8g2_DrawPixel(g, x - 3, y - 3); u8g2_DrawPixel(g, x + 3, y - 3); u8g2_DrawPixel(g, x - 3, y + 3); u8g2_DrawPixel(g, x + 3, y + 3);
+        u8g2_SetDrawColor(g, on ? 1 : 0);
+        u8g2_DrawPixel(g, x, y);
+        u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
+        return;
+    }
+    u8g2_DrawDisc(g, x, y, 3, U8G2_DRAW_ALL);
+    u8g2_DrawBox(g, x - 1, y - 5, 3, 2); u8g2_DrawBox(g, x - 1, y + 4, 3, 2);
+    u8g2_DrawBox(g, x - 5, y - 1, 2, 3); u8g2_DrawBox(g, x + 4, y - 1, 2, 3);
+    u8g2_DrawBox(g, x - 4, y - 4, 2, 2); u8g2_DrawBox(g, x + 3, y - 4, 2, 2);
+    u8g2_DrawBox(g, x - 4, y + 3, 2, 2); u8g2_DrawBox(g, x + 3, y + 3, 2, 2);
+    u8g2_SetDrawColor(g, on ? 1 : 0);                          // the hole
+    u8g2_DrawDisc(g, x, y, 1, U8G2_DRAW_ALL);
+    u8g2_SetDrawColor(g, 1);
+    ui_ink(g, UC_TEXT);
+}
 
 #define BADGE_W 16
 

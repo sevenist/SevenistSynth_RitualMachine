@@ -23,7 +23,7 @@ enum { REC_MARK_NONE, REC_MARK_ARMED, REC_MARK_ON, REC_MARK_ERASE };
 #define BROWSE_PAGE 12
 // The views (apps/ritual_machine/docs/DESIGN.md ADR-046 phase 3, rule R1): the synth's pages and menu tabs grouped by what they are for. SEQ =
 // SEQUENCER, SEQ SETUP, PATTERNS, RACK = RACK (the map: home, 2026-11-27) + SOUND, PERFORM = MACROS + JOY, PRESETS, SETUP = the machine's
-// settings (KEYS, LEDS, MODIFIERS, CURVES, MACHINE). The header's left segment shows the view; up from the page selector focuses it
+// settings (KEYBOARD, KEYS, MODIFIERS, GLOBAL, LEDS, CURVES, MACHINE). The header's left segment shows the view; up from the page selector focuses it
 // (ui->view_sel). EDIT is the Pads section's grid only: the synth's sound is edited on the map's node pages (the EDIT view went 2026-11-27).
 typedef enum { VIEW_EDIT, VIEW_SEQ, VIEW_RACK, VIEW_PERFORM, VIEW_PRESETS, VIEW_SETUP, VIEW_COUNT } view_t;                      // the sample browser: the entries it holds at once (at least the rows it shows)
 
@@ -55,6 +55,7 @@ typedef enum {
 // The macros come in 4 layers of 4 (one per column knob): none held 1..4, Shift 5..8, Mod 9..12, Shift + Mod 13..16 (SYNTH_UI_MACRO_LAYER).
 #define SYNTH_UI_COL_KNOBS    4
 #define SYNTH_UI_MACROS       16
+#define SYNTH_UI_SOUND_MACROS 12                                  // M1..M12 are the sound's (its preset), M13..M16 the machine's (ui.cfg): the global macros
 #define SYNTH_UI_MACRO_LAYER(l) (SYNTH_UI_COL_KNOBS * ((l) + 1))    // the first macro of modifier layer l (MODL_SHIFT 0, MODL_MOD, MODL_BOTH)
 #define SYNTH_UI_KNOB_MACRO   SYNTH_UI_COL_KNOBS
 #define SYNTH_UI_R_KNOBS      3                                   // R1..R3: the focused module's 3 values (their knob slots SYNTH_UI_KNOB_MACRO + 0..2)
@@ -122,6 +123,9 @@ typedef struct {
     uint8_t seq_knob_live;
     int rack_cur;   // selected rack slot (== rack.count: the empty slot at the end)
     int rack_scroll; // first visible cell of the rack strip
+    uint8_t seq_link;     // the sound's linked sequencer pattern, 1..SEQ_PATTERNS, 0 none: taken when the sound is loaded (app_seq_link). The patterns live apart: no preset holds one
+    bool    seq_link_req; // the PRESETS tab changed it: the app takes that pattern now
+    uint8_t engine_req;   // the SOUND tab's Type: the engine to go to (synth_type_t) + 1, 0 none. The app switches (each engine keeps its own sound: app_preset.c)
     int rack_type;  // module type that Insert will add
     int mod_type;   // ... and the modulator Add mod will (the map's node menu)
     int rack_row;   // RACK tab (ADR-041): the row whose cell is selected (the menu acts on it)
@@ -130,6 +134,7 @@ typedef struct {
     uint8_t map_at;     // MAP tab (scr_map.c, scr_node.c): 0 = the map, n = the page of node n - 1 (a module)
     uint8_t map_page;   // ... that page's part: 0 VALUES, 1 PORTS
     uint8_t map_mpage, map_mpage_id;   // VALUES: which of the module's pages is on show (ui_module_page_list), and whose (another module: its first)
+    bool    map_set;    // ... SET is on show instead (the node page's cog, the user 2026-12-05: out of the page ring; Back: the cog)
     bool    map_pick;   // ... the PICK list over it (a modulation source for one of its parameters)
     uint8_t pick_param; // ... PICK: the parameter the cable goes to (rack_param_name's index)
     uint8_t map_menu;   // ... the rack's cell menu opened on the map: the map's focus to come back to (node + 1); 0: not from the map
@@ -140,6 +145,9 @@ typedef struct {
     bool    map_after;  // ... Insert: the new module is after that node, else before it
     uint8_t map_cable;  // ... the cable it just made (its parameter, its depth or level: MAP_ACT_CABLE): its index + 1
     char    rack_msg[28];  // what the map just did or refused ("Connect cancelled"), for the app to show (a popup); "" = nothing
+    char    map_info[2][24];   // a knob's change on the map: its name and value, in the strip instead of the cables (synth_ui_map_info)
+    int8_t  map_info_arrow;    // ... the way to turn until the knob catches the value (-1 / +1), 0: none
+    uint32_t map_info_until;   // ... the clock it goes at; 0: not on show
     int  fm_op;            // FM editor: selected operator 0..5
     int  fm_pt;            // FM editor: selected envelope point 0..3
     int  ms_lane;          // motion sequencer pages: selected lane 0..3 and step
@@ -148,12 +156,18 @@ typedef struct {
     int  smp_cur;          // SAMPLES tab: highlighted file (catalog index) and the target (0 = a new sampler, k = the k-th sampler of the rack)
     int  smp_tgt;
     int  key_cur;          // KEYS tab: the selected key (row * KEY_COLS + col)
+    bool key_erase;        // ... its Erase: the app asks, then erases the User layout in use (keymap_erase)
+    int8_t kb_octave;      // the keyboard's octave shift (the app's), for the KEYBOARD tab's picture
     int  menu_tab;         // the menu tab on show (tab_kind), while in_rack
     bool view_sel;         // with row 0: the focus is on the header's view selector (left / right change the view), not on the page selector
     int16_t view_at[VIEW_COUNT];   // where each view was left: its page / tab, counted from the view's first
     uint8_t view_last;     // the last view on show other than RACK: where Menu goes from home (the map)
     uint8_t map_row;       // the map's cursor when it was left (its row: node + 1), for the way back home
+    bool sound_from_cog;   // SOUND was opened by the map's cog: Back goes straight back to the map (its cursor on the cog)
     bool storage_req;      // the MACHINE tab's Storage button was pushed: the app asks, then restarts as the card reader
+    bool import_req;       // ... its Import / Stop (app_import.c)
+    int  import_new;       // the files of the card's import folder that wait ...
+    int  import_at, import_n;   // ... and while they are converted: how many are through, of how many (import_n 0: nothing runs)
     uint8_t reset_id;      // a cog's Reset was pushed: that module's id (0: none); the app asks, then puts its values back to their defaults
     bool latched;          // the focused element is latched: the joystick changes its value (declarative screens, see ui_screen.h)
     bool in_rack;          // the rack editor (special page, opened with MENU) is showing
@@ -215,6 +229,7 @@ typedef struct {
     pad_chop_t chop;       // CHOP: the cuts of pad chop_pad (another pad starts a new chop)
     int     chop_pad;
     bool    pad_chop_req;  // the Chop button was pushed: the app asks, then writes the slices (pad_chop_apply)
+    bool    pad_clear_req; // PLAY's Clear was pushed: the app asks, then empties the pad (app_pads.c)
     int     clock_bpm;     // the machine clock's tempo (the app sets it): the Grid chop
     // EDIT page (sample tools, ADR-041 decisions 36-38): the operation and the amount of each, the Apply request (the app renders),
     // the progress the app shows (-1: no job), the library's version history (the app's)
@@ -233,6 +248,7 @@ typedef struct {
     pseq_bank_t *pbank;
     bool    pad_steps;
     uint8_t pseq_step, pseq_row, pseq_chain_cur;
+    bool    pseq_setup;     // STEPS: the pattern's settings on show (its cog; the user, 2026-12-05); pseq_row: a field of the list on show
     bool    pseq_rec_req;          // ... its Rec field was turned: the app arms / disarms the live record
     bool    pseq_run, pseq_rec;
     int8_t  pseq_pos;
@@ -244,7 +260,9 @@ typedef struct {
     bool    fx_latched;
     // The sample browser (scr_browse.c): one folder of the library as a full-screen list, over either section. br_open: 0 = closed,
     // BROWSE_PAD = for pad br_target (the highlighted file goes onto it at once, so its key plays it; br_pad = the pad as it was, which
-    // Back puts back), BROWSE_RACK = for the SAMPLES tab (the choice becomes its File). br_req: a screen asks the app to open it.
+    // Back puts back), BROWSE_RACK = for the SAMPLES tab (the choice becomes its File), BROWSE_SAMPLER = for the Sampler module br_mod
+    // (its id; the highlighted file becomes its File at once, so the keys play it; br_was = its File and Slc as they were, which Back
+    // puts back). br_req: a screen asks the app to open it (the BROWSE_ value).
     uint8_t br_open, br_req;
     uint8_t br_done;           // set by the screen: 1 = the highlighted file was chosen, 2 = cancelled (the app closes the browser)
     uint8_t br_state;          // the highlighted entry: BR_FRESH = just reached, BR_SHOWN = its file is in br_info, BR_NONE = a folder / no sample
@@ -256,6 +274,9 @@ typedef struct {
     uint32_t br_ms;            // when the highlight last moved (its file is read once it has rested for BROWSE_REST_MS)
     audio_sample_info_t br_info;
     pad_t   br_pad;
+    uint8_t br_mod;
+    float   br_was[2];
+    bool    br_listen;         // encoder A's push: the highlighted sample heard on its own (the app: app_browse_listen; not for presets)
 } synth_ui_t;
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack);
@@ -288,6 +309,14 @@ int  synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]);
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n);
 // The map zoomed out is still moving (its nodes settling): the app draws frames until it stops.
 bool synth_ui_map_animating(const synth_ui_t *ui);
+// A knob changed a value while the map is on show (the user, 2026-12-06: "the popup screen is hiding the ui"): its name, its value and
+// the way to turn (arrow) take the strip's place under the map for SYNTH_UI_MAP_INFO_MS from now, then the cables come back. False: the
+// map is not on show (the app shows a popup). map_info_tick: every step; true when it just went (redraw).
+#define SYNTH_UI_MAP_INFO_MS 750
+bool synth_ui_map_info(synth_ui_t *ui, const char *name, const char *val, int arrow, uint32_t now_ms);
+bool synth_ui_map_info_tick(synth_ui_t *ui, uint32_t now_ms);
+// Where node `node` (nav_graph's index) floats on the map, its centre in the zoom in use's pixels; false: not on it (the tests).
+bool synth_ui_map_node_at(int node, float *x, float *y);
 // Every step of the app: a cable choosing its target or a module being placed (Insert) when another screen came up ends as with Back (the
 // module is taken out again). True when something was.
 bool synth_ui_map_watch(synth_ui_t *ui, rack_t *rack);
@@ -367,6 +396,7 @@ bool synth_ui_macro_row(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack
 // when that reads exactly, for drawing); -1 = no destination or not measurable.
 int  synth_ui_macro_pos(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, bool peek);
 bool synth_ui_macro_step(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_def_t *m, int n);
+bool synth_ui_macro_takes(int k, const macro_t *t);                             // a global macro: the machine's settings, the clock, the sound macros; a sound macro: all but a global one
 bool synth_ui_macro_add(synth_ui_t *ui, int k, const macro_t *t);             // the same for a given target
 void synth_ui_macro_remove(synth_ui_t *ui, int k, int dest);
 void synth_ui_macro_describe(const synth_ui_t *ui, const rack_t *rack, int k, char *out, int n);   // "M1 > FL1 Cut +2"
@@ -426,7 +456,8 @@ static inline int pads_ui_pad(const synth_ui_t *ui) { return ui->pad_bank * PADS
 // The app (app/app_library.c) reads the highlighted file once it rests, plays it and closes the browser.
 // BROWSE_PRESET: the same list on the presets folder (audio_dir_open with a ':' in front of the path), for the PRESETS tab's Load:
 // the app puts the highlighted preset in place once it rests (the keys play it), a push keeps it, Back brings the sound back.
-enum { BROWSE_PAD = 1, BROWSE_RACK, BROWSE_PRESET };
+// BROWSE_SAMPLER: a push on a Sampler module's File row (the map's node page, scr_node.c).
+enum { BROWSE_PAD = 1, BROWSE_RACK, BROWSE_PRESET, BROWSE_SAMPLER };
 enum { BR_FRESH, BR_SHOWN, BR_NONE, BR_READING };       // BR_READING: the folder is being read (the app, before it opens)
 #define BROWSE_REST_MS 150
 bool browse_ui_open(synth_ui_t *ui, int what, const char *current, uint32_t now);
@@ -457,7 +488,7 @@ bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out
 // The synth's screens the page list (Shift + Menu, ADR-044) goes to: the main view as it was left, a menu tab, the SEQUENCER page.
 typedef enum { SYNTH_GO_MAIN, SYNTH_GO_RACK, SYNTH_GO_PRESETS, SYNTH_GO_SOUND, SYNTH_GO_SEQ, SYNTH_GO_MACROS,
                SYNTH_GO_KEYS, SYNTH_GO_LEDS, SYNTH_GO_MODS, SYNTH_GO_JOY, SYNTH_GO_CURVES,
-               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_COUNT } synth_go_t;
+               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_GMACROS, SYNTH_GO_KEYBOARD, SYNTH_GO_COUNT } synth_go_t;
 // Shows that screen (leaving the menu as MENU does when it goes to the main view). False when this synth type has no such screen.
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where);
 // The screen on show, as one of those (any EDIT page is the main view).

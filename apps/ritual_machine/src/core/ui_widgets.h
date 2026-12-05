@@ -30,14 +30,20 @@ typedef enum { UW_CABLE_AUDIO, UW_CABLE_MOD, UW_CABLE_GATE } uw_cable_t;
 
 void uw_line(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         // a horizontal or vertical cable segment, ends included
 void uw_wire(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         // a cable at any angle (the map zoomed out): audio grey, modulation dashed
-// A small rounded node (the map zoomed out): filled with its family's colour, its label on it (small: in the small font), the cursor's outline
-// around it. One colour: an outline, filled when focused.
-void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small);
-void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
-// A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and a bar (frac < 0: no bar).
-// col: the bar's colour (UC_BG: the tile's family). knob >= 0: an R knob drives it and has not caught it yet: the bar is dim and a tick
-// marks where the knob stands (the value is where the bar ends); caught, the bar is in its full colour and has no tick.
+// A cable as an S curve (the map, 2026-12-05): a cubic Bezier from (x[0], y[0]) to (x[3], y[3]), 1 and 2 its handles; the dashes run on
+// along it. bright: the selected node's (audio white, modulation amber); else dim (grey, dim amber). Cut at the clip window.
+void uw_curve(u8g2_t *g, const int x[4], const int y[4], uw_cable_t k, bool bright);
+// A wide tile's value (uw_tile_wide, uw_node): its label and a bar (frac < 0: no bar). col: the bar's colour (UC_BG: the tile's family).
+// knob >= 0: an R knob drives it and has not caught it yet: the bar is dim and a tick marks where the knob stands (the value is where the
+// bar ends); caught, the bar is in its full colour and has no tick.
 typedef struct { const char *label; float frac; ui_colour_t col; float knob; } uw_bar_t;
+// A small rounded node (the map zoomed out): filled with its family's colour, its label on it (small: in the small font), the cursor's outline
+// around it. One colour: an outline, filled when focused. n > 0: its first 3 values as 2 px bars, upright, on a dark strip at its right end
+// (UW_NODE_BARS_W px, 1 px in from the edge; the user, 2026-12-06: zoom 0 shows the wide tile's R1..R3 values), the label in the rest.
+#define UW_NODE_BARS_W 10
+void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small, const uw_bar_t *bar, int n);
+void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
+// A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and its bar.
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator);
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds

@@ -5,7 +5,8 @@
 // The node page: the title (the family's colour), then two tabs, VALUES and PORTS: a module's parameters and its cables are split so the page
 // fits a 128 x 128 screen.
 //   VALUES   the module's pages (2026-11-27: what the main view's EDIT pages had, which this page replaces): a row that picks the page
-//            (left / right: "OSC", "OSC TUNE", "OSC DEST" while it modulates, then SET: the hidden settings and Reset), the page's picture,
+//            (left / right: "OSC", "OSC TUNE", "OSC DEST" while it modulates; SET, the hidden settings and Reset, is behind the cog at the
+//            title's left: up from the tabs, a push; Back comes back to it. The user, 2026-12-05), the page's picture,
 //            then its rows, as on the old pages: push latches a value (the joystick or encoder B changes it), flips a two-state row (a motion
 //            sequencer step's On, a lane's Mode / Pol), asks for Reset; the EG's point and the motion sequencer's lane and step are rows.
 //            A value a modulator drives shows "~" (amber in colour).
@@ -38,7 +39,7 @@
 #define CELLS   9                        // ... its cells: copies 2..4 x Pit, Det, LP
 
 enum { E_TITLE, E_TABS, E_PAGE, E_PIC, E_V0, E_P0 = E_V0 + VALUES,
-       E_MVOX = E_P0 + PORTS, E_MHEAD, E_MLINE, E_MC0 = E_MLINE + LINES, E_COUNT = E_MC0 + CELLS };
+       E_MVOX = E_P0 + PORTS, E_MHEAD, E_MLINE, E_MC0 = E_MLINE + LINES, E_COG = E_MC0 + CELLS, E_COUNT };
 enum { K_TITLE, K_TO, K_INFO, K_S0, K_COUNT = K_S0 + SOURCES };
 _Static_assert(SOURCES == RACK_MAX, "one row per module");
 
@@ -64,9 +65,13 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
 
 /* ---------------- the title and the tabs ---------------- */
 
+static bool cog_enabled(const ui_ctx_t *c);
+#define COG_W 13                                                                   // the cog's room at the title's left
+
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
     r.w -= ui_marks_w(g, c->ui);                                                   // (the corner: the battery, the modifier held)
+    if (cog_enabled(c)) { r.x += COG_W; r.w -= COG_W; }
     if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "STR", is_fm(c) ? "FM synth" : "strings", UC_SRC); return; }
     char name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
@@ -88,15 +93,20 @@ static void tabs_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
 
 static bool on_values(const ui_ctx_t *c) { return c->ui->map_page == 0; }
 
-// The node's page on show: ui->map_mpage of its list (ui_node_page_list), its first when another node's page opens.
+// The node's page on show: ui->map_mpage of its list (ui_node_page_list), its first when another node's page opens; SET (the list's last)
+// is not in the ring: ui->map_set shows it (the cog). *count: the ring's pages.
 static int page_index(synth_ui_t *ui, const rack_t *rack, int node, int *count, int *def) {
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, node, defs);
+    const bool has_set = n > 0 && defs[n - 1] == UI_PAGE_SET;
+    const int ring = n - has_set;
     const uint8_t key = node >= RACK_MAX ? own_key(node) : rack->slot[node].id;
-    if (ui->map_mpage_id != key) { ui->map_mpage_id = key; ui->map_mpage = 0; }
-    if (ui->map_mpage >= n) ui->map_mpage = (uint8_t)(n > 0 ? n - 1 : 0);
-    if (count) *count = n;
-    if (def) *def = n > 0 ? defs[ui->map_mpage] : 0;
+    if (ui->map_mpage_id != key) { ui->map_mpage_id = key; ui->map_mpage = 0; ui->map_set = false; }
+    if (has_set && ui->map_mpage >= ring) { ui->map_set = true; ui->map_mpage = 0; }   // (a jump slot to SET)
+    if (!has_set) ui->map_set = false;
+    if (ui->map_mpage >= ring) ui->map_mpage = (uint8_t)(ring > 0 ? ring - 1 : 0);
+    if (count) *count = ring;
+    if (def) *def = ui->map_set ? UI_PAGE_SET : ring > 0 ? defs[ui->map_mpage] : 0;
     return ui->map_mpage;
 }
 static void page_on_show(synth_ui_t *ui, const rack_t *rack, int node, page_t *pg) {
@@ -105,6 +115,7 @@ static void page_on_show(synth_ui_t *ui, const rack_t *rack, int node, page_t *p
     ui_node_page(rack, node, def, pg);
 }
 static void page_of(const ui_ctx_t *c, page_t *pg) { page_on_show(c->ui, c->rack, node_of(c), pg); }
+void ui_node_page_shown(synth_ui_t *ui, const rack_t *rack, int node, page_t *pg) { page_on_show(ui, rack, node, pg); }
 
 // A row that is one of the module's own values (a bar, the R1..R3 marks, "~"), not a selector or a hand-drawn page's row: its index in v[].
 static int row_param(const page_t *pg, int i) {
@@ -171,16 +182,35 @@ static void page_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     const int i = page_index(c->ui, c->rack, node_of(c), &n, NULL);
     const char *sp = pg.slot == GLOBAL_PAGE ? NULL : strchr(pg.title, ' ');
     char title[28], at[8];
-    snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
-    snprintf(at, sizeof at, "%d/%d", i + 1, n);
+    if (c->ui->map_set) snprintf(title, sizeof title, "%s", sp ? sp + 1 : pg.title);   // (SET: behind the cog, no ring)
+    else snprintf(title, sizeof title, "< %s >", sp ? sp + 1 : pg.title);
+    snprintf(at, sizeof at, c->ui->map_set ? "" : "%d/%d", i + 1, n);
     uw_value_row(g, st, r, title, at, -1.0f, family_of(c), focused ? GUI_FOCUSED : GUI_PLAIN, false, 0, -1.0f);
 }
 static bool page_adjust(const ui_ctx_t *c, int dir) {
     int n;
     page_index(c->ui, c->rack, node_of(c), &n, NULL);
-    if (n > 0) c->ui->map_mpage = (uint8_t)((c->ui->map_mpage + dir + n) % n);
+    if (n > 0 && !c->ui->map_set) c->ui->map_mpage = (uint8_t)((c->ui->map_mpage + dir + n) % n);
     c->ui->latched = false;
     return false;
+}
+
+// The cog at the title's left: a module with hidden settings (a SET page), on VALUES. A push shows SET, its Back the page it was on.
+static bool cog_enabled(const ui_ctx_t *c) {
+    if (is_own(c) || !on_values(c)) return false;
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(c->rack, node_of(c), defs);
+    return n > 0 && defs[n - 1] == UI_PAGE_SET;
+}
+static void cog_activate(const ui_ctx_t *c) {
+    page_index(c->ui, c->rack, node_of(c), NULL, NULL);                            // (settles whose pages they are first)
+    c->ui->map_set = !c->ui->map_set;
+    c->ui->latched = false;
+    c->ui->row = c->ui->map_set ? E_V0 + 1 : E_COG + 1;
+}
+static void cog_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)st; (void)latched;
+    ui_cog_draw(g, r, focused || c->ui->map_set);
 }
 
 static void pic_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
@@ -266,7 +296,8 @@ static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
 }
 
 // Left / right (dir +1 / -1): one step, as on the old pages (the depth in its target's unit, the sampler's File and Slice kept to what
-// exists, a target cycled). The push (dir 0): Reset asks first (the app: ui->reset_id), a two-state row flips, any other row latches.
+// exists, a target cycled). The push (dir 0): Reset asks first (the app: ui->reset_id), a two-state row flips, the sampler's File opens
+// the sample browser (the user, 2026-12-05: left / right only go through the samples already in use), any other row latches.
 static bool value_adjust(const ui_ctx_t *c, int dir) {
     page_t pg;
     page_of(c, &pg);
@@ -275,6 +306,12 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
         if (pg.slot != GLOBAL_PAGE && pg.params[c->arg] == PRM_RESET) {              // (the SET page's last row)
             c->ui->latched = false;
             c->ui->reset_id = slot_of(c)->id;
+            return false;
+        }
+        if (pg.slot != GLOBAL_PAGE && slot_of(c)->type == MOD_SAMPLER && pg.params[c->arg] == MP_SM_FILE) {   // the app opens the browser
+            c->ui->latched = false;
+            c->ui->br_req = BROWSE_SAMPLER;
+            c->ui->br_mod = slot_of(c)->id;
             return false;
         }
         if (ui_page_row_flips(&pg, c->arg + 1)) { c->ui->latched = false; return ui_page_row_step(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, 1); }
@@ -565,6 +602,12 @@ static bool port_adjust(const ui_ctx_t *c, int dir) {
 }
 
 static bool node_back(const ui_ctx_t *c) {
+    if (c->ui->map_set && !c->ui->map_pick) {                                       // SET: back to the page it was on, the cursor on the cog
+        c->ui->map_set = false;
+        c->ui->latched = false;
+        c->ui->row = E_COG + 1;
+        return true;
+    }
     c->ui->row = c->ui->map_at;                                                    // the map, its cursor on this node (element node + 1)
     c->ui->map_at = 0;
     c->ui->latched = false;
@@ -574,6 +617,7 @@ static bool node_back(const ui_ctx_t *c) {
 /* ---------------- the node page's table: all placed by data ---------------- */
 
 #define TITLE_BOX {PL_IN, 0, {0, UN_PX, 0}, {0, UN_PX, 0}, {100, UN_PCT, 0}, {1, UN_ROW, 3}}
+#define COG_BOX   {PL_IN, UI_REF(E_TITLE), {0, UN_PX, 0}, {0, UN_PX, 0}, {COG_W, UN_PX, 0}, {100, UN_PCT, 0}}
 #define TABS_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 1}}
 #define PAGE_BOX  {PL_BELOW, 0, {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
 #define PIC_BOX   {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {28, UN_PCT, 0}}
@@ -608,6 +652,7 @@ static const el_def_t node_el[E_COUNT] = {
     [E_MHEAD] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, mhead_draw, on_multi, NULL, 0, EF_STATIC | MULTI_EL, MHEAD_BOX},
     MLN(0), MLN(1), MLN(2), MLN(3),
     MCL(0, 0), MCL(0, 1), MCL(0, 2), MCL(1, 0), MCL(1, 1), MCL(1, 2), MCL(2, 0), MCL(2, 1), MCL(2, 2),
+    [E_COG]   = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, cog_activate, cog_draw, cog_enabled, NULL, 0, EF_HIDE_WHEN_DISABLED, COG_BOX},
 };
 _Static_assert(VALUES == 6 && PORTS == 10 && LINES == 4 && CELLS == 9, "the tables below list them");
 

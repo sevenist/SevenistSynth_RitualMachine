@@ -1,7 +1,8 @@
 #pragma once
 // Key LED colours by role (app/key_leds.c paints them, the LEDS menu tab edits them: scr_leds.c). Every key gets a role from its function in
 // the key layout (keymap.h); a role has an Idle and an Active colour, each one of LED_PALETTE named colours at a brightness 0..100 %.
-// Active: a note held (Note / Sharp / Root), Shift or Mod held, the menu open, the sequencer running, the keyboard shifted that way (Octave),
+// Note / Sharp / Root: a note with no scale (SETUP > KEYBOARD), Root the Cs; with a scale: Note its notes, Root its root, Off key the others.
+// Active: a note held (Note / Sharp / Root / Off key), Shift or Mod held, the menu open, the sequencer running, the keyboard shifted that way (Octave),
 // a jump slot saved (Jump), a pad sounding (Pad; an empty pad is dark, a muted one shows Back's idle colour), the bank shown (Bank),
 // a value latched (Edit: Latch, Select, Val, Fine, Reset), a zoom that can go that way on the RACK map on show (Zoom), the click on
 // (Tempo's Click; BPM and Tap flash on the beat like Play), the Pads section (Section), Select / Mute held or a pad sounding (Pad fn:
@@ -23,7 +24,7 @@
 extern "C" {
 #endif
 
-typedef enum { LR_NOTE, LR_SHARP, LR_ROOT, LR_SHIFT, LR_MOD, LR_MENU, LR_BACK, LR_PLAY, LR_OCTAVE, LR_JUMP, LR_NAV, LR_PAD, LR_BANK,
+typedef enum { LR_NOTE, LR_SHARP, LR_ROOT, LR_OFFKEY, LR_SHIFT, LR_MOD, LR_MENU, LR_BACK, LR_PLAY, LR_OCTAVE, LR_JUMP, LR_NAV, LR_PAD, LR_BANK,
                LR_EDIT, LR_ZOOM, LR_TEMPO, LR_SECTION, LR_PADFN, LR_REC, LR_JOY,
                LR_KNOB, LR_VOLUME, LR_ENC, LR_NONE, LR_COUNT } led_role_t;
 typedef struct { uint8_t color, pct; } led_shade_t;                 // a palette index and a brightness 0..100
@@ -34,7 +35,7 @@ typedef struct { led_shade_t idle, active; uint8_t value; } led_role_def_t;   //
 void                  led_roles_init(void);                         // the defaults
 const led_role_def_t *led_role(int r);
 void                  led_role_set(int r, led_role_def_t d);
-const char           *led_role_name(int r);                         // "Note", "Sharp", "Root", "Shift" ...
+const char           *led_role_name(int r);                         // "Note", "Sharp", "Root", "Off key" ...
 bool                  led_role_has_active(int r);
 bool                  led_role_is_pot(int r);                        // Knob, Volume: the roles of the pots (the Value setting)
 int                   led_role_of(key_fn_t f);                       // the role of a key with this function

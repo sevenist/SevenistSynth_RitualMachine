@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-static mod_entry_t g_e[MODL_COUNT][CTL_COUNT];          // the set in use
-static unsigned    g_rev, g_user_rev, g_base_rev;       // every change; a User layout's set (keys.cfg holds those); the built-in layouts' (ui.cfg)
+static mod_entry_t g_e[MODL_COUNT][CTL_COUNT];          // the layers as the board shows them: the page's shown (two pages: each its keys)
+static unsigned    g_rev, g_edits;                      // every change of what is shown; the edits (the layout's file compares it)
 
 /* ---------------- the controls ---------------- */
 
@@ -213,79 +213,61 @@ static void set_defaults(void) {
 }
 
 static bool same(const mod_entry_t *a, const mod_entry_t *b);
+static const mod_entry_t k_default = {ME_DEFAULT, ACT_NONE, 0, {MACRO_NONE, 0, 0}, 0, 0, 0};
 
-// The sets not in use: what differs from the defaults, in layer / control order (lc = layer * CTL_COUNT + control).
-typedef struct { uint8_t lc; mod_entry_t e; } mod_diff_t;
-typedef struct { uint8_t n; mod_diff_t d[MODS_DIFFS]; } mod_set_t;
+// The layers of the layout's 4 pages: what differs from the defaults, in no order. A page's own controls: its keys are columns 0..3.
+typedef struct { uint8_t page, lc; mod_entry_t e; } mod_diff_t;        // lc = layer * CTL_COUNT + control
 _Static_assert(MODL_COUNT * CTL_COUNT <= 256, "lc fits a byte");
-static mod_set_t g_sets[MODS_SETS];
-static int       g_set;                                 // the set in use (g_e)
+static mod_diff_t g_d[MODS_DIFFS];
+static int        g_nd;
+static int        g_a, g_b = -1;                        // the pages shown: the left one, the right one (-1: one is shown)
 
-static int diffs(void) {
-    int n = 0;
-    for (int l = 0; l < MODL_COUNT; l++) for (int c = 0; c < CTL_COUNT; c++) n += !same(&g_e[l][c], &g_def[l][c]);
-    return n;
+static int diff_of(int page, int layer, control_id_t c) {
+    const int lc = layer * CTL_COUNT + c;
+    for (int i = 0; i < g_nd; i++) if (g_d[i].page == page && g_d[i].lc == lc) return i;
+    return -1;
 }
-static void store(int k) {                              // g_e -> set k
-    mod_set_t *s = &g_sets[k];
-    s->n = 0;
+static bool put(int page, int layer, control_id_t c, mod_entry_t e) {   // false: no room
+    const int i = diff_of(page, layer, c);
+    if (same(&e, &g_def[layer][c])) { if (i >= 0) g_d[i] = g_d[--g_nd]; return true; }
+    if (i < 0 && g_nd >= MODS_DIFFS) return false;
+    g_d[i < 0 ? g_nd++ : i] = (mod_diff_t){(uint8_t)page, (uint8_t)(layer * CTL_COUNT + c), e};
+    return true;
+}
+// The page and its own control behind a control of the board; false: a key of a column this board does not show.
+static bool own_control(control_id_t c, int *page, control_id_t *own) {
+    int half;
+    *own = keymap_page_ctl(c, &half);
+    *page = half == 1 ? g_b : half == 0 ? g_a : -1;
+    return *page >= 0;
+}
+static void show(void) {
     for (int l = 0; l < MODL_COUNT; l++)
-        for (int c = 0; c < CTL_COUNT && s->n < MODS_DIFFS; c++)
-            if (!same(&g_e[l][c], &g_def[l][c])) s->d[s->n++] = (mod_diff_t){(uint8_t)(l * CTL_COUNT + c), g_e[l][c]};
+        for (int c = 0; c < CTL_COUNT; c++) {
+            int page;
+            control_id_t own;
+            if (!own_control((control_id_t)c, &page, &own)) { g_e[l][c] = k_default; continue; }
+            const int i = diff_of(page, l, own);
+            g_e[l][c] = i >= 0 ? g_d[i].e : g_def[l][own];
+        }
+    g_rev++;
 }
-static void load(int k) {                               // set k -> g_e
-    memcpy(g_e, g_def, sizeof g_e);
-    const mod_set_t *s = &g_sets[k];
-    for (int i = 0; i < s->n; i++) g_e[s->d[i].lc / CTL_COUNT][s->d[i].lc % CTL_COUNT] = s->d[i].e;
-}
-static void switch_to(int k) { if (k != g_set) { store(g_set); g_set = k; load(k); } }   // (no revision: the same layers come back)
-static void changed_set(int k) { g_rev++; if (k != 0) g_user_rev++; else g_base_rev++; }
-static void edited(void) { changed_set(g_set); }   // an entry of the set in use changed
 
 void modifiers_init(void) {
     set_defaults();
     memcpy(g_def, g_e, sizeof g_def);
-    memset(g_sets, 0, sizeof g_sets);
-    g_set = 0;
-    changed_set(0);
+    g_a = 0; g_b = -1;
+    modifiers_clear();
 }
+void modifiers_clear(void) { g_nd = 0; g_edits++; show(); }
+void modifiers_view(int a, int b) { g_a = a; g_b = b; show(); }
+unsigned modifiers_edits(void) { return g_edits; }
 
-void modifiers_reset(void) { memcpy(g_e, g_def, sizeof g_e); edited(); }
-unsigned modifiers_user_rev(void) { return g_user_rev; }
-unsigned modifiers_base_rev(void) { return g_base_rev; }
-
-void modifiers_use_set(int k) {
-    if (k < 0 || k >= MODS_SETS || k == g_set) return;
-    switch_to(k);
-    g_rev++;
-}
-int modifiers_set_in_use(void) { return g_set; }
-
-void modifiers_copy_set(int from, int to) {
-    if (from < 0 || from >= MODS_SETS || to < 0 || to >= MODS_SETS || from == to) return;
-    store(g_set);
-    g_sets[to] = g_sets[from];
-    if (to == g_set) load(to);
-    changed_set(to);
-}
-
-int modifiers_set_to_text(int k, char *buf, int cap) {
-    if (k < 0 || k >= MODS_SETS) { if (cap > 0) buf[0] = 0; return 0; }
-    const int was = g_set;
-    switch_to(k);
-    const int n = modifiers_to_text(buf, cap);
-    switch_to(was);
-    return n;
-}
-
-void modifiers_set_from_text(int k, const char *txt) {
-    if (k < 0 || k >= MODS_SETS) return;
-    const int was = g_set;
-    switch_to(k);
-    modifiers_from_text_begin();
-    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) modifiers_from_line(line);
-    switch_to(was);
-    changed_set(k);
+void modifiers_reset(void) {
+    if (!keymap_own()) return;
+    for (int i = g_nd - 1; i >= 0; i--) if (g_d[i].page == g_a || g_d[i].page == g_b) g_d[i] = g_d[--g_nd];
+    g_edits++;
+    show();
 }
 
 mod_entry_t modifiers_get(int layer, control_id_t c) {
@@ -294,32 +276,23 @@ mod_entry_t modifiers_get(int layer, control_id_t c) {
 }
 
 bool modifiers_set(int layer, control_id_t c, mod_entry_t e) {
-    if (layer < 0 || layer >= MODL_COUNT || c <= CTL_NONE || c >= CTL_COUNT) return false;
-    if (same(&g_e[layer][c], &g_def[layer][c]) && !same(&e, &g_def[layer][c]) && diffs() >= MODS_DIFFS) return false;   // (a set's room)
-    g_e[layer][c] = e;
-    edited();
+    int page;
+    control_id_t own;
+    if (layer < 0 || layer >= MODL_COUNT || c <= CTL_NONE || c >= CTL_COUNT || !own_control(c, &page, &own)) return false;
+    if (same(&e, &g_e[layer][c])) return true;
+    if (!keymap_own() || !put(page, layer, own, e)) return false;
+    g_edits++;
+    show();
     return true;
 }
 
 unsigned modifiers_rev(void) { return g_rev; }
 
-void modifiers_prune(const rack_t *rack) {
-    for (int l = 0; l < MODL_COUNT; l++)
-        for (int c = 0; c < CTL_COUNT; c++) {
-            mod_entry_t *e = &g_e[l][c];
-            if (e->kind == ME_PARAM && e->m.kind == MACRO_MODULE && rack_find(rack, e->m.id) == RACK_NONE) {
-                *e = (mod_entry_t){ME_DEFAULT, ACT_NONE, 0, {MACRO_NONE, 0, 0}};
-                edited();
-            }
-        }
-}
-
 const char *modifiers_layer_name(int layer) { return layer == MODL_BOTH ? "Sh+Mod" : layer == MODL_MOD ? "Mod" : "Shift"; }
 const char *modifiers_layer_mark(int layer) { return layer == MODL_BOTH ? "SM" : layer == MODL_MOD ? "M" : "S"; }
 static const char *layer_word(int layer) { return layer == MODL_BOTH ? "shiftmod" : layer == MODL_MOD ? "mod" : "shift"; }
 
-/* ---------------- ui.cfg ----------------
- *   modifiers                     this file holds the layers (every entry not listed keeps its default, modifiers_init)
+/* ---------------- a layout's file ---------------- (every entry not listed keeps its default, modifiers_init)
  *   shift enca act default        Default (written when the default entry is something else)
  *   shift k1 param cfg spk        a Param: cfg <GENERAL setting>, mod <module id> <param index>, glob <param id>, seq <param id>
  *   mod a3 act page+              an Action: a key function word (keys.cfg's words), or a knob word (rows pages value value4 octave volume)
@@ -381,13 +354,13 @@ bool mapping_parse(const char *line, mapping_t *out) {
     return true;
 }
 
-int modifiers_to_text(char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "modifiers\n");
+int modifiers_page_to_text(int page, char *buf, int cap, int n) {
     for (int l = 0; l < MODL_COUNT; l++)
         for (int i = 0; i < cand_count() && n < cap; i++) {
             const control_id_t c = cand_at(i);
-            const mod_entry_t *e = &g_e[l][c];
-            if (same(e, &g_def[l][c])) continue;
+            const int d = diff_of(page, l, c);
+            if (d < 0) continue;
+            const mod_entry_t *e = &g_d[d].e;
             char ct[16], what[64];
             ctl_token(c, ct, sizeof ct);
             if (e->kind == ME_DEFAULT) {
@@ -406,12 +379,10 @@ int modifiers_to_text(char *buf, int cap) {
             }
             n += snprintf(buf + n, (size_t)(cap - n), "%s %s %s\n", layer_word(l), ct, what);
         }
-    return n < cap ? n : cap - 1;
+    return n < cap ? n : cap;
 }
 
-void modifiers_from_text_begin(void) { set_defaults(); edited(); }
-
-bool modifiers_from_line(const char *line) {
+bool modifiers_page_line(int page, const char *line) {
     char w1[16], w2[16], w3[16];
     int at = 0;
     if (sscanf(line, "%15s %15s %15s %n", w1, w2, w3, &at) != 3 || at == 0) return false;
@@ -424,8 +395,7 @@ bool modifiers_from_line(const char *line) {
         ctl_token(cand_at(i), t, sizeof t);
         if (!strcmp(t, w2)) c = cand_at(i);
     }
-    if (c == CTL_NONE) return false;
-    if (same(&g_e[layer][c], &g_def[layer][c]) && diffs() >= MODS_DIFFS) return false;   // (a set's room: a file edited by hand)
+    if (c == CTL_NONE || (is_key(c) && (c - CTL_KEY_FIRST) % KEY_COLS >= KEYMAP_PAGE_COLS)) return false;   // (a page has 4 columns)
     const char *rest = line + at;
     mod_entry_t e = {ME_ACTION, ACT_NONE, 0, {MACRO_NONE, 0, 0}};
     if (!strcmp(w3, "act")) {
@@ -442,7 +412,7 @@ bool modifiers_from_line(const char *line) {
         if (!modifiers_ctl_is_knob(c) || !mapping_parse(rest, &mp)) return false;
         e = (mod_entry_t){ME_PARAM, ACT_NONE, 0, mp.t, (uint8_t)mapping_min(&mp), (uint8_t)(100 - mapping_max(&mp)), (uint8_t)mp.curve};
     } else return false;
-    g_e[layer][c] = e;
-    edited();
+    if (!put(page, layer, c, e)) return false;
+    g_edits++;                                                   // (shown once the layout is read: modifiers_view)
     return true;
 }

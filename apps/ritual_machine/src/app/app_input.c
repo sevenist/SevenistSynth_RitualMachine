@@ -67,7 +67,7 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
     app_run_action(app, &b, e);
 }
 
-// The top-left function key held for KEYMAP_RESET_HOLD_MS, pressed during the first seconds after power-on: back to the first built-in layout.
+// The top-left function key held for KEYMAP_RESET_HOLD_MS, pressed during the first seconds after power-on: back to Default 1.
 static void key_reset_check(app_t *app, uint32_t now) {
     if (!app->reset_held || now - app->reset_since < KEYMAP_RESET_HOLD_MS) return;
     app->reset_held = false;

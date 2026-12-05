@@ -116,14 +116,20 @@ static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int cou
             const int split = line.w * 9 / 16;
             gui_draw_field(g, st, gui_rect(line.x, line.y, split - st->gap, line.h), tool, NULL, ui->row == SEQ_ROW_TOOL);
             gui_draw_field(g, st, gui_rect(line.x + split, line.y, line.w - split, line.h), scope, NULL, ui->row == SEQ_ROW_SCOPE);
-        } else {
+        } else {                                                // the cog (SEQ SETUP), the Mode, then the step and the run state
+            const int cog_w = 11, mode_w = u8g2_GetStrWidth(g, "Poly") + 6;
+            const gui_rect_t cog = gui_rect(line.x, line.y, cog_w, line.h);
+            ui_cog_draw(g, cog, ui->row == SEQ_ROW_COG);
+            gui_draw_field(g, st, gui_rect(line.x + cog_w + st->gap, line.y, mode_w, line.h), "Poly", NULL, ui->row == SEQ_ROW_MODE);
+            const int sx = line.x + cog_w + mode_w + 2 * st->gap;
+            const gui_rect_t rest = gui_rect(sx, line.y, gui_right(line) - sx, line.h);
             char step[24];
             snprintf(step, sizeof step, "%02d/%02d", cursor + 1, q->steps);
-            gui_draw_field(g, st, line, step, NULL, false);
-            if (q->running && ui->run_anim != GUI_ANIM_INVALID) gui_anim_draw_right(g, st, ui->run_anim, line);
-            else gui_draw_sprite_right(g, st, q->running ? &spr_play : &spr_stop, line);
+            gui_draw_field(g, st, rest, step, NULL, false);
+            if (q->running && ui->run_anim != GUI_ANIM_INVALID) gui_anim_draw_right(g, st, ui->run_anim, rest);
+            else gui_draw_sprite_right(g, st, q->running ? &spr_play : &spr_stop, rest);
             const char *state = ui->seq_erase ? "Erase" : ui->seq_audio ? "Audio" : ui->seq_rec ? "Rec" : NULL;
-            if (state) gui_draw_text_right(g, st, gui_rect(line.x, line.y, line.w - spr_play.w - 2, line.h), state);
+            if (state) gui_draw_text_right(g, st, gui_rect(rest.x, rest.y, rest.w - spr_play.w - 2, rest.h), state);
         }
     }
 }
@@ -203,7 +209,7 @@ static void draw_seq(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const sy
     const int count = tall ? 3 : 1;
     gui_rect_t lines = gui_below(strip, st->gap, count * row_h + (count - 1) * st->gap);
     lines.x = area.x; lines.w = area.w;
-    seq_info(g, st, lines, count, tall ? -1 : (ui->row >= SEQ_ROW_TOOL ? 1 : 0), ui, q, cursor, voice);
+    seq_info(g, st, lines, count, tall ? -1 : ui->row >= SEQ_ROW_COG ? 2 : ui->row >= SEQ_ROW_TOOL ? 1 : 0, ui, q, cursor, voice);
 }
 
 // Timing preview for SEQ SETUP: one tick per step of the first page; every second tick moves right with swing.
@@ -408,7 +414,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 static ui_colour_t tab_accent(tab_t t) {
     switch (t) {
         case TAB_SOUND: case TAB_GENERAL: case TAB_SAMPLES: case TAB_FM_ALGO: case TAB_FM_OP: case TAB_FM_ENV: return UC_SRC;
-        case TAB_KEYS: case TAB_MODS: case TAB_MACROS: case TAB_JOY:                                       return UC_MOD;
+        case TAB_KEYS: case TAB_KEYBOARD: case TAB_MODS: case TAB_MACROS: case TAB_GMACROS: case TAB_JOY:                                      return UC_MOD;
         case TAB_CURVES:                                                                                   return UC_SHP;
         case TAB_LEDS:                                                                                     return UC_FX;
         case TAB_PRESET:                                                                                   return UC_OUT;
@@ -458,7 +464,8 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     int first;
     const int n_pages = synth_ui_view_pages(ui, rack, view, &first);
     int x = header.x + badge + 2;
-    if (n_pages > 1) {
+    const bool ring = ui->in_rack || !ui_page_off_ring(ui, ui->page);      // (SEQ SETUP: behind a cog, no place in the ring)
+    if (n_pages > 1 && ring) {
         char n[24];
         snprintf(n, sizeof n, "%d/%d", (ui->in_rack ? ui->menu_tab : ui->page) - first + 1, n_pages);
         u8g2_DrawStr(g, x, gui_text_center(g, header, n).y, n);
@@ -466,7 +473,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     }
     const int used = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);   // the battery, the modifier held
     const gui_rect_t room = gui_rect(x, header.y, header.x + header.w - used - x, header.h);
-    ui_header_title(g, room, title, n_pages > 1);
+    ui_header_title(g, room, title, n_pages > 1 && ring);
     u8g2_SetDrawColor(g, 1);
 
     if (ui->in_rack) {                           // every tab of the menu is a declarative screen (ui_screen.h)

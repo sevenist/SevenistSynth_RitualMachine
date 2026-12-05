@@ -1,8 +1,10 @@
-// The SOUND tab of the menu (apps/ritual_machine/docs/DESIGN.md ADR-044: GENERAL, SAMPLES and ALGORITHM in one screen): synth type, FM patch, voices,
+// The SOUND tab of the menu (apps/ritual_machine/docs/DESIGN.md ADR-044: GENERAL, SAMPLES and ALGORITHM in one screen): first the preset's rows,
+// as on the PRESETS tab (Load, Save, Save as, Init, Seq: scr_preset.c; the user, 2026-12-05: the map's cog opens this page, the sound and
+// its preset in one place; Back then goes straight back to the map); then synth type, FM patch, voices,
 // master volume (output, speaker and knob mode: SETUP > MACHINE since ADR-046, scr_machine.c); then, Modular only, a sample for the rack (File opens the browser, scr_browse.c, Tgt is
 // the sampler it goes to, New = a new sampler at the end of the rack, Assign does it); then, FM only, the DX7 patch's Algo and Fb and
 // the Op row (left / right pick an operator in the tree, a push opens its page in the main view: OPn, then OPn ENV; ui_pages.c,
-// fm_page_row). The picture on the right follows the part the focus is in: the info box, the file's overview, the operator tree.
+// fm_page_row). The picture on the right follows the part the focus is in: the preset's box, the info box, the file's overview, the operator tree.
 // A declarative screen (see ui_screen.h): list on the left, picture on the right; the list scrolls.
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -10,13 +12,16 @@
 
 /* ---------------- the synth's settings (GENERAL) ---------------- */
 
-// arg = the setting (cfg_param_id_t). Structural changes (type, voices, the patch in FM mode) are applied when the menu closes; the volume is live.
+// arg = the setting (cfg_param_id_t). Structural changes (voices, the patch in FM mode) are applied when the menu closes; the volume is live.
 static const char *cfg_label(const ui_ctx_t *c) { return synth_config_label((cfg_param_id_t)c->arg); }
 static void cfg_value(const ui_ctx_t *c, char *out, int n) { synth_config_format(&c->rack->cfg, (cfg_param_id_t)c->arg, out, (size_t)n); }
 static bool cfg_adjust(const ui_ctx_t *c, int dir) {
+    if (c->arg == CFGP_TYPE) {                                // another engine, with its own sound (the app: app_engine_switch)
+        c->ui->engine_req = (uint8_t)((c->rack->cfg.type + dir + SYNTH_TYPE_COUNT) % SYNTH_TYPE_COUNT + 1);
+        return false;
+    }
     const cfg_effect_t fx = synth_config_adjust(&c->rack->cfg, (cfg_param_id_t)c->arg, dir);
     if (fx == CFG_REBUILD) c->ui->rack_dirty = true;
-    if (c->arg == CFGP_TYPE) c->ui->menu_tab = tab_index_of(c->rack, TAB_SOUND);     // the tab list depends on the synth type
     return fx == CFG_LIVE;
 }
 
@@ -74,25 +79,31 @@ static void op_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_
 static bool op_adjust(const ui_ctx_t *c, int dir) { c->ui->fm_op = (c->ui->fm_op + dir + DX7_OPS) % DX7_OPS; return false; }
 static void op_activate(const ui_ctx_t *c) { synth_ui_open_page(c->ui, c->rack, GLOBAL_PAGE, GP_FM_OP_BASE + c->ui->fm_op); }
 
-enum { EL_SAMPLES = 6, EL_ALGO = 9 };                        // the first element of each part (the picture follows them)
+enum { EL_GENERAL = 5, EL_SAMPLES = 11, EL_ALGO = 14 };     // the first element of each part after the preset's (the picture follows them)
 
 static const el_def_t elements[] = {
-    {"Type",   EL_VALUE,  0, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
-    {"Patch",  EL_VALUE,  1, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
-    {"Voices", EL_VALUE,  2, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
-    {"Glide",  EL_VALUE,  3, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
-    {"Legato", EL_VALUE,  4, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
-    {"Vol",    EL_VALUE,  5, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
-    {"File",   EL_VALUE,  6, 0, 1, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Tgt",    EL_VALUE,  7, 0, 1, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Assign", EL_BUTTON, 8, 0, 1, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Algo",   EL_VALUE,  9, 0, 1, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Fb",     EL_VALUE, 10, 0, 1, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Op",     EL_DIRECT,11, 0, 1, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Load",    EL_BUTTON, 0, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_LOAD,    0},
+    {"Save",    EL_BUTTON, 1, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE,    0},
+    {"Save as", EL_BUTTON, 2, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE_AS, 0},
+    {"Init",    EL_BUTTON, 3, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_INIT,    0},
+    {"Seq",     EL_VALUE,  4, 0, 1, scr_preset_seq_value, scr_preset_seq_adjust, NULL, NULL, NULL, NULL, 0, 0},
+    {"Type",   EL_VALUE,  5, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
+    {"Patch",  EL_VALUE,  6, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
+    {"Voices", EL_VALUE,  7, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
+    {"Glide",  EL_VALUE,  8, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
+    {"Legato", EL_VALUE,  9, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
+    {"Vol",    EL_VALUE, 10, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
+    {"File",   EL_VALUE, 11, 0, 1, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Tgt",    EL_VALUE, 12, 0, 1, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Assign", EL_BUTTON,13, 0, 1, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Algo",   EL_VALUE, 14, 0, 1, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Fb",     EL_VALUE, 15, 0, 1, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Op",     EL_DIRECT,16, 0, 1, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
+_Static_assert(N_ELEMENTS == EL_ALGO + 3, "the parts: the preset (5), the settings (6), the sample (3), the algorithm (3)");
 
-int scr_general_setting(int row) { return row >= 1 && row <= EL_SAMPLES ? elements[row - 1].arg : -1; }
+int scr_general_setting(int row) { return row > EL_GENERAL && row <= EL_SAMPLES ? elements[row - 1].arg : -1; }
 
 // The visible rows follow each other without gaps (a hidden row takes no room).
 static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
@@ -129,6 +140,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         draw_sample_graph(g, box, have ? &in : NULL, -1, 0.0f, true);
         return;
     }
+    if (el < EL_GENERAL) { scr_preset_info(g, st, c->ui, box); return; }
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     draw_synth_info(g, st, box, c->rack);                               // (the battery: the header, and the MACHINE tab's picture)
 }
@@ -136,4 +148,11 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
 // Keep the file inside the catalog.
 static void after_edit(const ui_ctx_t *c) { if (c->ui->smp_cur >= audio_sample_count()) c->ui->smp_cur = 0; }
 
-const screen_def_t scr_sound_screen = {elements, N_ELEMENTS, true, false, layout, NULL, after_edit, draw_extra};   // compact: up to 6 rows fit on a 64 px screen
+// Back, on a SOUND the map's cog opened: the map at once, its cursor on the cog (else as on any tab: the header, then the map).
+static bool back(const ui_ctx_t *c) {
+    if (!c->ui->sound_from_cog) return false;
+    synth_ui_go_home(c->ui, c->rack);
+    return true;
+}
+
+const screen_def_t scr_sound_screen = {elements, N_ELEMENTS, true, false, layout, back, after_edit, draw_extra};   // compact: up to 6 rows fit on a 64 px screen

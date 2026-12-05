@@ -68,6 +68,35 @@ static void chop_ask(app_t *app) {
     popup_ask(&app->popup, "CHOP", t, false, chop_answer, app);
 }
 
+/* ---------------- a pad emptied (the PLAY page's Clear) ---------------- */
+
+static int clear_pad = -1;                                  // the pad asked about
+
+// The pad as a new one: no sample, the default settings. The sample stays in the library; the pad's steps in the patterns stay.
+static void clear_answer(void *ctx, bool yes) {
+    app_t *app = (app_t *)ctx;
+    const int pad = clear_pad;
+    clear_pad = -1;
+    if (!yes || pad < 0) return;
+    pad_default(&app->pads.pad[pad]);
+    app_pad_changed(app, pad);
+    if (app->ui.pad_edit && pads_ui_pad(&app->ui) == pad) { app->ui.pad_row = pads_ui_row(0, PADP_FILE); app->ui.pad_latched = false; }
+    char t[24], a[8];
+    pad_label(pad, a, sizeof a);
+    snprintf(t, sizeof t, "%s is empty", a);
+    popup_info(&app->popup, "PAD", t, 0, audio_millis(), POPUP_INFO_MS);
+}
+
+static void clear_ask(app_t *app) {
+    const int pad = pads_ui_pad(&app->ui);
+    if (pad_empty(&app->pads.pad[pad])) return;
+    char t[POPUP_TEXT_LEN], a[8];
+    pad_label(pad, a, sizeof a);
+    snprintf(t, sizeof t, "Empty %s? Its sample stays in the library.", a);
+    clear_pad = pad;
+    popup_ask(&app->popup, "PAD", t, false, clear_answer, app);
+}
+
 /* ---------------- the section's screens, keys and knobs ---------------- */
 
 // One UI event in the Pads section (scr_pads.c).
@@ -94,7 +123,7 @@ void app_pads_view_go(app_t *app, view_t v) {
     if (app_pads_view(app) == v) return;
     pads_leave(app);
     switch (v) {
-        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; } break;   // (as Select + Play: the pad keys are steps)
+        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; ui->pseq_setup = false; } break;   // (as Select + Play: the pad keys are steps)
         case VIEW_RACK: pads_ui_fx_open(ui, true); break;
         case VIEW_PERFORM: case VIEW_SETUP: synth_ui_view_go(ui, &app->rack, v); ui->row = 1; break;
         default: ui->pad_edit = app->pads_edit_keep; break;
@@ -151,6 +180,7 @@ static void pads_tab_event(app_t *app, ui_event_t ev) {
     if (ev == UI_BACK && ui->row == 0 && !ui->latched) { app_pads_view_go(app, VIEW_EDIT); return; }
     if (synth_ui_handle(ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);   // (MACHINE: Out, Spk)
     if (ui->storage_req) { ui->storage_req = false; app_storage_ask(app); }
+    if (ui->import_req) { ui->import_req = false; app_import_key(app); }
     app_catch_stale = true;
 }
 
@@ -162,6 +192,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
     if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_PAD); }   // the sample row: the browser
     if (app->ui.rack_dirty) fx_changed(app);                // the FX pages edited the chains
     if (app->ui.pad_chop_req) { app->ui.pad_chop_req = false; chop_ask(app); }
+    if (app->ui.pad_clear_req) { app->ui.pad_clear_req = false; clear_ask(app); }
     if (app->ui.pseq_rec_req) { app->ui.pseq_rec_req = false; app_pseq_rec_set(app, !app->prec.armed); }   // the STEPS screen's Rec field
     if (app->ui.pad_render_req) {
         app->ui.pad_render_req = false;

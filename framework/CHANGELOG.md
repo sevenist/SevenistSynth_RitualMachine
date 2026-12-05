@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-04: .wav and .mp3 decoded a piece at a time
+
+- `engine/offline/import.h`: `WavDecoder` and `Mp3Decoder` read through a `ByteSource` and hand out mono q15, for a job that makes a sample on the board (the
+  Ritual Machine's import folder). `note_from_name` (the root note in a file's name) is shared with `tools/smp_convert.cpp`.
+- `engine/offline/minimp3.h`: minimp3 (CC0) with its working memory given by the caller; its changes are named at its top.
+- `engine/sampler/running_peaks.h`: the .smp overview while the length is not known yet (was in the Ritual Machine's recordings).
+- The boards' card: 9 files open at once (was 8).
+
 ## 2026-12-03: `leds_set_brightness` takes a percentage
 
 - `hal_leds.h`: 0 (off) .. 100 % of the board's limit (`HW_LED_MAX_BRIGHTNESS`), so an app need not know the limit. It was 0..255, cut at

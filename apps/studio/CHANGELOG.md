@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-04: RITUAL, the 12 macros of a sound
+
+- **M1 to M12**: macros 13 to 16 are the board's own now (its SETUP > GLOBAL), a preset does not have them. A preset's jump views are kept
+  when it is loaded and saved here.
+
 ## 2026-12-04: RITUAL, Insert takes every cable of that side
 
 - **Insert before...** is between the module and all that goes into it (a Mixer: into that input), **Insert after...** between it and all it

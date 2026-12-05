@@ -30,7 +30,7 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_METRONOME: return app->metronome;
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return app->ui.latched;
         case ACT_ZOOM:   return synth_ui_map_can_zoom(&app->ui, f.arg);
-        case ACT_LAYOUT: return keymap_layout() == KEYMAP_USER + f.arg;      // (its layout is the one on)
+        case ACT_KEY_PAGE: return keymap_shows(f.arg);                        // (its page is shown)
         case ACT_SECTION: return app->section == SECTION_PADS;
         case ACT_PAD_SELECT: return app->in.pad_select;
         case ACT_PAD_MUTE: return app->in.pad_mute;
@@ -116,8 +116,8 @@ static void pot_leds(app_t *app) {
 static key_fn_t key_fn_now(const app_t *app, control_id_t ctl, key_fn_t f) {
     const int layer = app_active_layer(app);
     if (layer < 0 || f.act == ACT_SHIFT || f.act == ACT_MOD) return f;
-    const mod_entry_t me = modifiers_get(layer, ctl);
-    return me.kind == ME_ACTION ? (key_fn_t){me.act, me.arg} : f;
+    const mod_entry_t me = app_layer_entry(app, layer, ctl);
+    return me.kind == ME_ACTION ? keymap_resolve(keymap_key_of(ctl), (key_fn_t){me.act, me.arg}) : f;
 }
 
 void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {

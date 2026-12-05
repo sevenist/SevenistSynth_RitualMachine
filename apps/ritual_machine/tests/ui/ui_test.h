@@ -29,6 +29,7 @@ extern int ui_test_failures;
 
 // The app under test (test_main.c). ui_fresh(): a new app as at power-on (key layout, layers and UI state reset; the RAM card is kept).
 extern app_t ui_app;
+void ui_demo_pattern(void);                 // notes in the pattern (the machine starts with a blank one)
 void ui_fresh(void);
 void ui_stub_ramcard(bool on);              // tools/host/ui_stubs.c
 void ui_board(bool prototype);              // the controls of the prototype (no R knobs, B1..B3, Play, encoder pushes) or every control

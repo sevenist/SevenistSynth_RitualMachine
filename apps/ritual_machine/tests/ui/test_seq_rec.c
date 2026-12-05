@@ -4,7 +4,7 @@
 #include "ui_test.h"
 
 #define SHIFT CTL_BTN_3
-#define KEY(n) ((control_id_t)CTL_KEY(4, (n)))   // the bottom row of "Keys 8x4": note 60 + n
+#define KEY(n) ((control_id_t)CTL_KEY(4 - (n) / 4, (n) % 4))   // the keyboard, 4 a row: note 60 + n
 
 extern int ui_stub_seq_pos, ui_stub_seq_frac;    // tools/host/ui_stubs.c: the step the "engine" plays, how far into it, the steps before it
 extern uint32_t ui_stub_seq_count;
@@ -18,7 +18,7 @@ static void rec(void) {
 static void engine_at(int step, int frac, uint32_t count) { ui_stub_seq_pos = step; ui_stub_seq_frac = frac; ui_stub_seq_count = count; }
 
 TEST(seq_rec_step_entry_writes_notes_and_chords_at_the_cursor) {
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     seq_t *q = &ui_app.seq;
     ev_tap(KEY(0));                                                      // not armed: a key only plays
     CHECK_EQ(q->step[0].note[0], 48);
@@ -59,7 +59,7 @@ TEST(seq_rec_step_entry_writes_notes_and_chords_at_the_cursor) {
 }
 
 TEST(seq_rec_live_writes_the_nearest_step_with_the_held_length) {
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     seq_t *q = &ui_app.seq;
     rec();
     ev_tap(CTL_PLAY);                                                    // Play without Shift: the sequencer runs
@@ -253,7 +253,7 @@ static void rec_choose(int option) {
 
 TEST(seq_rec_list_records_the_patterns_sound_and_asks_where_it_goes) {
     ui_stub_ramcard(false); ui_stub_ramcard(true);
-    ui_fresh();
+    ui_fresh(); ui_demo_pattern();
     seq_t *q = &ui_app.seq;
     // the list closed with Back: nothing
     ev_press(SHIFT); ev_tap(CTL_PLAY); ev_release(SHIFT);

@@ -182,6 +182,7 @@ int sim_samples_init(void) {
             { std::lock_guard<std::mutex> lk(g_io_mx); engine_synth_io_pump(); }
             for (int k = 0; k < 8 && engine_synth_capture_step(); k++) {}  // a recording: what waits in its ring
             for (int k = 0; k < 8 && engine_synth_render_step(); k++) {}   // a processing job, a few chunks between the loader's reads
+            for (int k = 0; k < 8 && engine_synth_import_step(); k++) {}   // the import folder
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });

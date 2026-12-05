@@ -106,6 +106,7 @@ int  audio_rate(void)                                            { return engine
 void audio_pad_push(int pad)                                     { engine_synth_pad_push(pad); }
 void audio_pad_release(int pad)                                  { engine_synth_pad_release(pad); }
 void audio_pads_stop(void)                                       { engine_synth_pads_stop(); }
+void audio_preview(int i)                                        { engine_synth_preview(i); }
 uint64_t audio_pads_playing(void)                                { return engine_synth_pads_playing(); }
 int32_t audio_pad_position(int pad)                              { return engine_synth_pad_position(pad); }
 int audio_sample_onsets(int i, uint32_t *f, uint16_t *s, int max) { return engine_synth_sample_onsets(i, f, s, max); }
@@ -113,6 +114,12 @@ int64_t audio_sample_zero(int i, uint32_t frame, int dir)        { return engine
 bool audio_render_start(const char *s, const char *d, int op, int a, int a2) { return engine_synth_render_start(s, d, op, a, a2); }
 int audio_render_poll(int *percent)                              { return (int)engine_synth_render_poll(percent); }
 void audio_render_done(void)                                     { engine_synth_render_done(); }
+bool audio_import_look(void)                                     { return engine_synth_import_look(); }
+bool audio_import_start(void)                                    { return engine_synth_import_start(); }
+void audio_import_stop(void)                                     { engine_synth_import_stop(); }
+void audio_import_cancel(void)                                   { engine_synth_import_cancel(); }
+int audio_import_poll(audio_import_t *out)                       { return engine_synth_import_poll(out); }
+void audio_import_done(void)                                     { engine_synth_import_done(); }
 void sim_samples_hide(int index);
 void audio_sample_hide(int index)                                { sim_samples_hide(index); }
 uint32_t audio_millis(void)                                     { return dev ? engine_synth_millis() : SDL_GetTicks(); }   // no audio device: the sequencer still runs

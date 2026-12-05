@@ -1545,3 +1545,70 @@ tests by index, the map's levels), DEVELOPING.md's screens and the README's feat
 - "The color matching on parameter edit is wrong": the module page drew a value R1..R3 drive in that knob's colour at 35 %, and the
   modulated mark as an amber line that read as a full R1 bar. Now a bar in the LED's own colour, as the map's wide tiles, and an amber "~".
 
+### ADR-055: Each engine its own sound; global macros; keyboard layouts of four pages; a scale and a direction for the keyboard (Accepted; user choices of 2026-12-04; built on branch `graph-routing`; host-tested, NOT flashed)
+
+**Context.** The user, after trying ADR-054 on HWV2: "the engines should all have their own preset, loading modular loads the last modular
+preset, including nodes, jump views, and preset macros; separate macro 1-12 and 13-16 to sound macros and global macros; take the actual
+layout (user layout 1 - 2) to make them the default one; we need some space to configure the keyboard, like a scale selector and different
+orientations; global macros in the settings section; the joystick control part of the preset". Before, one rack was shared by the four
+types (an FM sound kept the Modular's modules it did not play), the jump slots and the layers of the built-in layouts were in `ui.cfg`.
+
+**Decision** (asked and answered the same day):
+1. **An engine's sound comes back as it was left**, unsaved edits and the preset's name included (not the preset as last saved). `app_preset.c`:
+   the text of each engine's sound is kept in memory (16 KB, PSRAM), so that it works with no card, and on the card as
+   `synth_<engine>.cfg`; `synth.cfg` is the one that plays. The first time an engine plays it starts new: Modular the startup patch, the
+   others their voice into a delay and a reverb (`rack_init_engine`).
+2. **Presets**: a folder per engine, the browser shows them all; a preset of another engine goes to it. The jump slots are in the sound.
+3. **M1..M12 are the sound's, M13..M16 the machine's** (Shift + Mod + K1..K4, SETUP > GLOBAL, `ui.cfg`). A global macro drives what every sound
+   has: the machine's settings, the clock, M1..M12 (`synth_ui_macro_takes`); never a module's value, never another global one. A sound
+   macro drives anything but a global one, so there is no loop.
+4. **A keyboard layout is 4 pages**; HWV2 shows one, HWV1 two (the page key switches the pair). Each page has its own Shift / Mod layers. Two
+   layouts in flash, four on the card only, so one layout is in memory. Default 1's pages 1 and 2 are the user's own, read from their card.
+5. **The keyboard** (scale, root, In key or Chromatic, Straight / From top / Vertical) is the machine's: it does not change with the sound or
+   the page. A page says which keys are the keyboard (the function "Keys", with octaves) and the block they make is laid out.
+
+**Chosen by me, to correct:**
+- Default 1's pages 3 (the keyboard an octave up) and 4 (navigation, the tempo), Shift + F4 and Mod + F4 to them; Default 2, the keyboard on
+  every page (the user: "I propose, you correct").
+- Editing a Default layout goes to the first **free** User one, and is refused when the four are used (it wrote over the one chosen last).
+  Erase frees one. A layout made before the card showed up never replaces one of the card's.
+- HWV1 has no Play, B1..B3 and only four function keys: they are the page's buttons there (Shift, Menu, Back, Play), as before, so no page key:
+  SETUP > KEYS > Page, or a key given KPg.
+- In Pads a layer entry that goes to a page does nothing: Shift + F4 is Pads' Shift + Play there.
+- A layer entry learned on a module's value stays when the sound has no such module (it was cleared, which would have erased it from the
+  layout at each change of sound), and says so.
+- The sequences are free of the presets, "but they can link" (the user): a sound has the number of one of the 8 patterns (`pat 3`, PRESETS > Seq),
+  taken when it is kept or its engine comes back, not while the browser tries it (`app_seq_link`); a missing pattern is blank. No link
+  leaves the sequencer alone. XY mode is off after a sound is loaded, as before; its bindings are the sound's.
+- What is not read any more: the `jump` lines and layers of an old `ui.cfg`, an old `keys.cfg`, macros 13..16 of an old preset.
+
+### ADR-056: The card's import folder: .wav / .mp3 converted on the machine (Accepted; user choices of 2026-12-04; built on branch `graph-routing`; host-tested, NOT flashed)
+
+**Context.** `import/` was made on every card and nothing read it: samples were cooked on the PC. The user: "make the import folder usable; when
+putting new samples, prompt the user for conversion; for over 10 new samples make the check quick (maybe a hash or the dir size); for less than 10
+convert them on loading".
+
+**Decision:**
+1. **The sources stay; a list says what was converted** (the user, 2026-12-05: "stays here, indexed in a file, synced with converted files";
+   first built as a move to `import/done`). `import/converted.txt`: a line per file, its path below `import/`, a tab, the sample it became, or
+   "(not readable)". The check reads the list into memory (an FNV-1a 64 hash per line, sorted) and walks `import/`'s names: no sound file is
+   opened, nothing is compared with the library (looking a name up in a folder of 1800 files costs 0.4 s on the board, a directory entry about
+   0.4 ms). A file is new when the list does not hold its path (the case ignored, as FAT does). The same look rewrites the list without the
+   lines whose file has gone (`.tmp`, then renamed; a rewrite cut between the delete and the rename is finished at the next start). A line
+   deleted by hand: that file again, as a new sample. Not followed: a file changed under the same name (its size would need a stat per file:
+   the same 0.4 s), a sample deleted from the library. Rejected: the folder's size (FAT keeps none).
+2. **Up to 10 files: at once. More: asked**, as it can take minutes. A No is kept as the count and an FNV hash of the names (`import.cfg`): the same
+   files are not asked about at the next start, another one among them is. SETUP > MACHINE > Import converts them whenever wanted.
+3. **In the background**, on the card's thread, as a recording and an EDIT job: a small piece (one 8 KB write at most) when the streams have nothing
+   waiting. It waits while one of those two runs. Looked at after the start, so the pads' samples come first.
+4. **Cut at any moment, nothing is lost**: the new file is `.tmp` until its header is written, the list's line comes last. A card that goes ends the
+   run; a card that is full ends it with an error; the file starts again next time.
+5. **The decoders are the library's** (`engine/offline/import.h`): the .wav in 4 KB pieces, the .mp3 with minimp3 (CC0, copied into the engine: the 16 KB it
+   put on the stack are the caller's now, the card task has 8 KB). Compared with the desktop's converter on 8 files: the same length, 1 LSB at most.
+
+**Chosen by me, to correct:**
+- Exactly 10 is converted without a question. A loose file goes to the library's folder `Import`, a folder keeps its name.
+- A library sample is never replaced: `kick 2`. Names: 47 characters with the folders, which get 30 (the innermost that fit); `~` becomes `-`, an
+  accented letter `_`.
+- MP3 wants 45 KB of PSRAM while a run that meets one lasts, the list 9 bytes a line; without them the run stops and says so. FATFS holds 9 files open (was 8: the streams' 6, the
+  import's 2, one for a settings file or a header).

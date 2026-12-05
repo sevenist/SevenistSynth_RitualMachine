@@ -719,6 +719,26 @@ static void pad_event(int idx, int pad) {
 void engine_synth_pad_push(int pad)    { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_PUSH, pad); }
 void engine_synth_pad_release(int pad) { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_RELEASE, pad); }
 void engine_synth_pads_stop(void)      { pad_event(PADS_STOP, 0); }
+
+// The sample browser's preview: the catalog's sample `index` once, on its own (Engine::preview: after the master, in either section);
+// its bank slot loaded first if it has none (its head, the rest streams). index < 0: stop.
+void engine_synth_preview(int index) {
+    if (!ready()) return;
+    Synth &s = s_synth;
+    std::lock_guard<std::mutex> lk(s.mx);
+    int slot = -1;
+    if (index >= 0) {
+        if (index >= s.cat_n || !s.bank_on || s.cat()[index].pending) return;
+        if (s.slot_of[index] < 0) {
+            char path[AUDIO_NAME_MAX + 8];
+            std::snprintf(path, sizeof path, "%s.smp", s.cat()[index].name);
+            s.slot_of[index] = static_cast<int16_t>(s.bank().load(path, 150));
+        }
+        slot = s.slot_of[index];
+        if (slot < 0) return;
+    }
+    s.eng.preview(slot);
+}
 uint64_t engine_synth_pads_playing(void) { return ready() && s_synth.pads_mode ? pads_playing() : 0; }
 int32_t engine_synth_pad_position(int pad) { return ready() && s_synth.pads_mode ? pads_position(pad) : -1; }
 

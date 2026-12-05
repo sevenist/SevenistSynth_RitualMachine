@@ -678,7 +678,7 @@ bool synth_ui_macro_step(synth_params_t *params, seq_t *seq, rack_t *rack, const
 }
 
 bool synth_ui_macro_add(synth_ui_t *ui, int k, const macro_t *t) {
-    if (k < 0 || k >= SYNTH_UI_MACROS || mac_add(ui->macro, k, ctl_map_plain(*t)) < 0) return false;
+    if (k < 0 || k >= SYNTH_UI_MACROS || !synth_ui_macro_takes(k, t) || mac_add(ui->macro, k, ctl_map_plain(*t)) < 0) return false;
     ui->knob_key[SYNTH_UI_KNOB_MACRO + k] = -1;         // the next movement applies at once
     return true;
 }
@@ -828,10 +828,10 @@ void synth_ui_catch_refresh(synth_ui_t *ui, synth_params_t *params, seq_t *seq, 
 // The macros start on the first filter's cutoff and resonance and the first LFO's rate (one destination each), when the rack has them.
 void macros_default(synth_ui_t *ui, const rack_t *rack) {
     s_ui = ui;
-    float pos[SYNTH_UI_MACROS];                                     // where each was last set is kept (synth_ui_init forgets it)
-    for (int k = 0; k < SYNTH_UI_MACROS; k++) pos[k] = ui->macro[k].pos;
-    memset(ui->macro, 0, sizeof ui->macro);
-    for (int k = 0; k < SYNTH_UI_MACROS; k++) { ui->macro[k].color = synth_ui_macro_default_color(k); ui->macro[k].pos = pos[k]; }
+    float pos[SYNTH_UI_SOUND_MACROS];                               // where each was last set is kept (synth_ui_init forgets it)
+    for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) pos[k] = ui->macro[k].pos;
+    memset(ui->macro, 0, SYNTH_UI_SOUND_MACROS * sizeof ui->macro[0]);   // (the global macros are the machine's)
+    for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) { ui->macro[k].color = synth_ui_macro_default_color(k); ui->macro[k].pos = pos[k]; }
     int fl = RACK_NONE, lf = RACK_NONE;
     for (int i = 0; i < rack->count; i++) {
         if (rack->slot[i].type == MOD_FILTER && fl == RACK_NONE) fl = i;
@@ -982,6 +982,11 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         if (seq_page && (e == UI_NAV_UP || e == UI_NAV_DOWN || e == UI_NAV_LEFT || e == UI_NAV_RIGHT) && seq_nav(ui, seq, e)) return false;
         if (seq_page && (e == UI_LATCH || e == UI_SELECT) && ui->row > 0) {   // the push: the tool, or the selected note added / removed
             if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
+            if (ui->row == SEQ_ROW_COG) {                                       // the cog: SEQ SETUP (its Back: here)
+                synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
+                return false;
+            }
+            if (ui->row == SEQ_ROW_MODE) return false;                           // (one mode so far)
             if (ui->row == SEQ_ROW_TOOL || ui->row == SEQ_ROW_SCOPE) {
                 seq_tool_apply(seq, ui->seq_tool, ui->seq_scope, ui->cursor, ui->seq_msg, (int)sizeof ui->seq_msg);
                 if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
@@ -1001,6 +1006,12 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
             return changed;
         }
         if (ui->latched && e == UI_BACK) { ui->latched = false; return false; }   // Back releases first
+        if (e == UI_BACK && ui_page_off_ring(ui, ui->page)) {      // SEQ SETUP: back to the SEQUENCER page, on its cog
+            synth_ui_go(ui, rack, SYNTH_GO_SEQ);
+            ui->row = SEQ_ROW_COG;
+            ui_view_note(ui, rack);
+            return false;
+        }
         if (e == UI_BACK) {                                         // then climbs: a row to the header; the header home (the map)
             if (ui->row > 0) { ui->row = 0; return false; }
             synth_ui_go_home(ui, rack);

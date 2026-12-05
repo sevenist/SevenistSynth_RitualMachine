@@ -31,10 +31,10 @@ New-Item -ItemType Directory -Force $objDir | Out-Null
 # ---- samples: samples_src/*.wav|*.mp3 -> samples/*.smp (and optionally to the TF card) ----
 if (-not $NoSamples -and (Test-Path samples_src)) {
     $conv = "build/smp_convert.exe"
-    $inputs = @("$fw/tools/smp_convert.cpp", "$fw/host/sample_convert.h", "$fw/engine/sampler/smp_format.h") | ForEach-Object { Get-Item $_ }
+    $inputs = @("$fw/tools/smp_convert.cpp", "$fw/host/sample_convert.h", "$fw/engine/sampler/smp_format.h", "$fw/engine/offline/import.cpp") | ForEach-Object { Get-Item $_ }
     if (-not (Test-Path $conv) -or ($inputs | Where-Object { $_.LastWriteTime -gt (Get-Item $conv).LastWriteTime })) {
         $log = Join-Path $env:TEMP "smp_convert_cc.log"
-        $p = Start-Process g++ -ArgumentList @("-O2", "-std=c++17", "-I$fw", "-I$lib/minimp3", "$fw/tools/smp_convert.cpp", "-o", $conv) -NoNewWindow -PassThru -Wait -RedirectStandardError $log -RedirectStandardOutput "$log.out"
+        $p = Start-Process g++ -ArgumentList @("-O2", "-std=c++17", "-I$fw", "-I$lib/minimp3", "$fw/tools/smp_convert.cpp", "$fw/engine/offline/import.cpp", "-o", $conv) -NoNewWindow -PassThru -Wait -RedirectStandardError $log -RedirectStandardOutput "$log.out"
         if ($p.ExitCode -ne 0) { Get-Content $log | ForEach-Object { Write-Host $_ }; Write-Host "Sample converter build FAILED" -ForegroundColor Red; exit 1 }
     }
     & $conv samples_src samples

@@ -122,10 +122,16 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
 
 extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
                           scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_preset_screen,
-                          scr_machine_screen, scr_map_screen, scr_node_screen, scr_pick_screen;
+                          scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen;
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);
+// The PRESETS tab's pieces, which the SOUND tab shows too (its first rows, the map's cog: the user, 2026-12-05): a button's push (the
+// element's arg: PRESET_REQ_*), the Seq row, the box that names the preset.
+void scr_preset_request(const ui_ctx_t *c);
+void scr_preset_seq_value(const ui_ctx_t *c, char *out, int n);
+bool scr_preset_seq_adjust(const ui_ctx_t *c, int dir);
+void scr_preset_info(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t box);
 // The focus a node's page opens on (ui->row): its first value row; the MULTI page (its table, no rows): Vox.
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
 int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob, LEDs)

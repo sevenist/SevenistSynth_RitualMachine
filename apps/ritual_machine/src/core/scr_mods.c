@@ -4,7 +4,7 @@
 // Learn (knobs only) goes back to the pages and the next push on a row makes that row's parameter the knob's target; Reset
 // puts every layer back to the defaults. The chord Shift + Mod + turning a knob learns too, for the layer shown here (while that knob's
 // Sh+Mod entry is Default).
-// On the right: the controls with their function in the layer, the selected one highlighted. Saved in ui.cfg by itself (core/ui_settings.c).
+// On the right: the controls with their function in the layer, the selected one highlighted. Saved with their page of the key layout (core/keymap.h).
 // A declarative screen (see ui_screen.h).
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"

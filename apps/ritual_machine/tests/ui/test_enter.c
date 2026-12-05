@@ -80,3 +80,68 @@ TEST(enter_flips_a_two_state_row) {
     CHECK_EQ(ui_app.ui.bank->chain_on, !was);
     CHECK(!ui->latched);
 }
+
+// The user, 2026-12-05: left / right on a Sampler's File only go through the samples already in use; a push opens the sample browser,
+// the highlighted file plays on the sampler, a push keeps it, Back puts the sampler's own back.
+TEST(a_push_on_a_samplers_file_opens_the_browser) {
+    ui_fresh();
+    synth_ui_t *ui = &ui_app.ui;
+    rack_t *r = &ui_app.rack;
+    CHECK(rack_insert(r, r->count, MOD_SAMPLER));
+    const int sm = r->count - 1;
+    r->slot[sm].v[MP_SM_FILE] = 1;                                      // demo0
+    r->slot[sm].v[MP_SM_SLICE] = 1;
+    synth_ui_rebuild_pages(ui, r);
+    CHECK(ui_open_node_row(sm, MP_SM_FILE) > 0);
+    ev_tap(CTL_JOY_RIGHT);                                              // right: the next file, no browser
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_FILE], 2);
+    CHECK(!ui->br_open);
+    r->slot[sm].v[MP_SM_SLICE] = 1;
+    ev_tap(CTL_JOY_SW);                                                 // a push: the browser, on the sampler's file
+    CHECK_EQ(ui->br_open, BROWSE_SAMPLER);
+    CHECK(!ui->latched);
+    CHECK_EQ(ui->br_cur, 2);                                            // kit/ demo0 demo1
+    ev_turn(CTL_ENC_A, 1);                                              // demo2: once it rests, on the sampler (the keys play it)
+    ev_idle(30);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_FILE], 3);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_SLICE], 0);
+    ev_tap(CTL_BTN_2);                                                  // Back: the sampler as it was
+    CHECK(!ui->br_open);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_FILE], 2);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_SLICE], 1);
+    ev_tap(CTL_JOY_SW);
+    ev_turn(CTL_ENC_A, -1);                                             // demo0, chosen before it rested
+    ev_tap(CTL_JOY_SW);
+    CHECK(!ui->br_open);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_FILE], 1);
+    CHECK_EQ((int)r->slot[sm].v[MP_SM_SLICE], 0);
+    CHECK_EQ(ui->map_at, sm + 1);                                       // back on its node page
+}
+
+// The user, 2026-12-05: outside the Pads a sample could not be heard from the browser. Encoder A's push plays the highlighted one on its own;
+// a move, or the browser closing, stops it.
+extern int ui_stub_preview, ui_stub_previews;
+TEST(encoder_a_push_in_the_browser_plays_the_sample_on_its_own) {
+    ui_fresh();
+    synth_ui_t *ui = &ui_app.ui;
+    rack_t *r = &ui_app.rack;
+    CHECK(rack_insert(r, r->count, MOD_SAMPLER));
+    const int sm = r->count - 1;
+    r->slot[sm].v[MP_SM_FILE] = 1;
+    synth_ui_rebuild_pages(ui, r);
+    CHECK(ui_open_node_row(sm, MP_SM_FILE) > 0);
+    ev_tap(CTL_JOY_SW);                                                 // the browser, on demo0
+    CHECK_EQ(ui->br_open, BROWSE_SAMPLER);
+    const int n = ui_stub_previews;
+    ev_tap(CTL_ENC_A_SW);                                               // listen
+    CHECK_EQ(ui_stub_previews, n + 1);
+    CHECK(ui_stub_preview >= 0);
+    CHECK_EQ(ui->br_open, BROWSE_SAMPLER);                              // (still browsing)
+    ev_turn(CTL_ENC_A, 1);                                              // a move: it stops
+    CHECK_EQ(ui_stub_preview, -1);
+    ev_tap(CTL_ENC_A_SW);
+    CHECK(ui_stub_preview >= 0);
+    ev_tap(CTL_BTN_2);                                                  // Back: stopped too
+    CHECK(!ui->br_open);
+    CHECK_EQ(ui_stub_preview, -1);
+}

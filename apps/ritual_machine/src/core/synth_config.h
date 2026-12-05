@@ -22,7 +22,7 @@ typedef enum {
 } synth_type_t;
 
 #define FM_PATCH_COUNT 128      // the 128 DX7 factory patches
-#define LED_PCT_MIN 15           // under it the dim idle colours fall under the LEDs' lowest step and go dark (the user, 2026-12-04)
+int synth_config_led_level(int pct);   // the LEDs' level nearest to a brightness in %: Eco 20, Low 40, Medium 60, High 100 (the user, 2026-12-04), as that %
 #define SYNTH_MAX_VOICES 8      // Modular / FM
 #define SYNTH_STR_MAX_VOICES 32 // Strings (the engine's ceiling, ENGINE_MAX_VOICES)
 
@@ -50,7 +50,7 @@ typedef struct {
     float   volume;      // master volume 0..2 (applied at the very end of the chain, after the master effects)
     uint8_t mono;        // 0 = stereo output, 1 = (L + R) / 2 on both channels
     uint8_t speaker;     // built-in loudspeaker level in 5 % steps: 0 = off (amplifier shut down), 1..20 = 5..100 % (the board scales the channel that feeds it)
-    uint8_t led_pct;     // the LEDs' brightness in % of the board's limit, LED_PCT_MIN .. 100 in 5 % steps (hal_leds.h leds_set_brightness)
+    uint8_t led_pct;     // the LEDs' brightness in % of the board's limit, one of the four levels (synth_config_led_level; hal_leds.h leds_set_brightness)
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;
 
@@ -58,6 +58,8 @@ typedef struct {
 typedef enum { CFG_UNCHANGED, CFG_LIVE, CFG_REBUILD } cfg_effect_t;
 
 void synth_config_init(synth_config_t *c);
+// The machine's settings (volume, output, speaker, knob mode, LEDs) copied into c: a sound replaced as a whole keeps them.
+void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from);
 
 // dir = +1 / -1. Returns whether anything changed and whether the synth must be rebuilt.
 cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir);

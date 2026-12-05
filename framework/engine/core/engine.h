@@ -91,6 +91,11 @@ public:
         return true;
     }
 
+    // [CONTROL] a sample heard on its own (the sample browser's preview, 2026-12-05): bank slot `slot` played once at its own pitch, outside
+    // the graph, added after the master output like the click; slot < 0 stops it. Needs the Sampler module registered (register_sampler_modules)
+    // and a SampleBank (Memory::bank); the player is made at the first call (a Sampler: its 48 KB ring from the bulk heap).
+    bool preview(int slot);
+
     void render(q15 *l, q15 *r);                        // [AUDIO] exactly kBlock frames
     int active_voices() const;
 
@@ -166,7 +171,10 @@ private:
     std::atomic<uint32_t> pseq_taken_{0};
     std::atomic<uint64_t> pseq_where_{0};
     std::atomic<uint64_t> seq_where_{0};                // bit 63 = a step plays; count << 16 | step << 8 | fraction
-    void transport_block(q15 *l, q15 *r);               // [AUDIO] the click into the output, then the clock moves on
+    void transport_block(q15 *l, q15 *r);               // [AUDIO] the preview and the click into the output, then the clock moves on
+    std::atomic<Module *> preview_{nullptr};            // the preview's Sampler (made on the control thread, before its first command)
+    bool preview_on_ = false;                           // audio thread
+    VoiceState preview_vs_;
 #ifdef ENGINE_PROFILE
     ProfEntry prof_[kProfMax] = {};
     int prof_n_ = 0;

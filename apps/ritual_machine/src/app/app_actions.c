@@ -26,11 +26,18 @@ static void ui_messages(app_t *app) {
 
 // Gives the UI one event; pushes the sound to the audio side when a value changed.
 void app_ui_event(app_t *app, ui_event_t ev) {
-    if (app->ui.br_open) { browse_ui_event(&app->ui, ev, audio_millis()); app->dirty = true; return; }   // the sample browser is on top
+    if (app->ui.br_open) {                                                                                   // the sample browser is on top
+        const int was = app->ui.br_cur;
+        browse_ui_event(&app->ui, ev, audio_millis());
+        app_browse_listen(app, was);
+        app->dirty = true;
+        return;
+    }
     if (in_pads(app)) { app_pads_event(app, ev); return; }
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
-    if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_RACK); }                             // the SAMPLES tab's File row
+    if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
     if (app->ui.storage_req) { app->ui.storage_req = false; app_storage_ask(app); }                            // the MACHINE tab's Storage
+    if (app->ui.import_req) { app->ui.import_req = false; app_import_key(app); }                               // ... its Import
     if (app->ui.reset_id) { const uint8_t id = app->ui.reset_id; app->ui.reset_id = 0; app_module_reset_ask(app, id); }   // a cog's Reset
     ui_messages(app);
     app->dirty = true;
@@ -45,9 +52,9 @@ static void ui_event_n(app_t *app, int n, ui_event_t down_or_next, ui_event_t up
     if (n > 16) n = 16;
     if (app->ui.br_open || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
     for (int i = 0; i < n && !app->ui.br_req; i++) changed |= synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev);
-    if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_RACK); }
+    if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }
     if (changed) audio_set_params(&app->rack, &app->params);
-    ui_messages(app);                                       // (a value stepped may say something: "Copied to User 2")
+    ui_messages(app);                                       // (a value stepped may say something)
     app->dirty = true;
     app_catch_stale = true;
 }
@@ -193,15 +200,16 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
             break;
         case ACT_VALUE_RESET:  if (!in_pads(app) || app->ui.in_rack) value_reset(app); break;
-        case ACT_LAYOUT:                                    // a User layout: its keys and its layers, saved at once (keys.cfg)
-            if (b->arg >= 0 && b->arg < KEYMAP_USERS) {
-                keymap_select(KEYMAP_USER + b->arg);
-                if (!keymap_save()) snprintf(app->status, sizeof app->status, "Keys not saved (no card)");
-                popup_info(&app->popup, "LAYOUT", keymap_layout_name(keymap_layout()), 0, audio_millis(), POPUP_INFO_MS);
-                app_catch_stale = true;
-                app->dirty = true;
-            }
+        case ACT_KEY_PAGE: {                                // another page of the key layout: its keys and its layers
+            char t[24];
+            keymap_go_page(b->arg);
+            if (keymap_two_pages()) snprintf(t, sizeof t, "Pages %d + %d", keymap_page() + 1, keymap_page() + 2);
+            else snprintf(t, sizeof t, "Page %d", keymap_page() + 1);
+            popup_info(&app->popup, "KEYS", t, 0, audio_millis(), POPUP_INFO_MS);
+            app_catch_stale = true;
+            app->dirty = true;
             break;
+        }
         case ACT_ZOOM:                                      // (the RACK map on show; elsewhere nothing)
             if (synth_ui_map_zoom(&app->ui, n)) app->dirty = true;
             ui_messages(app);
@@ -297,6 +305,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             app->in.octave += n;
             if (app->in.octave < KEYBOARD_OCTAVE_MIN) app->in.octave = KEYBOARD_OCTAVE_MIN;
             if (app->in.octave > KEYBOARD_OCTAVE_MAX) app->in.octave = KEYBOARD_OCTAVE_MAX;
+            app->ui.kb_octave = (int8_t)app->in.octave;
             snprintf(app->status, sizeof app->status, "Octave %+d", app->in.octave);
             break;
         case ACT_PAGE_KNOB:
@@ -350,7 +359,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             else {
                 synth_ui_target_describe(NULL, NULL, &app->rack, &m, name, sizeof name, NULL, 0);
                 if (synth_ui_macro_add(&app->ui, b->arg, &m)) snprintf(x, sizeof x, "+ %s (%d of %d)", name, app->ui.macro[b->arg].n, SYNTH_UI_MACRO_DESTS);
-                else { snprintf(x, sizeof x, "%s", app->ui.macro[b->arg].n >= SYNTH_UI_MACRO_DESTS ? "Full (8 destinations)" : "Already in it"); repeat = e.kind == IN_VALUE; }
+                else { snprintf(x, sizeof x, "%s", app_macro_refused(app, b->arg, &m)); repeat = e.kind == IN_VALUE; }
             }
             if (!repeat || !popup_info_showing(&app->popup)) popup_info(&app->popup, t, x, 0, audio_millis(), LEARN_INFO_MS);
             synth_ui_macro_describe(&app->ui, &app->rack, b->arg, app->status, (int)sizeof app->status);

@@ -46,8 +46,12 @@ typedef struct {
 // The SEQUENCER page's rows (handle_seq, draw_seq; ADR-042 decisions 25-28): the values on its info lines that encoder A picks for
 // encoder B: the selected note and its step's values, then the quick edit tools: Tool picks one, On its scope (core/seq.h). The
 // joystick picks the step and the note of its chord (ui->cursor, ui->seq_voice: seq_nav), its push adds / removes that note or,
-// on Tool / On, runs the tool.
-enum { SEQ_ROW_NOTE = 1, SEQ_ROW_LEN, SEQ_ROW_VEL, SEQ_ROW_PROB, SEQ_ROW_RATCHET, SEQ_ROW_TOOL, SEQ_ROW_SCOPE, SEQ_ROWS = SEQ_ROW_SCOPE };
+// on Tool / On, runs the tool. Then the bottom line's cog (a push: SEQ SETUP, whose Back comes back to it; the user, 2026-12-05) and
+// the sequencer's Mode (only Poly so far: the others are to come, CONTINUE.md).
+enum { SEQ_ROW_NOTE = 1, SEQ_ROW_LEN, SEQ_ROW_VEL, SEQ_ROW_PROB, SEQ_ROW_RATCHET, SEQ_ROW_TOOL, SEQ_ROW_SCOPE, SEQ_ROW_COG, SEQ_ROW_MODE,
+       SEQ_ROWS = SEQ_ROW_MODE };
+// SEQ SETUP: a page of the main view behind the SEQUENCER page's cog, not in the SEQ view's ring (left / right, the page list).
+bool ui_page_off_ring(const synth_ui_t *ui, int idx);
 // The PATTERNS page's rows (handle_seq_pat): the pattern that plays (while it runs: the one that follows it), the chain on / off, its
 // length, the entry shown and the pattern that entry plays.
 enum { PAT_ROW_PAT = 1, PAT_ROW_CHAIN, PAT_ROW_LEN, PAT_ROW_SLOT, PAT_ROW_IS, PAT_ROWS = PAT_ROW_IS };
@@ -66,8 +70,8 @@ void synth_ui_seq_view(const synth_ui_t *ui, const seq_t *q, int *first, int *lo
 #define PRM_TPRM 101
 #define PRM_RESET 102      // the cog's last row: Reset (every value of the module back to its default, asked first)
 
-// The values are saved in ui.cfg (jump slots): never reorder. TAB_FM_OP / TAB_FM_ENV are no longer shown (the operators have main-view pages).
-typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX /* removed: row M (ADR-041) */, TAB_SAMPLES, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_MAP /* a tab of its own on 2026-11-17 only: now the RACK tab */ } tab_t;   // append only: jump slots save these values (GENERAL, SAMPLES, ALGORITHM: now SOUND, ADR-044)
+// The values are saved with a sound (jump slots): never reorder. TAB_FM_OP / TAB_FM_ENV are no longer shown (the operators have main-view pages).
+typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX /* removed: row M (ADR-041) */, TAB_SAMPLES, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_MAP /* a tab of its own on 2026-11-17 only: now the RACK tab */, TAB_GMACROS, TAB_KEYBOARD } tab_t;   // append only: jump slots save these values (GENERAL, SAMPLES, ALGORITHM: now SOUND, ADR-044)
 
 // FM pages (global pages, ui_pages.c): FM SYNTH (Patch, Algo, Fb, Vol), then per operator OPn (Lvl, Crs, Fine, Fix) and OPn ENV (Pt, Lvl, Time).
 // The page def of operator k: GP_FM_OP_BASE + k and GP_FM_ENV_BASE + k.
@@ -91,6 +95,8 @@ void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out);
 #define UI_PAGE_SET   0x7F
 int  ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]);
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out);     // def UI_PAGE_SET: the hidden settings, then Reset
+// The page a node's page shows now (scr_node.c: ui->map_mpage of the ring, or SET behind the cog: ui->map_set).
+void ui_node_page_shown(synth_ui_t *ui, const rack_t *rack, int node, page_t *pg);
 // Any node's pages (nav_graph.h's node numbers): a module's (the two above), the AMP's (the global AMP ENV and AMP CURVE) or the voice's
 // (FM: FM SYNTH and each operator's two pages; Strings: its four and AMP ENV): their defs are global page defs, out->slot GLOBAL_PAGE.
 // 0 pages: a node with no page.
@@ -118,6 +124,8 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack);    // remembers where the
 // a painted 16/view_<name> icon replaces it); returns its width. The title centred in `room` ("< TITLE >" with arrows; tighter, then
 // without them, when it does not fit; clipped to the room).
 int  ui_view_badge(u8g2_t *g, int x, int y, int h, view_t v, bool focused);
+// A cog (the map's corner, the SEQUENCER page, a node page: the screen's settings behind it), dim, or filled when `on`.
+void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on);
 void ui_header_title(u8g2_t *g, gui_rect_t room, const char *title, bool arrows);
 
 /* ---- ui_input.c ---- */

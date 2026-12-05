@@ -107,8 +107,11 @@ static void activate_el(const screen_def_t *s, const ui_ctx_t *c, int i) {
     const el_def_t *e = &s->el[i];
     if (!el_enabled(s, c, i) || !e->activate) return;
     const ui_ctx_t x = ctx_for(s, c, i);
+    const int tab = c->ui->menu_tab;
+    const bool in = c->ui->in_rack;
     e->activate(&x);
     if (s->after_edit) s->after_edit(c);
+    if (c->ui->menu_tab != tab || c->ui->in_rack != in) return;          // it went to another screen (the map's cog): the focus is that one's
     fix_focus(s, c);
 }
 
@@ -286,7 +289,8 @@ const screen_def_t *screen_for_tab(tab_t t) {
         case TAB_SOUND:   return &scr_sound_screen;
         case TAB_KEYS:    return &scr_keys_screen;
         case TAB_MODS:    return &scr_mods_screen;
-        case TAB_MACROS:  return &scr_macros_screen;
+        case TAB_MACROS: case TAB_GMACROS: return &scr_macros_screen;
+        case TAB_KEYBOARD: return &scr_keyboard_screen;
         case TAB_CURVES:  return &scr_curves_screen;
         case TAB_LEDS:    return &scr_leds_screen;
         case TAB_JOY:     return &scr_joy_screen;

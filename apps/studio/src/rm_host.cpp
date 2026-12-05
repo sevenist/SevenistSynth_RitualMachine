@@ -347,7 +347,7 @@ float target_norm(const Sound &s, const ctl_target_t &t) {
     switch (t.kind) {
     case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); return k == RACK_NONE ? -1.f : module_norm(s.rack, k, t.prm); }
     case MACRO_GLOBAL: return param_is_continuous(static_cast<param_id_t>(t.prm)) ? param_norm(&s.params, static_cast<param_id_t>(t.prm)) : -1.f;
-    case MAC_KIND_MACRO: return t.prm < SYNTH_UI_MACROS ? s.ui.macro[t.prm].pos : -1.f;
+    case MAC_KIND_MACRO: return t.prm < SYNTH_UI_SOUND_MACROS ? s.ui.macro[t.prm].pos : -1.f;
     default: return -1.f;
     }
 }
@@ -366,7 +366,7 @@ bool set_target_norm(Sound &s, const ctl_target_t &t, float v) {
 }
 
 void macro_turn(Sound &s, int k, float pos) {
-    if (k < 0 || k >= SYNTH_UI_MACROS) return;
+    if (k < 0 || k >= SYNTH_UI_SOUND_MACROS) return;
     mac_apply(s.ui.macro, curves_bank(), k, std::clamp(pos, 0.f, 1.f), dest_set, &s);
     s.ui.macro[k].pos = std::clamp(pos, 0.f, 1.f);
 }

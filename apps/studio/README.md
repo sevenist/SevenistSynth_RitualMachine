@@ -16,7 +16,7 @@ worked with the mouse and the keyboard. It has four tabs:
   can be exported as a SynthLab synth (C++ that runs on the board) or as the Ritual Machine engine's graph, with a list of the
   modules the engine still lacks.
 - **RITUAL**: the Ritual Machine's synth as its rack, a graph of modules and cables (as the board's map draws it; FM, Strings and
-  Input: their voice in front of it), every module's values as knobs, its 16 macros. It plays through the Ritual Machine's own engine and saves the board's own preset files, on
+  Input: their voice in front of it), every module's values as knobs, its 12 macros. It plays through the Ritual Machine's own engine and saves the board's own preset files, on
   the simulator's card and on the board's card in a card reader.
 
 Every edit of every tab can be undone (Ctrl+Z) and redone (Ctrl+Y). A right click opens a menu wherever there is something to do.
@@ -211,8 +211,8 @@ The status line at the bottom says what the control under the pointer is and wha
 **RITUAL** (the Ritual Machine's presets)
 
 - **The layout:** on the left the modules (by kind) and the preset's block; in the middle the general settings (Voices, Glide,
-  Legato) with the **CPU bar**, the rack and the selection's values; on the right the 16 macros, in the board's 4 layers of 4 (the knobs alone, with
-  Shift, with Mod, with both), and the selected macro's destinations.
+  Legato) with the **CPU bar**, the rack and the selection's values; on the right the 12 macros of a sound, in the board's layers of 4 (the knobs alone, with
+  Shift, with Mod; 13 to 16 are the board's own), and the selected macro's destinations.
 - **Send to the board** (the preset block's Board row, Ctrl+B): the sound as it is here (saved or not) goes to the board over its USB
   serial port, the board's dev command `pput`: written to its card as `presets/<name>.preset`, then loaded as its PRESETS page loads
   one, so it plays at once. Board: the port (the ESP32's own USB, VID 303A, by itself; the arrows pick another). The port is opened

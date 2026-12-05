@@ -30,8 +30,8 @@ TEST(views_the_selector_above_the_page_selector_steps_through_every_view) {
     }
     ev_tap(CTL_JOY_LEFT);
     CHECK_EQ(view(), VIEW_SETUP);
-    ev_tap(CTL_JOY_DOWN);                                               // down: the page selector (SETUP has five tabs)
-    CHECK(!ui_app.ui.view_sel && ui_app.ui.row == 0 && on_tab(TAB_KEYS));
+    ev_tap(CTL_JOY_DOWN);                                               // down: the page selector (SETUP has seven tabs)
+    CHECK(!ui_app.ui.view_sel && ui_app.ui.row == 0 && on_tab(TAB_KEYBOARD));
     ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_LEFT);                           // PRESETS has one page: down goes to its first row
     CHECK_EQ(view(), VIEW_PRESETS);
     ev_tap(CTL_JOY_DOWN);
@@ -41,11 +41,10 @@ TEST(views_the_selector_above_the_page_selector_steps_through_every_view) {
 TEST(views_page_rings_stay_in_their_view) {
     ui_fresh();
     char t[32];
-    CHECK_EQ(ui_app.ui.page_count, 3);                                 // the main view: the SEQ view's three pages
-    ev_tap(MENU);                                                       // SEQ: SEQUENCER, SEQ SETUP, PATTERNS, around
+    CHECK_EQ(ui_app.ui.page_count, 3);                                 // the main view: the SEQ view's three pages ...
+    ev_tap(MENU);                                                       // ... SEQUENCER and PATTERNS around (SEQ SETUP: behind the cog)
     ui_app.ui.row = 0;
     CHECK(synth_ui_shows_seq(&ui_app.ui));
-    ev_tap(CTL_JOY_RIGHT); ui_page_title(t, (int)sizeof t); CHECK_STR(t, "SEQ SETUP");
     ev_tap(CTL_JOY_RIGHT); ui_page_title(t, (int)sizeof t); CHECK_STR(t, "PATTERNS");
     ev_tap(CTL_JOY_RIGHT); CHECK(synth_ui_shows_seq(&ui_app.ui));
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);              // RACK: RACK (the map) and SOUND
@@ -57,9 +56,9 @@ TEST(views_page_rings_stay_in_their_view) {
     ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_DOWN);    // PERFORM: MACROS and JOY (ADR-046 decision 3)
     CHECK(on_tab(TAB_MACROS));
     ev_tap(CTL_JOY_RIGHT); CHECK(on_tab(TAB_JOY));
-    ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_DOWN);   // SETUP: KEYS, LEDS, MODIFIERS, CURVES, MACHINE
-    static const tab_t setup[] = {TAB_KEYS, TAB_LEDS, TAB_MODS, TAB_CURVES, TAB_MACHINE, TAB_KEYS};
-    for (int k = 0; k < 6; k++) { CHECK(on_tab(setup[k])); ev_tap(CTL_JOY_RIGHT); }
+    ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_DOWN);   // SETUP
+    static const tab_t setup[] = {TAB_KEYBOARD, TAB_KEYS, TAB_MODS, TAB_GMACROS, TAB_LEDS, TAB_CURVES, TAB_MACHINE, TAB_KEYBOARD};
+    for (int k = 0; k < 8; k++) { CHECK(on_tab(setup[k])); ev_tap(CTL_JOY_RIGHT); }
 }
 
 TEST(views_each_is_shown_where_it_was_left) {
@@ -100,7 +99,7 @@ TEST(views_back_climbs_a_row_the_header_then_home) {
     CHECK(node >= 1);
     ev_tap(BACK);
     CHECK(ui_app.ui.row == node && synth_ui_at_home(&ui_app.ui, &ui_app.rack));
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ_SETUP);          // SEQ SETUP, row 1
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_PATTERNS);           // PATTERNS, row 1
     CHECK(view() == VIEW_SEQ && ui_app.ui.row == 1);
     ev_tap(BACK);
     CHECK(view() == VIEW_SEQ && ui_app.ui.row == 0);
@@ -130,14 +129,14 @@ TEST(views_rack_edits_are_applied_at_once_with_the_menu_open) {
 
 extern int ui_stub_card_reader;
 
-TEST(views_machine_tab_holds_out_spk_knob_leds_and_storage) {
+TEST(views_machine_tab_holds_out_spk_knob_leds_import_and_storage) {
     ui_fresh();
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE);
     CHECK(on_tab(TAB_MACHINE) && ui_app.ui.row == 1);
     const screen_def_t *s = screen_for_tab(TAB_MACHINE);
-    CHECK_EQ(s->n, 5);
+    CHECK_EQ(s->n, 6);
     CHECK_STR(s->el[0].label, "Out"); CHECK_STR(s->el[1].label, "Spk"); CHECK_STR(s->el[2].label, "Knob"); 
-    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Storage");
+    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Import"); CHECK_STR(s->el[5].label, "Storage");
     const int knob = ui_app.rack.cfg.knob_mode;
     ui_app.ui.row = 3;
     ev_turn(CTL_ENC_B, 1);                                              // Knob: Catch <-> Direct
@@ -145,14 +144,14 @@ TEST(views_machine_tab_holds_out_spk_knob_leds_and_storage) {
     macro_t m;                                                          // a live setting: a learnable target, as on SOUND
     ui_app.ui.row = 2;
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_SPEAKER);
-    ui_app.ui.row = 5;
+    ui_app.ui.row = 6;
     CHECK(!synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
     const int calls = ui_stub_card_reader;
     ev_tap(CTL_JOY_SW);                                                 // Storage: asked, No first
     CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK && !ui_app.popup.queue[0].yes);
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_stub_card_reader, calls);
-    for (int row = 1; row <= 5; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
+    for (int row = 1; row <= 6; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
 }
 
 TEST(views_jump_slot_to_machine_and_back_to_a_seq_page) {
@@ -200,7 +199,7 @@ TEST(views_pads_ring_from_the_top_of_the_grid_keeps_the_section) {
     CHECK(ui_app.ui.in_rack && view() == VIEW_SETUP && ui_app.section == SECTION_PADS);
     ev_tap(CTL_JOY_DOWN);                                               // down: its page selector, then its rows
     CHECK(!ui_app.ui.view_sel && ui_app.ui.row == 0);
-    ev_tap(CTL_JOY_RIGHT);
+    for (int k = 0; k < 4; k++) ev_tap(CTL_JOY_RIGHT);
     CHECK(on_tab(TAB_LEDS));
     ev_tap(CTL_JOY_DOWN);
     CHECK(ui_app.ui.row >= 1 && on_tab(TAB_LEDS));

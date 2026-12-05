@@ -16,8 +16,10 @@ extern char g_storage_buf[STORAGE_FILE_MAX];
 // The folders of a Ritual Machine card, relative to its root. Parents come before their children (they are created in this order).
 #define STORAGE_DIR_SAMPLES "system/samples"         // the sample library (*.smp)
 #define STORAGE_DIR_CONFIG  "system/config"          // settings files (keys.cfg ...)
-#define STORAGE_DIR_IMPORT  "import"                 // .wav / .mp3 dropped here to be imported
+#define STORAGE_DIR_IMPORT  "import"                 // .wav / .mp3 put here become samples (app_import.c); they stay, listed in IMPORT_LIST_FILE
 #define STORAGE_DIR_PRESETS "presets"                // racks and patches
+#define IMPORT_FILE         STORAGE_DIR_CONFIG "/import.cfg"     // the files of import/ the user wants to keep for later (app_import.c)
+#define IMPORT_LIST_FILE    STORAGE_DIR_IMPORT "/converted.txt"  // the files of import/ already converted, and the sample of each (import_job.cpp)
 #define STORAGE_FOLDERS     {"system", STORAGE_DIR_SAMPLES, STORAGE_DIR_CONFIG, STORAGE_DIR_IMPORT, STORAGE_DIR_PRESETS}
 #define STORAGE_FOLDER_COUNT 5
 

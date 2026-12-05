@@ -130,6 +130,17 @@ heaps before and after the section switch.
 | `lcd init`, `lcd reset` | (HWV2) the panel's setup sequence again, run by the display task: `init` without SWRESET (what the boot animation's end sends, for a panel that missed its setup at power-on), `reset` with it (the display goes white until it ends). The panel is blank after it, and the next frame (press a key) is sent whole. A white screen that comes back with it: the panel missed its setup at the start |
 | `codec start` | (HWV2) the ES8388's setup again, unmuted if the loading screen is over, then the `diag` codec line |
 
+### The RACK map's layout (UI test)
+
+| Command | Does |
+| --- | --- |
+| `force` | prints the map's layout numbers (`src/core/nav_force.h`): `[CMD] force rest_out 20 rest 34 ...` |
+| `force NAME VALUE` | changes one, live: the map settles again from where it is. Names and ranges: `rest_out` / `rest` / `rest_in` (px between two boxes an audio cable joins, at zoom -1 / 0 / 1, 2..200, 300 for `rest_in`), `gap_out` / `gap` / `gap_in` (px kept between two boxes, 0..40, 60 for `gap_in`), `push` 0..5, `pull` 0..0.2, `strong` 0..1, `weak` 0..1, `mod` 0..4, `cross` 0..2, `damp` 0.1..0.98 (their meaning: `docs/UI.md`, the RACK map). A wrong name or value answers `[CMD] force: no NAME, or out of its range` |
+| `force spawn`, `force defaults` | the map laid out from scratch; the firmware's numbers back (and laid out from scratch). Nothing is saved: a restart brings the defaults back |
+
+A page with a slider per number: `C:\.platformio\penv\Scripts\python.exe apps/ritual_machine/tools/force_tune/force_tune.py`, then http://localhost:8766
+(snapshots, the set as C text for `k_defaults`, a serial console; `--demo` without a board).
+
 ### Popups (UI test)
 
 | Command | Does |

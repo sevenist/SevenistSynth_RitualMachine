@@ -201,12 +201,13 @@ static void open_map(void) {
     ui_app.ui.row = 0;
 }
 #define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the menu's item i (0 Edit, 1 Insert, 2 Add mod ...: scr_map.c)
+#define COG_ROW (MENU_ROW(23))                         // ... and of the cog, after the menu's 23 items
 static ui_ctx_t ctx(void) { return (ui_ctx_t){&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq}; }
 
 TEST(the_rack_tab_is_the_map) {
     ui_fresh();
     CHECK(screen_for_tab(TAB_RACK) == &scr_map_screen);
-    CHECK_EQ(tab_count(&ui_app.rack), 10);
+    CHECK_EQ(tab_count(&ui_app.rack), 12);
     CHECK(tab_index_of(&ui_app.rack, TAB_MAP) < 0);                             // (a tab of its own for a day: no longer)
     CHECK(screen_for_tab(TAB_MAP) == &scr_map_screen);                          // a jump slot saved on it still lands on the map
 }
@@ -214,13 +215,13 @@ TEST(the_rack_tab_is_the_map) {
 TEST(the_joystick_walks_the_nodes_and_a_push_opens_the_nodes_page) {
     open_map();
     const ui_ctx_t c = ctx();
-    app_draw_frame(&ui_app);                                                      // (no header: the cursor is always on a node)
-    CHECK_EQ(ui_app.ui.row, 1);
+    app_draw_frame(&ui_app);                                                      // (no header: the cursor is always on a node: the top one)
+    CHECK(ui_app.ui.row >= 1 && ui_app.ui.row <= NAV_NODES);
     screen_event(&scr_map_screen, &c, UI_NAV_DOWN);                              // down the signal: a module further down
     CHECK(ui_app.ui.row >= 2);
     CHECK(ui_app.ui.row - 1 < ui_app.rack.count);
     for (int k = 0; k < 8; k++) screen_event(&scr_map_screen, &c, UI_NAV_UP);
-    CHECK(ui_app.ui.row >= 1 && ui_app.ui.row <= 4);                              // up and up: a node of the top layer, and it stays
+    CHECK_EQ(ui_app.ui.row, COG_ROW);                                             // up and up: the top layer, then the cog, and it stays
     ui_app.ui.row = 1;
     screen_event(&scr_map_screen, &c, UI_LATCH);                                  // a push: the node's menu, Edit first
     CHECK(ui_app.ui.rack_menu);
@@ -317,29 +318,38 @@ static void open_node(int slot) {
     ui_app.ui.map_mpage = 0; ui_app.ui.map_mpage_id = 0;
     ui_app.ui.latched = false;
 }
-static void node_page(page_t *pg) {
-    int defs[UI_NODE_PAGES];
-    ui_module_page_list(&ui_app.rack, ui_app.ui.map_at - 1, defs);
-    ui_module_page(&ui_app.rack, ui_app.ui.map_at - 1, defs[ui_app.ui.map_mpage], pg);
-}
+static void node_page(page_t *pg) { ui_node_page_now(pg); }
 
-TEST(a_node_page_turns_through_the_modules_pages_then_its_settings) {
+// SET behind the cog at the title's left (the user, 2026-12-05): the page picker turns through the module's pages only.
+TEST(a_node_page_turns_through_the_modules_pages_and_its_cog_shows_the_settings) {
     map_on_sample_rack();
-    open_node(1);                                                                   // the filter: FILTER, FILT ENV, FILT CRV, SET
+    open_node(1);                                                                   // the filter: FILTER, FILT ENV, FILT CRV; SET
     int defs[UI_NODE_PAGES];
     CHECK_EQ(ui_module_page_list(&ui_app.rack, 1, defs), 4);
     CHECK_EQ(defs[3], UI_PAGE_SET);
     ui_app.ui.row = 3;                                                              // the page picker
     page_t pg;
-    for (int k = 1; k <= 4; k++) {
+    for (int k = 1; k <= 3; k++) {
         ev(UI_NAV_RIGHT);
         node_page(&pg);
-        CHECK_EQ(ui_app.ui.map_mpage, k % 4);
+        CHECK_EQ(ui_app.ui.map_mpage, k % 3);
     }
     CHECK(strstr(pg.title, "FILTER") != NULL);                                      // round to the first again
-    ev(UI_NAV_LEFT);
+    ev(UI_NAV_RIGHT);                                                               // FILT ENV
+    ev(UI_NAV_UP); ev(UI_NAV_UP);                                                   // the tabs, then the cog
+    CHECK(!ui_app.ui.map_set);
+    ev(UI_LATCH);                                                                   // its push: SET, on its first row
     node_page(&pg);
+    CHECK(ui_app.ui.map_set);
     CHECK(pg.count == 3 && pg.params[0] == MP_FL_FMQ && pg.params[1] == MP_FL_CLIP && pg.params[2] == PRM_RESET); // SET: FMq, Clip, then Reset
+    ui_app.ui.row = 3;
+    ev(UI_NAV_RIGHT);                                                               // no ring on SET
+    CHECK(ui_app.ui.map_set);
+    ev(UI_BACK);                                                                    // Back: the page it was on, the cursor on the cog
+    node_page(&pg);
+    CHECK(!ui_app.ui.map_set && ui_app.ui.map_mpage == 1 && ui_app.ui.map_at == 2);
+    ev(UI_BACK);                                                                    // then the map
+    CHECK_EQ(ui_app.ui.map_at, 0);
     open_node(0);                                                                   // another module: its first page
     node_page(&pg);
     CHECK_EQ(pg.def, 0);
@@ -474,22 +484,24 @@ static void colours_on(canvas_t *cv) {
     u8g2_t *g = canvas_u8g2(cv);
     CHECK(ui_colour(g));
     CHECK(!ui_colour(ui_app.display));
-    ui_app.ui.row = 0;
+    ui_app.ui.row = 2;                                                             // (the view on the filter: the oscillators and the LFO around it)
+    ui_app.ui.now_ms = 0;                                                          // (no clock: the view there at once)
     synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
-    nav_graph_t gr;                                                                // where the tiles float (scr_map.c: the map from x 2, y 2)
-    nav_build(&gr, &ui_app.rack);
-    nav_place(&gr, &(nav_metrics_t){128 - 4, 28, 14, 4, 4});
-    #define BAND(i) canvas_get(cv, 2 + gr.node[i].x, 2 + gr.node[i].y + 5)       // a tile's family band: its left 2 px
-    CHECK_EQ(BAND(0), ui_rgb(UC_SRC));                                              // OC1: the source's green
-    CHECK_EQ(BAND(2), ui_rgb(UC_SRC));                                              // OC2, branch 2
-    CHECK_EQ(BAND(1), ui_rgb(UC_SHP));                                              // FL1 under OC1: a shaper's violet
-    CHECK_EQ(BAND(3), ui_rgb(UC_MOD));                                              // LF1, a modulator's amber
-    #undef BAND
+    int src = 0, shp = 0, mod = 0, fx = 0;                                         // the boxes, filled with their family's colour
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++) {
+            const uint16_t px = canvas_get(cv, x, y);
+            src += px == ui_rgb(UC_SRC); shp += px == ui_rgb(UC_SHP); mod += px == ui_rgb(UC_MOD); fx += px == ui_rgb(UC_FX);
+        }
+    CHECK(src > 2 * 150);                                                          // OC1, OC2: the source's green (a box: about 200 px)
+    CHECK(shp > 150);                                                              // FL1: a shaper's violet
+    CHECK(mod > 150);                                                              // LF1, a modulator's amber
+    CHECK(fx > 2 * 150);                                                           // DL, RV
     CHECK_EQ(canvas_get(cv, 127, 100), ui_rgb(UC_BG));                             // the background
     ui_app.ui.map_at = 2;                                                          // the filter's page: its title in the shaper's colour
     ui_app.ui.row = 5;
     synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
-    CHECK_EQ(canvas_get(cv, 1, 1), ui_rgb(UC_SHP));
+    CHECK_EQ(canvas_get(cv, 14, 1), ui_rgb(UC_SHP));                               // (right of the cog)
     ui_colour_attach(NULL);
     CHECK(!ui_colour(g));
 }
@@ -558,6 +570,7 @@ TEST(the_zoom_widens_the_map_and_keeps_the_cursor_in_view) {
     ui_colour_attach(&cv);
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
+    ui_app.ui.now_ms = 0;                                                          // (no clock: the view on the cursor at once)
     if (DISPLAY_HEIGHT >= 160)
         for (int i = 0; i < NAV_NODES; i++) {
             if (g.node[i].kind == NODE_NONE) continue;
@@ -567,7 +580,7 @@ TEST(the_zoom_widens_the_map_and_keeps_the_cursor_in_view) {
         }
     ui_colour_attach(NULL);
     CHECK(synth_ui_map_zoom(&ui_app.ui, -5));                                      // out, stopped at the smallest graph
-    CHECK_EQ(ui_app.ui.map_zoom, -2);
+    CHECK_EQ(ui_app.ui.map_zoom, -1);
     CHECK(synth_ui_map_zoom(&ui_app.ui, 2));
     ui_app.ui.map_at = 1;                                                          // a node's page: no zoom
     CHECK(!synth_ui_map_zoom(&ui_app.ui, 1));
@@ -578,9 +591,9 @@ TEST(the_zoom_widens_the_map_and_keeps_the_cursor_in_view) {
 static void line_graph(nav_force_t *f) {
     nav_force_init(f, 62, 54, 8, 5.5f, 24, 150);
     for (int i = 0; i < 9; i++) nav_force_put(f, i, 60 + (float)(i % 2), 50);
-    for (int i = 0; i + 1 < 6; i++) nav_force_spring(f, i, i + 1, NAV_STRONG);
-    nav_force_spring(f, 6, 2, NAV_WEAK);
-    nav_force_spring(f, 7, 0, NAV_STRONG);
+    for (int i = 0; i + 1 < 6; i++) nav_force_audio(f, i, i + 1, NAV_STRONG);
+    nav_force_mod(f, 6, 2, NAV_WEAK);
+    nav_force_mod(f, 7, 0, NAV_STRONG);
 }
 
 TEST(the_force_graph_pushes_the_nodes_apart_and_comes_to_rest) {
@@ -604,7 +617,7 @@ TEST(the_force_graph_pushes_the_nodes_apart_and_comes_to_rest) {
     static nav_force_t chain;                                                      // 16 nodes in a row, cables 31 px: past 128 px
     nav_force_init(&chain, 62, 54, 12, 8, 31, 0.26f * 31 * 31);
     for (int i = 0; i < 16; i++) nav_force_put(&chain, i, 62 + (float)(i % 4), 54 + (float)(i / 4));
-    for (int i = 0; i + 1 < 16; i++) nav_force_spring(&chain, i, i + 1, NAV_STRONG);
+    for (int i = 0; i + 1 < 16; i++) nav_force_audio(&chain, i, i + 1, NAV_STRONG);
     while (nav_force_step(&chain)) {}
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     for (int i = 0; i < 16; i++) {
@@ -613,8 +626,61 @@ TEST(the_force_graph_pushes_the_nodes_apart_and_comes_to_rest) {
     CHECK(x1 - x0 > 128 || y1 - y0 > 160);
 }
 
-// Zoomed out on a full rack: the graph is bigger than the screen and the view follows the cursor: on every node, -1 and -2, its outline
-// is on the map (the cursor's colour inside the map's part).
+// The cables make the forces (the user, 2026-12-05: "audio cables are inserted on top and bottom of a box, and modulations are on the left
+// or right, so many modulators don't crowd the left side"). Boxes of the map's zoom 0 (24 x 12), its numbers.
+static void boxes(nav_force_t *f) {
+    nav_tune_defaults();
+    nav_force_init(f, 60, 60, 12, 6, nav_tune.rest[1], nav_tune.push * 28 * 28);
+}
+static float span(float a, float b) { return a > b ? a - b : b - a; }
+
+TEST(an_audio_cable_puts_its_target_under_its_source) {
+    static nav_force_t f;
+    boxes(&f);
+    nav_force_put(&f, 0, 60, 60);
+    nav_force_put(&f, 1, 75, 50);                                                  // started beside it, a little above
+    nav_force_audio(&f, 0, 1, NAV_STRONG);
+    nav_force_settle(&f);
+    CHECK(f.y[1] - f.y[0] > 2 * f.hh);                                             // below
+    CHECK(span(f.x[1], f.x[0]) < f.hw);                                            // ... under it
+}
+
+// A path that splits and joins again (0 into 1 and 2, both into 3), started all in one column: 1 and 2 end side by side, on one row,
+// neither hiding the other's cables.
+TEST(two_parallel_paths_sit_side_by_side) {
+    static nav_force_t f;
+    boxes(&f);
+    for (int i = 0; i < 4; i++) nav_force_put(&f, i, 60 + (float)(i == 2), 40 + 12 * (float)i);
+    nav_force_audio(&f, 0, 1, NAV_STRONG);
+    nav_force_audio(&f, 0, 2, NAV_STRONG);
+    nav_force_audio(&f, 1, 3, NAV_STRONG);
+    nav_force_audio(&f, 2, 3, NAV_STRONG);
+    nav_force_settle(&f);
+    CHECK(span(f.y[1], f.y[2]) < f.hh);
+    CHECK(span(f.x[1], f.x[2]) >= 2 * f.hw);
+    CHECK(f.y[1] > f.y[0] && f.y[3] > f.y[1] && f.y[3] > f.y[2]);
+}
+
+// Four modulators of one module, all started on its left: two end on its left, two on its right, each pair one above the other.
+TEST(the_modulators_of_a_module_share_its_two_sides) {
+    static nav_force_t f;
+    boxes(&f);
+    nav_force_put(&f, 0, 60, 60);
+    for (int i = 1; i <= 4; i++) {
+        nav_force_put(&f, i, 20 + (float)i, 40 + 10 * (float)i);
+        nav_force_mod(&f, i, 0, NAV_WEAK);
+    }
+    nav_force_settle(&f);
+    int left = 0, right = 0;
+    for (int i = 1; i <= 4; i++) {
+        left += f.x[i] < f.x[0] - 2 * f.hw;
+        right += f.x[i] > f.x[0] + 2 * f.hw;
+    }
+    CHECK(left == 2 && right == 2);
+}
+
+// On a full rack the graph is bigger than the screen and the view glides after the cursor: on every node, at every zoom, its outline is on
+// the map (the cursor's colour inside the map's part) once the view has arrived.
 TEST(zoomed_out_the_view_scrolls_over_a_graph_bigger_than_the_screen) {
     if (DISPLAY_HEIGHT < 160) return;
     open_map();
@@ -630,9 +696,9 @@ TEST(zoomed_out_the_view_scrolls_over_a_graph_bigger_than_the_screen) {
     nav_graph_t gr;
     nav_build(&gr, &ui_app.rack);
     ui_app.ui.row = 1;
-    for (int zoom = 0; zoom < 2; zoom++) {
-        CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
-        ui_app.ui.now_ms = 1000;
+    ui_app.ui.now_ms = 1000;
+    for (int zoom = 1; zoom >= -1; zoom--) {
+        ui_app.ui.map_zoom = (int8_t)zoom;
         for (int k = 0; k < 400 && (k == 0 || synth_ui_map_animating(&ui_app.ui)); k++) {
             ui_app.ui.now_ms += 33;
             synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
@@ -640,48 +706,45 @@ TEST(zoomed_out_the_view_scrolls_over_a_graph_bigger_than_the_screen) {
         for (int i = 0; i < NAV_NODES; i++) {
             if (gr.node[i].kind != NODE_MODULE && gr.node[i].kind != NODE_OUT) continue;
             ui_app.ui.row = i + 1;
-            synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
+            for (int k = 0; k < 60 && (k == 0 || synth_ui_map_animating(&ui_app.ui)); k++) {   // (the view glides there)
+                ui_app.ui.now_ms += 33;
+                synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
+            }
             CHECK(cursor_on_map(&cv));
         }
     }
+    ui_app.ui.now_ms = 0;
     ui_colour_attach(NULL);
 }
 
-// On the map: zoomed out, the graph animates (the app draws frames while it moves) and stops; the cursor goes between its nodes and never
-// onto a "+" (not on the graph: a cursor left on one moves to the nearest node); a module deleted meanwhile leaves the graph.
+// On the map: a zoom spreads or draws the graph in and its nodes glide to their rest (the app draws frames while they move), the cursor's
+// node staying where it was on the screen; the cursor goes between the nodes and never onto a "+" (not on the map: a cursor left on one
+// moves to the nearest node); a module deleted meanwhile leaves the graph, which moves again.
 static void frame(void) { synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, ui_app.display); }
 static int map_move(int cur, char dir) { const ui_ctx_t c = ctx(); return scr_map_screen.move(&c, cur, dir); }
+static int settle(int most) { int n = 0; while (synth_ui_map_animating(&ui_app.ui) && n < most) { ui_app.ui.now_ms += 33; frame(); n++; } return n; }
 
-TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
+TEST(the_graph_floats_at_every_zoom_and_the_cursor_walks_its_nodes) {
     map_on_sample_rack();
     nav_graph_t g;
     nav_build(&g, &ui_app.rack);
     ui_app.ui.row = NAV_PLUSM + 1;                                                 // on the end's "+"
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
     ui_app.ui.now_ms = 1000;
-    synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, ui_app.display);
-    CHECK(synth_ui_map_animating(&ui_app.ui));
+    frame();
     CHECK(ui_app.ui.row >= 1 && ui_app.ui.row <= NAV_NODES && g.node[ui_app.ui.row - 1].kind != NODE_PLUS);   // off the "+"
-    int frames = 0;
-    while (synth_ui_map_animating(&ui_app.ui) && frames < 400) {
-        ui_app.ui.now_ms += 33;                                                    // (the app's pace: a frame every 33 ms, two steps)
-        synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, ui_app.display);
-        frames++;
+    settle(400);
+    CHECK(!synth_ui_map_animating(&ui_app.ui));                                    // (a new graph: laid out at once)
+    for (int z = -1; z <= 1; z += 2) {                                             // out, then in: the nodes glide, then rest
+        ui_app.ui.row = 1;
+        frame();
+        CHECK(synth_ui_map_zoom(&ui_app.ui, z));
+        ui_app.ui.now_ms += 33;
+        frame();
+        CHECK(synth_ui_map_animating(&ui_app.ui));
+        CHECK(settle(400) < 200);                                                  // (300 steps at most)
+        CHECK(synth_ui_map_zoom(&ui_app.ui, -z));
+        settle(400);
     }
-    CHECK(frames < 200);                                                           // (300 steps at most)
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));                                      // -1 -> -2 and back: the same graph scaled, at once
-    frame();
-    CHECK(!synth_ui_map_animating(&ui_app.ui));
-    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));
-    frame();
-    CHECK(!synth_ui_map_animating(&ui_app.ui));
-    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                       // to the tiles and out again: laid out anew
-    frame();
-    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
-    ui_app.ui.now_ms += 33;
-    frame();
-    CHECK(synth_ui_map_animating(&ui_app.ui));
-    while (synth_ui_map_animating(&ui_app.ui) && frames < 800) { ui_app.ui.now_ms += 33; frame(); frames++; }
     bool seen[NAV_NODES] = {false};                                                // every node on the graph reached, never a "+"
     int stack[NAV_NODES * 4], n = 0;
     stack[n++] = ui_app.ui.row - 1;
@@ -690,6 +753,7 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
         const int at = stack[--n];
         for (int d = 0; d < 4; d++) {
             const int to = map_move(at, "udlr"[d]);
+            if (to == COG_ROW - 1) continue;                                       // (up from the top: the cog, off the graph)
             if (to < 0 || seen[to]) continue;
             CHECK(g.node[to].kind == NODE_MODULE || g.node[to].kind == NODE_OUT || g.node[to].kind == NODE_VOICE);
             seen[to] = true;
@@ -701,10 +765,120 @@ TEST(zoomed_out_the_graph_settles_and_the_cursor_walks_its_nodes) {
     CHECK(rack_delete(&ui_app.rack, 3));                                           // the LFO goes: the graph moves again, one node fewer
     ui_app.ui.row = 1;
     ui_app.ui.now_ms += 33;
-    synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, ui_app.display);
+    frame();
     CHECK(synth_ui_map_animating(&ui_app.ui));
-    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                       // back to the tiles: nothing moves
+    settle(400);
+    ui_app.ui.now_ms = 0;
+}
+
+// Another sound uses the module numbers again (1, 2, 3 ...): a node is known by its number and its type, so a sound whose 3 is an LFO, not
+// the oscillator 3 was, is laid out anew (at once), not morphed from the old sound's places (where it stuck, an envelope on a cable).
+static void four_mods_rack(rack_t *r) {                                            // 1 OC -> 2 FL -> 7 DL; 3..6 LFOs and EGs on its cutoff
+    rack_clear(r);
+    rack_insert_row(r, 0, 0, MOD_OSC);
+    rack_insert_row(r, 1, 0, MOD_FILTER);
+    for (int i = 0; i < 4; i++) {
+        rack_insert_row(r, r->count, 0, i & 1 ? MOD_ENV : MOD_LFO);
+        r->slot[r->count - 1].tgt_id = r->slot[1].id;
+        r->slot[r->count - 1].tgt_param = MP_FL_CUT;
+    }
+    rack_insert_row(r, r->count, ROW_M, MOD_DELAY);
+    rack_cables_from_rows(r);
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+}
+
+TEST(another_sound_with_the_same_numbers_is_laid_out_anew) {
+    map_on_sample_rack();
+    ui_app.ui.row = 1;
+    ui_app.ui.now_ms = 1000;
+    frame();
+    settle(400);
     CHECK(!synth_ui_map_animating(&ui_app.ui));
+    four_mods_rack(&ui_app.rack);                                                  // 1 OC, 2 FL as before; 3 an LFO, was an oscillator ...
+    CHECK(ui_app.rack.slot[2].id == 3);
+    ui_app.ui.now_ms += 33;
+    frame();
+    CHECK(!synth_ui_map_animating(&ui_app.ui));
+    ui_app.ui.now_ms = 0;
+}
+
+// A graph from scratch at the wide tiles is laid out with the boxes, then spread (scr_map.c force_spawn): the four modulators of a filter
+// beside it, two on each side, the chain straight down (from scratch at the wide tiles, one stuck on the filter's cable under it).
+TEST(four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target) {
+    map_on_sample_rack();
+    ui_app.ui.map_zoom = 1;
+    ui_app.ui.row = 2;
+    four_mods_rack(&ui_app.rack);
+    ui_app.ui.now_ms = 1000;
+    frame();
+    settle(400);
+    float fx, fy, x, y;
+    CHECK(synth_ui_map_node_at(1, &fx, &fy));
+    int left = 0, right = 0;
+    for (int i = 2; i < 6; i++) {
+        CHECK(synth_ui_map_node_at(i, &x, &y));
+        if (x <= fx - 84) left++;                                                  // (a wide tile is 84 px: beside it, not over it)
+        else if (x >= fx + 84) right++;
+    }
+    CHECK(left == 2 && right == 2);
+    CHECK(synth_ui_map_node_at(6, &x, &y));                                        // the delay under the filter
+    CHECK(y > fy && fabsf(x - fx) < 42);
+    ui_app.ui.map_zoom = 0;
+    ui_app.ui.now_ms = 0;
+}
+
+// The layout's numbers, live (the serial command `force`): a name and a value in its range change one and set the map moving again; an
+// unknown name or a value out of range changes nothing; the line printed names them all.
+TEST(the_layouts_numbers_change_live_and_the_map_settles_again) {
+    map_on_sample_rack();
+    ui_app.ui.now_ms = 1000;
+    frame();
+    settle(400);
+    CHECK(!synth_ui_map_animating(&ui_app.ui));
+    const nav_tune_t was = nav_tune;
+    CHECK(!nav_tune_set("nothing", 1));
+    CHECK(!nav_tune_set("rest", -5));
+    CHECK(!memcmp(&was, &nav_tune, sizeof was));
+    CHECK(nav_tune_set("rest", 44));
+    CHECK(nav_tune.rest[1] == 44.0f);
+    ui_app.ui.now_ms += 33;
+    frame();
+    CHECK(synth_ui_map_animating(&ui_app.ui));
+    char line[256];
+    nav_tune_format(line, sizeof line);
+    CHECK(strstr(line, "rest 44") != NULL && strstr(line, "rest_out ") != NULL && strstr(line, "cross ") != NULL && strstr(line, "damp ") != NULL);
+    CHECK(nav_tune_set("defaults", 0));
+    CHECK(nav_tune.rest[1] == was.rest[1]);
+    settle(400);
+    ui_app.ui.now_ms = 0;
+}
+
+// A zoom keeps the cursor's node where it was on the screen (then the view glides on if it must): the user, 2026-12-05, "not screen
+// teleport". Its outline's top left, before and right after.
+static bool outline_at(canvas_t *cv, int *x, int *y) {
+    for (int yy = 0; yy < 138; yy++) for (int xx = 0; xx < 128; xx++) if (canvas_get(cv, xx, yy) == ui_rgb(UC_CURSOR)) { *x = xx; *y = yy; return true; }
+    return false;
+}
+TEST(a_zoom_keeps_the_cursors_node_in_place_on_the_screen) {
+    if (DISPLAY_HEIGHT < 160) return;
+    map_on_sample_rack();
+    static uint16_t px[128 * 160];
+    static canvas_t cv;
+    CHECK(canvas_init(&cv, px, 128, 160));
+    ui_colour_attach(&cv);
+    u8g2_t *g = canvas_u8g2(&cv);
+    ui_app.ui.row = 2;                                                             // the filter
+    ui_app.ui.now_ms = 1000;
+    synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);
+    int x0, y0, x1, y1;
+    CHECK(outline_at(&cv, &x0, &y0));
+    CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
+    synth_ui_draw(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g);       // (no time gone: the same frame's place)
+    CHECK(outline_at(&cv, &x1, &y1));
+    CHECK(abs(x1 - x0) <= 1 && abs(y1 - y0) <= 1);
+    ui_colour_attach(NULL);
+    while (synth_ui_map_animating(&ui_app.ui)) { ui_app.ui.now_ms += 33; frame(); }
+    ui_app.ui.now_ms = 0;
 }
 
 // The node's menu, the same at every zoom (ADR-054 step 3; the user: "the options available in both zoom levels must be available too").
@@ -728,7 +902,7 @@ static int walk_menu(int *rows) {
 
 TEST(a_push_opens_the_same_menu_at_every_zoom) {
     int want_fl[32], want_lf[32], n_fl = 0, n_lf = 0;
-    for (int z = 1; z >= -2; z--) {
+    for (int z = 1; z >= -1; z--) {
         map_on_sample_rack();                                                      // slot 1 the filter, 3 the LFO -> the filter
         ui_app.ui.map_zoom = (int8_t)z;
         frame();
@@ -804,9 +978,10 @@ TEST(mod_to_disconnect_all_and_delete_at_every_zoom) {
         focus_item(MI_CONNECT);
         ev(UI_LATCH);
         CHECK_EQ(ui_app.ui.map_act, 2);
-        CHECK(synth_ui_map_zoom(&ui_app.ui, -1));
+        const int dz = z > -1 ? -1 : 1;
+        CHECK(synth_ui_map_zoom(&ui_app.ui, dz));
         CHECK_EQ(ui_app.ui.map_act, 0);
-        CHECK_EQ(ui_app.ui.map_zoom, z - 1);
+        CHECK_EQ(ui_app.ui.map_zoom, z + dz);
         CHECK_STR(ui_app.ui.rack_msg, "Connect cancelled");
         frame();
         ui_app.ui.rack_msg[0] = 0;                                                 // Back while choosing: cancelled
@@ -833,7 +1008,7 @@ TEST(mod_to_disconnect_all_and_delete_at_every_zoom) {
 // shows its Lvl; a cable row's left / right sets its level, a push removes it; Mod to on a modulator that has a target already makes a
 // cable with its own Prm and Dpth.
 TEST(audio_to_and_the_cable_rows_at_every_zoom) {
-    for (int z = 0; z >= -2; z -= 2) {
+    for (int z = 0; z >= -1; z--) {
         map_on_sample_rack();                                                      // slot 0 OSC -> 1 FILTER, 2 OSC, 3 LFO -> the filter (and their cables)
         const ui_ctx_t c = ctx();
         CHECK(rack_insert_row(&ui_app.rack, 3, 1, MOD_FILTER));                    // a filter with no cables (slot 3; the LFO now 4)
@@ -929,12 +1104,12 @@ extern int ui_stub_builds;                                                      
 
 static bool wired(int a, int b) { return rack_audio_cable(&ui_app.rack, a, b, 0) >= 0; }
 
-// The end's "+" (no Edit: no module): Insert, its type by left / right; a push puts it at the end of the signal (rack_append).
-TEST(the_plus_at_the_end_of_the_signal_inserts_a_module_there) {
+// The OUT (no Edit: no module): Insert, its type by left / right; the new module goes in before the OUT, at the end of the signal, and a
+// push leaves it there.
+TEST(the_outs_insert_adds_a_module_at_the_end_of_the_signal) {
     map_on_sample_rack();
     const int count = ui_app.rack.count;
-    ui_app.ui.row = NAV_PLUSM + 1;
-    ev(UI_LATCH);
+    push_on(NAV_OUT);
     CHECK(ui_app.ui.rack_menu);
     CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_INSERT));
     CHECK(!rack_is_modulator((module_type_t)ui_app.ui.rack_type));                // a type that fits the signal
@@ -944,9 +1119,12 @@ TEST(the_plus_at_the_end_of_the_signal_inserts_a_module_there) {
     CHECK_EQ(ui_app.rack.count, count + 1);
     const int sa = find_slot(MOD_SAT, 0);                                          // after the reverb, before OUT
     CHECK(sa >= 0 && wired(5, sa) && wired(sa, RACK_OUT) && !wired(5, RACK_OUT));
+    frame();
+    ev(UI_LATCH);                                                                  // left there
     CHECK(ui_app.ui.rack_dirty);
     CHECK(!ui_app.ui.rack_menu);
     CHECK_EQ(ui_app.ui.map_act, 0);
+    CHECK(sa >= 0 && wired(5, sa) && wired(sa, RACK_OUT));
 }
 
 // Insert on a module: the new one is on the map at once, after it; the joystick moves it, up and down the signal and to the side, every
@@ -1087,10 +1265,13 @@ TEST(add_mod_modulates_the_module_then_its_parameter_and_depth) {
     push_on(4);                                                                    // the delay
     ui_app.ui.mod_type = MOD_ENV;
     focus_item(MI_ADDMOD);
-    for (int k = 0; k < MOD_TYPE_COUNT; k++) {                                     // its types: modulators with a target of their own
+    bool mseq = false;
+    for (int k = 0; k < MOD_TYPE_COUNT; k++) {                                     // its types: the modulators, a motion sequencer too
         ev(UI_NAV_RIGHT);
-        CHECK(rack_is_modulator((module_type_t)ui_app.ui.mod_type) && rack_can_target((module_type_t)ui_app.ui.mod_type));
+        CHECK(rack_is_modulator((module_type_t)ui_app.ui.mod_type));
+        mseq |= ui_app.ui.mod_type == MOD_MSEQ;
     }
+    CHECK(mseq);
     ui_app.ui.mod_type = MOD_LFO;
     ev(UI_LATCH);
     CHECK_EQ(ui_app.rack.count, count + 1);
@@ -1105,28 +1286,17 @@ TEST(add_mod_modulates_the_module_then_its_parameter_and_depth) {
     CHECK_EQ(ui_app.ui.row, count + 1);                                            // the cursor on the new modulator
 }
 
-// The modulators' "+": any modulator, then the module it modulates, from the module the cursor was on; a motion sequencer opens its lane.
-TEST(the_modulators_plus_chooses_the_target_right_away) {
+// Add mod with a motion sequencer: its first lane on that module, its LANE page.
+TEST(add_mod_with_a_motion_sequencer_aims_its_first_lane_and_opens_its_page) {
     map_on_sample_rack();
-    ui_app.ui.row = 5;                                                             // the delay was the last module selected
-    ev_idle(1);
     const int count = ui_app.rack.count;
-    push_on(NAV_PLUS_MOD);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_ADDMOD));
-    ui_app.ui.mod_type = MOD_LFO;
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.count, count + 1);
-    CHECK_EQ(ui_app.ui.map_act, 2);                                                // choosing
-    CHECK_EQ(ui_app.ui.row, 5);
-    ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.slot[count].tgt_id, ui_app.rack.slot[4].id);
-    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_FPRM));
-    ev(UI_BACK);
-    push_on(NAV_PLUS_MOD);
+    push_on(4);                                                                    // the delay
     ui_app.ui.mod_type = MOD_MSEQ;
+    focus_item(MI_ADDMOD);
     ev(UI_LATCH);
-    CHECK_EQ(ui_app.rack.slot[count + 1].type, MOD_MSEQ);
-    CHECK_EQ(ui_app.ui.map_at, count + 2);                                         // its page, on the lane's
+    CHECK_EQ(ui_app.rack.slot[count].type, MOD_MSEQ);
+    CHECK_EQ(rack_ms(&ui_app.rack, count)->lane[0].tgt_id, ui_app.rack.slot[4].id);
+    CHECK_EQ(ui_app.ui.map_at, count + 1);                                         // its page, on the lane's
     page_t pg;
     ui_node_page_now(&pg);
     CHECK_EQ(pg.graph, GRAPH_MS_LANE);
@@ -1492,6 +1662,28 @@ TEST(r_knobs_follow_the_page_on_a_modules_page) {
     CHECK_EQ(r_prm(0), MP_FL_CUT);
 }
 
+// The user, 2026-12-06: "the popup screen is hiding the ui": on the map a knob's change shows in the strip under it (its name, its value)
+// for 750 ms, then the cables come back; on a module's page it is still a popup.
+TEST(a_knob_on_the_map_shows_its_value_in_the_strip_not_a_popup) {
+    map_on_sample_rack();
+    ui_app.ui.row = 2;                                                              // the filter: R1 its Cut
+    ev_idle(200);                                                                   // (any popup gone)
+    CHECK(!popup_info_showing(&ui_app.popup));
+    ev_knob(CTL_KNOB_R1, 0); ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
+    CHECK(!popup_info_showing(&ui_app.popup));
+    CHECK(ui_app.ui.map_info_until != 0);
+    CHECK(strstr(ui_app.ui.map_info[0], "Cut") != NULL && ui_app.ui.map_info[1][0]);
+    app_draw_frame(&ui_app);
+    int steps = 0;
+    while (ui_app.ui.map_info_until && steps < 500) { ev_idle(1); steps++; }
+    CHECK(!ui_app.ui.map_info_until);                                               // gone, after a while
+    CHECK(steps > 3);
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 1, 0));                      // its page: a popup, as before
+    ev_knob(CTL_KNOB_R1, 0); ev_knob(CTL_KNOB_R1, INPUT_VALUE_MAX);
+    CHECK(popup_info_showing(&ui_app.popup));
+    CHECK(!ui_app.ui.map_info_until);
+}
+
 TEST(r_knobs_follow_the_envelope_point_and_the_synths_own_pages) {
     map_on_sample_rack();
     const int eg = rack_add(&ui_app.rack, MOD_EG);
@@ -1548,12 +1740,16 @@ TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too)
     synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_2);
     ui_node_page_now(&pg);
     CHECK(ui_app.ui.map_at == 6 && strstr(pg.title, "REVERB"));
-    char line[64];                                                                  // an ui.cfg line of before (the EDIT view's page)
-    snprintf(line, sizeof line, "knob catch\njump 3 mod %d type %d def 0 row 2\n", ui_app.rack.slot[1].id, MOD_FILTER);
-    CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, line));
-    CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 2));
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_3);
-    CHECK(ui_app.ui.map_at == 2 && ui_app.ui.row == 5);                             // its node page, on its first value
+    static char txt[STORAGE_FILE_MAX];                                              // the slots are the sound's (the user, 2026-12-04): its text has them
+    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    synth_ui_sound_new(&ui_app.ui, &ui_app.rack);
+    CHECK(!ui_app.ui.jump[0].valid);                                                // (a new sound: none)
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    synth_ui_sound_loaded(&ui_app.ui, &ui_app.rack);
+    CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 0) && synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 1) && !ui_app.ui.jump[2].valid);
+    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
+    ui_node_page_now(&pg);
+    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
 }
 
 /* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
@@ -1632,3 +1828,36 @@ TEST(audio_to_from_the_voice_adds_a_route_and_the_last_stays) {
     }
 }
 
+// The user, 2026-12-05: a cog in the map's top left corner opens SOUND, the preset's rows on top; Back comes back to it.
+TEST(the_cog_opens_sound_with_the_presets_and_back_comes_back_to_it) {
+    open_map();
+    synth_ui_t *ui = &ui_app.ui;
+    app_draw_frame(&ui_app);
+    ui->row = 1;
+    for (int k = 0; k < 8; k++) ev(UI_NAV_UP);                                    // up from the top layer: the cog
+    CHECK_EQ(ui->row, COG_ROW);
+    app_draw_frame(&ui_app);                                                      // (its strip: "Sound, presets")
+    ev(UI_NAV_DOWN);                                                              // down: the top node
+    CHECK(ui->row >= 1 && ui->row <= NAV_NODES);
+    ev(UI_NAV_UP);
+    CHECK_EQ(ui->row, COG_ROW);
+    ev(UI_LATCH);                                                                 // a push: SOUND, on Load
+    CHECK(ui->in_rack && tab_kind(&ui_app.rack, ui->menu_tab) == TAB_SOUND);
+    CHECK_EQ(ui->row, 1);
+    CHECK(ui->sound_from_cog);
+    app_draw_frame(&ui_app);                                                      // (the preset's box on the right)
+    synth_ui_handle(ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_LATCH);    // Load: the app opens the preset browser
+    CHECK_EQ(ui->preset_req, PRESET_REQ_LOAD);
+    ui->preset_req = PRESET_REQ_NONE;
+    ui->row = 6;                                                                  // the synth's settings follow: Type
+    CHECK_EQ(scr_general_setting(6), CFGP_TYPE);
+    CHECK_EQ(scr_general_setting(5), -1);                                         // (Seq is the preset's)
+    synth_ui_handle(ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_BACK);     // Back: the map at once, on the cog
+    CHECK(synth_ui_at_home(ui, &ui_app.rack) && !ui->map_at);
+    CHECK_EQ(ui->row, COG_ROW);
+    CHECK(!ui->sound_from_cog);
+    synth_ui_go(ui, &ui_app.rack, SYNTH_GO_SOUND);                                // SOUND another way: Back climbs to the header first
+    ui->row = 3;
+    synth_ui_handle(ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_BACK);
+    CHECK(tab_kind(&ui_app.rack, ui->menu_tab) == TAB_SOUND && ui->row == 0);
+}

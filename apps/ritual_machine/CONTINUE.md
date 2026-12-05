@@ -48,13 +48,42 @@ are the ADRs.
 
 ### Built, waiting for the user's try on the board
 
+- [ ] **The card's import folder** (the user, 2026-12-04; ADR-056; host-tested and tried in the simulator, every source compiles for the board, not
+  flashed). To look at on the board: the time it takes (the log: `[SD] import: ...`; not measured), pads that stream meanwhile, an .mp3 with a full rack
+  (45 KB of PSRAM). The user, 2026-12-05: loose files in `Import` yes; the originals stay in `import/`, listed in `import/converted.txt` (done the
+  same day). To confirm: exactly 10 files are converted without a question (from: user)
+- [ ] **Clear on a pad** (the user, 2026-12-05: "I can't clear a pad of its sample quickly"; they chose a Clear row in the pad editor over a held key):
+  PLAY's last row, asks, the pad back to its defaults. UI-tested, not flashed (from: user)
+- [ ] **The browser from a Sampler's File** (the user, 2026-12-05: "selecting a new sample from the card is impossible right now in synth
+  mode"): a push on the node page's File row opens it (BROWSE_SAMPLER), the highlight plays on the sampler, Back puts it back. UI-tested,
+  not flashed (from: user)
+- [ ] **The map's cog** (the user, 2026-12-05: a cog in the top left for the sound page, the presets in it too; they chose one page and
+  PRESETS kept where it is): up from the top layer, push = SOUND with Load / Save / Save as / Init / Seq on top, Back = the map on the cog.
+  UI-tested, not flashed (from: user)
+- [ ] **The UI tree's edits** (the user, 2026-12-05, in docs/UI_TREE.txt; 323 UI tests, the changed sources compile for the board, not
+  flashed) (from: user):
+  - the map floats at every zoom, 3 levels (1 wide tiles, 0 boxes "1OC", -1 closer), S-curve cables (the selected node's bright and on
+    top), the view glides, a zoom keeps the cursor's node in place; no "+" (OUT's Insert, Add mod on a module; a motion sequencer from
+    Add mod aims its first lane at the module). To look at on the board: the feel of the glide, the defaults of the numbers (serial
+    `force`, `force NAME VALUE`: the user searches the sweet spot, then I copy it into `nav_force.c` `k_defaults`), the time of a new
+    graph's layout (300 steps at most, at once: not measured). My choice to confirm: the number on a dark tab ("1OC" read as "10C"
+    in this font with only the space removed)
+  - cogs: SEQ SETUP behind SEQUENCER's cog (its line 2, with Mode: Poly), a module's SET behind a cog left of its title, a pad
+    pattern's settings behind STEPS' "Setup" cog. My choice to confirm: Pat stays on STEPS' main list
+  - the sample browser: encoder A's push plays the highlighted sample on its own (Engine::preview), a move or Back stops it
+- [ ] **The sequencer's modes** (the user, 2026-12-05): Poly today (the Mode row on SEQUENCER's second line shows it); later classic,
+  Euclidean, snake, chess moves, stochastic tree, chords. A design round first (from: user)
+
+- [ ] **Each engine its own sound, global macros, layouts of four pages, scales, a linked pattern** (the user, 2026-12-04; ADR-055; 312 UI tests, not flashed).
+  To confirm: Default 1's pages 3 and 4 and Default 2, which I made up (the user: "I propose, you correct"); HWV1's function keys; 8 patterns enough
+  for the presets' links (from: user)
+
 - [x] **The round of 2026-12-04** (tried on HWV2 the same day: "all working") (the user's list after the first try of the graph; CHANGELOG, DESIGN.md ADR-054's last part): the map with
   no top bar, Insert placed by the joystick, Add mod, live depths, the buttons in the key layouts, the module page's colours, `ui.cfg`
   kept, R1..R3 on the page open. To confirm: my choices there (a fourth value takes R1 when the cursor is on it; the motion sequencer's,
   MULTI's and PORTS' pages keep the map tile's three; the module page without the bar too; a source added chooses where it goes; "before" takes all the
   cables in, in the Studio too) (from: user)
-- [ ] **The LEDs' brightness** (SETUP > MACHINE > LEDs): 15 to 100 % for now; the user gives the values and their labels, which replace
-  the 5 % steps (`synth_config.c`, `CFGP_LEDS`) (from: user)
+- [x] **The LEDs' brightness** (SETUP > MACHINE > LEDs): the user's levels, Eco 20, Low 40, Medium 60, High 100 % (`synth_config.c`, `led_levels`)
 - [ ] **The OSC's SubH and Byte waves; a Mix as a modulation target** (2026-11-29): host-tested, not listened to (from: user)
 - [ ] **The knob resolver** (ADR-047): Shift / Mod held in Pads (the knobs, the legend, the "S"); on GRV-mini the pot LEDs on the
   SEQUENCER, CURVES and Pads screens and over the pads (from: notes)
@@ -63,8 +92,7 @@ are the ADRs.
 
 - [ ] **The zoom on Mod + encoder A by default**, changeable: the encoders' functions separated (turn / push, per modifier) and offered
   in the KEYS and MODIFIERS menus like the keys' (from: user)
-- [ ] **A key that cycles the User layouts**, with the layouts in the cycle chosen (1 to 2..4); today each layout needs its own Lay Ux
-  key, set differently on each layout to make a cycle (from: user)
+- [x] **A key that cycles the User layouts**: the layouts' pages, KPg 1..4 and KPg + (2026-12-04, ADR-055)
 - [ ] **Hadamard: more settings or wider ranges** (which ones: to ask) (from: user)
 - [ ] **More impulse responses for the convolver** (from: user)
 

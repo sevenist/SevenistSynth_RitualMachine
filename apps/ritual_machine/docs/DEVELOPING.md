@@ -338,8 +338,9 @@ A note longer than a step rings over the following ones (16 held at most; the sa
   plus the cable at the block's end) and Mix, all in %. GL's Act is a continuous value (0 .. 1, step 1) so a macro, Learn and the map's
   knobs take it. A GN where cables meet (once, after Para) is the way to duck a part of the sound.
 - **Limiter (LM)** (2026-12-08) is a cheap effect (per voice `T_LIMITER_V`, shared `T_LIMITER`, in a pads chain too): Drv (0 .. 24 dB in
-  front), Ceil (-12 .. 0 dB, what comes out at most), Rel (ms). No look-ahead, so no latency: the gain drops at once to what a sample needs
-  and comes back with the release; no sample goes over Ceil. Its target is Drv, in dB (a full cable = 24 dB, `kLimiterModDb`), read once
+  front), Ceil (-12 .. 0 dB, what comes out at most), Rel (ms). No look-ahead, so no latency: the gain drops at once to what a sample needs,
+  holds 25 ms (a held bass note's gain stays put through its cycles: before the hold, a short release clipped each cycle's peak:
+  clicks), then comes back with the release; no sample goes over Ceil. Its target is Drv, in dB (a full cable = 24 dB, `kLimiterModDb`), read once
   a block. Its graph is the compressor's curve: the input plus Drv, flat at Ceil.
 - **The output limiter** (2026-12-07/08) is not a module: MasterOut's Limit (`MO_LIMIT`), the MACHINE tab's **Limit** row (`CFGP_LIMIT`,
   `cfg.limit_db`: Off, +3 .. +12 dB, default +6, saved in ui.cfg as `limit N`). The sound is raised by that much and held under -0.5 dBFS,

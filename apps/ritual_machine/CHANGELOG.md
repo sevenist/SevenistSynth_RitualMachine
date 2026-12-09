@@ -52,6 +52,9 @@ on the hardware.
   patch now peaks at -0.5 dBFS instead of -6. The rest of the gap needs a line driver on the next board (GRV-mini rev B).
 - **A Limiter module (LM)** for the rack and the pads' FX chains: Drv (0 to 24 dB in front), Ceil (-12 to 0 dB), Rel. No look-ahead,
   so no latency. Drv is a modulation target, in dB. Its page draws the curve: the input plus Drv, flat at Ceil.
+- **Both limiters hold a peak for 25 ms before releasing.** On the board the LM clicked at a short release (around 20 ms): its gain
+  came back between two peaks of a bass note and clipped the next one flat (-24 dB of harmonics on a 41 Hz note). The output
+  limiter had the same, milder (-30 dB at +12). Both are now clean on a held note (under -85 dB).
 - **The map stops wiggling**: 750 ms after it was set going (a new sound, a zoom, a node added, a `force` change) the nodes freeze
   where they are. The layout's numbers are the ones you tuned on the board with `force`.
 - **At zoom 0 a box is only as wide as its values need** (one or two bars: a narrower box, about its place's middle).

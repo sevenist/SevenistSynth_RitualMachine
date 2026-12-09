@@ -132,7 +132,7 @@ public:
             if ((drive > 0.0f) != (drive_ > 0.0f)) {                         // on or off: the look-ahead starts empty, the gain from silence
                 std::memset(ahead_, 0, sizeof ahead_);
                 ahead_peak_ = 0;
-                lim_ = 1.0f;
+                env_ = 0.0f; hold_ = 0;
                 cgain_ = 0;
             }
             drive_ = drive;
@@ -191,11 +191,14 @@ private:
     // The limiter (limit > 0). What comes in is raised by the volume and the drive and goes out one block late: the block going out and
     // the one just in are both known, so the gain at the end of this block already suits the next one. Between its two ends the gain
     // moves in a straight line, and both ends keep the outgoing block under the ceiling, so every sample between them is under it too:
-    // no overshoot, no step, no clipping. It comes back up with a 150 ms release. The gain is worked out once a block (float), applied
-    // per sample in Q13 (the volume x the drive reaches 2 x 3.98 = 7.96: 65 200 in Q13, times a q15 sample still fits in 32 bits).
+    // no overshoot, no step, no clipping. The gain follows a peak envelope: a peak is held 25 ms (a cycle of 40 Hz: a held bass note's
+    // gain does not move within its cycles; without the hold it came back between two peaks, -30 dB of harmonics at +12 dB: the user,
+    // 2026-12-09), then released with a 150 ms time constant. The gain is worked out once a block (float), applied per sample in Q13
+    // (the volume x the drive reaches 2 x 3.98 = 7.96: 65 200 in Q13, times a q15 sample still fits in 32 bits).
     static constexpr float kCeiling = 30950.0f;                               // -0.5 dBFS: room for the DAC's filter between samples
     static constexpr float kReleaseX = static_cast<float>(kBlock) / (0.150f * static_cast<float>(kSampleRate));
-    static constexpr float kRelease = kReleaseX - kReleaseX * kReleaseX * 0.5f;   // 1 - exp(-x) per block: a 150 ms time constant
+    static constexpr float kDecay = 1.0f - kReleaseX + kReleaseX * kReleaseX * 0.5f;   // exp(-x) per block: a 150 ms time constant
+    static constexpr int kHoldBlocks = (kSampleRate / 40 + kBlock - 1) / kBlock;
     SC_HOT void limited(const q15 *l, const q15 *r, q15 *ol, q15 *orr, int n) {
         int32_t peak = 0;                                                     // the new block's peak (after the mono sum)
         for (int i = 0; i < n; i++) {
@@ -208,9 +211,10 @@ private:
         }
         const float g_vol = static_cast<float>(target_) * drive_ * (1.0f / 32768.0f);   // the gain without the limiter
         const float pk = static_cast<float>(peak > ahead_peak_ ? peak : ahead_peak_) * g_vol;   // the outgoing block's and the next one's
-        float lim = lim_ + (1.0f - lim_) * kRelease;
-        if (pk * lim > kCeiling) lim = kCeiling / pk;
-        lim_ = lim;
+        if (pk >= env_) { env_ = pk; hold_ = kHoldBlocks; }                // a new peak: taken at once, and held
+        else if (hold_ > 0) hold_--;
+        else env_ = pk + (env_ - pk) * kDecay;                                // the release: down towards this peak, never under it
+        const float lim = env_ > kCeiling ? kCeiling / env_ : 1.0f;          // (pk <= env_: pk x lim <= the ceiling)
         const int32_t c1 = static_cast<int32_t>(g_vol * lim * 8192.0f);      // Q13, rounded down (never above the ceiling)
         const int32_t step = (c1 - cgain_) * 256 / n;                         // in 1/256 of a Q13 step: an even ramp (|c1 - c0| < 2^16)
         int32_t g8 = cgain_ * 256;
@@ -232,7 +236,8 @@ private:
     bool boost_ = false, mono_ = false, first_ = true, tap_on_ = true;
     int32_t target_ = kUnity, gain_ = kUnity;                                 // q15 gain (0..65534): the set one, and where the ramp is
     float drive_ = 0.0f;                                                      // the limiter: its drive (linear; 0 = off),
-    float lim_ = 1.0f;                                                        // its own gain (0..1),
+    float env_ = 0.0f;                                                        // its peak envelope (after the volume and the drive),
+    int hold_ = 0;                                                            // the blocks its last peak is still held,
     int32_t cgain_ = 0, ahead_peak_ = 0;                                      // the gain at the last block's end (Q13), the held block's peak
     q15 ahead_[2][kBlock] = {};                                               // the block held back (L, R)
 };

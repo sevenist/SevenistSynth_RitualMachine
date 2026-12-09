@@ -812,7 +812,7 @@ public:
         return i;
     }
     bool init(Memory &) override { update(); return true; }
-    void reset() override { g_ = 1.0f; drive_ = -1.0f; }
+    void reset() override { env_ = 0.0f; hold_ = 0; drive_ = -1.0f; }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case LIM_DRIVE: drive_db10_ = clampi(v, 0, 240); break;
@@ -830,19 +830,26 @@ public:
         }
         if (drive_ < 0.0f) drive_ = d1;                                       // (the first block: no ramp up from nothing)
         const float dstep = (d1 - drive_) / static_cast<float>(n), c = ceil_, rel = rel_;
-        float d = drive_, g = g_;
+        float d = drive_, env = env_, g = env > c ? c / env : 1.0f;
+        int hold = hold_;
         for (int i = 0; i < n; i++) {
             d += dstep;
             const float l = static_cast<float>(p.in[0][i]) * d;
             const float r = CH == 2 ? static_cast<float>(p.in[1][i]) * d : l;
             const float al = std::fabs(l), ar = std::fabs(r), a = al > ar ? al : ar;
-            g += (1.0f - g) * rel;                                            // the release: back towards 1
-            if (a * g > c) g = c / a;                                         // this sample needs less: the gain drops to it at once
-            p.out[0][i] = static_cast<q15>(static_cast<int32_t>(l * g));      // (|l x g| <= c <= 32767, truncated towards 0)
+            if (a >= env) {                                                   // a new peak: the envelope takes it at once, and holds it
+                env = a; hold = kHold;
+                g = env > c ? c / env : 1.0f;
+            } else if (hold > 0) hold--;                                      // (held: the gain does not move within a note's cycle)
+            else {
+                env = a + (env - a) * rel;                                    // the release: down towards this sample, never under it
+                g = env > c ? c / env : 1.0f;
+            }
+            p.out[0][i] = static_cast<q15>(static_cast<int32_t>(l * g));      // (|l| <= env, so |l x g| <= c <= 32767; truncated towards 0)
             if constexpr (CH == 2) p.out[1][i] = static_cast<q15>(static_cast<int32_t>(r * g));
         }
         drive_ = d1;
-        g_ = g;
+        env_ = env; hold_ = hold;
     }
 private:
     static float db_lin(float db) { return std::pow(10.0f, db * 0.05f); }
@@ -850,11 +857,15 @@ private:
         drive_lin_ = db_lin(static_cast<float>(drive_db10_) * 0.1f);
         const float c = 32768.0f * db_lin(static_cast<float>(ceil_db10_) * 0.1f);
         ceil_ = c > 32767.0f ? 32767.0f : c;
-        rel_ = -std::expm1f(-1.0f / (static_cast<float>(rel_ms_) * 0.001f * static_cast<float>(kSampleRate)));
+        rel_ = std::exp(-1.0f / (static_cast<float>(rel_ms_) * 0.001f * static_cast<float>(kSampleRate)));   // the envelope's decay a sample
     }
+    // How long a peak is held before the release starts: one cycle of 40 Hz, so a held bass note's gain stays put through its cycles
+    // (without it, at a short release the gain came back between two peaks and clipped the next one flat: clicks; the user, 2026-12-09).
+    static constexpr int kHold = kSampleRate / 40;
     int32_t drive_db10_ = 60, ceil_db10_ = -10, rel_ms_ = 100;
     float drive_lin_ = 1.0f, ceil_ = 32767.0f, rel_ = 0.0f;
-    float drive_ = -1.0f, g_ = 1.0f;                                          // the drive where the last block ended (-1: none yet), the gain
+    float drive_ = -1.0f, env_ = 0.0f;                                        // the drive where the last block ended (-1: none yet), the peak envelope
+    int hold_ = 0;                                                            // the samples its last peak is still held
 };
 
 /* ------------------------------------------------------------------ Glitch */

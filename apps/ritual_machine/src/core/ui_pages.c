@@ -66,6 +66,7 @@ static const mpage_def_t ef_pages[] = {
     {"%d FOLLOW DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_EF_DEPTH}},
 };
 static const mpage_def_t gn_pages[] = {{"%d GAIN", GRAPH_FX, 2, {MP_GN_LVL, MP_GN_GAIN}}};
+static const mpage_def_t lm_pages[] = {{"%d LIMIT", GRAPH_FX, 3, {MP_LM_DRIVE, MP_LM_CEIL, MP_LM_REL}}};
 static const mpage_def_t gl_pages[] = {{"%d GLITCH", GRAPH_FX, 4, {MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX}}};
 // mixer (ADR-054): its four inputs' levels, then their pans (per voice the pans do nothing: a voice is panned as a whole)
 static const mpage_def_t mx_pages[] = {
@@ -95,6 +96,7 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_HADAMARD] = {hd_pages, 1},
     [MOD_FOLLOW]   = {ef_pages, 2},
     [MOD_GAIN]     = {gn_pages, 1},
+    [MOD_LIMIT]    = {lm_pages, 1},
     [MOD_GLITCH]   = {gl_pages, 1},
     [MOD_MIXER]    = {mx_pages, 2},
 };
@@ -519,9 +521,11 @@ bool synth_ui_view_page_go(synth_ui_t *ui, const rack_t *rack, view_t v, int i) 
 
 void synth_ui_view_step(synth_ui_t *ui, const rack_t *rack, int dir) {
     int first;
-    const int n = synth_ui_view_pages(ui, rack, synth_ui_view(ui, rack), &first);
+    const view_t v = synth_ui_view(ui, rack);
+    const int n = synth_ui_view_pages(ui, rack, v, &first);
     if (n <= 0) return;
     if (!ui->in_rack && ui_page_off_ring(ui, ui->page)) return;   // (SEQ SETUP: Back goes back to its cog)
+    if (v == VIEW_RACK) return;                                   // (the map and SOUND, its settings: the cog and Back only; the user, 2026-12-06)
     const bool was = synth_ui_at_home(ui, rack);
     if (ui->in_rack) ui->menu_tab = first + ((ui->menu_tab - first + dir) % n + n) % n;
     else ui->page = first + ((ui->page - first + dir) % n + n) % n;

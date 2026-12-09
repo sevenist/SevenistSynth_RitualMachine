@@ -238,12 +238,13 @@ PadBlob pad_blob(int idx, const pad_t &p) {
     return b;
 }
 
-void pads_master(const rack_t &rack) {                  // the master output of the pads graph follows the rack's volume (as rack_graph does)
+void pads_master(const rack_t &rack) {                  // the master output of the pads graph follows the rack's volume and limiter (as rack_graph does)
     const synth_config_t &cfg = rack.cfg;
     const bool boost = cfg.volume > 1.0f;
-    s_synth.eng.set_param(RP_MASTER, 0, static_cast<int32_t>(std::lround(32767.0f * (boost ? cfg.volume * 0.5f : cfg.volume))));
-    s_synth.eng.set_param(RP_MASTER, 1, boost ? 1 : 0);
-    s_synth.eng.set_param(RP_MASTER, 2, cfg.mono);
+    s_synth.eng.set_param(RP_MASTER, MO_LEVEL, static_cast<int32_t>(std::lround(32767.0f * (boost ? cfg.volume * 0.5f : cfg.volume))));
+    s_synth.eng.set_param(RP_MASTER, MO_BOOST, boost ? 1 : 0);
+    s_synth.eng.set_param(RP_MASTER, MO_MONO, cfg.mono);
+    s_synth.eng.set_param(RP_MASTER, MO_LIMIT, master_limit_db(cfg));
 }
 
 // A section switch (the synth <-> the Pads section): the new graph has no module of the old one, and the old one's modules hold the
@@ -464,7 +465,7 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
     *s.last = *s.cur;
 }
 
-// The master volume alone: MasterOut's three values (computed as rack_graph_build does, so the next set_params finds nothing to send),
+// The master volume alone: MasterOut's volume, mono and limiter (computed as rack_graph_build does, so the next set_params finds nothing to send),
 // without building the rack's graph again (6.4 KB written and copied in the bulk heap at every step of the knob).
 void engine_synth_set_master(const rack_t *rack) {
     if (!ready()) return;
@@ -474,13 +475,15 @@ void engine_synth_set_master(const rack_t *rack) {
     const synth_config_t &cfg = rack->cfg;
     const bool boost = cfg.volume > 1.0f;
     const double lvl = static_cast<double>(boost ? cfg.volume * 0.5f : cfg.volume);
-    const int32_t v[3] = {static_cast<int32_t>(std::lround(std::fmax(-1.0, std::fmin(1.0, lvl)) * 32767.0)), boost ? 1 : 0, cfg.mono};
+    constexpr int kN = 4;
+    constexpr int kParam[kN] = {MO_LEVEL, MO_BOOST, MO_MONO, MO_LIMIT};
+    const int32_t v[kN] = {static_cast<int32_t>(std::lround(std::fmax(-1.0, std::fmin(1.0, lvl)) * 32767.0)), boost ? 1 : 0, cfg.mono, master_limit_db(cfg)};
     std::lock_guard<std::mutex> lk(s.mx);
     for (int i = 0; i < s.last->g.n_nodes; i++) {
         NodeDesc &n = s.last->g.node[i];
         if (n.id != RN_MASTER) continue;
-        for (int p = 0; p < 3; p++)
-            if (n.param[p] != v[p]) { s.eng.set_param(RN_MASTER, p, v[p]); n.param[p] = v[p]; }
+        for (int k = 0; k < kN; k++)
+            if (n.param[kParam[k]] != v[k]) { s.eng.set_param(RN_MASTER, kParam[k], v[k]); n.param[kParam[k]] = v[k]; }
         return;
     }
 }

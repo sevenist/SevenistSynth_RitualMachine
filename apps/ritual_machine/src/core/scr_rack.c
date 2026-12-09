@@ -49,16 +49,16 @@ static bool fx_type_ok(int t) { return rack_is_processor((module_type_t)t) && !r
 
 // A module's icon: assets/UI_Sprites/24/mod_<code>.png when it exists (ui_sprites_gen.h), else the generated one (module_sprites.h).
 static const gui_sprite_t *module_sprite(int type) {
-    _Static_assert(MOD_TYPE_COUNT == 27, "one sprite and one code per module type (rack.h module_type_t)");
+    _Static_assert(MOD_TYPE_COUNT == 28, "one sprite and one code per module type (rack.h module_type_t)");
     static const gui_sprite_t *const t[MOD_TYPE_COUNT] = {&spr_mod_osc, &spr_mod_filter, &spr_mod_sat,
                                                           &spr_mod_lfo, &spr_mod_mseq, &spr_mod_env, &spr_mod_sampler, &spr_mod_eg, &spr_mod_comb,
                                                           &spr_mod_trem, &spr_mod_eq, &spr_mod_ring, &spr_mod_phaser, &spr_mod_flanger,
                                                           &spr_mod_comp, &spr_mod_delay, &spr_mod_reverb, &spr_mod_chorus, &spr_mod_spectral,
                                                           &spr_mod_cab, &spr_mod_ensemble, &spr_mod_vel, &spr_mod_hadamard, &spr_mod_follow,
-                                                          &spr_mod_gain, &spr_mod_glitch, &spr_mod_mixer};
+                                                          &spr_mod_gain, &spr_mod_glitch, &spr_mod_mixer, &spr_mod_limit};
     static const char *const code[MOD_TYPE_COUNT] = {"osc", "filter", "sat", "lfo", "mseq", "env", "sampler", "eg", "comb",
                                                      "trem", "eq", "ring", "phaser", "flanger", "comp", "delay", "reverb", "chorus",
-                                                     "spectral", "cab", "ensemble", "vel", "hadamard", "follow", "gain", "glitch", "mixer"};
+                                                     "spectral", "cab", "ensemble", "vel", "hadamard", "follow", "gain", "glitch", "mixer", "limit"};
     char name[24];
     snprintf(name, sizeof name, "24/mod_%s", code[type]);
     const gui_sprite_t *art = ui_sprite(name);

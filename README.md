@@ -21,7 +21,7 @@ unzip the simulator and play it from the PC keyboard.
 | App | What | Status |
 | --- | --- | --- |
 | [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 1.1 |
-| [**TechnoGen**](apps/technogen/README.md) | a techno loop generator for the second prototype: seven tracks and a dice, in colour | first version, simulator |
+| [**TechnoGen**](apps/technogen/README.md) | a techno loop generator for the second prototype: seven tracks and a dice, in colour | first version, simulator; paused |
 | [**SynthLab**](apps/synthlab/README.md) | a workbench for home-made synths: small all-in-one synths, one file each, a list of values and two encoders | new, simulator |
 | [**SynthLab Studio**](apps/studio/README.md) | SynthLab's synths on the desktop with the mouse: every value as a knob, macros dragged onto knobs, the board's screen arranged by hand | new, desktop only |
 | [**template**](apps/template/README.md) | the starter app: a four-voice synth with a screen and the board's keys | |
@@ -61,12 +61,15 @@ Original hardware, designed and built from scratch.
 | Power | 2S/3S Li-ion battery · IP2326 charger |
 | Open hardware | Schematics + 3D files, coming soon |
 
+The table is the first prototype (HWV1).
+
 <img src="docs/images/MCU.png" alt="The microcontroller: an ESP32-S3-Pico module" width="360">
 
 <!-- ![v1 prototype](docs/images/prototype_v1.jpg) -->
 <!-- ![3D-printed enclosure](docs/images/enclosure.jpg) -->
 
-> **Hardware v2 in progress** - better performance, better controls, details coming.
+> **Hardware v2 (GRV-mini) runs the firmware**: a 128×160 colour screen, an ES8388 codec with line out and mic inputs,
+> 8 pots and encoders, a key scanner of its own. A revised board (rev B) is next; details coming.
 
 ---
 
@@ -111,7 +114,8 @@ Where to read next:
 - [x] Resampling workflow - record, mangle, and re-pitch any sound the synth makes
 - [x] Step sequencers for the synth and the pads
 - [x] The engine as a library, with a template for new synths
-- [ ] Hardware v2 - v1 schematics and 3D files releasing alongside it
+- [x] Free routing: the synth's rack is a graph, edited on a node map
+- [ ] Hardware v2 - running on the rev A board; rev B, then the v1 schematics and 3D files alongside it
 
 ---
 

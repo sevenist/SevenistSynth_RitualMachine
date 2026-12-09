@@ -81,9 +81,9 @@ def tests():
     for m in range(9):                                            # every shaper mode, without and with the lo-fi stage
         t.append(("SA mode %d" % m, sound(pre=[("SA", "%d 12 1 0 16 48000" % m)]), (4,)))
         t.append(("SA mode %d lofi" % m, sound(pre=[("SA", "%d 12 1 0 8 6000" % m)]), (4,)))
-    for code in ("TR", "EQ", "RG", "PH", "FG", "CP", "RS", "GL", "GN", "MX"):     # the cheap ones on the voice's path: per voice
+    for code in ("TR", "EQ", "RG", "PH", "FG", "CP", "RS", "GL", "GN", "MX", "LM"):     # the cheap ones on the voice's path: per voice
         t.append(("%s voice" % code, sound(pre=[(code, "")]), (4,)))
-    for code in ("TR", "EQ", "RG", "PH", "FG", "CP", "DL", "RV", "CH", "SP", "CB", "ES", "HD", "GL", "RS", "FL", "SA", "GN"):
+    for code in ("TR", "EQ", "RG", "PH", "FG", "CP", "DL", "RV", "CH", "SP", "CB", "ES", "HD", "GL", "RS", "FL", "SA", "GN", "LM"):
         t.append(("%s once" % code, sound(post=[(code, "")]), (4,)))   # at the end of the signal: once
     t.append(("LF voice", sound(mods=[("LF", "osc", 0, "")]), (4,)))
     t.append(("EG voice", sound(mods=[("EG", "osc", 0, "")]), (4,)))

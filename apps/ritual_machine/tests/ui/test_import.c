@@ -95,7 +95,7 @@ TEST(import_from_the_machine_tab_converts_stops_and_shows_how_far) {
     card(40, 5);
     popup_cancel(&ui_app.popup);
     CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE));
-    ui_app.ui.row = 5;
+    ui_app.ui.row = 6;
     const int starts = ui_stub_import_starts, stops = ui_stub_import_stops;
     ev_tap(CTL_JOY_SW);                                                 // Import: no question, though it was No before
     ev_idle(3);
@@ -105,7 +105,7 @@ TEST(import_from_the_machine_tab_converts_stops_and_shows_how_far) {
     ui_stub_import.done = 6; ui_stub_import.failed = 1;
     ev_idle(2);
     CHECK_EQ(ui_app.ui.import_at, 7);
-    CHECK_STR(screen_for_tab(TAB_MACHINE)->el[4].label_dyn(&(ui_ctx_t){.ui = &ui_app.ui}), "Stop");
+    CHECK_STR(screen_for_tab(TAB_MACHINE)->el[5].label_dyn(&(ui_ctx_t){.ui = &ui_app.ui}), "Stop");
     ev_tap(CTL_JOY_SW);                                                 // Stop
     CHECK_EQ(ui_stub_import_stops, stops + 1);
     run_ends(7, 1, IMPORT_STOPPED, "Drums");

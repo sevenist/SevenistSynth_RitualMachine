@@ -1,5 +1,6 @@
 #include "engine/modules/builtin.h"
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include "engine/sampler/capture.h"
 #include "engine/dsp/block.h"
@@ -111,18 +112,32 @@ private:
 class MasterOut : public Module {
 public:
     const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"MasterOut", Scope::Global, 2, 0, 4, true, {"L", "R"}, {},
-                                     {{"level", kUnity, 0, kUnity}, {"boost", 0, 0, 1}, {"mono", 0, 0, 1}, {"tap", 1, 0, 1}}};
+        static const ModuleInfo i = {"MasterOut", Scope::Global, 2, 0, 5, true, {"L", "R"}, {},
+                                     {{"level", kUnity, 0, kUnity}, {"boost", 0, 0, 1}, {"mono", 0, 0, 1}, {"tap", 1, 0, 1},
+                                      {"limit", 0, 0, kMasterLimitMaxDb}}};
         return i;
     }
     // level: q15 gain; boost = 1 doubles it (saturating), so the master volume reaches 2.0; mono = 1 sends (L + R) / 2 to both outputs.
     // A new gain is reached by a linear ramp over one block: the volume knob moves in 5 % steps, applied at once they were audible as zipper noise.
     // tap = 0: the recording tap is fed elsewhere (an AudioIn's dry input).
+    // limit = dB of drive (0 = off): see limited().
     void set_param(int idx, int32_t v) override {
         if (idx == MO_LEVEL) level_ = static_cast<q15>(v);
         else if (idx == MO_BOOST) boost_ = v != 0;
         else if (idx == MO_MONO) mono_ = v != 0;
         else if (idx == MO_TAP) { tap_on_ = v != 0; return; }
+        else if (idx == MO_LIMIT) {
+            const int32_t db = v < 0 ? 0 : v > kMasterLimitMaxDb ? kMasterLimitMaxDb : v;
+            const float drive = db ? std::pow(10.0f, static_cast<float>(db) / 20.0f) : 0.0f;
+            if ((drive > 0.0f) != (drive_ > 0.0f)) {                         // on or off: the look-ahead starts empty, the gain from silence
+                std::memset(ahead_, 0, sizeof ahead_);
+                ahead_peak_ = 0;
+                lim_ = 1.0f;
+                cgain_ = 0;
+            }
+            drive_ = drive;
+            return;
+        }
         target_ = boost_ ? 2 * static_cast<int32_t>(level_) : level_;     // q15 gain, up to 2.0
         if (first_) { gain_ = target_; }
     }
@@ -133,6 +148,11 @@ public:
         // a recording takes what comes in, before the volume (feed is in flash: called only while the tap is armed or recording)
         const CaptureTap::State ts = tap_.state();
         if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(l, r, n, ctx.transport, ctx.seq);
+        if (drive_ > 0.0f) {
+            limited(l, r, ctx.out_l, ctx.out_r, n);
+            gain_ = target_;
+            return;
+        }
         if (gain_ == target_) {                                               // the volume still (the usual case): one gain
             if (mono_) steady<true>(l, r, ctx.out_l, ctx.out_r, n, gain_);
             else steady<false>(l, r, ctx.out_l, ctx.out_r, n, gain_);
@@ -168,10 +188,53 @@ private:
         ol[n - 1] = sat16((static_cast<int32_t>(a) * target_ + (1 << 14)) >> 15);
         orr[n - 1] = sat16((static_cast<int32_t>(b) * target_ + (1 << 14)) >> 15);
     }
+    // The limiter (limit > 0). What comes in is raised by the volume and the drive and goes out one block late: the block going out and
+    // the one just in are both known, so the gain at the end of this block already suits the next one. Between its two ends the gain
+    // moves in a straight line, and both ends keep the outgoing block under the ceiling, so every sample between them is under it too:
+    // no overshoot, no step, no clipping. It comes back up with a 150 ms release. The gain is worked out once a block (float), applied
+    // per sample in Q13 (the volume x the drive reaches 2 x 3.98 = 7.96: 65 200 in Q13, times a q15 sample still fits in 32 bits).
+    static constexpr float kCeiling = 30950.0f;                               // -0.5 dBFS: room for the DAC's filter between samples
+    static constexpr float kReleaseX = static_cast<float>(kBlock) / (0.150f * static_cast<float>(kSampleRate));
+    static constexpr float kRelease = kReleaseX - kReleaseX * kReleaseX * 0.5f;   // 1 - exp(-x) per block: a 150 ms time constant
+    SC_HOT void limited(const q15 *l, const q15 *r, q15 *ol, q15 *orr, int n) {
+        int32_t peak = 0;                                                     // the new block's peak (after the mono sum)
+        for (int i = 0; i < n; i++) {
+            int32_t a = l[i], b = r[i];
+            if (mono_) a = b = (a + b) >> 1;
+            a = a < 0 ? -a : a;
+            b = b < 0 ? -b : b;
+            peak = a > peak ? a : peak;
+            peak = b > peak ? b : peak;
+        }
+        const float g_vol = static_cast<float>(target_) * drive_ * (1.0f / 32768.0f);   // the gain without the limiter
+        const float pk = static_cast<float>(peak > ahead_peak_ ? peak : ahead_peak_) * g_vol;   // the outgoing block's and the next one's
+        float lim = lim_ + (1.0f - lim_) * kRelease;
+        if (pk * lim > kCeiling) lim = kCeiling / pk;
+        lim_ = lim;
+        const int32_t c1 = static_cast<int32_t>(g_vol * lim * 8192.0f);      // Q13, rounded down (never above the ceiling)
+        const int32_t step = (c1 - cgain_) * 256 / n;                         // in 1/256 of a Q13 step: an even ramp (|c1 - c0| < 2^16)
+        int32_t g8 = cgain_ * 256;
+        for (int i = 0; i < n; i++) {
+            g8 += step;
+            const int32_t g = i == n - 1 ? c1 : g8 >> 8;                      // the last sample lands exactly on c1
+            ol[i] = sat16((static_cast<int32_t>(ahead_[0][i]) * g + (1 << 12)) >> 13);
+            orr[i] = sat16((static_cast<int32_t>(ahead_[1][i]) * g + (1 << 12)) >> 13);
+            q15 a = l[i], b = r[i];
+            if (mono_) a = b = static_cast<q15>((static_cast<int32_t>(a) + b) >> 1);
+            ahead_[0][i] = a;
+            ahead_[1][i] = b;
+        }
+        cgain_ = c1;
+        ahead_peak_ = peak;
+    }
     CaptureTap &tap_ = capture_tap();
     q15 level_ = kUnity;
     bool boost_ = false, mono_ = false, first_ = true, tap_on_ = true;
     int32_t target_ = kUnity, gain_ = kUnity;                                 // q15 gain (0..65534): the set one, and where the ramp is
+    float drive_ = 0.0f;                                                      // the limiter: its drive (linear; 0 = off),
+    float lim_ = 1.0f;                                                        // its own gain (0..1),
+    int32_t cgain_ = 0, ahead_peak_ = 0;                                      // the gain at the last block's end (Q13), the held block's peak
+    q15 ahead_[2][kBlock] = {};                                               // the block held back (L, R)
 };
 
 std::atomic<AudioInReader> g_audio_in{nullptr};

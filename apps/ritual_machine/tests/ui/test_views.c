@@ -47,11 +47,14 @@ TEST(views_page_rings_stay_in_their_view) {
     CHECK(synth_ui_shows_seq(&ui_app.ui));
     ev_tap(CTL_JOY_RIGHT); ui_page_title(t, (int)sizeof t); CHECK_STR(t, "PATTERNS");
     ev_tap(CTL_JOY_RIGHT); CHECK(synth_ui_shows_seq(&ui_app.ui));
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);              // RACK: RACK (the map) and SOUND
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);              // RACK: the map, SOUND its settings: no ring (the cog and Back only)
     ui_app.ui.row = 0;
-    ev_tap(CTL_JOY_RIGHT); CHECK(on_tab(TAB_RACK) && ui_app.ui.row >= 1);
-    ev_press(CTL_BTN_3); ev_turn(CTL_ENC_A, 1); ev_release(CTL_BTN_3);  // (from the map: Page +)
-    CHECK(on_tab(TAB_SOUND));
+    ev_tap(CTL_JOY_RIGHT); CHECK(on_tab(TAB_SOUND));
+    ev_tap(CTL_JOY_LEFT); CHECK(on_tab(TAB_SOUND));
+    ev_tap(BACK); CHECK(on_tab(TAB_RACK));                              // (Back from the header: the map)
+    ev_press(CTL_BTN_3); ev_turn(CTL_ENC_A, 1); ev_release(CTL_BTN_3);  // (from the map: Page + does nothing)
+    CHECK(on_tab(TAB_RACK));
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SOUND);
     ui_app.ui.row = 0;
     ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_RIGHT); ev_tap(CTL_JOY_DOWN);    // PERFORM: MACROS and JOY (ADR-046 decision 3)
     CHECK(on_tab(TAB_MACROS));
@@ -129,14 +132,14 @@ TEST(views_rack_edits_are_applied_at_once_with_the_menu_open) {
 
 extern int ui_stub_card_reader;
 
-TEST(views_machine_tab_holds_out_spk_knob_leds_import_and_storage) {
+TEST(views_machine_tab_holds_out_spk_knob_leds_limit_import_and_storage) {
     ui_fresh();
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE);
     CHECK(on_tab(TAB_MACHINE) && ui_app.ui.row == 1);
     const screen_def_t *s = screen_for_tab(TAB_MACHINE);
-    CHECK_EQ(s->n, 6);
+    CHECK_EQ(s->n, 7);
     CHECK_STR(s->el[0].label, "Out"); CHECK_STR(s->el[1].label, "Spk"); CHECK_STR(s->el[2].label, "Knob"); 
-    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Import"); CHECK_STR(s->el[5].label, "Storage");
+    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Limit"); CHECK_STR(s->el[5].label, "Import"); CHECK_STR(s->el[6].label, "Storage");
     const int knob = ui_app.rack.cfg.knob_mode;
     ui_app.ui.row = 3;
     ev_turn(CTL_ENC_B, 1);                                              // Knob: Catch <-> Direct
@@ -144,14 +147,16 @@ TEST(views_machine_tab_holds_out_spk_knob_leds_import_and_storage) {
     macro_t m;                                                          // a live setting: a learnable target, as on SOUND
     ui_app.ui.row = 2;
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_SPEAKER);
-    ui_app.ui.row = 6;
+    ui_app.ui.row = 5;
+    CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_LIMIT);
+    ui_app.ui.row = 7;
     CHECK(!synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
     const int calls = ui_stub_card_reader;
     ev_tap(CTL_JOY_SW);                                                 // Storage: asked, No first
     CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK && !ui_app.popup.queue[0].yes);
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_stub_card_reader, calls);
-    for (int row = 1; row <= 6; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
+    for (int row = 1; row <= 7; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
 }
 
 TEST(views_jump_slot_to_machine_and_back_to_a_seq_page) {

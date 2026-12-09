@@ -11,9 +11,9 @@
 
 static const nav_tune_t k_defaults = {
     {8.0f, 12.0f, 14.0f},               // rest: zoomed out, the boxes, the wide tiles
-    {3.0f, 4.0f, 6.0f},                 // gap
-    0.05f, 0.002f, NAV_STRONG, NAV_WEAK, 1.0f, 0.5f, 0.6f,    // push, pull, strong, weak, mod, cross, damp
-};
+    {2.0f, 6.0f, 12.0f},                // gap
+    0.0f, 0.0f, NAV_STRONG, NAV_WEAK, 0.05f, 0.2f, 0.6f,      // push, pull, strong, weak, mod, cross, damp (the user's, tuned with
+};                                                             // `force` on the board, 2026-12-06)
 nav_tune_t nav_tune = k_defaults;
 uint16_t nav_tune_gen, nav_spawn_gen;
 

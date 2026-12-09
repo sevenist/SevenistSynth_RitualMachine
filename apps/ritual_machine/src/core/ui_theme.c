@@ -63,7 +63,16 @@ ui_colour_t ui_accent(void) { return g_accent; }
 
 void ui_ink(u8g2_t *g, ui_colour_t c) { if (ui_colour(g)) canvas_color(g_canvas, value(c), value(UC_BG)); }
 
-void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c) { if (ui_colour(g)) canvas_fill(g_canvas, x, y, w, h, value(c)); }
+// (inside u8g2's clip window, as its own drawing: a box and its text are cut on the same line)
+void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c) {
+    if (!ui_colour(g)) return;
+    int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
+    if (x0 < (int)g->clip_x0) x0 = (int)g->clip_x0;
+    if (y0 < (int)g->clip_y0) y0 = (int)g->clip_y0;
+    if (x1 > (int)g->clip_x1) x1 = (int)g->clip_x1;
+    if (y1 > (int)g->clip_y1) y1 = (int)g->clip_y1;
+    if (x1 > x0 && y1 > y0) canvas_fill(g_canvas, x0, y0, x1 - x0, y1 - y0, value(c));
+}
 
 void ui_clear(u8g2_t *g) {
     if (ui_colour(g)) {

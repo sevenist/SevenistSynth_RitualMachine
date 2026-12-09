@@ -22,6 +22,28 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-09: a louder line out, a Limiter module, the map after the second try (branch `graph-routing`)
+
+- **The output is louder: SETUP > MACHINE > Limit** raises the whole sound by +3 to +12 dB (default +6, or Off) and holds its peaks
+  under -0.5 dBFS, with one block of look-ahead so nothing overshoots. HWV2's line out sat about 18 dB under other synths; a loud
+  patch now peaks at -0.5 dBFS instead of -6. The rest of the gap needs a line driver on the next board (GRV-mini rev B).
+- **A Limiter module (LM)** for the rack and the pads' FX chains: Drv (0 to 24 dB in front), Ceil (-12 to 0 dB), Rel. No look-ahead,
+  so no latency. Drv is a modulation target, in dB. Its page draws the curve: the input plus Drv, flat at Ceil.
+- **The map stops wiggling**: 750 ms after it was set going (a new sound, a zoom, a node added, a `force` change) the nodes freeze
+  where they are. The layout's numbers are the ones you tuned on the board with `force`.
+- **At zoom 0 a box is only as wide as its values need** (one or two bars: a narrower box, about its place's middle).
+- **The cog and the wide tiles as drawn in the mockups**: an 11 px cog with a rim round its hole; the wide tiles framed 2 px in their
+  family's colour with rounded corners, the cursor 1 px round them. The map now draws up to the top of the screen (the cog and the
+  battery cover their corners), so a tile scrolled up keeps its title.
+- **The RACK view has no page ring**: the map is its screen and SOUND its settings, reached by the cog, left by Back. No "1/2", no
+  arrows, Page + / - do nothing there.
+- **A cable just made closes with a push** on its rows (Prm, Dpth): before, only Back closed them, and Back undid the step before.
+- *For developers:* `ui_fill` clips to u8g2's window (a box off the screen no longer wraps round to stripes; `tests/ui/test_offscreen.c`
+  draws every map widget across every border). `tools/host/build_ui_shots.ps1` writes 1:1 PNG screenshots of the colour screen into
+  `aseprite/screens` for drawing over. The engine tests build with `RM_TESTS_LIMIT_OFF` (they measure levels to the sample); the
+  limiter's own tests are `framework/tests/test_limiter.cpp`, `test_dsp.cpp` and `tests/engine/test_limiter_rack.cpp`. The LM cost
+  in `rack_fx_load_pct` (2500) is an estimate until `module_costs.py` measures it; LM has a generated sprite, not a drawn one.
+
 ## 2026-12-05: the map floats at every zoom, cogs for the settings, a sample heard in any browser (branch `graph-routing`)
 
 - **The map is a floating graph at every zoom.** Three levels instead of four: 1 the wide tiles with their values, 0 boxes with the

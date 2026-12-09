@@ -9,7 +9,7 @@ static const int glide_ms[] = {0, 25, 50, 100, 200, 400, 800};
 #define SPEAKER_STEPS 20                   // 5 % each
 #define VOLUME_STEPS_PER_UNIT 20           // 0.05 each
 
-static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs"};
+static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs", "Limit"};
 
 void synth_config_init(synth_config_t *c) {
     c->type = SYNTH_MODULAR;
@@ -22,6 +22,7 @@ void synth_config_init(synth_config_t *c) {
     c->knob_mode = 0;
     c->mono = 1;
     c->led_pct = 100;
+    c->limit_db = SYNTH_LIMIT_DEFAULT_DB;
 #ifdef DEV_SPEAKER_DEFAULT
     c->speaker = DEV_SPEAKER_DEFAULT;      // dev only (platformio.ini): 0 = the speaker starts off while testing with headphones
 #else
@@ -41,6 +42,7 @@ int synth_config_led_level(int pct) { return led_levels[led_index(pct)].pct; }
 
 void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from) {
     c->volume = from->volume; c->mono = from->mono; c->speaker = from->speaker; c->knob_mode = from->knob_mode; c->led_pct = from->led_pct;
+    c->limit_db = from->limit_db;
 }
 
 const char *synth_type_name(synth_type_t t) { return type_names[t]; }
@@ -104,6 +106,11 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
         if (v < 0 || v >= LED_LEVELS) return CFG_UNCHANGED;
         c->led_pct = led_levels[v].pct;
         return CFG_LIVE;
+    case CFGP_LIMIT:
+        v = c->limit_db / 3 + dir;
+        if (v < 0 || v > SYNTH_LIMIT_MAX_DB / 3) return CFG_UNCHANGED;
+        c->limit_db = (uint8_t)(v * 3);
+        return CFG_LIVE;
     case CFGP_SPEAKER:
         v = c->speaker + dir;
         if (v < 0 || v > SPEAKER_STEPS) return CFG_UNCHANGED;
@@ -125,6 +132,7 @@ void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, 
     case CFGP_SPEAKER: if (c->speaker == 0) snprintf(out, n, "Off"); else snprintf(out, n, "%d%%", synth_config_speaker_pct(c)); break;
     case CFGP_KNOB_MODE: snprintf(out, n, "%s", c->knob_mode ? "Direct" : "Catch"); break;
     case CFGP_LEDS: snprintf(out, n, "%s", led_levels[led_index(c->led_pct)].name); break;
+    case CFGP_LIMIT: if (c->limit_db == 0) snprintf(out, n, "Off"); else snprintf(out, n, "+%d dB", c->limit_db); break;
     default: out[0] = 0;
     }
 }

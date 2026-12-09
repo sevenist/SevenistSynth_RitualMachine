@@ -25,11 +25,14 @@ typedef enum {
 int synth_config_led_level(int pct);   // the LEDs' level nearest to a brightness in %: Eco 20, Low 40, Medium 60, High 100 (the user, 2026-12-04), as that %
 #define SYNTH_MAX_VOICES 8      // Modular / FM
 #define SYNTH_STR_MAX_VOICES 32 // Strings (the engine's ceiling, ENGINE_MAX_VOICES)
+#define SYNTH_LIMIT_MAX_DB 12   // the output limiter's drive: Off, +3 .. +12 dB (MasterOut's Limit)
+#define SYNTH_LIMIT_DEFAULT_DB 6
 
 typedef enum {
     CFGP_TYPE, CFGP_PATCH, CFGP_VOICES, CFGP_GLIDE, CFGP_LEGATO, CFGP_VOLUME, CFGP_OUTPUT, CFGP_SPEAKER,    // GENERAL tab
     CFGP_KNOB_MODE,                                                                                        // GENERAL tab: column knobs catch the value or set it at once
     CFGP_LEDS,                                                                                             // MACHINE tab: the brightness of every LED
+    CFGP_LIMIT,                                                                                            // MACHINE tab: the output limiter's drive
     CFGP_GENERAL_COUNT,
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
@@ -51,6 +54,8 @@ typedef struct {
     uint8_t mono;        // 0 = stereo output, 1 = (L + R) / 2 on both channels
     uint8_t speaker;     // built-in loudspeaker level in 5 % steps: 0 = off (amplifier shut down), 1..20 = 5..100 % (the board scales the channel that feeds it)
     uint8_t led_pct;     // the LEDs' brightness in % of the board's limit, one of the four levels (synth_config_led_level; hal_leds.h leds_set_brightness)
+    uint8_t limit_db;    // the output limiter: the sound raised by this many dB, its peaks held under -0.5 dBFS (0 = off; steps of 3 up to
+                         // SYNTH_LIMIT_MAX_DB). The line out was ~18 dB under other synths, 6 of them the voices' headroom (2026-12-07)
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;
 
@@ -58,7 +63,7 @@ typedef struct {
 typedef enum { CFG_UNCHANGED, CFG_LIVE, CFG_REBUILD } cfg_effect_t;
 
 void synth_config_init(synth_config_t *c);
-// The machine's settings (volume, output, speaker, knob mode, LEDs) copied into c: a sound replaced as a whole keeps them.
+// The machine's settings (volume, output, speaker, knob mode, LEDs, limiter) copied into c: a sound replaced as a whole keeps them.
 void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from);
 
 // dir = +1 / -1. Returns whether anything changed and whether the synth must be rebuilt.

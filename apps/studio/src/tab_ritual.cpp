@@ -425,7 +425,7 @@ const std::vector<PalEntry> &palette() {
     static std::vector<PalEntry> p;
     if (!p.empty()) return p;
     p.push_back({"SOURCES", MOD_TYPE_COUNT}); for (auto t : {MOD_OSC, MOD_SAMPLER}) p.push_back({nullptr, t});
-    p.push_back({"SHAPE", MOD_TYPE_COUNT}); for (auto t : {MOD_FILTER, MOD_SAT, MOD_COMB, MOD_EQ, MOD_RING, MOD_GAIN, MOD_MIXER, MOD_COMP}) p.push_back({nullptr, t});
+    p.push_back({"SHAPE", MOD_TYPE_COUNT}); for (auto t : {MOD_FILTER, MOD_SAT, MOD_COMB, MOD_EQ, MOD_RING, MOD_GAIN, MOD_MIXER, MOD_COMP, MOD_LIMIT}) p.push_back({nullptr, t});
     p.push_back({"MOTION FX", MOD_TYPE_COUNT}); for (auto t : {MOD_TREM, MOD_PHASER, MOD_FLANGER, MOD_CHORUS, MOD_ENSEMBLE}) p.push_back({nullptr, t});
     p.push_back({"SPACE / TIME", MOD_TYPE_COUNT}); for (auto t : {MOD_DELAY, MOD_REVERB, MOD_HADAMARD, MOD_SPECTRAL, MOD_CAB, MOD_GLITCH}) p.push_back({nullptr, t});
     p.push_back({"MODULATORS", MOD_TYPE_COUNT}); for (auto t : {MOD_LFO, MOD_ENV, MOD_EG, MOD_MSEQ, MOD_VEL, MOD_FOLLOW}) p.push_back({nullptr, t});

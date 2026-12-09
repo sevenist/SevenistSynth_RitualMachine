@@ -465,7 +465,9 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     const int n_pages = synth_ui_view_pages(ui, rack, view, &first);
     int x = header.x + badge + 2;
     const bool ring = ui->in_rack || !ui_page_off_ring(ui, ui->page);      // (SEQ SETUP: behind a cog, no place in the ring)
-    if (n_pages > 1 && ring) {
+    // (the RACK view: no number, no arrows; the map is its main screen, SOUND its settings behind the cog: the user, 2026-12-06)
+    const bool paged = n_pages > 1 && ring && view != VIEW_RACK;
+    if (paged) {
         char n[24];
         snprintf(n, sizeof n, "%d/%d", (ui->in_rack ? ui->menu_tab : ui->page) - first + 1, n_pages);
         u8g2_DrawStr(g, x, gui_text_center(g, header, n).y, n);
@@ -473,7 +475,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     }
     const int used = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);   // the battery, the modifier held
     const gui_rect_t room = gui_rect(x, header.y, header.x + header.w - used - x, header.h);
-    ui_header_title(g, room, title, n_pages > 1 && ring);
+    ui_header_title(g, room, title, paged);
     u8g2_SetDrawColor(g, 1);
 
     if (ui->in_rack) {                           // every tab of the menu is a declarative screen (ui_screen.h)

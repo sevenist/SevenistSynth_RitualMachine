@@ -212,13 +212,33 @@ void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on) {
         ui_ink(g, UC_TEXT);
         return;
     }
-    u8g2_DrawDisc(g, x, y, 3, U8G2_DRAW_ALL);
-    u8g2_DrawBox(g, x - 1, y - 5, 3, 2); u8g2_DrawBox(g, x - 1, y + 4, 3, 2);
-    u8g2_DrawBox(g, x - 5, y - 1, 2, 3); u8g2_DrawBox(g, x + 4, y - 1, 2, 3);
-    u8g2_DrawBox(g, x - 4, y - 4, 2, 2); u8g2_DrawBox(g, x + 3, y - 4, 2, 2);
-    u8g2_DrawBox(g, x - 4, y + 3, 2, 2); u8g2_DrawBox(g, x + 3, y + 3, 2, 2);
-    u8g2_SetDrawColor(g, on ? 1 : 0);                          // the hole
-    u8g2_DrawDisc(g, x, y, 1, U8G2_DRAW_ALL);
+    // The 11 px one, as the user drew it (2026-12-06, aseprite/screens/01): eight teeth on a ring, a rim round the hole. '#' the cog,
+    // 'o' the rim (PANEL, a shade off the background; on the cursor DIM, a shade off the white box; one colour: the hole's), '.' nothing.
+    static const char *const cog[11] = {
+        "....###....",
+        ".##.###.##.",
+        ".#########.",
+        "..##ooo##..",
+        "###o...o###",
+        "###o...o###",
+        "###o...o###",
+        "..##ooo##..",
+        ".#########.",
+        ".##.###.##.",
+        "....###....",
+    };
+    const bool colour = ui_colour(g);
+    for (int pass = 0; pass < 2; pass++) {                     // the cog, then the rim in its own ink
+        if (pass == 1) {
+            if (!colour) break;                                // (one colour: the rim stays the hole)
+            ui_ink(g, on ? UC_DIM : UC_PANEL);
+            u8g2_SetDrawColor(g, 1);
+        }
+        const char want = pass ? 'o' : '#';
+        for (int j = 0; j < 11; j++)
+            for (int i = 0; i < 11; i++)
+                if (cog[j][i] == want) u8g2_DrawPixel(g, x - 5 + i, y - 5 + j);
+    }
     u8g2_SetDrawColor(g, 1);
     ui_ink(g, UC_TEXT);
 }

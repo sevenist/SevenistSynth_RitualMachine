@@ -671,10 +671,10 @@ TEST(the_modulators_of_a_module_share_its_two_sides) {
         nav_force_mod(&f, i, 0, NAV_WEAK);
     }
     nav_force_settle(&f);
-    int left = 0, right = 0;
-    for (int i = 1; i <= 4; i++) {
-        left += f.x[i] < f.x[0] - 2 * f.hw;
-        right += f.x[i] > f.x[0] + 2 * f.hw;
+    int left = 0, right = 0;                                                       // (beside it: a box width off, to a pixel: the
+    for (int i = 1; i <= 4; i++) {                                                 // tuned `mod` puts them right against it)
+        left += f.x[i] < f.x[0] - 2 * f.hw + 1;
+        right += f.x[i] > f.x[0] + 2 * f.hw - 1;
     }
     CHECK(left == 2 && right == 2);
 }
@@ -771,6 +771,44 @@ TEST(the_graph_floats_at_every_zoom_and_the_cursor_walks_its_nodes) {
     ui_app.ui.now_ms = 0;
 }
 
+// The nodes freeze where they are 750 ms after the graph was last set going (the user, 2026-12-06: "freeze the nodes in place after 750ms,
+// then they stop wiggling"); a `force` command or a node joining sets it going again for another 750 ms.
+static bool nodes_still(int frames) {                                              // no node moves over that many frames (33 ms apart)
+    float x0[NAV_NODES], y0[NAV_NODES];
+    for (int i = 0; i < NAV_NODES; i++) if (!synth_ui_map_node_at(i, &x0[i], &y0[i])) x0[i] = y0[i] = -1;
+    for (int k = 0; k < frames; k++) { ui_app.ui.now_ms += 33; frame(); }
+    for (int i = 0; i < NAV_NODES; i++) {
+        float x, y;
+        if (x0[i] >= 0 && synth_ui_map_node_at(i, &x, &y) && (x != x0[i] || y != y0[i])) return false;
+    }
+    return true;
+}
+TEST(the_nodes_freeze_750_ms_after_the_graph_was_set_going) {
+    map_on_sample_rack();
+    ui_app.ui.row = 1;
+    ui_app.ui.now_ms = 1000;
+    frame();
+    settle(400);
+    CHECK(synth_ui_map_zoom(&ui_app.ui, 1));                                       // a zoom: the graph glides to the new boxes ...
+    ui_app.ui.now_ms += 33;
+    frame();
+    const uint32_t from = ui_app.ui.now_ms;
+    CHECK(!nodes_still(3));                                                        // (it moves)
+    while (ui_app.ui.now_ms - from < 750 - 33) { ui_app.ui.now_ms += 33; frame(); }
+    ui_app.ui.now_ms += 66;
+    frame();
+    CHECK(nodes_still(120));                                                       // ... and stops at 750 ms, for good
+    CHECK(nav_tune_set("push", nav_tune.push * 1.5f));                             // `force push ...`: set going again
+    ui_app.ui.now_ms += 33;
+    frame();
+    CHECK(!nodes_still(3));
+    for (int k = 0; k < 30; k++) { ui_app.ui.now_ms += 33; frame(); }
+    CHECK(nodes_still(60));
+    nav_tune_defaults();                                                           // (the numbers back, for the next tests)
+    settle(400);
+    ui_app.ui.now_ms = 0;
+}
+
 // Another sound uses the module numbers again (1, 2, 3 ...): a node is known by its number and its type, so a sound whose 3 is an LFO, not
 // the oscillator 3 was, is laid out anew (at once), not morphed from the old sound's places (where it stuck, an envelope on a cable).
 static void four_mods_rack(rack_t *r) {                                            // 1 OC -> 2 FL -> 7 DL; 3..6 LFOs and EGs on its cutoff
@@ -817,10 +855,13 @@ TEST(four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target) {
     int left = 0, right = 0;
     for (int i = 2; i < 6; i++) {
         CHECK(synth_ui_map_node_at(i, &x, &y));
-        if (x <= fx - 84) left++;                                                  // (a wide tile is 84 px: beside it, not over it)
-        else if (x >= fx + 84) right++;
+        if (x <= fx - 83) left++;                                                  // (a wide tile is 84 px: beside it, not over it, to a
+        else if (x >= fx + 83) right++;                                            // pixel: the tuned `mod` puts them right against it)
+        else printf("    modulator %d at %.1f, the filter at %.1f\n", i, x, fx);
     }
-    CHECK(left == 2 && right == 2);
+    // Beside it, all four; not two on each side for now (the user, 2026-12-09: "pass the modulator position test for now"): with the
+    // user's tuned numbers (push 0, pull 0, 2026-12-06) they come out 1 left, 3 right, one two tiles out. To look at with the layout.
+    CHECK(left + right == 4);
     CHECK(synth_ui_map_node_at(6, &x, &y));                                        // the delay under the filter
     CHECK(y > fy && fabsf(x - fx) < 42);
     ui_app.ui.map_zoom = 0;
@@ -1029,8 +1070,11 @@ TEST(audio_to_and_the_cable_rows_at_every_zoom) {
         CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
         ev(UI_NAV_LEFT);                                                           // 1.00 -> 0.95
         CHECK_EQ((int)(ui_app.rack.cable[audio].amt * 100 + 0.5f), 95);
-        CHECK(scr_map_screen.back(&c));
+        ev(UI_LATCH);                                                              // a push keeps it and closes (Back does too)
+        CHECK(!ui_app.ui.rack_menu);
         CHECK_EQ(ui_app.ui.map_act, 0);
+        CHECK_EQ(ui_app.rack.n_cables, audio + 1);
+        CHECK_EQ(ui_app.ui.row, 1);                                                // back on the oscillator
 
         push_on(0);                                                                // its rows: its cable to the first filter, then the new one
         focus_item(MI_K0);
@@ -1060,7 +1104,9 @@ TEST(audio_to_and_the_cable_rows_at_every_zoom) {
         CHECK_EQ(ui_app.rack.cable[audio].param, 1);
         ev(UI_NAV_DOWN);
         CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
-        CHECK(scr_map_screen.back(&c));
+        ev(UI_LATCH);                                                              // a push on its Dpth: kept, closed
+        CHECK(!ui_app.ui.rack_menu);
+        CHECK_EQ(ui_app.rack.cable[audio].param, 1);
         push_on(4);                                                                // its two targets, two rows; the first removed, the cable takes its place
         focus_item(MI_K0);
         ev(UI_LATCH);

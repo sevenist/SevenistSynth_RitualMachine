@@ -134,7 +134,7 @@ bool scr_preset_seq_adjust(const ui_ctx_t *c, int dir);
 void scr_preset_info(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t box);
 // The focus a node's page opens on (ui->row): its first value row; the MULTI page (its table, no rows): Vox.
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
-int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob, LEDs)
+int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob, LEDs, Limit)
 
 #ifdef __cplusplus
 }

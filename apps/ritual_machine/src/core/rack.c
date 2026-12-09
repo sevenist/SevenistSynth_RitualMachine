@@ -169,6 +169,11 @@ static const mp_t cp_mp[] = {
     [MP_CP_REL]   = {"Rel", 10, 1000, 150, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
     [MP_CP_GAIN]  = {"Gain", 0, 24, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
 };
+static const mp_t lm_mp[] = {
+    [MP_LM_DRIVE] = {"Drv", 0, 24, 6, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
+    [MP_LM_CEIL]  = {"Ceil", -12, 0, -1, "dB", PARAM_LIN, NULL, 0.5f, 1, PARAM_TEXT_FIXED},
+    [MP_LM_REL]   = {"Rel", 10, 1000, 100, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
+};
 static const mp_t dl_mp[] = {
     [MP_DL_TIME] = {"Time", 20, 1000, 350, "ms", PARAM_LIN, NULL, 10, 0, PARAM_TEXT_FIXED},
     [MP_DL_FB]   = {"Fb", 0, 0.95f, 0.4f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
@@ -288,6 +293,8 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_GLITCH]   = {"GL", "Glitch",      true, false, 2, {"Act", "Mix"},  {"Act", "Mix"}, gl_mp, NMP(gl_mp)},
     // Four inputs (an audio cable's port), each its level and pan (ADR-054: it takes over the old MIX cell)
     [MOD_MIXER]    = {"MX", "Mixer",       true, false, 4, {"L1", "L2", "L3", "L4"}, {"Level 1", "Level 2", "Level 3", "Level 4"}, mx_mp, NMP(mx_mp)},
+    // Drive, then the peaks held under a ceiling, no latency (engine Limiter): per voice, shared, or in a pads FX chain (2026-12-08)
+    [MOD_LIMIT]    = {"LM", "Limiter",     true, false, 1, {"Drv"},         {"Drive"}, lm_mp, NMP(lm_mp)},
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -326,7 +333,7 @@ int rack_fx_load_pct(const rack_t *fx) {
         [MOD_FLANGER] = 15900, [MOD_COMP] = 8700, [MOD_DELAY] = 8800, [MOD_REVERB] = 26000, [MOD_CHORUS] = 12900, [MOD_SPECTRAL] = 19300,
         [MOD_CAB] = 15600, [MOD_ENSEMBLE] = 17800,
         [MOD_HADAMARD] = 6000,                                   // (an estimate from its instruction count: not measured on the board yet)
-        [MOD_GAIN] = 700, [MOD_GLITCH] = 2500,                   // (estimates, not measured on the board yet)
+        [MOD_GAIN] = 700, [MOD_GLITCH] = 2500, [MOD_LIMIT] = 2500,   // (estimates, not measured on the board yet)
     };
     uint32_t sum = 45000 + 1400;
     for (int i = 0; i < fx->count; i++) sum += cost[fx->slot[i].type < MOD_TYPE_COUNT ? fx->slot[i].type : 0];
@@ -477,7 +484,7 @@ bool rack_slot_is_audio(const rack_t *r, int slot) {
 /* ---------------- scope and Para (ADR-054) ---------------- */
 
 static bool is_source(module_type_t t)        { return t == MOD_OSC || t == MOD_SAMPLER; }
-bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH; }
+bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH || t == MOD_LIMIT; }
 bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GLITCH; }
 bool rack_type_voice_only(module_type_t t)    { return is_source(t) || t == MOD_COMB; }
 bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && info[t].audio && !is_source(t); }
@@ -994,6 +1001,7 @@ static const depth_unit_t du_pitch = {"st",  -96, 96, 1,    12, 0};
 static const depth_unit_t du_pct   = {"%",  -100, 100, 5,   50, 0};
 static const depth_unit_t du_oct   = {"oct",  -8, 8, 0.25f, 2,  2};
 static const depth_unit_t du_drive = {"oct",  -4, 4, 0.25f, 1,  2};
+static const depth_unit_t du_db    = {"dB",  -24, 24, 1,    6,  0};      // the limiter's drive (a full cable: 24 dB, kLimiterModDb)
 static const depth_unit_t du_plain = {"",     -2, 2, 0.05f, 1,  2};      // a target the mapper does not realise
 
 int rack_mix_param(module_type_t t) {
@@ -1015,6 +1023,7 @@ const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
         case MOD_GAIN:    return param == 0 ? &du_pct : NULL;         // Lvl: % of 0 .. 1
         case MOD_GLITCH:  return param == 0 ? &du_pct : NULL;         // Act: on while the value and the cable reach 50 %
         case MOD_MIXER:   return param < MX_INPUTS ? &du_pct : NULL;  // an input's level: % of 0 .. 1
+        case MOD_LIMIT:   return param == 0 ? &du_db : NULL;           // Drv: dB
         default:          return NULL;
     }
 }
@@ -1279,6 +1288,7 @@ bool rack_ms_target_ok(module_type_t t, int param) {
         case MOD_GAIN:   return param == 0;
         case MOD_GLITCH: return param <= 1;
         case MOD_MIXER:  return param < MX_INPUTS;
+        case MOD_LIMIT:  return param == 0;
         default:         return param == rack_mix_param(t);
     }
 }

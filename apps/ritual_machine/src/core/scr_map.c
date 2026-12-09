@@ -154,6 +154,9 @@ static uint16_t g_tune_at, g_spawn_at;   // nav_tune_gen and nav_spawn_gen it wa
 #define KEY_VOICE 0xFFFE
 #define KEY_OUT 0xFFFF
 #define STEP_MS 16                       // a step every 16 ms (about 60 a second, whatever the frame rate)
+#define FREEZE_MS 750                    // then the nodes stop where they are, this long after it was last set going (the user, 2026-12-06:
+                                         // "freeze the nodes in place after 750ms, then they stop wiggling")
+static uint32_t g_force_from;            // the clock when it was last set going: laid out, nodes joining, the forces' numbers changed
 
 static uint16_t key_of(const nav_graph_t *g, const rack_t *r, int i) {
     const nav_node_t *n = &g->node[i];
@@ -256,15 +259,17 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
         g_level = level; g_fm = *m;
         g_spawn_at = nav_spawn_gen; g_tune_at = nav_tune_gen;
         force_spawn(p, r);
-        g_force_ms = c->ui->now_ms;
+        g_force_ms = g_force_from = c->ui->now_ms;
         return;
     }
-    if (level != g_level || g_fm.tile_h != m->tile_h) force_rescale(level, m);    // a zoom: the graph scaled to the new boxes, then it glides
+    bool went = false;                                                             // set going again: the 750 ms start over
+    if (level != g_level || g_fm.tile_h != m->tile_h) { force_rescale(level, m); went = true; }   // a zoom: scaled to the new boxes, then it glides
     if (g_tune_at != nav_tune_gen) {                                               // `force NAME VALUE`: settles again from where it is
         g_tune_at = nav_tune_gen;
         force_params();
         force_springs(p, r);
         nav_force_go(&g_force);
+        went = true;
     }
     bool changed = edges_key(p) != g_force_edges;
     for (int i = 0; i < NAV_NODES && !changed; i++) changed = key_of(p, r, i) != g_force_key[i] || on_graph(&p->node[i]) != g_force.on[i];
@@ -282,7 +287,7 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
             for (int j = 0; j < NAV_NODES; j++)
                 if (old.on[j] && old_key[j] == g_force_key[i]) { nav_force_put(&g_force, i, old.x[j], old.y[j]); kept[i] = true; n_kept++; break; }
         }
-        if (n_kept * 2 < n_on) { force_spawn(p, r); return; }                      // another sound: laid out anew
+        if (n_kept * 2 < n_on) { force_spawn(p, r); g_force_from = c->ui->now_ms; return; }   // another sound: laid out anew
         for (int i = 0; i < NAV_NODES; i++) {                                     // a new node: beside one it is cabled to, else in the middle
             if (!on_graph(&p->node[i]) || kept[i]) continue;
             float x = g_force.cx, y = g_force.cy;
@@ -294,8 +299,10 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
         }
         force_springs(p, r);
         nav_force_go(&g_force);
+        went = true;
     }
     const uint32_t now = c->ui->now_ms;
+    if (went) g_force_from = now;
     int steps = 1;
     if (now) {
         if (now - g_force_ms > 500) g_force_ms = now - STEP_MS;                   // (back after a while: no catching up)
@@ -303,6 +310,10 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
         g_force_ms += (uint32_t)(steps * STEP_MS);
     }
     for (int k = 0; k < steps; k++) nav_force_step(&g_force);
+    if (now && g_force.moving && now - g_force_from >= FREEZE_MS) {                // frozen where they are (no clock, as in the tests: never)
+        g_force.moving = false;
+        for (int i = 0; i < NAV_NODES; i++) g_force.vx[i] = g_force.vy[i] = 0;
+    }
 }
 
 static bool g_cam_moving;                // the view still gliding to its place
@@ -744,6 +755,22 @@ static int node_values(const ui_ctx_t *c, int node, uw_bar_t bar[RACK_SHOWN], ch
 }
 
 static gui_rect_t g_view;                // the map's part of the screen (layout -> tile_draw: a node cut at its edges)
+
+// Zoom 0: a node's box as wide as its values need (1 or 2: the strip for those alone; the user, 2026-12-06), about the middle of its
+// place; 0 if it keeps the full width (3 values, none, other zooms). Set by layout for the frame (tile_at, the cables, the drawing).
+static uint8_t g_node_w[NAV_NODES];
+static void node_widths(const ui_ctx_t *c) {
+    for (int i = 0; i < NAV_NODES; i++) {
+        g_node_w[i] = 0;
+        if (g_zoom != 0 || graph(c)->node[i].kind == NODE_NONE) continue;
+        uw_bar_t bar[RACK_SHOWN];
+        char lbl[RACK_SHOWN][8];
+        const char *kind;
+        const int n = node_values(c, i, bar, lbl, &kind);
+        if (n >= 1 && n < RACK_SHOWN) g_node_w[i] = (uint8_t)(g_m.tile_w - (UW_NODE_BARS_W - uw_node_bars_w(n)));
+    }
+}
+
 static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
     if (r.w <= 0 || r.h <= 0) return;                           // not in the part of the map on show
@@ -772,7 +799,8 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
 #define WIDE_LINE_H 12
 static gui_rect_t tile_at(const nav_graph_t *gr, int i) {
     const int h = g_zoom > 0 && gr->node[i].kind == NODE_OUT ? WIDE_LINE_H : g_m.tile_h;
-    return gui_rect(g_map_x + gr->node[i].x - g_scroll_x, g_map_y + gr->node[i].y - g_scroll + (g_m.tile_h - h) / 2, g_m.tile_w, h);
+    const int w = i >= 0 && i < NAV_NODES && g_node_w[i] ? g_node_w[i] : g_m.tile_w;   // (zoom 0: a narrower box, about its place's middle)
+    return gui_rect(g_map_x + gr->node[i].x - g_scroll_x + (g_m.tile_w - w) / 2, g_map_y + gr->node[i].y - g_scroll + (g_m.tile_h - h) / 2, w, h);
 }
 
 // A cable as an S curve, where nav_force puts its ends (core/nav_force.h): audio out of its source's bottom into its target's top, the
@@ -784,7 +812,9 @@ static int mid_y(const nav_graph_t *gr, int i) { const gui_rect_t r = tile_at(gr
 static bool drawn(const nav_graph_t *gr, const nav_edge_t *ed) { return gr->node[ed->from].kind != NODE_NONE && gr->node[ed->to].kind != NODE_NONE; }
 static bool ranks_before(int u, int i, int v, int j) { return u < v || (u == v && i < j); }
 static void cable_draw(u8g2_t *g, const nav_graph_t *gr, int e, int from, int to, bool mod, uw_cable_t kind, bool bright) {
-    const gui_rect_t a = tile_at(gr, from), b = tile_at(gr, to);
+    const int f = g_zoom > 0 && ui_colour(g) ? 1 : 0;          // (zoom 1 in colour: the tiles' frames, 1 px out: the cable meets them)
+    const gui_rect_t a = gui_rect(tile_at(gr, from).x - f, tile_at(gr, from).y - f, tile_at(gr, from).w + 2 * f, tile_at(gr, from).h + 2 * f);
+    const gui_rect_t b = gui_rect(tile_at(gr, to).x - f, tile_at(gr, to).y - f, tile_at(gr, to).w + 2 * f, tile_at(gr, to).h + 2 * f);
     int x[4], y[4];
     if (!mod) {
         int jo = 0, ko = 1, ji = 0, ki = 1;
@@ -1374,6 +1404,9 @@ static void item_activate(const ui_ctx_t *c) {
         case MAP_EDIT:   edit_activate(c); return;
         case MAP_INSERT: insert_activate(c); return;
         case MAP_ADDMOD: addmod_activate(c); return;
+        case MAP_FPRM: case MAP_FDPTH: case MAP_CPRM: case MAP_CAMT:   // a cable just made: a push keeps it and closes (the user, 2026-12-06:
+            menu_close(c);                                              // Back was the only way out, and Back cancels the step before)
+            return;
         case MAP_CONNECT: case MAP_AUDIO: {                       // choosing the target: a push on it (any zoom)
             const int node = menu_node(c);
             if (menu_end(c) != RACK_NONE) pick_start(ui, node, c->arg == MAP_AUDIO, node);
@@ -1478,7 +1511,8 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     g_map_x = area.x + TILE_PAD;
     rect[E_INFO] = gui_rect(area.x, area.y + area.h - g_m.strip_h, area.w, g_m.strip_h);
     const int top = area.y + UI_MARKS_H;                                           // the map under the corner's cog and battery
-    g_view = gui_rect(area.x, top, area.w, rect[E_INFO].y - top);
+    g_view = gui_rect(area.x, area.y, area.w, rect[E_INFO].y - area.y);            // (drawn up to the top: the cog and the marks cover
+                                                                                   // their corners, a tile scrolled up keeps its title)
     g_map_y = top + 2;                                                             // (room for the cursor's outline)
     const int room = rect[E_INFO].y - 2 - g_map_y;                                 // the map's height on show (the outline under the lowest box)
     rect[E_COG] = gui_rect(area.x, area.y, COG_W, UI_MARKS_H);
@@ -1513,6 +1547,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     cam_ease(c->ui->now_ms);
     g_scroll_x = (int)lroundf(g_cam_x);
     g_scroll = (int)lroundf(g_cam_y);
+    node_widths(c);
     for (int i = 0; i < NAV_NODES; i++) {
         const gui_rect_t t = tile_at(gr, i);
         const bool in_view = t.y + t.h > g_view.y && t.y < g_view.y + g_view.h && t.x + t.w > area.x && t.x < area.x + area.w;   // (cut at every edge)
@@ -1542,8 +1577,8 @@ static const el_def_t elements[E_COUNT] = {
     ITEM(4, EL_BUTTON, MAP_AUDIO), ITEM(5, EL_DIRECT, MAP_K0), ITEM(6, EL_DIRECT, MAP_K0 + 1), ITEM(7, EL_DIRECT, MAP_K0 + 2),
     ITEM(8, EL_DIRECT, MAP_K0 + 3), ITEM(9, EL_DIRECT, MAP_K0 + 4), ITEM(10, EL_DIRECT, MAP_K0 + 5), ITEM(11, EL_DIRECT, MAP_K0 + 6),
     ITEM(12, EL_DIRECT, MAP_K0 + 7), ITEM(13, EL_DIRECT, MAP_K0 + 8), ITEM(14, EL_DIRECT, MAP_K0 + 9), ITEM(15, EL_VALUE, MAP_PARA),
-    ITEM(16, EL_VALUE, MAP_PENV), ITEM(17, EL_BUTTON, MAP_UNLINK), ITEM(18, EL_BUTTON, MAP_DELETE), ITEM(19, EL_VALUE, MAP_FPRM),
-    ITEM(20, EL_VALUE, MAP_FDPTH), ITEM(21, EL_VALUE, MAP_CPRM), ITEM(22, EL_VALUE, MAP_CAMT),
+    ITEM(16, EL_VALUE, MAP_PENV), ITEM(17, EL_BUTTON, MAP_UNLINK), ITEM(18, EL_BUTTON, MAP_DELETE), ITEM(19, EL_DIRECT, MAP_FPRM),
+    ITEM(20, EL_DIRECT, MAP_FDPTH), ITEM(21, EL_DIRECT, MAP_CPRM), ITEM(22, EL_DIRECT, MAP_CAMT),
     [E_COG] = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, cog_activate, cog_draw, cog_enabled, NULL, 0, 0, {0}},
 };
 _Static_assert(RACK_MAX == 24 && NAV_NODES == RACK_MAX + 4, "N4 x 6 covers the module nodes, then the OUT, the two +, the voice");

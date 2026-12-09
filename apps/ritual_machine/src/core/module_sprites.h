@@ -762,6 +762,34 @@ static const uint8_t spr_mod_mixer_data[24 * 3] = {
 };
 static const gui_sprite_t spr_mod_mixer = {24, 24, spr_mod_mixer_data, 1};
 
+static const uint8_t spr_mod_limit_data[24 * 3] = {
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xB0, 0x0F, 0x3D,   // X.XX........XXXX..XXXX.X
+    0xB0, 0x0F, 0x3D,   // X.XX........XXXX..XXXX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB0, 0x0C, 0xCD,   // X.XX........XX..XX..XX.X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xB0, 0x0C, 0x0D,   // X.XX........XX......XX.X
+    0xBF, 0xFC, 0x0D,   // X.XXXXXXXXXXXX......XX.X
+    0xBF, 0xFC, 0x0D,   // X.XXXXXXXXXXXX......XX.X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x80, 0x00, 0x01,   // X......................X
+    0x7F, 0xFF, 0xFE,   // .XXXXXXXXXXXXXXXXXXXXXX.
+};
+static const gui_sprite_t spr_mod_limit = {24, 24, spr_mod_limit_data, 1};
+
 static const uint8_t spr_slot_empty_data[24 * 3] = {
     0x55, 0x55, 0x54,   // .X.X.X.X.X.X.X.X.X.X.X..
     0x80, 0x00, 0x01,   // X......................X

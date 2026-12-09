@@ -57,6 +57,7 @@ typedef enum {
     MOD_GAIN,                                                                                 // FX, cheap: a level a modulator moves (a VCA) and a trim (2026-11-29)
     MOD_GLITCH,                                                                               // FX, always shared: Repeat / Reverse / Stop while Act is on (2026-11-29)
     MOD_MIXER,                                                                                // four audio inputs, a level and a pan each (ADR-054)
+    MOD_LIMIT,                                                                                // FX, cheap: drive, then peaks held under a ceiling (2026-12-08)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -97,6 +98,8 @@ enum { MP_HD_MIX, MP_HD_DEC, MP_HD_SIZE, MP_HD_DAMP, MP_HD_DIFF, MP_HD_MOD };   
 enum { MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH };
 // GN (gain): Lvl 0 .. 1 (what a modulator moves: ducking, tremolo, a gate), Gain the trim after it in dB.
 enum { MP_GN_LVL, MP_GN_GAIN };
+// LM (limiter): Drv the gain in front in dB (what a modulator moves), Ceil the most that comes out in dB (0 = full scale), Rel in ms.
+enum { MP_LM_DRIVE, MP_LM_CEIL, MP_LM_REL };
 // GL (glitch): Mode Repeat / Reverse / Stop, Act 0 / 1 (on from one half: a macro, a key, any modulator), Div a note length at the
 // tempo (1/2 .. 1/64, triplets), Mix; Dec behind the cog (each repeat quieter).
 enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };

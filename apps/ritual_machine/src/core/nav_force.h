@@ -15,7 +15,8 @@
 //
 // No walls (the user, 2026-11-18): the graph takes the room it needs and the screen scrolls over it (scr_map.c). It runs a step at a time
 // (the screen draws the steps: the animation) and stops once the nodes have settled (it cools down: at most 300 steps, about 5 s on the
-// screen). Pure data and rules, no drawing, no clock: tested on the desktop (tests/ui/test_map.c).
+// screen). The map freezes it sooner: 750 ms after it was last set going the nodes stop where they are (scr_map.c, FREEZE_MS).
+// Pure data and rules, no drawing, no clock: tested on the desktop (tests/ui/test_map.c).
 //
 // The numbers are live (nav_tune, the user, 2026-12-05: "try adding commands to search for the sweet spot"): the board's serial command
 // `force` prints them, `force NAME VALUE` changes one and the map settles again from where it is, `force spawn` lays it out from scratch;
@@ -29,8 +30,8 @@ extern "C" {
 #endif
 
 #define NAV_SPRINGS   NAV_EDGES
-#define NAV_STRONG    0.5f              // how much of the way to its slot a cable moves its ends each step: audio, FM, pitch (nav_tune's
-#define NAV_WEAK      0.2f              // defaults) ... any other modulation
+#define NAV_STRONG    0.64f             // how much of the way to its slot a cable moves its ends each step: audio, FM, pitch (nav_tune's
+#define NAV_WEAK      0.04f             // defaults) ... any other modulation
 
 typedef struct { int8_t a, b; bool audio; float k; } nav_spring_t;  // a cable from node a to node b, its pull; audio: a's output into b,
                                                                     // else a modulates b

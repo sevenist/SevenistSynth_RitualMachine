@@ -15,6 +15,20 @@
 
 namespace sc {
 
+// The output's limiter (MasterOut's Limit, dB): the MACHINE tab's Limit (cfg.limit_db). Every sound is raised by that much and a peak
+// limiter keeps it under -0.5 dBFS, so the headroom a voice keeps for chords (VoiceOut at 0.5) is not lost when one note plays, and
+// chords no longer clip (the line out of HWV2's ES8388 was about 18 dB under other synths, 2026-12-07). Both graphs (the synth's, the
+// Pads') use it. The engine tests build with RM_TESTS_LIMIT_OFF (tools/host/build_engine_tests.ps1): they measure levels and timing to
+// the sample, so there it stays off whatever the setting.
+inline int32_t master_limit_db(const synth_config_t &cfg) {
+#ifdef RM_TESTS_LIMIT_OFF
+    (void)cfg;
+    return 0;
+#else
+    return cfg.limit_db;
+#endif
+}
+
 struct RackGraph {
     GraphDesc g;
     bool fm = false;

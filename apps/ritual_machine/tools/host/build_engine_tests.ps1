@@ -28,12 +28,14 @@ foreach ($f in "rack", "synth_config", "synth_params", "dx7", "dx7_factory", "se
     $coreObj += $o
 }
 
+# The output limiter off (RM_TESTS_LIMIT_OFF, rack_graph.h): these tests measure the rack's levels and timing to the sample, and the
+# limiter would add its drive and one block of delay to every one of them. The limiter has its own test (framework/tests/test_dsp.cpp).
 function Run-One($sr, $block) {
     $out = "build/engine_tests_${sr}_${block}.exe"
     if (Test-Path $out) { Remove-Item $out }
     $log = Join-Path $env:TEMP "engine_build.log"
     $args = @("-std=c++17", "-O2", "-pthread", "-Wall", "-Wextra", "-Wconversion", "-Wno-sign-conversion", "-Wno-unused-parameter", "-fno-exceptions", "-fno-rtti",
-              "-DPLATFORM_SIM", "-DENGINE_SR=$sr", "-DENGINE_BLOCK=$block", "-Isrc", "-I$fw", "-I$fw/tests", "-Itests/engine") + @($Defs -split " " | Where-Object { $_ }) + $cpp + $coreObj + @("-o", $out)
+              "-DPLATFORM_SIM", "-DENGINE_SR=$sr", "-DENGINE_BLOCK=$block", "-Isrc", "-I$fw", "-I$fw/tests", "-Itests/engine", "-DRM_TESTS_LIMIT_OFF") + @($Defs -split " " | Where-Object { $_ }) + $cpp + $coreObj + @("-o", $out)
     $args = @($args | ForEach-Object { if ("$_" -match '\s') { '"' + "$_" + '"' } else { "$_" } })     # (Start-Process quotes nothing: the repo in a folder with a space)
     $p = Start-Process g++ -ArgumentList $args -NoNewWindow -PassThru -Wait -RedirectStandardError $log -RedirectStandardOutput "$log.out"
     if ($p.ExitCode -ne 0 -or -not (Test-Path $out)) {

@@ -144,6 +144,27 @@ static void uw_tile_body(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t 
 
 int uw_tile_wide_rows(int h) { return h > WIDE_TOP ? (h - WIDE_TOP) / WIDE_ROW : 0; }
 
+// A wide tile's rounded outlines, as the user drew them (2026-12-06, aseprite/screens/02): its frame, 2 px in the family's colour, the
+// corners cut 2 then 1 px; the cursor, 1 px round it. Painted with ui_fill (signed, clipped: no wrap-around off the screen).
+static void frame2(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c) {
+    for (int k = 0; k < 2; k++) {                              // the top rows, then the bottom ones
+        const int y0 = k ? y + h - 1 : y, y1 = k ? y + h - 2 : y + 1, y2 = k ? y + h - 3 : y + 2;
+        ui_fill(g, x + 2, y0, w - 4, 1, c);
+        ui_fill(g, x + 1, y1, w - 2, 1, c);
+        ui_fill(g, x, y2, 3, 1, c); ui_fill(g, x + w - 3, y2, 3, 1, c);
+    }
+    ui_fill(g, x, y + 3, 2, h - 6, c); ui_fill(g, x + w - 2, y + 3, 2, h - 6, c);
+}
+static void cursor1(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c) {
+    for (int k = 0; k < 2; k++) {
+        const int y0 = k ? y + h - 1 : y, y1 = k ? y + h - 2 : y + 1, y2 = k ? y + h - 3 : y + 2;
+        ui_fill(g, x + 2, y0, w - 4, 1, c);
+        ui_fill(g, x + 1, y1, 2, 1, c); ui_fill(g, x + w - 3, y1, 2, 1, c);
+        ui_fill(g, x, y2, 2, 1, c);     ui_fill(g, x + w - 2, y2, 2, 1, c);
+    }
+    ui_fill(g, x, y + 3, 1, h - 6, c); ui_fill(g, x + w - 1, y + 3, 1, h - 6, c);
+}
+
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator) {
     if (r.w <= 0 || r.h <= 0) return;
@@ -151,7 +172,7 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
     const int rows = uw_tile_wide_rows(r.h) < n ? uw_tile_wide_rows(r.h) : n;
     if (col) {
         ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
-        ui_fill(g, r.x, r.y, 2, r.h, family);
+        frame2(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, family);   // (1 px outside the tile, the cursor 1 px further)
     } else if (modulator) {                                    // (one colour: the corners cut, as uw_tile does)
         u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
         u8g2_SetDrawColor(g, 0);
@@ -191,10 +212,8 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
     }
     u8g2_SetFont(g, font);
     if (focused) {
-        if (col) {
-            ui_fill(g, r.x - 2, r.y - 2, r.w + 4, 2, UC_CURSOR); ui_fill(g, r.x - 2, r.y + r.h, r.w + 4, 2, UC_CURSOR);
-            ui_fill(g, r.x - 2, r.y, 2, r.h, UC_CURSOR);         ui_fill(g, r.x + r.w, r.y, 2, r.h, UC_CURSOR);
-        } else u8g2_DrawFrame(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        if (col) cursor1(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4, UC_CURSOR);
+        else u8g2_DrawFrame(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4);
     }
 }
 
@@ -281,9 +300,9 @@ static int node_text(u8g2_t *g, int x, int base, const char *s, bool draw, int t
 // A node's values as 2 px bars, 1 px apart, on a dark strip at its right end (1 px of it left and right of the bars) (uw_node, n > 0): R1..R3's, in the order of the wide tile's rows.
 static void node_bars(u8g2_t *g, gui_rect_t r, ui_colour_t family, const uw_bar_t *bar, int n) {
     const bool col = ui_colour(g);
-    const int x0 = r.x + r.w - UW_NODE_BARS_W - 1, y0 = r.y + 2, h = r.h - 4;
-    if (col) ui_fill(g, x0, y0, UW_NODE_BARS_W, h, UC_BG);
-    else { u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, x0, y0, UW_NODE_BARS_W, h); u8g2_SetDrawColor(g, 1); }
+    const int bw = uw_node_bars_w(n), x0 = r.x + r.w - bw - 1, y0 = r.y + 2, h = r.h - 4;
+    if (col) ui_fill(g, x0, y0, bw, h, UC_BG);
+    else { u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, x0, y0, bw, h); u8g2_SetDrawColor(g, 1); }
     for (int i = 0; i < n && i < 3; i++) {
         if (bar[i].frac < 0) continue;
         const int x = x0 + 1 + 3 * i;
@@ -309,7 +328,7 @@ void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, boo
     const uint8_t *font = g->font;
     if (small) u8g2_SetFont(g, SMALL);
     const int tw = node_text(g, 0, 0, label, false, col ? (int)family : -1), asc = u8g2_GetAscent(g);
-    const int lw = n > 0 ? r.w - UW_NODE_BARS_W - 1 : r.w;  // the label's part of the box (the bars: the rest)
+    const int lw = n > 0 ? r.w - uw_node_bars_w(n) - 1 : r.w;  // the label's part of the box (the bars: the rest)
     const int tx = r.x + (lw - tw + 1) / 2, base = r.y + (r.h - asc) / 2 + asc;
     const uint8_t was = g->font_decode.is_transparent;
     u8g2_SetFontMode(g, 1);

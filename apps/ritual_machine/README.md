@@ -25,8 +25,9 @@ Two sections, one switch away from each other: a synth and a sampler.
 - **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 9 saturation modes (with bit crush and sample-rate reduction after any of them), a comb resonator.
 - **Modulation, at audio rate**: LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity,
   an envelope follower on any audio; every effect's mix is a target too.
-- **Effects**: delay, plate reverb, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator,
-  FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain.
+- **Effects**: delay, plate and FDN reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator,
+  FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain, a four-input mixer, a limiter;
+  an output limiter (SETUP > MACHINE > Limit) brings the line out up to the level of other synths.
 - **Sequencers**: 64 steps with chords, velocity, probability and ratchets for the synth; a step sequencer over all
   64 pads; 8 patterns and a chain for each; step and live recording.
 - **Your own samples**: put `.wav` / `.mp3` files in the card's `import` folder; the machine converts them while you play.

@@ -1,5 +1,5 @@
 // The MACHINE tab (SETUP view; apps/ritual_machine/docs/DESIGN.md ADR-046 decision 4: Out, Spk and Knob came from SOUND): the machine's own settings, the
-// output, the speaker, the knobs' mode, the LEDs' brightness, Import (the card's import folder: converts what is in it, app_import.c; Stop while it
+// output, the speaker, the knobs' mode, the LEDs' brightness, the output limiter (Limit: Off, +3 .. +12 dB), Import (the card's import folder: converts what is in it, app_import.c; Stop while it
 // runs) and Storage (the USB card reader: the app asks, saves everything, then restarts). The picture on the right: the battery; on the buttons what they do. A declarative screen (see ui_screen.h): list on the left, picture on the right.
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
@@ -20,8 +20,9 @@ static const el_def_t elements[] = {
     {"Spk",     EL_VALUE,  1, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_SPEAKER, 0},
     {"Knob",    EL_VALUE,  2, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_KNOB_MODE, 0},
     {"LEDs",    EL_VALUE,  3, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_LEDS, 0},
-    {"Import",  EL_BUTTON, 4, 0, 1, NULL,      NULL,       import_activate,  NULL, NULL, import_label, 0, 0},
-    {"Storage", EL_BUTTON, 5, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
+    {"Limit",   EL_VALUE,  4, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_LIMIT, 0},
+    {"Import",  EL_BUTTON, 5, 0, 1, NULL,      NULL,       import_activate,  NULL, NULL, import_label, 0, 0},
+    {"Storage", EL_BUTTON, 6, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 

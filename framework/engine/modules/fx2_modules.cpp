@@ -801,6 +801,62 @@ private:
     ModLine ml_;
 };
 
+/* ------------------------------------------------------------------ Limiter */
+
+template <int CH>
+class Limiter : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {CH == 2 ? "Limiter" : "LimiterV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, LIM_N, false, {"L", "R"}, {"L", "R"},
+            {{"drive", 60, 0, 240}, {"ceiling", -10, -240, 0}, {"release", 100, 5, 2000}}};
+        return i;
+    }
+    bool init(Memory &) override { update(); return true; }
+    void reset() override { g_ = 1.0f; drive_ = -1.0f; }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case LIM_DRIVE: drive_db10_ = clampi(v, 0, 240); break;
+            case LIM_CEIL: ceil_db10_ = clampi(v, -240, 0); break;
+            case LIM_RELEASE: rel_ms_ = clampi(v, 5, 2000); break;
+        }
+        update();
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        float d1 = drive_lin_;                                                // the drive at the block's end: its value, plus a cable's
+        if (const q15 *m = p.mod[LIM_DRIVE]) {
+            const float db = static_cast<float>(drive_db10_) * 0.1f + static_cast<float>(m[n - 1]) * (static_cast<float>(kLimiterModDb) / 32768.0f);
+            d1 = db_lin(db < -48.0f ? -48.0f : (db > 48.0f ? 48.0f : db));
+        }
+        if (drive_ < 0.0f) drive_ = d1;                                       // (the first block: no ramp up from nothing)
+        const float dstep = (d1 - drive_) / static_cast<float>(n), c = ceil_, rel = rel_;
+        float d = drive_, g = g_;
+        for (int i = 0; i < n; i++) {
+            d += dstep;
+            const float l = static_cast<float>(p.in[0][i]) * d;
+            const float r = CH == 2 ? static_cast<float>(p.in[1][i]) * d : l;
+            const float al = std::fabs(l), ar = std::fabs(r), a = al > ar ? al : ar;
+            g += (1.0f - g) * rel;                                            // the release: back towards 1
+            if (a * g > c) g = c / a;                                         // this sample needs less: the gain drops to it at once
+            p.out[0][i] = static_cast<q15>(static_cast<int32_t>(l * g));      // (|l x g| <= c <= 32767, truncated towards 0)
+            if constexpr (CH == 2) p.out[1][i] = static_cast<q15>(static_cast<int32_t>(r * g));
+        }
+        drive_ = d1;
+        g_ = g;
+    }
+private:
+    static float db_lin(float db) { return std::pow(10.0f, db * 0.05f); }
+    void update() {                                                           // (single precision: it runs on the audio thread when a value changes)
+        drive_lin_ = db_lin(static_cast<float>(drive_db10_) * 0.1f);
+        const float c = 32768.0f * db_lin(static_cast<float>(ceil_db10_) * 0.1f);
+        ceil_ = c > 32767.0f ? 32767.0f : c;
+        rel_ = -std::expm1f(-1.0f / (static_cast<float>(rel_ms_) * 0.001f * static_cast<float>(kSampleRate)));
+    }
+    int32_t drive_db10_ = 60, ceil_db10_ = -10, rel_ms_ = 100;
+    float drive_lin_ = 1.0f, ceil_ = 32767.0f, rel_ = 0.0f;
+    float drive_ = -1.0f, g_ = 1.0f;                                          // the drive where the last block ended (-1: none yet), the gain
+};
+
 /* ------------------------------------------------------------------ Glitch */
 
 class Glitch : public Module {
@@ -959,6 +1015,8 @@ void register_fx2_modules(Registry &r) {
     r.add(T_GAIN, type_of<Gain<2>>());
     r.add(T_GAIN_V, type_of<Gain<1>>());
     r.add(T_GLITCH, type_of<Glitch>());
+    r.add(T_LIMITER, type_of<Limiter<2>>());
+    r.add(T_LIMITER_V, type_of<Limiter<1>>());
 }
 
 }  // namespace sc

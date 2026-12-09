@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include "rig.h"
 #include "engine/dsp/osc.h"
@@ -397,6 +398,50 @@ TEST(master_gain_ramps_over_a_block_and_boost_doubles_it) {
     CHECK(worst <= 8192.0 / 8);                                         // a ramp over the engine's block (16 frames at the smallest), not a step of 8192
     CHECK_NEAR(x[kBlock - 1], 16384, 2);
     CHECK_NEAR(x.back(), 16384, 2);
+}
+
+TEST(master_limit_raises_the_level_and_never_goes_over_its_ceiling) {
+    DspRig rig;
+    GraphDesc g;
+    rig.add(g, 1, T_CONST_G)->param[CONST_VALUE] = 8192;               // 0.25
+    NodeDesc *m = rig.add(g, 2, T_MASTER_OUT);
+    m->param[MO_LIMIT] = 6;                                             // +6 dB, then the limiter
+    g.connect(1, 0, 2, Dst::In, 0);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    const double ceiling = 30951, plus6 = 8192 * std::pow(10.0, 6.0 / 20.0);
+    std::vector<double> x;
+    rig.run(DspRig::blocks_for(0.05), &x);
+    CHECK_EQ(x[0], 0.0);                                                // one block late (the look-ahead)
+    CHECK_NEAR(x.back(), plus6, 4);                                     // under the ceiling: only the drive
+
+    auto worst = [](const std::vector<double> &v) { double w = 0; for (double s : v) w = std::fmax(w, std::fabs(s)); return w; };
+    rig.eng.set_param(1, CONST_VALUE, 32767);                           // a jump to full scale (+6 dB would be 2.0): held at the ceiling
+    x.clear();
+    rig.run(DspRig::blocks_for(0.5), &x);
+    std::printf("    the jump: worst %.0f, last %.0f (ceiling %.0f)\n", worst(x), x.back(), ceiling);
+    CHECK(worst(x) <= ceiling + 1);
+    CHECK_NEAR(x.back(), ceiling, 6);                                   // (the gain rounds down)
+    // the look-ahead: the gain goes down over the block before the jump (2.0 -> 0.944: 8650 on 8192), a ramp, not a step; the one big
+    // step left is the input's own
+    std::vector<double> d;
+    for (size_t i = 1; i < x.size(); i++) d.push_back(std::fabs(x[i] - x[i - 1]));
+    std::sort(d.begin(), d.end());
+    CHECK(d[d.size() - 2] <= 8192 * (2.0 - 0.944) / kBlock + 2);
+
+    rig.eng.set_param(1, CONST_VALUE, 4096);                            // quiet again: the release brings the +6 dB back
+    x.clear();
+    rig.run(DspRig::blocks_for(1.5), &x);
+    CHECK(x[2 * kBlock] < 4096 * 1.99);                                 // not at once (150 ms)
+    CHECK_NEAR(x.back(), 4096 * std::pow(10.0, 6.0 / 20.0), 6);
+
+    rig.eng.set_param(2, MO_LEVEL, 32767);                              // the most: volume 2.0 (boost) and 12 dB of drive, at -1.0
+    rig.eng.set_param(2, MO_BOOST, 1);
+    rig.eng.set_param(2, MO_LIMIT, 12);
+    rig.eng.set_param(1, CONST_VALUE, -32768);
+    x.clear();
+    rig.run(DspRig::blocks_for(0.2), &x);
+    CHECK(worst(x) <= ceiling + 1);
+    CHECK_NEAR(x.back(), -ceiling, 6);
 }
 
 namespace {

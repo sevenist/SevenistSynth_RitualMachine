@@ -78,6 +78,15 @@ enum { GLTM_REPEAT, GLTM_REVERSE, GLTM_STOP };
 constexpr int GLITCH_DIVS = 10;     // 1/2 1/4 1/4T 1/8 1/8T 1/16 1/16T 1/32 1/32T 1/64 (of a whole note; 1/4 = a beat)
 constexpr int kGlitchMaxMs = 1000;
 
+// Limiter (2026-12-08): the input raised by the drive, its peaks held under the ceiling. No look-ahead (no latency, so it can sit in a
+// branch mixed with a dry one): the gain drops at once to what the sample needs and comes back up with the release, so no sample goes
+// over the ceiling. Stereo linked (one gain for both channels). The drive takes a cable (LIM_DRIVE): full scale = kLimiterModDb, read once
+// a block and ramped over it. Float maths; a division only on the samples that push the gain down.
+//   drive 1/10 dB (0 .. 240)     ceiling 1/10 dB (-240 .. 0)     release ms (5 .. 2000)
+constexpr int T_LIMITER = 87, T_LIMITER_V = 88;
+enum { LIM_DRIVE, LIM_CEIL, LIM_RELEASE, LIM_N };
+constexpr int kLimiterModDb = 24;
+
 void register_fx2_modules(Registry &reg);
 
 }  // namespace sc

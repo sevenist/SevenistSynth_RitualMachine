@@ -113,6 +113,7 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_SAT:     out = DepthTarget{SHP_DRIVE, 4.0}; return param == 0;
         case MOD_GAIN:    out = DepthTarget{GAIN_LEVEL, 100.0}; return param == 0;
         case MOD_GLITCH:  out = DepthTarget{GLT_ACT, 100.0}; return param == 0;
+        case MOD_LIMIT:   out = DepthTarget{LIM_DRIVE, static_cast<double>(kLimiterModDb)}; return param == 0;   // Drv: dB (a full cable 24 dB)
         case MOD_MIXER:   out = DepthTarget{param, 100.0}; return param >= 0 && param < MX_INPUTS;   // an input's level (Mix4 lvl1..4)
         default:          return false;
     }
@@ -158,6 +159,7 @@ int fx_type(int mod, bool voice) {
         case MOD_HADAMARD: return voice ? -1 : T_HADAMARD;
         case MOD_GAIN:     return voice ? T_GAIN_V : T_GAIN;
         case MOD_GLITCH:   return voice ? -1 : T_GLITCH;
+        case MOD_LIMIT:    return voice ? T_LIMITER_V : T_LIMITER;
         default:           return -1;
     }
 }
@@ -215,6 +217,10 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
         case MOD_GAIN:
             n->param[GAIN_LEVEL] = q(v[MP_GN_LVL]); n->param[GAIN_TRIM] = static_cast<int32_t>(std::lround(v[MP_GN_GAIN] * 10.0));
             break;
+        case MOD_LIMIT:
+            n->param[LIM_DRIVE] = static_cast<int32_t>(std::lround(v[MP_LM_DRIVE] * 10.0)); n->param[LIM_CEIL] = static_cast<int32_t>(std::lround(v[MP_LM_CEIL] * 10.0));
+            n->param[LIM_RELEASE] = static_cast<int32_t>(std::lround(v[MP_LM_REL]));
+            break;
         case MOD_GLITCH:
             n->param[GLT_MODE] = static_cast<int32_t>(v[MP_GL_MODE]); n->param[GLT_ACT] = q(v[MP_GL_ACT]);
             n->param[GLT_DIV] = static_cast<int32_t>(v[MP_GL_DIV]); n->param[GLT_MIX] = q(v[MP_GL_MIX]); n->param[GLT_DECAY] = q(v[MP_GL_DEC]);
@@ -254,6 +260,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
     ma->param[0] = q(boost ? cfg.volume * 0.5f : cfg.volume);
     ma->param[1] = boost ? 1 : 0;
     ma->param[2] = cfg.mono;
+    ma->param[MO_LIMIT] = master_limit_db(cfg);
     struct Sig { Src L[kMaxFanIn], R[kMaxFanIn]; int n = 0; };              // a stereo signal as cables
     auto add = [](Sig &to, const Sig &from) { for (int k = 0; k < from.n && to.n < kMaxFanIn; k++) { to.L[to.n] = from.L[k]; to.R[to.n] = from.R[k]; to.n++; } };
     auto bus = [](int k) { Sig s; s.L[0] = Src{RP_PADS, 2 * k, kUnity}; s.R[0] = Src{RP_PADS, 2 * k + 1, kUnity}; s.n = 1; return s; };
@@ -393,6 +400,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     ma->param[0] = q(boost ? cfg.volume * 0.5f : cfg.volume);
     ma->param[1] = boost ? 1 : 0;
     ma->param[2] = cfg.mono;
+    ma->param[MO_LIMIT] = master_limit_db(cfg);
     double tail_ms = 0;                                              // a released voice lives at most this long (VO_TAIL_MS, + 400 ms)
 
     // ---- FM, Strings, Input: their voice, which feeds the part that runs once (the modules a Modular patch leaves them do not play)

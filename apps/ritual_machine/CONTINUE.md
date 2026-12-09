@@ -6,7 +6,7 @@ in the root [CONTINUE.md](../../CONTINUE.md). The session-by-session notes this 
 made while building, the board measurements) are in git history: `git log -p apps/ritual_machine/CONTINUE.md`; the decisions themselves
 are the ADRs.
 
-## Session todo (updated 2026-12-01)
+## Session todo (updated 2026-12-09)
 
 ### First: the modular routing (the user's priority, 2026-12-01)
 
@@ -47,6 +47,19 @@ are the ADRs.
 - [x] The Play key on F4: "no problem here"; the simulator panel's drawing: "working fine".
 
 ### Built, waiting for the user's try on the board
+
+- [ ] **The line-out level** (the user, 2026-12-07: CN2 about 18 dB under other synths; CHANGELOG 2026-12-09): MasterOut's Limit
+  was flashed 2026-12-08; since then, not flashed: the MACHINE tab's **Limit** row (Off, +3 .. +12, default +6, `limit N` in ui.cfg;
+  HWV1 gets the +6 too) and the **Limiter module LM**. To ask after the try: pumping on bass-heavy chords (then a longer release).
+  LM's cost (2500, an estimate) to measure with `module_costs.py`; LM has the generated sprite, no drawn one. The other ~10 dB is
+  hardware: a line driver on rev B (REV-B-NOTES.md) (from: user)
+- [ ] **The map after the second try** (the user, 2026-12-06; CHANGELOG 2026-12-09): the nodes frozen 750 ms after they were set
+  going, the user's `force` numbers as the defaults, zoom 0's boxes as wide as their values, the cog and the wide tiles' frames from
+  the mockups, the map up to the top of the screen, no page ring in RACK, a push closes a new cable's rows. UI-tested (336) (from: user)
+- [ ] **Four modulators of one module at the wide tiles** come out 1 left, 3 right (one two tiles out) with the tuned numbers
+  (push 0, pull 0); `four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target` checks only "beside" for now (the user,
+  2026-12-09: "pass the modulator position test for now"). Look at it with the layout: seed them alternately in `force_spawn`, or
+  a little push (from: user)
 
 - [ ] **The card's import folder** (the user, 2026-12-04; ADR-056; host-tested and tried in the simulator, every source compiles for the board, not
   flashed). To look at on the board: the time it takes (the log: `[SD] import: ...`; not measured), pads that stream meanwhile, an .mp3 with a full rack

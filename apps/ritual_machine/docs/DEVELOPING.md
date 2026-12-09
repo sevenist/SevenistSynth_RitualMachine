@@ -483,9 +483,10 @@ The boards, the files of the firmware, the second prototype, the tasks and the p
 | `HWV2_USB_STORAGE=1` | (not set: 0) the second prototype, switched off on the cable, starts the card reader as the first does. 0 while no battery is connected: without one it reads switched off either way | set to 1 once a battery is in |
 | `HWV1_CARD_READER` | set by `[env:hwv1_card_reader]` only: this build is the card reader's firmware (`usb_storage_esp32.cpp`) | keep there |
 
-**A release** (`apps/ritual_machine/tools/release/make_release.ps1 -Version beta-1.1`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release]` is the synth without `DEV_SERIAL_CMD` and with the output at
-18 % (the user's settings for the first prototype, 2026-10-11); the script merges it with the bootloader, the partition table and the card reader into one image
-written at address 0 (`esptool --chip esp32s3 write-flash 0x0 ritual-machine-<version>-hwv1.bin`), and packs the simulator (two programs, one per board: `ritual-machine-sim-hwv1.exe` and `ritual-machine-sim-panel.exe`) with its DLLs, the five synthetic
+**A release** (`apps/ritual_machine/tools/release/make_release.ps1 -Version beta-2.0 [-Board hwv1]`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release_hwv2]` is HWV2's synth without `DEV_SERIAL_CMD` and the key log
+(`[env:release]` the first prototype's, with the output at 18 %, the user's settings of 2026-10-11). The script does not build the firmware (never a bare pio in a shell): build the synth's
+release environment and the board's card reader from VS Code first; it merges them with the bootloader and the partition table into one image
+written at address 0 (`esptool --chip esp32s3 write-flash 0x0 ritual-machine-<version>-<board>.bin`), refusing a build older than the last commit, and packs the simulator (two programs: `ritual-machine-sim-hwv2.exe` and `ritual-machine-sim-panel.exe`) with its DLLs, the five synthetic
 demo samples (never the user's `samples/`), a readme (`tools/release/README-simulator.txt`) and the licence notices into a zip. Published with
 `gh release create <tag> --prerelease` and the two files.
 | `DEV_OUTPUT_GAIN_PCT=N` | output level in percent of full scale (the first prototype's output stage is harsh on headphones) | remove or 100 |

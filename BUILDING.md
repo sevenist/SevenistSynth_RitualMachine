@@ -136,7 +136,7 @@ port, `-Env <env>` picks another environment).
 firmware and performance work".
 
 The environments are named after the board: `hwv2` (the default, in `upload.ps1` and in VS Code) and `hwv1`, plus the Ritual Machine's
-`hwv2_perf`, `hwv2_card_reader`, `hwv1_card_reader` and `release` (HWV1's). `-Board` picks the one named after the board; an app made
+`hwv2_perf`, `hwv2_card_reader`, `hwv1_card_reader`, `release_hwv2` and `release` (HWV1's). `-Board` picks the one named after the board; an app made
 for one board only says so instead of building the other's. The key scanner (`HWV2_scanner`) is built here and flashed by its own
 `flash.ps1` (`-Erase`, `-Loop`).
 

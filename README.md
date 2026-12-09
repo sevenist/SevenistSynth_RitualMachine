@@ -3,14 +3,14 @@
 *Custom hardware · Custom DSP engine*
 
 A from-scratch polyphonic synthesizer and sampler on a single microcontroller: its own audio engine, a modular signal
-graph, a 128×128 OLED UI, and a surprisingly large palette of weird sounds.
+graph, a UI on a 128×160 colour screen, and a surprisingly large palette of weird sounds.
 
 The instrument is the **Ritual Machine**. **SevenSynthCore** is the library under it (engine, drivers, drawing kit),
 which other synths can be built on.
 
 ![SevenSynthCore](docs/images/hero.png)
 
-**Status: beta 1.1** (pre-release). The firmware for the first prototype and a Windows simulator are on the
+**Status: beta 2.0** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
 [releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). No hardware needed to try it:
 unzip the simulator and play it from the PC keyboard.
 
@@ -20,7 +20,7 @@ unzip the simulator and play it from the PC keyboard.
 
 | App | What | Status |
 | --- | --- | --- |
-| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 1.1 |
+| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 2.0 |
 | [**TechnoGen**](apps/technogen/README.md) | a techno loop generator for the second prototype: seven tracks and a dice, in colour | first version, simulator; paused |
 | [**SynthLab**](apps/synthlab/README.md) | a workbench for home-made synths: small all-in-one synths, one file each, a list of values and two encoders | new, simulator |
 | [**SynthLab Studio**](apps/studio/README.md) | SynthLab's synths on the desktop with the mouse: every value as a knob, macros dragged onto knobs, the board's screen arranged by hand | new, desktop only |
@@ -49,27 +49,30 @@ The audio path never allocates, never locks, never logs: no compromise on determ
 
 Original hardware, designed and built from scratch.
 
-| | |
-| --- | --- |
-| MCU | ESP32-S3, dual core, 240 MHz |
-| Audio DAC | PCM5102APWR |
-| Amplifier | LM4871, built-in speaker |
-| Keys | 36: 4 function keys + 4 rows of 8, one RGB LED each |
-| Controls | 7 endless knobs through a CD4067 16-channel analog mux, joystick with push |
-| Display | 128×128 OLED |
-| Storage | TF card, also a USB drive on the computer |
-| Power | 2S/3S Li-ion battery · IP2326 charger |
-| Open hardware | Schematics + 3D files, coming soon |
+The second prototype, **HWV2** (the GRV-mini board), is the one the firmware targets now:
 
-The table is the first prototype (HWV1).
+| | HWV2 (GRV-mini) | HWV1 (first prototype) |
+| --- | --- | --- |
+| MCU | ESP32-S3 (ESP32-S3-Pico module), dual core, 240 MHz | the same |
+| Display | 1.77" 128×160 colour TFT | 128×128 OLED |
+| Audio | ES8388 codec: stereo line out, two inputs (mic level) | PCM5102A DAC, output only |
+| Amplifier | LM4871, built-in speaker | LM4871, built-in speaker |
+| Keys | 20: a function row of 4 + a 4×4 block, one RGB LED each | 36: 4 function keys + 4 rows of 8, one RGB LED each |
+| Controls | 8 pots (volume + 7), each with an RGB LED, through a CD74HC4067 mux; 2 push encoders; joystick with push; Play + 3 buttons | 7 endless knobs through a CD4067 mux, joystick with push |
+| Key scanner | CH32V006 reading the keys and encoders, over I2C | TCA8418, over I2C |
+| LEDs | 35 RGB: keys, pots, a 6-LED level meter | one per key |
+| Storage | TF card (4-bit SDMMC), also a USB drive on the computer | TF card, also a USB drive on the computer |
+| Power | Li-ion battery, power switch read by the firmware | 2S/3S Li-ion battery · IP2326 charger |
+
+Open hardware: the schematics and 3D files are coming soon.
 
 <img src="docs/images/MCU.png" alt="The microcontroller: an ESP32-S3-Pico module" width="360">
 
 <!-- ![v1 prototype](docs/images/prototype_v1.jpg) -->
 <!-- ![3D-printed enclosure](docs/images/enclosure.jpg) -->
 
-> **Hardware v2 (GRV-mini) runs the firmware**: a 128×160 colour screen, an ES8388 codec with line out and mic inputs,
-> 8 pots and encoders, a key scanner of its own. A revised board (rev B) is next; details coming.
+> **HWV2 rev B is next**: the first GRV-mini board (rev A) runs with a few bodges; rev B fixes them and adds a line
+> driver in front of the line out.
 
 ---
 
@@ -115,7 +118,8 @@ Where to read next:
 - [x] Step sequencers for the synth and the pads
 - [x] The engine as a library, with a template for new synths
 - [x] Free routing: the synth's rack is a graph, edited on a node map
-- [ ] Hardware v2 - running on the rev A board; rev B, then the v1 schematics and 3D files alongside it
+- [x] Hardware v2 (GRV-mini rev A): colour screen, audio codec with inputs, the firmware ported
+- [ ] Hardware v2 rev B, then the schematics and 3D files alongside it
 
 ---
 

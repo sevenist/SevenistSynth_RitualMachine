@@ -2,6 +2,29 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## beta 2.0 (2026-12-09)
+
+The third beta, and the first for the second prototype (HWV2, the GRV-mini board): its flashable image and the simulator are on
+the release page. Everything since beta 1.1 is in the dated entries below; the main lines:
+
+- **The second prototype**: a 128 x 160 colour screen, an ES8388 codec (line out, microphone inputs), 8 pots with LEDs, two
+  encoders. Its line out is raised by an output limiter (SETUP > MACHINE > Limit).
+- **Free routing** (ADR-054): the synth's rack is a graph of up to 24 modules and 48 cables, edited on one floating node map at
+  three zooms; the amp is a Gain module and an envelope. The old row editor is gone (ADR-052).
+- **New modules**: an envelope follower (EF), Gain (GN), Glitch (GL), a Mixer (MX), a Limiter (LM), a second reverb (Hadamard,
+  HD), the SubH and Byte waves, Strings MULTI; the Saturator's Crush and Decim fixed; most oscillators much cheaper.
+- **The Input sound type**: the microphone through the rack, and recorded (ADR-053).
+- **A sound per engine, 16 macros (12 of the sound, 4 global), key layouts of four pages, scales** (ADR-055); a Shift + Mod
+  layer; the pots say what they do; LED roles for every key function, the LEDs' brightness.
+- **The card's import folder**: `.wav` / `.mp3` files converted on the machine (ADR-056); Clear on a pad; the sample browser from
+  a Sampler.
+- **The GUI**: views, a page list and a jump list, cogs for the rare settings, nothing out of reach.
+
+**Known issue:** on the map, modules are sometimes laid out off their place: the modulators of one module can end up on one side
+of it, one further out than it should be. Only the drawing; the sound is right. It is the next thing to fix in the layout.
+
+Presets saved by beta 1.1 are not read (the rack's format changed with free routing).
+
 ## beta 1.1 (2026-10-13)
 
 The second beta of the Ritual Machine. The flashable image and the simulator are on the release page, with what was tested

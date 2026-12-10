@@ -20,6 +20,7 @@ cd D:\DEV\SevenSynthCore\ui\oled_sim
 .\build.ps1 -Board hwv1          # the same program as the first prototype (8 key columns, 7 pots): build\oled_sim_hwv1.exe, objects in build\obj_hwv1
 .\run.ps1 -Board hwv1            # ... and runs it ("The simulated board" below)
 .\test.ps1 -Matrix               # every host test: 237 engine tests (123 the library's, 114 the app's) in six sample-rate / block-size configurations, then the UI tests
+.\test.ps1 -Suite ui -Filter map    # only the suites named (library, engine, ui, technogen, synthlab, studio; a comma between several), only the tests whose name has "map"
 .\apps\ritual_machine\tools\host\build_ui_tests.ps1     # the UI tests alone (tests/ui): the core driven by control events on the stubs of tools/host/ui_stubs.c
 ```
 

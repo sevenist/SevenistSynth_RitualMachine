@@ -320,6 +320,7 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
 }
 
 static bool g_cam_moving;                // the view still gliding to its place
+void synth_ui_map_view(int *x, int *y) { *x = g_scroll_x; *y = g_scroll; }
 bool synth_ui_map_animating(const synth_ui_t *ui) {
     return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && g_force_set && (g_force.moving || g_cam_moving);
 }
@@ -1518,11 +1519,15 @@ static void follow(int *cam, int lo, int hi, int view, bool on, int at, int len)
 }
 
 // The view glides (the user, 2026-12-05: "try making navigation smooth (not screen teleport)"): each 16 ms it goes CAM_EASE of the way
-// left to where follow() wants it; no clock (the tests), at once.
+// left to where follow() wants it; no clock (the tests), at once. At most CAM_STEPS steps a frame (the user, 2026-12-10: moved quickly,
+// the view jumped): HWV2 draws a frame every 40 to 65 ms, and a move made while the view still glided took the 3 or 4 steps of that time
+// at once, three quarters of the way in one frame; a late frame (input queued, the 40 ms limit) took even more. Now a frame shows at
+// most half the way left, so a glide is seen over 4 or 5 frames whatever the frame rate.
 static float g_cam_x, g_cam_y;           // the view's top left on the graph, as drawn
 static int g_cam_tx, g_cam_ty;           // ... where it goes
 static uint32_t g_cam_ms;
 #define CAM_EASE 0.3f
+#define CAM_STEPS 2
 static void cam_ease(uint32_t now) {
     if (g_cam_snap || !now) {
         g_cam_x = (float)g_cam_tx; g_cam_y = (float)g_cam_ty;
@@ -1530,8 +1535,9 @@ static void cam_ease(uint32_t now) {
         return;
     }
     if (now - g_cam_ms > 500) g_cam_ms = now - STEP_MS;                           // (back after a while: no catching up)
-    const int steps = (int)((now - g_cam_ms) / STEP_MS);
+    int steps = (int)((now - g_cam_ms) / STEP_MS);
     g_cam_ms += (uint32_t)(steps * STEP_MS);
+    if (steps > CAM_STEPS) steps = CAM_STEPS;                                      // (the time beyond is dropped: never a jump)
     for (int k = 0; k < steps; k++) { g_cam_x += ((float)g_cam_tx - g_cam_x) * CAM_EASE; g_cam_y += ((float)g_cam_ty - g_cam_y) * CAM_EASE; }
     if (fabsf((float)g_cam_tx - g_cam_x) < 0.5f) g_cam_x = (float)g_cam_tx;
     if (fabsf((float)g_cam_ty - g_cam_y) < 0.5f) g_cam_y = (float)g_cam_ty;

@@ -86,7 +86,7 @@ git clone https://github.com/olikraus/u8g2 lib/u8g2     # the display library, o
 .\build.ps1                    # the simulator
 .\run.ps1                      # two windows: the screen and the front panel
 .\build.ps1 -Board hwv1        # the same, drawn as the first prototype
-.\test.ps1                     # the host tests
+.\test.ps1                     # the host tests (-Suite ui,engine for some suites, -Filter name for some tests)
 .\upload.ps1                   # build and flash the firmware (HWV2; -Board hwv1 for the first prototype)
 ```
 

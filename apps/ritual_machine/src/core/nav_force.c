@@ -184,16 +184,25 @@ bool nav_force_step(nav_force_t *f) {
             }
         }
     }
+    int8_t column[NAV_NODES];                                   // a modulator's first target: those of one target stack in a column
+    memset(column, -1, sizeof column);
+    for (int s = f->n_springs - 1; s >= 0; s--) if (!f->spring[s].audio && live(f, &f->spring[s])) column[f->spring[s].a] = f->spring[s].b;
     const float apart = f->steps >= RAMP ? 1.0f : 0.1f + 0.9f * (float)f->steps / RAMP;   // (soft at first: boxes slide past each other
-    for (int pass = 0; pass < 2; pass++)                        // to their slots) no two nodes overlap: pushed apart the shorter way out
+    // to their slots) no two nodes overlap: pushed apart the shorter way out. Two exceptions (2026-12-10, the known issue of beta 2.0:
+    // a modulator stopped a column out, in the slot of another): a modulator on its way to its side of its target goes through every box
+    // (its target, and what is above or under it), two modulators of one target are always pushed apart up and down, never sideways
+    // (they stack in one column: one slides in under the other), and a modulator and its target always sideways (its place is beside
+    // it: pushed up or down it caught on the target's corner).
+    for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < NAV_NODES; i++) {
             if (!f->on[i]) continue;
             for (int j = i + 1; j < NAV_NODES; j++) {
-                if (!f->on[j] || passing[i] == j || passing[j] == i) continue;   // (a modulator going through its target to its side)
+                if (!f->on[j] || passing[i] >= 0 || passing[j] >= 0) continue;
                 const float dx = f->x[j] - f->x[i], dy = f->y[j] - f->y[i];
                 const float ox2 = 2 * f->hw + f->gap - fabsf(dx), oy2 = 2 * f->hh + f->gap - fabsf(dy);
                 if (ox2 <= 0 || oy2 <= 0) continue;
-                if (ox2 * f->hh < oy2 * f->hw) { const float m = apart * (dx < 0 || (dx == 0 && i > j) ? -ox2 : ox2) / 2; f->x[i] -= m; f->x[j] += m; }
+                const bool stacked = column[i] >= 0 && column[i] == column[j], beside = column[i] == j || column[j] == i;
+                if (beside || (ox2 * f->hh < oy2 * f->hw && !stacked)) { const float m = apart * (dx < 0 || (dx == 0 && i > j) ? -ox2 : ox2) / 2; f->x[i] -= m; f->x[j] += m; }
                 else { const float m = apart * (dy < 0 || (dy == 0 && i > j) ? -oy2 : oy2) / 2; f->y[i] -= m; f->y[j] += m; }
             }
         }

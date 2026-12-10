@@ -56,10 +56,6 @@ are the ADRs.
 - [ ] **The map after the second try** (the user, 2026-12-06; CHANGELOG 2026-12-09): the nodes frozen 750 ms after they were set
   going, the user's `force` numbers as the defaults, zoom 0's boxes as wide as their values, the cog and the wide tiles' frames from
   the mockups, the map up to the top of the screen, no page ring in RACK, a push closes a new cable's rows. UI-tested (336) (from: user)
-- [ ] **Four modulators of one module at the wide tiles** come out 1 left, 3 right (one two tiles out) with the tuned numbers
-  (push 0, pull 0); `four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target` checks only "beside" for now (the user,
-  2026-12-09: "pass the modulator position test for now"). Look at it with the layout: seed them alternately in `force_spawn`, or
-  a little push (from: user)
 
 - [ ] **The card's import folder** (the user, 2026-12-04; ADR-056; host-tested and tried in the simulator, every source compiles for the board, not
   flashed). To look at on the board: the time it takes (the log: `[SD] import: ...`; not measured), pads that stream meanwhile, an .mp3 with a full rack

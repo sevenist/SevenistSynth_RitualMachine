@@ -674,8 +674,7 @@ TEST(the_modulators_of_a_module_share_its_two_sides) {
     int left = 0, right = 0;                                                       // (beside it: a box width off, to a pixel: the
     for (int i = 1; i <= 4; i++) {                                                 // tuned `mod` puts them right against it)
         left += f.x[i] < f.x[0] - 2 * f.hw + 1;
-        right += f.x[i] > f.x[0] + 2 * f.hw - 1;
-    }
+        right += f.x[i] > f.x[0] + 2 * f.hw - 1;    }
     CHECK(left == 2 && right == 2);
 }
 
@@ -811,11 +810,11 @@ TEST(the_nodes_freeze_750_ms_after_the_graph_was_set_going) {
 
 // Another sound uses the module numbers again (1, 2, 3 ...): a node is known by its number and its type, so a sound whose 3 is an LFO, not
 // the oscillator 3 was, is laid out anew (at once), not morphed from the old sound's places (where it stuck, an envelope on a cable).
-static void four_mods_rack(rack_t *r) {                                            // 1 OC -> 2 FL -> 7 DL; 3..6 LFOs and EGs on its cutoff
+static void mods_rack(rack_t *r, int n) {                                          // 1 OC -> 2 FL -> DL; n LFOs and EGs on its cutoff
     rack_clear(r);
     rack_insert_row(r, 0, 0, MOD_OSC);
     rack_insert_row(r, 1, 0, MOD_FILTER);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < n; i++) {
         rack_insert_row(r, r->count, 0, i & 1 ? MOD_ENV : MOD_LFO);
         r->slot[r->count - 1].tgt_id = r->slot[1].id;
         r->slot[r->count - 1].tgt_param = MP_FL_CUT;
@@ -824,6 +823,7 @@ static void four_mods_rack(rack_t *r) {                                         
     rack_cables_from_rows(r);
     synth_ui_rebuild_pages(&ui_app.ui, r);
 }
+static void four_mods_rack(rack_t *r) { mods_rack(r, 4); }                       // 1 OC -> 2 FL -> 7 DL; 3..6 LFOs and EGs on its cutoff
 
 TEST(another_sound_with_the_same_numbers_is_laid_out_anew) {
     map_on_sample_rack();
@@ -842,6 +842,8 @@ TEST(another_sound_with_the_same_numbers_is_laid_out_anew) {
 
 // A graph from scratch at the wide tiles is laid out with the boxes, then spread (scr_map.c force_spawn): the four modulators of a filter
 // beside it, two on each side, the chain straight down (from scratch at the wide tiles, one stuck on the filter's cable under it).
+// The known issue of beta 2.0 (fixed 2026-12-10): they came out 1 left, 3 right, one two tiles out: a modulator on its way to its side
+// went through its target but not through the delay under it, and stopped in the slot of another.
 TEST(four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target) {
     map_on_sample_rack();
     ui_app.ui.map_zoom = 1;
@@ -859,11 +861,49 @@ TEST(four_modulators_laid_out_at_the_wide_tiles_sit_beside_their_target) {
         else if (x >= fx + 83) right++;                                            // pixel: the tuned `mod` puts them right against it)
         else printf("    modulator %d at %.1f, the filter at %.1f\n", i, x, fx);
     }
-    // Beside it, all four; not two on each side for now (the user, 2026-12-09: "pass the modulator position test for now"): with the
-    // user's tuned numbers (push 0, pull 0, 2026-12-06) they come out 1 left, 3 right, one two tiles out. To look at with the layout.
-    CHECK(left + right == 4);
+    CHECK_EQ(left, 2);
+    CHECK_EQ(right, 2);
     CHECK(synth_ui_map_node_at(6, &x, &y));                                        // the delay under the filter
     CHECK(y > fy && fabsf(x - fx) < 42);
+    ui_app.ui.map_zoom = 0;
+    ui_app.ui.now_ms = 0;
+}
+
+// The modulators of one module at every zoom, 1 to 6 of them: shared out on its two sides (one more on a side at most), each side's in
+// one column right beside it (none further out), none on top of another.
+TEST(a_modules_modulators_share_its_two_sides_at_every_zoom) {
+    for (int zoom = -1; zoom <= 1; zoom++)
+        for (int n = 1; n <= 6; n++) {
+            map_on_sample_rack();
+            ui_app.ui.map_zoom = (int8_t)zoom;
+            ui_app.ui.row = 2;
+            mods_rack(&ui_app.rack, n);
+            ui_app.ui.now_ms = 1000;
+            frame();
+            settle(400);
+            float fx, fy, x[6], y[6];
+            CHECK(synth_ui_map_node_at(1, &fx, &fy));
+            int left = 0, right = 0;
+            float lx = 0, rx = 0;
+            for (int i = 0; i < n; i++) {
+                CHECK(synth_ui_map_node_at(2 + i, &x[i], &y[i]));
+                if (x[i] < fx) { left++; lx = x[i]; } else { right++; rx = x[i]; }
+            }
+            const bool even = abs(left - right) <= 1;
+            bool column = true, apart = true;
+            for (int i = 0; i < n; i++) {
+                column &= fabsf(x[i] - (x[i] < fx ? lx : rx)) < 2;
+                for (int j = 0; j < i; j++) apart &= fabsf(x[i] - x[j]) >= 2 || fabsf(y[i] - y[j]) >= 2;
+            }
+            if (!even || !column || !apart) {
+                printf("    zoom %d, %d modulators, the filter at %.1f,%.1f:", zoom, n, fx, fy);
+                for (int i = 0; i < n; i++) printf(" %.1f,%.1f", x[i], y[i]);
+                printf("\n");
+            }
+            CHECK(even);
+            CHECK(column);
+            CHECK(apart);
+        }
     ui_app.ui.map_zoom = 0;
     ui_app.ui.now_ms = 0;
 }
@@ -891,6 +931,36 @@ TEST(the_layouts_numbers_change_live_and_the_map_settles_again) {
     CHECK(nav_tune_set("defaults", 0));
     CHECK(nav_tune.rest[1] == was.rest[1]);
     settle(400);
+    ui_app.ui.now_ms = 0;
+}
+
+// A quick move while the view still glides (the user, 2026-12-10: "the animation isn't triggered if the user moves too quickly"): at
+// HWV2's frame rate (a frame every 60 ms) a frame shows at most about half of the way left, never most of it.
+TEST(a_quick_move_still_glides_at_the_boards_frame_rate) {
+    open_map();
+    full_rack(&ui_app.rack);
+    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
+    ui_app.ui.map_zoom = 1;
+    ui_app.ui.row = 1;
+    ui_app.ui.now_ms = 1000;
+    for (int k = 0; k < 400 && (k == 0 || synth_ui_map_animating(&ui_app.ui)); k++) { ui_app.ui.now_ms += 33; frame(); }
+    ui_app.ui.row = (uint8_t)ui_app.rack.count;                                    // far away: the last module
+    ui_app.ui.now_ms += 60;
+    frame();
+    int x0, y0, x1, y1, xe, ye;
+    synth_ui_map_view(&x0, &y0);
+    ui_app.ui.row = 1;                                                             // and straight back, the view still gliding
+    ui_app.ui.now_ms += 60;
+    frame();
+    synth_ui_map_view(&x1, &y1);
+    for (int k = 0; k < 60 && synth_ui_map_animating(&ui_app.ui); k++) { ui_app.ui.now_ms += 60; frame(); }
+    synth_ui_map_view(&xe, &ye);
+    const int dx = abs(xe - x0), dy = abs(ye - y0);
+    CHECK(dx + dy > 20);                                                           // (it had a way to go)
+    if (dx >= dy) CHECK(abs(x1 - x0) * 10 <= dx * 6);
+    else CHECK(abs(y1 - y0) * 10 <= dy * 6);
     ui_app.ui.now_ms = 0;
 }
 

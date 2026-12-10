@@ -47,6 +47,20 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-10: the map: modulators beside their module, a view that always glides
+
+- **A module's modulators share its two sides again**, one column on each side right against it (the known issue of beta 2.0).
+  Three or more came out with one stuck a column out, in another's place: a modulator crossing to its side could pass through its
+  module but not through what sat above or under it, two of one side pushed each other sideways instead of stacking, and one could
+  catch on its module's corner. Checked with 1 to 6 modulators at every zoom.
+- **The view glides even when you move quickly.** On HWV2 a frame comes every 40 to 65 ms; a move made while the view was still
+  gliding did three quarters of the way in one frame, so it looked like a jump. A frame now shows at most half of the way left.
+
+### For developers
+
+- `test.ps1 -Suite ui,engine`: only the suites named are built and run (library, engine, ui, technogen, synthlab, studio); with
+  `-Filter` and no `-Suite`, the Studio's self-test (which has no names to filter) is left out.
+
 ## 2026-12-09: no more clicks when an oscillator's values move, a Mixer's input on Audio to
 
 - Pulsar, FM2, Terra, Buzz, Terrn and the Osc's pulse width no longer click when Timbre, Morph or PW move, by hand or from a

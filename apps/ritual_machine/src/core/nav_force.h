@@ -8,7 +8,9 @@
 //     between the two boxes. A box with several audio outputs (or inputs) has them side by side, in the order of the other ends from left
 //     to right: two paths that split and join again sit side by side, not one behind the other.
 //   - A modulation enters its target's left or right side: the modulators of one target are shared out, the left half (by where they are)
-//     on its left, the others on its right, each side's stacked one under the other (`mod` x rest px beside it).
+//     on its left, the others on its right, each side's stacked one under the other (`mod` x rest px beside it). On its way to its
+//     side a modulator goes through every box; two of one target are pushed apart up and down only (one column), a modulator and its
+//     target sideways only (2026-12-10: with three or more, one stopped a column out).
 //   - A box that a cable runs across is pushed off it (`cross`): no box hides a cable.
 //   - Every node pushes the others away a little (`push`), a weak pull toward a centre keeps the graph together (`pull`), and no two boxes
 //     overlap (`gap` px kept between them).

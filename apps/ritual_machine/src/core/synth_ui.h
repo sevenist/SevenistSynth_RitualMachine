@@ -309,6 +309,7 @@ int  synth_ui_map_shown(const rack_t *rack, int slot, int out[RACK_SHOWN]);
 bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n);
 // The map zoomed out is still moving (its nodes settling): the app draws frames until it stops.
 bool synth_ui_map_animating(const synth_ui_t *ui);
+void synth_ui_map_view(int *x, int *y);           // the map's view, its top left on the graph as last drawn (the tests)
 // A knob changed a value while the map is on show (the user, 2026-12-06: "the popup screen is hiding the ui"): its name, its value and
 // the way to turn (arrow) take the strip's place under the map for SYNTH_UI_MAP_INFO_MS from now, then the cables come back. False: the
 // map is not on show (the app shows a popup). map_info_tick: every step; true when it just went (redraw).

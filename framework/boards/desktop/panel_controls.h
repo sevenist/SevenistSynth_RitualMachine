@@ -1,13 +1,15 @@
 #pragma once
 // The controls of the desktop's own board (the panel: a drawing of the future prototype): their ids and the board's table
-// (hal/hal_input.h). Plain data: the host tests read it too. The simulator draws its panel window from this table, as it draws any
-// other board it is built for (sim_board.h).
+// (hal/hal_input.h). Plain data: the host tests read it too. The simulator draws it as HWV2, from that case's front view (sim_board.c).
 //
 //   left strip (top -> bottom)     matrix keyboard (4 columns x 5 rows)          right section
-//     VOLUME   master knob           K1    K2    K3    K4   <- column knobs        R1  R2  R3   <- 3 knobs
-//     ENC A    encoder + switch      [k]   [k]   [k]   [k]  <- function row (0)    joystick (X / Y / push)
-//     ENC B    encoder + switch      [k]   [k]   [k]   [k]  <- main rows 1..4      B1  B2  B3   <- 3 buttons
-//     PLAY     button                ...
+//     VOLUME   master knob           K1    K2    K3    K4   <- column knobs        the screen (top right)
+//                                                                                      R2        <- 3 knobs in an arc
+//     ENC A    encoder + switch      [k]   [k]   [k]   [k]  <- function row (0)    R1      R3
+//     ENC B    encoder + switch      [k]   [k]   [k]   [k]  <- main rows 1..4      joystick (X / Y / push)
+//     PLAY     button                ...                                           B1  B2  B3   <- 3 buttons
+//
+// The places are HWV2's (hwv2_controls.c), the second prototype's PCB.
 #include "hal/hal_input.h"
 
 #ifdef __cplusplus

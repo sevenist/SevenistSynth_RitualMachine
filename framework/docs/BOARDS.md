@@ -7,9 +7,12 @@ serial log and its serial test tool are in its guide: [apps/ritual_machine/docs/
 
 ## The desktop board (the simulator)
 
-**The simulated board (`-Board`).** The panel window is drawn from a board's control table (`hal/hal_input.h`: each control's kind
-and its place `px`, `py`, the centre of its part in half key pitches), and the app sees that board: its table, its name, so the
-Ritual Machine picks that board's map. The board is chosen when the program is built, and each board is a program of its own with its own objects:
+**The simulated board (`-Board`).** The simulator's one window shows a board, and the app sees that board: its table
+(`hal/hal_input.h`), its name, so the Ritual Machine picks that board's map. The window draws the board's front at its proportions
+(`sim_board.h`, `SIM_FRONT`: the case, the screen's window and each part's place in mm; HWV2 and the panel: `kSimFrontGrvMini`, from the
+case's front view). A board without a front is drawn from its table's places (`px`, `py`, in half key pitches) in a plain case, its screen
+at `SIM_SCREEN_PLACE`. The window can be resized (the board drawn again at its size, the screen at whole pixels when it can; F11 or
+Alt+Enter: full screen). The board is chosen when the program is built, and each board is a program of its own with its own objects:
 
 | Command | Board | Program | What is drawn |
 | --- | --- | --- | --- |
@@ -21,14 +24,16 @@ After a change, build the board you run: `run.ps1` says so when the program it s
 `-Board` combine (`.\build.ps1 -App template -Board hwv1`). The files: `boards/desktop/sim_board.h` (the board behind `SIM_BOARD_<NAME>`;
 `Get-SimBoard` in `framework/tools/sim_build.ps1` sets the define and adds the board's table to the sources), `sim_board.c` (the table as
 parts and their places: controls at the same place are one part, an encoder with its push, a joystick's axes with its push; no SDL,
-`tests/ui/test_controls.c` lays out both boards and checks that no part sits on another), `panel_sim.c` (draws the parts, the mouse),
+`tests/ui/test_controls.c` lays out every board and checks that no part sits on another or on the screen), `panel_sim.c` (draws the parts,
+the mouse), `sim_window.c` (the window: the drawing and the screen together, the zoom), `display_sim.c` (the screen's frames),
 `input_sim.c` (the PC keys, the pots' two readings). **PC keys come from a part's kind and place, not from the board**: a matrix key takes
 the key of its row and column in the block F1.. / 1.. / Q.. / A.. / Z.. (8 wide); what turns (encoders, pots without end stops) takes a
 pair each, `[ ]`, `; '`, `- =`, `9 0`, `O P`, `L .`, keypad `- +`, the two parts a board names first (`SIM_TURN_KEYS_FIRST`: the panel's
 encoders, HWV1's pots 1 and 2, the Ritual Machine's rows and value) then the table's order, and `\` `/` push the first two; buttons take
 Space, Enter, Backspace, Left Shift in the table's order; the joystick the arrows and Right Ctrl. On `hwv1`: `[ ]` = pot 1, `; '` = pot 2,
 `- =` = pot 0 (volume), `9 0` / `O P` / `L .` / keypad `- +` = pots 3 / 4 / 5 / 6. A pot without end stops reports steps, or a position when the
-app's map asks for one (a step moves it by 24 of 1023; the real board's noise thresholds are not simulated). **HWV1's panel places are a
+app's map asks for one (a step moves it by 24 of 1023; the real board's noise thresholds are not simulated). HWV2's places (and the panel's)
+are its PCB's, rounded to half pitches; its screen's is the user's (the PCB has only its connector). **HWV1's panel places are a
 guess** (`boards/hwv1/hwv1_controls.c`): correct `px`, `py` there against the board.
 
 

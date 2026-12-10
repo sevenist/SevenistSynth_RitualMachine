@@ -32,12 +32,15 @@ TF card (its folders and `E:\system\samples`). **Card layout** (`hal_storage.h`,
 If `oled_sim_hwv2.exe` is running, `build.ps1` cannot overwrite it and builds `build\oled_sim_hwv2_new.exe` instead (close the
 window to get the normal name back; `run.ps1` starts the newer of the two). `.\build.ps1 -Clean` rebuilds everything.
 
-The simulator opens two windows: the **OLED** and a **Panel** drawing the front panel of the board the program was built for. By
-default that is the desktop's own board, the *panel*, a drawing of the future prototype (left strip: master volume knob,
-encoders A and B with their switches, play button; centre: 4 x 5 matrix keys (a function row, then 4 note rows) with a knob above each column; right: 3 knobs,
-joystick with push, 3 buttons). Every control works with the mouse (click = press; wheel over a knob / pot / encoder = turn; drag a knob or a pot
-up / down; drag inside the joystick; right click on the joystick = its push) and, except the knobs, with the keyboard: each part shows its PC keys. The panel's bottom
-lines show the last control -> action and the octave / Shift state.
+The simulator opens one window: the front of the board the program was built for, at its proportions, with the screen in it. By default
+that is HWV2, the second prototype, drawn from its case's front view (left strip: the VU meter's light pipe, master volume knob, encoders A
+and B with their switches, play button; centre: 4 x 5 matrix keys (a function row, then 4 note rows) with a knob above each column; right:
+the screen at the top, half as large again as the board's, under it the microphone, 3 knobs in an arc, the joystick with push, 3 buttons).
+The window can be resized: the board is drawn again at its size, the screen keeps whole pixels when it can; F11 or Alt+Enter: full screen.
+The LEDs light the keycaps and the translucent pots, brighter than a screen's colour of the same value, as a LED looks.
+Every control works with the mouse (click = press; wheel over a knob / pot / encoder = turn; drag a knob or a pot
+up / down; drag inside the joystick; right click on the joystick = its push) and, except the knobs, with the keyboard: each part shows its PC keys,
+as the keyboard in use labels them (AZERTY or QWERTY); the mouse over a part names it. The lines under the case show the last control -> action and the octave / Shift state.
 
 **The simulated board (`-Board`)** is the library's: [framework/docs/BOARDS.md](../../../framework/docs/BOARDS.md), "The desktop
 board". The table below is the `panel` board.
@@ -394,7 +397,7 @@ Recipes:
 - *Another board control plays a role* (the prototype's pots swapped, a pot read in steps instead of a position): the row in the board's map,
   `core/boards/map_hwv1.h`. No other file changes.
 - *New physical control on a board*: an id in the board's header and a line in its table at the same place (`hwv1_controls.h` + `hwv1_controls.c`, or
-  `panel_controls.h` + `panel_controls.c`), the driver code that reports it (`input_esp32.cpp`, pins in `board_pins.h`; on the desktop nothing more: the panel window
+  `panel_controls.h` + `panel_controls.c`), the driver code that reports it (`input_esp32.cpp`, pins in `board_pins.h`; on the desktop nothing more: the window
   draws the table's line at its `px`, `py` and `input_sim.c` gives it a PC key by its kind), then a row in the app's map of that board.
 - *New role*: a value in `control_id_t` (`core/controls.h`, before `CTL_HW_COUNT`), a name in `control_name` (and in `others[]` of `modifiers.c` if the
   layers may use it), a row in `bindings[]`, and a row in each board's map that has a control for it.
@@ -424,7 +427,8 @@ style: edit `gui_default_style` / `gui_style_init`. The pixel offsets that remai
 The style (`gui_default_style` in `framework/ui/gui.c`) holds the font, margin, padding, gap, `list_w` / `list_top`, `graph` (graph box rect), the piano roll and the rack.
 Default font is `u8g2_font_5x7_tr`. The FM editor tabs use a compact copy of the style (padding 0, gap 0) so five rows fit. `framework/boards/desktop/display_sim.c` is the
 simulator's own display driver (any size, plain monochrome: white on black by default, or black on white with `OLED_SIM_PALETTE=light`).
-`OLED_SIM_PANEL_SHOT=path.bmp` saves both windows (the panel to `path.bmp`, the OLED to `path.bmp.oled.bmp`) after a moment: handy to look at the result without a screen.
+`OLED_SIM_PANEL_SHOT=path.bmp` saves the window's picture (the board with its screen) to `path.bmp` after a moment: handy to look at the result without a screen.
+`OLED_SIM_WINDOW=<w>x<h>` opens the window at that size (the same picture whatever the monitor).
 
 ## The engine in short
 

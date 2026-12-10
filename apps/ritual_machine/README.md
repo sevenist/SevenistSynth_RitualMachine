@@ -46,7 +46,7 @@ From the repo root (the requirements: [DEVELOPING.md](../../DEVELOPING.md), "Req
 
 ```powershell
 .\build.ps1                    # the simulator, drawn as the desktop's panel
-.\run.ps1                      # two windows: the screen and the front panel
+.\run.ps1                      # one window: the front panel, the screen in it
 .\build.ps1 -Board hwv1; .\run.ps1 -Board hwv1      # the same, drawn as the first prototype
 .\test.ps1                     # every host test (this app's: tests/engine, tests/ui)
 .\upload.ps1                   # build and flash the second prototype, HWV2 (-Board hwv1 for the first); never a bare `pio`

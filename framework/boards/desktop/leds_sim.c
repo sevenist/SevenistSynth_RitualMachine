@@ -4,9 +4,9 @@
 #include "boards/desktop/sim_board.h"
 #include <string.h>
 
-// The simulator's LEDs: one colour per control of the simulated board (sim_board.h), drawn by the Panel window as a strip along the top of each key (panel_sim.c). The colours are
-// shown as the application sets them (full intensity, readable on a monitor); the global brightness is ignored. As on a board, what
-// is set shows at the next leds_show().
+// The simulator's LEDs: one colour per control of the simulated board (sim_board.h), drawn on the board in the window as light: a key's
+// whole cap, a pot from inside (panel_sim.c, which turns a colour into a LED's light). The global brightness is ignored. As on a board,
+// what is set shows at the next leds_show().
 static led_color_t frame[SIM_CONTROL_COUNT];              // what the application set
 static led_color_t shown[SIM_CONTROL_COUNT];              // what leds_show last pushed: what the panel draws
 static unsigned    rev;                                   // counts the pushes that changed a LED

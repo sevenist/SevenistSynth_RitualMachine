@@ -1,8 +1,9 @@
 // The app's roles on each board it knows (core/controls.h, core/boards/map_*.h) and the boards' own tables
 // (framework/boards/hwv1/hwv1_controls.h, framework/boards/desktop/panel_controls.h). The other tests send role events straight to
 // the app; these check the step before: a board's control arrives as the role it had before the tables (2026-10-13). And what the
-// simulator's panel window makes of each table (framework/boards/desktop/sim_board.c).
+// simulator's window makes of each table and front (framework/boards/desktop/sim_board.c).
 #include "ui_test.h"
+#include <math.h>
 #include "core/controls.h"
 #include "boards/hwv1/hwv1_controls.h"
 #include "boards/hwv2/hwv2_controls.h"
@@ -264,7 +265,7 @@ TEST(keymap_layouts_skip_no_note_on_either_board) {
     keymap_init();
 }
 
-/* ---------------- the simulator's panel, drawn from a board's table ---------------- */
+/* ---------------- the simulator's panel, drawn from a board's front or its table ---------------- */
 
 static int parts_of(const sim_panel_t *panel, int kind) {
     int n = 0;
@@ -277,27 +278,52 @@ static const sim_part_t *part_of(const sim_panel_t *panel, int ctl) {
     return NULL;
 }
 
-// No part on top of another (with the texts under it), every part inside the drawing and above the status lines.
+static bool is_round(const sim_part_t *p) { return p->kind != PART_KEY && !(p->kind == PART_BUTTON && !p->round); }
+
+// Two parts apart: by their circles when both are round, else by their boxes (mm).
+static bool apart(const sim_part_t *a, const sim_part_t *b) {
+    if (is_round(a) && is_round(b)) return hypotf(a->x - b->x, a->y - b->y) >= a->r + b->r;
+    float l, t, r, bt, l2, t2, r2, b2;
+    sim_part_box(a, &l, &t, &r, &bt);
+    sim_part_box(b, &l2, &t2, &r2, &b2);
+    return r <= l2 || r2 <= l || bt <= t2 || b2 <= t;
+}
+
+// Every part on the case's top face, off the screen's window and the microphone, none on another.
 static void check_parts_fit(const sim_panel_t *panel) {
+    const sim_front_t *f = &panel->front;
+    const float fl = f->x + f->inset, ft = f->y + f->inset, fr = f->x + f->w - f->inset, fb = f->y + f->h - f->inset;
+    CHECK(panel->width >= f->x + f->w && panel->height >= f->y + f->h + SIM_STATUS_MM - 0.01f);
+    if (f->sw > 0.0f) CHECK(f->sx >= fl && f->sy >= ft && f->sx + f->sw <= fr && f->sy + f->sh <= fb);
     for (int i = 0; i < panel->count; i++) {
-        int l, t, r, b;
-        sim_part_box(&panel->parts[i], &l, &t, &r, &b);
-        CHECK(l >= SIM_PANEL_MARGIN && r <= panel->width - SIM_PANEL_MARGIN);
-        CHECK(t >= SIM_PANEL_TOP && b <= panel->height - SIM_PANEL_STATUS - SIM_PANEL_MARGIN);
+        const sim_part_t *p = &panel->parts[i];
+        float l, t, r, b;
+        sim_part_box(p, &l, &t, &r, &b);
+        const bool on_face = l >= fl && t >= ft && r <= fr && b <= fb;
+        if (!on_face) printf("    part %d (control %d) is off the case's face\n", i, p->ctl);
+        CHECK(on_face);
+        if (f->sw > 0.0f) {
+            const bool clear = r <= f->sx || f->sx + f->sw <= l || b <= f->sy || f->sy + f->sh <= t;
+            if (!clear) printf("    part %d (control %d) is on the screen\n", i, p->ctl);
+            CHECK(clear);
+        }
+        for (int d = 0; d < f->deco_count; d++)
+            if (f->decos[d].kind == DECO_HOLES) CHECK(hypotf(p->x - f->decos[d].x0, p->y - f->decos[d].y0) >= p->r + f->decos[d].w);
         for (int k = i + 1; k < panel->count; k++) {
-            int l2, t2, r2, b2;
-            sim_part_box(&panel->parts[k], &l2, &t2, &r2, &b2);
-            const bool apart = r <= l2 || r2 <= l || b <= t2 || b2 <= t;
-            if (!apart) printf("    parts %d and %d (controls %d, %d) overlap\n", i, k, panel->parts[i].ctl, panel->parts[k].ctl);
-            CHECK(apart);
+            const bool ok = apart(p, &panel->parts[k]);
+            if (!ok) printf("    parts %d and %d (controls %d, %d) overlap\n", i, k, p->ctl, panel->parts[k].ctl);
+            CHECK(ok);
         }
     }
 }
 
-// The panel: 20 keys, Play and B1..B3, two encoders with their push, 8 knobs, the joystick with its two axes and its push.
+#define CHECK_NEAR(a, b) CHECK(fabsf((float)(a) - (float)(b)) < 0.05f)
+
+// The panel: HWV2's parts on HWV2's case. 20 keys, Play and B1..B3, two encoders with their push, 8 knobs, the joystick with its two
+// axes and its push.
 TEST(sim_panel_draws_the_panel_board) {
     static sim_panel_t panel;
-    sim_panel_build(&panel, kPanelControls, PANEL_CONTROL_COUNT);
+    sim_panel_build(&panel, kPanelControls, PANEL_CONTROL_COUNT, &kSimFrontGrvMini, 0, 0, 128, 128);
     CHECK_EQ(parts_of(&panel, PART_KEY), 20);
     CHECK_EQ(parts_of(&panel, PART_BUTTON), 4);
     CHECK_EQ(parts_of(&panel, PART_ENCODER), 2);
@@ -316,15 +342,22 @@ TEST(sim_panel_draws_the_panel_board) {
     CHECK(part_of(&panel, PANEL_ENC_B_SW) == NULL);                            // a push is not a part of its own
     CHECK(part_of(&panel, PANEL_JOY_SW) == NULL);
     CHECK_EQ(part_of(&panel, PANEL_PLAY)->kind, PART_BUTTON);
-    CHECK_EQ(part_of(&panel, PANEL_KEY(1, 1))->x - part_of(&panel, PANEL_KEY(1, 0))->x, 2 * SIM_HALF_PITCH);
-    CHECK_EQ(part_of(&panel, PANEL_KEY(2, 0))->y - part_of(&panel, PANEL_KEY(1, 0))->y, 2 * SIM_HALF_PITCH);
+    CHECK_EQ(part_of(&panel, PANEL_PLAY)->round, 0);                           // Play: a square cap; B1..B3 round
+    CHECK_EQ(part_of(&panel, PANEL_BTN_2)->round, 1);
+    CHECK_NEAR(part_of(&panel, PANEL_KEY(1, 1))->x - part_of(&panel, PANEL_KEY(1, 0))->x, 19.05f);   // the keys a key pitch apart
+    CHECK_NEAR(part_of(&panel, PANEL_KEY(2, 0))->y - part_of(&panel, PANEL_KEY(1, 0))->y, 19.05f);
+    float x, y, w, h;                                                          // its square screen: as wide as HWV2's, in the middle of the window
+    sim_screen_area(&panel, 128, 128, &x, &y, &w, &h);
+    CHECK_NEAR(w, 44.0f);
+    CHECK_NEAR(h, 44.0f);
+    CHECK_NEAR(y + h / 2.0f, panel.front.sy + panel.front.sh / 2.0f);
     check_parts_fit(&panel);
 }
 
-// The first prototype: 36 keys, 7 pots without end stops, the joystick with its push.
+// The first prototype, without a front: its table's places in a plain case. 36 keys, 7 pots without end stops, the joystick with its push.
 TEST(sim_panel_draws_hwv1) {
     static sim_panel_t panel;
-    sim_panel_build(&panel, kHwv1Controls, HWV1_CONTROL_COUNT);
+    sim_panel_build(&panel, kHwv1Controls, HWV1_CONTROL_COUNT, NULL, HWV1_SCREEN_PLACE, 128, 128);
     CHECK_EQ(parts_of(&panel, PART_KEY), 36);
     CHECK_EQ(parts_of(&panel, PART_ENDLESS), 7);
     CHECK_EQ(parts_of(&panel, PART_JOYSTICK), 1);
@@ -338,14 +371,64 @@ TEST(sim_panel_draws_hwv1) {
     CHECK_EQ(pot->sw, INPUT_NO_CONTROL);
     CHECK(part_of(&panel, HWV1_KEY(4, 7))->x > part_of(&panel, HWV1_KEY(4, 0))->x);
     CHECK(part_of(&panel, HWV1_KEY_F1)->y < part_of(&panel, HWV1_KEY(1, 0))->y);
+    CHECK_NEAR(panel.front.sw, SIM_SCREEN_MM + 2.0f * SIM_GLASS_BORDER);      // the screen right of every part
+    for (int i = 0; i < panel.count; i++) CHECK(panel.parts[i].x + panel.parts[i].r <= panel.front.sx);
     check_parts_fit(&panel);
 }
 
 TEST(sim_panel_of_an_empty_table_is_empty) {
     static sim_panel_t panel;
-    sim_panel_build(&panel, NULL, 0);
+    sim_panel_build(&panel, NULL, 0, NULL, 0, 0, 0, 0);
     CHECK_EQ(panel.count, 0);
-    CHECK(panel.width > 0 && panel.height > 0);
+    CHECK(panel.front.sw == 0.0f);
+    CHECK(panel.width > 0.0f && panel.height > 0.0f);
+    sim_panel_build(&panel, NULL, 0, NULL, 0, 0, 128, 128);                   // a screen alone
+    CHECK(panel.front.sw > 0.0f);
+    check_parts_fit(&panel);
+}
+
+// HWV2 (2026-12-10): its case from the user's front view, at its proportions, the screen half as large again as the board's, top
+// right; the keys and K1..K4 5 mm to the left of the case's drawing, the microphone, R1..R3, the joystick and B1..B3 lower, under it.
+TEST(sim_panel_draws_hwv2_from_its_front) {
+    static sim_panel_t panel;
+    sim_panel_build(&panel, kHwv2Controls, HWV2_CONTROL_COUNT, &kSimFrontGrvMini, 0, 0, 128, 160);
+    CHECK_EQ(panel.count, 35);
+    check_parts_fit(&panel);
+    for (int i = 0; i < HWV2_CONTROL_COUNT; i++) {                              // every part where the front puts it (none left to the table's grid)
+        const sim_part_t *p = part_of(&panel, i);
+        if (!p) continue;
+        bool placed = false;
+        for (int k = 0; k < kSimFrontGrvMini.place_count; k++) placed |= !strcmp(kSimFrontGrvMini.places[k].name, kHwv2Controls[i].name);
+        if (!placed) printf("    %s has no place on the front\n", kHwv2Controls[i].name);
+        CHECK(placed);
+    }
+    const sim_front_t *f = &panel.front;
+    float x, y, w, h;
+    sim_screen_area(&panel, 128, 160, &x, &y, &w, &h);
+    CHECK_NEAR(w, 44.0f);                                                       // 44 x 55 mm of pixels, the board's 1.5 times
+    CHECK_NEAR(h, 55.0f);
+    const float left = f->sx, right = f->sx + f->sw, bottom = f->sy + f->sh;
+    CHECK(part_of(&panel, HWV2_KEY(0, 3))->x + 9.0f < left);                    // the keys left of it
+    CHECK(f->sy < part_of(&panel, HWV2_KEY(0, 0))->y);                          // its top above the function row
+    const int under[] = {HWV2_KNOB_R1, HWV2_KNOB_R2, HWV2_KNOB_R3, HWV2_JOY_X, HWV2_BTN_1, HWV2_BTN_2, HWV2_BTN_3};
+    for (int i = 0; i < (int)(sizeof under / sizeof under[0]); i++) {
+        const sim_part_t *p = part_of(&panel, under[i]);
+        CHECK(p->x > left && p->x < right && p->y - p->r > bottom);
+    }
+    const sim_part_t *joy = part_of(&panel, HWV2_JOY_X);
+    CHECK(fabsf(joy->x - (left + right) / 2.0f) < 1.0f);                        // the joystick under the screen's middle
+    CHECK(part_of(&panel, HWV2_KNOB_R2)->y < part_of(&panel, HWV2_KNOB_R1)->y);       // the arc: R2 above R1 and R3, R1 left, R3 right
+    CHECK_NEAR(part_of(&panel, HWV2_KNOB_R1)->y, part_of(&panel, HWV2_KNOB_R3)->y);
+    CHECK(part_of(&panel, HWV2_KNOB_R1)->x < joy->x && part_of(&panel, HWV2_KNOB_R3)->x > joy->x);
+    CHECK(part_of(&panel, HWV2_BTN_1)->y > joy->y);
+    for (int d = 0; d < f->deco_count; d++)                                     // the microphone under the screen's bottom left
+        if (f->decos[d].kind == DECO_HOLES) CHECK(f->decos[d].x0 < (left + right) / 2.0f && f->decos[d].y0 - f->decos[d].w > bottom);
+    CHECK_NEAR(part_of(&panel, HWV2_KEY(1, 1))->x - part_of(&panel, HWV2_KEY(1, 0))->x, 19.05f);
+    CHECK_NEAR(part_of(&panel, HWV2_KEY(4, 0))->y - part_of(&panel, HWV2_KEY(3, 0))->y, 19.05f);
+    CHECK_NEAR(part_of(&panel, HWV2_COL_KNOB_0)->x, part_of(&panel, HWV2_KEY(1, 0))->x);   // K1..K4 over their columns, K2 and K4 lower as on the PCB
+    CHECK(part_of(&panel, HWV2_COL_KNOB_1)->y > part_of(&panel, HWV2_COL_KNOB_0)->y);
+    CHECK_EQ(kHwv2Controls[HWV2_COL_KNOB_1].py, kHwv2Controls[HWV2_COL_KNOB_0].py);  // ... while the table keeps them on one row: the legend's layout (ui_legend.c)
+    CHECK(panel.width > 170.0f && panel.width < 190.0f);                        // the case: 181 x 153 mm
 }
 
 // The next prototype's LEDs (ADR-045): every key, every pot and encoder A; nothing else. HWV1: the keys only.

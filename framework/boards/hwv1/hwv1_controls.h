@@ -29,6 +29,10 @@ enum {
 // The key at (row from the top, column from the left); INPUT_NO_CONTROL where the top row has no key.
 #define HWV1_KEY(row, col) ((row) > 0 ? HWV1_KEY_NOTES + ((row) - 1) * HWV1_KEY_COLS + (col) : (col) < HWV1_FN_KEYS ? HWV1_KEY_F1 + (col) : INPUT_NO_CONTROL)
 
+// Where the simulator draws the screen on the panel's grid (its top left corner, in half key pitches; sim_board.h): to the right of
+// every part, at the top. Not measured on the board, as the parts' places.
+#define HWV1_SCREEN_PLACE 17, 0
+
 extern const input_control_t kHwv1Controls[HWV1_CONTROL_COUNT];
 
 #ifdef __cplusplus

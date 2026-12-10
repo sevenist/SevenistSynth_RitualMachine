@@ -47,6 +47,26 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-10: the simulator in one window, drawn like the real board
+
+- **One window**: the board with its screen in it, in place of a screen window and a panel window side by side.
+- **HWV2 at its real proportions**, from the case's front view: the screen top right, half as large again as the board's so it
+  reads well, with the keys and K1..K4 moved a little left and the microphone, R1..R3, the joystick and B1..B3 moved lower to make
+  room for it. The VU meter's light pipe, the speaker slots, the microphone and the power switch are drawn too. The desktop's own
+  board (`-Board panel`) looks the same.
+- **Parts that look like parts**: keycaps seen from above, the whole cap lit by its LED; soft-touch encoders;
+  soft-touch pots of a translucent plastic that their LED lights from inside. The LEDs show as light, brighter than a screen's
+  colour of the same value, as a LED looks in real life.
+- **The PC keys are written on the keys as your keyboard labels them**: on an AZERTY keyboard A Z E R, Q S D F, W X C V (on QWERTY
+  Q W E R, A S D F, Z X C V), then 1 2 3 4 and F1..F4; under the encoders and the buttons, their keys. The mouse over a part names it and its keys.
+- **The window can be resized**: the board is drawn again at the new size; the screen keeps whole pixels (2, 3 ... a pixel) when it
+  can. It opens at the largest size where the screen has whole pixels that fits the monitor. F11 or Alt+Enter: full screen.
+
+### For developers
+
+- `framework/boards/desktop/sim_window.c`: the window. `display_sim.c` no longer makes one (nor uses u8g2's SDL backend, so
+  `lib/u8g2` needs only `csrc/`); `OLED_SIM_PANEL_SHOT` saves one picture, the board with its screen.
+
 ## 2026-12-10: the map: modulators beside their module, a view that always glides
 
 - **A module's modulators share its two sides again**, one column on each side right against it (the known issue of beta 2.0).

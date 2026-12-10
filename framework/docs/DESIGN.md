@@ -700,6 +700,9 @@ written around the Ritual Machine's actions. `hwv1_layout.h` already is a table 
     be tried as the first prototype on the desktop, its 8 key columns included (the simulator showed 4: no Select, Mute, Rec or
     Bank keys there). Risk: `panel_sim.c` (356 lines) is rewritten, not moved; the tables carry positions; about half a session
     more; the drawing is generic, not a picture of the board, so the Ritual Machine's simulator changes its look.
+    *Followed up 2026-12-10 (the user's choice):* the two windows became one, the board drawn at its proportions from its
+    case's front view (`sim_front_t`), the screen in it top right, half as large again as the board's; the window resizable, the
+    board painted at its size. See `framework/CHANGELOG.md`, 2026-12-10.
 
 **Step 2 as planned (2026-10-13).** Three stages, each ending
 with the host tests green, the simulator and the firmware built, the firmware's object sizes compared with the stage before, and

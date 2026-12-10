@@ -1,7 +1,7 @@
 #if defined(PLATFORM_SIM) && !defined(PLATFORM_TEST)
-// The desktop program's entry point for an app made from apps/template (app/app_main.h). The library's desktop board gives the display
-// window, a panel window whose controls work with the mouse, the PC keyboard as the key matrix, and the audio output (SDL); this file
-// gives the synth its memory and runs the loop. Esc or closing a window quits.
+// The desktop program's entry point for an app made from apps/template (app/app_main.h). The library's desktop board gives one window
+// (the board's panel with its screen in it; its controls work with the mouse), the PC keyboard as the key matrix, and the audio output (SDL); this file
+// gives the synth its memory and runs the loop. Esc or closing the window quits.
 #define SDL_MAIN_HANDLED
 #include <cstdio>
 #include <cstdlib>

@@ -27,7 +27,7 @@ From the repo root:
 
 ```powershell
 .\build.ps1 -App technogen              # the desktop program, drawn as HWV2 (needs MSYS2 UCRT64 with gcc, g++ and SDL2, and lib/u8g2)
-.\run.ps1 -App technogen                # two windows: the screen, and the panel (its controls work with the mouse)
+.\run.ps1 -App technogen                # one window: the panel with its screen (its controls work with the mouse)
 .\apps\technogen\tools\build_tests.ps1  # its host tests (also run by .\test.ps1); the screens are written to build/*_view.png
 ```
 

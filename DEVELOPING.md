@@ -32,7 +32,7 @@ oled_sim/
 │  ├─ boards/hwv1/          the first prototype: its panel, key matrix, knobs, joystick, LED order, card driver, power. "boards/hwv1/..."
 │  ├─ boards/hwv2/          the second prototype (GRV-mini): its screen, control table and scan, LED order and VU meter, SDMMC card,
 │  │                        how its power switch reads. "boards/hwv2/..."
-│  ├─ boards/desktop/       the desktop: the display and panel windows, the PC keyboard and mouse as controls, SDL audio,
+│  ├─ boards/desktop/       the desktop: one window (the board with its screen), the PC keyboard and mouse as controls, SDL audio,
 │  │                        the card as the folder sdcard/. "boards/desktop/..."
 │  ├─ modular/              the modular catalog: float modules from SynthLab's synths, patches of them, their runner. "modular/..."
 │  ├─ host/                 desktop-only helpers (a slow-card model for tests and simulators, the .wav / .mp3 converter). "host/..."

@@ -16,7 +16,7 @@ From the repo root:
 
 ```powershell
 .\build.ps1 -App synthlab               # the desktop program, drawn as HWV2 (needs MSYS2 UCRT64 with gcc, g++ and SDL2, and lib/u8g2)
-.\run.ps1 -App synthlab                 # two windows: the screen, and the panel (its controls work with the mouse)
+.\run.ps1 -App synthlab                 # one window: the panel with its screen (its controls work with the mouse)
 .\apps\synthlab\tools\build_tests.ps1   # its host tests (also run by .\test.ps1): every synth checked, a WAV of each in build/wav/
 ```
 
@@ -37,7 +37,7 @@ The firmware: open `sevenist.code-workspace` in VS Code, pick the folder `synthl
 | PLAY | `Space` | the joystick up | holds the last note played, so you can turn values while it sounds. Press again to let it go. On a synth with a tempo (the Kick: 135 BPM) it loops a hit on every beat instead; a key changes the note it repeats, the bar shows the tempo. On a synth with grooves (DrumLab) it loops the Groove row's pattern at the Tempo row's BPM |
 | VOLUME | the mouse, on the panel | (none: the firmware's level, 25 %) | the master volume |
 
-The panel window writes each part's PC keys on it. The keys are named by their position on a QWERTY keyboard: on AZERTY, `Q` is the key
+The window writes each part's PC keys on it. The keys are named by their position on a QWERTY keyboard: on AZERTY, `Q` is the key
 labelled A.
 
 ## Sounds from SynthLab Studio

@@ -33,7 +33,7 @@ The other scripts are tools you run now and then, each documented at its top:
 ## Before the first build
 
 - **MSYS2 UCRT64** in `C:\msys64\ucrt64`, with gcc, g++ and SDL2. The scripts put `C:\msys64\ucrt64\bin` on PATH themselves.
-- **`lib/u8g2`** (https://github.com/olikraus/u8g2, with `csrc/` and `sys/sdl/common/`). `lib/` is not versioned: copy it in.
+- **`lib/u8g2`** (https://github.com/olikraus/u8g2: its `csrc/`). `lib/` is not versioned: copy it in.
 - Optional: **`lib/minimp3`** (`minimp3.h`, `minimp3_ex.h` from https://github.com/lieff/minimp3, public domain), which the
   Ritual Machine needs to import `.mp3` samples.
 - Optional: **`lib/amy`** (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`), read only by
@@ -59,7 +59,7 @@ The first build also compiles u8g2 and takes about 10 s. After that, only the fi
 
 ## Boards (`-Board`)
 
-The board is chosen when the program is built. The panel window draws that board, and the app sees its controls. Each board has its own
+The board is chosen when the program is built. The window draws that board, its screen in it, and the app sees its controls. Each board has its own
 objects (`build/obj_<board>`) and its own program, so building one board never overwrites another.
 
 | `-Board` | What it is | Screen |

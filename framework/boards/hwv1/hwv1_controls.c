@@ -1,8 +1,8 @@
 // The control table of HWV1 (hwv1_controls.h). The order is the ids' order.
 //
 // Panel places (px, py: the centre of each part, in half key pitches from the top left) are NOT MEASURED on the board: the keys are a
-// regular grid, the pots and the joystick are put above it as the notes describe them. The desktop draws the board from them
-// (.\build.ps1 -Board hwv1; boards/desktop/sim_board.c): the firmware does not read them.
+// regular grid, the pots and the joystick are put above it as the notes describe them. The desktop draws the board from them, in a
+// plain case (.\build.ps1 -Board hwv1; boards/desktop/sim_board.c): the firmware does not read them.
 #include "boards/hwv1/hwv1_controls.h"
 
 #define KEY(name, row, col) {name, CK_KEY, row, col, (col) * 2, 7 + (row) * 2, 1}

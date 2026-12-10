@@ -84,7 +84,7 @@ On Windows, with [MSYS2](https://www.msys2.org/) UCRT64 (gcc, g++, SDL2) and Pyt
 ```powershell
 git clone https://github.com/olikraus/u8g2 lib/u8g2     # the display library, once
 .\build.ps1                    # the simulator
-.\run.ps1                      # two windows: the screen and the front panel
+.\run.ps1                      # one window: the front panel, the screen in it
 .\build.ps1 -Board hwv1        # the same, drawn as the first prototype
 .\test.ps1                     # the host tests (-Suite ui,engine for some suites, -Filter name for some tests)
 .\upload.ps1                   # build and flash the firmware (HWV2; -Board hwv1 for the first prototype)

@@ -2,6 +2,40 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-10: the desktop program in one window, drawn like the real board
+
+The simulator's two windows (the screen, borderless, dragged along by the panel window) are one: the board's front at its
+proportions, painted at the window's size, with the screen in it.
+
+- `boards/desktop/sim_board.h` / `.c`: a board's **front** (`sim_front_t`, in mm): its case, the window of its screen, its parts'
+  places by control name, what else shows (slots, a microphone's holes, the keys' recesses, a switch). `kSimFrontGrvMini` is HWV2's,
+  from the user's front view of the case (2026-12-10) with the screen half as large again as the board's (44 x 55 mm of pixels):
+  the keys and K1..K4 5 mm to the left, the microphone, R1..R3, the joystick and B1..B3 lower, the lanyard's hole left out. The
+  panel board uses it too. A board without a front (HWV1) is drawn from its table's places in a plain case, its screen at
+  `HWV1_SCREEN_PLACE` (a corner on the grid). `HWV2_SCREEN_PLACE` and `PANEL_SCREEN_PLACE` are gone.
+- `boards/desktop/sim_paint.c` (new): a small software painter (smooth shapes, light, shadow, the 5 x 7 font, a clip).
+- `panel_sim.c` paints the board at the window's size: the case, keycaps seen from above lit whole by their LED, soft-touch
+  encoders, soft-touch translucent pots lit from inside (the user's pick of four looks), the joystick, the
+  buttons. LED colours go through a gamma of 1 / 2.2: a LED looks brighter than a screen's colour of the same value. The background
+  is kept between frames, and only the parts that changed are painted again (a playhead: a few keys a step). The mouse over a part
+  names it and its PC keys.
+- `boards/desktop/sim_window.c` (new): the window, one renderer, the board's picture and the screen as textures; the screen at
+  whole pixels (2, 3 ... a pixel) where it fits, centred in its window. Resizable; F11 or Alt+Enter: full screen. It opens at the
+  largest size at which the screen has whole pixels that fits the monitor (`OLED_SIM_WINDOW=<w>x<h>`: a given size). No vsync:
+  the app keeps its own pace.
+- `input_sim.c`: the PC keys written on the parts are the keyboard's own labels (`SDL_GetKeyFromScancode`): AZERTY shows A Z E R,
+  Q S D F, W X C V; the digits stay digits. A change of layout while it runs renames them.
+- `display_sim.c` makes the screen's frames and opens the window at `display_init`.
+- HWV2's and the panel's table places (`px`, `py`) are HWV2's PCB (GRV-mini.kicad_pcb). K1..K4 stay on one row there (K2 and K4
+  sit lower on the PCB, and on the drawn front): the Ritual Machine's knob legend lays its cells out like the column knobs' places
+  (`controls_place`), on the board too.
+- u8g2's SDL backend (`lib/u8g2/sys/sdl/common`) is no longer built: `lib/u8g2` needs only `csrc/`. The Studio links
+  `apps/studio/src/display_none.c` in place of `display_sim.c` (it never shows the board's screen).
+- `OLED_SIM_PANEL_SHOT=path.bmp` saves one picture: the window, the board with its screen.
+- Tests (`tests/ui/test_controls.c`): every board laid out on its case (every part on the case's face, none on another, on the
+  screen's window or on the microphone); HWV2's screen top right, 44 x 55 mm, with R1..R3, the joystick and B1..B3 under it, the
+  joystick under its middle, the keys a key pitch apart, every HWV2 part placed by the front.
+
 ## 2026-12-09: oscillators no longer click when their values move
 
 A knob's steps and a modulation read once a block jumped some oscillators' waveforms: Pulsar (Timbre, Morph), FM2 (Timbre), Terra

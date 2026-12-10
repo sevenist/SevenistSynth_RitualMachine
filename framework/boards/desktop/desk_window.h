@@ -4,7 +4,7 @@
 // in the frame's pixels. The frame follows the window: when the window is resized or goes full screen (F11, or Alt+Enter: the window
 // handles them), the zoom becomes the largest that leaves the frame at least its smallest size, and the frame as large as the window
 // divided by it, so the picture fills the window with no border. The app asks the frame's size each time it draws (desk_window_frame).
-// The board's own windows (display_sim.c, panel_sim.c) are not used with it.
+// The simulator's window (sim_window.h) is not used with it.
 #ifdef PLATFORM_SIM
 #include <stdbool.h>
 #include <stdint.h>

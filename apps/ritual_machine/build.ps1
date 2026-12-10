@@ -9,7 +9,7 @@
 #   .\build.ps1 -Sd E:          also sets up the real card E: (the card's drive letter): its folders + E:\system\samples
 #   .\build.ps1 -NoSamples      skip the conversion
 #
-# The board: the simulator's panel window is drawn from one board's control table, picked here (framework/boards/desktop/sim_board.h):
+# The board: the simulator's window is drawn from one board's control table, picked here (framework/boards/desktop/sim_board.h):
 #   .\build.ps1                 the second prototype, HWV2 (the panel's controls; its 128 x 160 colour screen) -> build/oled_sim_hwv2.exe
 #   .\build.ps1 -Board panel    the desktop's own panel (the same controls, a 128 x 128 one-colour screen)    -> build/oled_sim.exe
 #   .\build.ps1 -Board hwv1     the first prototype (8 key columns, 7 endless pots)                           -> build/oled_sim_hwv1.exe
@@ -69,7 +69,7 @@ if (Test-Path $py) {
 # ---- the program ----
 $cSrc   = @(Get-ChildItem src/core/*.c) + @(Get-ChildItem src/app/*.c) + @(Get-ChildItem src/platform/*.c) + @(Get-ChildItem src/platform/$Platform/*.c) +
           @(Get-UiSources) + @(Get-DesktopBoardSources) + $simBoard.Sources +
-          @(Get-ChildItem $u8g2/csrc/*.c) + @(Get-ChildItem $u8g2/sys/sdl/common/*.c)
+          @(Get-ChildItem $u8g2/csrc/*.c)
 $cppSrc = @(Get-EngineSources) + @(Get-ChildItem src/platform/engine/*.cpp) +
           @(Get-ChildItem src/platform/$Platform/*.cpp -ErrorAction SilentlyContinue)
 

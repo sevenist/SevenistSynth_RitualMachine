@@ -295,8 +295,8 @@ Without `display_boot_config` there is no animation and the two other calls do n
 
 ## 12. Looking at a screen
 
-- **The desktop program**: `.\build.ps1 -App my_synth`, `.\run.ps1 -App my_synth` opens the display window and a panel
-  window whose controls work with the mouse. `-Board hwv1` builds the same app as the first prototype.
+- **The desktop program**: `.\build.ps1 -App my_synth`, `.\run.ps1 -App my_synth` opens one window: the board's panel
+  with its screen in it, whose controls work with the mouse. `-Board hwv1` builds the same app as the first prototype.
 - **On the board**: `C:\.platformio\penv\Scripts\pio.exe run -d apps/my_synth -t upload` (never a bare `pio`: BOARDS.md,
   "ESP32 firmware").
 - **As text, without a window**: the Ritual Machine has a small program that prints its screens as ASCII after a script of

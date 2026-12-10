@@ -47,7 +47,7 @@ if (-not $SkipSimulator) {
     $stage = "$out/$name"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     foreach ($d in @("", "licenses", "sdcard/system/samples", "sdcard/system/config", "sdcard/import", "sdcard/presets")) { New-Item -ItemType Directory -Force "$stage/$d" | Out-Null }
-    # one program per board the panel window draws (framework/tools/sim_build.ps1, Get-SimBoard): build/oled_sim<suffix>.exe
+    # one program per board the window draws (framework/tools/sim_build.ps1, Get-SimBoard): build/oled_sim<suffix>.exe
     foreach ($sim in @(@{ Name = "hwv2"; Built = "oled_sim_hwv2" }, @{ Name = "panel"; Built = "oled_sim" })) {
         & .\build.ps1 -NoSamples -Board $sim.Name
         if ($LASTEXITCODE -ne 0) { Write-Host "Simulator build FAILED ($($sim.Name))" -ForegroundColor Red; exit 1 }

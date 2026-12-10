@@ -1030,7 +1030,9 @@ Chosen by me while building (say if one is wrong):
    the clock stopped). Blink 150 ms, in Back's active red, as the Rec key.
 8. **The LEDS tab**: Value shows n/a for the other roles; Knob's shades are labelled Away / Caught, Enc A's Synth / Pads; the
    picture names the pots. **The MACROS tab's Color row is the second row** (the rows below moved by one; never Off).
-9. **The simulator's LED is a ring** 3 px wide just outside the part (a thin grey ring when dark).
+9. **The simulator's LED is a ring** 3 px wide just outside the part (a thin grey ring when dark). *Followed up 2026-12-10:* the
+   window draws the board like the real one: a pot is translucent and its LED lights it from inside (and the case around it), a
+   key's LED lights its whole cap (`framework/CHANGELOG.md`, 2026-12-10).
 
 **As built (2026-10-29), one commit per step.** (1) `panel_controls.c`: `LIT(...)` for the 8 pots and Enc A; `panel_sim.c`:
 `led_ring`. (2) `led_roles`: LR_KNOB, LR_VOLUME (+ `value`, saved as `novalue` when off); `scr_leds.c` Value row;

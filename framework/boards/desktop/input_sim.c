@@ -3,16 +3,18 @@
 #include "boards/desktop/sim_board.h"
 #include "boards/desktop/panel_sim.h"
 #include "boards/desktop/sim_card.h"
+#include "boards/desktop/sim_window.h"
 #include "SDL.h"
 #include <stdio.h>
 
-// The simulator's input: the keyboard and the mouse (on the panel window, see panel_sim.c) both act as the controls of the board the
+// The simulator's input: the keyboard and the mouse (on the board's drawing in the window, see panel_sim.c) both act as the controls of the board the
 // program was built for (sim_board.h) and report them as hardware events (see hal/hal_input.h). What a control DOES is the app's
 // business.
 //
-// The PC keys are given to a board's parts by their kind and their place, not by the board (build_keys below; the panel window writes
-// each part's keys on it). Keys are named by PHYSICAL position (SDL scancodes, QWERTY names), so on an AZERTY keyboard "Q" is the key
-// labelled A, "A" the key labelled Q, "Z" is W, "W" is Z, "M" is ",", "[" is "^", "]" is "$" and ";" is "M":
+// The PC keys are given to a board's parts by their kind and their place, not by the board (build_keys below; the window writes
+// each part's keys on it). Keys are taken by PHYSICAL position (SDL scancodes; QWERTY names below), and the window writes them as the
+// keyboard in use labels them (key_label): on an AZERTY keyboard the rows read A Z E R, Q S D F, W X C V, "[ ]" reads "^ $", "; '"
+// reads "M U-grave". The digits stay digits.
 //
 //   matrix keys   F1 F2 F3 F4 F5 F6 F7 F8     row 0 (the function row)       a key takes the PC key of its row and column:
 //                 1  2  3  4  5  6  7  8      \  rows 1..4; the bottom row    a board with 4 columns stops at F4 / 4 / R / F / V
@@ -22,8 +24,8 @@
 //   what turns    encoders and endless pots, a pair of keys each: [ ]   ; '   - =   9 0   O P   L .   keypad - +
 //                 (the two parts of SIM_TURN_KEYS_FIRST first, then the table's order); the push of the first two: \ and /
 //   buttons       in the table's order: Space, Enter, Backspace / Delete, Left Shift
-//   joystick      arrows, push = Right Ctrl           Esc / close a window = quit       F12 = the card out / in
-//   knobs         mouse only (panel window): wheel or drag
+//   joystick      arrows, push = Right Ctrl           Esc / close the window = quit     F12 = the card out / in
+//   knobs         mouse only: wheel or drag              F11, Alt+Enter = full screen (the window's: sim_window.c)
 //
 // An endless pot reports steps, or a position when the app asked for one (input_control_mode): a key press, a wheel notch or a few
 // pixels of drag are one step, and a step moves the position by POT_STEP. The real board's noise thresholds are not simulated.
@@ -40,7 +42,7 @@ typedef struct { SDL_Scancode sc; key_role_t role; int ctl; int value; } keymap_
 static keymap_t keymap[KEYMAP_MAX];
 static int  keymap_count;
 static bool keys_built;
-static char hints[SIM_CONTROL_COUNT][12];           // each control's PC keys as text
+static char hints[SIM_CONTROL_COUNT][16];           // each control's PC keys as text
 static uint8_t pot_reading[SIM_CONTROL_COUNT];      // an endless pot: IN_VALUE when it reports a position
 static int     pot_pos[SIM_CONTROL_COUNT];
 #define POT_STEP 24
@@ -50,6 +52,27 @@ static void map_key(SDL_Scancode sc, key_role_t role, int ctl, int value) {
 }
 static void hint(int ctl, const char *keys) { if (ctl >= 0 && ctl < SIM_CONTROL_COUNT) snprintf(hints[ctl], sizeof hints[ctl], "%s", keys); }
 
+// A key as the keyboard in use labels it (its QWERTY name when that label is not a plain character, or not one the window can write).
+static const char *key_label(SDL_Scancode sc, const char *qwerty) {
+    static char out[8][8];
+    static int next;
+    if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_0) return qwerty;                 // (AZERTY's digits need Shift: still the digit keys)
+    const SDL_Keycode k = SDL_GetKeyFromScancode(sc);
+    char *o = out[next++ & 7];
+    if (k > 0x20 && k < 0x7F) { o[0] = (char)(k >= 'a' && k <= 'z' ? k - 32 : k); o[1] = 0; return o; }
+    if (k == 0xF9) return "\xC3\xB9";                                             // u grave (AZERTY)
+    return qwerty;
+}
+
+// Two keys as one hint: "less more".
+static const char *key_pair(SDL_Scancode a, const char *qa, SDL_Scancode b, const char *qb) {
+    static char out[4][16];
+    static int next;
+    char *o = out[next++ & 3];
+    snprintf(o, sizeof out[0], "%s %s", key_label(a, qa), key_label(b, qb));
+    return o;
+}
+
 static void build_keys(void) {
     static const struct { SDL_Scancode sc; const char *name; } grid[5][8] = {
         {{SDL_SCANCODE_F1, "F1"}, {SDL_SCANCODE_F2, "F2"}, {SDL_SCANCODE_F3, "F3"}, {SDL_SCANCODE_F4, "F4"}, {SDL_SCANCODE_F5, "F5"}, {SDL_SCANCODE_F6, "F6"}, {SDL_SCANCODE_F7, "F7"}, {SDL_SCANCODE_F8, "F8"}},
@@ -58,10 +81,10 @@ static void build_keys(void) {
         {{SDL_SCANCODE_A, "A"}, {SDL_SCANCODE_S, "S"}, {SDL_SCANCODE_D, "D"}, {SDL_SCANCODE_F, "F"}, {SDL_SCANCODE_G, "G"}, {SDL_SCANCODE_H, "H"}, {SDL_SCANCODE_J, "J"}, {SDL_SCANCODE_K, "K"}},
         {{SDL_SCANCODE_Z, "Z"}, {SDL_SCANCODE_X, "X"}, {SDL_SCANCODE_C, "C"}, {SDL_SCANCODE_V, "V"}, {SDL_SCANCODE_B, "B"}, {SDL_SCANCODE_N, "N"}, {SDL_SCANCODE_M, "M"}, {SDL_SCANCODE_COMMA, ","}},
     };
-    static const struct { SDL_Scancode less, more; const char *name; } turn[] = {
-        {SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET, "[ ]"}, {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, "; '"},
-        {SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, "- ="}, {SDL_SCANCODE_9, SDL_SCANCODE_0, "9 0"}, {SDL_SCANCODE_O, SDL_SCANCODE_P, "O P"},
-        {SDL_SCANCODE_L, SDL_SCANCODE_PERIOD, "L ."}, {SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_KP_PLUS, "KP- KP+"},
+    static const struct { SDL_Scancode less, more; const char *less_name, *more_name; } turn[] = {
+        {SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET, "[", "]"}, {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, ";", "'"},
+        {SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, "-", "="}, {SDL_SCANCODE_9, SDL_SCANCODE_0, "9", "0"}, {SDL_SCANCODE_O, SDL_SCANCODE_P, "O", "P"},
+        {SDL_SCANCODE_L, SDL_SCANCODE_PERIOD, "L", "."}, {SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_KP_PLUS, "KP-", "KP+"},
     };
     static const struct { SDL_Scancode sc; const char *name; } push[] = {{SDL_SCANCODE_BACKSLASH, "\\"}, {SDL_SCANCODE_SLASH, "/"}};
     static const struct { SDL_Scancode sc, also; const char *name; } button[] = {
@@ -88,15 +111,15 @@ static void build_keys(void) {
         const sim_part_t *p = &panel->parts[turning[k]];
         map_key(turn[k].less, K_TURN, p->ctl, -1);
         map_key(turn[k].more, K_TURN, p->ctl, +1);
-        hint(p->ctl, turn[k].name);
-        if (k < PUSHES && p->sw != INPUT_NO_CONTROL) { map_key(push[k].sc, K_BUTTON, p->sw, 0); hint(p->sw, push[k].name); }
+        hint(p->ctl, k < TURNS - 1 ? key_pair(turn[k].less, turn[k].less_name, turn[k].more, turn[k].more_name) : "KP- KP+");
+        if (k < PUSHES && p->sw != INPUT_NO_CONTROL) { map_key(push[k].sc, K_BUTTON, p->sw, 0); hint(p->sw, key_label(push[k].sc, push[k].name)); }
     }
     for (int i = 0; i < panel->count; i++) {
         const sim_part_t *p = &panel->parts[i];
         const input_control_t *c = &SIM_CONTROLS[p->ctl];
         if (p->kind == PART_KEY && c->row < 5 && c->col < 8) {
             map_key(grid[c->row][c->col].sc, K_BUTTON, p->ctl, 0);
-            hint(p->ctl, grid[c->row][c->col].name);
+            hint(p->ctl, c->row == 0 ? grid[c->row][c->col].name : key_label(grid[c->row][c->col].sc, grid[c->row][c->col].name));
         } else if (p->kind == PART_BUTTON && n_buttons < BUTTONS) {
             map_key(button[n_buttons].sc, K_BUTTON, p->ctl, 0);
             map_key(button[n_buttons].also, K_BUTTON, p->ctl, 0);
@@ -185,9 +208,14 @@ input_event_t input_poll(void) {
 
     SDL_Event ev;
     while (q_head == q_tail && SDL_PollEvent(&ev)) {
+        if (sim_window_event(&ev)) continue;               // resizing, full screen: the window's own
         switch (ev.type) {
             case SDL_QUIT: emit_quit(); break;
-            case SDL_WINDOWEVENT: if (ev.window.event == SDL_WINDOWEVENT_CLOSE) emit_quit(); break;
+            case SDL_WINDOWEVENT:
+                if (ev.window.event == SDL_WINDOWEVENT_CLOSE) emit_quit();
+                else if (panel_owns_window(ev.window.windowID)) panel_handle_event(&ev, emit);   // (the mouse leaving it)
+                break;
+            case SDL_KEYMAPCHANGED: keys_built = false; keymap_count = 0; panel_redraw(); break;   // another layout: the keys' names again
             case SDL_KEYDOWN:
             case SDL_KEYUP: key_event(&ev.key); break;
             case SDL_MOUSEBUTTONDOWN:

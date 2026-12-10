@@ -17,7 +17,7 @@ function Get-AppMainSources {
     return @(Get-Item (Join-Path $PSScriptRoot "../app/main_sim.cpp"))
 }
 
-# The library's drawing kit (framework/ui) and its desktop board (framework/boards/desktop: the display and panel windows, the
+# The library's drawing kit (framework/ui) and its desktop board (framework/boards/desktop: one window, the board with its screen, the
 # keyboard and mouse as controls, SDL audio, the card as a folder), for an app's -CSources. Both need u8g2 on the include path.
 function Get-UiSources {
     return @(Get-ChildItem (Join-Path $PSScriptRoot "../ui") -Filter *.c)
@@ -26,7 +26,7 @@ function Get-DesktopBoardSources {
     return @(Get-ChildItem (Join-Path $PSScriptRoot "../boards/desktop") -Filter *.c)
 }
 
-# The board the desktop program simulates: its panel window is drawn from that board's control table (boards/desktop/sim_board.h).
+# The board the desktop program simulates: its window is drawn from that board's control table (boards/desktop/sim_board.h).
 # An app's build.ps1 takes -Board <name> and asks here what the board needs:
 #   $board = Get-SimBoard $Board          $null (and a message) for a name that is not known
 #   -Flags ... + $board.Flags     -CSources ... + $board.Sources     -ObjDir "build/obj$($board.Suffix)"     -Out "build/<name>$($board.Suffix).exe"

@@ -11,7 +11,7 @@
 // header (framework/boards/hwv1/hwv1_controls.h, framework/boards/desktop/panel_controls.h).
 //
 // On the desktop the keys are the PC keyboard's block F1.., 1.., Q.., A.., Z.. (by position, whatever the keyboard's language), and
-// the panel window's controls work with the mouse (framework/boards/desktop/input_sim.c).
+// the window's controls work with the mouse (framework/boards/desktop/input_sim.c).
 #include "app.h"
 #include <cstdio>
 #include "synth.h"

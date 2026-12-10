@@ -17,8 +17,6 @@ const int8_t kKeyLeds[HWV2_KEY_ROWS][HWV2_KEY_COLS] = {
     {30, 29, 28, 27},
     {31, 32, 33, 34},
 };
-// From the bottom of the meter: as in the photo shoot, green, then orange, then red on top.
-const led_color_t kVuColors[HWV2_VU_COUNT] = {{0, 128, 0}, {0, 128, 0}, {0, 128, 0}, {128, 50, 0}, {128, 50, 0}, {128, 0, 0}};
 const led_color_t kStallColor = {0, 0, 128};
 constexpr uint32_t kStallHoldMs = 300;          // a stall keeps the meter blue this long (one missed buffer is 1.5 ms: seen all the same)
 }  // namespace
@@ -57,6 +55,6 @@ void board_leds_refresh(void) {
     else if (stalled && now - stall_ms >= kStallHoldMs) stalled = false;
     const int lit = hwv2_vu_lit((int)level);
     for (int i = 0; i < HWV2_VU_COUNT; i++)     // chain order runs from the top of the meter: bottom = the last LED
-        leds_esp32_put(HWV2_VU_FIRST + HWV2_VU_COUNT - 1 - i, stalled ? kStallColor : i < lit ? kVuColors[i] : led_color_t{0, 0, 0});
+        leds_esp32_put(HWV2_VU_FIRST + HWV2_VU_COUNT - 1 - i, stalled ? kStallColor : i < lit ? kHwv2VuColors[i] : led_color_t{0, 0, 0});
 }
 #endif

@@ -59,7 +59,8 @@ typedef struct {
 
 // What the front shows besides the parts.
 typedef enum {
-    DECO_SLOT,              // a slot or a light pipe: a capsule from (x0, y0) to (x1, y1), w wide
+    DECO_SLOT,              // a slot: a capsule from (x0, y0) to (x1, y1), w wide
+    DECO_VU,                // the VU meter's light pipe, (x0, y0) its top, (x1, y1) its bottom, w wide: its LEDs lit by the sound (panel_sim.c)
     DECO_HOLES,             // a microphone's holes: centred on (x0, y0), w its radius
     DECO_FRAME,             // the recess around a group of keys: the rectangle (x0, y0) - (x1, y1), w its corners' radius
     DECO_SWITCH,            // the power button on the case's top edge: x0 - x1 its shell's width (y0 - y1: what it takes)

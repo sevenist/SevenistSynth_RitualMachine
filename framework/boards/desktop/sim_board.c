@@ -29,7 +29,7 @@ static const sim_place_t kGrvPlaces[] = {
 static const sim_deco_t kGrvDecos[] = {
     {DECO_FRAME, 42.5f, 48.9f, 120.45f, 69.7f, 1.6f},                           // the function row's recess
     {DECO_FRAME, 42.5f, 71.2f, 120.45f, 149.15f, 1.6f},                         // the 4 x 4's
-    {DECO_SLOT, 12.7f, 17.5f, 12.7f, 57.5f, 3.0f},                              // the VU meter's light pipe
+    {DECO_VU, 12.7f, 17.5f, 12.7f, 57.5f, 3.0f},                                // the VU meter's light pipe
     {DECO_SLOT, 23.0f, 50.7f, 34.0f, 55.3f, 2.1f},                              // the speaker's slots
     {DECO_SLOT, 23.0f, 54.6f, 34.0f, 59.2f, 2.1f},
     {DECO_SLOT, 23.0f, 58.5f, 34.0f, 63.1f, 2.1f},

@@ -4,6 +4,7 @@
 #include "boards/desktop/sim_window.h"
 #include "boards/desktop/sim_paint.h"
 #include "hal/hal_display.h"
+#include "boards/hwv2/hwv2_layout.h"                                    // the VU meter's levels and colours
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -42,6 +43,18 @@ static bool bg_ok;
 static float S = 4.0f, OX, OY;                 // pixels a mm, the drawing's top left in the window
 static int  hover = -1, mouse_x, mouse_y;      // the part under the mouse, the mouse in the window's pixels
 
+static const sim_deco_t *vu;                    // the front's meter (none: NULL)
+static float  vu_level;
+static Uint32 vu_frame;                         // when the level last fell
+static int    vu_lit, drawn_vu = -1;
+
+static const sim_deco_t *vu_of(const sim_front_t *f) {
+    if (f)
+        for (int i = 0; i < f->deco_count; i++)
+            if (f->decos[i].kind == DECO_VU) return &f->decos[i];
+    return NULL;
+}
+
 static float PX(float mm) { return OX + mm * S; }
 static float PY(float mm) { return OY + mm * S; }
 
@@ -50,6 +63,7 @@ const sim_panel_t *panel_layout(void) {
         laid_out = true;
         const int place[2] = {SIM_SCREEN_PLACE};
         sim_panel_build(&layout, SIM_CONTROLS, SIM_CONTROL_COUNT, SIM_FRONT, place[0], place[1], DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        vu = vu_of(&layout.front);
         for (int i = 0; i < layout.count; i++) {                    // where the parts rest
             const sim_part_t *p = &layout.parts[i];
             if (p->kind == PART_KNOB) val[p->ctl] = INPUT_VALUE_MAX / 2;
@@ -216,7 +230,8 @@ static bool button_shader(float x, float y, const void *ctx, paint_rgb_t *out, f
     const float u = (x - k->cx) / k->R, v = (y - k->cy) / k->R, rho = sqrtf(u * u + v * v);
     const float a = clampf((1.0f - rho) * k->R + 0.5f, 0.0f, 1.0f);
     if (a <= 0.0f) return false;
-    const paint_rgb_t c = lit_matte(paint_grey(k->pressed ? 0.17f : 0.23f), tilt(u, v, rho, rho * 0.55f), 0.35f, 0.95f, 0.10f, 14.0f);
+    const float edge = clampf((rho - 0.68f) / 0.32f, 0.0f, 1.0f);     // a flat top, its edge rounded off (the user, 2026-12-10)
+    const paint_rgb_t c = lit_matte(paint_grey(k->pressed ? 0.17f : 0.23f), tilt(u, v, rho, edge * edge * 1.15f), 0.35f, 0.95f, 0.10f, 14.0f);
     *out = c;
     *alpha = a;
     return true;
@@ -279,6 +294,77 @@ static void holes(const sim_deco_t *d) {
         paint_disc(&cv, cx + at[i][0] * S, cy + (at[i][1] + 0.12f) * S, 1.05f * S, paint_grey(0.30f), 0.6f);
         paint_disc(&cv, cx + at[i][0] * S, cy + at[i][1] * S, 1.0f * S, paint_grey(0.02f), 1.0f);
     }
+}
+
+/* ---------------- the VU meter ----------------
+ * As the HWV2 has it (hwv2_leds.cpp, hwv2_layout.h): six LEDs behind the frosted light pipe, green, orange, red from the bottom, lit
+ * by the peak of what the engine plays (audio_out_sim_peak) with a fall of about 30 dB a second. The pipe (DECO_VU) is drawn unlit
+ * with the case; its light is painted over it, again when the number of lit LEDs changes. */
+
+// The level, frame by frame as on the board: the fall, then the peak since the last frame.
+static void vu_update(Uint32 now) {
+    if (!vu) return;
+    const Uint32 frames = (now - vu_frame) / HWV2_VU_FRAME_MS;
+    if (frames == 0) return;
+    vu_frame += frames * HWV2_VU_FRAME_MS;
+    vu_level *= frames > 200 ? 0.0f : powf(HWV2_VU_FALL, (float)frames);
+    const int peak = audio_out_sim_peak();
+    if ((float)peak > vu_level) vu_level = (float)peak;
+    vu_lit = hwv2_vu_lit((int)vu_level);
+    if (vu_lit != drawn_vu) dirty = true;
+}
+
+static SDL_Rect vu_box(void) {
+    if (!vu) return (SDL_Rect){0, 0, 0, 0};
+    const float m = vu->w * 0.5f + 5.0f;                            // the pipe and its light on the face
+    const int x0 = (int)floorf(PX(fminf(vu->x0, vu->x1) - m)), x1 = (int)ceilf(PX(fmaxf(vu->x0, vu->x1) + m));
+    const int y0 = (int)floorf(PY(vu->y0 - m)), y1 = (int)ceilf(PY(vu->y1 + m));
+    return (SDL_Rect){x0, y0, x1 - x0, y1 - y0};
+}
+
+typedef struct {
+    float cx, top, bottom, hw;                  // the pipe's inside: its axis, its ends, its half width (pixels)
+    float led_y[HWV2_VU_COUNT], spread;         // each LED's place along it, how far its light goes (pixels)
+    paint_rgb_t light[HWV2_VU_COUNT];           // lit: its light; off: black
+} pipe_t;
+
+// The frosted pipe lit from behind: each LED a soft patch that runs into its neighbours, the middle of the pipe the brightest.
+static bool pipe_shader(float x, float y, const void *ctx, paint_rgb_t *out, float *alpha) {
+    const pipe_t *p = (const pipe_t *)ctx;
+    const float dx = x - p->cx, dy = y < p->top ? p->top - y : y > p->bottom ? y - p->bottom : 0.0f;
+    const float a = clampf(0.5f - (sqrtf(dx * dx + dy * dy) - p->hw), 0.0f, 1.0f);
+    if (a <= 0.0f) return false;
+    const float across = 1.0f - 0.35f * clampf(dx / p->hw, -1.0f, 1.0f) * clampf(dx / p->hw, -1.0f, 1.0f);
+    paint_rgb_t c = paint_rgb(0.16f, 0.15f, 0.15f);
+    float most = 0.0f;
+    for (int i = 0; i < HWV2_VU_COUNT; i++) {
+        const float t = (y - p->led_y[i]) / p->spread, k = expf(-t * t) * across;
+        c = add_rgb(c, paint_scale(p->light[i], k * 1.15f));
+        if (k > most && (p->light[i].r + p->light[i].g + p->light[i].b) > 0.0f) most = k;
+    }
+    c = add_rgb(c, paint_grey(0.22f * most * most * most));          // the hot middle of a lit patch
+    *out = paint_rgb(fminf(c.r, 1.0f), fminf(c.g, 1.0f), fminf(c.b, 1.0f));
+    *alpha = a;
+    return true;
+}
+
+static void draw_vu(void) {
+    if (!vu) return;
+    pipe_t p;
+    p.cx = PX(vu->x0);
+    p.top = PY(vu->y0 + 0.30f);                                     // as slot() draws its inside
+    p.bottom = PY(vu->y1 + 0.30f);
+    p.hw = (vu->w - 0.7f) * S * 0.5f;
+    const float step = (vu->y1 - vu->y0) / (float)HWV2_VU_COUNT;
+    p.spread = step * S * 0.48f;
+    for (int i = 0; i < HWV2_VU_COUNT; i++) {                       // i from the bottom
+        p.led_y[i] = PY(vu->y1 - step * ((float)i + 0.5f) + 0.30f);
+        p.light[i] = i < vu_lit ? led_light(kHwv2VuColors[i]) : paint_grey(0.0f);
+    }
+    if (vu_lit == 0) return;                                        // (the background has it unlit)
+    paint_area(&cv, p.cx - p.hw - 1.0f, p.top - p.hw - 1.0f, p.cx + p.hw + 1.0f, p.bottom + p.hw + 1.0f, pipe_shader, &p);
+    for (int i = 0; i < vu_lit; i++)                                // what the pipe sheds on the face around it
+        paint_glow(&cv, p.cx, p.led_y[i], p.hw, p.hw + 4.0f * S, p.light[i], 0.22f);
 }
 
 static int text_dot(float mm) { const int d = (int)lroundf(mm * S / 7.0f); return d < 1 ? 1 : d; }
@@ -366,11 +452,8 @@ static void paint_background(void) {
                 paint_rrect(&cv, PX(d->x0) - S * 0.25f, PY(d->y0), PX(d->x1) + S * 0.25f, PY(d->y1) + S * 0.35f, d->w * S, paint_grey(0.30f), 0.5f);
                 paint_rrect_v(&cv, PX(d->x0), PY(d->y0), PX(d->x1), PY(d->y1), d->w * S, paint_grey(0.07f), paint_grey(0.12f), 1.0f);
                 break;
-            case DECO_SLOT: {
-                const bool pipe = fabsf(d->x1 - d->x0) < 0.01f;              // upright: the VU meter's light pipe, frosted
-                slot(d->x0, d->y0, d->x1, d->y1, d->w, pipe ? paint_rgb(0.16f, 0.15f, 0.15f) : paint_grey(0.06f));
-                break;
-            }
+            case DECO_SLOT: slot(d->x0, d->y0, d->x1, d->y1, d->w, paint_grey(0.06f)); break;
+            case DECO_VU: slot(d->x0, d->y0, d->x1, d->y1, d->w, paint_rgb(0.16f, 0.15f, 0.15f)); break;   // frosted, unlit (draw_vu)
             case DECO_HOLES: holes(d); break;
             case DECO_SWITCH: switch_on(d); break;
         }
@@ -590,7 +673,7 @@ static bool meets(const SDL_Rect *a, const SDL_Rect *b) {
     return a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
 }
 
-#define BOXES_MAX (SIM_PARTS_MAX + 3)
+#define BOXES_MAX (SIM_PARTS_MAX + 4)
 
 static void add_box(SDL_Rect *boxes, int *n, SDL_Rect r) {
     if (r.x < 0) { r.w += r.x; r.x = 0; }
@@ -609,6 +692,7 @@ void panel_render(void) {
     if (sim_window_board_lost()) { bg_ok = false; dirty = true; }
     static unsigned leds_rev;                                       // an LED changed with no control moving (a playhead, a blink)
     if (leds_sim_rev() != leds_rev) { leds_rev = leds_sim_rev(); dirty = true; }
+    vu_update(now);
     if (!dirty || now - last_draw < 15) return;
     dirty = false; last_draw = now;
     int w, h;
@@ -634,6 +718,7 @@ void panel_render(void) {
         paint_background();
         memcpy(bg, cv.px, (size_t)w * (size_t)h * 4u);
         bg_ok = true;
+        draw_vu();
         for (int i = 0; i < layout.count; i++) draw_part(&layout.parts[i]);
         draw_status();
         if (tip_on) draw_tip(&tip);
@@ -643,15 +728,17 @@ void panel_render(void) {
             if (memcmp(&l, &drawn[i], sizeof l)) add_box(boxes, &n, reach_of(&layout.parts[i]));
         }
         if (strcmp(status_now, drawn_status)) add_box(boxes, &n, status_box());
+        if (vu_lit != drawn_vu) add_box(boxes, &n, vu_box());
         if (tip_on != drawn_tip_on || (tip_on && memcmp(&tip, &drawn_tip, sizeof tip))) {
             if (drawn_tip_on) add_box(boxes, &n, drawn_tip.box);
             if (tip_on) add_box(boxes, &n, tip.box);
         }
-        const SDL_Rect status_at = status_box();
+        const SDL_Rect status_at = status_box(), vu_at = vu_box();
         for (int b = 0; b < n; b++) {
             const SDL_Rect *r = &boxes[b];
             for (int y = r->y; y < r->y + r->h; y++) memcpy(cv.px + (size_t)y * (size_t)w + (size_t)r->x, bg + (size_t)y * (size_t)w + (size_t)r->x, (size_t)r->w * 4u);
             paint_clip(&cv, r->x, r->y, r->x + r->w, r->y + r->h);
+            if (meets(r, &vu_at)) draw_vu();
             for (int i = 0; i < layout.count; i++) {
                 const SDL_Rect reach = reach_of(&layout.parts[i]);
                 if (meets(r, &reach)) draw_part(&layout.parts[i]);
@@ -666,6 +753,7 @@ void panel_render(void) {
     if (!all && n == 0 && !shoot) return;                           // (nothing that shows changed)
     for (int i = 0; i < layout.count; i++) drawn[i] = look_of(&layout.parts[i]);
     snprintf(drawn_status, sizeof drawn_status, "%s", status_now);
+    drawn_vu = vu_lit;
     drawn_tip = tip;
     drawn_tip_on = tip_on;
     sim_window_board(cv.px, w, h, boxes, n);

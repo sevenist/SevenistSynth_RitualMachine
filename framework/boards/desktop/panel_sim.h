@@ -24,4 +24,7 @@ void panel_redraw(void);                                                  // pai
 
 // The PC key(s) that work a control, as a short text for its part ("" = the mouse only). The keys are input_sim.c's.
 const char *input_sim_key_hint(int ctl);
+
+// The highest sample the audio output has played since the last call, 0..32768 (audio_out_sim.c): the drawn VU meter's level.
+int audio_out_sim_peak(void);
 #endif

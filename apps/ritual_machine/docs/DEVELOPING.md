@@ -33,7 +33,7 @@ If `oled_sim_hwv2.exe` is running, `build.ps1` cannot overwrite it and builds `b
 window to get the normal name back; `run.ps1` starts the newer of the two). `.\build.ps1 -Clean` rebuilds everything.
 
 The simulator opens one window: the front of the board the program was built for, at its proportions, with the screen in it. By default
-that is HWV2, the second prototype, drawn from its case's front view (left strip: the VU meter's light pipe, master volume knob, encoders A
+that is HWV2, the second prototype, drawn from its case's front view (left strip: the VU meter's light pipe, lit by what plays as on the board, master volume knob, encoders A
 and B with their switches, play button; centre: 4 x 5 matrix keys (a function row, then 4 note rows) with a knob above each column; right:
 the screen at the top, half as large again as the board's, under it the microphone, 3 knobs in an arc, the joystick with push, 3 buttons).
 The window can be resized: the board is drawn again at its size, the screen grows with it, its pixels kept sharp; F11 or Alt+Enter: full screen.

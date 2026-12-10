@@ -2,6 +2,7 @@
 // HWV2 (the second prototype) wiring: how its physical parts become the controls of the board's table (hwv2_controls.h), from the PCB file. What a
 // control does is not here: an app decides. Plain data and plain functions: the host tests read them too.
 #include "boards/hwv2/hwv2_controls.h"
+#include "hal/hal_leds.h"
 
 // ---- the scanner (U14, a CH32V006 on I2C at 0x42; its firmware is not in this repo) ----------------------------------------
 // A read returns HWV2_SCANNER_FRAME bytes:
@@ -87,6 +88,10 @@ static inline int hwv2_knob_value(int raw) {
 #define HWV2_VU_COUNT 6
 #define HWV2_VU_FRAME_MS 20
 #define HWV2_VU_FALL 0.93f              // per frame: about 30 dB a second
+
+// Their colours from the bottom of the meter: as in the photo shoot, green, then orange, then red on top. (The simulator lights its
+// drawing of the meter with these too: panel_sim.c.)
+static const led_color_t kHwv2VuColors[HWV2_VU_COUNT] = {{0, 128, 0}, {0, 128, 0}, {0, 128, 0}, {128, 50, 0}, {128, 50, 0}, {128, 0, 0}};
 
 // How many LEDs a peak lights, from the bottom: -36, -24, -15, -9, -4 and -1 dB of full scale.
 static inline int hwv2_vu_lit(int peak) {

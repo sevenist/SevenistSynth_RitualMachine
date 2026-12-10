@@ -52,7 +52,8 @@ on the hardware.
 - **One window**: the board with its screen in it, in place of a screen window and a panel window side by side.
 - **HWV2 at its real proportions**, from the case's front view: the screen top right, half as large again as the board's so it
   reads well, with the keys and K1..K4 moved a little left and the microphone, R1..R3, the joystick and B1..B3 moved lower to make
-  room for it. The VU meter's light pipe, the speaker slots, the microphone and the power switch are drawn too. The desktop's own
+  room for it. The speaker slots, the microphone and the power switch are drawn too, and the VU meter plays: its light pipe lights
+  green, orange, red with what the synth plays, as on the board. The desktop's own
   board (`-Board panel`) looks the same.
 - **Parts that look like parts**: keycaps seen from above, the whole cap lit by its LED; soft-touch encoders;
   soft-touch pots of a translucent plastic that their LED lights from inside. The LEDs show as light, brighter than a screen's

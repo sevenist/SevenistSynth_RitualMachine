@@ -2,6 +2,7 @@
 // Desktop, the audio output (hal/hal_audio_out.h): the app's render function is called on SDL's audio thread; everything else in an
 // app runs on the main thread. Also the desktop's large memory (hal/hal_mem.h): the heap. And the audio input (hal/hal_audio_in.h): the
 // system's default microphone, an SDL capture device opened while the input is on, its own thread filling a ring the render empties.
+// The output's peak feeds the VU meter of the drawn board (audio_out_sim_peak, panel_sim.c).
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 static SDL_AudioDeviceID dev;
 static audio_render_fn g_render;
 static int g_rate;
+static SDL_atomic_t g_peak;                                  // the highest sample since the panel last read it (audio_out_sim_peak)
 
 // ---- the input: one writer (the capture device's thread), one reader (the output's thread, through audio_in_read) ----
 #define IN_RING 8192                                         // frames (a power of two): a capture buffer arrives every ~11 ms
@@ -87,7 +89,17 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
     _mm_setcsr(_mm_getcsr() | 0x8040);
 #endif
     g_render((int16_t *)stream, len / 4);                    // 2 channels x 16 bit
+    const int16_t *s = (const int16_t *)stream;              // the VU meter's level, as the board measures it: what the engine makes
+    int peak = 0;
+    for (int i = 0; i < len / 2; i++) {
+        const int v = s[i] < 0 ? -(int)s[i] : s[i];
+        if (v > peak) peak = v;
+    }
+    int was;
+    do { was = SDL_AtomicGet(&g_peak); } while (peak > was && !SDL_AtomicCAS(&g_peak, was, peak));
 }
+
+int audio_out_sim_peak(void) { return SDL_AtomicSet(&g_peak, 0); }
 
 bool audio_out_start(audio_render_fn render, int sample_rate) {
     if (!render || dev) return false;

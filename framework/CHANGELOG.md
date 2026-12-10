@@ -19,8 +19,8 @@ proportions, painted at the window's size, with the screen in it.
   buttons. LED colours go through a gamma of 1 / 2.2: a LED looks brighter than a screen's colour of the same value. The background
   is kept between frames, and only the parts that changed are painted again (a playhead: a few keys a step). The mouse over a part
   names it and its PC keys.
-- `boards/desktop/sim_window.c` (new): the window, one renderer, the board's picture and the screen as textures; the screen at
-  whole pixels (2, 3 ... a pixel) where it fits, centred in its window. Resizable; F11 or Alt+Enter: full screen. It opens at the
+- `boards/desktop/sim_window.c` (new): the window, one renderer, the board's picture and the screen as textures; the screen fills
+  its glass at any size: drawn at the next whole multiple of its pixels, then smoothed down to the size (sharp pixels, blended edges). Resizable; F11 or Alt+Enter: full screen. It opens at the
   largest size at which the screen has whole pixels that fits the monitor (`OLED_SIM_WINDOW=<w>x<h>`: a given size). No vsync:
   the app keeps its own pace.
 - `input_sim.c`: the PC keys written on the parts are the keyboard's own labels (`SDL_GetKeyFromScancode`): AZERTY shows A Z E R,

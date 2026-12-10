@@ -36,7 +36,7 @@ The simulator opens one window: the front of the board the program was built for
 that is HWV2, the second prototype, drawn from its case's front view (left strip: the VU meter's light pipe, master volume knob, encoders A
 and B with their switches, play button; centre: 4 x 5 matrix keys (a function row, then 4 note rows) with a knob above each column; right:
 the screen at the top, half as large again as the board's, under it the microphone, 3 knobs in an arc, the joystick with push, 3 buttons).
-The window can be resized: the board is drawn again at its size, the screen keeps whole pixels when it can; F11 or Alt+Enter: full screen.
+The window can be resized: the board is drawn again at its size, the screen grows with it, its pixels kept sharp; F11 or Alt+Enter: full screen.
 The LEDs light the keycaps and the translucent pots, brighter than a screen's colour of the same value, as a LED looks.
 Every control works with the mouse (click = press; wheel over a knob / pot / encoder = turn; drag a knob or a pot
 up / down; drag inside the joystick; right click on the joystick = its push) and, except the knobs, with the keyboard: each part shows its PC keys,

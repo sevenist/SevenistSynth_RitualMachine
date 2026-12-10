@@ -59,8 +59,8 @@ on the hardware.
   colour of the same value, as a LED looks in real life.
 - **The PC keys are written on the keys as your keyboard labels them**: on an AZERTY keyboard A Z E R, Q S D F, W X C V (on QWERTY
   Q W E R, A S D F, Z X C V), then 1 2 3 4 and F1..F4; under the encoders and the buttons, their keys. The mouse over a part names it and its keys.
-- **The window can be resized**: the board is drawn again at the new size; the screen keeps whole pixels (2, 3 ... a pixel) when it
-  can. It opens at the largest size where the screen has whole pixels that fits the monitor. F11 or Alt+Enter: full screen.
+- **The window can be resized**: the board is drawn again at the new size; the screen grows with it, its pixels kept sharp. It
+  opens at the largest size where the screen has whole pixels that fits the monitor. F11 or Alt+Enter: full screen.
 
 ### For developers
 

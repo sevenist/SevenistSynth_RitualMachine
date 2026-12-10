@@ -11,7 +11,7 @@ serial log and its serial test tool are in its guide: [apps/ritual_machine/docs/
 (`hal/hal_input.h`), its name, so the Ritual Machine picks that board's map. The window draws the board's front at its proportions
 (`sim_board.h`, `SIM_FRONT`: the case, the screen's window and each part's place in mm; HWV2 and the panel: `kSimFrontGrvMini`, from the
 case's front view). A board without a front is drawn from its table's places (`px`, `py`, in half key pitches) in a plain case, its screen
-at `SIM_SCREEN_PLACE`. The window can be resized (the board drawn again at its size, the screen at whole pixels when it can; F11 or
+at `SIM_SCREEN_PLACE`. The window can be resized (the board drawn again at its size, the screen filling its glass, its pixels kept sharp; F11 or
 Alt+Enter: full screen). The board is chosen when the program is built, and each board is a program of its own with its own objects:
 
 | Command | Board | Program | What is drawn |

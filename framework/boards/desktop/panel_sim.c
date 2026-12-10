@@ -11,7 +11,7 @@
 
 /* The simulator's window shows the front of the board the program was built for (sim_board.h), at its proportions, painted at the
  * window's size (sim_paint.h): the case, the parts where they sit, the screen in its window (display_sim.c sends its frames;
- * sim_window.c shows them over the board, at whole pixels where they fit).
+ * sim_window.c shows them over the board, filling the glass at any size, its pixels kept sharp).
  *
  * Nothing here knows a board. The parts, their places and the case come from the board's front and table (sim_board.c): a key, a
  * button, an encoder, an endless pot, a knob, a joystick, each painted by its kind at its place and found under the mouse by its body.
@@ -538,7 +538,7 @@ static void draw_status(void) {
 
 /* ---------------- the window ---------------- */
 
-// The scale that fits the window, the screen's place at whole pixels.
+// The scale that fits the window, and the screen's place: it fills its glass, whatever the size (sim_window.c keeps its pixels sharp).
 static void fit(int w, int h) {
     const float sw = (float)w / layout.width, sh = (float)h / layout.height;
     S = sw < sh ? sw : sh;
@@ -549,9 +549,9 @@ static void fit(int w, int h) {
     SDL_Rect at = {0, 0, 0, 0};
     if (aw > 0.0f) {
         const float kx = aw * S / (float)DISPLAY_WIDTH, ky = ah * S / (float)DISPLAY_HEIGHT;
-        const int k = (int)floorf(kx < ky ? kx : ky);
-        if (k >= 2) { at.w = DISPLAY_WIDTH * k; at.h = DISPLAY_HEIGHT * k; }
-        else { at.w = (int)(aw * S); at.h = (int)(ah * S); }                // a small window: the screen as large as fits
+        const float k = kx < ky ? kx : ky;
+        at.w = (int)lroundf(DISPLAY_WIDTH * k);
+        at.h = (int)lroundf(DISPLAY_HEIGHT * k);
         at.x = (int)lroundf(PX(ax + aw * 0.5f)) - at.w / 2;
         at.y = (int)lroundf(PY(ay + ah * 0.5f)) - at.h / 2;
     }
@@ -682,7 +682,8 @@ void panel_open(void) {
     light_init();
     int room_w, room_h;
     if (!sim_window_room(&room_w, &room_h)) return;
-    // The first size: the largest at which the screen shows at whole pixels (2, 3 ... a pixel) and the board fits the monitor.
+    // The first size: the largest at which the screen shows at whole pixels (2, 3 ... a pixel, the crispest) and the board fits the
+    // monitor. Resized, the screen follows the window at any size.
     float ax, ay, aw, ah, s = 0.0f;
     sim_screen_area(&layout, DISPLAY_WIDTH, DISPLAY_HEIGHT, &ax, &ay, &aw, &ah);
     const char *size = getenv("OLED_SIM_WINDOW");                    // "<w>x<h>": a size of one's own (the screenshots)

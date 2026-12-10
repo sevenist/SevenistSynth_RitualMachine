@@ -1,13 +1,16 @@
 #ifdef PLATFORM_SIM
 // The simulator's window (sim_window.h): one renderer and two textures, the board's picture (streamed, painted by panel_sim.c at the
-// window's size) and the screen (streamed, one texel a pixel of the screen), drawn over the board where panel_sim.c says, with
-// nearest-pixel scaling: its pixels stay square.
+// window's size) and the screen (streamed, one texel a pixel of the screen), drawn over the board where panel_sim.c says, at any
+// size: a whole multiple of its pixels is drawn as it is (nearest pixel); any other size goes through `big`, the screen at the next
+// whole multiple (nearest pixel), then smoothed down to the size: the pixels stay square and sharp, only their edges blend.
 #include "boards/desktop/sim_window.h"
 #include <stdio.h>
 
 static SDL_Window   *window;
 static SDL_Renderer *rend;
 static SDL_Texture  *board, *screen;
+static SDL_Texture  *big;                   // the screen at big_k x its pixels (a render target)
+static int big_k;
 static int bw, bh;                          // the board texture's size
 static int scr_w, scr_h;                    // the screen's own pixels
 static SDL_Rect screen_at;
@@ -79,11 +82,35 @@ void sim_window_screen(const uint32_t *argb) {
     sim_window_present();
 }
 
+// The screen at screen_at: as it is at a whole multiple of its pixels, else through `big`.
+static void draw_screen(void) {
+    const int kx = (screen_at.w + scr_w - 1) / scr_w, ky = (screen_at.h + scr_h - 1) / scr_h;
+    int k = kx > ky ? kx : ky;
+    if (k < 1) k = 1;
+    if (k > 16) k = 16;
+    const bool whole = screen_at.w == scr_w * k && screen_at.h == scr_h * k;
+    if (!whole && SDL_RenderTargetSupported(rend)) {
+        if (!big || big_k != k) {
+            if (big) SDL_DestroyTexture(big);
+            big = SDL_CreateTexture(rend, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, scr_w * k, scr_h * k);
+            big_k = k;
+            if (big) SDL_SetTextureScaleMode(big, SDL_ScaleModeLinear);
+        }
+        if (big && SDL_SetRenderTarget(rend, big) == 0) {
+            SDL_RenderCopy(rend, screen, NULL, NULL);
+            SDL_SetRenderTarget(rend, NULL);
+            SDL_RenderCopy(rend, big, NULL, &screen_at);
+            return;
+        }
+    }
+    SDL_RenderCopy(rend, screen, NULL, &screen_at);
+}
+
 static void compose(void) {
     SDL_SetRenderDrawColor(rend, 20, 21, 24, 255);          // (only seen while a new size waits for its picture)
     SDL_RenderClear(rend);
     if (board) { const SDL_Rect at = {0, 0, bw, bh}; SDL_RenderCopy(rend, board, NULL, &at); }
-    if (screen && screen_at.w > 0) SDL_RenderCopy(rend, screen, NULL, &screen_at);
+    if (screen && screen_at.w > 0) draw_screen();
 }
 
 void sim_window_present(void) {

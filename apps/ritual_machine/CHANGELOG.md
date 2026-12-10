@@ -45,6 +45,15 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-09: no more clicks when an oscillator's values move, a Mixer's input on Audio to
+
+- Pulsar, FM2, Terra, Buzz, Terrn and the Osc's pulse width no longer click when Timbre, Morph or PW move, by hand or from a
+  modulator: the values glide over about 3 ms. A Pulsar takes a new width or cycle count at the start of its next period.
+- A Braids model's first few samples after a note starts are at the note's pitch and Timbre (they were at C4 and Timbre 0).
+- **Audio to a Mixer chooses its input.** The new cable takes the Mixer's first input with nothing in yet (it always took
+  input 1), and the popup has an **In** row above Lvl: left / right moves the cable to another input. A module's menu has the
+  same In under each of its cables that goes into a Mixer, so an existing cable can change input too.
+
 ## 2026-12-09: a louder line out, a Limiter module, the map after the second try (branch `graph-routing`)
 
 - **The output is louder: SETUP > MACHINE > Limit** raises the whole sound by +3 to +12 dB (default +6, or Off) and holds its peaks

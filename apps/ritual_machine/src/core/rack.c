@@ -1154,6 +1154,34 @@ bool rack_audio_connect(rack_t *r, int from, int to, int port) {
     return true;
 }
 
+int rack_audio_port(const rack_t *r, int from, int to) {
+    if (to != RACK_OUT && (to < 0 || to >= r->count)) return -1;
+    const int inputs = to == RACK_OUT ? 1 : rack_audio_inputs((module_type_t)r->slot[to].type);
+    for (int p = 0; p < inputs; p++) if (audio_ins_port(r, to, p) == 0 && rack_audio_can(r, from, to, p, NULL, 0)) return p;
+    for (int p = 0; p < inputs; p++) if (rack_audio_can(r, from, to, p, NULL, 0)) return p;
+    return -1;
+}
+
+bool rack_cable_cycle_port(rack_t *r, int k, int dir) {
+    if (k < 0 || k >= r->n_cables || r->cable[k].kind != CABLE_AUDIO || dir == 0) return false;
+    const rack_cable_t c = r->cable[k];
+    const int from = rack_find_end(r, c.from), to = rack_find_end(r, c.to);
+    const int inputs = to >= 0 && to < r->count ? rack_audio_inputs((module_type_t)r->slot[to].type) : 1;
+    if (inputs < 2) return false;
+    for (int i = k; i < r->n_cables - 1; i++) r->cable[i] = r->cable[i + 1];  // (out while the others are tried: rack_audio_can)
+    r->n_cables--;
+    int port = c.param;
+    for (int step = 1; step < inputs; step++) {
+        const int p = ((c.param + (dir > 0 ? step : -step)) % inputs + inputs) % inputs;
+        if (rack_audio_can(r, from, to, p, NULL, 0)) { port = p; break; }
+    }
+    for (int i = r->n_cables; i > k; i--) r->cable[i] = r->cable[i - 1];     // back in its place (the menu holds its index)
+    r->n_cables++;
+    r->cable[k] = c;
+    r->cable[k].param = (uint8_t)port;
+    return port != c.param;
+}
+
 bool rack_mod_can(const rack_t *r, int from, int to, char *why, int n) {
     char name[8] = "";
     if (to >= 0 && to < r->count) rack_slot_name(r, to, name, sizeof name);

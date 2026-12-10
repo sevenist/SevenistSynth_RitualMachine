@@ -270,9 +270,10 @@ TEST(fx_modules_have_pages_and_spectral_a_cog) {
 }
 
 // The map's menu on a filter: its Para row, then Env trig under it. ui->row of a node is its index + 1 (nav_graph.h); of the menu's items
-// NAV_NODES + 2 + item (0 Edit, 1 Type, 2 Insert, 3 Connect, 4 Audio, 5..14 the cables, 15 Para, 16 Env trig, 17 Unlink, 18 Delete: scr_map.c).
+// NAV_NODES + 2 + item (0 Edit, 1 Insert, 2 Add mod, 3 Mod to, 4 Audio to, 5..24 the cables each with its In, 25 Para, 26 Env trig,
+// 27 Disconnect all, 28 Delete: scr_map.c).
 #define MAP_ITEM(i) (NAV_NODES + 2 + (i))
-enum { MENU_PARA = MAP_ITEM(15), MENU_PENV = MAP_ITEM(16) };
+enum { MENU_PARA = MAP_ITEM(25), MENU_PENV = MAP_ITEM(26) };
 
 static int open_rack_tab(void) {
     ui_app.ui.in_rack = true;

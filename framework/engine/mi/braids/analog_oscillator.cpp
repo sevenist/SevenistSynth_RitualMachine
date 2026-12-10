@@ -74,7 +74,12 @@ SC_HOT void AnalogOscillator::Render(
   RenderFn fn = fn_table_[shape_];
   
   if (shape_ != previous_shape_) {
+    // (SevenSynth: the parameter and the pitch just set are kept, not reset to 0 and C4 for the first call: a note's first samples
+    // played at those, then jumped to its own)
+    const int16_t parameter = parameter_, pitch = pitch_;
     Init();
+    parameter_ = previous_parameter_ = parameter;
+    pitch_ = pitch;
     previous_shape_ = shape_;
   }
   
@@ -587,6 +592,51 @@ SC_HOT void AnalogOscillator::RenderBuzz(
     int16_t* buffer,
     uint8_t*,
     size_t size) {
+  uint32_t phase = phase_;
+  const uint32_t phase_increment = phase_increment_;
+  if (parameter_ != previous_parameter_) {
+    // (SevenSynth: a moving parameter along a line, its crossfade every sample. One zone is 1/16 of the parameter's range: held for the
+    // call, it jumped the wave at every call, clicks. Within one zone the crossfade is a line between two tables; across zones, each
+    // sample finds its own)
+    const int32_t s0 = pitch_ + ((32767 - previous_parameter_) >> 1), s1 = pitch_ + ((32767 - parameter_) >> 1);
+    const int32_t z0 = s0 >> 10, z1 = s1 >> 10, top = static_cast<int32_t>(kNumZones) - 1;
+    if (z0 >= top && z1 >= top) {                     // (the last zone: one table, nothing to fade)
+      const int16_t* wave = waveform_table[WAV_BANDLIMITED_COMB_0 + top];
+      while (size--) { phase += phase_increment; *buffer++ = Interpolate824(wave, phase); }
+      previous_parameter_ = parameter_;
+      phase_ = phase;
+      return;
+    }
+    if (z0 == z1) {
+      const int16_t* wave_1 = waveform_table[WAV_BANDLIMITED_COMB_0 + z0];
+      const int16_t* wave_2 = waveform_table[WAV_BANDLIMITED_COMB_0 + z0 + 1];
+      const int32_t c0 = (s0 & 1023) << 14, c1 = (s1 & 1023) << 14;      // (the crossfade in 1/256: 16 + 8 bits)
+      const int32_t dc = (c1 - c0) / static_cast<int32_t>(size);
+      int32_t c = c0;
+      while (size--) {
+        c += dc;
+        phase += phase_increment;
+        *buffer++ = Crossfade(wave_1, wave_2, phase, static_cast<uint16_t>(c >> 8));
+      }
+      previous_parameter_ = parameter_;
+      phase_ = phase;
+      return;
+    }
+    BEGIN_INTERPOLATE_PARAMETER
+    while (size--) {
+      INTERPOLATE_PARAMETER
+      const int32_t shifted = pitch_ + ((32767 - parameter) >> 1);
+      size_t index = shifted >> 10;
+      if (index >= kNumZones) index = kNumZones - 1;
+      const size_t next = index + 1 >= kNumZones ? kNumZones - 1 : index + 1;
+      phase += phase_increment;
+      *buffer++ = Crossfade(waveform_table[WAV_BANDLIMITED_COMB_0 + index], waveform_table[WAV_BANDLIMITED_COMB_0 + next], phase,
+                            static_cast<uint16_t>(shifted << 6));
+    }
+    END_INTERPOLATE_PARAMETER
+    phase_ = phase;
+    return;
+  }
   int32_t shifted_pitch = pitch_ + ((32767 - parameter_) >> 1);
   uint16_t crossfade = shifted_pitch << 6;
   size_t index = (shifted_pitch >> 10);
@@ -599,8 +649,6 @@ SC_HOT void AnalogOscillator::RenderBuzz(
     index = kNumZones - 1;
   }
   const int16_t* wave_2 = waveform_table[WAV_BANDLIMITED_COMB_0 + index];
-  uint32_t phase = phase_;
-  const uint32_t phase_increment = phase_increment_;
   if (wave_1 == wave_2) {
     // (the last zone, twice the same table: a crossfade of a value with itself is that value)
     while (size--) {

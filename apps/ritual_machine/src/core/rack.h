@@ -279,6 +279,10 @@ int   rack_audio_cable(const rack_t *r, int from, int to, int port);   // the au
 int   rack_mod_targets(const rack_t *r, int slot);                  // a modulator's targets (its first and the cables)
 bool  rack_audio_can(const rack_t *r, int from, int to, int port, char *why, int n);
 bool  rack_audio_connect(rack_t *r, int from, int to, int port);    // level 1; false: refused (rack_audio_can)
+int   rack_audio_port(const rack_t *r, int from, int to);           // the input a new cable from -> to takes: the first with no cable in, else
+                                                                    // the first rack_audio_can takes; -1: none (rack_audio_can(.., 0) says why)
+bool  rack_cable_cycle_port(rack_t *r, int k, int dir);             // an audio cable moved to the target's next input it can take (a Mixer's
+                                                                    // 1..4, wrapping; its level kept); false: no other
 bool  rack_mod_can(const rack_t *r, int from, int to, char *why, int n);
 bool  rack_mod_connect(rack_t *r, int from, int to, int param);     // its first target if it has none, else a cable (depth: the unit's default)
 void  rack_cable_remove(rack_t *r, int k);

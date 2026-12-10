@@ -143,7 +143,8 @@ TEST(osc_output_is_bit_for_bit_the_pinned_one) {
                             h = module_sum(h, type, {{OSC_WAVE, wave}, {OSC_QUAL, qual}, {OSC_PW, 12000}, {OSC_LEVEL, 30000}}, d);
                     }
     std::printf("    Osc checksum %08x\n", static_cast<unsigned>(h));
-    if (pinned_config()) CHECK_EQ(h, 0x120facfdu);               // (the loop of 2026-11-19 with its wave switch, before the per-wave loops)
+    // (re-pinned 2026-12-09: the PW knob glides, along a line over the block (tests/test_osc_clicks.cpp); still values are as before)
+    if (pinned_config()) CHECK_EQ(h, 0x15cbe9c1u);
 }
 
 // MiOsc: the Braids models made of its analog oscillators (CSaw .. SwSync, 3Saw .. 3Sine: their waves, folds, syncs and mixes) and the
@@ -169,7 +170,9 @@ TEST(mi_osc_analog_models_are_bit_for_bit_the_pinned_ones) {
             }
     }
     std::printf("    MiOsc analog models checksum %08x, Chip %08x, the other Plaits ones %08x\n", static_cast<unsigned>(h), static_cast<unsigned>(hc), static_cast<unsigned>(hp));
-    if (pinned_config()) { CHECK_EQ(h, 0x0d12b0e5u); CHECK_EQ(hc, 0xdd2e4db7u); CHECK_EQ(hp, 0xb30c9c87u); }  // (Braids: its loops before 2026-12-02; Chip: of 2026-12-02)
+    // (re-pinned 2026-12-09: Timbre, Morph and Harm glide, each chunk on a line (tests/test_osc_clicks.cpp), and a Braids model's first call
+    // keeps its parameter and pitch (they were 0 and C4); still values in the Plaits models are as before)
+    if (pinned_config()) { CHECK_EQ(h, 0xc7ac7656u); CHECK_EQ(hc, 0x21a202e2u); CHECK_EQ(hp, 0x2e106e85u); }
 }
 
 // MiOsc: the Plaits noise and drums, struck by a gate that flickers (module_sum's input 1), their values at their ends, between, and moving.
@@ -193,7 +196,8 @@ TEST(mi_osc_noise_and_drums_are_bit_for_bit_the_pinned_ones) {
             }
     }
     std::printf("    MiOsc noise and drums checksum %08x\n", static_cast<unsigned>(h));
-    if (pinned_config()) CHECK_EQ(h, 0x6eff96d5u);              // (PNoise and the six drums as rewritten on 2026-12-03)
+    // (re-pinned 2026-12-09: Timbre, Morph and Harm glide (tests/test_osc_clicks.cpp); still values are as rewritten on 2026-12-03)
+    if (pinned_config()) CHECK_EQ(h, 0xd63173c3u);
 }
 
 // Vca: levels 0 (the rack's amp VCAs), positive, negative and full, the level still, a knob's move and every way it is modulated.

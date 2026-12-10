@@ -201,7 +201,7 @@ static void open_map(void) {
     ui_app.ui.row = 0;
 }
 #define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the menu's item i (0 Edit, 1 Insert, 2 Add mod ...: scr_map.c)
-#define COG_ROW (MENU_ROW(23))                         // ... and of the cog, after the menu's 23 items
+#define COG_ROW (MENU_ROW(34))                         // ... and of the cog, after the menu's 34 items
 static ui_ctx_t ctx(void) { return (ui_ctx_t){&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq}; }
 
 TEST(the_rack_tab_is_the_map) {
@@ -924,8 +924,10 @@ TEST(a_zoom_keeps_the_cursors_node_in_place_on_the_screen) {
 
 // The node's menu, the same at every zoom (ADR-054 step 3; the user: "the options available in both zoom levels must be available too").
 // Its items in their order (scr_map.c k_items): ui->row of item i is MENU_ROW(i).
-enum { MI_EDIT, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 10, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
-       MI_CPRM, MI_CAMT };
+enum { MI_EDIT, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 20, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
+       MI_CPRM, MI_CPORT, MI_CAMT };
+#define MI_K(k)  (MI_K0 + 2 * (k))                     // cable row k (each followed by its In, shown for a cable into a Mixer)
+#define MI_KIN(k) (MI_K0 + 2 * (k) + 1)
 static void push_on(int node) { ui_app.ui.row = node + 1; frame(); ev(UI_LATCH); frame(); }
 static void focus_item(int i) { ui_app.ui.row = MENU_ROW(i); }
 // The menu's rows as the joystick walks down them from the first (ui->row values), and their count.
@@ -1083,7 +1085,7 @@ TEST(audio_to_and_the_cable_rows_at_every_zoom) {
         ev(UI_NAV_LEFT);                                                           // that cable's level
         CHECK_EQ((int)(ui_app.rack.cable[k0].amt * 100 + 0.5f), 95);
         ev(UI_NAV_DOWN);
-        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_K0 + 1));
+        CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_K(1)));
         ev(UI_LATCH);                                                              // a push: that cable goes
         CHECK_EQ(ui_app.rack.n_cables, audio);
         CHECK(rack_audio_cable(&ui_app.rack, 0, 3, 0) < 0);
@@ -1116,6 +1118,76 @@ TEST(audio_to_and_the_cable_rows_at_every_zoom) {
     }
 }
 
+
+// Audio to a Mixer (the user, 2026-12-09: the popup chose the level, not the input): the new cable takes the first input with nothing in,
+// its In row (above Lvl) moves it to another, left / right, wrapping; a push keeps it and closes.
+TEST(audio_to_a_mixer_picks_its_input) {
+    map_on_sample_rack();                                                          // slot 0 OSC -> 1 FILTER, 2 OSC, 3 LFO -> the filter
+    CHECK(rack_insert_row(&ui_app.rack, 3, 1, MOD_MIXER));                         // a Mixer with no cables (slot 3)
+    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
+    const int base = ui_app.rack.n_cables;
+    frame();
+    push_on(0);                                                                    // the first oscillator: Audio to the Mixer
+    focus_item(MI_AUDIO);
+    ev(UI_LATCH);
+    push_on(3);
+    CHECK_EQ(ui_app.rack.n_cables, base + 1);
+    CHECK_EQ(ui_app.rack.cable[base].param, 0);                                    // in1
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CPORT));                                   // its In first, then its Lvl
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(ui_app.rack.cable[base].param, 1);                                    // in2
+    ev(UI_NAV_LEFT); ev(UI_NAV_LEFT);
+    CHECK_EQ(ui_app.rack.cable[base].param, 3);                                    // wraps: in4
+    ev(UI_NAV_DOWN);
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_CAMT));
+    ev(UI_LATCH);                                                                  // kept, closed
+    CHECK(!ui_app.ui.rack_menu);
+
+    push_on(2);                                                                    // the second oscillator: the first input with nothing in
+    focus_item(MI_AUDIO);
+    ev(UI_LATCH);
+    push_on(3);
+    CHECK_EQ(ui_app.rack.n_cables, base + 2);
+    CHECK_EQ(ui_app.rack.cable[base + 1].param, 0);
+    ev(UI_NAV_LEFT);                                                               // in4 has the first's cable: inputs share, so it takes it
+    CHECK_EQ(ui_app.rack.cable[base + 1].param, 3);
+    CHECK_EQ(rack_audio_cable(&ui_app.rack, 0, 3, 3), base);                       // (the first's stays where it was)
+    CHECK(scr_map_screen.back(&(ui_ctx_t){&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq}));
+
+    // the cable rows (the user, 2026-12-10: "add In to the existing cable rows too"): the first oscillator's cables, to the filter (one
+    // input: no In) and to the Mixer's in4 (its In under it)
+    push_on(0);
+    focus_item(MI_K(0));
+    int rows[40];
+    const int n = walk_menu(rows);
+    bool in0 = false, in1 = false;
+    for (int k = 0; k < n; k++) { in0 |= rows[k] == MENU_ROW(MI_KIN(0)); in1 |= rows[k] == MENU_ROW(MI_KIN(1)); }
+    CHECK(!in0);                                                                   // the filter's cable: no In
+    CHECK(in1);                                                                    // the Mixer's: In
+    focus_item(MI_KIN(1));
+    ev(UI_NAV_RIGHT);                                                              // in4 -> in1 (wraps)
+    CHECK_EQ(ui_app.rack.cable[base].param, 0);
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(ui_app.rack.cable[base].param, 1);
+    ev(UI_LATCH);                                                                  // a push on In removes nothing
+    CHECK_EQ(ui_app.rack.n_cables, base + 2);
+    CHECK(ui_app.ui.rack_menu);
+}
+
+// rack_cable_cycle_port: an audio cable into a Mixer only; it never lands on an input that cable's source already feeds.
+TEST(a_cables_input_skips_the_ones_its_source_feeds) {
+    rack_t r;
+    sample_rack(&r);
+    CHECK(rack_insert_row(&r, 3, 1, MOD_MIXER));
+    CHECK_EQ(rack_audio_port(&r, 0, 3), 0);
+    CHECK(rack_audio_connect(&r, 0, 3, 0));
+    CHECK_EQ(rack_audio_port(&r, 0, 3), 1);                                        // its next cable: in2
+    CHECK(rack_audio_connect(&r, 0, 3, 1));
+    const int k = rack_audio_cable(&r, 0, 3, 0);
+    CHECK(rack_cable_cycle_port(&r, k, +1));                                       // in1 -> in3 (in2 is its own already)
+    CHECK_EQ(r.cable[k].param, 2);
+    CHECK(!rack_cable_cycle_port(&r, rack_audio_cable(&r, 0, 1, 0), +1));          // a filter has one input
+}
 
 // rack_unlink: every modulation cable of a module, both ways, a motion sequencer's lanes too; false when it had none.
 TEST(disconnect_all_removes_a_modules_cables_both_ways) {

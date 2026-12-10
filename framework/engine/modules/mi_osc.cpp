@@ -8,6 +8,7 @@
 #endif
 #include "engine/dsp/block.h"
 #include "engine/dsp/fdsp.h"
+#include "engine/dsp/smooth.h"
 #include "engine/modules/builtin.h"
 #include "engine/mi/braids/macro_oscillator.h"
 #include "engine/mi/plaits/dsp/engine/bass_drum_engine.h"
@@ -111,7 +112,7 @@ public:
         return i;
     }
     bool init(Memory &) override { build(model_ < 0 ? MI_CSAW : model_); return true; }
-    void reset() override { build(model_); gate_ = false; }   // a fresh model at every voice start (phases, envelopes)
+    void reset() override { build(model_); gate_ = false; tg_.reset(); mg_.reset(); hg_.reset(); }   // a fresh model at every voice start (phases, envelopes)
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case MI_MODEL: if (v != model_) build(v); break;
@@ -165,7 +166,15 @@ private:
     int32_t model_ = -1, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi;
     q15 timbre_ = 16384, morph_ = 16384, harm_ = 16384, level_ = kUnity;
     bool gate_ = false;
+    BlockGlide tg_, mg_, hg_;                           // Timbre, Morph, Harm (with their modulation)
 };
+
+namespace {
+// A glide's value at the end of a chunk ending `e` samples into the block of n: on the line from the last block's value to this one's
+SC_INLINE q15 at(const BlockGlide &g, int e, int n) {
+    return g.moving() ? static_cast<q15>(g.prev() + ((g.value() - g.prev()) * e) / n) : g.value();
+}
+}  // namespace
 
 // SC_HOT (IRAM) with the Braids path of the digital models (MacroOscillator::Render / RenderDigital, DigitalOscillator::Render) and
 // RenderVosim: on HWV2 a Vosim MiOsc waited on code 36 % of its cycles (2026-11-20). The other models' render functions stay in flash.
@@ -178,13 +187,17 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
     const int n = ctx.frames;
     const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[MI_PITCH];
     const q15 *mt = p.mod[MI_TIMBRE], *mm = p.mod[MI_MORPH_P], *mh = p.mod[MI_HARM];
-    const q15 timbre = clamp_unit(timbre_ + (mt ? mt[0] : 0)), morph = clamp_unit(morph_ + (mm ? mm[0] : 0));
-    const q15 harm = clamp_unit(harm_ + (mh ? mh[0] : 0));
+    // Timbre, Morph and Harm glide (about 3 ms, dsp/smooth.h BlockGlide), each chunk on the line from the last block's value to this one's:
+    // a knob's steps and a modulation read once a block jumped the waveform, clicks (the user, 2026-12-09: Buzz timbre, Terrn morph)
+    tg_.next(clamp_unit(timbre_ + (mt ? mt[0] : 0)), n);
+    mg_.next(clamp_unit(morph_ + (mm ? mm[0] : 0)), n);
+    hg_.next(clamp_unit(harm_ + (mh ? mh[0] : 0)), n);
     const q15 *ml = p.mod[MI_LEVEL];      // a modulated level: level + modulation each sample (saturated, as Osc does)
     const ModelDef &d = kModels[model_];
     q15 *out = p.out[0];
     for (int c = 0; c < n; c += kChunk) {
         const int len = n - c < kChunk ? n - c : kChunk;
+        const q15 timbre = at(tg_, c + len, n), morph = at(mg_, c + len, n), harm = at(hg_, c + len, n);
         const int32_t pitch = pitch_ + scaled(cv[c], kPitchCvSpan) + (mp ? scaled(mp[c], pmod_) : 0);   // ours: 1/256 semitone, MIDI note * 256
         bool rise = false;                                                  // (only a percussive model is struck)
         if (d.perc) for (int i = c; i < c + len; i++) { const bool g = gate[i] > 16384; rise |= g && !gate_; gate_ = g; }

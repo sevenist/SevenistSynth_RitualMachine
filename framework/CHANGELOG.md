@@ -2,6 +2,33 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-09: oscillators no longer click when their values move
+
+A knob's steps and a modulation read once a block jumped some oscillators' waveforms: Pulsar (Timbre, Morph), FM2 (Timbre), Terra
+(Timbre, Morph), Buzz (Timbre), the Osc's PW knob, Terrn a little. `tests/test_osc_clicks.cpp` counts the samples that step further
+than the oscillator ever does held anywhere in that range: from up to 1645 a second to none.
+
+- `dsp/smooth.h` `BlockGlide`: a q15 value read once a block glides (about 3 ms) and gives a line from the last block's value to this
+  one's. Still, it costs a compare.
+- `OscEngines`: Timbre and Morph glide; FM2, FOLD and SSAW run the line every sample; Terra's orbit moves along it; a Pulsar takes a
+  new width or cycle count as a period starts. `MiOsc`: Timbre, Morph and Harm glide, each chunk on the line. `Osc`: the PW knob
+  glides along the line, added to the PW cable.
+- Braids `RenderBuzz`: a moving Timbre crossfades every sample (one zone is 1/16 of its range). Braids' analog oscillator keeps the
+  parameter and the pitch through the `Init()` of its first call: a note's first 16 samples played at 0 and C4.
+- Instructions per 32-frame block, one voice, ESP32-S3 in QEMU (held / the knob moving / an LFO), before and after:
+
+| | held | knob | LFO |
+|---|---|---|---|
+| Osc pulse (PW) | 841 / 864 | 841 / 1737 | 1284 / 1307 |
+| Pulsar | 2976 / 3026 | 3039 / 3705 | 3602 / 3681 |
+| FM2 (Timbre) | 2383 / 2386 | 2385 / 2499 | 2419 / 2502 |
+| Fold (Timbre) | 2318 / 2246 | 2319 / 2683 | 2346 / 2686 |
+| Terra | 4911 / 4272 | 4914 / 4673 | 4961 / 4675 |
+| MiOsc Buzz (Timbre) | 3237 / 3312 | 3241 / 3413 | 3225 / 3462 |
+
+- `tests/test_exact.cpp`: the Osc and MiOsc checksums re-pinned (the moving values; still values are as before but for the Braids
+  models' first call).
+
 ## 2026-12-04: .wav and .mp3 decoded a piece at a time
 
 - `engine/offline/import.h`: `WavDecoder` and `Mp3Decoder` read through a `ByteSource` and hand out mono q15, for a job that makes a sample on the board (the

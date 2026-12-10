@@ -33,7 +33,7 @@ SC_INLINE q15 tri_naive(uint32_t ph) {
 class OscBase : public Module {
 public:
     bool init(Memory &) override { a4_ = inc_a4(); return true; }
-    void reset() override { ph_ = 0; }
+    void reset() override { ph_ = 0; pwg_.reset(); }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case OSC_WAVE: wave_ = v; break;
@@ -59,6 +59,15 @@ public:
             int32_t d;
             pitch_line(at(0), (at(n / 2 - 1) + at(n / 2)) / 2, at(n - 1), n, a4_, &inc, &d);
             dinc = static_cast<uint32_t>(d);
+        }
+        // The PW knob glides (about 3 ms, dsp/smooth.h BlockGlide) along a line over the block, added to the PW cable: a knob's step moved
+        // the falling edge at once, past the phase without its band-limiting, a coloured click (the user, 2026-12-09)
+        pwv_ = pwg_.next(pw_, n);
+        q15 pwl[kBlock];
+        if (pwg_.moving() && wave_ == WAVE_PULSE_ && n <= kBlock) {
+            auto l = pwg_.line(n);
+            for (int i = 0; i < n; i++) pwl[i] = sat16(l.next() - pwv_ + (mw ? mw[i] : 0));
+            mw = pwl;
         }
         if (varying || ml) general(n, cv, mp, mw, ml, p.out[0], varying, inc, dinc);
         else steady(n, mw, p.out[0], inc, dinc);
@@ -116,7 +125,7 @@ private:
     // The pulse: a constant, high or low, but beside its two edges.
     template <bool Pwm>
     SC_INLINE uint32_t pulse(int n, q15 *out, uint32_t ph, uint32_t inc, uint32_t dinc, const q15 *mw, q15 lv, uint32_t m, uint32_t w) const {
-        const q15 hi = mul15(kQ15Max, lv), lo = mul15(kQ15Min, lv), pw0 = pw_;
+        const q15 hi = mul15(kQ15Max, lv), lo = mul15(kQ15Min, lv), pw0 = pwv_;
         uint32_t pw17 = width(pw0);
         for (int i = 0; i < n; i++) {
             if (Pwm) pw17 = width(sat16(pw0 + mw[i]));
@@ -133,7 +142,7 @@ private:
     template <int W, bool Mip>
     SC_INLINE uint32_t table(int n, q15 *out, uint32_t ph, uint32_t inc, uint32_t dinc, const q15 *mw, q15 lv, int32_t neg) const {
         const int16_t *tab = Mip ? wt_table(wave_ == WAVE_TRI_ ? WT_TRI : WT_SAW, inc) : nullptr;
-        const q15 pw0 = pw_;
+        const q15 pw0 = pwv_;
         uint32_t pw17 = width(pw0);
         for (int i = 0; i < n; i++) {
             if (W == WT_PULSE && mw) pw17 = width(sat16(pw0 + mw[i]));
@@ -148,7 +157,7 @@ private:
     SC_HOT void general(int n, const q15 *cv, const q15 *mp, const q15 *mw, const q15 *ml, q15 *out, bool varying, uint32_t inc, uint32_t dinc) {
         uint32_t ph = ph_;
         const int wave = wave_;
-        const q15 pw0 = pw_, lv0 = level_;
+        const q15 pw0 = pwv_, lv0 = level_;
         const bool table = qual_ != 0 && wave != WAVE_SINE_ && wave != WAVE_NOISE_, mip = qual_ == 1;
         const int w = wave == WAVE_PULSE_ ? WT_PULSE : (wave == WAVE_TRI_ ? WT_TRI : WT_SAW);
         const int16_t *tab = table && mip ? wt_table(w, inc) : nullptr;
@@ -179,7 +188,8 @@ private:
     }
     static SC_INLINE uint32_t width(q15 pw) { return static_cast<uint32_t>(pw < 1024 ? q15(1024) : pw) << 17; }    // the falling edge's phase
     int32_t wave_ = WAVE_SAW_, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi, qual_ = 0;
-    q15 pw_ = 16384, level_ = kUnity;
+    q15 pw_ = 16384, pwv_ = 16384, level_ = kUnity;     // (pwv_: the PW the loops play, gliding to pw_)
+    BlockGlide pwg_;
     uint32_t ph_ = 0, a4_ = 0;
     Noise noise_{0xC0FFEEu};
 };

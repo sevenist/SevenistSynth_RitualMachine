@@ -824,8 +824,8 @@ then at the zoom last used, the cursor where it was left).
 
   | Node | Items |
   | --- | --- |
-  | a module | Edit (its page), Insert (an audio module: left / right the type, a push adds it), Add mod (the same, a modulator of it), Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it), Para, Env trig, Disconnect all, Delete |
-  | the voice (FM, Strings, Input) | Edit, Insert, Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable") |
+  | a module | Edit (its page), Insert (an audio module: left / right the type, a push adds it), Add mod (the same, a modulator of it), Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it; a cable into a Mixer has an In row under it, left / right its input), Para, Env trig, Disconnect all, Delete |
+  | the voice (FM, Strings, Input) | Edit, Insert, Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable"; into a Mixer, its In under it) |
   | OUT | Insert (at the end of the signal) |
 
 - **Insert is placed on the graph** (`MAP_ACT_PLACE`: `place_start`, `place_move`, `place_end`; the user, 2026-12-04). The new module is in
@@ -839,7 +839,9 @@ then at the zoom last used, the cursor where it was left).
   lane on this module and opens its LANE page (each lane has its target).
 - **Mod to / Audio to** choose their target with a push on it, at any zoom (`map_act` `MAP_ACT_PICK` / `_PICK_AUDIO`; refused with the
   reason in a popup, `rack_mod_can` / `rack_audio_can`, and the choosing goes on); then the menu shows the new cable's Prm and Dpth
-  (a modulation) or its Lvl (audio). From the voice, its implied routes become its own cables first (`rack_voice_own`: the sound
+  (a modulation) or its Lvl (audio). Into a Mixer, the cable takes the first input with nothing in yet, and an **In** row above
+  its Lvl moves it to another (left / right, wrapping, past an input its source already feeds: `rack_audio_port`,
+  `rack_cable_cycle_port`). From the voice, its implied routes become its own cables first (`rack_voice_own`: the sound
   unchanged). Back or a zoom cancels.
 - **Para**: a processor that can run once on the voices' sum (`rack_can_para`). On, **Env trig** (`slot.penv`; "PEnv" until
   2026-12-02) is under it: how the envelopes of what runs once from there on follow the keys. Legato: they start with the first key

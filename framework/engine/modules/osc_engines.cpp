@@ -8,6 +8,7 @@
 #include "engine/dsp/interp.h"
 #include "engine/dsp/osc.h"
 #include "engine/dsp/phase.h"
+#include "engine/dsp/smooth.h"
 #include "engine/dsp/svf.h"
 #include "engine/dsp/util.h"
 #include "engine/dsp/wavetables.h"
@@ -97,6 +98,7 @@ public:
         bb_t_ = 0; bb_fr_ = 0; bb_dc_.reset();
         sh_c_[0] = sh_c_[1] = sh_c_[2] = 0;
         live_engine_ = -1;                                    // GENDY / CHAOS / CA start from their seeds again
+        tg_.reset(); mg_.reset();                             // (a voice starts on its values, not gliding from the last note's)
         for (auto &s : sv_) s = SvfStateF{};
         ds_ = SvfStateF{};
     }
@@ -119,7 +121,9 @@ public:
         const int n = ctx.frames;
         const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[OSCX_PITCH];
         const q15 *mt = p.mod[OSCX_TIMBRE], *mm = p.mod[OSCX_MORPH];
-        const q15 timbre = clamp_unit(timbre_ + (mt ? mt[0] : 0)), morph = clamp_unit(morph_ + (mm ? mm[0] : 0));
+        // Timbre and Morph glide (about 3 ms, dsp/smooth.h BlockGlide): a knob's steps and a modulation read once a block jumped the waveform,
+        // clicks (the user, 2026-12-09). The engines that read them every sample run a line from the last block's value to this one's.
+        const q15 timbre = tg_.next(clamp_unit(timbre_ + (mt ? mt[0] : 0)), n), morph = mg_.next(clamp_unit(morph_ + (mm ? mm[0] : 0)), n);
         // ADR-050: a pitch that only slow sources move (the note and its glide, envelopes, LFOs under 100 Hz) is one increment a block,
         // the mean of its line over the block (dsp/phase.h pitch_line: the phase lands where the per-sample reading puts it), and the block
         // takes the fast path below
@@ -142,6 +146,9 @@ public:
         }
         if (engine_ == OSCX_CA) ca_block(n);
         else if (engine_ == OSCX_SCAN) scan_block(n);
+        else if (engine_ == OSCX_TERRA) terra_line(n);
+        else if (engine_ == OSCX_PULSAR) pulsar_start();
+        const bool ramp = tg_.moving() || mg_.moving();       // (FM2, FOLD, SSAW: a line from the last block's values)
         // Fast path: a steady pitch and a gate that does not change inside the block (a held note, the usual case) need no per-sample gate test,
         // trigger check or engine dispatch: one tight loop per engine. The loop around the engines was about 50 cycles per sample.
         bool edge = false;
@@ -156,19 +163,28 @@ public:
             switch (engine_) {
                 case OSCX_KARP: for (int i = 0; i < n; i++) out[i] = mul15(sat16(karp()), lv); break;
                 case OSCX_MODAL: for (int i = 0; i < n; i++) out[i] = mul15(sat16(modal(inc, false, i)), lv); break;
-                case OSCX_FM2: for (int i = 0; i < n; i++) out[i] = mul15(sat16(fm2(inc, timbre)), lv); break;
-                case OSCX_FOLD: for (int i = 0; i < n; i++) out[i] = mul15(sat16(fold(inc, timbre, morph)), lv); break;
-                case OSCX_SSAW: for (int i = 0; i < n; i++) out[i] = mul15(sat16(ssaw(inc, timbre, morph)), lv); break;
+                case OSCX_FM2:
+                    if (ramp) { auto t = tg_.line(n); for (int i = 0; i < n; i++) out[i] = mul15(sat16(fm2(inc, t.next())), lv); }
+                    else for (int i = 0; i < n; i++) out[i] = mul15(sat16(fm2(inc, timbre)), lv);
+                    break;
+                case OSCX_FOLD:
+                    if (ramp) { auto t = tg_.line(n), m = mg_.line(n); for (int i = 0; i < n; i++) { const q15 ti = t.next(); out[i] = mul15(sat16(fold(inc, ti, m.next())), lv); } }
+                    else for (int i = 0; i < n; i++) out[i] = mul15(sat16(fold(inc, timbre, morph)), lv);
+                    break;
+                case OSCX_SSAW:
+                    if (ramp) { auto m = mg_.line(n); for (int i = 0; i < n; i++) out[i] = mul15(sat16(ssaw(inc, timbre, m.next())), lv); }
+                    else for (int i = 0; i < n; i++) out[i] = mul15(sat16(ssaw(inc, timbre, morph)), lv);
+                    break;
                 case OSCX_VOWEL: for (int i = 0; i < n; i++) out[i] = mul15(sat16(vowel(inc)), lv); break;
                 case OSCX_ADD: for (int i = 0; i < n; i++) out[i] = mul15(sat16(additive(inc)), lv); break;
                 case OSCX_STR: str_block(out, n, lv); break;
                 case OSCX_GENDY: for (int i = 0; i < n; i++) out[i] = mul15(sat16(gendy(inc)), lv); break;
                 case OSCX_ROSSL: for (int i = 0; i < n; i++) out[i] = mul15(sat16(chaos(inc)), lv); break;
                 case OSCX_CA: for (int i = 0; i < n; i++) out[i] = mul15(sat16(ca(inc)), lv); break;
-                case OSCX_PULSAR: for (int i = 0; i < n; i++) out[i] = mul15(sat16(pulsar(inc)), lv); break;
+                case OSCX_PULSAR: pulsar_block(out, n, inc, lv); break;
                 case OSCX_TONEW: for (int i = 0; i < n; i++) out[i] = mul15(sat16(tonew(inc)), lv); break;
                 case OSCX_FOF: for (int i = 0; i < n; i++) out[i] = mul15(sat16(fof(inc)), lv); break;
-                case OSCX_TERRA: for (int i = 0; i < n; i++) out[i] = mul15(sat16(terra(inc)), lv); break;
+                case OSCX_TERRA: if (te_moving_) terra_block<true>(out, n, inc, lv); else terra_block<false>(out, n, inc, lv); break;
                 case OSCX_SCAN: for (int i = 0; i < n; i++) out[i] = mul15(sat16(scan(inc)), lv); break;
                 case OSCX_WIND: for (int i = 0; i < n; i++) out[i] = mul15(sat16(wind()), lv); break;
                 case OSCX_FOLEY: for (int i = 0; i < n; i++) out[i] = mul15(sat16(foley(inc)), lv); break;
@@ -182,18 +198,20 @@ public:
 #endif
             return;
         }
+        auto tl = tg_.line(n), ml_ = mg_.line(n);
         for (int i = 0; i < n; i++) {
             if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
             const bool g = gate[i] > 16384;
             if (g && !gate_) trigger(inc, timbre);
             gate_ = g;
+            const q15 ti = tl.next(), mo = ml_.next();
             int32_t y;
             switch (engine_) {
                 case OSCX_KARP: y = karp(); break;
                 case OSCX_MODAL: y = modal(inc, varying, i); break;
-                case OSCX_FM2: y = fm2(inc, timbre); break;
-                case OSCX_FOLD: y = fold(inc, timbre, morph); break;
-                case OSCX_SSAW: y = ssaw(inc, timbre, morph); break;
+                case OSCX_FM2: y = fm2(inc, ti); break;
+                case OSCX_FOLD: y = fold(inc, ti, mo); break;
+                case OSCX_SSAW: y = ssaw(inc, ti, mo); break;
                 case OSCX_VOWEL: y = vowel(inc); break;
                 case OSCX_ADD: y = additive(inc); break;
                 case OSCX_STR: y = str(); break;
@@ -329,8 +347,9 @@ private:
                 break;
             }
             case OSCX_PULSAR:
-                pu_inv_ = 1.0f / (0.04f + 0.96f * static_cast<float>(timbre) * (1.0f / 32768.0f));      // 1 / duty: the pulsaret fills 4 % .. 100 % of the period
-                pu_n_ = 0.5f * std::exp2f(static_cast<float>(morph) * (5.0f / 32768.0f));               // its cycles: 0.5 .. 16
+                // (the next pulsaret's: pulsar() takes them as a period starts)
+                pu_inv_t_ = 1.0f / (0.04f + 0.96f * static_cast<float>(timbre) * (1.0f / 32768.0f));    // 1 / duty: the pulsaret fills 4 % .. 100 % of the period
+                pu_n_t_ = 0.5f * std::exp2f(static_cast<float>(morph) * (5.0f / 32768.0f));             // its cycles: 0.5 .. 16
                 break;
             case OSCX_TONEW: {
                 // Timbre brings the drawbars in one after the other (kDrawbarMul): `full` of them are in, the next one at `part`
@@ -379,9 +398,10 @@ private:
                 break;
             }
             case OSCX_TERRA:
-                te_r_ = static_cast<float>(timbre) * (0.5f / 32768.0f);                                // the orbit's radius: up to half the surface
-                te_cx_ = static_cast<float>(morph) * (1.0f / 32768.0f);                                // its centre moves along a diagonal
-                te_cy_ = 0.6f * te_cx_ + 0.2f;
+                // (where the orbit goes: terra_line() runs to it over the block)
+                te_tr_ = static_cast<float>(timbre) * (0.5f / 32768.0f);                               // the orbit's radius: up to half the surface
+                te_tcx_ = static_cast<float>(morph) * (1.0f / 32768.0f);                               // its centre moves along a diagonal
+                te_tcy_ = 0.6f * te_tcx_ + 0.2f;
                 break;
             case OSCX_SCAN:
                 sc_k_ = 0.05f + 0.9f * static_cast<float>(timbre) * (1.0f / 32768.0f);                 // stiffness of the chain: how fast the ripples run
@@ -660,6 +680,9 @@ private:
         } else if (engine_ == OSCX_TERRA) {
             if (fresh) terra_build();
             te_dx_ = te_dy_ = 0.0f;
+            te_fresh_ = true;
+        } else if (engine_ == OSCX_PULSAR) {
+            pu_fresh_ = true;
         } else if (engine_ == OSCX_SCAN) {
             for (int i = 0; i < kScN; i++) { f[i] = rnd(); f[kScN + i] = 0.0f; }                 // a random pluck, smoothed below
             for (int pass = 0; pass < 3; pass++) {
@@ -801,15 +824,38 @@ private:
 
     // PULSAR (Roads): each period holds one pulsaret, a few cycles of a sine under a raised-cosine window, filling a fraction of the period (Timbre),
     // then silence. Morph is the cycles in the pulsaret (0.5 .. 16): with the fraction it sets the formant, above the pitch. (No masking pattern.)
-    int32_t pulsar(uint32_t inc) {
-        ph_[0] += inc;
-        const float u = static_cast<float>(ph_[0]) * (pu_inv_ * (1.0f / 4294967296.0f));
+    // A new fraction or count is taken as a period starts: changed inside a pulsaret, they jumped its window and its sine's phase (clicks).
+    static SC_INLINE int32_t pulsar_at(uint32_t ph, float inv, float cycles) {
+        const float u = static_cast<float>(ph) * (inv * (1.0f / 4294967296.0f));
         if (u >= 1.0f) return 0;
-        float c = u * pu_n_;
+        float c = u * cycles;
         c -= std::floor(c);
         const float sn = static_cast<float>(sine(static_cast<uint32_t>(c * 4294967040.0f))) * (1.0f / 32768.0f);
         const float w = static_cast<float>(sine(static_cast<uint32_t>(u * 2147483648.0f))) * (1.0f / 32768.0f);
         return static_cast<int32_t>(sn * w * w * 24000.0f);
+    }
+    void pulsar_start() { if (pu_fresh_) { pu_inv_ = pu_inv_t_; pu_n_ = pu_n_t_; pu_fresh_ = false; } }      // (an engine started: at once)
+    int32_t pulsar(uint32_t inc) {
+        ph_[0] += inc;
+        if (ph_[0] < inc) { pu_inv_ = pu_inv_t_; pu_n_ = pu_n_t_; }
+        return pulsar_at(ph_[0], pu_inv_, pu_n_);
+    }
+    // (a steady block: the phase and the pulsaret in locals, the samples up to the next period's start found once, not tested each)
+    void pulsar_block(q15 *out, int n, uint32_t inc, q15 lv) {
+        uint32_t ph = ph_[0];
+        float inv = pu_inv_, cycles = pu_n_;
+        int i = 0;
+        while (i < n) {
+            const uint32_t before = inc ? (0xFFFFFFFFu - ph) / inc : 0xFFFFFFFFu;         // increments that do not wrap the phase
+            const int end = before >= static_cast<uint32_t>(n - i) ? n : i + static_cast<int>(before);
+            for (; i < end; i++) { ph += inc; out[i] = mul15(sat16(pulsar_at(ph, inv, cycles)), lv); }
+            if (i < n) {                                                                       // a period starts: the next pulsaret
+                ph += inc; inv = pu_inv_t_; cycles = pu_n_t_;
+                out[i] = mul15(sat16(pulsar_at(ph, inv, cycles)), lv);
+                i++;
+            }
+        }
+        ph_[0] = ph; pu_inv_ = inv; pu_n_ = cycles;
     }
 
     // TONEW: nine sines of a tonewheel organ's drawbars (16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1 1/3' 1'), all multiples of half the pitch, each a table
@@ -869,10 +915,35 @@ private:
         const float g = 1.0f / pk;
         for (int i = 0; i < kTerN * kTerN; i++) z[i] *= g;
     }
+    // The orbit moves to where prepare() put it along a line over the block (it jumped there once a block: clicks)
+    void terra_line(int n) {
+        if (te_fresh_) { te_er_ = te_tr_; te_ecx_ = te_tcx_; te_ecy_ = te_tcy_; te_fresh_ = false; }
+        te_r_ = te_er_; te_cx_ = te_ecx_; te_cy_ = te_ecy_;                  // (where the last block went, exactly)
+        te_moving_ = te_tr_ != te_er_ || te_tcx_ != te_ecx_ || te_tcy_ != te_ecy_;
+        if (!te_moving_) return;
+        const float k = 1.0f / static_cast<float>(n);
+        te_dr_ = (te_tr_ - te_r_) * k; te_dcx_ = (te_tcx_ - te_cx_) * k; te_dcy_ = (te_tcy_ - te_cy_) * k;
+        te_er_ = te_tr_; te_ecx_ = te_tcx_; te_ecy_ = te_tcy_;
+    }
     int32_t terra(uint32_t inc) {
-        ph_[0] += inc;
-        const float c = static_cast<float>(sine(ph_[0] + 0x40000000u)) * (1.0f / 32768.0f), sn = static_cast<float>(sine(ph_[0])) * (1.0f / 32768.0f);
-        const float u = (1.0f + te_cx_ + te_r_ * c) * static_cast<float>(kTerN), v = (1.0f + te_cy_ + te_r_ * sn) * static_cast<float>(kTerN);
+        if (te_moving_) { te_r_ += te_dr_; te_cx_ += te_dcx_; te_cy_ += te_dcy_; }
+        return terra_at(ph_[0] += inc, te_r_, te_cx_, te_cy_);
+    }
+    template <bool Moving>
+    void terra_block(q15 *out, int n, uint32_t inc, q15 lv) {
+        uint32_t ph = ph_[0];
+        float r = te_r_, cx = te_cx_, cy = te_cy_;
+        const float dr = te_dr_, dcx = te_dcx_, dcy = te_dcy_;
+        for (int i = 0; i < n; i++) {
+            if (Moving) { r += dr; cx += dcx; cy += dcy; }
+            out[i] = mul15(sat16(terra_at(ph += inc, r, cx, cy)), lv);
+        }
+        ph_[0] = ph; te_r_ = r; te_cx_ = cx; te_cy_ = cy;
+    }
+    // (the orbit's radius r, its centre cx, cy)
+    SC_INLINE int32_t terra_at(uint32_t ph, float r, float cx, float cy) {
+        const float c = static_cast<float>(sine(ph + 0x40000000u)) * (1.0f / 32768.0f), sn = static_cast<float>(sine(ph)) * (1.0f / 32768.0f);
+        const float u = (1.0f + cx + r * c) * static_cast<float>(kTerN), v = (1.0f + cy + r * sn) * static_cast<float>(kTerN);
         const int ix = static_cast<int>(u), iy = static_cast<int>(v);
         const float fx = u - static_cast<float>(ix), fy = v - static_cast<float>(iy);
         const float *z = fs();
@@ -1001,12 +1072,17 @@ private:
     uint64_t row_ = 1;
     // PULSAR, TONEW, FOF, TERRA, SCAN, WIND, FOLEY
     int scratch_owner_ = -1, wd_w_ = 0, fo_cnt_ = 0;
-    float pu_inv_ = 1.0f, pu_n_ = 2.0f;
+    float pu_inv_ = 1.0f, pu_n_ = 2.0f, pu_inv_t_ = 1.0f, pu_n_t_ = 2.0f;     // (the pulsaret playing, the next one's)
+    bool pu_fresh_ = true, te_fresh_ = true;                  // (an engine started: its first values are taken at once)
+    BlockGlide tg_, mg_;                                      // Timbre, Morph (with their modulation)
     const int16_t *tw_tab_ = nullptr;                    // the drawbars fully in, as one wave (nullptr: a high note, each its own sine)
     int32_t tw_a_[kDrawbars] = {}, tw_sum_ = 0, tw_n_ = 0, tw_click_ = 0, tw_leak_ = 0, tw_ck_ = 0;    // tw_n_ sines beside it (the one partly in)
     uint8_t tw_mul_[kDrawbars] = {};
     float fof_rc_[4] = {}, fof_rs_[4] = {}, fof_a_[4] = {}, fof_x_[4] = {}, fof_y_[4] = {};
     float te_r_ = 0.25f, te_cx_ = 0.5f, te_cy_ = 0.5f, te_dx_ = 0.0f, te_dy_ = 0.0f;
+    float te_tr_ = 0.25f, te_tcx_ = 0.5f, te_tcy_ = 0.5f, te_dr_ = 0.0f, te_dcx_ = 0.0f, te_dcy_ = 0.0f;     // (where the orbit goes, its step a sample)
+    float te_er_ = 0.25f, te_ecx_ = 0.5f, te_ecy_ = 0.5f;     // (where this block ends)
+    bool te_moving_ = false;
     float sc_k_ = 0.3f, sc_damp_ = 0.01f, sc_period_ = 100.0f, sc_count_ = 0.0f;
     float wd_a_ = 0.6f, wd_len_ = 100.0f, wd_breath_ = 0.6f, wd_lp_ = 0.0f, wd_env_ = 0.0f, wd_dx_ = 0.0f, wd_dy_ = 0.0f;
     float fo_rain_ = 1.0f, fo_wind_ = 0.0f, fo_fire_ = 0.0f, fo_crk_ = 0.0f, fo_int_ = 0.5f, fo_wc_ = 0.05f, fo_l1_ = 0.0f, fo_l2_ = 0.0f, fo_l3_ = 0.0f;

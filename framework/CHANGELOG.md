@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-10: GENDY no longer clicks
+
+`osc_engines.cpp`: the walk moves every breakpoint at the end of a cycle, point 0 included, while the last segment is heading
+for it, so the wave jumped once a cycle (up to Timbre x 0.5 of full scale: clicks from about 30 % on low notes). A segment now
+starts where the previous one ended; the moved point 0 is used from the next cycle. Tried on HWV2: no more clicks.
+
 ## 2026-12-10: the desktop program in one window, drawn like the real board
 
 The simulator's two windows (the screen, borderless, dragged along by the panel window) are one: the board's front at its

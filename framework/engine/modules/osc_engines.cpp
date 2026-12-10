@@ -746,8 +746,10 @@ private:
         gd_t_ += gd_inv_;
         if (gd_t_ >= 1.0f) {
             gd_t_ -= 1.0f;
+            const float end = gd_a1_;                                                         // the walk moves point 0 under the last segment:
             if (++gd_seg_ == kGenN) { gd_seg_ = 0; gendy_walk(); }
             gendy_begin(inc);
+            gd_a0_ = end;                                                                     // start where the wave is, or it jumps once a cycle
         }
         const float o = y - gd_x_ + 0.995f * gd_y_;                                          // the walk drifts: a DC blocker (about 35 Hz)
         gd_x_ = y; gd_y_ = o;

@@ -56,7 +56,7 @@ on the hardware.
   green, orange, red with what the synth plays, as on the board. The desktop's own
   board (`-Board panel`) looks the same.
 - **Parts that look like parts**: keycaps seen from above, the whole cap lit by its LED; soft-touch encoders;
-  soft-touch pots of a translucent plastic that their LED lights from inside. The LEDs show as light, brighter than a screen's
+  knurled pots with a chamfered top and their line an insert at the edge, of a translucent plastic that their LED lights from inside. The LEDs show as light, brighter than a screen's
   colour of the same value, as a LED looks in real life.
 - **The PC keys are written on the keys as your keyboard labels them**: on an AZERTY keyboard A Z E R, Q S D F, W X C V (on QWERTY
   Q W E R, A S D F, Z X C V), then 1 2 3 4 and F1..F4; under the encoders and the buttons, their keys. The mouse over a part names it and its keys.

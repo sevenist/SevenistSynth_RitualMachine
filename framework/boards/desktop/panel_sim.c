@@ -137,21 +137,40 @@ static paint_rgb_t lit_matte(paint_rgb_t base, v3_t n, float amb, float dif, flo
     return paint_rgb(base.r * l + s, base.g * l + s, base.b * l + s);
 }
 
-// A pot: soft-touch, of a smoked translucent plastic. Its LED lights it from inside, brightest at its rim (the light crosses more of
-// it there); its line is painted: white on the dark knob, dark against the light.
+/* A pot, as on the groovebox (the user, 2026-12-10): a smoked translucent plastic, a flat top, a chamfer, a knurled side (its ridges
+ * turn with it); smoother than the encoders. Its LED lights it from inside, brightest at its rim (the light crosses more of it
+ * there). Its line is an inserted plastic piece at the edge, over the chamfer and the side, inside the knob's outline: white on the
+ * dark knob, dark against the light. */
+#define POT_TOP     0.62f                       // the flat top's radius (of the knob's)
+#define POT_CHAMFER 0.76f                       // the chamfer's outer edge; the knurled side beyond
+#define POT_RIDGES  24
+
 static paint_rgb_t pot(const knob_t *k, float u, float v, float rho) {
-    const float phi = rho < 0.72f ? rho * 0.12f : 0.09f + (rho - 0.72f) / 0.28f * 1.15f;
-    const v3_t n = tilt(u, v, rho, phi);
-    paint_rgb_t c = lit_matte(paint_rgb(0.15f, 0.155f, 0.17f), n, 0.34f, 1.0f, 0.10f, 16.0f);
+    v3_t n;
+    float face = 1.0f;                                              // how much of the light gets out (the ridges' grooves less)
+    if (rho < POT_TOP) n = tilt(u, v, rho, rho * 0.05f);
+    else if (rho < POT_CHAMFER) n = tilt(u, v, rho, 0.70f);
+    else {                                                          // the side: each ridge two facets, facing either way round
+        const float theta = atan2f(v, u), f = (theta - k->turn) * (float)POT_RIDGES / (2.0f * PI_F), ph = f - floorf(f);
+        const float az = theta + (ph < 0.5f ? 0.55f : -0.55f), phi = 1.10f;
+        n = (v3_t){cosf(az) * sinf(phi), sinf(az) * sinf(phi), cosf(phi)};
+        const float edge = fminf(fminf(ph, fabsf(ph - 0.5f)), 1.0f - ph);   // 0 at a groove or a crest
+        face = 0.78f + 0.22f * smooth(0.0f, 0.12f, edge);
+    }
+    paint_rgb_t c = paint_scale(lit_matte(paint_rgb(0.15f, 0.155f, 0.17f), n, 0.34f, 1.0f, 0.24f, 38.0f), face);
     float glow = 0.0f;
     if (k->lit) {
-        glow = 0.50f + 0.45f * smooth(0.45f, 1.0f, rho) + 0.12f * (1.0f - rho);
-        c = add_rgb(paint_scale(c, 0.45f), paint_scale(k->led, glow * (0.80f + 0.25f * diffuse(n))));
-        c = add_rgb(c, paint_grey(0.08f * specular(n, 16.0f)));
+        glow = 0.50f + 0.45f * smooth(0.45f, 1.0f, rho) + 0.12f * (1.0f - rho) + (rho >= POT_TOP && rho < POT_CHAMFER ? 0.10f : 0.0f);
+        c = add_rgb(paint_scale(c, 0.45f), paint_scale(k->led, glow * face * (0.80f + 0.25f * diffuse(n))));
+        c = add_rgb(c, paint_grey(0.18f * specular(n, 38.0f)));
     }
     const float lum = k->lit ? (0.3f * k->led.r + 0.59f * k->led.g + 0.11f * k->led.b) * glow : 0.0f;
-    const paint_rgb_t line = paint_mix(paint_grey(0.92f), paint_grey(0.07f), smooth(0.20f, 0.45f, lum));
-    return paint_mix(c, line, mark(k, u, v, 0.16f, 0.80f, 0.07f));
+    paint_rgb_t line = paint_mix(paint_grey(0.92f), paint_grey(0.07f), smooth(0.40f, 0.46f, lum));   // white or dark, not grey
+    if (rho >= POT_TOP) {                                           // the insert follows the chamfer and the side: lit as they are
+        const v3_t m = rho < POT_CHAMFER ? tilt(u, v, rho, 0.70f) : tilt(u, v, rho, 1.10f);
+        line = paint_scale(line, 0.72f + 0.38f * diffuse(m));
+    }
+    return paint_mix(c, line, mark(k, u, v, POT_TOP + 0.02f, 0.97f, 0.075f + 0.5f / k->R));
 }
 
 // An encoder: soft-touch black rubber, a plain side, a white dot.
@@ -485,7 +504,11 @@ static void draw_round(const sim_part_t *p, bool encoder, float turn) {
     const led_color_t l = SIM_CONTROLS[p->ctl].led ? leds_sim_get(p->ctl) : (led_color_t){0, 0, 0};
     const bool pressed = is_down(p->sw);
     paint_shadow(&cv, cx - R + S * 0.35f, cy - R + S * 0.7f, cx + R + S * 0.35f, cy + R + S * 0.7f, R, S * 1.6f, 0.6f);
-    if (led_lit(l)) paint_glow(&cv, cx, cy, R * 0.9f, R + S * 3.2f, led_light(l), 0.55f);
+    if (led_lit(l)) {                                               // a bright LED lights the case around (a dim one does not show)
+        const paint_rgb_t light = led_light(l);
+        const float lum = 0.3f * light.r + 0.59f * light.g + 0.11f * light.b, strength = 0.40f * smooth(0.40f, 0.90f, lum);
+        if (strength > 0.0f) paint_glow(&cv, cx, cy, R, R + S * 6.0f, light, strength);
+    }
     const knob_t k = {cx, cy, pressed ? R * 0.97f : R, turn, encoder, pressed, led_lit(l), led_light(l)};
     paint_area(&cv, cx - R - 1.0f, cy - R - 1.0f, cx + R + 1.0f, cy + R + 1.0f, knob_shader, &k);
 }

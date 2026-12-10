@@ -15,7 +15,7 @@ proportions, painted at the window's size, with the screen in it.
   `HWV1_SCREEN_PLACE` (a corner on the grid). `HWV2_SCREEN_PLACE` and `PANEL_SCREEN_PLACE` are gone.
 - `boards/desktop/sim_paint.c` (new): a small software painter (smooth shapes, light, shadow, the 5 x 7 font, a clip).
 - `panel_sim.c` paints the board at the window's size: the case, keycaps seen from above lit whole by their LED, soft-touch
-  encoders, soft-touch translucent pots lit from inside (the user's pick of four looks), the joystick, the
+  encoders, translucent pots lit from inside, knurled, with a chamfered top (as on the groovebox), the joystick, the
   buttons (B1..B3 flat on top). The VU meter plays as on HWV2: its six LEDs behind the light pipe (`DECO_VU`), green, orange, red,
   lit by the peak of what the audio output plays (`audio_out_sim_peak`), with the board's levels and fall (`hwv2_layout.h`, which
   now holds the meter's colours too: `kHwv2VuColors`). LED colours go through a gamma of 1 / 2.2: a LED looks brighter than a screen's colour of the same value. The background

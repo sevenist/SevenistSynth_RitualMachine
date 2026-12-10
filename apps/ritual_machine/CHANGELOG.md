@@ -2,7 +2,7 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
-## beta 2.0 (2026-12-09)
+## beta 2.0 (2026-12-10)
 
 The third beta, and the first for the second prototype (HWV2, the GRV-mini board): its flashable image and the simulator are on
 the release page. Everything since beta 1.1 is in the dated entries below; the main lines:
@@ -10,9 +10,11 @@ the release page. Everything since beta 1.1 is in the dated entries below; the m
 - **The second prototype**: a 128 x 160 colour screen, an ES8388 codec (line out, microphone inputs), 8 pots with LEDs, two
   encoders. Its line out is raised by an output limiter (SETUP > MACHINE > Limit).
 - **Free routing** (ADR-054): the synth's rack is a graph of up to 24 modules and 48 cables, edited on one floating node map at
-  three zooms; the amp is a Gain module and an envelope. The old row editor is gone (ADR-052).
+  three zooms; the amp is a Gain module and an envelope; a cable into a Mixer chooses its input. The old row editor is gone
+  (ADR-052).
 - **New modules**: an envelope follower (EF), Gain (GN), Glitch (GL), a Mixer (MX), a Limiter (LM), a second reverb (Hadamard,
-  HD), the SubH and Byte waves, Strings MULTI; the Saturator's Crush and Decim fixed; most oscillators much cheaper.
+  HD), the SubH and Byte waves, Strings MULTI; the Saturator's Crush and Decim fixed; most oscillators much cheaper, and none
+  clicks any more when its Timbre, Morph or pulse width moves.
 - **The Input sound type**: the microphone through the rack, and recorded (ADR-053).
 - **A sound per engine, 16 macros (12 of the sound, 4 global), key layouts of four pages, scales** (ADR-055); a Shift + Mod
   layer; the pots say what they do; LED roles for every key function, the LEDs' brightness.

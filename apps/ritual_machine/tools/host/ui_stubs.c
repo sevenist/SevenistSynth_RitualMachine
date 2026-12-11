@@ -29,6 +29,10 @@ int audio_osc_preview(int m, float t, float mo, float h, int period, int16_t *ou
     (void)m; (void)t; (void)mo; (void)h; (void)period; (void)out; (void)n;
     return 0;
 }
+int audio_engine_preview(int e, float t, float mo, int period, int16_t *out, int n, int *per) {   // (the same: the engine's name)
+    (void)e; (void)t; (void)mo; (void)period; (void)out; (void)n; (void)per;
+    return 0;
+}
 bool audio_sample_info(int i, audio_sample_info_t *o) {
     if (i < 0 || i >= 3 + stub_listed) return false;
     memset(o, 0, sizeof *o);

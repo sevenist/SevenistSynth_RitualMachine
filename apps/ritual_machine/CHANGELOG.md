@@ -47,12 +47,20 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
-## 2026-12-11: GENDY without clicks; the scope tap's cost measured
+## 2026-12-11: GENDY without clicks; the engines' pictures are their real sound
 
 - **GENDY no longer clicks** above about 30 % Timbre (most heard on low notes): the wave jumped once a cycle.
+- **The oscillator's picture shows what the engine really plays** (Karp .. SubH), as the Mutable models' already did: rendered by
+  the engine at the values you set, in place of a drawing that only moved the same way. Each engine is shown the way that suits
+  it: a wave a few periods long; GENDY, Rossl, CA, Terra, Scan and Wind later in the note, once they have changed; Karp and Modal
+  their decay; Dust, Foley and Byte a longer stretch; SubH as long as its lowest subharmonic. Every picture, the models' too, now
+  fills its box (the shape, whatever the level).
 
 ### For developers
 
+- `audio_engine_preview()` (`engine_synth_engine_preview`): the engines' picture, a fresh `OscEngines` in the bulk heap under the
+  host's lock, freed again. `ui_graphs.c draw_rendered` draws both it and the models from one 2 KB buffer; `draw_engine_preview`'s
+  sketches are gone (without an engine, ui_dump and the UI tests show the engine's name, as for the models).
 - `engine_synth_tap_osc(n)` / `engine_synth_tap_read()`: the engine's scope tap on the n-th oscillator of the sound (OscEngines, Osc,
   the MI models), for a live picture of the signal. In the `hwv2_perf` build, `perf tap N | off` turns it on with a reader on core 0
   at 30 Hz: measured on HWV2 (patch startup, chord 6) +386 cycles a block, 0.22 % of the budget, no module slower.

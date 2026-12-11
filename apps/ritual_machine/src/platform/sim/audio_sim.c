@@ -61,6 +61,7 @@ void audio_build_patch(const rack_t *r, const synth_params_t *p) { input_follow(
 int audio_sample_count(void)                                     { return engine_synth_sample_count(); }
 bool audio_sample_info(int i, audio_sample_info_t *out)         { return engine_synth_sample_info(i, out); }
 int audio_osc_preview(int m, float t, float mo, float h, int period, int16_t *out, int n) { return engine_synth_osc_preview(m, t, mo, h, period, out, n); }
+int audio_engine_preview(int e, float t, float mo, int period, int16_t *out, int n, int *per) { return engine_synth_engine_preview(e, t, mo, period, out, n, per); }
 int sim_samples_find(const char *name);
 int sim_samples_use(const char *name);
 int sim_samples_dir_open(const char *dir);

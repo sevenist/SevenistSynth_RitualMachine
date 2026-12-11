@@ -26,148 +26,57 @@ void draw_wave(u8g2_t *g, gui_rect_t box, int wave, float pulse_width, float cyc
     }
 }
 
-// The Mutable Instruments models (rack Wav >= OC_FIRST_MI): the model itself, rendered by the engine (audio_osc_preview) and kept until one of
-// its values changes. A periodic model shows `cycles` periods; a struck one its decay (the peak of each pixel column's slice of 4096 samples rendered,
-// ~90 ms at 44.1 kHz).
-// Without an engine (ui_dump, the UI tests) the model's name.
-void draw_mi_preview(u8g2_t *g, gui_rect_t box, int model, float timbre, float morph, float harm, float cycles, const char *name) {
+// The rendered oscillators: the Mutable Instruments models (src 0, rack Wav >= OC_FIRST_MI, audio_osc_preview) and the engines (src 1,
+// OC_FIRST_ENGINE.., audio_engine_preview), rendered by the engine itself and kept until one of their values changes (one 2 KB buffer for
+// both: one picture is shown at a time). Scaled to fill the box: the levels of the models and engines differ, the picture is the shape
+// (silence stays flat). A wave shows `cycles` of its picture's period (the last ones rendered); a decay the peak of each pixel column's
+// slice of the 4096 samples rendered (~90 ms at 44.1 kHz); noise, pulses or a slow pattern each column's span (min .. max).
+// Without an engine (ui_dump, the UI tests) the name.
+static void draw_rendered(u8g2_t *g, gui_rect_t box, int src, int model, float timbre, float morph, float harm, float cycles, const char *name) {
     enum { P = 64, N = 1024 };                                                    // period of the rendered pitch (689 Hz at 44.1 kHz), samples (2 KB)
     static int16_t buf[N];
-    static int kind = -1, c_model = -1;
+    static int kind = -1, periods = 1, c_src = -1, c_model = -1;
     static float c_t, c_m, c_h;
-    if (model != c_model || timbre != c_t || morph != c_m || harm != c_h) {
-        kind = audio_osc_preview(model, timbre, morph, harm, P, buf, N);
-        c_model = model; c_t = timbre; c_m = morph; c_h = harm;
+    if (src != c_src || model != c_model || timbre != c_t || morph != c_m || harm != c_h) {
+        periods = 1;
+        kind = src ? audio_engine_preview(model, timbre, morph, P, buf, N, &periods) : audio_osc_preview(model, timbre, morph, harm, P, buf, N);
+        c_src = src; c_model = model; c_t = timbre; c_m = morph; c_h = harm;
     }
     if (kind <= 0) { gui_draw_text_centered(g, box, name); return; }
     const int cy = box.y + box.h / 2, amp = box.h / 2 - 3, w = box.w - 2;
-    if (kind == 2) {
+    int span = N;
+    if (kind == 1) {
+        span = (int)(cycles * (float)(P * (periods > 0 ? periods : 1)));
+        if (span < 2) span = 2;
+        if (span > N) span = N;
+    }
+    int pk = 0;                                                                   // the peak of what is shown: the scale
+    for (int i = N - span; i < N; i++) { const int a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > pk) pk = a; }
+    const int den = pk >= 64 ? pk : 32768;
+    if (kind == 2 || kind == 3) {
         for (int x = 0; x < w; x++) {
-            int pk = 0;
-            for (int i = x * N / w; i < (x + 1) * N / w; i++) { const int a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > pk) pk = a; }
-            const int h = pk * amp / 32768;
-            u8g2_DrawVLine(g, box.x + 1 + x, cy - h, 2 * h + 1);
+            int lo = 0, hi = 0;
+            for (int i = x * N / w; i < (x + 1) * N / w; i++) { if (buf[i] < lo) lo = buf[i]; if (buf[i] > hi) hi = buf[i]; }
+            if (kind == 2) { hi = hi > -lo ? hi : -lo; lo = -hi; }                // (a decay: symmetric, its envelope)
+            const int y0 = cy - hi * amp / den, y1 = cy - lo * amp / den;
+            u8g2_DrawVLine(g, box.x + 1 + x, y0, y1 - y0 + 1);
         }
         return;
     }
-    int span = (int)(cycles * P);
-    if (span < 2) span = 2;
-    if (span > N) span = N;
     int px = 0, py = 0;
     for (int i = 0; i < w; i++) {
-        const int x = box.x + 1 + i, y = cy - buf[N - span + i * span / w] * amp / 32768;
+        const int x = box.x + 1 + i, y = cy - buf[N - span + i * span / w] * amp / den;
         if (i > 0) u8g2_DrawLine(g, px, py, x, y);
         px = x; py = y;
     }
 }
 
-// A sketch of what an oscillator engine does with its two controls (timbre and morph in 0..1): not the real signal, but it moves the same way.
-void draw_engine_preview(u8g2_t *g, gui_rect_t box, int engine, float timbre, float morph, float cycles) {
-    const int cy = box.y + box.h / 2, amp = box.h / 2 - 3, w = box.w - 2;
-    int px = 0, py = 0;
-    for (int i = 0; i < w; i++) {
-        const float t = (float)i / (float)w, ph = 2.0f * PI_F * cycles * t;         // `cycles` periods
-        float v = 0;
-        switch (engine) {
-            case 0: {                                                                // string: a saw-like pluck decaying slower with morph
-                for (int k = 1; k <= 6; k++) v += sinf((float)k * ph) / (float)k * (0.35f + timbre);
-                v *= 0.55f * expf(-t * (4.5f - 4.0f * morph));
-            } break;
-            case 1: {                                                                // modes: harmonic -> bell ratios with timbre
-                for (int k = 1; k <= 4; k++) {
-                    float r = (float)k + ((k == 1 ? 1.0f : k == 2 ? 2.76f : k == 3 ? 5.4f : 8.93f) - (float)k) * timbre;
-                    v += sinf(r * ph * 0.6f) / (float)k * expf(-t * (5.0f - 3.0f * morph) * (1.0f + 0.5f * (float)k));
-                }
-                v *= 0.9f;
-            } break;
-            case 2: v = sinf(ph + 6.0f * timbre * sinf(ph * (0.5f + 3.5f * morph) * 2.0f)); break;
-            case 3: v = sinf((1.0f + 7.0f * timbre) * ((1.0f - morph) * sinf(ph) + morph * (fmodf(ph / (2 * PI_F), 1.0f) * 2.0f - 1.0f))); break;
-            case 4: {
-                float s = 0;
-                for (int k = -1; k <= 1; k++) { float p = ph * (1.0f + (float)k * 0.08f * timbre) / (2 * PI_F); s += (fmodf(p, 1.0f) * 2.0f - 1.0f); }
-                v = s / 3.0f * (0.6f + 0.4f * morph);
-            } break;
-            case 5: {                                                                // a damped formant ring after every glottal pulse
-                const float u = fmodf(t * cycles, 1.0f);
-                v = sinf(u * (6.0f + 18.0f * (1.0f - timbre)) * 2 * PI_F) * expf(-u * (6.0f - 4.5f * morph));
-            } break;
-            case 6: for (int k = 1; k <= 8; k++) v += sinf((float)k * ph) * powf((float)k, -(2.0f - 1.8f * timbre)) * ((k & 1) ? 1.0f : 1.0f - morph); v *= 0.8f; break;
-            case 8: {                                                                // strings: a detuned pair of saw / pulse / triangle (morph thirds)
-                for (int k = -1; k <= 1; k += 2) {
-                    const float p = fmodf(ph * (1.0f + (float)k * 0.03f * timbre) / (2 * PI_F), 1.0f);
-                    v += morph < 0.34f ? 2.0f * p - 1.0f : (morph < 0.67f ? (p < 0.5f ? 1.0f : -1.0f) : 4.0f * fabsf(p - 0.5f) - 1.0f);
-                }
-                v *= 0.5f;
-            } break;
-            case 9: {                                                                // gendy: 12 breakpoints, walking more with timbre / morph
-                const float seg = t * 12.0f;
-                const int i = (int)seg;
-                const float u = seg - (float)i;
-                const float a0 = sinf((float)i * 0.5236f) + timbre * sinf((float)(i * 7 + 3) * 1.7f), a1 = sinf((float)(i + 1) * 0.5236f) + timbre * sinf((float)((i + 1) * 7 + 3) * 1.7f);
-                v = (a0 + (a1 - a0) * u) * 0.6f * (1.0f + morph * 0.3f * sinf(ph * 0.5f));
-            } break;
-            case 10: {                                                               // rossl: a loop with a second, smaller one growing with morph, the spike with timbre
-                v = 0.7f * sinf(ph) + 0.4f * morph * sinf(ph * 0.5f) + timbre * 0.9f * powf(fmaxf(sinf(ph - 1.2f), 0.0f), 6.0f);
-            } break;
-            case 11: {                                                               // ca: a smoothed row of cells (the rule from timbre)
-                const int cell = (int)(fmodf(t * cycles, 1.0f) * 16.0f);
-                float s = 0;
-                for (int k = -1; k <= 1; k++) s += (((uint32_t)((cell + k) * 2654435761u + (uint32_t)(timbre * 8.0f) * 40503u) >> 29) & 1) ? 1.0f : -1.0f;
-                v = s / 3.0f;
-            } break;
-            case 12: {                                                               // pulsar: a windowed burst of cycles, then silence
-                const float duty = 0.04f + 0.96f * timbre, u = fmodf(t * cycles, 1.0f) / duty;
-                if (u < 1.0f) { const float w = sinf(PI_F * u); v = sinf(2.0f * PI_F * u * (0.5f + 15.5f * morph * morph)) * w * w; }
-            } break;
-            case 13: {                                                               // tonewheel: the drawbars (8' then up) as timbre grows
-                static const int mul[9] = {2, 1, 4, 3, 8, 6, 16, 12, 20};
-                float s = 0, n = 0;
-                for (int j = 0; j < 9; j++) { const float l = fminf(fmaxf(timbre * 8.0f - (float)j + 1.0f, 0.0f), 1.0f); s += l * sinf(0.5f * (float)mul[j] * ph); n += l; }
-                v = n > 0 ? s / n * 1.4f : 0.0f;
-            } break;
-            case 14: {                                                               // fof: a damped formant ring after every pulse
-                const float u = fmodf(t * cycles, 1.0f);
-                v = sinf(u * (6.0f + 18.0f * (1.0f - timbre)) * 2 * PI_F) * expf(-u * (14.0f - 11.0f * morph));
-            } break;
-            case 15: v = 0.6f * sinf(ph + 4.0f * timbre * sinf(ph * 2.0f + 5.0f * morph)) + 0.4f * sinf(2.0f * ph + 6.0f * timbre * cosf(ph + 3.0f * morph)); break;   // terrain: an orbit across a surface
-            case 16: {                                                               // scan: a chain's wave, rippling slowly
-                for (int k = 1; k <= 4; k++) v += sinf((float)k * ph + (float)k * 2.0f * morph) / (float)k;
-                v *= 0.7f;
-            } break;
-            case 17: {                                                               // wind: a reed's wave, more edge with the breath
-                const float s = sinf(ph);
-                v = fminf(fmaxf(s * (0.8f + 3.0f * timbre) + 0.3f * sinf(3.0f * ph) * morph, -0.8f), 0.8f) * 1.2f;
-            } break;
-            case 18: {                                                               // foley: noise with random bursts
-                const uint32_t h = (uint32_t)(i * 2654435761u) >> 20;
-                v = ((float)(h & 255) / 128.0f - 1.0f) * (0.2f + 0.6f * morph) * ((((uint32_t)(i / 6) * 40503u) >> 13) & 3 ? 0.35f : 1.0f);
-            } break;
-            case 19: {                                                               // bytebeat: an 8-bit staircase, its pattern from the formula
-                const uint32_t tt = (uint32_t)(t * 2048.0f), p = (uint32_t)(morph * 15.0f) + 1u;
-                const uint32_t b = (uint32_t)(timbre * 7.99f);
-                const uint32_t x = b & 1 ? tt * ((tt >> 5) | (tt >> (3 + p / 4))) : b & 2 ? tt & (tt >> (4 + p / 2)) : tt * ((p * 5 + 2) & (tt >> 6));
-                v = (float)(int)(x & 255u) / 128.0f - 1.0f;
-            } break;
-            case 20: {                                                               // subharmonics: the square and its three subs, mixed by morph
-                static const float div[8][3] = {{2, 3, 4}, {2, 4, 8}, {3, 4, 5}, {2, 3, 5}, {3, 5, 7}, {4, 6, 8}, {5, 7, 9}, {2, 8, 16}};
-                const float *d = div[(int)(timbre * 7.99f)];
-                float s = 0;
-                for (int k = 0; k < 3; k++) s += sinf(ph / d[k]) >= 0.0f ? 1.0f : -1.0f;
-                v = 0.65f * ((sinf(ph) >= 0.0f ? 1.0f : -1.0f) * (1.0f - morph) + s * morph / 2.2f);
-            } break;
-            default: {                                                               // dust: a few pings at pseudo-random places
-                const int cell = (int)(t * (4.0f + 28.0f * timbre));
-                const float u = t * (4.0f + 28.0f * timbre) - (float)cell;
-                const uint32_t h = (uint32_t)(cell * 2654435761u) >> 28;
-                if (h < 6) v = sinf(u * 20.0f) * expf(-u * (8.0f - 6.0f * morph)) * ((h & 1) ? 1.0f : -1.0f);
-            } break;
-        }
-        if (v > 1.0f) v = 1.0f;
-        if (v < -1.0f) v = -1.0f;
-        int x = box.x + 1 + i, y = cy - (int)(v * (float)amp);
-        if (i > 0) u8g2_DrawLine(g, px, py, x, y);
-        px = x; py = y;
-    }
+void draw_mi_preview(u8g2_t *g, gui_rect_t box, int model, float timbre, float morph, float harm, float cycles, const char *name) {
+    draw_rendered(g, box, 0, model, timbre, morph, harm, cycles, name);
+}
+
+void draw_engine_preview(u8g2_t *g, gui_rect_t box, int engine, float timbre, float morph, float cycles, const char *name) {
+    draw_rendered(g, box, 1, engine, timbre, morph, 0.0f, cycles, name);
 }
 
 // Progress 0..1 of a segment at phase p for a curve in percent (see engine/dsp/curve.h): + fast start / slow end, - the opposite.

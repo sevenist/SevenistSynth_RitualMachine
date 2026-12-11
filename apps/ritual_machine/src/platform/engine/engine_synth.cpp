@@ -804,6 +804,24 @@ int engine_synth_osc_preview(int model, float timbre, float morph, float harm, i
     return struck ? 2 : 1;
 }
 
+int engine_synth_engine_preview(int engine, float timbre, float morph, int period, int16_t *out, int n, int *periods) {
+    if (!ready() || engine < 0 || engine >= OSCX_ENGINES || period < 2 || n <= 0) return 0;
+    auto q = [](float v) { return static_cast<q15>(std::lround(std::fmax(0.0f, std::fmin(1.0f, v)) * 32767.0f)); };
+    const double hz = static_cast<double>(kSampleRate) / period;
+    const int32_t pitch = static_cast<int32_t>(std::lround((69.0 + 12.0 * std::log2(hz / 440.0)) * 256.0));
+    const OscxView view = oscx_preview_view(engine);
+    // a wave: after 8 periods; one that changes as it plays: 32 periods into the note; a decay from the strike; the long view: 4x the time
+    const int settle = view == OSCX_VIEW_DECAY ? 0 : (view == OSCX_VIEW_EVOLVING ? 32 : 8) * period;
+    const int decim = view == OSCX_VIEW_DECAY || view == OSCX_VIEW_LONG ? 4 : 1;
+    Synth &s = s_synth;
+    // (a fresh instance each time, in the bulk heap: the UI's thread builds the graphs from it too, under the same lock)
+    std::lock_guard<std::mutex> lk(s.mx);
+    Memory mem{&s.host.bulk_heap(), &s.host.bulk_heap(), nullptr};
+    if (!oscx_render_preview(mem, engine, q(timbre), q(morph), pitch, settle, decim, out, n)) return 0;
+    if (periods) *periods = oscx_preview_periods(engine, q(timbre), q(morph));
+    return view == OSCX_VIEW_DECAY ? 2 : (view == OSCX_VIEW_LONG ? 3 : 1);
+}
+
 bool engine_synth_sample_info(int index, audio_sample_info_t *out) {
     if (!ready()) return false;
     std::lock_guard<std::mutex> lk(s_synth.mx);

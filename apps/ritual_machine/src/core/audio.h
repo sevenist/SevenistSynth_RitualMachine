@@ -161,6 +161,11 @@ bool audio_sample_info(int index, audio_sample_info_t *out);
 // morph, harm 0..1. Returns 1 for a periodic model, 2 for a struck one (its decay was rendered), 0 when the platform has no engine (the UI then
 // shows the model's name).
 int  audio_osc_preview(int model, float timbre, float morph, float harm, int period, int16_t *out, int n);
+// The same for the engines (generator numbers OC_FIRST_ENGINE.., engine = number - OC_FIRST_ENGINE; framework osc_engines.h): the
+// engine alone from a new note, the same picture for the same values. Returns 1 for a wave (once it has settled; one that changes as
+// it plays, later in the note), its picture repeating every *periods periods; 2 for a decay (its first 4n samples, the peak of every 4);
+// 3 for noise, pulses or a slow pattern (4n samples, the peak of every 4: draw each column's span); 0 without an engine.
+int  audio_engine_preview(int engine, float timbre, float morph, int period, int16_t *out, int n, int *periods);
 bool audio_sample_prepare(int index);    // converts a pending .wav / .mp3 now (called when it is assigned); true when the file is ready to play
 void audio_preview(int index);           // the sample browser's preview: library sample `index` once, on its own, at its pitch (-1: stop)
 // The catalog by name: find = the index of the entry called `name`, -1 when it is not in the catalog. use = the same, and a file that

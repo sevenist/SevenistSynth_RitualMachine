@@ -50,4 +50,19 @@ extern uint32_t g_osc_prof[OSCX_ENGINES];
 #endif
 void register_osc_engines(Registry &reg);
 
+// The UI's picture of an engine: what it plays alone, not a sketch. oscx_preview_view says what to show of it.
+enum OscxView : int {
+    OSCX_VIEW_WAVE,             // a periodic wave: a few periods, once it has settled
+    OSCX_VIEW_EVOLVING,         // a wave that changes as it plays (GENDY's walk, the attractor, the automaton): a few periods, later in the note
+    OSCX_VIEW_DECAY,            // struck by the gate, decays by itself: the peaks over a longer time
+    OSCX_VIEW_LONG,             // noise, pulses, a pattern slower than the pitch: a longer stretch of the signal
+};
+OscxView oscx_preview_view(int engine);
+// How many of its periods make one period of the picture: 1, but SUBH with its subs in (Morph > 0) repeats at its lowest one.
+int oscx_preview_periods(int engine, q15 timbre, q15 morph);
+// Renders an engine alone for its picture, from a new voice with the gate held: a fresh instance each call (made in `mem`, freed
+// before it returns), so the same values give the same picture, the random ones included. `pitch`: q8 semitones (60 * 256 = C4).
+// `settle` samples are skipped, then `n` are written, each the largest of `decim` (a decay over a longer time). false: no memory.
+bool oscx_render_preview(Memory &mem, int engine, q15 timbre, q15 morph, int32_t pitch, int settle, int decim, q15 *out, int n);
+
 }  // namespace sc

@@ -22,6 +22,8 @@ constexpr int kKsLen = 2048;                         // string buffer: the lowes
 constexpr int kModes = 8, kHarm = 12, kSaws = 5;
 constexpr int kWgLen = 1024, kTerN = 32, kScN = 32;     // the float scratch (the Karplus buffer, 4 KB): waveguide, terrain, chain
 constexpr int kGenN = 12, kCaN = 64;                   // GENDY breakpoints; the automaton's cells
+// SUBH: the three subharmonic divisors, chosen by Timbre (eight sets)
+constexpr uint8_t kSubhSets[8][3] = {{2, 3, 4}, {2, 4, 8}, {3, 4, 5}, {2, 3, 5}, {3, 5, 7}, {4, 6, 8}, {5, 7, 9}, {2, 8, 16}};
 
 inline int32_t scaled(q15 m, int32_t range) { return static_cast<int32_t>((static_cast<int64_t>(m) * range) >> 15); }
 inline q15 clamp_unit(int32_t v) { return static_cast<q15>(v < 0 ? 0 : (v > 32767 ? 32767 : v)); }
@@ -435,8 +437,7 @@ private:
                 bb_inc_ = static_cast<uint32_t>((static_cast<uint64_t>(inc) * 2003970u) >> 32);        // t per sample, Q16: 8 kHz x f / 261.63 Hz
                 break;
             case OSCX_SUBH: {
-                static const uint8_t sets[8][3] = {{2, 3, 4}, {2, 4, 8}, {3, 4, 5}, {2, 3, 5}, {3, 5, 7}, {4, 6, 8}, {5, 7, 9}, {2, 8, 16}};
-                const uint8_t *d = sets[(timbre >> 12) & 7];
+                const uint8_t *d = kSubhSets[(timbre >> 12) & 7];
                 for (int k = 0; k < 3; k++) {
                     sh_n_[k] = d[k];
                     sh_rcp_[k] = 0xFFFFFFFFu / d[k];                                                   // one sub cycle in base phase units / n
@@ -1119,5 +1120,51 @@ uint32_t g_osc_prof[OSCX_ENGINES];
 #endif
 
 void register_osc_engines(Registry &r) { r.add(T_OSCX, type_of<OscEngines>()); }
+
+OscxView oscx_preview_view(int engine) {
+    switch (engine) {
+        case OSCX_KARP: case OSCX_MODAL: return OSCX_VIEW_DECAY;
+        case OSCX_GENDY: case OSCX_ROSSL: case OSCX_CA: case OSCX_SCAN: case OSCX_TERRA: case OSCX_WIND: return OSCX_VIEW_EVOLVING;
+        case OSCX_DUST: case OSCX_FOLEY: case OSCX_BYTE: return OSCX_VIEW_LONG;
+        default: return OSCX_VIEW_WAVE;
+    }
+}
+
+int oscx_preview_periods(int engine, q15 timbre, q15 morph) {
+    if (engine != OSCX_SUBH || morph <= 0) return 1;
+    const uint8_t *d = kSubhSets[(timbre >> 12) & 7];
+    return d[0] > d[1] ? (d[0] > d[2] ? d[0] : d[2]) : (d[1] > d[2] ? d[1] : d[2]);
+}
+
+bool oscx_render_preview(Memory &mem, int engine, q15 timbre, q15 morph, int32_t pitch, int settle, int decim, q15 *out, int n) {
+    Module *m = create_module<OscEngines>(mem);
+    if (!m) return false;
+    m->set_param(OSCX_ENGINE, engine);
+    m->set_param(OSCX_PITCH, pitch);
+    m->set_param(OSCX_TIMBRE, timbre);
+    m->set_param(OSCX_MORPH, morph);
+    m->set_param(OSCX_LEVEL, kUnity);
+    m->reset();
+    q15 cv[kBlock] = {}, gate[kBlock], buf[kBlock];
+    for (int i = 0; i < kBlock; i++) gate[i] = kUnity;
+    Ports p{};
+    p.in[0] = cv; p.in[1] = gate; p.out[0] = buf;
+    ProcessCtx ctx{};
+    ctx.frames = kBlock;
+    if (decim < 1) decim = 1;
+    const int total = n * decim;
+    for (int i = 0; i < n; i++) out[i] = 0;
+    for (int done = -settle; done < total; done += kBlock) {
+        m->process(ctx, p);
+        for (int i = 0; i < kBlock; i++) {
+            const int k = done + i;
+            if (k < 0 || k >= total) continue;
+            q15 &o = out[k / decim];
+            if (k % decim == 0 || (buf[i] < 0 ? -buf[i] : buf[i]) > (o < 0 ? -o : o)) o = buf[i];
+        }
+    }
+    destroy_module(*mem.fast, m);
+    return true;
+}
 
 }  // namespace sc

@@ -515,12 +515,12 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
                 draw_wave(g, box, lfo_wave[(int)ms->v[MP_LF_SHAPE]], 0.5f, st->wave_cycles);
             } else {
                 const int gen = rack_wave_id((int)ms->v[MP_OC_WAVE]);                  // the generator's own number
-                if (gen >= OC_FIRST_MI) {
+                if (gen >= OC_FIRST_ENGINE) {                                          // the models and the engines: rendered by the engine
                     char nm[16];
                     rack_mparam_format(ms, MP_OC_WAVE, nm, sizeof nm);
-                    draw_mi_preview(g, box, gen - OC_FIRST_MI, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], ms->v[MP_OC_HARM], st->wave_cycles, nm);
-                } else if (gen >= OC_FIRST_ENGINE) draw_engine_preview(g, box, gen - OC_FIRST_ENGINE, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], st->wave_cycles);
-                else draw_wave(g, box, gen, ms->v[MP_OC_PW], st->wave_cycles);
+                    if (gen >= OC_FIRST_MI) draw_mi_preview(g, box, gen - OC_FIRST_MI, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], ms->v[MP_OC_HARM], st->wave_cycles, nm);
+                    else draw_engine_preview(g, box, gen - OC_FIRST_ENGINE, ms->v[MP_OC_PW], ms->v[MP_OC_MORPH], st->wave_cycles, nm);
+                } else draw_wave(g, box, gen, ms->v[MP_OC_PW], st->wave_cycles);
             }
             break;
         case GRAPH_EG:      draw_eg_graph(g, box, ms, ui->eg_pt); break;

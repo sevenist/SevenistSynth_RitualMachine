@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-11: the engines rendered for the UI's picture
+
+`osc_engines.h`: `oscx_render_preview(mem, engine, timbre, morph, pitch, settle, decim, out, n)` renders an engine alone from a new
+note (a fresh instance made in `mem` and freed: the same values give the same picture, the random engines included);
+`oscx_preview_view(engine)` says what to show (a wave, one that changes as it plays, a decay, a long stretch) and
+`oscx_preview_periods` how many periods make one of the picture's (SUBH: its lowest subharmonic). SUBH's divisor sets are a table
+of the file (`kSubhSets`). The engines' code is unchanged: every `OscEngines` function compiles to the same instructions.
+
 ## 2026-12-11: the engine's scope tap
 
 `Engine::set_tap(node_id)` copies a node's first output (of the voice started last, for a voice node; a float block as q15) into a

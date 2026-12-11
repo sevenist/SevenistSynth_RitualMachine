@@ -142,3 +142,44 @@ TEST(joy_shift_push_is_a_layer_entry) {
     key_fn_t f;
     CHECK(keymap_fn_parse("joyxy", &f) && f.act == ACT_JOY_MODE);       // also a key function (KEYS tab, "Joy XY")
 }
+
+/* ---------------- the stick as four buttons (XY mode off) ---------------- */
+
+// The next press of the stick's direction: how long (ms) until the focus moves again, 0 = not within `max_ms`.
+static int until_moved(int max_ms) {
+    const int row = ui_app.ui.row;
+    const uint32_t t0 = audio_millis();
+    while ((int)(audio_millis() - t0) < max_ms) { ev_idle(1); if (ui_app.ui.row != row) return (int)(audio_millis() - t0); }
+    return 0;
+}
+
+TEST(joy_is_four_buttons_past_its_threshold) {
+    ui_fresh();
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = 1;                                              // a tab with a list of rows
+    ui_app.ui.row = 2;
+    ev_knob(CTL_JOY_Y, 724); CHECK_EQ(ui_app.ui.row, 2);                 // (not past it yet)
+    ev_knob(CTL_JOY_Y, 725); CHECK_EQ(ui_app.ui.row, 3);                 // down: at once
+    ev_knob(CTL_JOY_Y, 1023); CHECK_EQ(ui_app.ui.row, 3);                // further: the same push
+    ev_knob(CTL_JOY_X, 100); CHECK_EQ(ui_app.ui.row, 3);                 // the larger of the two counts
+    ev_knob(CTL_JOY_X, INPUT_AXIS_CENTER);
+    ev_knob(CTL_JOY_Y, INPUT_AXIS_CENTER); CHECK_EQ(ui_app.ui.row, 3);
+    ev_knob(CTL_JOY_Y, 300); CHECK_EQ(ui_app.ui.row, 3);
+    ev_knob(CTL_JOY_Y, 299); CHECK_EQ(ui_app.ui.row, 2);                 // up
+    ev_knob(CTL_JOY_Y, INPUT_AXIS_CENTER);
+    CHECK_EQ(until_moved(1000), 0);
+}
+
+TEST(joy_held_repeats_after_a_longer_first_wait) {
+    ui_fresh();
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = 1;
+    ui_app.ui.row = 1;
+    ev_knob(CTL_JOY_Y, 1000);
+    CHECK_EQ(ui_app.ui.row, 2);
+    const int first = until_moved(2000), next = until_moved(2000);       // (a step of the tests is some tens of ms)
+    CHECK(first >= 300 && first < 600);
+    CHECK(next >= 60 && next < 300 && next < first);
+    ev_knob(CTL_JOY_Y, INPUT_AXIS_CENTER);
+    CHECK_EQ(until_moved(1000), 0);
+}

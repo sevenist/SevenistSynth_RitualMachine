@@ -47,6 +47,13 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-12: the holds and the joystick's buttons moved to the library
+
+Nothing changes on the machine: Menu and the push still act at the release when short and after half a second when held, the top left key
+held at the start still goes back to Default 1, the joystick has the same dead zone and repeat. For developers: the states are
+`app->in.menu`, `.push`, `.reset` and `.joy` (`framework/control/gesture.h`); `JOY_OUT` replaces `JOY_THRESHOLD_LOW` / `_HIGH`. New tests:
+the joystick's threshold and repeat, the key held at the start (none checked them).
+
 ## 2026-12-11: the keyboard's scales moved to the library
 
 Nothing changes on the machine: the same notes, LEDs, screen and line in `ui.cfg`. For developers: `core/keyboard.h` keeps only the

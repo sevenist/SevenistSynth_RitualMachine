@@ -294,3 +294,21 @@ TEST(the_keyboard_plays_a_scale_in_key_or_chromatic) {
     keyboard_set((scl_keys_t){0, 0, 0, 0});
     ui_stub_key_cols = KEY_COLS;
 }
+
+// The top left key held at the start: back to Default 1.
+static bool reset_after(int hold_ms, int wait_ms) {
+    ui_fresh();
+    keymap_select(1);
+    for (const uint32_t t0 = audio_millis(); (int)(audio_millis() - t0) < wait_ms;) ev_idle(1);
+    ev_press(KEYMAP_RESET_KEY);
+    for (const uint32_t t0 = audio_millis(); (int)(audio_millis() - t0) < hold_ms;) ev_idle(1);
+    ev_release(KEYMAP_RESET_KEY);
+    ev_idle(60);
+    return keymap_layout() == 0;
+}
+
+TEST(the_top_left_key_held_at_the_start_goes_back_to_default_1) {
+    CHECK(reset_after(KEYMAP_RESET_HOLD_MS + 200, 0));
+    CHECK(!reset_after(KEYMAP_RESET_HOLD_MS / 2, 0));                    // let go too soon
+    CHECK(!reset_after(KEYMAP_RESET_HOLD_MS + 200, KEYMAP_RESET_WINDOW_MS + 200));   // pressed too late
+}

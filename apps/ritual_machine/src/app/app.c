@@ -31,7 +31,6 @@ void app_init(app_t *app, u8g2_t *display) {
     app->boot_anim = GUI_ANIM_INVALID;
     app->started = false;
     app->start_pct = 0;
-    app->reset_held = false;
     app->status[0] = 0;
     popup_init(&app->popup);
     modifiers_init();                   // (before the keys: a key layout carries its modifier layers, core/keymap.h)

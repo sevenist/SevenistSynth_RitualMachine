@@ -405,7 +405,7 @@ Recipes:
   `core/controls.c`. Without a map the board's matrix keys still play their key roles; nothing else does. To see it on the desktop: its
   branch in `boards/desktop/sim_board.h` and its entry in `Get-SimBoard` (`framework/tools/sim_build.ps1`), then `.\build.ps1 -Board <name>`.
 - *Keyboard shortcuts of the simulator*: `build_keys()` of `framework/boards/desktop/input_sim.c` (physical scancodes, given by a part's kind and place).
-- *The joystick* is reported as two axes; the core turns deflection into the virtual controls `CTL_JOY_LEFT / RIGHT / UP / DOWN` (with key repeat, thresholds in
+- *The joystick* is reported as two axes; the core turns deflection into the virtual controls `CTL_JOY_LEFT / RIGHT / UP / DOWN` (`framework/control/gesture.h`; dead zone and repeat in
   `bindings.h`), so bindings treat it as four buttons.
 - *Knobs*: a knob reports a position 0..1023 and a binding gives it an action (`ACT_PAGE_KNOB`, `ACT_MACRO`, `ACT_MASTER_VOLUME`). A parameter only knows
   "one step up / down", so `ui_input.c` (`knob_set`) walks the parameter to both ends and back to the step that matches the position: nothing to add when a new

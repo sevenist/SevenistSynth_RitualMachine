@@ -13,6 +13,7 @@
 #include "core/controls.h"
 #include "core/bindings.h"
 #include "ui/popup.h"
+#include "control/gesture.h"
 #include "control/persist.h"
 
 #ifdef __cplusplus
@@ -30,8 +31,10 @@ typedef struct {
     uint8_t      held[CTL_COUNT];       // note + 1 started by a key control (0 = none), so its release stops the right note
     bool         latched[CTL_COUNT];    // the note of this key was started with Shift: its release does not stop it, the next press does
     int          axis_x, axis_y;        // joystick axes 0..INPUT_VALUE_MAX
-    control_id_t joy_dir;               // virtual direction control currently held (CTL_NONE = centred)
-    uint32_t     joy_next_ms;           // when the held direction repeats
+    gst_stick_t  joy;                   // the joystick as four buttons: the direction held, when it repeats
+    gst_press_t  menu;                  // Menu held: a short press acts at its release, a long one (MENU_LONG_MS) opens the page list
+    gst_press_t  push;                  // the push (Latch) held on a page's parameter row: Enter at its release, held PUSH_LONG_MS it binds the row to the joystick (ADR-046 phase 2)
+    gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
     bool         pad_select, pad_mute;  // the Pads section's Select / Mute keys are held
 } input_state_t;
@@ -166,8 +169,6 @@ typedef struct {
     int            boot_anim;   // the boot animation while it plays over the UI (app_boot_animation), else GUI_ANIM_INVALID
     bool           started;     // the start is over (the card read, the pads' samples in): the platform was told (display_boot_end)
     uint8_t        start_pct;   // ... and how far it is until then, as last reported (display_boot_progress)
-    bool           reset_held;  // the reset key went down in the first seconds and is still held
-    uint32_t       reset_since; // ... since then
     persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
     persist_item_t keep_item[KEEP_COUNT];
     // The sound's working state and the presets (app_preset.c, core/patch.h)
@@ -181,12 +182,6 @@ typedef struct {
     uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): its entries (list_entry_t) ...
     uint8_t        list_n;      // ... how many
     uint8_t        list_view;   // the page list on show (Menu held): the view it lists (view_t)
-    uint8_t        menu_ctl;    // the Menu control held (CTL_NONE: none): a short press acts at its release, a long one opens the jump list ...
-    bool           menu_long;   // ... the jump list opened while it is held (its release does nothing)
-    uint32_t       menu_ms;     // ... when it went down
-    uint8_t        push_ctl;    // the push (Latch) held on a page's parameter row (CTL_NONE: none): Enter at its release, held PUSH_LONG_MS ...
-    bool           push_long;   // ... it binds the row to the joystick (ADR-046 phase 2: push = Enter, the XY binding moved to a hold)
-    uint32_t       push_ms;
     char           status[48];  // last control -> action, for the simulator panel / debugging ("ENC A > Row +1")
 } app_t;
 

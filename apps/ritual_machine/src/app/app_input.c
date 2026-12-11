@@ -4,7 +4,6 @@
 #include "core/keymap.h"
 #include "core/curves.h"
 #include <stdio.h>
-#include <stdlib.h>
 
 // Looks the event up in the binding table and runs every row that matches. The table is always used as without a modifier: Shift and
 // Mod are the layers (only a control whose layer entry is Default gets here).
@@ -43,11 +42,11 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
         if (rf.act == ACT_PAD_MUTE)   app->in.pad_mute = false;
         if (app->in.shift_key == e.ctl) { app->in.shift = false; app->in.shift_key = CTL_NONE; }
         if (app->in.mod_key == e.ctl)   { app->in.mod = false;   app->in.mod_key = CTL_NONE; }
-        if (e.ctl == KEYMAP_RESET_KEY) app->reset_held = false;
+        gst_up(&app->in.reset, e.ctl);
         return;
     }
     if (e.kind != IN_PRESS) return;
-    if (e.ctl == KEYMAP_RESET_KEY && now - app->boot_ms < KEYMAP_RESET_WINDOW_MS) { app->reset_held = true; app->reset_since = now; }
+    if (e.ctl == KEYMAP_RESET_KEY && now - app->boot_ms < KEYMAP_RESET_WINDOW_MS) gst_down(&app->in.reset, e.ctl, now);
     const key_fn_t f = keymap_get(key);
     const bool modifier = f.act == ACT_SHIFT || f.act == ACT_MOD;      // a modifier key is always itself (a layer never takes it)
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack), mods_tab = synth_ui_on_mods_tab(&app->ui, &app->rack);
@@ -69,8 +68,7 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
 
 // The top-left function key held for KEYMAP_RESET_HOLD_MS, pressed during the first seconds after power-on: back to Default 1.
 static void key_reset_check(app_t *app, uint32_t now) {
-    if (!app->reset_held || now - app->reset_since < KEYMAP_RESET_HOLD_MS) return;
-    app->reset_held = false;
+    if (!gst_held(&app->in.reset, now, KEYMAP_RESET_HOLD_MS)) return;
     keymap_reset();
     keymap_save();                      // no card yet: saved when it shows up (app_check_sd)
     app->keys_notice = true;
@@ -92,22 +90,18 @@ void app_push_down(app_t *app, control_id_t ctl, uint32_t now) {
     const bool pages = !in_pads(app) && (app->ui.in_rack ? synth_ui_node_target(&app->ui, &app->rack, &m) : !synth_ui_shows_seq(&app->ui));   // (a node page's value row)
     if (pages && app->ui.joy_xy && app_joy_bind(app)) return;
     if (pages && !app->ui.joy_xy && synth_ui_target_at_cursor(&app->ui, &app->rack, &m)) {
-        app->push_ctl = (uint8_t)ctl; app->push_long = false; app->push_ms = now;
+        gst_down(&app->in.push, ctl, now);
         return;
     }
     app_ui_event(app, UI_LATCH);
 }
 
 void app_push_poll(app_t *app, uint32_t now) {
-    if (app->push_ctl == CTL_NONE || app->push_long || (int32_t)(now - app->push_ms) < PUSH_LONG_MS) return;
-    app->push_long = true;
-    app_joy_bind(app);
+    if (gst_held(&app->in.push, now, PUSH_LONG_MS)) app_joy_bind(app);
 }
 
 void app_push_up(app_t *app, control_id_t ctl) {
-    if (app->push_ctl == CTL_NONE || app->push_ctl != (uint8_t)ctl) return;
-    app->push_ctl = CTL_NONE;
-    if (!app->push_long) app_ui_event(app, UI_LATCH);
+    if (gst_up(&app->in.push, ctl) == GST_SHORT) app_ui_event(app, UI_LATCH);
 }
 
 // A push held on a page row: binds its parameter (the rules: synth_ui_joy_click). False when the row is not a parameter.
@@ -129,10 +123,16 @@ void app_joy_xy_off(app_t *app) {                 // leaving the synth: XY mode 
     if (app->ui.joy_xy) synth_ui_joy_mode(&app->ui, &app->params, &app->seq, &app->rack, false);
 }
 
+// The joystick's direction as a control: pressed (again: the repeat), let go.
+static void joy_button(app_t *app, int dir, input_kind_t kind) {
+    static const uint8_t ctl[GST_DIRS] = {CTL_NONE, CTL_JOY_LEFT, CTL_JOY_RIGHT, CTL_JOY_UP, CTL_JOY_DOWN};
+    if (dir != GST_CENTRE) control_event(app, (input_event_t){(control_id_t)ctl[dir], kind, 0, false});
+}
+
 void app_joy_mode(app_t *app, bool on) {
-    if (on && app->in.joy_dir != CTL_NONE) {            // a held direction is let go: the stick stops navigating
-        control_event(app, (input_event_t){app->in.joy_dir, IN_RELEASE, 0, false});
-        app->in.joy_dir = CTL_NONE;
+    if (on) {                                           // a held direction is let go: the stick stops navigating
+        joy_button(app, app->in.joy.dir, IN_RELEASE);
+        app->in.joy.dir = GST_CENTRE;
     }
     synth_ui_joy_mode(&app->ui, &app->params, &app->seq, &app->rack, on);
     popup_info(&app->popup, "JOY", on ? "XY mode" : "Navigation", 0, audio_millis(), JOY_INFO_MS);
@@ -141,15 +141,6 @@ void app_joy_mode(app_t *app, bool on) {
 
 /* ---------------- joystick as four buttons ---------------- */
 
-static control_id_t joy_direction(const input_state_t *in) {
-    const int dx = in->axis_x - INPUT_AXIS_CENTER, dy = in->axis_y - INPUT_AXIS_CENTER;
-    const bool x_out = in->axis_x < JOY_THRESHOLD_LOW || in->axis_x > JOY_THRESHOLD_HIGH;
-    const bool y_out = in->axis_y < JOY_THRESHOLD_LOW || in->axis_y > JOY_THRESHOLD_HIGH;
-    if (!x_out && !y_out) return CTL_NONE;
-    if (x_out && (!y_out || abs(dx) >= abs(dy))) return dx < 0 ? CTL_JOY_LEFT : CTL_JOY_RIGHT;
-    return dy < 0 ? CTL_JOY_UP : CTL_JOY_DOWN;                  // low axis value = pushed up
-}
-
 static void joy_update(app_t *app, uint32_t now) {
     if (app->ui.joy_xy && !in_pads(app)) {              // XY mode: the axes drive the bound parameters, no navigation
         bool changed = synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 0, app->in.axis_x);
@@ -157,20 +148,10 @@ static void joy_update(app_t *app, uint32_t now) {
         if (changed) { audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }
         return;
     }
-    const control_id_t dir = joy_direction(&app->in);
-    if (dir == app->in.joy_dir) return;
-    if (app->in.joy_dir != CTL_NONE) control_event(app, (input_event_t){app->in.joy_dir, IN_RELEASE, 0, false});
-    app->in.joy_dir = dir;
-    if (dir != CTL_NONE) {
-        control_event(app, (input_event_t){dir, IN_PRESS, 0, false});
-        app->in.joy_next_ms = now + JOY_REPEAT_FIRST_MS;
-    }
-}
-
-static void joy_repeat(app_t *app, uint32_t now) {
-    if (app->in.joy_dir == CTL_NONE || (int32_t)(now - app->in.joy_next_ms) < 0) return;
-    control_event(app, (input_event_t){app->in.joy_dir, IN_PRESS, 0, false});
-    app->in.joy_next_ms = now + JOY_REPEAT_MS;
+    const int was = app->in.joy.dir, dir = gst_stick_dir(app->in.axis_x - INPUT_AXIS_CENTER, app->in.axis_y - INPUT_AXIS_CENTER, JOY_OUT);
+    if (!gst_stick_move(&app->in.joy, dir, now, JOY_REPEAT_FIRST_MS)) return;
+    joy_button(app, was, IN_RELEASE);
+    joy_button(app, dir, IN_PRESS);
 }
 
 /* ---------------- the step's side ---------------- */
@@ -190,7 +171,7 @@ void app_input_event(app_t *app, input_event_t e, uint32_t now) {
 
 // Every step: the held joystick direction repeats, the key that resets the layout is watched, Menu held long opens the jump list.
 void app_input_poll(app_t *app, uint32_t now) {
-    joy_repeat(app, now);
+    if (gst_stick_repeat(&app->in.joy, now, JOY_REPEAT_MS)) joy_button(app, app->in.joy.dir, IN_PRESS);
     key_reset_check(app, now);
     app_menu_poll(app, now);
     app_push_poll(app, now);

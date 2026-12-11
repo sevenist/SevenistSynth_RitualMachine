@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: short and held presses, a joystick as four buttons (from the Ritual Machine)
+
+- **`control/gesture.h`** (new, header only): `gst_down` / `gst_held` / `gst_up`, a press that does one thing at its release when short
+  and another while it is still down when held, never both; `gst_stick_dir` / `_move` / `_repeat`, a joystick as four buttons with a
+  dead zone, a first wait and a repeat. The app owns the states and gives the times and the dead zone.
+- New tests: `test_gesture.cpp` (3).
+
 ## 2026-12-11: keyboard scales (from the Ritual Machine)
 
 - **`control/scale.h`** (new, header only): 14 scales on a root, in key or chromatic, three directions over a block of keys of any

@@ -92,8 +92,7 @@ const char *control_name(control_id_t c);               // "ENC A", "KEY 2.1" (a
 #endif
 
 // Joystick as four buttons: the board reports axes, the application turns deflection into CTL_JOY_LEFT / RIGHT / UP / DOWN presses.
-#define JOY_THRESHOLD_LOW    300                        // axis value below / above which the stick counts as pushed
-#define JOY_THRESHOLD_HIGH   724
+#define JOY_OUT              212                        // an axis further than this from its centre (INPUT_AXIS_CENTER) counts as pushed
 #define JOY_REPEAT_FIRST_MS  400                        // key repeat while held
 #define JOY_REPEAT_MS        140
 

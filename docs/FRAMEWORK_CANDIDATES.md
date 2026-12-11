@@ -1,7 +1,7 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
 Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 is left, see there),
-items 1 (commit 5f471fe) and 5 done the same day. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, item 4 on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -28,7 +28,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 | 1 | Settings files + autosave | `app/app_card.c`, `app_preset.c`, `app_seq.c`, `app_pseq.c`, every `*_load/_save/_changed` | high | M | low | **done** |
 | 2 | Mapping text + apply / inverse into `control/macro.h` | `core/modifiers.c`, `core/curves.c` | medium | S | low | **done** |
 | 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** but the release script |
-| 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | now |
+| 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | **done** |
 | 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | **done** |
 | 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | now |
 | 7 | A fuller app shell (boot animation, colour canvas, power-off save, card reader start, frame pacing) | `platform/esp32/main_esp32.cpp`, `platform/sim/main_sim.c`, `app/app.c` | high | M | medium (boot order on HWV2) | after 1 |
@@ -111,6 +111,10 @@ should shrink to the data model (check after the move; `nav_graph.c` stays, the 
 | Serial test client | `tools/board/serial_test.py` (port handling, DTR/RTS low, `[CMD]` replies) | split: a generic client module + the RM's chord / pads scripts |
 
 ## 4. Small input helpers
+
+**Done 2026-12-12**: `framework/control/gesture.h`. The start window of the reset key stays a test in the app (it gives `gst_down` only the
+presses of the first seconds). Not converted: SynthLab's stick, which has one action a push and frees itself at half the way back (no
+repeat).
 
 - **Joystick as four buttons** with dead zone and repeat (`app_input.c`, `JOY_THRESHOLD_*`, `JOY_REPEAT_*` in `bindings.h`): any app with
   a stick wants it. Settings: thresholds, first repeat, repeat.
@@ -291,7 +295,7 @@ pad trim points are the app's. Small and self-contained; low priority.
    browser, Pads) or document the two models as both wanted.
 10. **`tab_t` keeps dead values** (`TAB_FX`, `TAB_FM_OP`, `TAB_FM_ENV`, `TAB_MAP`) because jump slots save the numbers. Fine as is; if
     the jump slots ever save names instead, they can go (YAGNI rule).
-11. **Constants that should be settings** when their code moves: `CURVES_KNOB_X/Y`, `JOY_THRESHOLD_*`, `KEYBOARD_BASE_NOTE`,
+11. **Constants that should be settings** when their code moves: `CURVES_KNOB_X/Y`, `KEYBOARD_BASE_NOTE`,
     `KEY_COLS/ROWS`, `APP_FRAME_MIN_MS`, `BOOT_FRAME_MS`, `START_CARD_WAIT_MS`, `START_MAX_MS`.
 12. **`rack_cost` and the Studio's wallet** (`framework/modular/module_costs.h`) both price a graph from measured cycles, from two tables
     written by two scripts (`tools/board/module_costs.py`, `tools/module_bench`). When the cost table is measured again (open item in

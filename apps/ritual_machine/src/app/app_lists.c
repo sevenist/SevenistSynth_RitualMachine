@@ -195,21 +195,16 @@ static void page_list_open(app_t *app) {
 }
 
 void app_menu_down(app_t *app, control_id_t ctl, uint32_t now) {
-    app->menu_ctl = (uint8_t)ctl;
-    app->menu_long = false;
-    app->menu_ms = now;
+    gst_down(&app->in.menu, ctl, now);
 }
 
 void app_menu_poll(app_t *app, uint32_t now) {
-    if (app->menu_ctl == CTL_NONE || app->menu_long || in_pads(app) || (int32_t)(now - app->menu_ms) < MENU_LONG_MS) return;   // (signed: the step's time may be older than the press)
-    app->menu_long = true;
+    if (in_pads(app) || !gst_held(&app->in.menu, now, MENU_LONG_MS)) return;    // (Pads: never a long press)
     if (!popup_modal(&app->popup)) page_list_open(app);
 }
 
 void app_menu_up(app_t *app, control_id_t ctl) {
-    if (app->menu_ctl == CTL_NONE || app->menu_ctl != (uint8_t)ctl) return;
-    app->menu_ctl = CTL_NONE;
-    if (app->menu_long || popup_modal(&app->popup)) return;
+    if (gst_up(&app->in.menu, ctl) != GST_SHORT || popup_modal(&app->popup)) return;
     if (in_pads(app)) app_pads_menu(app);                       // Pads: EDIT <-> the last other view (PAD FX at first)
     else app_ui_event(app, UI_MENU);
 }

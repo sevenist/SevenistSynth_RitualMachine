@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-11: the engine's scope tap
+
+`Engine::set_tap(node_id)` copies a node's first output (of the voice started last, for a voice node; a float block as q15) into a
+ring of `kTapLen` = 1024 samples each block; `tap_read(out, n)` gives the last n, from any thread. The block's runs go through
+`run_tap`, which splits only the tapped voice's run after the tapped step: off, it costs one comparison per run. QEMU (4 voices,
+GENDY, Filter, Env, Vca): +43 instructions a block off, +347 on, the output bit-identical; HWV2: +386 cycles a block on (0.22 %),
+no module slower with a reader on the other core. The ring lives in the engine object (2 KB).
+
 ## 2026-12-10: GENDY no longer clicks
 
 `osc_engines.cpp`: the walk moves every breakpoint at the end of a cycle, point 0 included, while the last segment is heading

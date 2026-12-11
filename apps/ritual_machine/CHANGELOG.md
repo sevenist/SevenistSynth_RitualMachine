@@ -47,6 +47,16 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-11: GENDY without clicks; the scope tap's cost measured
+
+- **GENDY no longer clicks** above about 30 % Timbre (most heard on low notes): the wave jumped once a cycle.
+
+### For developers
+
+- `engine_synth_tap_osc(n)` / `engine_synth_tap_read()`: the engine's scope tap on the n-th oscillator of the sound (OscEngines, Osc,
+  the MI models), for a live picture of the signal. In the `hwv2_perf` build, `perf tap N | off` turns it on with a reader on core 0
+  at 30 Hz: measured on HWV2 (patch startup, chord 6) +386 cycles a block, 0.22 % of the budget, no module slower.
+
 ## 2026-12-10: the simulator in one window, drawn like the real board
 
 - **One window**: the board with its screen in it, in place of a screen window and a panel window side by side.

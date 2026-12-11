@@ -110,6 +110,14 @@ public:
     uint64_t blocks() const { return time_.load(std::memory_order_relaxed); }
     const VoiceState &voice(int v) const { return voices_[v]; }
 
+    // The scope's tap: node `node_id`'s first output (of the voice started last, for a voice node) copied into a ring each block, for a
+    // live picture of the signal. -1: off (the audio thread then pays one comparison per voice).
+    static constexpr int kTapLen = 1024;                // samples kept (a multiple of kBlock)
+    void set_tap(int node_id) { tap_id_.store(node_id, std::memory_order_relaxed); }   // [any thread]
+    // [any thread] the last n (<= kTapLen) samples, oldest first; returns how many samples were tapped so far (a new value: new samples).
+    // The audio thread may overwrite the oldest ones during the copy: a scope can live with that.
+    uint32_t tap_read(q15 *out, int n) const;
+
 private:
     // nv = how many instances were made (the voice count of the load that created it); inst = nv pointers from the fast heap (a fixed
     // kMaxVoices array here cost 128 x 32 pointers = 16 KB of internal RAM at the 32-voice ceiling, ADR-037)
@@ -175,6 +183,14 @@ private:
     std::atomic<Module *> preview_{nullptr};            // the preview's Sampler (made on the control thread, before its first command)
     bool preview_on_ = false;                           // audio thread
     VoiceState preview_vs_;
+    std::atomic<int> tap_id_{-1};                       // the tapped node's id (set_tap)
+    int tap_step_ = -1, tap_voice_ = -1;                // audio thread, this block: its step in the plan (-1: off), the voice (-1: global)
+    bool tap_f32_ = false;                              // its output is a float block
+    std::atomic<uint32_t> tap_w_{0};                    // samples written (the ring's next index: tap_w_ % kTapLen)
+    q15 tap_buf_[kTapLen] = {};
+    void tap_write(const void *out);                    // [AUDIO]
+    void run_tap(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx);   // [AUDIO] run(), the tap after its step
+    void run_split(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx); // [AUDIO] (run_tap when the tapped step is there)
 #ifdef ENGINE_PROFILE
     ProfEntry prof_[kProfMax] = {};
     int prof_n_ = 0;

@@ -16,6 +16,7 @@
 #include <esp_heap_caps.h>
 #include "platform/esp32/perf_stream_esp32.h"
 #include "platform/engine/engine_synth.h"
+#include "engine/core/engine.h"
 #include "engine/modules/fx_modules.h"
 #include "engine/modules/mi_osc.h"
 #include "engine/modules/osc_engines.h"
@@ -263,22 +264,63 @@ void perf_render_end(int frames) {
     }
 }
 
+namespace {
+// The scope tap's test (perf tap N | off): the tap on the N-th oscillator, and a reader on core 0 that takes its 1024 samples 30 times a
+// second, as the screen's live picture would: the audio side's cost shows in the render load, the reader's own here.
+int g_tap_node = -1;                   // the node tapped (-1: off)
+std::atomic<bool> g_tap_on{false};
+std::atomic<uint32_t> g_tap_last{0}, g_tap_max{0}, g_tap_reads{0};
+int16_t g_tap_view[sc::Engine::kTapLen];
+
+void tap_reader_main(void *) {
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(33));
+        if (!g_tap_on.load(std::memory_order_relaxed)) continue;
+        const uint32_t t0 = esp_cpu_get_cycle_count();
+        engine_synth_tap_read(g_tap_view, sc::Engine::kTapLen);
+        const uint32_t dt = esp_cpu_get_cycle_count() - t0;
+        g_tap_last.store(dt, std::memory_order_relaxed);
+        if (dt > g_tap_max.load(std::memory_order_relaxed)) g_tap_max.store(dt, std::memory_order_relaxed);
+        g_tap_reads.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+void tap_cmd(const char *arg) {
+    if (!strcmp(arg, "off")) {
+        g_tap_on.store(false);
+        g_tap_node = engine_synth_tap_osc(-1);
+    } else if (*arg) {
+        g_tap_node = engine_synth_tap_osc(atoi(arg));
+        g_tap_max.store(0);
+        g_tap_reads.store(0);
+        g_tap_on.store(g_tap_node >= 0);
+        if (g_tap_node < 0) Serial.printf("[PERF] tap: no oscillator %d in the sound\n", atoi(arg));
+    }
+    int16_t peak = 0;
+    for (int16_t x : g_tap_view) { const int16_t a = x < 0 ? static_cast<int16_t>(-(x + 1)) : x; if (a > peak) peak = a; }
+    Serial.printf("[PERF] tap %s node %d, %u reads, read %u cycles (max %u), peak %d\n", g_tap_on.load() ? "on" : "off", g_tap_node,
+                  (unsigned)g_tap_reads.load(), (unsigned)g_tap_last.load(), (unsigned)g_tap_max.load(), peak);
+}
+}  // namespace
+
 void perf_stream_init(void) {
     xTaskCreatePinnedToCore(sender_main, "perf", 4096, nullptr, 1, nullptr, 0);
-    Serial.printf("[PERF] stream on, %d packets a second, counters %s (perf off | on | rate N | pmu MODE)\n", g_rate.load(), kPmu[g_pmu_req.load()].name);
+    xTaskCreatePinnedToCore(tap_reader_main, "tapr", 2048, nullptr, 1, nullptr, 0);
+    Serial.printf("[PERF] stream on, %d packets a second, counters %s (perf off | on | rate N | pmu MODE | tap N|off)\n", g_rate.load(), kPmu[g_pmu_req.load()].name);
 }
 
 void perf_stream_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp(arg, "on")) g_on.store(true);
         else if (!strcmp(arg, "off")) g_on.store(false);
+        else if (!strncmp(arg, "tap", 3)) { tap_cmd(arg[3] == ' ' ? arg + 4 : ""); return; }
         else if (!strncmp(arg, "rate ", 5)) { const int r = atoi(arg + 5); g_rate.store(r < 1 ? 1 : r > 50 ? 50 : r); }
         else if (!strncmp(arg, "pmu ", 4)) {
             int m = -1;
             for (int i = 0; i < kPmuModes; i++) if (!strcmp(arg + 4, kPmu[i].name)) m = i;
             if (m < 0) { Serial.printf("[PERF] no counter mode '%s'%s\n", arg + 4, kPmuModes > 1 ? " (off stalls cache insn)" : " (built without ENGINE_PROFILE_PMU)"); return; }
             g_pmu_req.store(m);
-        } else { Serial.println("[PERF] perf [on | off | rate N | pmu MODE]"); return; }
+        } else { Serial.println("[PERF] perf [on | off | rate N | pmu MODE | tap N|off]"); return; }
     }
     Serial.printf("[PERF] %s, %d packets a second, counters %s, %u packets dropped\n", g_on.load() ? "on" : "off", g_rate.load(), kPmu[g_pmu_req.load()].name, (unsigned)g_drops);
 }

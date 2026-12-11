@@ -1,5 +1,6 @@
 #include "engine/core/engine.h"
 #include <cmath>
+#include <cstring>
 #include "engine/dsp/block.h"
 #include "engine/dsp/phase.h"
 #include "engine/modules/builtin.h"
@@ -644,6 +645,46 @@ SC_HOT void Engine::run(const Plan *pl, int first, int count, int voice, Process
     }
 }
 
+static_assert(Engine::kTapLen % kBlock == 0, "the tap's ring holds whole blocks");
+
+SC_HOT void Engine::tap_write(const void *out) {
+    const uint32_t w = tap_w_.load(std::memory_order_relaxed);
+    q15 *d = tap_buf_ + (w % kTapLen);                                           // (kTapLen is a multiple of kBlock: a block never wraps)
+    if (tap_f32_) {
+        const float *f = static_cast<const float *>(out);
+        for (int i = 0; i < kBlock; i++) d[i] = sat16(static_cast<int32_t>(f[i] * 32768.0f));
+    } else {
+        block_copy(d, static_cast<const q15 *>(out));
+    }
+    tap_w_.store(w + kBlock, std::memory_order_release);
+}
+
+// run() over steps [first, first + count), split after the tapped step when it is among them for this voice: the tap costs nothing
+// to the other voices and sections, and one comparison per call when it is off.
+SC_INLINE void Engine::run_tap(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx) {
+    const int t = tap_step_;
+    if (t < first || t >= first + count || voice != tap_voice_) run(pl, first, count, voice, ctx);
+    else run_split(pl, first, count, voice, ctx);
+}
+
+SC_HOT void Engine::run_split(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx) {
+    const int t = tap_step_;
+    run(pl, first, t - first + 1, voice, ctx);
+    tap_write(pl->steps[t].p.out[0]);
+    if (first + count > t + 1) run(pl, t + 1, first + count - t - 1, voice, ctx);
+}
+
+uint32_t Engine::tap_read(q15 *out, int n) const {
+    if (n > kTapLen) n = kTapLen;
+    if (n <= 0) return tap_w_.load(std::memory_order_acquire);
+    const uint32_t w = tap_w_.load(std::memory_order_acquire);
+    const int start = static_cast<int>((w - static_cast<uint32_t>(n)) % kTapLen);   // (kTapLen divides 2^32: right across the wrap of w)
+    const int first = n < kTapLen - start ? n : kTapLen - start;                    // up to the ring's end, then from its start
+    std::memcpy(out, tap_buf_ + start, sizeof(q15) * static_cast<size_t>(first));
+    std::memcpy(out + first, tap_buf_, sizeof(q15) * static_cast<size_t>(n - first));
+    return w;
+}
+
 SC_HOT void Engine::render(q15 *l, q15 *r) {
     if (pending_.load(std::memory_order_acquire)) {
         swap_seq_.fetch_add(1, std::memory_order_acq_rel);                       // odd: gc() must not look at the plans now
@@ -714,6 +755,27 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     const Plan *pl = active_.load(std::memory_order_acquire);
     if (!pl) { transport_block(l, r); return; }
 
+    tap_step_ = -1;                                                              // the scope's tap: its step and voice in this block
+    if (const int tid = tap_id_.load(std::memory_order_relaxed); tid >= 0) {
+        int n = 0;
+        while (n < pl->n_nodes && pl->node_id[n] != tid) n++;
+        const ModuleType *mt = n < pl->n_nodes ? reg_.get(pl->node_type[n]) : nullptr;
+        if (mt && mt->info->n_out > 0) {
+            int v = -1;
+            if (pl->node_scope[n] == Scope::Voice) {                             // the voice started last
+                uint32_t youngest = UINT32_MAX;
+                for (int k = 0; k < nvoices_; k++) if (voices_[k].active && voices_[k].age < youngest) { youngest = voices_[k].age; v = k; }
+            }
+            if (v >= 0 || pl->node_scope[n] != Scope::Voice) {
+                const int steps = pl->n_pre + pl->n_voice + pl->n_post;
+                for (int i = 0; i < steps; i++)
+                    if (pl->steps[i].kind == StepKind::Module && pl->steps[i].node == n) { tap_step_ = i; break; }
+                tap_voice_ = v;
+                tap_f32_ = mt->info->sig == Sig::F32;
+            }
+        }
+    }
+
     if (mode_ == VoiceMode::Mono && glide_k_ > 0) {                              // the glide: a fraction of the remaining distance per block
         VoiceState &g = voices_[0];
         if (g.active && g.pitch != g.target_pitch) {
@@ -734,7 +796,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     ctx.voices = voices_;
     ctx.nvoices = nvoices_;
     for (int v = 0; v < nvoices_; v++) ctx.keys_held += voices_[v].active && voices_[v].gate;
-    run(pl, 0, pl->n_pre, -1, ctx);
+    run_tap(pl, 0, pl->n_pre, -1, ctx);
     for (int v = 0; v < nvoices_; v++) {
         VoiceState &vs = voices_[v];
         if (!vs.active) continue;
@@ -743,14 +805,14 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
                 if (pl->node_scope[n] == Scope::Voice && pl->inst(n, v)) pl->inst(n, v)->reset();
         }
         ctx.voice = &vs;
-        run(pl, pl->n_pre, pl->n_voice, v, ctx);
+        run_tap(pl, pl->n_pre, pl->n_voice, v, ctx);
         vs.started = false;
         vs.age++;
         if (!vs.gate) vs.release_age++;
         if (vs.done) vs = VoiceState{};
     }
     ctx.voice = nullptr;
-    run(pl, pl->n_pre + pl->n_voice, pl->n_post, -1, ctx);
+    run_tap(pl, pl->n_pre + pl->n_voice, pl->n_post, -1, ctx);
     if (!pl->has_master) {
         const int32_t *br = (bus_mono_ & 1u) ? bus_l_ : bus_r_;
         for (int i = 0; i < kBlock; i++) { l[i] = sat16(bus_l_[i]); r[i] = sat16(br[i]); }

@@ -388,6 +388,23 @@ void engine_synth_set_osc_engine(int index, int engine) {
     }
 }
 
+int engine_synth_tap_osc(int index) {
+    if (!ready()) return -1;
+    Synth &s = s_synth;
+    int id = -1;
+    if (index >= 0 && s.have_last) {
+        int k = 0;
+        for (int i = 0; i < s.last->g.n_nodes && id < 0; i++) {
+            const int t = s.last->g.node[i].type;
+            if ((t == T_OSCX || t == T_OSC || t == T_MIOSC) && k++ == index) id = s.last->g.node[i].id;
+        }
+    }
+    s.eng.set_tap(id);
+    return id;
+}
+
+uint32_t engine_synth_tap_read(int16_t *out, int n) { return ready() ? s_synth.eng.tap_read(out, n) : 0; }
+
 void engine_synth_build(const rack_t *rack, const synth_params_t *params) { build(rack, params, false); }
 void engine_synth_build_patch(const rack_t *rack, const synth_params_t *params) { build(rack, params, true); }
 

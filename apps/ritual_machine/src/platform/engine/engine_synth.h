@@ -34,6 +34,10 @@ const char *engine_synth_load_error(unsigned *fails);
 void engine_synth_housekeeping(void);                                      // why the last set_params had to rebuild ("first" = an explicit build)
 int  engine_synth_switching(void);                                         // 1 while a built graph waits for the audio thread to take it
 void engine_synth_set_osc_engine(int index, int engine);                          // dev: switch the index-th oscillator engine of the loaded graph (the next rack edit may undo it)
+// The scope's tap (engine/core/engine.h set_tap): the index-th oscillator of the loaded graph (OscEngines, Osc, the MI models; the voice
+// started last), -1: off. Returns the node id tapped, -1 for none. A rebuild may give the node another id: tap again after one.
+int engine_synth_tap_osc(int index);
+uint32_t engine_synth_tap_read(int16_t *out, int n);                              // [any thread] Engine::tap_read
 void engine_synth_heap_stats(size_t *fast_used, size_t *fast_cap, size_t *fast_high, size_t *bulk_used, size_t *spilled);   // dev: how full the two heaps are
 unsigned engine_synth_build_count(void);                                           // how many full graph (re)loads happened (a rebuild is slow: tests and diagnostics watch it)
 int engine_synth_active_voices(void);                                              // the voices sounding now (diagnostics, tests: a key with copies holds several)

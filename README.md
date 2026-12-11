@@ -11,7 +11,8 @@ which other synths can be built on.
 ![SevenSynthCore](docs/images/hero.png)
 
 **Status: beta 2.0** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
-[releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). No hardware needed to try it:
+[releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). Install the firmware on the machine from the
+[web installer](https://sevenist.github.io/SevenistSynth_RitualMachine/) (Chrome or Edge). No hardware needed to try it:
 unzip the simulator and play it from the PC keyboard.
 
 ---

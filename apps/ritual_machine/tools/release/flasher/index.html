@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ritual Machine: install the firmware</title>
+<!-- The web installer (BUILDING.md, "The web installer"). Served with a manifest.json and the release's image next to it: by the
+     GitHub Pages workflow (.github/workflows/flasher.yml) or, to try it, by serve.ps1 on localhost. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0c12,#e7eaf6);--mut:light-dark(#4b5170,#9ea6c9);
+--zone:light-dark(#eef2ff,#111a35);--line:light-dark(#d3dbf6,#26315c);--co:light-dark(#1240e0,#6d8bff);
+--warn:light-dark(#9a3412,#fdba74);--strip:#1240e0;--on:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,54px)}
+h2{font-size:22px;margin-bottom:10px}
+a{color:var(--co)}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--zone);padding:1px 5px;border-radius:4px}
+.band{padding:clamp(28px,5vw,56px) max(5vw,16px)}
+.in{max-width:980px;margin:0 auto}
+header{background:var(--strip);color:var(--on)}
+header .in{display:grid;gap:12px}
+.kicker{margin:0;font:600 13px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.8}
+header p{margin:0;max-width:60ch;font-size:17px;opacity:.92}
+.ver{display:inline-flex;gap:10px;align-items:baseline;width:max-content;max-width:100%;border:1px solid #ffffff66;border-radius:999px;
+  padding:5px 14px;font-size:15px}
+.ver b{font:600 16px/1.2 "Space Grotesk",sans-serif}
+.ver a{color:var(--on)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+ol{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:18px}
+ol li{counter-increment:s;display:grid;grid-template-columns:36px 1fr;gap:14px}
+ol li::before{content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--zone);
+  border:1px solid var(--line);color:var(--co);font:600 17px/1 "Space Grotesk",sans-serif}
+ol li b{display:block}
+ol li span{color:var(--mut)}
+.act{margin-top:28px;padding-left:50px}
+.btn{font:600 18px/1 "Space Grotesk",Inter,sans-serif;color:var(--on);background:var(--strip);border:0;border-radius:10px;
+  padding:16px 28px;cursor:pointer;box-shadow:0 2px 0 #0a2aa0}
+.btn:hover{background:#0f36c4}
+.btn:focus-visible{outline:3px solid var(--co);outline-offset:3px}
+.btn:disabled{opacity:.5;cursor:default}
+.warn{margin:0;color:var(--warn);font-weight:500;max-width:52ch}
+.note{margin:12px 0 0;color:var(--mut);font-size:14px}
+aside{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+aside p{margin:0 0 10px}
+aside p:last-child{margin:0}
+.help{margin-top:clamp(36px,5vw,56px);border-top:1px solid var(--line);padding-top:clamp(24px,4vw,40px)}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:600}
+details p,details ul{margin:10px 0 0;color:var(--mut);max-width:72ch}
+details ul{padding-left:20px}
+footer{color:var(--mut);font-size:14px;padding-top:0}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+  <p class="kicker">Sevenist · Ritual Machine</p>
+  <h1>Install the firmware</h1>
+  <p>Put the latest version on your Ritual Machine from this page, over a USB cable. There is nothing to install on the computer.</p>
+  <p class="ver" id="ver"><span>Version</span><b id="vername">…</b></p>
+</div></header>
+
+<main class="band"><div class="in">
+  <div class="grid">
+    <section>
+      <ol>
+        <li><div><b>Use Chrome or Edge on a computer.</b>
+          <span>Firefox, Safari and phones cannot reach a USB port from a web page.</span></div></li>
+        <li><div><b>Switch the machine on, then plug it into the computer.</b>
+          <span>Use a USB-C data cable. Switched off, the machine opens its card as a USB drive instead, and this page cannot see it.</span></div></li>
+        <li><div><b>Click Install and pick the machine in the list.</b>
+          <span>It is called “USB JTAG/serial debug unit”.</span></div></li>
+        <li><div><b>Wait until the page says the installation is complete.</b>
+          <span>It takes about a minute. Keep the cable in. The machine then restarts on the new version.</span></div></li>
+      </ol>
+      <div class="act">
+        <esp-web-install-button id="install" manifest="manifest.json">
+          <button slot="activate" class="btn">Install</button>
+          <p slot="unsupported" class="warn">This browser cannot reach USB ports. Open this page in Chrome or Edge on a computer.</p>
+          <p slot="not-allowed" class="warn">USB ports can only be reached from a page served over https (or from localhost).</p>
+        </esp-web-install-button>
+        <p class="warn" id="nomanifest" hidden>The firmware could not be found next to this page, so there is nothing to install.</p>
+      </div>
+    </section>
+    <aside>
+      <h2>What it changes</h2>
+      <p>It replaces the machine's firmware: the synth and the USB card reader.</p>
+      <p>The TF card is not touched. Your sounds, presets, imported samples and settings stay as they are.</p>
+    </aside>
+  </div>
+
+  <section class="help">
+    <h2>If it does not work</h2>
+    <details>
+      <summary>The machine is not in the list</summary>
+      <ul>
+        <li>Check that the machine is switched on.</li>
+        <li>Try another cable: some USB-C cables only charge and carry no data.</li>
+        <li>Plug it straight into the computer rather than through a hub or a dock.</li>
+        <li>On Linux, your user needs access to serial ports: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>It stops while connecting</summary>
+      <p>Close anything else that may be using the machine's port: a serial monitor, another tab with this page. Then try again.</p>
+      <p>If it still does not connect, start the machine in its installer mode: hold the BOOT button of the ESP32-S3 module, press
+        and release RESET, then release BOOT. The screen stays dark. Click Install again. When it is complete, press RESET: in this
+        mode the machine does not restart by itself.</p>
+    </details>
+    <details>
+      <summary>The installation was interrupted</summary>
+      <p>Start again from step 2. The machine can always be installed again, even if it no longer starts. If it does not appear in
+        the list any more, use the installer mode described above.</p>
+    </details>
+    <details>
+      <summary>Does Windows need a driver?</summary>
+      <p>No. Windows 10 and 11, macOS and Linux all know the machine's USB port.</p>
+    </details>
+  </section>
+</div></main>
+
+<footer class="band"><div class="in">
+  <p>Every version and its notes are on the <a href="https://github.com/sevenist/SevenistSynth_RitualMachine/releases">releases page</a>.
+    The installer is built on <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>.</p>
+</div></footer>
+
+<script>
+// The version comes from the manifest the page installs, so the two can never disagree.
+fetch("manifest.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(m => {
+    const name = document.getElementById("vername");
+    const link = document.createElement("a");
+    link.href = "https://github.com/sevenist/SevenistSynth_RitualMachine/releases/tag/" + encodeURIComponent(m.version);
+    link.textContent = m.version.replace(/-/g, " ") + " · HWV2";
+    name.replaceChildren(link);
+  })
+  .catch(() => {
+    document.getElementById("ver").hidden = true;
+    document.getElementById("install").hidden = true;
+    document.getElementById("nomanifest").hidden = false;
+  });
+</script>
+</body>
+</html>

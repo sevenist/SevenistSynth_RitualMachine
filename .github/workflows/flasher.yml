@@ -1,0 +1,70 @@
+# The web installer on GitHub Pages: apps/ritual_machine/tools/release/flasher/index.html, with the newest release's HWV2 image and
+# its manifest.json next to it (a page cannot fetch a release asset from github.com itself: no CORS). BUILDING.md, "The web installer".
+#
+# A release (published, edited or deleted) starts it again on the default branch: the github-pages environment only lets that branch
+# deploy, not a release's tag. By hand: Actions > Web installer > Run workflow.
+name: Web installer
+
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+jobs:
+  relay:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run flasher.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: apps/ritual_machine/tools/release/flasher
+      - name: The page, the newest release's HWV2 image and its manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir site
+          tag=""
+          for t in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
+            if gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'ritual-machine-*-hwv2.bin' -D site; then tag="$t"; break; fi
+          done
+          [ -n "$tag" ] || { echo "No release holds a ritual-machine-*-hwv2.bin"; exit 1; }
+          bin=$(cd site && ls ritual-machine-*-hwv2.bin | head -1)
+          ver=${bin#ritual-machine-}; ver=${ver%-hwv2.bin}
+          # the same manifest as serve.ps1 writes (keep the two alike)
+          jq -n --arg v "$ver" --arg f "$bin" '{name: "Ritual Machine", version: $v,
+            new_install_prompt_erase: false, new_install_improv_wait_time: 0,
+            builds: [{chipFamily: "ESP32-S3", parts: [{path: $f, offset: 0}]}]}' > site/manifest.json
+          cp apps/ritual_machine/tools/release/flasher/index.html site/
+          echo "Release $tag: $bin ($(stat -c %s "site/$bin") bytes)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

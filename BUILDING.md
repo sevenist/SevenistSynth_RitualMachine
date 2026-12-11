@@ -26,7 +26,7 @@ The other scripts are tools you run now and then, each documented at its top:
 | `apps/ritual_machine/tools/gen/` | the UI sprites (run by every build), the module sprites, the boot animation's import, the DX7 tables | new or changed art, new patches |
 | `apps/ritual_machine/tools/board/` | tests on the prototype over its serial port (`serial_test.py` and the scripts built on it) | measuring on the board |
 | `apps/ritual_machine/tools/host/` | the app's test builders (`test.ps1` runs them), `ui_dump.c` (screens as text) | one test set, a layout check |
-| `apps/ritual_machine/tools/release/` | `make_release.ps1`: one flashable image and the simulator, as given to others | a release |
+| `apps/ritual_machine/tools/release/` | `make_release.ps1`: one flashable image and the simulator, as given to others; `flasher/`: the web installer (the end of this page) | a release |
 | `apps/<app>/tools/` | SynthLab's and TechnoGen's test builders (`test.ps1` runs them), `esp32_report.ps1` (a synth's code on the chip) | one app's tests |
 | `apps/HWV2_scanner/flash.ps1` | the key scanner's flashing through the WCH-LinkE (`.\upload.ps1 -App HWV2_scanner` calls it) | a new GRV-mini board |
 
@@ -147,3 +147,22 @@ for one board only says so instead of building the other's. The key scanner (`HW
 .\upload.ps1 -App synthlab -BuildOnly         # build only
 .\upload.ps1 -App HWV2_scanner -Loop          # a batch of new boards' scanners
 ```
+
+### The web installer
+
+Users install a release from a web page in Chrome or Edge, with nothing to install on their computer:
+https://sevenist.github.io/SevenistSynth_RitualMachine/. The page is `apps/ritual_machine/tools/release/flasher/index.html`, built on
+ESP Web Tools. It writes the release's single image (`make_release.ps1`) at address 0 over the board's native USB (USB-Serial/JTAG),
+and resets the board into its ROM download mode by itself, as long as the synth is running. Switched off on the cable, the board is
+the card reader and has no serial port.
+
+The workflow `.github/workflows/flasher.yml` builds the site again whenever a release is published, edited or deleted. It takes the
+newest release that holds a `ritual-machine-<version>-hwv2.bin` and puts the page, that image and a `manifest.json` on GitHub Pages.
+A page cannot fetch a release asset from github.com itself (no CORS). A release only needs its `.bin` attached, with that name.
+
+Try a new image or a change to the page on this machine first, with the board plugged in:
+
+```powershell
+.\apps\ritual_machine\tools\release\flasher\serve.ps1        # the newest HWV2 image in build/release, on http://localhost:8000
+```
+

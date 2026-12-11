@@ -66,6 +66,7 @@ static uint32_t cfg_hash(const app_t *app) {
 }
 
 static uint32_t all_hash(const app_t *app) {
+    if (!app->pbank.pat) return 0;                          // (no memory: no sequencer, nothing to keep)
     uint32_t h = cfg_hash(app);
     for (int k = 0; k < PSEQ_PATTERNS; k++) h = (h * 16777619u) ^ pseq_hash(&app->pbank.pat[k]);
     return h;
@@ -74,8 +75,6 @@ static uint32_t all_hash(const app_t *app) {
 static void mark_saved(app_t *app) {
     for (int k = 0; k < PSEQ_PATTERNS; k++) app->ppat_saved[k] = pseq_hash(&app->pbank.pat[k]);
     app->pseq_cfg_saved = cfg_hash(app);
-    app->pseq_seen = all_hash(app);
-    app->pseq_pending = false;
 }
 
 void app_pseq_init(app_t *app) {
@@ -84,20 +83,21 @@ void app_pseq_init(app_t *app) {
     memset(&app->prec, 0, sizeof app->prec);
     app->pseq_queued = -1;
     app->pseq_was_running = false;
-    app->pseq_look_ms = app->pseq_ms = 0;
     if (!s_patterns) return;                                // no memory: the Pads section has no sequencer
     pseq_bank_init(&app->pbank, s_patterns);
     mark_saved(app);
 }
 
-bool app_pseq_unsaved(const app_t *app) {
+static bool unsaved(void *ctx) {
+    const app_t *app = (const app_t *)ctx;
     if (!app->pbank.pat) return false;
     if (cfg_hash(app) != app->pseq_cfg_saved) return true;
     for (int k = 0; k < PSEQ_PATTERNS; k++) if (pseq_hash(&app->pbank.pat[k]) != app->ppat_saved[k]) return true;
     return false;
 }
 
-bool app_pseq_load(app_t *app) {
+static bool load(void *ctx) {
+    app_t *app = (app_t *)ctx;
     bool any = false;
     char file[48];
     if (!app->pbank.pat) return false;
@@ -112,44 +112,31 @@ bool app_pseq_load(app_t *app) {
     return true;
 }
 
-// Writes the first file that differs from the card. 1: one was written, 0: none had to be, -1: the write failed.
-static int save_one(app_t *app) {
+// Writes the first file that differs from the card.
+static int save_one(void *ctx) {
+    app_t *app = (app_t *)ctx;
     char file[48];
     for (int k = 0; k < PSEQ_PATTERNS; k++) {
         const uint32_t h = pseq_hash(&app->pbank.pat[k]);
         if (h == app->ppat_saved[k]) continue;
         pattern_file(k, file, sizeof file);
         const int n = pseq_to_text(&app->pbank.pat[k], g_storage_buf, STORAGE_FILE_MAX);
-        if (n < 0 || !storage_write(file, g_storage_buf, n)) return -1;
+        if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
         app->ppat_saved[k] = h;
-        return 1;
+        return PERSIST_MORE;
     }
     const uint32_t h = cfg_hash(app);
-    if (h == app->pseq_cfg_saved) return 0;
+    if (h == app->pseq_cfg_saved) return PERSIST_DONE;
     const int n = pseq_bank_to_text(&app->pbank, g_storage_buf, STORAGE_FILE_MAX);
-    if (n < 0 || !storage_write(PSEQ_CFG_FILE, g_storage_buf, n)) return -1;
+    if (n < 0 || !storage_write(PSEQ_CFG_FILE, g_storage_buf, n)) return PERSIST_FAILED;
     app->pseq_cfg_saved = h;
-    return 1;
+    return PERSIST_MORE;
 }
 
-bool app_pseq_save(app_t *app) {
-    int r;
-    if (!app->pbank.pat) return true;
-    while ((r = save_one(app)) > 0) {}
-    if (r == 0) app->pseq_pending = false;
-    return r == 0;
-}
+static uint32_t rev(void *ctx) { return all_hash((const app_t *)ctx); }
 
-void app_pseq_autosave(app_t *app, uint32_t now) {
-    if (!app->pbank.pat || now - app->pseq_look_ms < PSEQ_LOOK_MS) return;
-    app->pseq_look_ms = now;
-    const uint32_t h = all_hash(app);
-    if (h != app->pseq_seen) { app->pseq_seen = h; app->pseq_ms = now; app->pseq_pending = true; return; }   // it moved: wait until it is still
-    if (!app->pseq_pending || now - app->pseq_ms < PSEQ_SAVE_MS || audio_sd_state() == SD_NONE) return;
-    const int r = save_one(app);
-    if (r == 0) app->pseq_pending = false;
-    else if (r < 0) app->pseq_ms = now;
-}
+// A file at a look, when the patterns have been still for a moment.
+const persist_def_t app_pseq_keep = {.load = load, .save = save_one, .changed = unsaved, .rev = rev, .delay_ms = PSEQ_SAVE_MS, .look_ms = PSEQ_LOOK_MS, .settle = true};
 
 /* ---------------- step mode, live record ---------------- */
 

@@ -2,6 +2,16 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-11: what an app keeps on the card (from the Ritual Machine)
+
+- **`control/persist.h`** (new, header only): an app lists what it keeps (`persist_def_t`: a text file's path and its two text
+  functions, or its own load / save for several files), and each item is written by itself a moment after it changes, tried again
+  when a write fails, held back while something is only being tried, written at switch-off (`persist_save_all`), and settled with a
+  card that shows up (`persist_card`: edited here = written, else read; what was edited is found before anything is read). An item
+  says it changed by `persist_touch` at the edit, a `rev()` number, or its own `changed()`. The delay runs from the first change, or
+  from the last one (`settle`). The header's comment has an example.
+- New tests: `test_persist.cpp` (4).
+
 ## 2026-12-11: mapping words, firmware dev tools, sprites, a serial client (from the Ritual Machine)
 
 - **`control/macro.h`: a mapping as words.** `ctl_map_to_text(map, fn, ctx, out, n)` / `ctl_map_parse(line, macros, fn, ctx, out)`:

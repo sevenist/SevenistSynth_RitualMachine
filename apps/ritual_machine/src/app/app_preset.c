@@ -13,12 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define STATE_LOOK_MS  250              // how often the sound is compared with what the card holds
+#define STATE_LOOK_MS  250              // how often the sound is compared with what the card holds, and with its preset
 #define STATE_SAVE_MS  2000             // ... and how long after its last change it is written (not while a knob still turns)
 #define PRESET_INFO_MS 2000
 
 static uint32_t sound_hash(const app_t *app) { return patch_hash(&app->rack, &app->params, &app->ui); }
-static uint32_t state_hash(const app_t *app) { return sound_hash(app); }      // (the sequencer has its own files: app_seq.c)
 static bool edited(const app_t *app) { return app->preset[0] && sound_hash(app) != app->preset_hash; }
 
 // The preset the sound counts as coming from (""  = none), unchanged since (`clean`) or not.
@@ -123,13 +122,12 @@ void app_state_init(app_t *app) {
     engines_init();
     app->preset[0] = 0;
     app->preset_tried = false;
-    app->state_pending = false;
-    app->state_ms = app->state_look_ms = audio_millis();
+    app->sound_look_ms = audio_millis();
     set_preset(app, "", false);
-    app->state_hash = app->state_seen = state_hash(app);
 }
 
-bool app_state_load(app_t *app) {
+static bool state_load(void *ctx) {
+    app_t *app = (app_t *)ctx;
     char name[PRESET_NAME_MAX] = "";
     bool was_edited = false;
     const bool ok = patch_load(PATCH_STATE_FILE, &app->rack, &app->params, &app->ui, name, &was_edited);
@@ -139,40 +137,36 @@ bool app_state_load(app_t *app) {
         app_catch_stale = true;
         app->dirty = true;
     }
-    app->state_hash = app->state_seen = state_hash(app);     // read, or nothing to read: what plays is the reference
-    app->state_pending = false;
     return ok;
 }
 
-bool app_state_save(app_t *app) {
+static int state_save(void *ctx) {
+    app_t *app = (app_t *)ctx;
     bool too_big = false;
-    const uint32_t h = state_hash(app);
     if (!patch_save(PATCH_STATE_FILE, &app->rack, &app->params, &app->ui, true, app->preset, edited(app), &too_big)) {
-        if (!too_big) return false;
+        if (!too_big) return PERSIST_FAILED;
         popup_error(&app->popup, "SOUND", "This sound is too large to be saved: take out macros or modules.", NULL, NULL);
         app->dirty = true;                                   // (said once: this very sound is not tried again)
     }
-    app->state_hash = app->state_seen = h;
-    app->state_pending = false;
-    return true;
+    return PERSIST_DONE;
 }
 
-bool app_state_unsaved(const app_t *app) { return state_hash(app) != app->state_hash; }
+static uint32_t state_rev(void *ctx)  { return sound_hash((const app_t *)ctx); }                    // (the sequencer has its own files: app_seq.c)
+static bool     state_hold(void *ctx) { return ((const app_t *)ctx)->ui.br_open == BROWSE_PRESET; }  // a preset is being tried: not the working state
 
-// Every step: the sound against what the card holds, a few times a second; written when it has been still for a moment.
-static void state_poll(app_t *app, uint32_t now) {
-    if (now - app->state_look_ms < STATE_LOOK_MS) return;
-    app->state_look_ms = now;
-    if (app->ui.br_open == BROWSE_PRESET) return;            // a preset is being tried: the working state is what the card holds
+// synth.cfg: written when the sound has been still for a moment.
+const persist_def_t app_state_keep = {.load = state_load, .save = state_save, .rev = state_rev, .hold = state_hold,
+                                      .delay_ms = STATE_SAVE_MS, .look_ms = STATE_LOOK_MS, .settle = true};
+
+// Every step, a few times a second: is the sound still its preset's, and the engines' sounds that were put away.
+static void sound_poll(app_t *app, uint32_t now) {
+    if (now - app->sound_look_ms < STATE_LOOK_MS) return;
+    app->sound_look_ms = now;
+    if (app->ui.br_open == BROWSE_PRESET) return;            // a preset is being tried
     if (now - g_es_ms >= STATE_SAVE_MS && audio_sd_state() != SD_NONE)      // an engine's sound that was put away, one at a look
         for (int t = 0; t < SYNTH_TYPE_COUNT; t++) if (g_es[t].unsaved) { if (!engine_save(t)) g_es_ms = now; break; }
     const bool ed = edited(app);
     if (ed != app->ui.preset_edited) { app->ui.preset_edited = ed; app->dirty = true; }
-    const uint32_t h = state_hash(app);
-    if (h == app->state_hash) { app->state_pending = false; app->state_seen = h; return; }
-    if (!app->state_pending || h != app->state_seen) { app->state_pending = true; app->state_seen = h; app->state_ms = now; return; }
-    if (now - app->state_ms < STATE_SAVE_MS || audio_sd_state() == SD_NONE) return;     // no card: saved when one shows up (app_check_sd)
-    if (!app_state_save(app)) app->state_ms = now;           // try again a bit later
 }
 
 /* ---------------- presets ---------------- */
@@ -188,7 +182,7 @@ static bool preset_write(app_t *app, const char *name) {
     }
     audio_dir_close();                                       // (the folder's list is no longer what the card holds)
     set_preset(app, name, true);
-    app_state_save(app);                                     // (the working state names it at once)
+    persist_save(&app->keep, KEEP_STATE, audio_millis());    // (the working state names it at once)
     snprintf(t, sizeof t, "Saved: %s", pad_file_base(name));
     popup_info(&app->popup, "PRESETS", t, 0, audio_millis(), PRESET_INFO_MS);
     app->dirty = true;
@@ -247,7 +241,7 @@ bool app_preset_browse_begin(app_t *app) {
     app->preset_tried = false;
     g_try_type = app->rack.cfg.type;
     engine_keep(app);                                        // (a preset of another engine may be chosen)
-    return app_state_save(app);                              // what plays now is on the card: Back reads it again
+    return persist_save(&app->keep, KEEP_STATE, audio_millis());      // what plays now is on the card: Back reads it again
 }
 
 bool app_preset_try(app_t *app, const char *name) {
@@ -263,9 +257,9 @@ void app_preset_browse_end(app_t *app, const char *chosen) {
         if (app->rack.cfg.type != g_try_type && g_es[g_try_type].state == ES_HAVE) g_es[g_try_type].unsaved = true;   // the sound that played: its engine's
         set_preset(app, chosen, true);
         app_seq_link(app);                                   // (not while it is only tried)
-        app_state_save(app);
+        persist_save(&app->keep, KEEP_STATE, audio_millis());
     }
-    else if (app->preset_tried && app_state_load(app)) sound_replaced(app, false);
+    else if (app->preset_tried && persist_load(&app->keep, KEEP_STATE)) sound_replaced(app, false);
     app->preset_tried = false;
     app->dirty = true;
 }
@@ -273,7 +267,7 @@ void app_preset_browse_end(app_t *app, const char *chosen) {
 void app_preset_poll(app_t *app, uint32_t now) {
     if (app->ui.seq_link_req) { app->ui.seq_link_req = false; app_seq_link(app); }
     if (app->ui.engine_req) { const int t = app->ui.engine_req - 1; app->ui.engine_req = 0; app_engine_switch(app, t); }
-    state_poll(app, now);
+    sound_poll(app, now);
     const int req = app->ui.preset_req;
     if (req == PRESET_REQ_NONE) return;
     app->ui.preset_req = PRESET_REQ_NONE;

@@ -1,5 +1,5 @@
-// The card: the settings files follow it (read when it shows up, saved a moment after a change), and what the platform found on it is
-// told with popups (hal_storage.h).
+// The card: the table of what it keeps (framework/control/persist.h: read when it shows up, saved a moment after a change), and what the
+// platform found on it is told with popups (hal_storage.h).
 #include "app/app_internal.h"
 #include "core/keymap.h"
 #include "core/curves.h"
@@ -8,10 +8,58 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SETTINGS_SAVE_MS 2000           // after the first change: a few edits in a row make one write (ui.cfg, curves.cfg, pads.cfg)
+#define SETTINGS_SAVE_MS 2000           // after the first change: a few edits in a row make one write
+
+/* ---------------- what the card keeps (KEEP_*) ---------------- */
+
+static app_t *of(void *ctx) { return (app_t *)ctx; }
+static int wrote(bool ok) { return ok ? PERSIST_DONE : PERSIST_FAILED; }
+
+// The key layouts (core/keymap.h: a file a layout). Not while the KEYS or MODIFIERS tab is open: they are saved when it is left (app_step).
+static bool keys_load(void *ctx)    { (void)ctx; return keymap_load(); }
+static int  keys_save(void *ctx)    { (void)ctx; return wrote(keymap_save()); }
+static bool keys_changed(void *ctx) { (void)ctx; return keymap_dirty(); }
+static bool keys_hold(void *ctx)    { return of(ctx)->menu_open; }
+static const persist_def_t keys_keep = {.load = keys_load, .save = keys_save, .changed = keys_changed, .hold = keys_hold, .delay_ms = SETTINGS_SAVE_MS};
+
+static int      curves_text(void *ctx, char *buf, int cap) { (void)ctx; return curves_to_text(buf, cap); }
+static bool     curves_parse(void *ctx, const char *txt)   { (void)ctx; return curves_from_text(txt); }
+static uint32_t curves_now(void *ctx)                      { (void)ctx; return curves_rev(); }
+static const persist_def_t curves_keep = {.path = CURVES_FILE, .to_text = curves_text, .from_text = curves_parse, .rev = curves_now, .delay_ms = SETTINGS_SAVE_MS};
+
+static bool ui_load(void *ctx)    { return ui_settings_load(&of(ctx)->ui, &of(ctx)->rack); }
+static int  ui_save(void *ctx)    { return wrote(ui_settings_save(&of(ctx)->ui, &of(ctx)->rack)); }
+static bool ui_changed(void *ctx) { return ui_settings_changed(&of(ctx)->ui, &of(ctx)->rack); }
+static const persist_def_t ui_keep = {.load = ui_load, .save = ui_save, .changed = ui_changed, .delay_ms = SETTINGS_SAVE_MS};
+
+// The pads (app_pad_changed). Not while the browser tries samples on a pad: that file is not the pad's yet, and each write held the card
+// and the UI for a moment (every two seconds).
+static int  pads_text(void *ctx, char *buf, int cap) { return pads_to_text(&of(ctx)->pads, buf, cap); }
+static bool pads_parse(void *ctx, const char *txt)   { return pads_from_text(&of(ctx)->pads, txt); }
+static bool pads_hold(void *ctx)                     { return of(ctx)->ui.br_open == BROWSE_PAD; }
+static const persist_def_t pads_keep = {.path = PADS_FILE, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
+
+static int  fx_text(void *ctx, char *buf, int cap) { return pads_fx_to_text(&of(ctx)->pads.fx, buf, cap); }
+static bool fx_parse(void *ctx, const char *txt)   { return pads_fx_from_text(&of(ctx)->pads.fx, txt); }
+static const persist_def_t fx_keep = {.path = PADS_FX_FILE, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
+
+static const persist_def_t *const KEEP[KEEP_COUNT] = {
+    [KEEP_KEYS] = &keys_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
+    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep,
+};
+
+void app_keep_init(app_t *app) { persist_init(&app->keep, KEEP, app->keep_item, KEEP_COUNT, app, g_storage_buf, STORAGE_FILE_MAX); }
+
+void app_autosave(app_t *app, uint32_t now) { persist_poll(&app->keep, now, audio_sd_state() != SD_NONE); }
+
+void app_save_now(app_t *app) {
+    if (audio_sd_state() == SD_NONE) return;
+    app_engines_save(app);
+    persist_save_all(&app->keep, audio_millis());
+}
 
 // The card changed (inserted, removed, or its files were listed): the sampler modules look their file up again.
-// The key layout follows the card: a card that shows up gives its keys.cfg, unless the keys were changed meanwhile (then they are written to it).
+// What it keeps follows it: a card that shows up gives its files, except for what was changed meanwhile (that is written to it).
 void app_check_sd(app_t *app) {
     const uint32_t gen = audio_sd_generation();
     if (gen == app->sd_gen) return;
@@ -22,73 +70,14 @@ void app_check_sd(app_t *app) {
     app->rec_next = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
     if (audio_sd_state() != SD_NONE) {
-        const bool ui_changed = ui_settings_changed(&app->ui, &app->rack);      // (before the other files are read)
-        if (keymap_dirty()) keymap_save(); else keymap_load();
-        if (curves_changed()) curves_save(); else curves_load();
-        app_engines_card(app);                                                       // the sounds of the other engines
-        if (app_state_unsaved(app)) app_state_save(app); else app_state_load(app);
-        if (app_seq_unsaved(app)) app_seq_save(app); else app_seq_load(app);         // the sequencer's patterns
-        if (app_pseq_unsaved(app)) app_pseq_save(app); else app_pseq_load(app);      // ... and the Pads section's
-        if (ui_changed) ui_settings_save(&app->ui, &app->rack); else ui_settings_load(&app->ui, &app->rack);
-        if (app->pads_pending) { if (pads_save(&app->pads)) app->pads_pending = false; } else pads_load(&app->pads);
-        if (app->fx_pending) { if (pads_fx_save(&app->pads.fx)) app->fx_pending = false; } else pads_fx_load(&app->pads.fx);
+        app_engines_card(app);                                          // the sounds of the other engines
+        persist_card(&app->keep, audio_millis());
         history_load(&app->history);
     }
     app_import_card(app);
     if (in_pads(app)) audio_pads_build(&app->pads, &app->rack);         // the samples are looked up again by name
     else audio_build_patch(&app->rack, &app->params);                  // (the card's sound: a patch of its own)
     app->dirty = true;
-}
-
-/* ---------------- the settings files: saved by themselves a moment after they change ---------------- */
-
-// pads.cfg: written a moment after the last change (like ui.cfg); no card: written when one shows up (app_check_sd). Not while the browser
-// tries samples on a pad: that file is not the pad's yet, and each write held the card and the UI for a moment (every two seconds).
-static void pads_autosave(app_t *app, uint32_t now) {
-    if (!app->pads_pending || now - app->pads_ms < SETTINGS_SAVE_MS || audio_sd_state() == SD_NONE) return;
-    if (app->ui.br_open == BROWSE_PAD) { app->pads_ms = now; return; }
-    if (pads_save(&app->pads)) app->pads_pending = false;
-    else app->pads_ms = now;                                         // try again a bit later
-}
-
-static void fx_autosave(app_t *app, uint32_t now) {
-    if (!app->fx_pending || now - app->fx_ms < SETTINGS_SAVE_MS || audio_sd_state() == SD_NONE) return;
-    if (pads_fx_save(&app->pads.fx)) app->fx_pending = false;
-    else app->fx_ms = now;
-}
-
-static void settings_autosave(app_t *app, uint32_t now) {
-    const bool ui = ui_settings_changed(&app->ui, &app->rack), cv = curves_changed();      // ui.cfg and curves.cfg
-    const bool keys = keymap_dirty() && !app->menu_open;                                   // (the KEYS and MODIFIERS tabs save when they are left)
-    if (!ui && !cv && !keys) { app->settings_pending = false; return; }
-    if (!app->settings_pending) { app->settings_pending = true; app->settings_ms = now; return; }
-    if (now - app->settings_ms < SETTINGS_SAVE_MS || audio_sd_state() == SD_NONE) return;   // no card: saved when one shows up (app_check_sd)
-    const bool ok = (!cv || curves_save()) & (!ui || ui_settings_save(&app->ui, &app->rack)) & (!keys || keymap_save());
-    if (ok) app->settings_pending = false;
-    else app->settings_ms = now;                                    // try again a bit later
-}
-
-// Every step: ui.cfg and curves.cfg, pads.cfg, padsfx.cfg.
-void app_autosave(app_t *app, uint32_t now) {
-    settings_autosave(app, now);
-    pads_autosave(app, now);
-    fx_autosave(app, now);
-    app_seq_autosave(app, now);
-    app_pseq_autosave(app, now);
-}
-
-void app_save_now(app_t *app) {
-    if (audio_sd_state() == SD_NONE) return;
-    if (keymap_dirty()) keymap_save();
-    if (curves_changed()) curves_save();
-    app_engines_save(app);
-    if (app_state_unsaved(app)) app_state_save(app);
-    if (app_seq_unsaved(app)) app_seq_save(app);
-    if (app_pseq_unsaved(app)) app_pseq_save(app);
-    if (ui_settings_changed(&app->ui, &app->rack)) ui_settings_save(&app->ui, &app->rack);
-    if (app->pads_pending && pads_save(&app->pads)) app->pads_pending = false;
-    if (app->fx_pending && pads_fx_save(&app->pads.fx)) app->fx_pending = false;
-    app->settings_pending = false;
 }
 
 /* ---------------- card events (hal_storage.h): what the platform found, told with popups ---------------- */

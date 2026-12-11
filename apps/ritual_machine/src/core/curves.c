@@ -8,8 +8,6 @@
 #include <string.h>
 
 static crv_bank_t g_bank;
-static unsigned   g_saved_rev;
-static bool       g_have_saved;
 
 float       curve_eval(int id, float x) { return crv_eval(&g_bank, id, x); }
 const char *curve_name(int id) { return crv_name(id); }
@@ -78,21 +76,4 @@ void     curve_user_set_mode(int k, int i, int mode) { crv_user_set_mode(&g_bank
 int  curves_to_text(char *buf, int cap) { return crv_to_text(&g_bank, "# SynthCore user curves (curves.cfg)", buf, cap); }
 bool curves_from_text(const char *txt) { return crv_from_text(&g_bank, txt); }
 
-#define g_buf g_storage_buf                      // the shared settings buffer (hal_storage.h)
-
-bool curves_load(void) {
-    const bool ok = storage_read(CURVES_FILE, g_buf, STORAGE_FILE_MAX) >= 0 && curves_from_text(g_buf);
-    g_saved_rev = g_bank.rev;                                          // loaded, or nothing to load: the current state is the reference
-    g_have_saved = true;
-    return ok;
-}
-
-bool curves_save(void) {
-    const int n = curves_to_text(g_buf, STORAGE_FILE_MAX);
-    if (!storage_write(CURVES_FILE, g_buf, n)) return false;
-    g_saved_rev = g_bank.rev;
-    g_have_saved = true;
-    return true;
-}
-
-bool curves_changed(void) { return g_have_saved && g_bank.rev != g_saved_rev; }
+unsigned curves_rev(void) { return g_bank.rev; }

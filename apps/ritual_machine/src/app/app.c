@@ -38,7 +38,8 @@ void app_init(app_t *app, u8g2_t *display) {
     keymap_init();
     curves_init();
     led_roles_init();
-    keymap_load();                      // the simulator has its card at once; the board's card shows up later (app_check_sd)
+    app_keep_init(app);
+    persist_load(&app->keep, KEEP_KEYS);    // the simulator has its card at once; the board's card shows up later (app_check_sd)
     app->keys_notice_ms = 0;
     app->display = display;
     synth_params_default(&app->params);
@@ -51,14 +52,14 @@ void app_init(app_t *app, u8g2_t *display) {
     rack_init_startup(&app->rack);
     synth_ui_init(&app->ui, &app->rack);
     pads_init(&app->pads);
-    pads_load(&app->pads);              // pads.cfg (the board's card shows up later: app_check_sd)
+    persist_load(&app->keep, KEEP_PADS);    // pads.cfg (the board's card shows up later: app_check_sd)
     app->lib_dirty = true;              // its files go into the catalog one per step (app_pads_resolve)
     app->lib_missing = 0;
     app->lib_tries = 0;
     app->rec_next = 0;
     app->lib_clock = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
-    pads_fx_load(&app->pads.fx);        // padsfx.cfg: the FX chains
+    persist_load(&app->keep, KEEP_PADS_FX); // padsfx.cfg: the FX chains
     app->ui.pads = &app->pads;
     app->ui.bank = &app->bank;              // (synth_ui_init cleared it)
     app->ui.pbank = &app->pbank;
@@ -74,19 +75,17 @@ void app_init(app_t *app, u8g2_t *display) {
     app->sec_row[0] = app->sec_row[1] = 0;
     app->pads_view_last = VIEW_RACK;
     app->pads_edit_keep = false;
-    app->pads_pending = false;
     app->pads_shown = 0;
     app->pads_run = false;
     app->metronome = false;
     memset(&app->tap, 0, sizeof app->tap);
     app->clock_shown = 0;
-    curves_load();                      // before the sound and ui.cfg: their mappings name the user curves
+    persist_load(&app->keep, KEEP_CURVES);  // before the sound and ui.cfg: their mappings name the user curves
     app_state_init(app);
-    app_state_load(app);                // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
-    app_seq_load(app);                  // the sequencer's patterns
-    app_pseq_load(app);                 // ... and the Pads section's
-    ui_settings_load(&app->ui, &app->rack);   // Knob mode, jump slots, the Shift / Mod layers (the board's card shows up later: app_check_sd)
-    app->settings_pending = false;
+    persist_load(&app->keep, KEEP_STATE);   // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
+    persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
+    persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
+    persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)
     app->batt_warned = 0;
     app->batt_ms = app->boot_ms;
     audio_build(&app->rack, &app->params);

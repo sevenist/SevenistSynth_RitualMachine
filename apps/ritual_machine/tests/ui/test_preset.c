@@ -116,9 +116,9 @@ TEST(sound_and_sequencer_come_back_after_a_restart) {
     CHECK_EQ(ui_app.seq.bpm, 97);
     CHECK_EQ(ui_app.seq.step[3].note[0], 60);
     CHECK_EQ((int)(ui_app.rack.cfg.volume * 10), 5);                     // (the volume: ui.cfg)
-    CHECK(!ui_app.state_pending);
+    CHECK(!ui_app.keep_item[KEEP_STATE].waiting);
     ev_idle(600);
-    CHECK(!ui_app.state_pending);                                        // what was read is what the card holds: no write follows
+    CHECK(!ui_app.keep_item[KEEP_STATE].waiting);                                        // what was read is what the card holds: no write follows
 }
 
 TEST(preset_save_as_save_and_init) {

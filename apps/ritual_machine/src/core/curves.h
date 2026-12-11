@@ -44,9 +44,7 @@ void  curve_user_set_mode(int k, int i, int mode);
 // curves.cfg: "curve 1" then "point X Y lin|step" lines. from_text replaces every user curve (false: not a curve file, nothing changed).
 int  curves_to_text(char *buf, int cap);
 bool curves_from_text(const char *txt);
-bool curves_load(void);                                     // false: no card / no file (the curves are kept)
-bool curves_save(void);
-bool curves_changed(void);                                  // edited since the last load / save
+unsigned curves_rev(void);                                  // another number after every edit (the app saves them: app/app_card.c)
 
 const crv_bank_t *curves_bank(void);                       // the user curves (what the library's mappings and macros read)
 

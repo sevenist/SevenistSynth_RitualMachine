@@ -7,13 +7,13 @@
 
 #define SECTION_INFO_MS 1200
 
-// A pad's settings changed: the engine gets them, pads.cfg is saved a moment later (app_card.c: pads_autosave).
+// A pad's settings changed: the engine gets them, pads.cfg is saved a moment later (app_card.c).
 void app_pad_changed(app_t *app, int pad) {
     if (pad < 0 || pad >= PAD_COUNT) return;
     audio_pad_set(pad, &app->pads.pad[pad]);
     app->lib_missing &= ~(1ull << pad);                     // (its file may be another one: app_pads_resolve looks)
     app->lib_dirty = true;
-    if (!app->pads_pending) { app->pads_pending = true; app->pads_ms = audio_millis(); }
+    persist_touch(&app->keep, KEEP_PADS, audio_millis());
     app->dirty = true;
 }
 
@@ -21,7 +21,7 @@ void app_pad_changed(app_t *app, int pad) {
 static void fx_changed(app_t *app) {
     app->ui.rack_dirty = false;
     audio_pads_fx(&app->pads, &app->rack);
-    if (!app->fx_pending) { app->fx_pending = true; app->fx_ms = audio_millis(); }
+    persist_touch(&app->keep, KEEP_PADS_FX, audio_millis());
     app->dirty = true;
 }
 

@@ -303,14 +303,14 @@ TEST(pseq_patterns_are_saved_by_themselves_and_come_back) {
     CHECK(strstr(buf, "hit 0 0\n") != NULL && strstr(buf, "hit 0 6 16 100 2\n") != NULL);
     CHECK(storage_read("system/config/padpat3.cfg", buf, sizeof buf) > 0 && strstr(buf, "padpattern 12 0 2 0\n") != NULL);
     CHECK(storage_read("system/config/padpat2.cfg", buf, sizeof buf) < 0);
-    CHECK(!app_pseq_unsaved(&ui_app));
+    CHECK(!persist_changed(&ui_app.keep, KEEP_PSEQ));
     ui_fresh();                                                          // power off, power on
     CHECK_EQ(ui_app.pbank.cur, 2);
     CHECK_EQ(pat()->steps, 12);
     CHECK(pseq_find(pat(), 0, 9) >= 0);
     CHECK_EQ(ui_app.pbank.pat[0].n, 2);
     CHECK(pseq_find(&ui_app.pbank.pat[0], 0, 6) >= 0 && ui_app.pbank.pat[0].hit[pseq_find(&ui_app.pbank.pat[0], 0, 6)].ratchet == 1);
-    CHECK(!app_pseq_unsaved(&ui_app));
+    CHECK(!persist_changed(&ui_app.keep, KEEP_PSEQ));
     ui_stub_ramcard(false);
 }
 

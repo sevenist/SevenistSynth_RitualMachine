@@ -20,6 +20,10 @@ extern led_color_t ui_stub_led[CTL_COUNT];
 static void shift_menu(void) { const bool pads = ui_app.section == SECTION_PADS; ev_press(SHIFT); ev_tap(MENU); ev_release(SHIFT); CHECK(ui_list_pick(pads ? "Synth" : "Pads")); }
 static bool same_rgb(led_color_t a, led_color_t b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
 
+// What the card holds: pads.cfg, padsfx.cfg.
+static bool card_pads(pads_t *ps)  { static char b[STORAGE_FILE_MAX]; return storage_read(PADS_FILE, b, sizeof b) >= 0 && pads_from_text(ps, b); }
+static bool card_pads_fx(rack_t *fx) { static char b[STORAGE_FILE_MAX]; return storage_read(PADS_FX_FILE, b, sizeof b) >= 0 && pads_fx_from_text(fx, b); }
+
 TEST(pads_shift_menu_switches_the_section_and_the_keys) {
     ui_fresh();
     const int builds = ui_stub_builds, pads_builds = ui_stub_pads_builds;
@@ -181,7 +185,7 @@ TEST(pads_cfg_text_and_autosave) {
     ev_tap(CTL_JOY_SW);                                                  // A1 takes demo0
     ev_idle(400);                                                        // a few seconds of app steps: pads.cfg is written
     pads_init(&b);
-    CHECK(pads_load(&b));
+    CHECK(card_pads(&b));
     CHECK_STR(b.pad[0].file, "demo0");
     ui_fresh();                                                          // power-on: the pads come back from the card
     CHECK_STR(ui_app.pads.pad[0].file, "demo0");
@@ -891,7 +895,7 @@ TEST(pads_fx_page_chains_a_module_and_its_values) {
     ev_idle(400);                                                        // a few seconds: padsfx.cfg is written
     rack_t back;
     rack_init_fx(&back);
-    CHECK(pads_fx_load(&back));
+    CHECK(card_pads_fx(&back));
     CHECK(back.fx && back.count == 1 && back.slot[0].type == MOD_REVERB && back.fx_route == RACK_ROUTE_AB_C);
     CHECK(fabs((double)back.slot[0].v[MP_RV_DEC] - (double)fx->slot[0].v[MP_RV_DEC]) < 1e-3);
     pads_t loaded;                                                       // pads.cfg does not touch the chains, and carries a pad's bus
@@ -1130,7 +1134,7 @@ TEST(browser_list_moves_on_while_the_card_reads_a_sample) {
     ev_idle(400);                                                        // seconds in the browser: pads.cfg is not written with a sample
     pads_t saved;                                                        // that is only being tried
     pads_init(&saved);
-    CHECK(!pads_load(&saved) || !saved.pad[0].file[0]);
+    CHECK(!card_pads(&saved) || !saved.pad[0].file[0]);
     ui_stub_request_steps = 100000;
     ev_turn(CTL_ENC_A, -1);                                              // snare, chosen before the card answered: the choice waits for it
     ev_tap(CTL_JOY_SW);
@@ -1138,7 +1142,7 @@ TEST(browser_list_moves_on_while_the_card_reads_a_sample) {
     CHECK_STR(p->file, "kit/snare");
     ev_idle(400);                                                        // out of the browser: saved
     pads_init(&saved);
-    CHECK(pads_load(&saved));
+    CHECK(card_pads(&saved));
     CHECK_STR(saved.pad[0].file, "kit/snare");
     ui_stub_request_steps = 0;
     ui_stub_ramcard(false);

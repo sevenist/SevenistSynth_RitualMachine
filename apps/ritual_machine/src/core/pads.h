@@ -157,19 +157,15 @@ int pad_chop_apply(pads_t *ps, int src, const pad_chop_t *c, uint32_t frames);
 // The Grid chop's slice length in frames (div at bpm, a file at rate); 0 without a tempo.
 uint32_t pad_chop_unit(int div, uint32_t rate, int bpm);
 
-// pads.cfg. pads_load() replaces the pads with the file (false: no card or no file, the pads are kept); pads_save() writes it.
+// pads.cfg (read and written by the app: app/app_card.c).
 int  pads_to_text(const pads_t *ps, char *buf, int cap);  // the length written (cut at cap - 1: 64 pads with long names and many changed settings
                                                            // can pass STORAGE_FILE_MAX; the last lines are then lost, known debt)
 bool pads_from_text(pads_t *ps, const char *txt);         // false when it is not a pads file (the pads are kept)
 void pad_parse(pad_t *p, const char *words);              // one pad's settings as its pads.cfg line gives them ("loop 1 bus a file kick")
-bool pads_load(pads_t *ps);
-bool pads_save(const pads_t *ps);
 // padsfx.cfg: the FX chains ("route N", then "fx <A|B|C> <module code> <its values>" per module, in order). from_text replaces the rack
 // (false: not that file, the rack is kept).
 int  pads_fx_to_text(const rack_t *fx, char *buf, int cap);
 bool pads_fx_from_text(rack_t *fx, const char *txt);
-bool pads_fx_load(rack_t *fx);
-bool pads_fx_save(const rack_t *fx);
 
 #ifdef __cplusplus
 }

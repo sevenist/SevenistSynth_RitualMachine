@@ -47,6 +47,22 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-11: the saving moved to the library
+
+The same files on the card with the same contents, 2 s after a change as before. Two small differences: the key layouts, the curves
+and `ui.cfg` each wait for their own 2 s (they shared one timer, so an edit to one could be written with another's); a write that fails
+when a card is put in is tried again 2 s later, not at once.
+
+### For developers
+
+- `app/app_card.c` holds the table of what the card keeps (`KEEP_*` in `app/app.h`; the library's `framework/control/persist.h`):
+  `app->keep` replaces the `*_pending`, `*_ms`, `*_seen` fields and the six autosave functions. A new file is one entry there. An
+  edit of the pads: `persist_touch(&app->keep, KEEP_PADS, now)`; is it saved: `persist_changed(&app->keep, KEEP_SEQ)`.
+- Gone: `curves_load / _save / _changed` (now `curves_rev`), `pads_load / _save`, `pads_fx_load / _save`, `app_state_load / _save /
+  _unsaved`, `app_seq_load / _save / _unsaved / _autosave` and the `app_pseq_` ones. Not in the table: the sounds of the engines that
+  are not playing (`app_preset.c`), the sample versions (`history.cfg`), the import list.
+- Checked against the code before it on thousands of random runs (edits, cards pulled and put back, restarts, failing writes).
+
 ## 2026-12-11: dev tools and the mapping words moved to the library
 
 Nothing changes on the machine or in the simulator (the same screens, the same files on the card, the same test counts).

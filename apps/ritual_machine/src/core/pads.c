@@ -471,17 +471,6 @@ bool pads_from_text(pads_t *ps, const char *txt) {
     return true;
 }
 
-#define g_buf g_storage_buf                      // the shared settings buffer (hal_storage.h)
-
-bool pads_load(pads_t *ps) {
-    return storage_read(PADS_FILE, g_buf, STORAGE_FILE_MAX) >= 0 && pads_from_text(ps, g_buf);
-}
-
-bool pads_save(const pads_t *ps) {
-    const int n = pads_to_text(ps, g_buf, STORAGE_FILE_MAX);
-    return storage_write(PADS_FILE, g_buf, n);
-}
-
 /* ---------------- padsfx.cfg: the FX chains ---------------- */
 
 int pads_fx_to_text(const rack_t *fx, char *buf, int cap) {
@@ -519,11 +508,4 @@ bool pads_fx_from_text(rack_t *fx, const char *txt) {
         }
     }
     return true;
-}
-
-bool pads_fx_load(rack_t *fx) { return storage_read(PADS_FX_FILE, g_buf, STORAGE_FILE_MAX) >= 0 && pads_fx_from_text(fx, g_buf); }
-
-bool pads_fx_save(const rack_t *fx) {
-    const int n = pads_fx_to_text(fx, g_buf, STORAGE_FILE_MAX);
-    return storage_write(PADS_FX_FILE, g_buf, n);
 }

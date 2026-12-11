@@ -102,8 +102,6 @@ static uint32_t pattern_hash(const app_t *app, int k) {
 static void mark_saved(app_t *app) {
     for (int k = 0; k < SEQ_PATTERNS; k++) app->pat_saved[k] = pattern_hash(app, k);
     app->seq_cfg_saved = cfg_hash(app);
-    app->seq_seen = app->pat_saved[app->bank.cur] ^ app->seq_cfg_saved;
-    app->seq_pending = false;
 }
 
 void app_seq_init(app_t *app) {
@@ -112,17 +110,18 @@ void app_seq_init(app_t *app) {
     app->ui.bank = &app->bank;
     app->seq_queued = -1;
     app->seq_was_running = false;
-    app->seq_look_ms = app->seq_ms = 0;
     mark_saved(app);                                        // (what a card without these files stands for)
 }
 
-bool app_seq_unsaved(const app_t *app) {
+static bool unsaved(void *ctx) {
+    const app_t *app = (const app_t *)ctx;
     if (cfg_hash(app) != app->seq_cfg_saved) return true;
     for (int k = 0; k < SEQ_PATTERNS; k++) if (pattern_hash(app, k) != app->pat_saved[k]) return true;
     return false;
 }
 
-bool app_seq_load(app_t *app) {
+static bool load(void *ctx) {
+    app_t *app = (app_t *)ctx;
     bool any = false;
     int bpm = app->seq.bpm;
     char file[48];
@@ -143,8 +142,9 @@ bool app_seq_load(app_t *app) {
     return true;
 }
 
-// Writes the first file that differs from the card. 1: one was written, 0: none had to be, -1: the write failed.
-static int save_one(app_t *app) {
+// Writes the first file that differs from the card.
+static int save_one(void *ctx) {
+    app_t *app = (app_t *)ctx;
     char file[48];
     for (int k = 0; k < SEQ_PATTERNS; k++) {
         const uint32_t h = pattern_hash(app, k);
@@ -154,35 +154,22 @@ static int save_one(app_t *app) {
         if (k == app->bank.cur && app->bank.pat) app->bank.pat[k] = live;
         pattern_file(k, file, sizeof file);
         const int n = seq_pattern_to_text(k == app->bank.cur ? &live : &app->bank.pat[k], g_storage_buf, STORAGE_FILE_MAX);
-        if (n < 0 || !storage_write(file, g_storage_buf, n)) return -1;
+        if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
         app->pat_saved[k] = h;
-        return 1;
+        return PERSIST_MORE;
     }
     const uint32_t h = cfg_hash(app);
-    if (h == app->seq_cfg_saved) return 0;
+    if (h == app->seq_cfg_saved) return PERSIST_DONE;
     const int n = seq_bank_to_text(&app->bank, app->seq.bpm, g_storage_buf, STORAGE_FILE_MAX);
-    if (n < 0 || !storage_write(SEQ_CFG_FILE, g_storage_buf, n)) return -1;
+    if (n < 0 || !storage_write(SEQ_CFG_FILE, g_storage_buf, n)) return PERSIST_FAILED;
     app->seq_cfg_saved = h;
-    return 1;
+    return PERSIST_MORE;
 }
 
-bool app_seq_save(app_t *app) {
-    int r;
-    while ((r = save_one(app)) > 0) {}
-    if (r == 0) app->seq_pending = false;
-    return r == 0;
-}
+static uint32_t rev(void *ctx) { const app_t *app = (const app_t *)ctx; return pattern_hash(app, app->bank.cur) ^ cfg_hash(app); }
 
-void app_seq_autosave(app_t *app, uint32_t now) {
-    if (now - app->seq_look_ms < SEQ_LOOK_MS) return;
-    app->seq_look_ms = now;
-    const uint32_t h = pattern_hash(app, app->bank.cur) ^ cfg_hash(app);
-    if (h != app->seq_seen) { app->seq_seen = h; app->seq_ms = now; app->seq_pending = true; return; }   // it moved: wait until it is still
-    if (!app->seq_pending || now - app->seq_ms < SEQ_SAVE_MS || audio_sd_state() == SD_NONE) return;
-    const int r = save_one(app);
-    if (r == 0) app->seq_pending = false;
-    else if (r < 0) app->seq_ms = now;                      // try again a bit later
-}
+// A file at a look, when the pattern has been still for a moment.
+const persist_def_t app_seq_keep = {.load = load, .save = save_one, .changed = unsaved, .rev = rev, .delay_ms = SEQ_SAVE_MS, .look_ms = SEQ_LOOK_MS, .settle = true};
 
 /* ---------------- recording from the keys ---------------- */
 

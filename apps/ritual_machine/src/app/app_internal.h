@@ -139,10 +139,7 @@ void app_capture_poll(app_t *app, uint32_t now);
 void app_seq_link(app_t *app);                                      // the sound's linked pattern is taken (running: at the playing one's end); none: nothing
 void app_seq_init(app_t *app);                                      // app_init: pattern 1 = the pattern there is, the others empty
 void app_seq_step(app_t *app, bool clock_running);                  // every step: the pattern, what follows it and the clock, to the engine
-bool app_seq_load(app_t *app);                                      // seq.cfg and the pattern files into the application
-bool app_seq_unsaved(const app_t *app);                             // the patterns differ from what the card holds
-bool app_seq_save(app_t *app);                                      // ... all written now
-void app_seq_autosave(app_t *app, uint32_t now);                    // every step: a file at a time, a moment after the last change
+extern const persist_def_t app_seq_keep;                            // KEEP_SEQ: seq.cfg and the pattern files
 void app_seq_rec_set(app_t *app, bool on);                          // Rec armed / off (Shift + Play, the key function Rec)
 void app_seq_note_down(app_t *app, control_id_t ctl, int note);     // a key started a note / let it go: into the pattern while Rec is armed
 void app_seq_note_up(app_t *app, control_id_t ctl);
@@ -155,10 +152,7 @@ void app_seq_view(app_t *app, uint32_t now);                        // every ste
 
 void app_pseq_init(app_t *app);                                     // app_init: the patterns' memory, all empty
 void app_pseq_step(app_t *app);                                     // every step, BEFORE app_seq_step (which sets the clock): the pattern to the engine
-bool app_pseq_load(app_t *app);                                     // padseq.cfg and the pattern files into the application
-bool app_pseq_unsaved(const app_t *app);
-bool app_pseq_save(app_t *app);
-void app_pseq_autosave(app_t *app, uint32_t now);
+extern const persist_def_t app_pseq_keep;                           // KEEP_PSEQ: padseq.cfg and the pattern files
 void app_pseq_steps_set(app_t *app, bool on);                       // step mode (Select + Play): the pad keys are the selected pad's steps
 void app_pseq_step_key(app_t *app, int k);                          // ... one of them was pushed
 void app_pseq_rec_set(app_t *app, bool on);                         // live record armed / off (Select + Rec)
@@ -178,18 +172,17 @@ void app_storage_ask(app_t *app);                                   // Storage (
 
 void app_check_sd(app_t *app);                                      // every step: the card changed, its settings files follow
 void app_card_events(app_t *app);                                   // every step: what the platform found on the card, as popups
-void app_autosave(app_t *app, uint32_t now);                        // every step: the settings files that changed are written
+void app_keep_init(app_t *app);                                     // app_init, before the first persist_load: the table of what the card keeps
+void app_autosave(app_t *app, uint32_t now);                        // every step: the files that changed are written
 
 /* ---------------- app_preset.c ---------------- */
 
 void app_state_init(app_t *app);                                    // app_init: no preset, what plays is the reference
-bool app_state_load(app_t *app);                                    // synth.cfg into the application (the caller builds the audio)
-bool app_state_save(app_t *app);
-bool app_state_unsaved(const app_t *app);                           // the sound differs from what synth.cfg holds
+extern const persist_def_t app_state_keep;                          // KEEP_STATE: synth.cfg (after a load the caller builds the audio)
 void app_engine_switch(app_t *app, int type);                       // another engine (synth_type_t), with the sound it had
 void app_engines_save(app_t *app);                                  // the sounds of the engines not playing that the card does not have yet
 void app_engines_card(app_t *app);                                  // a card showed up: those go to it, the others are read from it when wanted
-void app_preset_poll(app_t *app, uint32_t now);                     // every step: the state's autosave, the PRESETS tab's requests
+void app_preset_poll(app_t *app, uint32_t now);                     // every step: edited or not, the other engines' files, the PRESETS tab's requests
 bool app_preset_browse_begin(app_t *app);                           // the preset browser opens: the state goes to the card first
 bool app_preset_try(app_t *app, const char *name);                  // the highlighted preset in place of the sound
 void app_preset_browse_end(app_t *app, const char *chosen);         // it closes: `chosen` stays, NULL = the sound as it was

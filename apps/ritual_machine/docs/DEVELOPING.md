@@ -176,7 +176,7 @@ apps/ritual_machine/
    │  ├─ app_capture.c      the Rec key: what plays, recorded onto a pad
    │  ├─ app_seq.c          the synth's sequencer: its patterns and chain handed to the engine, their files, recording from the keys
    │  ├─ app_pseq.c         the Pads section's sequencer: the same, plus step mode and its live record
-   │  ├─ app_card.c         the card: the settings files read and saved by themselves, the card's events as popups
+   │  ├─ app_card.c         the card: the table of what it keeps, read and saved by itself (framework/control/persist.h), the card's events as popups
    │  ├─ app_power.c        the battery (`hal_power.h`): a note when it gets low, a message to confirm when it is almost empty
    │  ├─ app_preset.c       the sound's working state (synth.cfg: written 2 s after the last change, read at power-on) and the presets (the PRESETS tab's requests, the browser that tries a preset before it is kept)
    │  └─ key_leds.c/.h      the LEDs under the keys, from the key layout and the application's state
@@ -315,8 +315,8 @@ A note longer than a step rings over the following ones (16 held at most; the sa
 - **Patterns and chain**: `seq_bank_t` (8 `seq_pattern_t`, the chain) is the app's; `seq_bank_select` stores `seq_t` and takes
   another. Page `PATTERNS` (`handle_seq_pat`, rows `PAT_ROW_*`). While it runs the next pattern is handed to the engine ahead
   (`audio_seq_queue`), which goes on to it at the pattern's end and says so (`audio_seq_taken`, called before `audio_seq_set`).
-  Files: `system/config/seq.cfg` + `pattern1.cfg` .. `pattern8.cfg` (`seq_pattern_to_text`), autosaved by `app_seq_autosave`,
-  read by `app_seq_load` at start and when the card shows up. The sound's `synth.cfg` and the presets hold no sequencer.
+  Files: `system/config/seq.cfg` + `pattern1.cfg` .. `pattern8.cfg` (`seq_pattern_to_text`), saved and read by
+  `app_seq_keep` (an entry of the table in `app_card.c`). The sound's `synth.cfg` and the presets hold no sequencer.
 - **Velocity** reaches a Modular sound through the rack module VL (`MOD_VEL`: Tgt / Prm / Dpth; `rack_graph.cpp`: a cable from the
   note's velocity, no node). FM and Strings use velocity by themselves.
 - **The envelope follower** EF (`MOD_FOLLOW`, 2026-11-29): a modulator that takes audio cables (`rack_takes_audio`; from any audio

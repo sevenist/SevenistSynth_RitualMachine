@@ -1,6 +1,7 @@
 // Key LED colours by role (core/led_roles.h, key_leds.c) and the LEDS tab (scr_leds.c). The stubs record the colour of every LED.
 #include "ui_test.h"
 #include "core/led_roles.h"
+#include "core/curves.h"
 #include "core/patch.h"
 #include <stdlib.h>
 #include <string.h>
@@ -426,4 +427,32 @@ TEST(leds_encoder_a_shows_the_section_and_the_recording) {
     app_seq_rec_set(&ui_app, false);
     ev_idle(2);
     CHECK(near_rgb(ui_stub_led[CTL_ENC_A], 36, 72, 153));
+}
+
+// The card comes back after edits made without it: those go to it, what was not touched is read from it.
+TEST(a_card_that_comes_back_gets_the_edits_made_without_it) {
+    extern uint32_t ui_stub_sd_gen;
+    extern int ui_stub_sd;
+    static char b[STORAGE_FILE_MAX];
+    ui_stub_ramcard(true);
+    ui_fresh();
+    ui_stub_sd = SD_NONE;                                                       // pulled out ...
+    ui_stub_sd_gen = ui_app.sd_gen + 1;
+    ev_idle(1);
+    ui_app.rack.cfg.volume = 0.25f;                                             // ... the volume (ui.cfg) and a curve edited meanwhile
+    CHECK(curve_user_new(2) >= 0);
+    ev_idle(600);
+    CHECK(storage_read(UI_SETTINGS_FILE, b, sizeof b) < 0);                     // (nowhere to write them)
+    CHECK(storage_write(UI_SETTINGS_FILE, "knob catch\nvol 1\n", 17));
+    CHECK(storage_write("system/config/seq.cfg", "seq 88 1 0\n", 11));
+    ui_stub_sd = -1;                                                            // back in, with files of its own
+    ui_stub_sd_gen++;
+    ev_idle(1);
+    CHECK(storage_read(UI_SETTINGS_FILE, b, sizeof b) > 0 && strstr(b, "vol 0.25") != NULL);
+    CHECK(storage_read(CURVES_FILE, b, sizeof b) > 0 && strstr(b, "curve 3") != NULL);
+    CHECK_EQ((int)(ui_app.rack.cfg.volume * 100), 25);
+    CHECK_EQ(ui_app.seq.bpm, 88);
+    for (int k = 0; k < KEEP_COUNT; k++) CHECK(!persist_changed(&ui_app.keep, k));
+    ui_stub_sd_gen = 0;
+    ui_stub_ramcard(false);
 }

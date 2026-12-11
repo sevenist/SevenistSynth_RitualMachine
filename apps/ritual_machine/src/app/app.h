@@ -13,6 +13,7 @@
 #include "core/controls.h"
 #include "core/bindings.h"
 #include "ui/popup.h"
+#include "control/persist.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -99,32 +100,32 @@ typedef struct { bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES]; } pseq_rec_t;
 // The two workflows (ADR-041 decision 5): the synth, or the Pads section (an SP-404-style sampler). Shift + Menu switches.
 typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
+// What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
+// layouts, the user curves (before the sounds and ui.cfg, whose mappings name them), the sound, the two sequencers, the UI settings, the pads.
+enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_COUNT };
+
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
     synth_params_t params;
     seq_t          seq;
     seq_rec_t      rec;         // recording into it from the keys
     // Its patterns and their chain (app_seq.c; seq.cfg and pattern1.cfg .. on the card): the pattern handed to the engine as the
-    // next one (-1: none), whether it ran at the last step, the hashes of what the card holds, and the autosave's state
+    // next one (-1: none), whether it ran at the last step, and the hashes of what the card holds
     seq_bank_t     bank;
     int8_t         seq_queued;
     bool           seq_was_running;
     uint32_t       pat_saved[SEQ_PATTERNS], seq_cfg_saved;
-    uint32_t       seq_seen, seq_ms, seq_look_ms;
-    bool           seq_pending;
     // The SEQUENCER page's roll follows the playhead (app_seq_view): the UI's count of edits by hand as last seen, and when it moved
     uint8_t        seq_touch_seen;
     bool           seq_touched;
     uint32_t       seq_touch_ms;
     // The Pads section's sequencer (app_pseq.c; padseq.cfg and padpat1.cfg .. on the card): its patterns (bulk memory) and chain, the
-    // same hand-over and autosave state as the synth sequencer's, and its live recording
+    // same hand-over and hashes as the synth sequencer's, and its live recording
     pseq_bank_t    pbank;
     pseq_rec_t     prec;
     int8_t         pseq_queued;
     bool           pseq_was_running;
     uint32_t       ppat_saved[PSEQ_PATTERNS], pseq_cfg_saved;
-    uint32_t       pseq_seen, pseq_ms, pseq_look_ms;
-    bool           pseq_pending;
     rack_t         rack;
     pads_t         pads;        // the Pads section's 64 pads (pads.cfg)
     history_t      history;     // the versions of the library's samples (history.cfg next to them)
@@ -147,10 +148,6 @@ typedef struct {
     uint8_t        lib_tries;
     uint32_t       lib_clock;        // counts the samples asked for; lib_stamp[i] = its value when catalog entry i was last asked
     uint32_t       lib_stamp[AUDIO_SAMPLES_MAX];   // for (0 = not by this application): the unused entry with the oldest stamp leaves first
-    bool           pads_pending;     // the pads changed and wait to be saved (pads.cfg) ...
-    uint32_t       pads_ms;          // ... since then
-    bool           fx_pending;       // the pads' FX chains changed and wait to be saved (padsfx.cfg) ...
-    uint32_t       fx_ms;            // ... since then
     uint64_t       pads_shown;  // the pads that sounded at the last draw (a change redraws the grid)
     bool           pads_run;    // the machine clock runs in the Pads section (Play; in the synth it runs with the sequencer)
     bool           metronome;   // the click on the beat (key function Click)
@@ -171,16 +168,13 @@ typedef struct {
     uint8_t        start_pct;   // ... and how far it is until then, as last reported (display_boot_progress)
     bool           reset_held;  // the reset key went down in the first seconds and is still held
     uint32_t       reset_since; // ... since then
-    bool           settings_pending; // the UI settings (ui.cfg) changed and wait to be saved ...
-    uint32_t       settings_ms;      // ... since then
+    persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
+    persist_item_t keep_item[KEEP_COUNT];
     // The sound's working state and the presets (app_preset.c, core/patch.h)
     char           preset[PAD_NAME_MAX];   // the preset the sound was loaded from or saved to last (its path below presets/), "" = none
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since
     bool           preset_tried; // the preset browser has put a preset in place of the working state (Back reads the state again)
-    uint32_t       state_hash;   // the hash of what synth.cfg holds (the sound and the sequencer)
-    uint32_t       state_seen;   // ... of what was there at the last look ...
-    bool           state_pending;    // ... which differs and waits to be saved ...
-    uint32_t       state_ms, state_look_ms;   // ... since then; the last look
+    uint32_t       sound_look_ms;    // when the sound was last compared with its preset
     uint8_t        batt_warned; // the battery warning given so far: 0 none, 1 low, 2 almost empty (hal_power.h)
     uint32_t       batt_ms;     // when the battery was last looked at
     popup_t        popup;       // popup messages over the screen (ui/popup.h); a modal one takes the input

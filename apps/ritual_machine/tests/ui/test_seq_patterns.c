@@ -190,7 +190,7 @@ TEST(patterns_are_saved_by_themselves_and_come_back) {
     CHECK(strstr(buf, "pattern 24 0 0 2 2\n") != NULL && strstr(buf, "step 0 40 4 110 60 2 47\n") != NULL);
     CHECK(storage_read("system/config/pattern1.cfg", buf, sizeof buf) > 0);
     CHECK(storage_read("system/config/pattern2.cfg", buf, sizeof buf) < 0);   // never touched: no file
-    CHECK(!ui_app.seq_pending && !app_seq_unsaved(&ui_app));
+    CHECK(!ui_app.keep_item[KEEP_SEQ].waiting && !persist_changed(&ui_app.keep, KEEP_SEQ));
     ui_fresh();                                                          // power off, power on
     q = &ui_app.seq; b = &ui_app.bank;
     CHECK_EQ(b->cur, 3); CHECK(b->chain_on); CHECK_EQ(b->chain_len, 3);
@@ -198,14 +198,14 @@ TEST(patterns_are_saved_by_themselves_and_come_back) {
     CHECK_EQ(q->bpm, 97); CHECK_EQ(q->steps, 24); CHECK_EQ(q->dir, SQD_PINGPONG);
     CHECK_EQ(q->step[0].note[0], 40); CHECK_EQ(q->step[0].note[1], 47); CHECK_EQ(q->step[0].len, 4); CHECK_EQ(q->step[0].prob, 60);
     CHECK_EQ(b->pat[0].step[2].ratchet, 3);
-    CHECK(!app_seq_unsaved(&ui_app));
+    CHECK(!persist_changed(&ui_app.keep, KEEP_SEQ));
     ev_idle(900);
-    CHECK(!ui_app.seq_pending);                                          // what was read is what the card holds: no write follows
+    CHECK(!ui_app.keep_item[KEEP_SEQ].waiting);                                          // what was read is what the card holds: no write follows
     // switching off with an unsaved edit: written at once
     q->step[9].note[0] = 55;
-    CHECK(app_seq_unsaved(&ui_app));
+    CHECK(persist_changed(&ui_app.keep, KEEP_SEQ));
     app_save_now(&ui_app);
-    CHECK(!app_seq_unsaved(&ui_app));
+    CHECK(!persist_changed(&ui_app.keep, KEEP_SEQ));
     CHECK(storage_read("system/config/pattern4.cfg", buf, sizeof buf) > 0 && strstr(buf, "step 9 55\n") != NULL);
     ui_stub_ramcard(false);
 }

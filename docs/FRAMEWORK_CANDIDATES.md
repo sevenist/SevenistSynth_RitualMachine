@@ -1,7 +1,7 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
-Notes only when written. **Progress:** items 2 and 3 done on branch `framework-moves` (2026-12-11, not committed yet; the release
-script of item 3 is left, see there). Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 is left, see there),
+item 1 done the same day. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -25,7 +25,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 
 | # | Candidate | Where in the RM now | Value | Effort | Risk | When |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Settings files + autosave | `app/app_card.c`, `app_preset.c`, `app_seq.c`, `app_pseq.c`, every `*_load/_save/_changed` | high | M | low | now |
+| 1 | Settings files + autosave | `app/app_card.c`, `app_preset.c`, `app_seq.c`, `app_pseq.c`, every `*_load/_save/_changed` | high | M | low | **done** |
 | 2 | Mapping text + apply / inverse into `control/macro.h` | `core/modifiers.c`, `core/curves.c` | medium | S | low | **done** |
 | 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** but the release script |
 | 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | now |
@@ -51,6 +51,11 @@ list, every `scr_*.c` screen itself, the map's drawing (`scr_map.c`), the sprite
 ---
 
 ## 1. Settings files + autosave (high value, do first)
+
+**Done 2026-12-11**: `framework/control/persist.h` (its comment has an example), the RM's table in `app/app_card.c`. What differs from
+the plan below: an item can also bring its own load / save (the key layouts, the sound and the patterns are several files or need more
+than text), and tell its changes by a call at the edit. `g_storage_buf` stays the app's. Left out: the line-reading helper (it would not
+shorten the readers), the sounds of the engines that are not playing (one file an engine, written from text kept in memory).
 
 **What the app does now.** The same pattern is written by hand seven times: a `*_pending` flag, a `*_ms` time, a hash or revision of the
 saved state, a delay after the last change (`SETTINGS_SAVE_MS` 2000, `SEQ_SAVE_MS`, `PSEQ_SAVE_MS`), "no card: wait", "the write failed:
@@ -261,7 +266,7 @@ pad trim points are the app's. Small and self-contained; low priority.
 
 ## Split / merge / rework notes (inside the app, preparing the moves)
 
-1. **`app_t` (20 KB of static internal RAM) is one flat struct** of every feature's state: the sequencers, the library, the jobs, the
+1. **`app_t` (20 KB of static internal RAM) is one flat struct** (the autosaves are grouped since item 1: `keep`) of every feature's state: the sequencers, the library, the jobs, the
    autosaves, the gestures, the boot, the battery. Group it into per-feature sub-structs (`seq`, `pseq`, `lib`, `jobs`, `persist`,
    `boot`...). It makes each move a struct move, and the CONTINUE.md note on internal RAM ("the UI's `app_t` is 20 KB") becomes
    actionable: the cold parts could live in PSRAM.

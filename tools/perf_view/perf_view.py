@@ -9,7 +9,7 @@ board's serial port and shows it in the browser, or prints a summary without one
 
 Use PlatformIO's Python (it has pyserial): C:\\.platformio\\penv\\Scripts\\python.exe. One program per serial port: close the
 serial monitor first. The packet format is in README.md (next to this file); the firmware side is
-apps/ritual_machine/src/platform/esp32/perf_stream_esp32.cpp.
+framework/boards/esp32/perf_stream_esp32.cpp (the Ritual Machine: env hwv2_perf).
 """
 import argparse
 import base64

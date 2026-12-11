@@ -90,7 +90,7 @@ Go from coarse to fine, one level at a time:
 | why (HWV2) | `perf_view` counters per module (`perf pmu stalls / cache / insn`) | waiting on flash, on PSRAM, or computing: which kind of fix |
 | stage inside a module | `SEC_BEGIN()/SEC_MARK(n)` (`fx_modules.h`), printed as `[SEC]`; `g_osc_prof[]` per oscillator engine, printed as `[OSC]` | where inside Reverb / Delay / OscEngines the cycles go. Add marks for what you investigate, remove or keep them under `ENGINE_PROFILE` |
 | memory | `[HEAP]` line: fast heap used / spilled bytes | whether module state fell into PSRAM (see lesson 7) |
-| primitive | `bench_esp32.cpp` (`HWV1_BENCH`, printed at boot as `[BENCH]`) | cycles of one operation or one candidate formulation, RAM vs PSRAM. Add a line for any new idea BEFORE implementing it |
+| primitive | `bench_esp32.cpp` (`DEV_BENCH`, printed at boot as `[BENCH]`) | cycles of one operation or one candidate formulation, RAM vs PSRAM. Add a line for any new idea BEFORE implementing it |
 | instruction | `xtensa-esp32s3-elf-objdump -d -C --start-address ... firmware.elf` (path under `C:/.platformio/packages/toolchain-xtensa-esp-elf/bin/`), `nm -S -C` for sizes | what the compiler produced: calls to libgcc (`__divdi3`, `callx8`), 64-bit shifts, reloads. The core is in-order and single-issue: **cycles ~ instructions + latency stalls** |
 
 Per-sample cost = cycles per block / 32. Per-voice cost = module cost / voices.

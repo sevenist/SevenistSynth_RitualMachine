@@ -4,14 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static const struct { const char *name; led_color_t rgb; } palette[LED_PALETTE] = {
-    {"Off",    {0, 0, 0}},       {"White",  {255, 255, 255}}, {"Red",    {255, 0, 0}},     {"Orange", {255, 90, 0}},
-    {"Amber",  {255, 150, 0}},   {"Yellow", {255, 200, 0}},   {"Lime",   {140, 255, 0}},   {"Green",  {0, 255, 0}},
-    {"Mint",   {0, 255, 190}},   {"Teal",   {0, 200, 255}},   {"Sky",    {60, 120, 255}},  {"Blue",   {0, 0, 255}},
-    {"Indigo", {80, 0, 255}},    {"Violet", {170, 0, 255}},   {"Pink",   {255, 0, 140}},   {"Rose",   {255, 60, 90}},
-};
-enum { P_OFF, P_WHITE, P_RED, P_ORANGE, P_AMBER, P_YELLOW, P_LIME, P_GREEN, P_MINT, P_TEAL, P_SKY, P_BLUE, P_INDIGO, P_VIOLET, P_PINK, P_ROSE };
-
 static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Off key", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank",
                                                  "Edit", "Zoom", "Tempo", "Section", "Pad fn", "Rec", "Joy XY",
                                                  "Knob", "Volume", "Enc A", "None"};
@@ -21,31 +13,31 @@ static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Off k
 // version sent red and green swapped (LED colour order, fixed 2026-10-07): these are the nearest palette colours to what was seen, which the
 // user liked; Play stays green and Back stays red (the user's choice; they looked red / green then).
 static const led_role_def_t defaults[LR_COUNT] = {
-    [LR_NOTE]   = {SH(P_WHITE, 18),  SH(P_LIME, 100)},
-    [LR_SHARP]  = {SH(P_BLUE, 16),   SH(P_LIME, 100)},
-    [LR_ROOT]   = {SH(P_VIOLET, 55), SH(P_LIME, 100)},
-    [LR_OFFKEY] = {SH(P_OFF, 0),     SH(P_LIME, 100)},
-    [LR_SHIFT]  = {SH(P_LIME, 31),   SH(P_LIME, 100)},
-    [LR_MOD]    = {SH(P_MINT, 27),   SH(P_MINT, 100)},
-    [LR_MENU]   = {SH(P_BLUE, 35),   SH(P_INDIGO, 100)},
-    [LR_BACK]   = {SH(P_RED, 35),    SH(P_RED, 35)},
-    [LR_PLAY]   = {SH(P_GREEN, 20),  SH(P_GREEN, 100)},
-    [LR_OCTAVE] = {SH(P_TEAL, 30),   SH(P_TEAL, 100)},
-    [LR_JUMP]   = {SH(P_PINK, 16),   SH(P_PINK, 63)},
-    [LR_NAV]    = {SH(P_WHITE, 12),  SH(P_WHITE, 12)},
-    [LR_PAD]    = {SH(P_WHITE, 18),  SH(P_AMBER, 100)},
-    [LR_BANK]   = {SH(P_SKY, 16),    SH(P_SKY, 100)},
-    [LR_EDIT]   = {SH(P_YELLOW, 16), SH(P_YELLOW, 100)},       // (2026-11-23: these seven were Nav's dim white; Rec borrowed Back's red)
-    [LR_ZOOM]   = {SH(P_INDIGO, 20), SH(P_INDIGO, 100)},
-    [LR_TEMPO]  = {SH(P_ROSE, 16),   SH(P_ROSE, 100)},
-    [LR_SECTION]= {SH(P_SKY, 40),    SH(P_MINT, 60)},          // the synth / Pads, as encoder A
-    [LR_PADFN]  = {SH(P_ORANGE, 16), SH(P_ORANGE, 100)},
-    [LR_REC]    = {SH(P_RED, 20),    SH(P_RED, 100)},
-    [LR_JOY]    = {SH(P_WHITE, 20),  SH(P_VIOLET, 100)},
-    [LR_KNOB]   = {SH(P_AMBER, 15),  SH(P_AMBER, 100), 1},      // the pots (ADR-045): dim until caught, the value as saturation
-    [LR_VOLUME] = {SH(P_WHITE, 40),  SH(P_GREEN, 100), 1},
-    [LR_ENC]    = {SH(P_SKY, 60),    SH(P_MINT, 60)},          // encoder A: the synth / Pads (ADR-045; Pads not Amber, the Knob's: ADR-046 phase 6)
-    [LR_NONE]   = {SH(P_OFF, 0),     SH(P_OFF, 0)},
+    [LR_NOTE]   = {SH(LP_WHITE, 18),  SH(LP_LIME, 100)},
+    [LR_SHARP]  = {SH(LP_BLUE, 16),   SH(LP_LIME, 100)},
+    [LR_ROOT]   = {SH(LP_VIOLET, 55), SH(LP_LIME, 100)},
+    [LR_OFFKEY] = {SH(LP_OFF, 0),     SH(LP_LIME, 100)},
+    [LR_SHIFT]  = {SH(LP_LIME, 31),   SH(LP_LIME, 100)},
+    [LR_MOD]    = {SH(LP_MINT, 27),   SH(LP_MINT, 100)},
+    [LR_MENU]   = {SH(LP_BLUE, 35),   SH(LP_INDIGO, 100)},
+    [LR_BACK]   = {SH(LP_RED, 35),    SH(LP_RED, 35)},
+    [LR_PLAY]   = {SH(LP_GREEN, 20),  SH(LP_GREEN, 100)},
+    [LR_OCTAVE] = {SH(LP_TEAL, 30),   SH(LP_TEAL, 100)},
+    [LR_JUMP]   = {SH(LP_PINK, 16),   SH(LP_PINK, 63)},
+    [LR_NAV]    = {SH(LP_WHITE, 12),  SH(LP_WHITE, 12)},
+    [LR_PAD]    = {SH(LP_WHITE, 18),  SH(LP_AMBER, 100)},
+    [LR_BANK]   = {SH(LP_SKY, 16),    SH(LP_SKY, 100)},
+    [LR_EDIT]   = {SH(LP_YELLOW, 16), SH(LP_YELLOW, 100)},       // (2026-11-23: these seven were Nav's dim white; Rec borrowed Back's red)
+    [LR_ZOOM]   = {SH(LP_INDIGO, 20), SH(LP_INDIGO, 100)},
+    [LR_TEMPO]  = {SH(LP_ROSE, 16),   SH(LP_ROSE, 100)},
+    [LR_SECTION]= {SH(LP_SKY, 40),    SH(LP_MINT, 60)},          // the synth / Pads, as encoder A
+    [LR_PADFN]  = {SH(LP_ORANGE, 16), SH(LP_ORANGE, 100)},
+    [LR_REC]    = {SH(LP_RED, 20),    SH(LP_RED, 100)},
+    [LR_JOY]    = {SH(LP_WHITE, 20),  SH(LP_VIOLET, 100)},
+    [LR_KNOB]   = {SH(LP_AMBER, 15),  SH(LP_AMBER, 100), 1},      // the pots (ADR-045): dim until caught, the value as saturation
+    [LR_VOLUME] = {SH(LP_WHITE, 40),  SH(LP_GREEN, 100), 1},
+    [LR_ENC]    = {SH(LP_SKY, 60),    SH(LP_MINT, 60)},          // encoder A: the synth / Pads (ADR-045; Pads not Amber, the Knob's: ADR-046 phase 6)
+    [LR_NONE]   = {SH(LP_OFF, 0),     SH(LP_OFF, 0)},
 };
 
 static led_role_def_t g_roles[LR_COUNT];
@@ -99,16 +91,14 @@ int led_role_of(key_fn_t f) {
     }
 }
 
-const char *led_palette_name(int c) { return palette[c % LED_PALETTE].name; }
-
 led_color_t led_shade_rgb(led_shade_t s) {
-    const led_color_t c = palette[s.color % LED_PALETTE].rgb;
+    const led_color_t c = led_palette_rgb(s.color);
     const int p = s.pct > 100 ? 100 : s.pct;
     return (led_color_t){(uint8_t)((c.r * p + 50) / 100), (uint8_t)((c.g * p + 50) / 100), (uint8_t)((c.b * p + 50) / 100)};
 }
 
 led_shade_t led_map_knob_shade(int k, bool caught) {
-    static const uint8_t colour[3] = {P_YELLOW, P_PINK, P_SKY};
+    static const uint8_t colour[3] = {LP_YELLOW, LP_PINK, LP_SKY};
     const led_role_def_t *kr = led_role(LR_KNOB);
     return SH(colour[k < 0 ? 0 : k > 2 ? 2 : k], caught ? kr->active.pct : kr->idle.pct);
 }
@@ -141,8 +131,8 @@ int led_roles_to_text(char *buf, int cap) {
         if (!memcmp(d, &defaults[r], sizeof *d)) continue;
         char rn[16], ic[16], ac[16];
         lower(role_names[r], rn, sizeof rn);
-        lower(palette[d->idle.color].name, ic, sizeof ic);
-        lower(palette[d->active.color].name, ac, sizeof ac);
+        lower(led_palette_name(d->idle.color), ic, sizeof ic);
+        lower(led_palette_name(d->active.color), ac, sizeof ac);
         n += snprintf(buf + n, (size_t)(cap - n), "led %s %s %d %s %d%s\n", rn, ic, d->idle.pct, ac, d->active.pct,
                       led_role_is_pot(r) && !d->value ? " novalue" : "");
     }

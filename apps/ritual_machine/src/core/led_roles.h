@@ -1,6 +1,6 @@
 #pragma once
 // Key LED colours by role (app/key_leds.c paints them, the LEDS menu tab edits them: scr_leds.c). Every key gets a role from its function in
-// the key layout (keymap.h); a role has an Idle and an Active colour, each one of LED_PALETTE named colours at a brightness 0..100 %.
+// the key layout (keymap.h); a role has an Idle and an Active colour, each one of the LED_PALETTE named colours (led_palette.h) at a brightness 0..100 %.
 // Note / Sharp / Root: a note with no scale (SETUP > KEYBOARD), Root the Cs; with a scale: Note its notes, Root its root, Off key the others.
 // Active: a note held (Note / Sharp / Root / Off key), Shift or Mod held, the menu open, the sequencer running, the keyboard shifted that way (Octave),
 // a jump slot saved (Jump), a pad sounding (Pad; an empty pad is dark, a muted one shows Back's idle colour), the bank shown (Bank),
@@ -18,7 +18,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "core/keymap.h"
-#include "hal/hal_leds.h"
+#include "core/led_palette.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,8 +30,6 @@ typedef enum { LR_NOTE, LR_SHARP, LR_ROOT, LR_OFFKEY, LR_SHIFT, LR_MOD, LR_MENU,
 typedef struct { uint8_t color, pct; } led_shade_t;                 // a palette index and a brightness 0..100
 typedef struct { led_shade_t idle, active; uint8_t value; } led_role_def_t;   // value: a pot role's saturation follows the value (1)
 
-#define LED_PALETTE 16
-
 void                  led_roles_init(void);                         // the defaults
 const led_role_def_t *led_role(int r);
 void                  led_role_set(int r, led_role_def_t d);
@@ -40,7 +38,6 @@ bool                  led_role_has_active(int r);
 bool                  led_role_is_pot(int r);                        // Knob, Volume: the roles of the pots (the Value setting)
 int                   led_role_of(key_fn_t f);                       // the role of a key with this function
 led_color_t           led_role_rgb(int r, bool active);
-const char           *led_palette_name(int c);                      // "Off", "White", "Red" ...
 led_color_t           led_shade_rgb(led_shade_t s);
 // R1..R3 on the RACK map's wide tiles (k 0..2): Yellow, Pink, Sky, as the bars they drive on the screen (ui_theme.c UC_R1..3), at the Knob
 // role's Away / Caught brightness.

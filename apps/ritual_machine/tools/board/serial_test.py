@@ -9,18 +9,17 @@ Run it with the PlatformIO python (it has pyserial):
     ... tools/board/serial_test.py --raw                                               # just print what the board sends
     ... tools/board/serial_test.py --cmd "chord 4" --raw                               # send a command, then print
 
-The port is opened with DTR and RTS low so that opening it does not reset the board. Close any serial monitor first (one program per port).
+The port is opened with DTR and RTS low so that opening it does not reset the board (framework/tools/board_serial.py). Close any serial
+monitor first (one program per port).
 """
 import argparse
+import os
 import re
 import sys
-import threading
 import time
 
-try:
-    import serial
-except ImportError:
-    sys.exit("pyserial is missing: run this with the PlatformIO python (C:/.platformio/penv/Scripts/python.exe)")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "framework", "tools"))
+from board_serial import Port, wait_for, serial  # noqa: E402,F401  (the library's client; the other board scripts use them as st.Port, st.wait_for)
 
 AUDIO_RE = re.compile(r"render avg (\d+) us, worst (\d+) us, budget (\d+) us per (\d+) frames, (\d+) blocks over budget of (\d+)(?:, graph builds (\d+) \(last: ([^)]*)\))?")
 PROF_RE = re.compile(r"\[PROF\] cycles per block \(budget (\d+)\), total (\d+):(.*)")
@@ -30,70 +29,6 @@ UNDER_RE = re.compile(r"\[AUDIO\] DMA underruns (\d+)")   # real dropouts: the I
 OSC_RE = re.compile(r"\[OSC\] [^:]*:(.*)")
 SD_RE = re.compile(r"\[SD\] (\d+) reads in (\d+) ms: (\d+) KB/s, avg (\d+) us, worst ever (\d+) us; opens (\d+), seeks (\d+), errors (\d+) \| \[SMP\] stream blocks \+(\d+), underruns (\d+) \(\+(\d+)\)")
 ENGINE_NAMES = ["karp", "modal", "fm2", "fold", "ssaw", "vowel", "add", "dust"]
-
-
-class Port:
-    """Reads lines on a thread and keeps them with their arrival time."""
-
-    def __init__(self, name, baud, log):
-        self.ser = serial.Serial()
-        self.ser.port = name
-        self.ser.baudrate = baud
-        self.ser.timeout = 0.1
-        self.ser.dtr = False          # set before open(): opening with DTR/RTS asserted can reset the ESP32 (auto-reset circuit)
-        self.ser.rts = False
-        self.ser.open()
-        self.lines = []               # (time, text)
-        self.lock = threading.Lock()
-        self.log = open(log, "w", encoding="utf-8") if log else None
-        self.alive = True
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
-
-    def _run(self):
-        buf = b""
-        while self.alive:
-            try:
-                data = self.ser.read(512)
-            except serial.SerialException as e:
-                print("serial error:", e, file=sys.stderr)
-                break
-            if not data:
-                continue
-            buf += data
-            while b"\n" in buf:
-                raw, buf = buf.split(b"\n", 1)
-                text = raw.decode("utf-8", "replace").strip("\r")
-                with self.lock:
-                    self.lines.append((time.time(), text))
-                if self.log:
-                    self.log.write(text + "\n")
-                    self.log.flush()
-
-    def send(self, cmd):
-        self.ser.write((cmd + "\n").encode())
-        self.ser.flush()
-
-    def take(self, since=0.0):
-        with self.lock:
-            return [(t, x) for (t, x) in self.lines if t >= since]
-
-    def close(self):
-        self.alive = False
-        self.thread.join(timeout=1)
-        self.ser.close()
-        if self.log:
-            self.log.close()
-
-
-def wait_for(port, needle, timeout):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        for _, x in port.take(t0):
-            if needle in x:
-                return x
-        time.sleep(0.05)
-    return None
 
 
 def summarize(lines):

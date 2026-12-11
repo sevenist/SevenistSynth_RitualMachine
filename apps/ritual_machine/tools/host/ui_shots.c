@@ -1,6 +1,6 @@
 // Screenshots of the application's screens as PNG files, on the second prototype's colour screen (128 x 160), one pixel a pixel: for
 // drawing over them in an image editor (the user's Aseprite folder). No SDL, no audio: the app runs on the stubs of ui_stubs.c, drawn
-// into an RGB565 colour canvas (framework/ui/canvas.h), as the simulator does.
+// into an RGB565 colour canvas (framework/ui/canvas.h), as the simulator does, and written with the library's host/png.h.
 //
 //   powershell: .\tools\host\build_ui_shots.ps1            (builds and runs it; the PNGs go to <repo>/aseprite/screens)
 //   build/ui_shots.exe <folder>
@@ -14,72 +14,9 @@
 #include "core/ui_theme.h"
 #include "core/ui_internal.h"
 #include "hal/hal_display.h"
+#include "host/png.h"              // the library's PNG writer
 
 #include "ui_stubs.c"            // the platform stand-ins (no audio, no card), shared with the UI tests
-
-/* ---------------- a PNG writer: RGB, zlib's stored blocks (no compression, no dependency) ---------------- */
-
-static uint32_t crc_table[256];
-static void crc_init(void) {
-    for (uint32_t k = 0; k < 256; k++) {
-        uint32_t c = k;
-        for (int b = 0; b < 8; b++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-        crc_table[k] = c;
-    }
-}
-static uint32_t crc_add(uint32_t c, const uint8_t *p, size_t n) { for (size_t i = 0; i < n; i++) c = crc_table[(c ^ p[i]) & 0xFF] ^ (c >> 8); return c; }
-static void be32(uint8_t *p, uint32_t x) { p[0] = (uint8_t)(x >> 24); p[1] = (uint8_t)(x >> 16); p[2] = (uint8_t)(x >> 8); p[3] = (uint8_t)x; }
-static void chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n) {
-    uint8_t h[8];
-    be32(h, n); memcpy(h + 4, type, 4);
-    fwrite(h, 1, 8, f);
-    if (n) fwrite(data, 1, n, f);
-    uint32_t c = crc_add(0xFFFFFFFFu, (const uint8_t *)type, 4);
-    c = crc_add(c, data, n) ^ 0xFFFFFFFFu;
-    be32(h, c);
-    fwrite(h, 1, 4, f);
-}
-
-static bool png_write(const char *path, const uint16_t *px, int w, int h) {
-    const size_t row = 1 + (size_t)w * 3, raw_n = row * (size_t)h;
-    uint8_t *raw = malloc(raw_n);
-    for (int y = 0; y < h; y++) {
-        uint8_t *r = raw + (size_t)y * row;
-        r[0] = 0;                                                     // (no filter)
-        for (int x = 0; x < w; x++) {
-            const uint16_t c = px[y * w + x];
-            const uint8_t R = (uint8_t)((c >> 11) & 0x1F), G = (uint8_t)((c >> 5) & 0x3F), B = (uint8_t)(c & 0x1F);
-            r[1 + x * 3] = (uint8_t)((R << 3) | (R >> 2));
-            r[2 + x * 3] = (uint8_t)((G << 2) | (G >> 4));
-            r[3 + x * 3] = (uint8_t)((B << 3) | (B >> 2));
-        }
-    }
-    const size_t blocks = (raw_n + 65534) / 65535, z_n = 2 + raw_n + blocks * 5 + 4;
-    uint8_t *z = malloc(z_n), *o = z;
-    *o++ = 0x78; *o++ = 0x01;
-    uint32_t a = 1, b = 0;
-    for (size_t i = 0; i < raw_n; i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
-    for (size_t at = 0; at < raw_n; at += 65535) {
-        const size_t n = raw_n - at < 65535 ? raw_n - at : 65535;
-        *o++ = at + n >= raw_n ? 1 : 0;
-        *o++ = (uint8_t)n; *o++ = (uint8_t)(n >> 8); *o++ = (uint8_t)~n; *o++ = (uint8_t)(~n >> 8);
-        memcpy(o, raw + at, n); o += n;
-    }
-    be32(o, (b << 16) | a); o += 4;
-    FILE *f = fopen(path, "wb");
-    if (!f) { free(raw); free(z); return false; }
-    static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    fwrite(sig, 1, 8, f);
-    uint8_t ihdr[13];
-    be32(ihdr, (uint32_t)w); be32(ihdr + 4, (uint32_t)h);
-    ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;   // 8 bits, RGB
-    chunk(f, "IHDR", ihdr, 13);
-    chunk(f, "IDAT", z, (uint32_t)(o - z));
-    chunk(f, "IEND", NULL, 0);
-    fclose(f);
-    free(raw); free(z);
-    return true;
-}
 
 /* ---------------- the app on the canvas ---------------- */
 
@@ -100,7 +37,7 @@ static void shot_keep(const char *name, bool keep) {
     app_draw_frame(&app);
     char path[512];
     snprintf(path, sizeof path, "%s/%02d_%s.png", out_dir, ++n_shots, name);
-    if (!png_write(path, px, DISPLAY_WIDTH, DISPLAY_HEIGHT)) { fprintf(stderr, "could not write %s\n", path); exit(1); }
+    if (!png_write_rgb565(path, px, DISPLAY_WIDTH, DISPLAY_HEIGHT, 1)) { fprintf(stderr, "could not write %s\n", path); exit(1); }
     printf("%s\n", path);
 }
 static void shot(const char *name) { shot_keep(name, false); }
@@ -137,7 +74,6 @@ static void map_home(int row) {
 
 int main(int argc, char **argv) {
     out_dir = argc > 1 ? argv[1] : "build/screens";
-    crc_init();
     if (!canvas_init(&canvas, px, DISPLAY_WIDTH, DISPLAY_HEIGHT)) { fprintf(stderr, "no canvas for %dx%d\n", DISPLAY_WIDTH, DISPLAY_HEIGHT); return 1; }
     ui_colour_attach(&canvas);
     app_init(&app, canvas_u8g2(&canvas));

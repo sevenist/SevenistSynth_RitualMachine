@@ -438,7 +438,7 @@ First hardware runs (board "HWV1", see BOARDS.md). Budget: **160000 cycles per 3
 after the work below the 4-engine startup patch (`rack_init_startup`: Karplus, Modal, Supersaw, Additive into one filter, delay 1000 ms / 40 %, reverb 40 %) runs 4 voices inside the budget. How the work was
 done (measure on the board with `apps/ritual_machine/tools/board/serial_test.py`, then change, then re-measure) is the skill `.claude/skills/esp32-optimize`.
 
-**What this core costs** (cycles, measured by `HWV1_BENCH`, in-order single-issue, 240 MHz):
+**What this core costs** (cycles, measured by `DEV_BENCH`, in-order single-issue, 240 MHz):
 
 | Operation | Cycles | | Operation | Cycles |
 |---|---|---|---|---|

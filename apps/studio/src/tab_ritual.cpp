@@ -294,7 +294,7 @@ struct KnobSpec {
     int slot = -1, index = -1;                  // a module's value: its slot and index in slot.v[]
 };
 
-uint16_t macro_color(int k) {                   // the board's palette, as RGB565 (led_roles.c's colours, approximately)
+uint16_t macro_color(int k) {                   // the board's palette, as RGB565 (core/led_palette.c's colours, approximately)
     static const uint16_t c[8] = {CANVAS_HEX(0x4C8DFF), CANVAS_HEX(0x2EC4B6), CANVAS_HEX(0xA06CFF), CANVAS_HEX(0xFFD23F),
                                   CANVAS_HEX(0xFF6FB5), CANVAS_HEX(0x9BE15D), CANVAS_HEX(0x6CC3FF), CANVAS_HEX(0xFF9F43)};
     return c[k % 8];

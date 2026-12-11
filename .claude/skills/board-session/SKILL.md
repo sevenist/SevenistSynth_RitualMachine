@@ -62,7 +62,7 @@ C:\.platformio\penv\Scripts\pio.exe run -d apps/ritual_machine -t upload *> $env
 | `ENGINE_PROFILE` | commented | `[PROF]` / `[SEC]` / `[OSC]` cycles per module (with `HWV1_DEBUG_AUDIO`) |
 | `HWV1_DEBUG_UI` | commented | slowest UI step while the controls are used |
 | `HWV1_DEBUG_INPUT` | commented | raw key events |
-| `HWV1_BENCH` | commented | DSP micro benchmark at boot (`[BENCH]`) |
+| `DEV_BENCH` | commented | DSP micro benchmark at boot (`[BENCH]`) |
 | `HWV1_TEST_TONE` | commented | 440 Hz sine instead of the engine (DAC / amp path) |
 
 `serial_test.py` measurements need `ENGINE_PROFILE` and `HWV1_DEBUG_AUDIO`. Re-read `apps/ritual_machine/platformio.ini` at the start of the session: the user changes it, and their setting wins over this table.

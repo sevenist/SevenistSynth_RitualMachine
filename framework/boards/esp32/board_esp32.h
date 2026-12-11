@@ -27,7 +27,7 @@ void display_esp32_boot_stage(int percent);   // setup() says how far it is (0..
 
 // The power button and the USB cable. The button is a latching switch: down = on. The cable feeds the board whatever the button says,
 // so a board that runs with the button up is on the cable: the machine then counts as off, and becomes the card reader of its TF card
-// until the button goes down. The card reader is a firmware of its own in the second application slot (usb_storage_esp32.cpp,
+// until the button goes down. The card reader is a firmware of its own in the second application slot (card_reader_esp32.cpp,
 // platformio.ini env:hwv1_card_reader): its USB stack would take 23 KB of the synth's internal RAM for nothing.
 bool board_power_button_on(void); // the power button is down (on)
 bool board_usb_host(void);        // a computer is on the USB cable (the serial port sees its frames); false for a charger

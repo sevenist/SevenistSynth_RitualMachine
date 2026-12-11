@@ -1,6 +1,6 @@
 # UI sprites
 
-Source images for the screen's sprites. `tools/gen/gen_ui_sprites.py` turns them into `src/core/ui_sprites_gen.c` / `.h`; `build.ps1` and the
+Source images for the screen's sprites. `framework/tools/gen_ui_sprites.py` (the library's) turns them into `src/core/ui_sprites_gen.c` / `.h`; `build.ps1` and the
 PlatformIO pre-build script (`tools/gen/pio_gen_sprites.py`) run it before every build, so the simulator and the firmware always use the
 current images. The generated files are committed too, so a build works even where the converter cannot run. Nothing in this folder is
 read by the firmware or the simulator directly.

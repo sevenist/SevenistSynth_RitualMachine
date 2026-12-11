@@ -77,7 +77,7 @@ void board_reader_sensors(void) {               // the switch and the battery, a
 // is only on (any level above 0) or off (HW_SPK_OWN_CHANNEL 0, board_pins.h).
 void board_audio_enable(void) { speaker_pin(kSpkShutdown); }
 
-#ifdef HWV1_CARD_READER
+#ifdef CARD_READER_FIRMWARE
 void board_audio_started(int) {}               // (the card reader plays nothing)
 bool board_audio_in(bool, int, int) { return false; }
 void board_audio_off(void) { speaker_pin(kSpkShutdown); }
@@ -115,7 +115,7 @@ void board_speaker_on(bool on) {
 #endif
 
 void power_audio_resume(void) {
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
     if (g_audio_open) codec_es8388_mute(false);
 #endif
     board_speaker_on(g_speaker_on);

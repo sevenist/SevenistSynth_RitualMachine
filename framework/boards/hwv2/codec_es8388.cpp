@@ -12,7 +12,7 @@
 //
 // The ESP32 is the I2S master and makes every clock: 16-bit Philips I2S, MCLK = 256 x the sample rate. The register sequence is Espressif's
 // (esp-adf, es8388.c: codec in slave mode, DAC only).
-#if defined(ARDUINO_ARCH_ESP32) && defined(HWV2) && !defined(HWV1_CARD_READER)
+#if defined(ARDUINO_ARCH_ESP32) && defined(HWV2) && !defined(CARD_READER_FIRMWARE)
 #include <Arduino.h>
 #include <Wire.h>
 #include "boards/esp32/board_pins.h"

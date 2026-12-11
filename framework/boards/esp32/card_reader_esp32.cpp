@@ -1,8 +1,8 @@
 // The card reader: the machine is off (its power button is up) and the USB cable feeds it, so it shows its TF card to the
 // computer as a drive (USB mass storage) and nothing else runs: no synth, no audio, no keys.
 //
-// A firmware of its own (platformio.ini env:hwv1_card_reader, built with HWV1_CARD_READER from this file and the few drivers it needs),
-// flashed into the second application slot. Why not a mode of the synth's firmware: the USB device stack (TinyUSB, with every class
+// A firmware of its own, built with CARD_READER_FIRMWARE from this file, the app's title and picture (card_reader.h) and the few drivers
+// it needs (the Ritual Machine's platformio.ini: env:hwv2_card_reader, env:hwv1_card_reader), flashed into the second application slot. Why not a mode of the synth's firmware: the USB device stack (TinyUSB, with every class
 // the Arduino core was built with) takes 23 KB of static internal RAM whether it runs or not, and the synth had 24 KB left
 // (measured 2026-10-11: the link failed by 10 KB). The synth's firmware starts this one by pointing the bootloader at its slot
 // and restarting (board_card_reader); this one points the bootloader back at the synth as its first act, so any later start,
@@ -21,18 +21,23 @@
 // The joystick counts only once it has been seen released here: held since the synth, or stuck on, it never leaves.
 // Files the computer has not finished writing are lost then: eject the drive first.
 //
+// No synth to go back to: an installation cut off while it wrote the synth's slot leaves an image the bootloader refuses, and the
+// bootloader falls back to this slot, at every start. Then no drive (no_synth): the USB port stays with the USB-Serial/JTAG unit, so
+// the web installer (and esptool) finds the board and resets it into the ROM's download mode by itself; the BOOT button cannot be
+// reached in the case. Without this, the drive took the port (no way to install again), and with the power button down the start
+// below restarted into the refused synth forever.
+//
 // On the board (2026-10-11): the synth's firmware started this one, the computer mounted the 32 GB card as a drive and read a 25 MB
 // file at 543 KB/s (the port is full-speed USB: about 1 MB/s at best). Not tried yet: writing, the way back to the synth and its
 // serial console, a card pulled out while the computer has it.
-#if defined(ARDUINO_ARCH_ESP32) && defined(HWV1_CARD_READER)
+#if defined(ARDUINO_ARCH_ESP32) && defined(CARD_READER_FIRMWARE)
 #include <Arduino.h>
 #include <USB.h>
 #include <USBMSC.h>
 #include <soc/rtc_cntl_reg.h>
 #include "hal/hal_display.h"
 #include "hal/hal_power.h"
-#include "app/app.h"                          // BOOT_TITLE, BOOT_VERSION
-#include "core/ui_sprites_gen.h"
+#include "boards/esp32/card_reader.h"         // the app's title and picture
 #include "boards/esp32/board_esp32.h"
 #include "boards/esp32/sd_card.h"
 
@@ -96,15 +101,16 @@ void card_close() {
     g_card = false;
 }
 
-// The screen (user, 2026-10-11): the firmware's name and version at the top, the card's picture (64/ui_sdcard of assets/UI_Sprites, a
-// placeholder to paint over), what this is, and the battery's charge. Without a card the second line says so.
+// The screen (user, 2026-10-11): the firmware's name and version at the top, the card's picture (both the app's: card_reader.h),
+// what this is, and the battery's charge. Without a card the second line says so.
 void draw(u8g2_t *g) {
     char l[40];
     const int w = u8g2_GetDisplayWidth(g), h = u8g2_GetDisplayHeight(g);
     u8g2_ClearBuffer(g);
     u8g2_SetFont(g, u8g2_font_5x7_tr);
-    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, BOOT_TITLE " " BOOT_VERSION)) / 2, 8, BOOT_TITLE " " BOOT_VERSION);
-    const gui_sprite_t *sp = ui_sprite("64/ui_sdcard");
+    const char *title = card_reader_title();
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, title)) / 2, 8, title);
+    const gui_sprite_t *sp = card_reader_picture();
     if (sp) {
         const int x0 = (w - sp->w) / 2, y0 = 14, row_bytes = (sp->w + 7) / 8;
         for (int y = 0; y < sp->h; y++)
@@ -135,17 +141,63 @@ void draw(u8g2_t *g) {
     ESP.restart();
     for (;;) delay(1000);
 }
+
+// The synth's slot is refused (the head of this file): what to do, on the screen and on the serial console.
+void draw_no_synth(u8g2_t *g) {
+    char l[40];
+    const int w = u8g2_GetDisplayWidth(g), h = u8g2_GetDisplayHeight(g);
+    u8g2_ClearBuffer(g);
+    u8g2_SetFont(g, u8g2_font_5x7_tr);
+    const char *title = card_reader_title();
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, title)) / 2, 8, title);
+    u8g2_SetFont(g, u8g2_font_7x13B_tr);
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, "Firmware")) / 2, 62, "Firmware");
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, "incomplete")) / 2, 76, "incomplete");
+    u8g2_SetFont(g, u8g2_font_4x6_tr);
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, "Connect a computer and")) / 2, 96, "Connect a computer and");
+    u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, "install the firmware again")) / 2, 104, "install the firmware again");
+    const int pct = power_battery_percent();
+    if (pct >= 0) {
+        u8g2_SetFont(g, u8g2_font_5x7_tr);
+        snprintf(l, sizeof l, "%d %%", pct);
+        u8g2_DrawStr(g, (w - u8g2_GetStrWidth(g, l)) / 2, h - 3, l);
+    }
+    display_send(g);
+}
+
+// Until the installer resets the board: the port stays the USB-Serial/JTAG unit's, the power button holds or lets go the supply as in
+// the drive, and nothing else runs.
+[[noreturn]] void no_synth(u8g2_t *g) {
+    // (the transceiver's selection sits in the RTC domain: one left by an earlier drive would keep the port from the unit)
+    CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL | RTC_CNTL_SW_USB_PHY_SEL | RTC_CNTL_USB_PAD_ENABLE);
+    Serial.begin(115200);
+    uint32_t sensor_ms = 0, told_ms = 0;
+    int shown = -2;
+    for (;;) {
+        const uint32_t now = millis();
+        board_power_hold(board_power_button_on());
+        if (now - sensor_ms >= kSensorMs) { sensor_ms = now; board_reader_sensors(); }
+        const int pct = power_battery_percent();
+        if (pct != shown) { shown = pct; draw_no_synth(g); }
+        if (now - told_ms >= 5000) {
+            told_ms = now;
+            Serial.println("[CARD READER] the synth's slot holds no firmware the bootloader accepts: install it again");
+        }
+        delay(20);
+    }
+}
 }  // namespace
 
 void setup() {
     board_power_init();
-    board_boot_slot(false);                    // from here on every start is the synth's
+    const bool synth = board_boot_slot(false);   // from here on every start is the synth's (false: its slot is refused, no_synth)
     // Started by the synth's firmware (a software restart), or left over: the board lost its power on the way here and is now
     // switched on. Then the synth, at once.
-    if (board_power_button_on() && esp_reset_reason() != ESP_RST_SW) ESP.restart();
+    if (synth && board_power_button_on() && esp_reset_reason() != ESP_RST_SW) ESP.restart();
     board_audio_off();
     u8g2_t *const g = display_init();
     board_reader_init();
+    if (!synth) no_synth(g);
 
     msc.vendorID("Sevenist");
     msc.productID("Ritual Machine");
@@ -189,4 +241,4 @@ void setup() {
 }
 
 void loop() {}
-#endif // ARDUINO_ARCH_ESP32 && HWV1_CARD_READER
+#endif // ARDUINO_ARCH_ESP32 && CARD_READER_FIRMWARE

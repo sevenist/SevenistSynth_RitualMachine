@@ -73,7 +73,7 @@ void board_audio_enable(void) {
 void board_audio_started(int) {}               // the PCM5102A needs no setting up
 bool board_audio_in(bool, int, int) { return false; }   // (no audio input on this board)
 
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
 void audio_esp32_open(void);                   // audio_esp32.cpp: the audio task's own gate
 
 void board_audio_open(void) {

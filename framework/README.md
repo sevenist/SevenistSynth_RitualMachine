@@ -13,9 +13,9 @@ are in [DEVELOPING.md](../DEVELOPING.md); a new app starts from the template ([a
 | `control/` | what controls move: the parameter descriptor (`param.h`: range, curve, steps, 0..1 position, text), response curves (`curve.h`: Lin / Exp / Log / S, user curves, their text), macros (`macro.h`: mappings, a knob on several targets, macros driving macros), a sound as text (`preset.h`: values by name, macros) | `"control/..."` |
 | `app/` | the entry points of an app made from apps/template (setup / loop on a board, main on the desktop) and what they call (`app_main.h`) | `"app/..."` |
 | `modular/` | the modular catalog: float modules from SynthLab's synths, patches of them, their runner (docs/MODULAR.md) | `"modular/..."` |
-| `boards/` | the HAL for each board: `esp32/` (what the ESP32 boards share), `hwv1/`, `hwv2/`, `desktop/` | `"boards/..."` |
+| `boards/` | the HAL for each board: `esp32/` (what the ESP32 boards share, and the firmware dev tools any app can build in: the boot benchmark, the live performance stream, the USB card reader firmware), `hwv1/`, `hwv2/`, `desktop/` | `"boards/..."` |
 | `host/` | desktop-only helpers (a slow-card model for tests and simulators, the .wav / .mp3 converter, a PNG writer, WAV writers) | `"host/..."` |
-| `tests/`, `tools/` | the library's own tests (the engine alone) and the harness the apps' tests share (`test.h`, `test_main.cpp`, `stubs/`: a board for host tests); table generators, sample tools, the shared desktop build | `"tests/..."` |
+| `tests/`, `tools/` | the library's own tests (the engine alone) and the harness the apps' tests share (`test.h`, `test_main.cpp`, `stubs/`: a board for host tests); table generators, sample tools, the shared desktop build, the UI sprites from PNGs (`gen_ui_sprites.py`), a serial client for the board (`board_serial.py`) | `"tests/..."` |
 
 ## Its documents
 

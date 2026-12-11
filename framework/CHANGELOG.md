@@ -2,6 +2,25 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-11: mapping words, firmware dev tools, sprites, a serial client (from the Ritual Machine)
+
+- **`control/macro.h`: a mapping as words.** `ctl_map_to_text(map, fn, ctx, out, n)` / `ctl_map_parse(line, macros, fn, ctx, out)`:
+  `"<target> [range MIN MAX] [curve NAME]"`, the target's words from the app's two functions, a macro's (`mac N`) the library's.
+  Range and curve are written only when not the plain mapping; parse reads one line, leaves out a bad range or an unknown curve.
+  New test: `macro_mapping_as_words_round_trips`.
+- **`boards/esp32/`: three firmware dev tools any app can build in**, moved from the Ritual Machine:
+  - `bench_esp32.*`: the boot micro benchmark, flag `DEV_BENCH` (was `HWV1_BENCH`; `fft.cpp` / `stft.h`'s piece timers follow it).
+  - `perf_stream_esp32.*`: the live stream of `tools/perf_view`, `DEV_PERF_STREAM`. `perf_stream_init(PerfSource)`: the app's
+    `EngineHost` (profile, heaps, scope tap), optionally its graph build count and how `perf tap N` picks a node.
+  - `card_reader_esp32.cpp`: the USB card reader firmware, flag `CARD_READER_FIRMWARE` (was `HWV1_CARD_READER`, in every board
+    file that tests it). The app gives its title and picture: `card_reader.h`.
+- **`tools/gen_ui_sprites.py`**: an app's PNGs (`assets/UI_Sprites/{8,16,24,64}`) to C sprites and `ui_sprite(name)`; `--app`,
+  `--assets`, `--out`.
+- **`tools/board_serial.py`**: the board's serial port from a script, opened without a reset (DTR / RTS low), read line by line on
+  a thread (`Port`, `wait_for`), `esp_ports()`.
+- **`host/png.h` is plain C** (header only, also C++): `png_write_rgb565(path, frame, w, h, scale)`, scale now always given. The
+  files it writes are the same.
+
 ## 2026-12-11: the engines rendered for the UI's picture
 
 `osc_engines.h`: `oscx_render_preview(mem, engine, timbre, morph, pitch, settle, decim, out, n)` renders an engine alone from a new

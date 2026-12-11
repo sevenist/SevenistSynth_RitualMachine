@@ -80,11 +80,6 @@ void        modifiers_entry_name(mod_entry_t e, const rack_t *rack, char *out, i
 int  modifiers_page_to_text(int page, char *buf, int cap, int n);
 bool modifiers_page_line(int page, const char *line);
 
-// A target and its mapping as file words, shared with the macros of a patch: "mod 3 12 range 10 90 curve exp", "mac 2" (a macro: a
-// macro's destination; range / curve only when not the plain mapping). parse reads them from the start of `s`; false when they are not a target.
-int  mapping_to_text(const mapping_t *m, char *out, int n);
-bool mapping_parse(const char *line, mapping_t *out);
-
 #ifdef __cplusplus
 }
 #endif

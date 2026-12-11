@@ -62,7 +62,7 @@ if ($Sd) {
 # ---- UI sprites: assets/UI_Sprites/{8,16,24,64}/*.png -> src/core/ui_sprites_gen.c/.h (rewritten only when they change) ----
 $py = "C:\.platformio\penv\Scripts\python.exe"           # the PlatformIO Python (never a bare python: see CONTINUE.md, traps)
 if (Test-Path $py) {
-    & $py tools/gen/gen_ui_sprites.py
+    & $py "$fw/tools/gen_ui_sprites.py"
     if ($LASTEXITCODE -ne 0) { Write-Host "Some UI sprites could not be converted (see above)" -ForegroundColor Yellow }
 } else { Write-Host "No PlatformIO Python: UI sprites not regenerated (the committed ui_sprites_gen.c is used)" -ForegroundColor Yellow }
 

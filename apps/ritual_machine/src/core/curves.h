@@ -56,6 +56,11 @@ float mapping_apply(const mapping_t *m, float knob);
 #define MAPPING_POSITIONS 256
 int   mapping_inverse(const mapping_t *m, float v);
 bool  mapping_is_plain(const mapping_t *m);         // full range, linear
+// A mapping as file words (the library's, control/macro.h), shared by the patches' macros and joystick and the layouts' Shift / Mod
+// entries: "mod 3 12 range 10 90 curve exp", "glob 4", "seq 2", "fm 1 7", "cfg vol", "mac 2". parse reads them from the start of `line`;
+// false when they are not a target.
+int   mapping_to_text(const mapping_t *m, char *out, int n);
+bool  mapping_parse(const char *line, mapping_t *out);
 
 #ifdef __cplusplus
 }

@@ -15,7 +15,7 @@
 #include "engine/dsp/q.h"
 #include "engine/dsp/tables.h"
 #include <cstring>
-#if SC_FFT_PIE && defined(HWV1_BENCH)
+#if SC_FFT_PIE && defined(DEV_BENCH)
 #include <esp_cpu.h>
 #define STFT_T(i) do { const uint32_t t_ = esp_cpu_get_cycle_count(); g_stft_prof[i] += t_ - t_last; t_last = t_; } while (0)
 #else
@@ -90,7 +90,7 @@ private:
 
     template <typename Fn>
     void frame(Fn &fn) {
-#if SC_FFT_PIE && defined(HWV1_BENCH)
+#if SC_FFT_PIE && defined(DEV_BENCH)
         uint32_t t_last = esp_cpu_get_cycle_count();
 #endif
 #if SC_FFT_PIE

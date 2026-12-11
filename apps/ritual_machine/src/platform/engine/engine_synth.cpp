@@ -403,7 +403,6 @@ int engine_synth_tap_osc(int index) {
     return id;
 }
 
-uint32_t engine_synth_tap_read(int16_t *out, int n) { return ready() ? s_synth.eng.tap_read(out, n) : 0; }
 
 uint32_t engine_synth_scope(int rack_id, int16_t *out, int n) {
     if (!ready()) return 0;
@@ -871,15 +870,6 @@ void engine_synth_profile(void (*cb)(const char *, uint32_t, uint32_t, void *), 
     const uint32_t b = *blocks ? *blocks : 1;
     for (int i = 0; i < n; i++) cb(e[i].name, static_cast<uint32_t>(e[i].cycles / b), e[i].calls / b, user);
 }
-
-int engine_synth_profile_take(engine_prof_row_t *out, int max, uint32_t *blocks) {
-    Engine::ProfEntry e[Engine::kProfMax];
-    const int n = ready() ? s_synth.eng.prof_take(e, max < Engine::kProfMax ? max : Engine::kProfMax, blocks) : 0;
-    if (!n) *blocks = 0;
-    for (int i = 0; i < n; i++)
-        out[i] = engine_prof_row_t{e[i].name, static_cast<uint32_t>(e[i].cycles), e[i].calls, e[i].ev[0], e[i].ev[1]};
-    return n;
-}
 #endif
 
 int engine_synth_sample_rate(void) { return kSampleRate; }
@@ -890,6 +880,7 @@ uint32_t engine_synth_millis(void) {
 
 }  // extern "C"
 
+EngineHost *engine_synth_host() { return &s_synth.host; }
 const Registry *engine_synth_registry() { return ready() ? &s_synth.eng.registry() : nullptr; }   // (rack_cost.cpp)
 
 bool engine_synth_attach_storage(StorageDevice *dev) {

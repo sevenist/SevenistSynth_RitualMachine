@@ -94,6 +94,67 @@ static inline int ctl_map_inverse(const crv_bank_t *curves, const ctl_map_t *m, 
 // A 0..1 position in whole percent (what the screens show and the Ritual Machine's files keep).
 static inline int ctl_pct(float x) { return (int)(x * 100.0f + (x < 0.0f ? -0.5f : 0.5f)); }
 
+/* ---------------- a mapping as words ---------------- */
+// One mapping on a line of a settings file: "<target> [range MIN MAX] [curve NAME]", for example "mod 3 12 range 10 90 curve exp" or
+// "mac 2". The target's words are the app's (the two functions below), except a macro's: "mac N" (N from 1). range: Min and Max in
+// whole percent, written only when not 0 100 (Min > Max: inverted). curve: its name in lower case (control/curve.h), written only when
+// not Lin. (The Ritual Machine's patches and key layouts. A sound's file, control/preset.h, has its own lines.)
+
+// Writes the words of target t into out (n bytes). Returns their length; 0: not a target the app writes.
+typedef int  (*ctl_target_to_text_fn)(void *ctx, const ctl_target_t *t, char *out, int n);
+// Reads a target from the start of `s` (one line, the "mac" words already tried). False: not one of the app's.
+typedef bool (*ctl_target_parse_fn)(void *ctx, const char *s, ctl_target_t *t);
+
+// The mapping's words into out (n bytes). Returns their length (at most n - 1); 0 and "" when the target is not written (none, a
+// macro past MAC_SET_MAX, one the app does not write).
+static inline int ctl_map_to_text(const ctl_map_t *m, ctl_target_to_text_fn fn, void *ctx, char *out, int n) {
+    if (n <= 0) return 0;
+    int k;
+    if (m->t.kind == MAC_KIND_MACRO) {
+        if (mac_of(&m->t) < 0) { out[0] = 0; return 0; }
+        k = snprintf(out, (size_t)n, "mac %d", (int)m->t.prm + 1);
+    } else {
+        k = m->t.kind == MAC_KIND_NONE || !fn ? 0 : fn(ctx, &m->t, out, n);
+        if (k <= 0) { out[0] = 0; return 0; }
+    }
+    if (k < n && (ctl_pct(m->min) != 0 || ctl_pct(m->max) != 100))
+        k += snprintf(out + k, (size_t)(n - k), " range %d %d", ctl_pct(m->min), ctl_pct(m->max));
+    if (k < n && m->curve) {
+        char c[16];
+        snprintf(c, sizeof c, "%s", crv_name(m->curve));
+        for (char *p = c; *p; p++) *p = (char)tolower((unsigned char)*p);
+        k += snprintf(out + k, (size_t)(n - k), " curve %s", c);
+    }
+    return k < n ? k : n - 1;
+}
+
+// Reads a mapping from the start of `line` (up to its end of line: the next lines of a file are not looked at). "mac N" is taken
+// for N 1..macros; any other target goes to fn. A range outside 0..100 or an unknown curve is left out (full range, Lin).
+// False when the line does not start with a target (*out unchanged).
+static inline bool ctl_map_parse(const char *line, int macros, ctl_target_parse_fn fn, void *ctx, ctl_map_t *out) {
+    char s[96], kind[8], tok[16];
+    int a = 0, b = 0, n = 0;
+    while (line[n] && line[n] != '\n' && line[n] != '\r' && n < (int)sizeof s - 1) { s[n] = line[n]; n++; }
+    s[n] = 0;
+    ctl_map_t m = ctl_map_plain(ctl_target(MAC_KIND_NONE, 0, 0));
+    if (sscanf(s, "%7s", kind) != 1) return false;
+    if (!strcmp(kind, "mac")) {
+        if (sscanf(s, "%*s %d", &a) != 1 || a < 1 || a > macros || a > MAC_SET_MAX) return false;
+        m.t = mac_target(a - 1);
+    } else if (!fn || !fn(ctx, s, &m.t) || m.t.kind == MAC_KIND_NONE || m.t.kind == MAC_KIND_MACRO) {
+        return false;
+    }
+    const char *r = strstr(s, " range ");
+    if (r && sscanf(r, " range %d %d", &a, &b) == 2 && a >= 0 && a <= 100 && b >= 0 && b <= 100) {
+        m.min = (float)a / 100.0f;
+        m.max = (float)b / 100.0f;
+    }
+    const char *c = strstr(s, " curve ");
+    if (c && sscanf(c, " curve %15s", tok) == 1 && crv_by_name(tok) >= 0) m.curve = crv_by_name(tok);
+    *out = m;
+    return true;
+}
+
 /* ---------------- macros ---------------- */
 
 // The destination on `t`, -1: none.

@@ -207,7 +207,7 @@ u8g2_t *display_panel_init(void) {
     // TEST (2026-11-25): after a start from the power switch the panel ignores every setup until the key LEDs have been lit once (serial
     // probe: kept dark, the setup at the loading screen's end did not take; the screen changed the moment they lit). So: the LEDs lit for a
     // moment before the first setup. (Not in the card reader's firmware: it has no LED driver.)
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
     if (kLedPulse) {
         leds_esp32_pulse(255, kLedPulseMs);
         delay(20);

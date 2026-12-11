@@ -1,5 +1,5 @@
 #include "engine/dsp/fft.h"
-#if SC_FFT_PIE && defined(HWV1_BENCH)
+#if SC_FFT_PIE && defined(DEV_BENCH)
 #include <esp_cpu.h>
 #endif
 
@@ -76,7 +76,7 @@ alignas(16) int16_t g_tw[N];         // N/2 twiddles, q14, interleaved, bit-reve
 alignas(16) int16_t g_mm[16];        // a stage's per-lane max (0..7) and min (8..15)
 int g_tw_sign = 0;                   // 0 = not built yet
 constexpr int kPieSign = -1;         // ee.cmul's convention (measured on the board: +1 mirrors the spectrum)
-#ifdef HWV1_BENCH
+#ifdef DEV_BENCH
 #define PIE_T(i) do { const uint32_t t_ = esp_cpu_get_cycle_count(); g_fft_pie_prof[i] += t_ - t_last; t_last = t_; } while (0)
 #else
 #define PIE_T(i) do { (void)(i); } while (0)
@@ -100,7 +100,7 @@ int32_t pie_max() {
 
 int fft_pie(int16_t *re, int16_t *im) {
     if (!g_tw_sign) pie_twiddles(kPieSign);
-#ifdef HWV1_BENCH
+#ifdef DEV_BENCH
     uint32_t t_last = esp_cpu_get_cycle_count();
 #endif
     uint32_t *d = reinterpret_cast<uint32_t *>(g_buf);

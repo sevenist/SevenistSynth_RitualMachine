@@ -207,7 +207,7 @@ static const gui_sprite_t spr_play = {8, 8, spr_play_data, 1, NULL};
 | `gui_draw_sprite_right(g, st, &sp, r)` | at the right edge of `r` (the style's padding in), centred vertically |
 
 **From PNG files.** The library has no image converter. The Ritual Machine has one that an app can copy:
-`apps/ritual_machine/tools/gen/gen_ui_sprites.py` turns the PNGs of `assets/UI_Sprites/<size>/` into a `.c` / `.h` pair of
+`framework/tools/gen_ui_sprites.py` turns the PNGs of `assets/UI_Sprites/<size>/` into a `.c` / `.h` pair of
 `gui_sprite_t` (with a mask when the PNG has transparency, with frames for `name_00.png`, `name_01.png` ...), and a lookup by
 name. It is plain Python with no package to install. Its paths and its list of sizes (8, 16, 24, 64) are at the top of the
 file; `build.ps1` and the PlatformIO pre-build script `tools/gen/pio_gen_sprites.py` run it before each build. The image rules are

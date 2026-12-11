@@ -68,7 +68,7 @@ stream do not read the counters the same way.
 ## Packet format (version 1)
 
 One packet per line: `@PF ` + base64 + `\n`. The binary ends with a Fletcher-16 checksum (2 bytes, little endian) over what comes
-before it. All integers are little endian. The firmware side is `apps/ritual_machine/src/platform/esp32/perf_stream_esp32.cpp`.
+before it. All integers are little endian. The firmware side is `framework/boards/esp32/perf_stream_esp32.cpp` (an app hands it its `EngineHost`: `perf_stream_esp32.h`).
 
 `N` names, sent when new ones appear and again every 2 s:
 `u8 'N', u8 version, u8 kind (0 module, 1 osc engine, 2 MI model, 3 stage), u8 first, u8 count, count x (u8 len, chars)`

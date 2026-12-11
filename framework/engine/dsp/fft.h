@@ -24,8 +24,8 @@ int ifft_q15(int16_t *re, int16_t *im);     // inverse (unnormalised), returns e
 int fft_q15_c(int16_t *re, int16_t *im);    // the portable C version (what fft_q15 is everywhere but the S3)
 
 #if SC_FFT_PIE
-extern uint32_t g_fft_pie_prof[11];         // HWV1_BENCH builds: cycles summed per piece (pack, stages 1..9, unpack)
-extern uint32_t g_stft_prof[7];             // HWV1_BENCH builds: Stft frame pieces (window, fft, callback, mirror, ifft, overlap-add, fifo)
+extern uint32_t g_fft_pie_prof[11];         // DEV_BENCH builds: cycles summed per piece (pack, stages 1..9, unpack)
+extern uint32_t g_stft_prof[7];             // DEV_BENCH builds: Stft frame pieces (window, fft, callback, mirror, ifft, overlap-add, fifo)
 #endif
 }  // namespace sc
 

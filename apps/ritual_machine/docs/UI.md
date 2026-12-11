@@ -910,7 +910,7 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 ## 10. Sprites and icons
 
 - **From PNG files**: `assets/UI_Sprites/<size>/<name>.png` (sizes 8, 16, 24, 64) become `core/ui_sprites_gen.c` / `.h` by
-  `tools/gen/gen_ui_sprites.py`, which `build.ps1` and the firmware build run before every build. In code, a sprite is looked up
+  `framework/tools/gen_ui_sprites.py`, which `build.ps1` and the firmware build run before every build. In code, a sprite is looked up
   by name: `ui_sprite("24/mod_osc")` returns it, or `NULL` when there is no such image yet. The image rules, the names the
   UI looks for and the placeholders are in `assets/UI_Sprites/README.md`.
 - **Every use has a fallback**, so art can arrive one file at a time: a module without an image takes the generated icon of

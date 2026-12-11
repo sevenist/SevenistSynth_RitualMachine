@@ -14,8 +14,7 @@
 #include <string.h>
 #include <esp_cpu.h>
 #include <esp_heap_caps.h>
-#include "platform/esp32/perf_stream_esp32.h"
-#include "platform/engine/engine_synth.h"
+#include "boards/esp32/perf_stream_esp32.h"
 #include "engine/core/engine.h"
 #include "engine/modules/fx_modules.h"
 #include "engine/modules/mi_osc.h"
@@ -33,6 +32,9 @@ constexpr int kMaxRows = 40;           // rows of one engine profile take (Engin
 constexpr int kTimeline = 128;         // renders per packet kept one by one (20 packets a second: ~35 at 44.1 kHz / 64 frames)
 constexpr int kSec = 20;               // g_sec_prof
 constexpr uint8_t kVersion = 1;
+
+PerfSource g_src;                      // the app's engine (perf_stream_init)
+sc::Engine::ProfEntry g_rows[kMaxRows];   // [AUDIO] one take of the engine's profile
 
 // What the two counters count (perf pmu MODE). The viewer knows the same table by index.
 struct PmuMode { const char *name; uint16_t sel0, mask0, sel1, mask1; };
@@ -170,13 +172,13 @@ void send_names() {
 }
 
 void send_stats(const Acc &a, uint32_t t_ms) {
-    size_t fu = 0, fc = 0, fh = 0, bu = 0, sp = 0;
-    engine_synth_heap_stats(&fu, &fc, &fh, &bu, &sp);
+    sc::Heap &fast = g_src.host->fast_heap();
+    const size_t fu = fast.used(), fc = fast.capacity(), fh = fast.high_water(), bu = g_src.host->bulk_heap().used(), sp = fast.spilled();
     put8('S'); put8(kVersion); put16(g_seq++); put32(t_ms);
-    put32(g_budget); put16(ENGINE_BLOCK); put32(static_cast<uint32_t>(engine_synth_sample_rate())); put32(ESP.getCpuFreqMHz());
+    put32(g_budget); put16(ENGINE_BLOCK); put32(static_cast<uint32_t>(sc::kSampleRate)); put32(ESP.getCpuFreqMHz());
     put8(g_pmu_shown.load(std::memory_order_relaxed));
     put32(a.renders); put32(a.blocks); put32(a.sum); put32(a.max); put32(a.over); put32(a.ev[0]); put32(a.ev[1]);
-    put32(board_audio_stalls()); put32(engine_synth_build_count()); put32(g_drops);
+    put32(board_audio_stalls()); put32(g_src.builds ? g_src.builds() : 0u); put32(g_drops);
     put32(fu); put32(fc); put32(fh); put32(bu); put32(sp);
     put32(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)); put32(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     put32(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -232,12 +234,12 @@ void perf_render_begin(void) {
 }
 
 void perf_render_end(int frames) {
+    if (!g_src.host) return;                                                  // (no engine: perf_stream_init)
     const uint32_t dt = esp_cpu_get_cycle_count() - g_t0;
     const uint32_t d0 = pmu_read(0) - g_e0, d1 = pmu_read(1) - g_e1;
-    if (!g_budget) g_budget = static_cast<uint32_t>(static_cast<uint64_t>(ESP.getCpuFreqMHz()) * 1000000u * frames / engine_synth_sample_rate());
-    static engine_prof_row_t rows[kMaxRows];
+    if (!g_budget) g_budget = static_cast<uint32_t>(static_cast<uint64_t>(ESP.getCpuFreqMHz()) * 1000000u * frames / sc::kSampleRate);
     uint32_t blocks = 0;
-    const int n = engine_synth_profile_take(rows, kMaxRows, &blocks);
+    const int n = g_src.host->ready() ? g_src.host->engine.prof_take(g_rows, kMaxRows, &blocks) : 0;
     Acc &a = g_acc[g_cur];
     const bool worst = dt > a.max || !a.renders;
     a.renders++; a.blocks += blocks; a.sum += dt; a.ev[0] += d0; a.ev[1] += d1;
@@ -245,11 +247,12 @@ void perf_render_end(int frames) {
     if (a.ntl < kTimeline) a.tl[a.ntl++] = dt;
     if (worst) { a.max = dt; memset(a.worst, 0, sizeof a.worst); }
     for (int i = 0; i < n; i++) {
-        if (!rows[i].calls) continue;
-        const int id = name_id(i, rows[i].name);
+        const sc::Engine::ProfEntry &r = g_rows[i];
+        if (!r.calls) continue;
+        const int id = name_id(i, r.name);
         if (id < 0) continue;
-        a.cyc[id] += rows[i].cycles; a.calls[id] += rows[i].calls; a.ev0[id] += rows[i].ev0; a.ev1[id] += rows[i].ev1;
-        if (worst) a.worst[id] = rows[i].cycles;
+        a.cyc[id] += static_cast<uint32_t>(r.cycles); a.calls[id] += r.calls; a.ev0[id] += r.ev[0]; a.ev1[id] += r.ev[1];
+        if (worst) a.worst[id] = static_cast<uint32_t>(r.cycles);
     }
     if (g_want.load(std::memory_order_acquire) && !g_ready.load(std::memory_order_relaxed)) {   // the sender asks: hand this one over
         for (int i = 0; i < sc::OSCX_ENGINES; i++) { a.osc[i] = sc::g_osc_prof[i]; sc::g_osc_prof[i] = 0; }
@@ -265,8 +268,9 @@ void perf_render_end(int frames) {
 }
 
 namespace {
-// The scope tap's test (perf tap N | off): the tap on the N-th oscillator, and a reader on core 0 that takes its 1024 samples 30 times a
-// second, as the screen's live picture would: the audio side's cost shows in the render load, the reader's own here.
+// The scope tap's test (perf tap N | off): the tap on N (PerfSource::tap: the Ritual Machine's N-th oscillator; without it node N),
+// and a reader on core 0 that takes its 1024 samples 30 times a second, as the screen's live picture would: the audio side's cost
+// shows in the render load, the reader's own here.
 int g_tap_node = -1;                   // the node tapped (-1: off)
 std::atomic<bool> g_tap_on{false};
 std::atomic<uint32_t> g_tap_last{0}, g_tap_max{0}, g_tap_reads{0};
@@ -277,7 +281,7 @@ void tap_reader_main(void *) {
         vTaskDelay(pdMS_TO_TICKS(33));
         if (!g_tap_on.load(std::memory_order_relaxed)) continue;
         const uint32_t t0 = esp_cpu_get_cycle_count();
-        engine_synth_tap_read(g_tap_view, sc::Engine::kTapLen);
+        if (g_src.host->ready()) g_src.host->engine.tap_read(g_tap_view, sc::Engine::kTapLen);
         const uint32_t dt = esp_cpu_get_cycle_count() - t0;
         g_tap_last.store(dt, std::memory_order_relaxed);
         if (dt > g_tap_max.load(std::memory_order_relaxed)) g_tap_max.store(dt, std::memory_order_relaxed);
@@ -285,16 +289,23 @@ void tap_reader_main(void *) {
     }
 }
 
+// The node tapped for n (-1: none; n < 0: off).
+int set_tap(int n) {
+    if (g_src.tap) return g_src.tap(n);
+    if (g_src.host->ready()) g_src.host->engine.set_tap(n < 0 ? -1 : n);
+    return n < 0 ? -1 : n;
+}
+
 void tap_cmd(const char *arg) {
     if (!strcmp(arg, "off")) {
         g_tap_on.store(false);
-        g_tap_node = engine_synth_tap_osc(-1);
+        g_tap_node = set_tap(-1);
     } else if (*arg) {
-        g_tap_node = engine_synth_tap_osc(atoi(arg));
+        g_tap_node = set_tap(atoi(arg));
         g_tap_max.store(0);
         g_tap_reads.store(0);
         g_tap_on.store(g_tap_node >= 0);
-        if (g_tap_node < 0) Serial.printf("[PERF] tap: no oscillator %d in the sound\n", atoi(arg));
+        if (g_tap_node < 0) Serial.printf("[PERF] tap: nothing to tap for %d\n", atoi(arg));
     }
     int16_t peak = 0;
     for (int16_t x : g_tap_view) { const int16_t a = x < 0 ? static_cast<int16_t>(-(x + 1)) : x; if (a > peak) peak = a; }
@@ -303,7 +314,9 @@ void tap_cmd(const char *arg) {
 }
 }  // namespace
 
-void perf_stream_init(void) {
+void perf_stream_init(const PerfSource &src) {
+    g_src = src;
+    if (!g_src.host) { Serial.println("[PERF] no engine: the stream is off"); return; }
     xTaskCreatePinnedToCore(sender_main, "perf", 4096, nullptr, 1, nullptr, 0);
     xTaskCreatePinnedToCore(tap_reader_main, "tapr", 2048, nullptr, 1, nullptr, 0);
     Serial.printf("[PERF] stream on, %d packets a second, counters %s (perf off | on | rate N | pmu MODE | tap N|off)\n", g_rate.load(), kPmu[g_pmu_req.load()].name);

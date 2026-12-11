@@ -1,73 +1,78 @@
 #pragma once
 // A PNG writer for the desktop (tests, screenshots): an RGB565 frame (the colour canvas's, ui/canvas.h), each pixel `scale` x `scale`,
-// uncompressed (zlib's "stored" blocks): big files, no dependency. Desktop only (stdio, std::vector).
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <vector>
+// uncompressed (zlib's "stored" blocks): big files, no dependency. Desktop only (stdio, malloc). Portable C (header only: static
+// inline), usable from C++.
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-namespace png_detail {
-inline uint32_t crc(const uint8_t *p, size_t n) {
+static inline uint32_t png__crc_add(uint32_t c, const uint8_t *p, size_t n) {
     static uint32_t table[256];
     static bool made = false;
     if (!made) {
         for (uint32_t k = 0; k < 256; k++) {
-            uint32_t c = k;
-            for (int b = 0; b < 8; b++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            table[k] = c;
+            uint32_t v = k;
+            for (int b = 0; b < 8; b++) v = v & 1 ? 0xEDB88320u ^ (v >> 1) : v >> 1;
+            table[k] = v;
         }
         made = true;
     }
-    uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < n; i++) c = table[(c ^ p[i]) & 0xFF] ^ (c >> 8);
-    return c ^ 0xFFFFFFFFu;
+    return c;
 }
-inline void be32(std::vector<uint8_t> &v, uint32_t x) { for (int s = 24; s >= 0; s -= 8) v.push_back(static_cast<uint8_t>(x >> s)); }
-inline void chunk(std::vector<uint8_t> &out, const char *type, const std::vector<uint8_t> &data) {
-    be32(out, static_cast<uint32_t>(data.size()));
-    std::vector<uint8_t> td(type, type + 4);
-    td.insert(td.end(), data.begin(), data.end());
-    out.insert(out.end(), td.begin(), td.end());
-    be32(out, crc(td.data(), td.size()));
+static inline void png__be32(uint8_t *p, uint32_t x) { p[0] = (uint8_t)(x >> 24); p[1] = (uint8_t)(x >> 16); p[2] = (uint8_t)(x >> 8); p[3] = (uint8_t)x; }
+static inline bool png__chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n) {
+    uint8_t h[8];
+    png__be32(h, n);
+    memcpy(h + 4, type, 4);
+    bool ok = fwrite(h, 1, 8, f) == 8 && (!n || fwrite(data, 1, n, f) == n);
+    png__be32(h, png__crc_add(png__crc_add(0xFFFFFFFFu, (const uint8_t *)type, 4), data, n) ^ 0xFFFFFFFFu);
+    return ok && fwrite(h, 1, 4, f) == 4;
 }
-}  // namespace png_detail
 
 // `frame`: w x h pixels, row by row. False when the file could not be written.
-inline bool png_write_rgb565(const char *path, const uint16_t *frame, int w, int h, int scale = 1) {
-    using namespace png_detail;
+static inline bool png_write_rgb565(const char *path, const uint16_t *frame, int w, int h, int scale) {
     if (scale < 1) scale = 1;
     const int pw = w * scale, ph = h * scale;
-    std::vector<uint8_t> raw;
-    raw.reserve(static_cast<size_t>(ph) * (1 + 3 * static_cast<size_t>(pw)));
+    const size_t row = 1 + 3 * (size_t)pw, raw_n = row * (size_t)ph;
+    const size_t z_cap = 2 + raw_n + (raw_n / 65535 + 1) * 5 + 4;
+    uint8_t *raw = (uint8_t *)malloc(raw_n ? raw_n : 1), *z = (uint8_t *)malloc(z_cap);
+    if (!raw || !z) { free(raw); free(z); return false; }
     for (int y = 0; y < ph; y++) {
-        raw.push_back(0);                                       // the row's filter: none
+        uint8_t *r = raw + (size_t)y * row;
+        *r++ = 0;                                               // the row's filter: none
         for (int x = 0; x < pw; x++) {
             const uint16_t v = frame[(y / scale) * w + x / scale];
-            const uint8_t r = static_cast<uint8_t>((v >> 11) << 3), g = static_cast<uint8_t>(((v >> 5) & 0x3F) << 2), b = static_cast<uint8_t>((v & 0x1F) << 3);
-            raw.push_back(static_cast<uint8_t>(r | r >> 5)); raw.push_back(static_cast<uint8_t>(g | g >> 6)); raw.push_back(static_cast<uint8_t>(b | b >> 5));
+            const uint8_t R = (uint8_t)((v >> 11) << 3), G = (uint8_t)(((v >> 5) & 0x3F) << 2), B = (uint8_t)((v & 0x1F) << 3);
+            *r++ = (uint8_t)(R | R >> 5); *r++ = (uint8_t)(G | G >> 6); *r++ = (uint8_t)(B | B >> 5);
         }
     }
-    std::vector<uint8_t> z = {0x78, 0x01};
+    uint8_t *o = z;
+    *o++ = 0x78; *o++ = 0x01;
     uint32_t a = 1, b = 0;                                      // Adler-32
-    for (uint8_t c : raw) { a = (a + c) % 65521; b = (b + a) % 65521; }
-    for (size_t at = 0; at < raw.size() || at == 0; at += 65535) {
-        const size_t n = raw.size() - at < 65535 ? raw.size() - at : 65535;
-        z.push_back(at + n >= raw.size() ? 1 : 0);
-        z.push_back(static_cast<uint8_t>(n)); z.push_back(static_cast<uint8_t>(n >> 8));
-        z.push_back(static_cast<uint8_t>(~n)); z.push_back(static_cast<uint8_t>(~n >> 8));
-        z.insert(z.end(), raw.begin() + static_cast<long>(at), raw.begin() + static_cast<long>(at + n));
+    for (size_t i = 0; i < raw_n; i++) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
+    for (size_t at = 0; at < raw_n || at == 0; at += 65535) {
+        const size_t n = raw_n - at < 65535 ? raw_n - at : 65535;
+        *o++ = at + n >= raw_n ? 1 : 0;
+        *o++ = (uint8_t)n; *o++ = (uint8_t)(n >> 8); *o++ = (uint8_t)~n; *o++ = (uint8_t)(~n >> 8);
+        memcpy(o, raw + at, n);
+        o += n;
         if (n == 0) break;
     }
-    be32(z, (b << 16) | a);
-    std::vector<uint8_t> out = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, ihdr;
-    be32(ihdr, static_cast<uint32_t>(pw)); be32(ihdr, static_cast<uint32_t>(ph));
-    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});                  // 8 bits, RGB
-    chunk(out, "IHDR", ihdr);
-    chunk(out, "IDAT", z);
-    chunk(out, "IEND", {});
-    FILE *f = std::fopen(path, "wb");
-    if (!f) return false;
-    const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
-    std::fclose(f);
+    png__be32(o, (b << 16) | a);
+    o += 4;
+    uint8_t ihdr[13];
+    png__be32(ihdr, (uint32_t)pw); png__be32(ihdr + 4, (uint32_t)ph);
+    ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;    // 8 bits, RGB
+    static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    FILE *f = fopen(path, "wb");
+    bool ok = f && fwrite(sig, 1, 8, f) == 8 && png__chunk(f, "IHDR", ihdr, 13) && png__chunk(f, "IDAT", z, (uint32_t)(o - z)) &&
+              png__chunk(f, "IEND", NULL, 0);
+    if (f && fclose(f) != 0) ok = false;
+    free(raw);
+    free(z);
     return ok;
 }

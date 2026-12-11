@@ -1,4 +1,6 @@
-// Macros (control/macro.h): mappings, destinations, links between macros (a chain, never a loop), applying one.
+// Macros (control/macro.h): mappings, destinations, links between macros (a chain, never a loop), applying one, a mapping as words.
+#include <cstdio>
+#include <cstring>
 #include <vector>
 #include "control/macro.h"
 #include "test.h"
@@ -10,6 +12,15 @@ bool record(void *ctx, const ctl_target_t *t, float v) {
     return t->kind != 9;                                               // kind 9: a target the app does not have
 }
 ctl_target_t value(int i) { return ctl_target(1, 0, i); }
+
+// An app's target words: "val N" for kind 1 (N < 50), nothing else.
+int val_to_text(void *, const ctl_target_t *t, char *out, int n) { return t->kind == 1 ? std::snprintf(out, (size_t)n, "val %d", t->prm) : 0; }
+bool val_parse(void *, const char *s, ctl_target_t *t) {
+    int a = 0;
+    if (std::sscanf(s, "val %d", &a) != 1 || a < 0 || a >= 50) return false;
+    *t = value(a);
+    return true;
+}
 }  // namespace
 
 TEST(macro_mapping_range_curve_inverse) {
@@ -105,4 +116,44 @@ TEST(macro_set_of_sixteen_plays_past_the_eighth) {                    // the Rit
     CHECK_NEAR(set[12].pos, 0.25, 1e-6);
     CHECK(seen.size() == 1 && seen[0].t.prm == 7);
     CHECK_NEAR(seen[0].v, 0.25, 1e-6);
+}
+
+TEST(macro_mapping_as_words_round_trips) {
+    char t[64];
+    ctl_map_t m = ctl_map_plain(value(12));
+    CHECK_EQ(ctl_map_to_text(&m, val_to_text, nullptr, t, sizeof t), 6);
+    CHECK(!std::strcmp(t, "val 12"));                                            // the plain mapping: no range, no curve
+    m.min = 0.9f; m.max = 0.1f; m.curve = CRV_EXP;
+    ctl_map_to_text(&m, val_to_text, nullptr, t, sizeof t);
+    CHECK(!std::strcmp(t, "val 12 range 90 10 curve exp"));
+    ctl_map_t r;
+    CHECK(ctl_map_parse("val 12 range 90 10 curve EXP\nval 3", 16, val_parse, nullptr, &r));   // (the next line is not read)
+    CHECK(ctl_target_same(&r.t, &m.t) && ctl_pct(r.min) == 90 && ctl_pct(r.max) == 10 && r.curve == CRV_EXP);
+    CHECK(ctl_map_parse("val 4 range 0 101 curve wobbly", 16, val_parse, nullptr, &r));            // out of range, unknown: left out
+    CHECK(r.t.prm == 4 && ctl_map_is_plain(&r));
+    CHECK(ctl_map_parse("val 4\ncurve exp", 16, val_parse, nullptr, &r) && r.curve == CRV_LIN);
+
+    m = ctl_map_plain(mac_target(1));                                  // a macro: the library's words, numbered from 1
+    m.curve = CRV_USER_FIRST + 2;
+    ctl_map_to_text(&m, nullptr, nullptr, t, sizeof t);
+    CHECK(!std::strcmp(t, "mac 2 curve u3"));
+    CHECK(ctl_map_parse(t, 16, nullptr, nullptr, &r) && mac_of(&r.t) == 1 && r.curve == CRV_USER_FIRST + 2);
+    CHECK(ctl_map_parse("mac 16", 16, nullptr, nullptr, &r) && mac_of(&r.t) == 15);
+    CHECK(!ctl_map_parse("mac 9", 8, nullptr, nullptr, &r));          // past the app's macros
+    CHECK(!ctl_map_parse("mac 0", 16, nullptr, nullptr, &r));
+
+    r = ctl_map_plain(value(7));                                       // not a target: false, *out unchanged
+    CHECK(!ctl_map_parse("val 99", 16, val_parse, nullptr, &r));
+    CHECK(!ctl_map_parse("knob 3", 16, val_parse, nullptr, &r));
+    CHECK(!ctl_map_parse("", 16, val_parse, nullptr, &r));
+    CHECK(r.t.prm == 7);
+    const ctl_map_t none = ctl_map_plain(ctl_target(2, 0, 0));        // a kind the app does not write
+    CHECK_EQ(ctl_map_to_text(&none, val_to_text, nullptr, t, sizeof t), 0);
+    CHECK(!std::strcmp(t, ""));
+    const ctl_map_t far = ctl_map_plain(mac_target(MAC_SET_MAX));
+    CHECK_EQ(ctl_map_to_text(&far, val_to_text, nullptr, t, sizeof t), 0);
+    m = ctl_map_plain(value(12));
+    m.min = 0.1f;
+    CHECK_EQ(ctl_map_to_text(&m, val_to_text, nullptr, t, 10), 9);   // cut short: at most n - 1
+    CHECK(!std::strcmp(t, "val 12 ra"));
 }

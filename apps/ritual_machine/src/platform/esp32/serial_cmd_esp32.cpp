@@ -15,7 +15,7 @@
 #include "core/nav_force.h"
 #include "core/pads.h"
 #include "platform/esp32/serial_cmd_esp32.h"
-#include "platform/esp32/perf_stream_esp32.h"
+#include "boards/esp32/perf_stream_esp32.h"
 #include "boards/esp32/sd_card.h"
 #include "boards/esp32/board_esp32.h"
 #include "boards/esp32/card_task.h"
@@ -658,7 +658,7 @@ void run(char *line) {
                       board_usb_host() ? "yes" : "no", raw, pin, power_battery_mv(), power_battery_percent(), input_esp32_aux_raw(), input_esp32_aux_pushed() ? "pushed" : "idle");
         return;
     }
-    if (!strcmp(line, "storage")) {                       // storage: restarts into the USB card reader (its own firmware, usb_storage_esp32.cpp), whatever the power button says
+    if (!strcmp(line, "storage")) {                       // storage: restarts into the USB card reader (its own firmware, card_reader_esp32.cpp), whatever the power button says
         Serial.println("[CMD] storage: restarting as the card reader (back: the joystick held 2 s, or the power button up then down)");
         if (g_app) app_save_now(g_app);
         delay(100);

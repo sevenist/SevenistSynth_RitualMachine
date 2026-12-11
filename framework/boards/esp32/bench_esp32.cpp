@@ -1,6 +1,6 @@
-// Dev-only micro benchmark (build flag HWV1_BENCH): measures what the engine's inner loops cost on this chip, in CPU cycles per iteration,
+// Dev-only micro benchmark (build flag DEV_BENCH): measures what the engine's inner loops cost on this chip, in CPU cycles per iteration,
 // with the data in internal RAM and in PSRAM. Runs once at boot from audio_init(); the result is printed on the serial console.
-#if defined(ARDUINO_ARCH_ESP32) && defined(HWV1_BENCH)
+#if defined(ARDUINO_ARCH_ESP32) && defined(DEV_BENCH)
 #include <Arduino.h>
 #include <esp_cpu.h>
 #include <cstring>
@@ -15,7 +15,7 @@
 #include "engine/dsp/stft.h"
 #include "engine/dsp/cordic.h"
 #include "engine/core/heap.h"
-#include "platform/esp32/bench_esp32.h"
+#include "boards/esp32/bench_esp32.h"
 #include <cmath>
 #include "dsps_fft2r.h"
 

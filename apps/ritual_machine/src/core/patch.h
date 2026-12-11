@@ -27,7 +27,7 @@
 //   mod <id> <CODE> <row> <para> <penv> <target id> <target param> : <its values>
 //   smp <id> <sample name>                   the file of sampler <id>
 //   ms <pool> <lane> <target id> <target param> <linear> <bipolar> <depth> <active steps, hex> : <16 values>
-//   macro K <mapping> (mac N: macro N)       joy x|y <mapping>            (core/modifiers.h mapping_to_text)
+//   macro K <mapping> (mac N: macro N)       joy x|y <mapping>            (core/curves.h mapping_to_text)
 //   jump K mod <id> type <T> def <D> row <R> | jump K global <D> row <R> | jump K tab <T> row <R>         a jump slot (synth_ui.h jump_slot_t)
 //   pat <1..8>                                the linked sequencer pattern (no line: none); the pattern itself is the machine's (patternN.cfg)
 // (The sequencer is not in it: its patterns have their own files, core/seq.h.)

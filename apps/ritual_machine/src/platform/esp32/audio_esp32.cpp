@@ -14,9 +14,9 @@
 #include "engine/modules/mi_osc.h"
 #include "engine/modules/osc_engines.h"
 #include "engine/dsp/config.h"
-#include "platform/esp32/bench_esp32.h"
+#include "boards/esp32/bench_esp32.h"
 #include "platform/esp32/samples_esp32.h"
-#include "platform/esp32/perf_stream_esp32.h"
+#include "boards/esp32/perf_stream_esp32.h"
 #include "boards/esp32/board_esp32.h"
 #include <atomic>
 
@@ -138,7 +138,7 @@ void report(const audio_out_stats_t *s) {
 }  // namespace
 
 extern "C" void audio_init(void) {
-#ifdef HWV1_BENCH
+#ifdef DEV_BENCH
     bench_run();
 #endif
     // "fast" = internal RAM (module state, short delay lines), sized from what is really free: the largest block minus a margin for the tasks,
@@ -182,7 +182,11 @@ extern "C" void audio_init(void) {
 #endif
     if (!audio_out_start(render, engine_synth_sample_rate())) { Serial.println("[AUDIO] the output did not start"); return; }
 #ifdef DEV_PERF_STREAM
-    perf_stream_init();
+    PerfSource perf;
+    perf.host = engine_synth_host();
+    perf.builds = [] { return engine_synth_build_count(); };
+    perf.tap = engine_synth_tap_osc;                   // "perf tap N": the sound's N-th oscillator
+    perf_stream_init(perf);
 #endif
     samples_esp32_start();                             // TF card library + the sample loader (its own task on core 0)
 }

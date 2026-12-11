@@ -1,8 +1,8 @@
 // A patch as text (patch.h): the working state synth.cfg and the presets.
 #include "core/patch.h"
-#include "core/modifiers.h"
+#include "core/curves.h"
 #include "core/audio.h"
-#include "core/led_roles.h"
+#include "core/led_palette.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
@@ -53,9 +53,9 @@ static void sampler_name(const rack_slot_t *s, char *out, int n) {
 
 // A macro's colour when nothing chose one (here, not in the UI's files: the patch text and the Studio need it without the screens).
 int synth_ui_macro_default_color(int k) {
-    // Blue, Teal, Violet, Yellow, Pink, Lime, Sky, Orange (led_roles.c's palette; never Red: recording, ADR-046 phase 6). The palette has
-    // too few free colours for 16: macros 9..16 start with the colours of 1..8 (2026-11-27; the MACROS tab's Color row changes any of them).
-    static const uint8_t c[8] = {11, 9, 13, 5, 14, 6, 10, 3};
+    // Never Red: recording, ADR-046 phase 6. The palette has too few free colours for 16: macros 9..16 start with the colours of 1..8
+    // (2026-11-27; the MACROS tab's Color row changes any of them).
+    static const uint8_t c[8] = {LP_BLUE, LP_TEAL, LP_VIOLET, LP_YELLOW, LP_PINK, LP_LIME, LP_SKY, LP_ORANGE};
     return c[(k % SYNTH_UI_MACROS + SYNTH_UI_MACROS) % SYNTH_UI_MACROS % 8];
 }
 

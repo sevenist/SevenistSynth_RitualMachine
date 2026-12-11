@@ -37,7 +37,6 @@ void engine_synth_set_osc_engine(int index, int engine);                        
 // The scope's tap (engine/core/engine.h set_tap): the index-th oscillator of the loaded graph (OscEngines, Osc, the MI models; the voice
 // started last), -1: off. Returns the node id tapped, -1 for none. A rebuild may give the node another id: tap again after one.
 int engine_synth_tap_osc(int index);
-uint32_t engine_synth_tap_read(int16_t *out, int n);                              // [any thread] Engine::tap_read
 // [CONTROL] the oscillator page's live picture (core/audio.h audio_osc_scope): the tap on rack module `rack_id` (-1: off), its last n
 // samples; returns how many samples it tapped so far.
 uint32_t engine_synth_scope(int rack_id, int16_t *out, int n);
@@ -164,10 +163,6 @@ bool engine_synth_capture_step(void);
 // [AUDIO THREAD] per-module CPU cost since the previous call: `cb` gets the module name, its cycles per rendered block (all voices summed) and its
 // calls per block; `blocks` is the number of blocks the figures cover. Only exists when built with -DENGINE_PROFILE.
 void engine_synth_profile(void (*cb)(const char *name, uint32_t cycles_per_block, uint32_t calls_per_block, void *user), void *user, uint32_t *blocks);
-// [AUDIO THREAD] the same, raw: the sums since the previous call (of either function) into `out`, at most `max` rows; returns the row count.
-// ev0 / ev1: the core's performance counters over the same windows (-DENGINE_PROFILE_PMU; 0 otherwise).
-typedef struct { const char *name; uint32_t cycles, calls, ev0, ev1; } engine_prof_row_t;
-int engine_synth_profile_take(engine_prof_row_t *out, int max, uint32_t *blocks);
 #endif
 
 int      engine_synth_sample_rate(void);
@@ -175,4 +170,9 @@ uint32_t engine_synth_millis(void);        // time of the audio clock (advances 
 
 #ifdef __cplusplus
 }
+#endif
+
+#ifdef __cplusplus
+namespace sc { class EngineHost; }
+sc::EngineHost *engine_synth_host();       // the engine's host (the dev perf stream reads its profile and heaps: boards/esp32/perf_stream_esp32.h)
 #endif

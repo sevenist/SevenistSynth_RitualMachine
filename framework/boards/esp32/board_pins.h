@@ -59,7 +59,7 @@
 #define PIN_PWR_ON_EN 6
 #define PIN_PWR_SENSE 12
 #define HW_PWR_SENSE_ON 1      // (the first firmware switched off on a low level; not measured on this board)
-// 1 = a board that runs with its power button up (so: fed by the USB cable) starts the card reader (usb_storage_esp32.cpp).
+// 1 = a board that runs with its power button up (so: fed by the USB cable) starts the card reader (card_reader_esp32.cpp).
 // 0 = it runs the synth, as before 2026-10-11.
 #ifndef HWV1_USB_STORAGE
 #define HWV1_USB_STORAGE 1

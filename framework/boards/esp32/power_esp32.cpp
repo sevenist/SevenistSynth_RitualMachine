@@ -10,7 +10,7 @@
 #include "boards/esp32/board_esp32.h"
 #include "boards/esp32/board_pins.h"
 #include "boards/esp32/power_esp32.h"
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
 #include "boards/esp32/leds_esp32.h"
 #endif
 
@@ -21,7 +21,7 @@ constexpr int kOffSettleMs = 300;              // after the latch was let go: a 
 // The LEDs dark before the synth lets go of the board: chain LEDs the cable keeps powered would keep their colours, and start with them next time.
 // (The card reader's own firmware has no LED driver: it never lights them.)
 void leds_dark() {
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
     leds_esp32_blank();
 #endif
 }

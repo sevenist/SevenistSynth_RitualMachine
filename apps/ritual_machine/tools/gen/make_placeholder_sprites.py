@@ -13,8 +13,10 @@ Files are indexed PNGs with a 3-colour palette (0 transparent, 1 black, 2 white)
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_ui_sprites import ASSETS, SIZES, read_png, write_png_indexed   # noqa: E402
+APP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(APP, "..", "..", "framework", "tools"))
+from gen_ui_sprites import SIZES, read_png, write_png_indexed   # noqa: E402  (the library's converter)
+ASSETS = os.path.join(APP, "assets", "UI_Sprites")
 
 # 5x7 glyphs, '#' = lit
 GLYPHS = {

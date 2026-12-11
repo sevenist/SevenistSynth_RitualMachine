@@ -1,6 +1,6 @@
 """Turns a monochrome frame array (a C header: `NAME_WIDTH`, `NAME_HEIGHT`, `NAME_FRAME_COUNT`, then the frames as rows of bytes,
 LSB = left pixel, as u8g2's drawXBM takes them) into the boot animation's images: assets/UI_Sprites/64/boot_00.png ... (README.md
-there). Each frame is centred in a 64 x 64 image, black behind it; tools/gen/gen_ui_sprites.py then makes the sprite `spr64_boot`.
+there). Each frame is centred in a 64 x 64 image, black behind it; framework/tools/gen_ui_sprites.py then makes the sprite `spr64_boot`.
 
 Run from apps/ritual_machine:   C:\\.platformio\\penv\\Scripts\\python.exe tools\\gen\\import_boot_anim.py path\\to\\loading7.h [--sheet out.png]
 The existing boot_NN.png files are replaced (frames painted by hand are lost). --sheet also writes every frame side by side, x4.
@@ -9,8 +9,10 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(APP, "..", "..", "framework", "tools"))
 import gen_ui_sprites as gs  # noqa: E402
+gs.configure(APP)
 
 SIZE = 64
 FOLDER = os.path.join(gs.ASSETS, str(SIZE))

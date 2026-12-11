@@ -184,7 +184,7 @@ void display_task(void *) {
     }
 }
 
-#ifndef HWV1_CARD_READER   // (the card reader firmware has no application and no animation: usb_storage_esp32.cpp draws its one screen)
+#ifndef CARD_READER_FIRMWARE   // (the card reader firmware has no application and no animation: card_reader_esp32.cpp draws its one screen)
 // The boot animation: the frames the app handed over (display_boot_config) in the middle of the screen, frame_ms each, back and forth (first .. last .. first ..) until the application says its start is over (display_boot_end: the card read,
 // the settings and the pads' samples in), so the screen never shows a half-loaded UI (user, 2026-10-11). Its own task, started by
 // display_init (the first thing setup() does after the power), at a priority above everything else on core 0: the frames keep their
@@ -283,7 +283,7 @@ void boot_task(void *arg) {
     xTaskNotifyGive(task);                                        // the application's newest frame, if it has sent one
     vTaskDelete(nullptr);
 }
-#endif // !HWV1_CARD_READER
+#endif // !CARD_READER_FIRMWARE
 }  // namespace
 
 extern "C" u8g2_t *display_init(void) {
@@ -299,7 +299,7 @@ extern "C" u8g2_t *display_init(void) {
     memset(sent, 0, kBytes);                // the panel is blank
     mtx = xSemaphoreCreateMutex();
     xTaskCreatePinnedToCore(display_task, "display", 4096, nullptr, 1, &task, 0);   // core 0 with the UI; the I2C waits let the UI loop run
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
     const display_boot_t *boot = boot_cfg;
     if (boot && boot->frames && boot->frame_ms && boot->w <= DISPLAY_WIDTH && boot->h <= DISPLAY_HEIGHT) {
         if (boot->draw_text) boot_text = static_cast<uint8_t *>(heap_caps_malloc_prefer(kBytes, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT));
@@ -428,7 +428,7 @@ extern "C" void display_send_rgb565(const uint16_t *frame) {
     xTaskNotifyGive(task);
 }
 
-#ifndef HWV1_CARD_READER
+#ifndef CARD_READER_FIRMWARE
 #if defined(HWV2) && defined(DEV_SERIAL_CMD)
 // dev (serial `diag`, `lcd init`)
 void display_esp32_diag(void) {
@@ -449,5 +449,5 @@ extern "C" bool display_boot_playing(void) { return boot_playing; } // for the c
 void display_esp32_boot_stage(int percent) {                         // setup(): how far it is, 0..100 of its own part of the bar
     boot_setup_pct = (percent < 0 ? 0 : percent > 100 ? 100 : percent) * kBootSetupPct / 100;
 }
-#endif // !HWV1_CARD_READER
+#endif // !CARD_READER_FIRMWARE
 #endif // ARDUINO_ARCH_ESP32

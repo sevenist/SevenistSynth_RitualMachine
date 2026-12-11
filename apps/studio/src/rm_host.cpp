@@ -14,23 +14,12 @@
 #include "boards/desktop/sim_card.h"
 #include "control/param.h"
 #include "core/card_layout.h"
-#include "core/controls.h"
 #include "core/curves.h"
-#include "core/modifiers.h"
 #include "platform/engine/engine_synth.h"
 
 extern "C" {
 int sim_samples_init(void);                         // the Ritual Machine's sample_sim.cpp
 void sim_samples_shutdown(void);
-
-// What the Ritual Machine's data files reach of its board and its screens only from the MODIFIERS menu (modifiers.c, keymap.c), which the
-// studio does not show: stand-ins (its platform/controls_board.c and core/ui_input.c are not linked).
-bool controls_key_present(int, int) { return false; }
-bool controls_present(control_id_t) { return false; }
-bool synth_ui_target_describe(const synth_params_t *, const seq_t *, const rack_t *, const macro_t *, char *name, int nn, char *, int) {
-    if (name && nn > 0) name[0] = 0;
-    return false;
-}
 }
 
 namespace studio::rm {

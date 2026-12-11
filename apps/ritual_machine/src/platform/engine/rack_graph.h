@@ -55,6 +55,7 @@ enum RackNode : int {
     RN_MODULES = 32,         // module nodes: RN_MODULES + 2 * (rack id % 100) (+1 for the helper node of the same module, or the right channel of a pair)
     RN_EXTRA = 232           // RN_EXTRA + slot: a third node of a module (the envelope of a filter that is a pair), up to 255
 };
+inline int rack_module_node(int rack_id) { return RN_MODULES + 2 * (rack_id % 100); }   // a rack module's node (its first)
 static_assert(RN_IDS_END <= RN_MODULES && RN_MODULES + 2 * RACK_MAX <= RN_EXTRA && RN_EXTRA + RACK_MAX <= 256, "the rack's node ids do not overlap");
 
 // The Pads section's graph (ADR-041 decisions 23, 47-49): the Pads player's four stereo buses (Dry, A, B, C), the three FX chains and

@@ -513,7 +513,7 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
             if (ms->type == MOD_LFO) {
                 static const int lfo_wave[4] = {WAVE_SINE, WAVE_TRIANGLE, WAVE_SAW_DOWN, WAVE_PULSE};
                 draw_wave(g, box, lfo_wave[(int)ms->v[MP_LF_SHAPE]], 0.5f, st->wave_cycles);
-            } else {
+            } else if (!(ui->scope_live && draw_osc_scope(g, box, ms->id, st->wave_cycles))) {   // playing: the oscillator live
                 const int gen = rack_wave_id((int)ms->v[MP_OC_WAVE]);                  // the generator's own number
                 if (gen >= OC_FIRST_ENGINE) {                                          // the models and the engines: rendered by the engine
                     char nm[16];

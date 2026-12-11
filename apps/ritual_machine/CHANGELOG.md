@@ -47,6 +47,22 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-11: the oscillator's picture plays live
+
+- **While a note plays, an oscillator's picture is the oscillator itself**, as an oscilloscope shows it: its last few periods,
+  8 times a second, from the voice started last. A steady wave stands still (the picture starts at the same point of the wave
+  every time); GENDY, Rossl, Scan or Byte are seen changing as they play. Notes down to about 57 Hz show their periods; under that,
+  and for noise, the signal's outline. When nothing plays, the rendered picture of the values you set comes back.
+
+### For developers
+
+- `audio_osc_scope(rack_id, out, n)` (`engine_synth_scope`): the engine's scope tap on a rack oscillator (its node,
+  `rack_module_node()`, stays the same across rebuilds), -1 turns it off; returns the tap's sample count. `synth_ui_scope_tick()`,
+  called by the app every step, taps the oscillator whose page is on show and asks for a frame every `SYNTH_UI_SCOPE_MS` (125 ms,
+  as the Input meter) while samples come, once more when they stop. `ui_graphs.c draw_osc_scope` finds the period (YIN's
+  difference function on the newest 256 samples, lags up to 768) and triggers on the rising zero crossing before a period's peak.
+  Checked on PC with every engine at 65 / 110 / 262 / 880 Hz, 5 frames 125 ms apart (the steady engines move by a few pixels).
+
 ## 2026-12-11: GENDY without clicks; the engines' pictures are their real sound
 
 - **GENDY no longer clicks** above about 30 % Timbre (most heard on low notes): the wave jumped once a cycle.

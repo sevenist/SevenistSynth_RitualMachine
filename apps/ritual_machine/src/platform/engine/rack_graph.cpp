@@ -62,7 +62,7 @@ struct B {
     void cable(int src, int sp, int dst, Dst kind, int dp, q15 depth = kUnity, bool delayed = false) { if (!g.connect(src, sp, dst, kind, dp, depth, delayed)) ok = false; }
 };
 
-int node_of(int rack_id) { return RN_MODULES + 2 * (rack_id % 100); }
+int node_of(int rack_id) { return rack_module_node(rack_id); }
 
 int osc_wave(int w) {
     static const int map[6] = {WAVE_SINE_, WAVE_PULSE_, WAVE_SAW_DOWN_, WAVE_SAW_, WAVE_TRI_, WAVE_NOISE_};   // Sine Pulse SawDn SawUp Tri Noise

@@ -336,8 +336,9 @@ bool app_step(app_t *app, input_event_t e) {
     // the Input type's page: its meter, 8 frames a second (a frame costs HWV2's core 0 about 25 ms)
     static uint32_t meter_frame_ms;
     const bool meter = synth_ui_shows_input_meter(&app->ui, &app->rack) && !in_pads(app) && now - meter_frame_ms >= 125;
+    const bool scope = synth_ui_scope_tick(&app->ui, &app->rack, !in_pads(app), now);   // an oscillator's page: live while it plays
     const bool want = app->dirty || app->redraw_owed || ((stepped || animated) && synth_ui_shows_playhead(&app->ui, &app->rack)) ||
-                      (animated && app->boot_anim != GUI_ANIM_INVALID) || map_moves || meter;
+                      (animated && app->boot_anim != GUI_ANIM_INVALID) || map_moves || meter || scope;
     if (map_moves) map_frame_ms = now;
     if (meter) meter_frame_ms = now;
     // At most a frame every APP_FRAME_MIN_MS: a control turned fast (the volume knob, a detent every few ms) asked for a redraw at every

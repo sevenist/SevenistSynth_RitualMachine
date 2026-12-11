@@ -79,6 +79,70 @@ void draw_engine_preview(u8g2_t *g, gui_rect_t box, int engine, float timbre, fl
     draw_rendered(g, box, 1, engine, timbre, morph, 0.0f, cycles, name);
 }
 
+// The oscillator live: its last 1024 samples (23 ms) from the engine's scope tap. Its period is found in them (YIN's difference
+// function on the newest 256: the first lag whose normalised difference dips under 0.15, else the deepest dip if it is under 0.4; at
+// most 768 samples, 57 Hz), then `cycles` periods are drawn from the rising zero crossing before a period's peak, the same point of
+// the wave every frame: a steady wave stands still. When they and a period before them to trigger in do not fit in the 1024 samples
+// (a low note), the last period is drawn repeated. Without a period (noise, dust, a note under 57 Hz) the span (min .. max) of each
+// column of the 1024 samples. Scaled to fill the box, as the rendered pictures. False when it is silent: the caller draws those.
+bool draw_osc_scope(u8g2_t *g, gui_rect_t box, int rack_id, float cycles) {
+    enum { N = 1024, W = 128, TMAX = 768 };                                       // samples; terms of the difference (every other one); lags
+    static int16_t x[N];
+    audio_osc_scope(rack_id, x, N);
+    int pk = 0;
+    for (int i = 0; i < N; i++) { const int a = x[i] < 0 ? -x[i] : x[i]; if (a > pk) pk = a; }
+    if (pk < 64) return false;
+    int period = 0, best_t = 0;
+    float run = 0.0f, best = 1.0f, prev = 2.0f;
+    for (int t = 1; t <= TMAX; t++) {                                             // d(t) = sum |x[i] - x[i - t]|, d'(t) = d(t) t / sum d(1..t)
+        int32_t d = 0;
+        for (int k = 0; k < W; k++) { const int i = N - 1 - 2 * k, v = x[i] - x[i - t]; d += v < 0 ? -v : v; }
+        run += (float)d;
+        const float dn = run > 0.0f ? (float)d * (float)t / run : 1.0f;
+        if (dn < best) { best = dn; best_t = t; }
+        if (prev < 0.15f && dn >= prev) { period = t - 1; break; }                // (the bottom of the first dip under the threshold)
+        prev = dn;
+    }
+    if (!period && best < 0.4f) period = best_t;
+    const int cy = box.y + box.h / 2, amp = box.h / 2 - 3, w = box.w - 2;
+    if (period < 2) {                                                             // no period: each column's span (joined to the last one's)
+        for (int c = 0; c < w; c++) {
+            const int i0 = c * N / w, i1 = (c + 1) * N / w;
+            int lo = x[i0 > 0 ? i0 - 1 : 0], hi = lo;
+            for (int i = i0; i < i1; i++) { if (x[i] < lo) lo = x[i]; if (x[i] > hi) hi = x[i]; }
+            const int y0 = cy - hi * amp / pk, y1 = cy - lo * amp / pk;
+            u8g2_DrawVLine(g, box.x + 1 + c, y0, y1 - y0 + 1);
+        }
+        return true;
+    }
+    int span = (int)(cycles * (float)period);
+    if (span < 2) span = 2;
+    const bool fold = span + period > N;                                          // (a low note: the last period, repeated)
+    const int from = fold ? N - period : N - span - period;                       // the trigger: in the period before the span (or the last)
+    int m = from;
+    for (int i = from; i < from + period; i++) if (x[i] > x[m]) m = i;
+    int start = m - from;                                                         // (in the period from `from`)
+    for (int j = 0; j < period; j++) {
+        const int k = (m - from - j + period) % period, kp = (k + period - 1) % period;
+        if ((fold || k > 0) && x[from + kp] < 0 && x[from + k] >= 0) { start = k; break; }
+    }
+    int spk = 0;
+    for (int i = 0; i < span; i++) {
+        const int k = fold ? from + (start + i) % period : from + start + i;
+        const int a = x[k] < 0 ? -x[k] : x[k];
+        if (a > spk) spk = a;
+    }
+    const int den = spk >= 64 ? spk : pk;
+    int px = 0, py = 0;
+    for (int i = 0; i < w; i++) {
+        const int o = start + i * span / w, k = fold ? from + o % period : from + o;
+        const int xx = box.x + 1 + i, y = cy - x[k] * amp / den;
+        if (i > 0) u8g2_DrawLine(g, px, py, xx, y);
+        px = xx; py = y;
+    }
+    return true;
+}
+
 // Progress 0..1 of a segment at phase p for a curve in percent (see engine/dsp/curve.h): + fast start / slow end, - the opposite.
 float curve_shape(float pct, float p) {
     float k = 8.0f * pct / 100.0f;

@@ -148,6 +148,9 @@ typedef struct {
     char    map_info[2][24];   // a knob's change on the map: its name and value, in the strip instead of the cables (synth_ui_map_info)
     int8_t  map_info_arrow;    // ... the way to turn until the knob catches the value (-1 / +1), 0: none
     uint32_t map_info_until;   // ... the clock it goes at; 0: not on show
+    int      scope_at;         // an oscillator's page: the rack id + 1 of the oscillator the scope taps (synth_ui_scope_tick); 0: none
+    uint32_t scope_n, scope_ms;   // ... the tap's sample count when last looked at, the clock of the last live frame
+    bool     scope_live;       // ... it played since the last frame: the picture is the live signal (else the rendered one)
     int  fm_op;            // FM editor: selected operator 0..5
     int  fm_pt;            // FM editor: selected envelope point 0..3
     int  ms_lane;          // motion sequencer pages: selected lane 0..3 and step
@@ -521,6 +524,11 @@ bool synth_ui_shows_seq(const synth_ui_t *ui);
 // True while a page with a playhead (sequencer, motion steps) is on screen.
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack);
 bool synth_ui_shows_input_meter(const synth_ui_t *ui, const rack_t *rack);   // the Input type's page, whose graph is the live level
+// An oscillator's page: its picture is the oscillator as it plays (the engine's scope tap, audio_osc_scope), the rendered picture when
+// it is silent. Call every step (`shown`: the synth's screen is up, not the Pads'): taps the oscillator on show (or nothing), and is
+// true when the picture needs a frame: every SYNTH_UI_SCOPE_MS while samples come, once more when they stop (the rendered one again).
+#define SYNTH_UI_SCOPE_MS 125   // (8 frames a second, as the Input meter: a frame costs HWV2's core 0 about 25 ms)
+bool synth_ui_scope_tick(synth_ui_t *ui, const rack_t *rack, bool shown, uint32_t now_ms);
 
 // Draws the screen into the display buffer. Does not send it: the app draws its popups on top, then sends (display_send).
 void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, u8g2_t *g);

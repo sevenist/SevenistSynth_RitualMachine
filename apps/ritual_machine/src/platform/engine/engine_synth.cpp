@@ -405,6 +405,14 @@ int engine_synth_tap_osc(int index) {
 
 uint32_t engine_synth_tap_read(int16_t *out, int n) { return ready() ? s_synth.eng.tap_read(out, n) : 0; }
 
+uint32_t engine_synth_scope(int rack_id, int16_t *out, int n) {
+    if (!ready()) return 0;
+    static int tapped = -1;                                 // the node tapped (a module's node id stays the same across rebuilds)
+    const int node = rack_id >= 0 ? rack_module_node(rack_id) : -1;
+    if (node != tapped) { tapped = node; s_synth.eng.set_tap(node); }
+    return node >= 0 ? s_synth.eng.tap_read(out, n) : 0;
+}
+
 void engine_synth_build(const rack_t *rack, const synth_params_t *params) { build(rack, params, false); }
 void engine_synth_build_patch(const rack_t *rack, const synth_params_t *params) { build(rack, params, true); }
 

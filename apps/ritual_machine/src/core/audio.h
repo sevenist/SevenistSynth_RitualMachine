@@ -166,6 +166,10 @@ int  audio_osc_preview(int model, float timbre, float morph, float harm, int per
 // it plays, later in the note), its picture repeating every *periods periods; 2 for a decay (its first 4n samples, the peak of every 4);
 // 3 for noise, pulses or a slow pattern (4n samples, the peak of every 4: draw each column's span); 0 without an engine.
 int  audio_engine_preview(int engine, float timbre, float morph, int period, int16_t *out, int n, int *periods);
+// The oscillator page's live picture: the engine's scope tap on rack module `rack_id` (an oscillator; the voice started last), -1: off
+// (it costs the audio about 0.2 % while on). Copies its last n (<= 1024) samples into out, oldest first, and returns how many samples it
+// tapped so far: the same number again means nothing played meanwhile. 0 without an engine.
+uint32_t audio_osc_scope(int rack_id, int16_t *out, int n);
 bool audio_sample_prepare(int index);    // converts a pending .wav / .mp3 now (called when it is assigned); true when the file is ready to play
 void audio_preview(int index);           // the sample browser's preview: library sample `index` once, on its own, at its pitch (-1: stop)
 // The catalog by name: find = the index of the entry called `name`, -1 when it is not in the catalog. use = the same, and a file that

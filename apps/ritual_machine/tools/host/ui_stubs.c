@@ -33,6 +33,7 @@ int audio_engine_preview(int e, float t, float mo, int period, int16_t *out, int
     (void)e; (void)t; (void)mo; (void)period; (void)out; (void)n; (void)per;
     return 0;
 }
+uint32_t audio_osc_scope(int rack_id, int16_t *out, int n) { (void)rack_id; (void)out; (void)n; return 0; }   // (nothing plays: the rendered picture)
 bool audio_sample_info(int i, audio_sample_info_t *o) {
     if (i < 0 || i >= 3 + stub_listed) return false;
     memset(o, 0, sizeof *o);

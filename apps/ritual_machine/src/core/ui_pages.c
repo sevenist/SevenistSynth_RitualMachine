@@ -4,6 +4,7 @@
 #include "core/modifiers.h"
 #include "core/controls.h"
 #include "core/nav_graph.h"
+#include "core/audio.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -308,6 +309,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->mods_layer = 0; ui->mods_ctl = CTL_COL_KNOB_0; ui->learn_req = false; ui->learn_wait = false; ui->batt_pct = -1; ui->layer_held = -1;
     ui->learn_macro = -1; ui->macro_cur = 0; ui->macro_dest = 0; ui->macro_link = 0; ui->curve_cur = 0; ui->curve_pt = 0; ui->led_role = 0;
     ui->preset_req = PRESET_REQ_NONE;
+    ui->scope_at = 0; ui->scope_n = 0; ui->scope_ms = 0; ui->scope_live = false;
     memset(ui->joy, 0, sizeof ui->joy); memset(ui->joy_prev, 0, sizeof ui->joy_prev);
     ui->joy_fresh = -1; ui->joy_next = 0; ui->joy_xy = false; ui->joy_tab = 0;
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_centre[a] = 0.5f; ui->joy_wrote[a] = 0.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
@@ -364,6 +366,34 @@ bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, slot, defs), d = !ui->map_set && ui->map_mpage < n ? defs[ui->map_mpage] : -1;
     return d >= 0 && d != UI_PAGE_SET && mod_pages[rack->slot[slot].type].defs[d].graph == GRAPH_MS_STEPS;
+}
+
+// The oscillator whose page (its picture) is on show: its slot, -1 for none.
+static int scope_slot(const synth_ui_t *ui, const rack_t *rack) {
+    const int slot = ui->map_at - 1;
+    if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || ui->map_set || slot < 0 || slot >= rack->count) return -1;
+    if (rack->slot[slot].type != MOD_OSC) return -1;
+    int defs[UI_NODE_PAGES];
+    const int n = ui_node_page_list(rack, slot, defs), d = ui->map_mpage < n ? defs[ui->map_mpage] : -1;
+    return d >= 0 && d != UI_PAGE_SET && mod_pages[MOD_OSC].defs[d].graph == GRAPH_WAVE ? slot : -1;
+}
+
+bool synth_ui_scope_tick(synth_ui_t *ui, const rack_t *rack, bool shown, uint32_t now_ms) {
+    const int slot = shown ? scope_slot(ui, rack) : -1, at = slot >= 0 ? rack->slot[slot].id + 1 : 0;
+    if (at != ui->scope_at) {                                       // another oscillator, or none: tapped from now on (the page changed:
+        ui->scope_at = at;                                          // that frame is drawn anyway, with the rendered picture)
+        ui->scope_n = audio_osc_scope(at - 1, NULL, 0);
+        ui->scope_live = false;
+        return false;
+    }
+    if (!at || (ui->scope_live && now_ms - ui->scope_ms < SYNTH_UI_SCOPE_MS)) return false;
+    const uint32_t n = audio_osc_scope(at - 1, NULL, 0);
+    if (!ui->scope_live && n != ui->scope_n && n - ui->scope_n < 1024) return false;   // a note starts: once the 1024 samples read are its own
+    const bool live = n != ui->scope_n, frame = live || ui->scope_live;   // a frame while it plays, one more when it stops
+    ui->scope_n = n;
+    ui->scope_live = live;
+    if (frame) ui->scope_ms = now_ms;
+    return frame;
 }
 
 /* ---------------- menu tabs, grouped by view ----------------

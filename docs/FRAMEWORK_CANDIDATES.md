@@ -1,7 +1,7 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
 Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 is left, see there),
-item 1 done the same day. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+items 1 (commit 5f471fe) and 5 done the same day. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -29,7 +29,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 | 2 | Mapping text + apply / inverse into `control/macro.h` | `core/modifiers.c`, `core/curves.c` | medium | S | low | **done** |
 | 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** but the release script |
 | 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | now |
-| 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | now |
+| 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | **done** |
 | 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | now |
 | 7 | A fuller app shell (boot animation, colour canvas, power-off save, card reader start, frame pacing) | `platform/esp32/main_esp32.cpp`, `platform/sim/main_sim.c`, `app/app.c` | high | M | medium (boot order on HWV2) | after 1 |
 | 8 | Knob catch + knob legend + pot LEDs (plan item 9) | `app/app_knobs.c`, `core/ui_legend.c`, `app/key_leds.c` | high | M | medium | after 2 |
@@ -120,6 +120,8 @@ should shrink to the data model (check after the move; `nav_graph.c` stays, the 
   long time, start window.
 
 ## 5. Keyboard scales
+
+**Done 2026-12-11**: `framework/control/scale.h`; the RM's `core/keyboard.*` keeps only its setting. The template does not use it yet.
 
 `core/keyboard.c`: 14 scales, a root, in-key or chromatic, three orientations, key index -> semitones, "is this note in key / the root".
 Nothing in it is the Ritual Machine's except its line in `ui.cfg`. As `control/scale.h` any app with a key grid (the template plays notes

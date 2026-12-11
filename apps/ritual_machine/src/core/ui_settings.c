@@ -13,7 +13,7 @@ typedef struct {
     uint8_t     mono, speaker;
     uint8_t     led_pct;        // the LEDs' brightness
     uint8_t     limit_db;       // the output limiter
-    keyboard_t  kb;
+    scl_keys_t  kb;
     uint32_t    macros;         // the global macros' hash
 } saved_t;
 
@@ -37,16 +37,23 @@ static void capture(const synth_ui_t *ui, const rack_t *rack, saved_t *s) {
 
 static bool same(const saved_t *a, const saved_t *b) {
     return a->knob_mode == b->knob_mode && a->leds_rev == b->leds_rev && a->volume == b->volume && a->mono == b->mono && a->speaker == b->speaker &&
-           a->led_pct == b->led_pct && a->limit_db == b->limit_db && !memcmp(&a->kb, &b->kb, sizeof a->kb) && a->macros == b->macros;       // (keyboard_t: four bytes)
+           a->led_pct == b->led_pct && a->limit_db == b->limit_db && !memcmp(&a->kb, &b->kb, sizeof a->kb) && a->macros == b->macros;       // (scl_keys_t: four bytes)
 }
 
 int ui_settings_to_text(const synth_ui_t *ui, const rack_t *rack, char *buf, int cap) {
     int n = snprintf(buf, (size_t)cap, "# SynthCore UI settings (ui.cfg)\nknob %s\nvol %g\nout %s\nspk %d\nbright %d\nlimit %d\n", rack->cfg.knob_mode ? "direct" : "catch",
                      (double)rack->cfg.volume, rack->cfg.mono ? "mono" : "stereo", rack->cfg.speaker, rack->cfg.led_pct, rack->cfg.limit_db);
-    if (n < cap) n += keyboard_to_text(buf + n, cap - n);
+    if (n < cap) n += scl_to_text(keyboard(), buf + n, cap - n);
     n = macros_to_text(ui->macro, GM_FIRST, GM_COUNT, buf, cap, n);
     if (n < cap) n += led_roles_to_text(buf + n, cap - n);
     return n < cap ? n : cap - 1;
+}
+
+static bool keyboard_line(const char *line) {
+    scl_keys_t k = *keyboard();
+    if (!scl_from_line(&k, line)) return false;
+    keyboard_set(k);
+    return true;
 }
 
 bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
@@ -83,11 +90,11 @@ bool ui_settings_from_text(synth_ui_t *ui, rack_t *rack, const char *txt) {
     rack->cfg.speaker = (uint8_t)speaker;
     rack->cfg.led_pct = (uint8_t)led_pct;
     rack->cfg.limit_db = (uint8_t)limit_db;
-    keyboard_set((keyboard_t){0, 0, 0, 0});                     // (these lines list what is set: the rest is at its default)
+    keyboard_set((scl_keys_t){0, 0, 0, 0});                     // (these lines list what is set: the rest is at its default)
     for (int k = GM_FIRST; k < SYNTH_UI_MACROS; k++) { ui->macro[k].n = 0; ui->macro[k].color = synth_ui_macro_default_color(k); }
     if (leds) led_roles_from_text_begin();
     for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
-        if (!keyboard_from_line(line) && !macros_from_line(ui->macro, GM_FIRST, GM_COUNT, line) && leds) led_roles_from_line(line);
+        if (!keyboard_line(line) && !macros_from_line(ui->macro, GM_FIRST, GM_COUNT, line) && leds) led_roles_from_line(line);
     return true;
 }
 

@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-11: keyboard scales (from the Ritual Machine)
+
+- **`control/scale.h`** (new, header only): 14 scales on a root, in key or chromatic, three directions over a block of keys of any
+  size. `scl_key_index` (a key's place) then `scl_semis` (its note), `scl_in_key` / `scl_is_root` for the LEDs, the names, and the
+  line of a settings file (`scl_to_text` / `scl_from_line`). The app owns the setting (`scl_keys_t`, four bytes).
+- New tests: `test_scale.cpp` (3).
+
 ## 2026-12-11: what an app keeps on the card (from the Ritual Machine)
 
 - **`control/persist.h`** (new, header only): an app lists what it keeps (`persist_def_t`: a text file's path and its two text

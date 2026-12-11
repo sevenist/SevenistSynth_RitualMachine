@@ -65,8 +65,8 @@ int led_role_of(key_fn_t f) {
     switch (f.act) {
         case ACT_NOTE: {
             const int pc = ((KEYBOARD_BASE_NOTE + f.arg) % 12 + 12) % 12;       // the octave shift moves every key by 12: same role
-            if (keyboard_is_root(pc)) return LR_ROOT;
-            if (keyboard()->scale) return keyboard_in_key(pc) ? LR_NOTE : LR_OFFKEY;
+            if (scl_is_root(keyboard(), pc)) return LR_ROOT;
+            if (keyboard()->scale) return scl_in_key(keyboard(), pc) ? LR_NOTE : LR_OFFKEY;
             return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10 ? LR_SHARP : LR_NOTE;
         }
         case ACT_KEYS:   return LR_NOTE;                                // (the note it plays says more: keymap_get)

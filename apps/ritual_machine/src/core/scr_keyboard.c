@@ -13,19 +13,19 @@
 enum { F_SCALE, F_ROOT, F_MODE, F_ORIENT };
 
 static void value(const ui_ctx_t *c, char *out, int n) {
-    const keyboard_t *k = keyboard();
-    const char *s = c->arg == F_SCALE ? keyboard_scale_name(k->scale) : c->arg == F_ROOT ? keyboard_root_name(k->root)
-                  : c->arg == F_MODE ? (k->chromatic ? "Chrom" : "In key") : keyboard_orient_name(k->orient);
+    const scl_keys_t *k = keyboard();
+    const char *s = c->arg == F_SCALE ? scl_name(k->scale) : c->arg == F_ROOT ? scl_note_name(k->root)
+                  : c->arg == F_MODE ? (k->chromatic ? "Chrom" : "In key") : scl_orient_name(k->orient);
     snprintf(out, (size_t)n, "%s", s);
 }
 
 static bool adjust(const ui_ctx_t *c, int dir) {
-    keyboard_t k = *keyboard();
+    scl_keys_t k = *keyboard();
     switch (c->arg) {
-        case F_SCALE:  k.scale = (unsigned char)((k.scale + dir + KB_SCALES) % KB_SCALES); break;
+        case F_SCALE:  k.scale = (unsigned char)((k.scale + dir + SCL_SCALES) % SCL_SCALES); break;
         case F_ROOT:   k.root = (unsigned char)((k.root + dir + 12) % 12); break;
         case F_MODE:   k.chromatic = !k.chromatic; break;
-        default:       k.orient = (unsigned char)((k.orient + dir + KB_ORIENTS) % KB_ORIENTS); break;
+        default:       k.orient = (unsigned char)((k.orient + dir + SCL_ORIENTS) % SCL_ORIENTS); break;
     }
     keyboard_set(k);
     return false;
@@ -57,10 +57,10 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             if (!controls_key_present(r + 1, k)) continue;
             const key_fn_t f = keymap_get((r + 1) * KEY_COLS + k);
             const gui_rect_t cell = gui_rect(box.x + 2 + k * w, box.y + 2 + r * h, w - 1, h - 1);
-            const bool note = f.act == ACT_NOTE, root = note && keyboard_is_root(f.arg), in = note && keyboard_in_key(f.arg);
+            const bool note = f.act == ACT_NOTE, root = note && scl_is_root(keyboard(), f.arg), in = note && scl_in_key(keyboard(), f.arg);
             char t[8] = "";
-            if (note) snprintf(t, sizeof t, "%s%d", keyboard_root_name(f.arg), (KEYBOARD_BASE_NOTE + f.arg + 12 * c->ui->kb_octave) / 12 - 1);
-            uw_cell(g, cell, u8g2_GetStrWidth(g, t) <= cell.w - 2 ? t : note ? keyboard_root_name(f.arg) : "", UC_MOD, root ? GUI_FOCUSED : GUI_PLAIN, note && !in, in);
+            if (note) snprintf(t, sizeof t, "%s%d", scl_note_name(f.arg), (KEYBOARD_BASE_NOTE + f.arg + 12 * c->ui->kb_octave) / 12 - 1);
+            uw_cell(g, cell, u8g2_GetStrWidth(g, t) <= cell.w - 2 ? t : note ? scl_note_name(f.arg) : "", UC_MOD, root ? GUI_FOCUSED : GUI_PLAIN, note && !in, in);
         }
 }
 

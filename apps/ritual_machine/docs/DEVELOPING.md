@@ -77,7 +77,7 @@ page `page N`, its `key <row>.<col> <function>` lines (the buttons: `key play|b1
 edit made elsewhere (Learn). The simulator's card is `sdcard/`. **Lock-out escape**: hold F1 (the top-left function key)
 for 2 s within 4 s of start: the layout is *Default 1* (the User ones stay on the card) and a "KEYS RESET" screen shows until F1 is released.
 
-**The keyboard (SETUP > KEYBOARD, `core/keyboard.c`, `scr_keyboard.c`).** A key with the function *Keys* plays the note of its place in the block of keys that have it:
+**The keyboard (SETUP > KEYBOARD, `core/keyboard.c` on the library's `framework/control/scale.h`, `scr_keyboard.c`).** A key with the function *Keys* plays the note of its place in the block of keys that have it:
 *Scale* (Off = every semitone from C, or one of 13), *Root*, *Mode* (In key: the scale's notes only, the first key the root; Chrom: every semitone, the LEDs show the scale) and *Dir* (Straight: from the bottom left, to the
 right, then up; From top: from the top left, like reading; Vertical: up each column). *Keys +1 .. +3, -1, -2* are the same octaves away; a note ("C5") is always that note. The machine's, in `ui.cfg` (`keyboard minor 9 inkey straight`).
 The picture shows the page's keys with their notes.
@@ -139,7 +139,7 @@ apps/ritual_machine/
    ├─ core/              PORTABLE logic the application is built from (the UI, the key layouts, the data models), plain C. No Windows/SDL/Arduino/engine includes here, and nothing from app/.
    │  ├─ bindings.c/.h      THE table that links hardware controls to actions (the one place to change what a button does), except the matrix keys:
    │  ├─ keymap.c/.h        the key layouts (2 built in + User 1..4 on the card, 4 pages each, and the Pads section's), the functions a key can take
-   │  ├─ keyboard.c/.h      the scale, its root and the direction of the "Keys" keys
+   │  ├─ keyboard.c/.h      the machine's keyboard setting (the scales: framework/control/scale.h)
    │  ├─ patch.c/.h         a sound as text (the rack, the voice settings, envelopes, FM / Strings, the macros 1..12, the joystick's bindings and the jump slots): the working state synth.cfg and the presets; its line format is in patch.h
    │  ├─ pads.c/.h          the Pads section's model (ADR-041): 4 banks x 16 pads, their settings, pads.cfg on the card; scr_pads.c = its grid and pad editor
    │  ├─ pad_seq.c/.h       the Pads section's sequencer model (ADR-042): a pattern as a list of bit-field hits, the bank, their text

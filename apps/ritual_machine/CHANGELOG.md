@@ -47,6 +47,12 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-11: the keyboard's scales moved to the library
+
+Nothing changes on the machine: the same notes, LEDs, screen and line in `ui.cfg`. For developers: `core/keyboard.h` keeps only the
+machine's setting (`keyboard()`, `keyboard_set()`); the rest is `framework/control/scale.h` (`keyboard_semis(i)` is now
+`scl_semis(keyboard(), i)`, `KB_*` is `SCL_*`).
+
 ## 2026-12-11: the saving moved to the library
 
 The same files on the card with the same contents, 2 s after a change as before. Two small differences: the key layouts, the curves

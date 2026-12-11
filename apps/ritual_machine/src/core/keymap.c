@@ -295,9 +295,9 @@ key_fn_t keymap_resolve(int key, key_fn_t f) {
             if (c < c0) c0 = c;
             if (c > c1) c1 = c;
         }
-        index = keyboard_index(row - r0, col - c0, r1 - r0 + 1, c1 - c0 + 1);
+        index = scl_key_index(keyboard(), row - r0, col - c0, r1 - r0 + 1, c1 - c0 + 1);
     }
-    return (key_fn_t){ACT_NOTE, (int8_t)(keyboard_semis(index) + 12 * f.arg)};
+    return (key_fn_t){ACT_NOTE, (int8_t)(scl_semis(keyboard(), index) + 12 * f.arg)};
 }
 
 key_fn_t keymap_get(int key) { return keymap_resolve(key, keymap_fn(key)); }

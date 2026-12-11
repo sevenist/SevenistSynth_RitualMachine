@@ -245,13 +245,13 @@ TEST(the_panels_buttons_take_a_function_in_a_layout) {
 TEST(the_keyboard_goes_where_the_orientation_says) {
     one_page();
     CHECK(keymap_get(K(4, 0)).arg == 0 && keymap_get(K(4, 3)).arg == 3 && keymap_get(K(3, 0)).arg == 4 && keymap_get(K(1, 3)).arg == 15);   // Straight
-    keyboard_set((keyboard_t){0, 0, 0, KB_TOP});
+    keyboard_set((scl_keys_t){0, 0, 0, SCL_TOP});
     CHECK(keymap_get(K(1, 0)).arg == 0 && keymap_get(K(1, 3)).arg == 3 && keymap_get(K(2, 0)).arg == 4 && keymap_get(K(4, 3)).arg == 15);
-    keyboard_set((keyboard_t){0, 0, 0, KB_VERTICAL});
+    keyboard_set((scl_keys_t){0, 0, 0, SCL_VERTICAL});
     CHECK(keymap_get(K(4, 0)).arg == 0 && keymap_get(K(1, 0)).arg == 3 && keymap_get(K(4, 1)).arg == 4 && keymap_get(K(1, 3)).arg == 15);
     keymap_set(K(1, 0), (key_fn_t){ACT_TAP, 0});                      // a key taken out of the block leaves its place empty
     CHECK(keymap_get(K(4, 0)).arg == 0 && keymap_get(K(4, 1)).arg == 4);
-    keyboard_set((keyboard_t){0, 0, 0, 0});
+    keyboard_set((scl_keys_t){0, 0, 0, 0});
     ui_stub_key_cols = KEY_COLS;                                             // two pages side by side with the same keys: one keyboard, 8 a row
     ui_fresh();
     for (int r = 1; r < KEY_ROWS; r++) for (int c = 4; c < 8; c++) CHECK(keymap_set(K(r, c), (key_fn_t){ACT_KEYS, 0}));
@@ -283,14 +283,14 @@ TEST(the_keyboard_plays_a_scale_in_key_or_chromatic) {
     CHECK_EQ(led_role_of(keymap_get(K(2, 1))), LR_ROOT);              // A
     app_draw_frame(&ui_app);
     ev_idle(600);                                                     // the machine's: ui.cfg
-    keyboard_set((keyboard_t){0, 0, 0, 0});
+    keyboard_set((scl_keys_t){0, 0, 0, 0});
     ui_fresh();
     CHECK(keyboard()->scale == 2 && keyboard()->root == 9 && keyboard()->chromatic == 1);
-    for (int s = 0; s < KB_SCALES; s++) {                             // every scale: its notes are in it, rising, the root first
-        keyboard_set((keyboard_t){(unsigned char)s, 4, 0, 0});
-        for (int i = 0; i < 16; i++) CHECK(keyboard_in_key(keyboard_semis(i)) && (i == 0 || keyboard_semis(i) > keyboard_semis(i - 1)));
-        CHECK(keyboard_is_root(keyboard_semis(0)));
+    for (int s = 0; s < SCL_SCALES; s++) {                             // every scale: its notes are in it, rising, the root first
+        keyboard_set((scl_keys_t){(unsigned char)s, 4, 0, 0});
+        for (int i = 0; i < 16; i++) CHECK(scl_in_key(keyboard(), scl_semis(keyboard(), i)) && (i == 0 || scl_semis(keyboard(), i) > scl_semis(keyboard(), i - 1)));
+        CHECK(scl_is_root(keyboard(), scl_semis(keyboard(), 0)));
     }
-    keyboard_set((keyboard_t){0, 0, 0, 0});
+    keyboard_set((scl_keys_t){0, 0, 0, 0});
     ui_stub_key_cols = KEY_COLS;
 }

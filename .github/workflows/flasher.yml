@@ -45,7 +45,6 @@ jobs:
           ver=${bin#ritual-machine-}; ver=${ver%-hwv2.bin}
           # the same manifest as serve.ps1 writes (keep the two alike)
           jq -n --arg v "$ver" --arg f "$bin" '{name: "Ritual Machine", version: $v,
-            new_install_prompt_erase: false, new_install_improv_wait_time: 0,
             builds: [{chipFamily: "ESP32-S3", parts: [{path: $f, offset: 0}]}]}' > site/manifest.json
           cp apps/ritual_machine/tools/release/flasher/index.html site/
           echo "Release $tag: $bin ($(stat -c %s "site/$bin") bytes)" >> "$GITHUB_STEP_SUMMARY"

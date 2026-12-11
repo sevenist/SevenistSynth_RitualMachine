@@ -152,7 +152,7 @@ for one board only says so instead of building the other's. The key scanner (`HW
 
 Users install a release from a web page in Chrome or Edge, with nothing to install on their computer:
 https://sevenist.github.io/SevenistSynth_RitualMachine/. The page is `apps/ritual_machine/tools/release/flasher/index.html`, built on
-ESP Web Tools. It writes the release's single image (`make_release.ps1`) at address 0 over the board's native USB (USB-Serial/JTAG),
+esptool-js (a window shows its log while it writes). It writes the release's single image (`make_release.ps1`) at address 0 over the board's native USB (USB-Serial/JTAG),
 and resets the board into its ROM download mode by itself, as long as the synth is running. Switched off on the cable, the board is
 the card reader and has no serial port.
 

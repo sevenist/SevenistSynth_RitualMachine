@@ -21,7 +21,6 @@ Copy-Item $img.FullName $site
 # The same manifest as the workflow writes (keep the two alike)
 [ordered]@{
     name = "Ritual Machine"; version = $ver
-    new_install_prompt_erase = $false; new_install_improv_wait_time = 0
     builds = @([ordered]@{ chipFamily = "ESP32-S3"; parts = @([ordered]@{ path = $img.Name; offset = 0 }) })
 } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $site "manifest.json") -Encoding ascii
 

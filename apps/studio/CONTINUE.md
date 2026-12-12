@@ -11,7 +11,9 @@ The plan and its steps: [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md). The br
 beside the main checkout, `lib/` copied into it), because the sequencer modes are built in the main one.
 
 - [x] Step 1, the studio apart from its window (`studio_app.*`). **Not tried by hand by the user.**
-- [ ] Step 2, notes from the audio thread (`engine.h` / `engine.cpp`: tell the sequencer work first).
+- [x] Step 2, notes from the audio thread (`Engine::play_note_on` ..., `framework/engine/core/engine.h`).
+- [ ] Step 3, the Ritual Machine plugin. A note let go in the block it started in never sounds: hold its note-off until
+      `Engine::blocks()` has moved.
 
 ## Session todo (updated 2026-12-01)
 

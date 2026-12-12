@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 #include "rig.h"
 #include "engine/modules/sampler_modules.h"
@@ -90,6 +92,131 @@ TEST(audio_thread_survives_rebuilds_notes_and_parameter_traffic) {
     CHECK(blocks.load() > 1500);
     CHECK(loads > 50);
     CHECK(peak.load() <= 32767);
+    CHECK(rig.heap.check());
+    rig.eng.shutdown();
+    CHECK_EQ(rig.heap.used(), 0);
+}
+
+// Notes given on the audio thread (a plugin's): the engine's play_* calls.
+TEST(a_note_played_on_the_audio_thread_sounds_as_a_posted_one) {
+    DspRig a(4), b(4);
+    GraphDesc g;
+    build_variant(a, g, 4);
+    CHECK(a.eng.load(g) == Err::Ok);
+    CHECK(b.eng.load(g) == Err::Ok);
+    std::vector<double> xa, xb;
+    const int notes[3] = {48, 55, 60};
+    for (int k = 0; k < 3; k++) {
+        a.eng.note_on(notes[k], 40 + 30 * k);
+        b.eng.play_note_on(notes[k], 40 + 30 * k);
+        a.run(50, &xa); b.run(50, &xb);
+    }
+    a.eng.note_off(55);
+    b.eng.play_note_off(55);
+    a.run(50, &xa); b.run(50, &xb);
+    CHECK(tst::rms(xa) > 100.0);
+    CHECK(xa == xb);
+    CHECK_EQ(a.eng.active_voices(), 3);                                // (55 rings out: its tail)
+    a.eng.all_notes_off();
+    b.eng.play_all_off();
+    CHECK_EQ(b.eng.active_voices(), 0);
+    a.run(50, &xa); b.run(50, &xb);
+    CHECK(xa == xb);
+    CHECK_EQ(a.eng.active_voices(), 0);
+}
+
+// What the control thread posted before the note comes first: the note stands.
+TEST(a_note_played_on_the_audio_thread_comes_after_what_was_posted) {
+    DspRig rig(4);
+    GraphDesc g;
+    build_variant(rig, g, 1);
+    rig.eng.play_note_on(50);                                          // no graph yet: nothing to play, nothing breaks
+    rig.run(2);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    rig.eng.all_notes_off();
+    rig.eng.play_note_on(60);                                          // the first graph and the command wait: taken now
+    CHECK(!rig.eng.switching());
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 1);
+    CHECK(rig.eng.load(g, 2) == Err::Ok);                              // another voice count silences the voices at the switch ...
+    rig.eng.play_note_on(64);                                          // ... not the note played after it
+    rig.run(1);
+    CHECK_EQ(rig.eng.active_voices(), 1);
+    CHECK_EQ(rig.eng.voice(0).note, 64);
+    rig.eng.set_voice_mode(VoiceMode::Mono, true, 0);                  // Mono: the key held before comes back
+    rig.eng.play_note_on(67);
+    rig.eng.play_note_on(72);
+    rig.run(1);
+    rig.eng.play_note_off(72);
+    rig.run(1);
+    CHECK_EQ(rig.eng.voice(0).note, 67);
+    rig.eng.play_note_off(67);
+    rig.run(1);
+    CHECK(!rig.eng.voice(0).gate);
+    rig.eng.play_note_on(-1);                                          // not notes
+    rig.eng.play_note_on(128);
+    rig.run(1);
+    CHECK(!rig.eng.voice(0).gate);
+}
+
+// A plugin's life: the host's notes on the audio thread, while the editor changes values, plays its own notes and rebuilds the graph.
+TEST(notes_on_the_audio_thread_beside_control_traffic) {
+    DspRig rig(6);
+    GraphDesc g;
+    build_variant(rig, g, 0);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    std::atomic<bool> stop{false};
+    std::atomic<int> played{0}, silent{0}, peak{0};
+    std::atomic<uint64_t> blocks{0};
+    std::thread audio([&] {
+        q15 l[kBlock], r[kBlock];
+        int p = 0;
+        for (int n = 0; !stop.load(); n++) {
+            const int note = 36 + n / 8 % 24;
+            if (n % 8 == 0) {                                          // a note each 8 blocks, held for 6
+                rig.eng.play_note_on(note, 100);
+                played++;
+                bool there = false;
+                for (int v = 0; v < 6; v++) there |= rig.eng.voice(v).active && rig.eng.voice(v).gate && rig.eng.voice(v).note == note;
+                if (!there) silent++;
+            }
+            if (n % 8 == 6) rig.eng.play_note_off(note);
+            if (n % 1000 == 999) rig.eng.play_all_off();
+            rig.eng.render(l, r);
+            for (int i = 0; i < kBlock; i++) p = std::max(p, std::abs(static_cast<int>(l[i])));
+            blocks++;
+            if ((n & 7) == 0) std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+        peak = p;
+    });
+    uint32_t rng = 777;
+    auto next = [&] { rng = rng * 1664525u + 1013904223u; return rng >> 8; };
+    int loads = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1500)) {
+        switch (next() % 5) {
+        case 0: {
+            GraphDesc v;
+            build_variant(rig, v, static_cast<int>(next() % 12));
+            if (rig.eng.load(v, 2 + static_cast<int>(next() % 5)) == Err::Ok) loads++;      // (the voice count changes too)
+            break;
+        }
+        case 1: rig.eng.note_on(70 + static_cast<int>(next() % 10)); break;
+        case 2: rig.eng.note_off(70 + static_cast<int>(next() % 10)); break;
+        case 3: rig.eng.set_param(3, FLT_CUTOFF, static_cast<int32_t>(next() % (110 * 256))); break;
+        default: rig.eng.gc(); break;
+        }
+        if (next() % 4 == 0) std::this_thread::sleep_for(std::chrono::microseconds(300));
+    }
+    stop.store(true);
+    audio.join();
+    std::printf("    %llu blocks, %d notes played on the audio thread beside %d rebuilds, peak %d\n",
+                static_cast<unsigned long long>(blocks.load()), played.load(), loads, peak.load());
+    CHECK(played.load() > 100);
+    CHECK_EQ(silent.load(), 0);
+    CHECK(loads > 30);
+    CHECK(peak.load() > 1000);
+    rig.eng.gc();
     CHECK(rig.heap.check());
     rig.eng.shutdown();
     CHECK_EQ(rig.heap.used(), 0);

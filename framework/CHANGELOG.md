@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: notes on the audio thread (for the Studio's plugins)
+
+- **`Engine::play_note_on` / `play_note_off` / `play_all_off`** (`engine/core/engine.h`): notes given by the audio thread itself, between
+  two `render()` calls, beside the control thread's (ADR-024, addendum). `render()` does what it did.
+- New tests in `test_threads.cpp` (3): such a note sounds bit for bit as a posted one, comes after what was posted before it, and is
+  never lost beside rebuilds, values and the control thread's own notes. The library's tests: 243.
+
 ## 2026-12-12: the FM voice's operators (from the Ritual Machine, its ADR-058)
 
 - **`Dx7`** has parameters that cables move: `DX7_PITCH`, `DX7_FB`, `DX7_LEVEL1` .. and `DX7_RATIO1` .. for each operator, read once a block. Without a cable they

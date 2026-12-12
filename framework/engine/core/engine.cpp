@@ -686,7 +686,9 @@ uint32_t Engine::tap_read(q15 *out, int n) const {
     return w;
 }
 
-SC_HOT void Engine::render(q15 *l, q15 *r) {
+// [AUDIO] What the control thread posted: the plan it loaded, then its commands. Forced inline: render() is in internal RAM and calls
+// nothing in flash for it.
+SC_INLINE void Engine::take_posted() {
     if (pending_.load(std::memory_order_acquire)) {
         swap_seq_.fetch_add(1, std::memory_order_acq_rel);                       // odd: gc() must not look at the plans now
         if (Plan *np = pending_.exchange(nullptr, std::memory_order_acq_rel)) {
@@ -706,6 +708,26 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     }
     Command c;
     while (cmd_.pop(c)) apply(c);
+}
+
+void Engine::play_note_on(int note, int velocity127) {
+    if (note < 0 || note > 127) return;
+    take_posted();
+    do_note_on(note, velocity127);
+}
+void Engine::play_note_off(int note) {
+    take_posted();
+    do_note_off(note);
+}
+void Engine::play_all_off() {
+    take_posted();
+    Command c;
+    c.type = Cmd::AllNotesOff;
+    apply(c);
+}
+
+SC_HOT void Engine::render(q15 *l, q15 *r) {
+    take_posted();
     {                                                                            // the step sequencer: its notes of this block, like played ones
         SeqEvent ev[kSeqEvents];
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);

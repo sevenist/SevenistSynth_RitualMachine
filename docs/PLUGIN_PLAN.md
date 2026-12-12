@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 and 1 done (2026-12-12), on branch `studio-plugin`. The user: two plugins, for their own use only.
+**Progress:** steps 0, 1 and 2 done (2026-12-12), on branch `studio-plugin`. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -73,7 +73,8 @@ and the `--shot` PNGs are identical.
 
 **2. Notes from the audio thread (S).** The engine's command queue accepts one writer, the UI thread; a DAW's notes arrive on the audio
 thread. `Engine` gets a second way in for the audio thread: note on (with velocity), note off, all notes off. Notes start on the
-engine's 32-frame blocks, so up to 0.7 ms late. *Done when* a host test plays notes from one thread while values change from another.
+engine's 32-frame blocks, so up to 0.7 ms late. *Done:* `play_note_on`, `play_note_off`, `play_all_off`; no second queue, they act
+between two blocks (framework/docs/DESIGN.md, ADR-024). A host test plays notes on one thread while the other changes values and graphs.
 
 **3. The Ritual Machine plugin (M).** The core DLL, the shell, the resampler, the state, the editor in the DAW's window (drawn with GDI, no
 SDL). A timer on the main thread does what the Studio's loop does (`rm::update`), also while the editor is closed. *Done when:*
@@ -98,7 +99,7 @@ Useful after step 3: a playable plugin. Complete for sound design after step 5.
 
 ## Beside the sequencer work
 
-Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except one accessor in SynthLab's `synth.cpp`. Step 2 adds to `engine.h` /
+Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except one accessor in SynthLab's `synth.cpp` (step 5). Step 2 adds to `engine.h` /
 `engine.cpp`, which the other agent had not changed on 2026-12-12; `engine_synth.cpp`, which they have, is not needed. Only step 6 has
 to wait. A sequencer mode does not appear in the plugin: the DAW sequences, and the RITUAL tab has no sequencer.
 

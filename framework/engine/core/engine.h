@@ -3,7 +3,7 @@
 //
 // Threading contract (ADR-024):
 //   [CONTROL] load(), gc(), set_param(), set_blob(), note_on(), note_off(), all_notes_off()   -- one control thread
-//   [AUDIO]   render()                                                                       -- one audio thread, never allocates
+//   [AUDIO]   render(), play_note_on(), play_note_off(), play_all_off()                      -- one audio thread, never allocates
 // The control calls that touch sounding state do not touch it: they post a command into a lock-free ring that
 // render() drains at the start of every block. load() compiles a new plan on the control thread and publishes it
 // with one atomic pointer; render() switches to it at the next block start and applies, at that moment, the new
@@ -98,6 +98,13 @@ public:
     bool preview(int slot);
 
     void render(q15 *l, q15 *r);                        // [AUDIO] exactly kBlock frames
+    // [AUDIO] notes that come on the audio thread itself (a plugin: its host gives them with the audio), between two render() calls: the
+    // next block plays them. The command ring has one producer, the control thread: note_on() from here would be a second one. What the
+    // control thread posted before (a new graph, the voice mode, all notes off) is applied first, so a note played after it stands.
+    // Both threads may play notes. As with note_on(), a note let go before a block was rendered (blocks() has not moved) never sounds.
+    void play_note_on(int note, int velocity127 = 100);
+    void play_note_off(int note);
+    void play_all_off();
     int active_voices() const;
 
 #ifdef ENGINE_PROFILE
@@ -132,6 +139,7 @@ private:
     void run(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx);
     int alloc_voice(int note, int copy);
     void apply(const Command &c);                       // [AUDIO]
+    void take_posted();                                 // [AUDIO] the plan that waits, then the commands
     void do_note_on(int note, int velocity127);
     void do_note_off(int note);
     void mono_play(int note, q15 velocity);             // [AUDIO] start / retrigger / retarget the single voice

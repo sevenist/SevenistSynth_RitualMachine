@@ -62,8 +62,8 @@ bool module_continuous(const rack_slot_t &s, int i) {           // as the board'
 }
 bool is_depth(const rack_slot_t &s, int i) { return i == rack_depth_index(static_cast<module_type_t>(s.type)); }
 const depth_unit_t *depth_unit(const rack_t &r, const rack_slot_t &s) {
-    const int t = rack_find(&r, s.tgt_id);
-    return t == RACK_NONE ? nullptr : rack_depth_unit(static_cast<module_type_t>(r.slot[t].type), s.tgt_param);
+    const int t = s.tgt_id ? rack_target(&r, s.tgt_id) : RACK_NONE;
+    return t == RACK_NONE ? nullptr : t == RACK_VOICE ? rack_target_unit(&r, s.tgt_id, s.tgt_param) : rack_depth_unit(static_cast<module_type_t>(r.slot[t].type), s.tgt_param);
 }
 }  // namespace
 

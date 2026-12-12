@@ -1676,3 +1676,46 @@ C3 G3 C4 Eb4 down the diagonal (the user, 2026-12-12: no type is silent; every p
 **Cost (estimates, not measured on the board):** per slot only, nothing per sample. The engine about 100 bytes of static RAM more; the shelves in PSRAM.
 
 **Left**: 1. Chords. 2. Classic, with the keys as steps. 3. The screens, once the user gives the navigation of each type.
+
+### ADR-058: FM's own screens: the six operators on the map, modulators on them (user choices of 2026-12-12; built and tried by the user on HWV2 the same day, "all working")
+
+**Context.** The user, 2026-11-29: each sound type gets its own GUI, FM first. Until then FM was one box on the rack map with 13 pages behind it; the algorithm was a
+picture that could not be used; no modulator reached the voice; an operator had no velocity and no keyboard scaling; a sound could only start from one of the 128 factory patches.
+
+**User choices** (on a clickable sketch):
+1. The proposal as a whole: one map, the operators on it with the effects under them.
+2. The page with the six operators is **a list, a row per operator**, "horizontal instead of vertical".
+3. **"32 algos only", "no free wiring"**: the wires are read, not edited. Gain: no refused cable to explain, an algorithm stays one number in a file.
+
+**Decision, the screens:**
+- **An operator is a node** (`NODE_OP`, `nav_graph.h`): the menu, R1..R3, a page, the zooms, as any module. R1..R3 = Lvl, Ratio, Decay. Green = heard (a carrier), violet = it modulates, grey = muted.
+- **The block floats as one** (`nav_ops_place`): an operator stands over what it modulates, the carriers in the bottom row, the FM box (the whole sound) on top. The places are computed
+  from the algorithm, none is stored. All 32 fit the 128 px of the screen up to zoom 0: a row of four or more has narrower boxes with the number alone. The forces see one node with the block's size.
+- **The FM box**: R1 Bright, R2 Time, R3 Fb. Menu: Edit, Patch, Algo, **Init** (a plain sine, the patch after the 128), then what every voice has.
+- **An operator's menu**: Edit, Mute, Copy, Paste (every value of it), Add mod.
+- **An operator's page**: `< OP2 >` (left / right the next operator) with where it goes, its envelope (left / right a point, R1 / R2 its level and time; a push takes the level, a second the time, a third lets go),
+  Lvl, Ratio, Fine, Vel, Key, Fix. One page where there were two (OPn, OPn ENV); a jump slot saved on an old envelope page opens the envelope.
+- **OPERATORS**, the FM box's second page: the list, level + ratio + envelope in a row; a push opens the operator, Back returns to the list.
+
+**Decision, the sound:**
+- **Vel** 0..100 %: the velocity on the operator's level, 48 levels (36 dB) at most for the softest note. **Key** 0..100 %: 8 levels (6 dB) less an octave up from middle C, and more below. Both are levels added to the operator's, never past 99, and both 0 in the
+  factory patches. The whole voice still follows the velocity as before.
+- **Bright**: every modulator's level, 32 levels down or up; carriers stay, and a modulator at 0 stays at 0. **Time**: every envelope and the release, 8 times shorter or longer.
+  Both are applied when the patch is sent (`dx7_convert.cpp`): the stored patch keeps its own values, nothing is added to a note's cost.
+- **The 128 factory patches render bit for bit as before** (checked against the code before this ADR).
+- **The wiring tables are shared** (`framework/engine/modules/dx7_wires.h`): the map draws the wires the engine plays.
+
+**Decision, modulation on the voice:**
+- **The voice is a modulation target**, `RACK_ID_VOICE`, with parameters `VP_*` (`rack.h`): pitch, feedback, each operator's level and ratio. On screen it is seven targets: FM, OP1 .. OP6. First targets, cables and a motion sequencer's lanes all
+  take them; presets keep them in the fields they had.
+- **In the engine** they are parameters of the Dx7 module moved by cables only, read once a block as its envelopes are. Without a cable they cost nothing. A pitch or a ratio moves in semitones, a level and the feedback in percent.
+- An operator at level 0 can be raised by a modulator (a level of 0 = -74 dB, its place on the curve). A muted one stays silent.
+
+**Files.** `op` lines end with `<vel> <key>` when one is not 0; a new line `fmall <mute> <bright> <time>` when one is set. Presets from before are read as they are; a preset that uses neither is written as before.
+
+**Chosen by me, to correct:** the ranges (36 dB, 6 dB an octave, 32 levels, 8 times); Mute saved with the sound; Copy kept until the machine is off; the modulations' cables run
+between the rows of operators.
+
+**Known, not changed:** algorithms 4 and 6: on the DX7 the feedback runs through several operators; our engine feeds the operator it ends on (OP6), and the map shows that. Correcting it would change the factory patches that use them.
+
+**Cost:** not measured on the board, neither the FM voice as it was nor with modulators. **Left:** the Studio does not offer the FM voice as a target.

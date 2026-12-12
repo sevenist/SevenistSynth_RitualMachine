@@ -528,7 +528,7 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 | The rack's edits | `rack_type`, `mod_type`, `rack_menu`, `rack_msg`, `rack_dirty`, `rebuild` | the types Insert and Add mod put; a menu is open; what the map just did or refused (the app shows it); the structure was edited / the engine must be rebuilt |
 | The Pads FX strip | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll` | its selected chain and each chain's cell; the selected module's slot; the scroll |
 | Sequencer pages | `cursor`, `seq_voice`, `seq_tool`, `seq_scope`, `seq_msg`, `seq_knob_*`, `bank`, `seq_chain_cur`, `seq_rec` | the step and the note of its chord; the edit tool and what it just did; the step knobs' bookkeeping; the patterns (the app's); Rec armed |
-| Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages |
+| Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages (`fm_lat`: what a push on an operator's envelope took; `fm_from_list`: Back goes to OPERATORS) |
 | Menu tabs | `smp_cur`, `smp_tgt`, `key_cur`, `mods_layer`, `mods_ctl`, `macro_cur`, `macro_dest`, `macro_link`, `curve_cur`, `curve_pt`, `led_role`, `joy_tab`, `preset_name`, `preset_edited`, `preset_req` | each tab's own selection; the PRESETS tab's request to the app |
 | Learn | `learn_req`, `learn_wait`, `learn_layer`, `learn_ctl`, `learn_macro` | a Learn button was pushed; the next push on a node page's value assigns it |
 | Knobs and macros | `macro[]`, `knob_key[]`, `knob_pos[]`, `knob_catch_dir[]`, `knob_cur[]`, `knob_val[]`, `knob_norm[]` | the 16 macros; what each knob last drove; the catch state of K1..K4 and R1..R3 (`SYNTH_UI_CATCH_KNOBS`) |
@@ -553,7 +553,8 @@ the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pag
 | Node | Pages, in order |
 | --- | --- |
 | a module | its page definitions (`ui_module_page_list`), then **SET** (`UI_PAGE_SET`) for a module with hidden settings |
-| the voice (FM) | FM SYNTH, then OP1, OP1 ENV .. OP6, OP6 ENV (`UI_NODE_PAGES` = 16) |
+| the voice (FM) | FM SYNTH, OPERATORS (the list of the six, `scr_ops_screen`) |
+| an FM operator (`NAV_OP0 + k`) | OPn (`scr_op_screen`: no picker, the title steps the operators) |
 | the voice (Strings) | STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV (MULTI has no rows: its Vox and its table are elements of `scr_node.c`) |
 | the voice (Input) | INPUT |
 
@@ -570,7 +571,7 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 
 The tables are at the top of `ui_pages.c` (`oc_pages[]`, `fl_pages[]`, `lf_pages[]`, `en_pages[]`, `eg_pages[]`,
 `sm_pages[]`, one per effect ...), tied to module types by `mod_pages[]`. Global pages use `gpage_def_t` in `global_pages[]`
-(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`, `GP_FM_ENV_BASE + k`). **`GP_*` and `tab_t` values are saved in
+(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`; `GP_FM_ENV_BASE + k`, their old envelope page, now opens OPn on its envelope). **`GP_*` and `tab_t` values are saved in
 `ui.cfg` by the jump slots: append, never reorder.**
 
 `get_page(ui, rack, idx, &page_t)` turns a main-view page into a `page_t`; `ui_module_page` / `ui_node_page` do it for a node's. Every
@@ -630,7 +631,7 @@ Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_pa
 | MOTION n (a lane's steps: Lane, Step, Val, On) | `GRAPH_MS_STEPS` | node page rows (`ui_page_row_text`) + `draw_ms_curve`, the step edited dotted, the one playing solid | `handle_ms` |
 | MS n LANE (Lane, Tgt, Mode, Pol, Dpth) | `GRAPH_MS_LANE` | node page rows + `draw_ms_curve` | `handle_ms` |
 | EG n (the multi-stage envelope's points: Pt, Time, Lvl, Crv) | `GRAPH_EG` | node page rows + `draw_eg_graph` | `handle_eg` |
-| FM SYNTH, OPn, OPn ENV (the voice node) | `GRAPH_FM`, `GRAPH_FM_OP`, `GRAPH_FM_ENV` | rows (`fm_row_text`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits |
+| FM SYNTH, OPERATORS (the voice node), OPn (an operator's) | `GRAPH_FM`, `GRAPH_FM_OPS`, `GRAPH_FM_OP` | rows (`fm_row_text`; the list: `oprow_draw`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits; on the envelope (`ui_on_fm_env`) rows 1 and 2 are the point's level and time |
 
 The rows of the sequencer pages are numbered by hand (`SEQ_ROW_*`, `PAT_ROW_*` in `ui_internal.h`), and the numbers in the
 handler and in the drawing must agree. That is what the declarative model replaces.
@@ -826,6 +827,8 @@ then at the zoom last used, the cursor where it was left).
   | --- | --- |
   | a module | Edit (its page), Insert (an audio module: left / right the type, a push adds it), Add mod (the same, a modulator of it), Mod to, Audio to, a row per cable out (up to 10: left / right its level or depth, a push removes it; a cable into a Mixer has an In row under it, left / right its input), Para, Env trig, Disconnect all, Delete |
   | the voice (FM, Strings, Input) | Edit, Insert, Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable"; into a Mixer, its In under it) |
+  | the FM box | as the voice, with Patch, Algo and Init after Edit, and Add mod |
+  | an FM operator | Edit, Mute, Copy, Paste (once one was copied), Add mod |
   | OUT | Insert (at the end of the signal) |
 
 - **Insert is placed on the graph** (`MAP_ACT_PLACE`: `place_start`, `place_move`, `place_end`; the user, 2026-12-04). The new module is in
@@ -850,6 +853,19 @@ then at the zoom last used, the cursor where it was left).
   resonator never fed by what runs once; FM / Strings / Input take no source and no per-voice-only module): each refusal says why.
 - A cable's level or depth is heard as it turns (a live value). Edits of the structure set `rack_dirty`, applied at the end of the event,
   the menu open or not (`synth_ui_handle`): a parameter, Para, a cable made or removed too.
+
+### FM's operators on the map (ADR-058)
+
+In an FM sound the voice is a block of seven boxes that floats as one node: the **FM box** (the whole sound) over the six **operators**, wired as the
+algorithm. `nav_ops_place` finds their places from the algorithm alone, `nav_add_ops` puts them and their cables on the graph that is drawn (`nav_build`
+knows only the voice, so the forces and the effects' layout are unchanged; `nav_force`'s `wide` and `up` are the block's size).
+
+- **Colours**: green = heard, violet = it modulates another, grey = muted. The loop round a box is the feedback. `algo N` stands beside the FM box.
+- **Every algorithm fits the width** at zooms 0 and -1: in a row of four or more the boxes are narrower and show the number alone. Zoom 1 is wider than the screen.
+- **R1..R3**: the FM box Bright, Time, Fb; an operator Lvl, Ratio, Decay.
+- **Modulation** (`rack_target`, `VP_*` in `rack.h`): Add mod and Mod to take the FM box (pitch, feedback) and the operators (level, ratio); Prm in the menu chooses. A
+  modulation of an operator whose row is in the way runs between the rows (`op_lane`), never across a box.
+- The map's menu is 40 items long (`N_ITEMS`); the cog's element comes after it (`E_COG`).
 
 ### The Pads section's FX chains (`scr_rack.c`)
 

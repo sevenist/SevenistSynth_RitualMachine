@@ -109,8 +109,16 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
             const float f[3] = {o->coarse, o->fine, o->fixed_hz};
             add(buf, cap, &n, "op %d %d", k + 1, o->level);
             for (int i = 0; i < 3; i++) add_f(buf, cap, &n, f[i]);
-            add(buf, cap, &n, " %d %d %d %d %u %u %u %u\n", o->eg_l[0], o->eg_l[1], o->eg_l[2], o->eg_l[3], (unsigned)o->eg_t[0], (unsigned)o->eg_t[1],
+            add(buf, cap, &n, " %d %d %d %d %u %u %u %u", o->eg_l[0], o->eg_l[1], o->eg_l[2], o->eg_l[3], (unsigned)o->eg_t[0], (unsigned)o->eg_t[1],
                 (unsigned)o->eg_t[2], (unsigned)o->eg_t[3]);
+            if (o->vel || o->key) add(buf, cap, &n, " %d %d", o->vel, o->key);
+            add(buf, cap, &n, "\n");
+        }
+        if (c->fm.bright != 0.0f || c->fm.time != 0.0f || c->fm.mute) {
+            add(buf, cap, &n, "fmall %d", c->fm.mute);
+            add_f(buf, cap, &n, c->fm.bright);
+            add_f(buf, cap, &n, c->fm.time);
+            add(buf, cap, &n, "\n");
         }
     }
     for (int i = 0; i < rack->count; i++) {
@@ -291,7 +299,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         r.cfg.str_voices = (uint8_t)clampi_(sv, 1, SYNTH_STR_MAX_VOICES);
         r.cfg.glide = (uint8_t)clampi_(g, 0, 255);            // (an index past the list reads as Off: synth_config_glide_ms)
         r.cfg.legato = l ? 1 : 0;
-        r.cfg.fm_patch = (uint8_t)clampi_(f, 0, FM_PATCH_COUNT - 1);
+        r.cfg.fm_patch = (uint8_t)clampi_(f, 0, DX7_INIT);
         break;
     }
     dx7_load_factory(&r.cfg.fm, r.cfg.fm_patch);              // (the FM lines below replace it)
@@ -347,10 +355,17 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             memset(r.cfg.fm.name, 0, sizeof r.cfg.fm.name);
             rest(line + at, r.cfg.fm.name, DX7_NAME_LEN);
         } else if (word(line, "op")) {
-            if (sscanf(line, "op %d%n", &a, &at) != 1 || a < 1 || a > DX7_OPS || floats(line + at, v, 12) != 12) continue;
+            memset(v, 0, sizeof v);
+            if (sscanf(line, "op %d%n", &a, &at) != 1 || a < 1 || a > DX7_OPS || floats(line + at, v, 14) < 12) continue;
             dx7_op_t *o = &r.cfg.fm.op[a - 1];
             o->level = (uint8_t)clampi_((int)v[0], 0, 99); o->coarse = v[1]; o->fine = v[2]; o->fixed_hz = v[3];
             for (int k = 0; k < 4; k++) { o->eg_l[k] = (uint8_t)clampi_((int)v[4 + k], 0, 99); o->eg_t[k] = v[8 + k] > 0 ? (uint32_t)v[8 + k] : 0; }
+            o->vel = (uint8_t)clampi_((int)v[12], 0, 100); o->key = (uint8_t)clampi_((int)v[13], 0, 100);      // (a file from before: none)
+        } else if (word(line, "fmall")) {                        // Mute, Bright, Time
+            if (sscanf(line, "fmall %d%n", &a, &at) != 1 || floats(line + at, v, 2) != 2) continue;
+            r.cfg.fm.mute = (uint8_t)(a & ((1 << DX7_OPS) - 1));
+            r.cfg.fm.bright = v[0] < -1 ? -1 : v[0] > 1 ? 1 : v[0];
+            r.cfg.fm.time = v[1] < -1 ? -1 : v[1] > 1 ? 1 : v[1];
         } else if (word(line, "mod")) {
             if (sscanf(line, "mod %d %15s %d %d %d %d %d :%n", &a, w, &b, &c, &d, &e, &f, &at) != 7 || !at) continue;
             int type = MOD_TYPE_COUNT;
@@ -422,7 +437,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         if (rack_find_end(&r, r.cable[k].from) == RACK_NONE || rack_find_end(&r, r.cable[k].to) == RACK_NONE) rack_cable_remove(&r, k);
     for (int i = 0; i < r.count; i++) {
         rack_slot_t *s = &r.slot[i];
-        if (s->tgt_id && rack_find(&r, s->tgt_id) == RACK_NONE) s->tgt_id = 0;       // a target that is not in the file
+        if (s->tgt_id && s->tgt_id != RACK_ID_VOICE && rack_find(&r, s->tgt_id) == RACK_NONE) s->tgt_id = 0;       // a target that is not in the file
         if (para[i]) rack_set_para(&r, i, true);
     }
     r.cfg.type = (uint8_t)type_now;
@@ -469,7 +484,8 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     if (synth_type_is_fm(c->type)) {
         H(c->fm.algorithm); H(c->fm.feedback); H(c->fm.rel_ms);
         h = fnv(h, c->fm.name, strnlen(c->fm.name, DX7_NAME_LEN));
-        for (int k = 0; k < DX7_OPS; k++) { const dx7_op_t *o = &c->fm.op[k]; H(o->level); H(o->coarse); H(o->fine); H(o->fixed_hz); H(o->eg_l); H(o->eg_t); }
+        for (int k = 0; k < DX7_OPS; k++) { const dx7_op_t *o = &c->fm.op[k]; H(o->level); H(o->coarse); H(o->fine); H(o->fixed_hz); H(o->eg_l); H(o->eg_t); H(o->vel); H(o->key); }
+        H(c->fm.bright); H(c->fm.time); H(c->fm.mute);
     }
     for (int i = 0; i < rack->count; i++) {
         const rack_slot_t *s = &rack->slot[i];

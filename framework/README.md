@@ -48,7 +48,7 @@ FM / AM / filter FM are just cables), `VoiceOut` summing the voices, then global
 | --- | --- |
 | structure | NoteIn (pitch CV, gate, velocity), VoiceOut (sum, pan, frees silent voices), BusIn, MasterOut |
 | synthesis | Osc (sine, PolyBLEP saw / pulse, PolyBLAMP triangle, noise), **OscEngines** (Karplus-Strong, modal, FM2, folder, supersaw, vowel, additive, dust; ADR-033), Env (ADSR + hold / start / curves), **Eg** (4-point envelope), Lfo, Filter (TPT SVF, 12..48 dB/oct, LP/BP/HP/notch), Vca, Mult (ring / AM), Mix4, Shaper (10 modes), Const |
-| FM | Dx7 (6 operators, 32 algorithms, feedback, 4-stage envelopes) |
+| FM | Dx7 (6 operators, 32 algorithms, feedback, 4-stage envelopes; velocity, keyboard scaling and modulation per operator) |
 | control | MotionSeq (4 lanes x 16 steps; it follows the engine's step sequencer, `ProcessCtx::seq`; ADR-029, ADR-042); the two step sequencers (notes, pads) are not modules: `engine/core/sequencer.*`, owned by the `Engine` |
 | effects | Delay (stereo, Hermite, ping-pong), Chorus (Juno-like modes), Reverb (Dattorro plate), SpectralFx (freeze, gate/filter, robot, whisper, pitch shift), Vocoder, **Phaser, Flanger, Tremolo / Auto-pan, Compressor, EQ3, Ring mod / Shifter, Convolver (cab / body IRs), Comb (tuned resonator, voice scope)** (ADR-034) |
 | samples | (rack module SM, ADR-030) Sampler (streaming, pitched, loops, reverse, slices, key/velocity zones), Granular; `.smp` files via `framework/tools/wav2smp.py` |

@@ -46,7 +46,7 @@ static void idle(void) { app_step(&app, (input_event_t){CTL_NONE, IN_NONE, 0, fa
 static void ui_ev(ui_event_t e) { synth_ui_handle(&app.ui, &app.params, &app.seq, &app.rack, e); idle(); }
 static void go(synth_go_t where) { synth_ui_go(&app.ui, &app.rack, where); app.ui.sound_from_cog = false; idle(); }
 
-#define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the map menu's item i (0 Edit, 1 Insert, 2 Add mod, 3 Mod to ...: scr_map.c)
+#define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the map menu's item i (0 Edit ... 9 Mod to: scr_map.c's k_items)
 
 // The map on a known rack: OC1 -> FL1, FL1 and OC2 -> DL -> RV -> OUT, LF1 on the filter's cutoff.
 static void sample_rack(void) {
@@ -86,11 +86,11 @@ int main(int argc, char **argv) {
     app.ui.map_zoom = 1;  shot("map_zoom1");
     app.ui.map_zoom = -1; shot("map_zoom-1");
     app.ui.map_zoom = 0;
-    map_home(NAV_NODES + 1 + 23 + 1);                          // the cog
+    map_home(MENU_ROW(40));                                     // the cog
     shot("map_cog");
     map_home(4);                                               // the LFO: its menu
     ui_ev(UI_LATCH);                    shot("map_node_menu");
-    app.ui.row = MENU_ROW(3);           ui_ev(UI_LATCH);       // Mod to: choosing the target
+    app.ui.row = MENU_ROW(9);           ui_ev(UI_LATCH);       // Mod to: choosing the target
     app.ui.row = 3;                     shot("map_mod_to_pick");   // (on the second oscillator)
     ui_ev(UI_LATCH);                    shot("map_new_mod_prm_dpth");
     map_home(2);                                               // the filter: Edit, its page

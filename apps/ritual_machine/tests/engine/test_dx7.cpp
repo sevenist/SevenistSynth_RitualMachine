@@ -205,3 +205,109 @@ TEST(dx7_factory_patches_play_and_set_the_loudness_trim) {
         std::fclose(f);
     }
 }
+
+// Vel and Key: levels added to an operator (6 dB per 8 levels), never past 99; at 0 % neither the velocity nor the key moves it.
+TEST(dx7_vel_and_key_move_an_operators_level) {
+    FmBench b;
+    auto rms = [&](const Dx7Patch &p, int key, int velocity) {
+        b.patch(p);
+        b.rig.eng.all_notes_off();
+        b.rig.run(DspRig::blocks_for(0.05));
+        b.rig.eng.note_on(key, velocity);
+        b.rig.run(DspRig::blocks_for(0.1));
+        std::vector<double> y;
+        b.rig.run(DspRig::blocks_for(0.3), &y);
+        double s = 0;
+        for (double v : y) s += v * v;
+        return std::sqrt(s / static_cast<double>(y.size()));
+    };
+    auto db = [](double a, double c) { return 20 * std::log10(a / c); };
+    dx7_patch_t cp;
+    dx7_init(&cp);
+    cp.op[0].level = 83;                                                // (16 levels of room above: 12 dB)
+    const Dx7Patch flat = dx7_convert(cp);
+    const double ref = rms(flat, 60, 127);
+    CHECK_NEAR(db(rms(flat, 84, 127), ref), 0.0, 0.3);
+    const double soft = db(rms(flat, 60, 64), ref);                     // the voice's own velocity
+    cp.op[0].vel = 100;
+    CHECK_NEAR(db(rms(dx7_convert(cp), 60, 127), ref), 0.0, 0.1);
+    CHECK_NEAR(db(rms(dx7_convert(cp), 60, 64), ref) - soft, -36.1 * (127 - 64) / 127, 0.8);
+    cp.op[0].vel = 0;
+    cp.op[0].key = 100;
+    CHECK_NEAR(db(rms(dx7_convert(cp), 84, 127), ref), -12.04, 0.4);    // two octaves up
+    CHECK_NEAR(db(rms(dx7_convert(cp), 48, 127), ref), 6.02, 0.4);      // one down
+    CHECK_NEAR(db(rms(dx7_convert(cp), 24, 127), ref), 12.04, 0.4);     // three down: stopped at level 99
+}
+
+// The voice's parameters under a cable (ADR-058): a constant on each, measured on a sine (operator 1), or its spectrum.
+TEST(dx7_a_cable_moves_the_pitch_the_feedback_a_level_and_a_ratio) {
+    struct Bench {
+        DspRig rig;
+        Bench(int param, double depth) : rig(4) {
+            GraphDesc g;
+            rig.add(g, 1, T_NOTE_IN);
+            rig.add(g, 2, T_DX7);
+            rig.add(g, 3, T_VOICE_OUT)->param[VO_TAIL_MS] = 5000;
+            g.connect(1, 0, 2, Dst::In, 0);
+            g.connect(1, 1, 2, Dst::In, 1);
+            g.connect(2, 0, 3, Dst::In, 0);
+            if (param >= 0) g.connect(1, 1, 2, Dst::Param, param, static_cast<q15>(std::lround(depth * 32767)));   // (the gate: full while the key is held)
+            CHECK(rig.eng.load(g) == Err::Ok);
+        }
+        std::vector<double> play(const dx7_patch_t &cp) {
+            const Dx7Patch p = dx7_convert(cp);
+            CHECK(rig.eng.set_blob(2, &p, sizeof p));
+            rig.run(1);
+            rig.eng.note_on(69, 127);
+            rig.run(DspRig::blocks_for(0.1));
+            std::vector<double> y;
+            rig.run(DspRig::blocks_for(0.4), &y);
+            return y;
+        }
+    };
+    auto hz = [](const std::vector<double> &y) {                       // upward zero crossings, the ends interpolated
+        double first = -1, last = -1;
+        int n = 0;
+        for (size_t i = 1; i < y.size(); i++)
+            if (y[i - 1] < 0 && y[i] >= 0) { last = static_cast<double>(i) - y[i] / (y[i] - y[i - 1]); if (first < 0) first = last; else n++; }
+        return n ? n * static_cast<double>(kSampleRate) / (last - first) : 0.0;
+    };
+    dx7_patch_t cp;
+    dx7_init(&cp);
+    const double plain = hz(Bench(-1, 0).play(cp));
+    CHECK_NEAR(plain, 440.0, 0.5);
+    CHECK_NEAR(1200 * std::log2(hz(Bench(DX7_PITCH, 7.0 / 96).play(cp)) / plain), 700.0, 2.0);
+    CHECK_NEAR(1200 * std::log2(hz(Bench(DX7_RATIO1, -12.0 / 96).play(cp)) / plain), -1200.0, 2.0);
+    CHECK_NEAR(hz(Bench(DX7_RATIO1 + 1, 0.2).play(cp)), plain, 0.01);               // (another operator's: nothing here)
+    const double ref = tst::rms(Bench(-1, 0).play(cp));
+    CHECK_NEAR(db(tst::rms(Bench(DX7_LEVEL1, -0.25).play(cp)) / ref), -0.25 * 99 / 8 * 6.02, 0.3);
+    CHECK_NEAR(db(tst::rms(Bench(DX7_LEVEL1, 0.5).play(cp)) / ref), 0.0, 0.05);      // (never past 99)
+    cp.op[0].level = 0;
+    CHECK_NEAR(tst::rms(Bench(-1, 0).play(cp)), 0.0, 0.0);
+    CHECK_NEAR(db(tst::rms(Bench(DX7_LEVEL1, 1.0).play(cp)) / ref), 0.0, 0.2);       // a level of 0 raised by a cable
+    cp.mute = 1;
+    CHECK_NEAR(tst::rms(Bench(DX7_LEVEL1, 1.0).play(cp)), 0.0, 0.0);                // ... not a muted one
+    dx7_init(&cp);
+    cp.algorithm = 32;                                                                // (operator 6 has the feedback there)
+    cp.op[0].level = 0; cp.op[5] = cp.op[0]; cp.op[5].level = 99;
+    auto second = [&](const std::vector<double> &y) { return band_power(y, 880, 30) / band_power(y, 440, 30); };
+    CHECK(second(Bench(-1, 0).play(cp)) < 1e-4);
+    CHECK(second(Bench(DX7_FB, 0.6).play(cp)) > 1e-3);
+}
+
+TEST(dx7_bright_time_and_mute_are_in_the_converted_patch) {
+    dx7_patch_t p;
+    dx7_load_factory(&p, 0);
+    const Dx7Patch was = dx7_convert(p);
+    p.bright = 0.5f;
+    p.time = 1.0f / 3.0f;
+    const Dx7Patch now = dx7_convert(p);
+    for (int k = 0; k < kDx7Ops; k++) {
+        if (dx7_is_carrier(&p, k) || !p.op[k].level) CHECK(now.op[k].gain_q28 == was.op[k].gain_q28);
+        else CHECK_NEAR(now.op[k].level, std::min(99, p.op[k].level + 16), 0);
+        for (int i = 0; i < 4; i++) CHECK_NEAR(static_cast<double>(now.op[k].eg_ms[i]), 2.0 * was.op[k].eg_ms[i], 1.0);
+    }
+    p.mute = 1 << 2;
+    CHECK(dx7_convert(p).op[2].gain_q28 == 0);
+    CHECK(was.op[2].gain_q28 != 0);
+}

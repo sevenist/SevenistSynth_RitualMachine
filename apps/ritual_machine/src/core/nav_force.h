@@ -45,6 +45,7 @@ typedef struct {
     int   n_springs;
     float cx, cy;                                                // the centre it is pulled toward
     float hw, hh;                                                // a node's half width and half height
+    float wide[NAV_NODES], up[NAV_NODES];                        // ... px more on each side, and above, for a node that is bigger (FM's operators, 0: none)
     float rest, push;                                            // px between two cabled boxes; how hard two nodes push each other away
     float pull, mod, cross, damp, gap;                           // nav_tune's (nav_force_init: its values)
     int   calm, steps;                                           // steps in a row with every node slow; steps since it was last set going

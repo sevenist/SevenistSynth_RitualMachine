@@ -122,7 +122,7 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
 
 extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
                           scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_preset_screen,
-                          scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen;
+                          scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen, scr_op_screen, scr_ops_screen;
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);

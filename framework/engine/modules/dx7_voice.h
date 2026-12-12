@@ -7,7 +7,8 @@
 //   feedback         = fb * (y[n-1] + y[n-2]) / 2 of the operator's raw sine
 //   amp              = level_gain * env,  level_gain = 2 * 2^((level - 99) / 8),  env = 2^((egLevel - 99) / 8)
 //   carriers         = summed, scaled by 1/4 and by the note velocity
-// The 32 algorithms are the MSFA wiring tables (op6 .. op1). Envelopes move linearly in the DX7 level domain (6 dB per
+//   Vel, Key, a cable = levels added to an operator's (0 = none): a softer note, a higher key play it lower
+// The 32 algorithms are the MSFA wiring tables (op6 .. op1), modules/dx7_wires.h. Envelopes move linearly in the DX7 level domain (6 dB per
 // 8 steps), which is how the DX7 envelope behaves; AMY's extra shaping of rising segments is not reproduced.
 #include "engine/core/command_queue.h"
 #include "engine/core/module.h"
@@ -22,6 +23,10 @@ struct Dx7OpCfg {
     int32_t gain_q28;           // 2 * 2^((level - 99) / 8) in Q28 (max 2.0); 0 = operator off
     uint8_t eg_l[4];            // envelope levels 0..99
     uint32_t eg_ms[4];          // stage times
+    uint8_t level;              // the level gain_q28 was made from, 0..99 (what Vel and Key may raise it to 99 from)
+    uint8_t vel;                // how much the velocity moves the level, 0..100 %
+    uint8_t key;                // how much the level falls up the keyboard (and rises down it) from middle C, 0..100 %
+    uint8_t mute;               // 1: silent whatever moves its level (a level of 0 can be raised by DX7_LEVEL1..6)
 };
 
 struct Dx7Patch {
@@ -34,7 +39,10 @@ struct Dx7Patch {
 static_assert(sizeof(Dx7Patch) <= kCmdBlobMax, "a patch must fit in one command");
 
 // Dx7: in 0 pitch CV, in 1 gate, out 0.   gain (Q13: 8192 = 1.0, up to 4.0) is the per-patch loudness trim.
-enum { DX7_GAIN, DX7_N };
+// The others are moved by cables only (their base value is 0), read once a block as the envelopes are: DX7_PITCH, the voice's pitch (full scale =
+// 96 semitones); DX7_FB, the feedback (the whole range); DX7_LEVEL1 + k, operator k + 1's level (99 levels); DX7_RATIO1 + k, its frequency (96
+// semitones). Without a cable they cost nothing.
+enum { DX7_GAIN, DX7_PITCH, DX7_FB, DX7_LEVEL1, DX7_RATIO1 = DX7_LEVEL1 + kDx7Ops, DX7_N = DX7_RATIO1 + kDx7Ops };
 
 void register_dx7_module(Registry &reg);
 constexpr int T_DX7 = 57;

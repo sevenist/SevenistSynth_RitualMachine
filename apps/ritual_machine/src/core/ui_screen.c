@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_ELEMENTS 64                 // the pad editor has 19, a node page (scr_node.c) 35, the map (scr_map.c) 56
+#define MAX_ELEMENTS 80                 // the pad editor has 19, a node page (scr_node.c) 36, the map (scr_map.c) 76
 
 // The context for the callbacks of element i: the same, with that element's `arg`.
 static ui_ctx_t ctx_for(const screen_def_t *s, const ui_ctx_t *c, int i) { ui_ctx_t x = *c; x.arg = s->el[i].arg; return x; }
@@ -304,6 +304,12 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
     if ((t != TAB_RACK && t != TAB_MAP) || !ui->map_at) return screen_for_tab(t);
     const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, the AMP, the voice
     if (!synth_ui_node_has_page(rack, node)) return &scr_map_screen;
-    if (node >= RACK_MAX) return &scr_node_screen;
+    if (node >= NAV_OP0) return &scr_op_screen;                    // ... an FM operator's; the voice's OPERATORS page
+    if (node >= RACK_MAX) {
+        int defs[UI_NODE_PAGES];
+        page_t pg = {0};
+        if (ui->map_mpage_id == synth_ui_own_key(node) && ui->map_mpage < ui_node_page_list(rack, node, defs)) ui_node_page(rack, node, defs[ui->map_mpage], &pg);
+        return pg.graph == GRAPH_FM_OPS ? &scr_ops_screen : &scr_node_screen;
+    }
     return ui->map_pick ? &scr_pick_screen : &scr_node_screen;
 }

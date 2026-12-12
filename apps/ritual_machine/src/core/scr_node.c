@@ -16,8 +16,11 @@
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
-// The voice's page (2026-11-27: the synth's own page that was the main view's): VALUES only. FM's voice: FM SYNTH (Patch, Algo, Fb, Vol: the operator tree), then each operator's OPn (Lvl, Crs, Fine, Fix:
-// the tree, the operator marked) and OPn ENV (Pt, Lvl, Time: its envelope). Strings': STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER,
+// The voice's page (2026-11-27: the synth's own page that was the main view's): VALUES only. FM's voice (ADR-058): FM SYNTH (Patch, Algo, Vol,
+// Bright, Time, Fb: the operator tree) and OPERATORS, the six in a list (a screen of its own, scr_ops_screen: a row each with its level, its
+// ratio and its envelope; left / right its level, R1..R3 as on the map, a push its page). An operator's page (scr_op_screen): "< OP2 >" the
+// operator (left / right the next), its envelope (left / right a point, R1 / R2 its level and time; a push latches the level, a second the
+// time, a third lets go), then Lvl, Ratio, Fine, Vel, Key, Fix. Strings': STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER,
 // AMP ENV. MULTI has no list of values: its table is the page (Vox above it; the cells: the MULTI section below).
 // Its wide tile's values are fixed (synth_ui_node_r_target: Mod + Select does nothing there).
 // Back: the map, the cursor on this node.
@@ -46,10 +49,15 @@ _Static_assert(SOURCES == RACK_MAX, "one row per module");
 static int node_of(const ui_ctx_t *c) { return c->ui->map_at - 1; }                       // also the module's slot (nav_graph.h)
 static bool is_own(const ui_ctx_t *c) { return node_of(c) >= RACK_MAX; }                   // the voice (else a module: screen_shown checks)
 static bool is_fm(const ui_ctx_t *c) { return synth_type_is_fm(c->rack->cfg.type); }
-static uint8_t own_key(int node) { (void)node; return SYNTH_UI_FOCUS_VOICE; }               // (its focus, its pages' key)
+static uint8_t own_key(int node) { return synth_ui_own_key(node); }                        // (its focus, its pages' key)
+static int op_of(const ui_ctx_t *c) { return node_of(c) - NAV_OP0; }                       // (scr_op_screen: its operator, 0..5)
+static ui_colour_t op_family(const ui_ctx_t *c, int op) {                                  // as on the map: heard, only modulating, muted
+    const dx7_patch_t *p = &c->rack->cfg.fm;
+    return p->mute >> op & 1 ? UC_DIM : dx7_is_carrier(p, op) ? UC_SRC : UC_SHP;
+}
 static rack_slot_t *slot_of(const ui_ctx_t *c) { return &c->rack->slot[node_of(c)]; }
 static module_type_t type_of(const ui_ctx_t *c) { return (module_type_t)slot_of(c)->type; }
-static ui_colour_t family_of(const ui_ctx_t *c) { return is_own(c) ? UC_SRC : ui_family(type_of(c)); }
+static ui_colour_t family_of(const ui_ctx_t *c) { return op_of(c) >= 0 ? op_family(c, op_of(c)) : is_own(c) ? UC_SRC : ui_family(type_of(c)); }
 
 static const nav_graph_t *graph(const ui_ctx_t *c) {
     static nav_graph_t g;
@@ -130,7 +138,7 @@ static bool row_sweeps(const synth_ui_t *ui, const rack_t *rack, const page_t *p
     switch (t->kind) {
         case MACRO_MODULE: return rack_mparam_is_continuous((module_type_t)rack->slot[pg->slot].type, t->prm);
         case MACRO_GLOBAL: return param_is_continuous((param_id_t)t->prm);
-        case MACRO_FM:     return t->id == DX7_GLOBAL_OP || t->prm != DXV_FIXED;
+        case MACRO_FM:     return (t->id == DX7_GLOBAL_OP && t->prm != DXG_ALGO) || (t->id != DX7_GLOBAL_OP && t->prm != DXV_FIXED);
         default:           return false;
     }
 }
@@ -144,7 +152,8 @@ static int page_knobs(const synth_ui_t *ui, const rack_t *rack, const page_t *pg
     for (int k = 0; k < RACK_SHOWN; k++) row[k] = -1;
     for (int i = 0; i < pg->count && i < VALUES; i++) {
         if (!row_sweeps(ui, rack, pg, i, &t)) continue;
-        if (i <= ui->row - 1 - E_V0) cur = n;                                       // (the cursor on it, or under it)
+        if (i <= ui->row - 1 - E_V0 && ui->row <= E_V0 + VALUES) cur = n;            // (the cursor on it, or under it)
+        if (i >= 2 && ui_on_fm_env(ui)) break;                                      // (an operator's envelope: the point's two)
         sweep[n++] = i;
     }
     const int first = cur < RACK_SHOWN ? 0 : cur - (RACK_SHOWN - 1);
@@ -159,6 +168,10 @@ int synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro
     page_t pg;
     int row[RACK_SHOWN];
     page_on_show(ui, rack, node, &pg);
+    if (pg.graph == GRAPH_FM_OPS) {                                                // the list: the operator's under the cursor, as on the map
+        const int op = ui->row - 1 - E_V0;
+        return op < 0 || op >= DX7_OPS ? -1 : synth_ui_node_r_target(rack, NAV_OP0 + op, k, t) ? 1 : 0;
+    }
     if (!page_knobs(ui, rack, &pg, row)) return -1;
     return row[k] >= 0 && row_sweeps(ui, rack, &pg, row[k], t) ? 1 : 0;
 }
@@ -255,6 +268,15 @@ static bool modulated(const ui_ctx_t *c, int i) {
     return false;
 }
 
+// ... and the same for a value of FM's voice (VP_*): its feedback, an operator's level or ratio.
+static bool fm_modulated(const ui_ctx_t *c, const macro_t *t) {
+    if (t->kind != MACRO_FM) return false;
+    const int p = t->id == DX7_GLOBAL_OP ? (t->prm == DXG_FB ? VP_FB : -1) : t->prm == DXV_LEVEL ? VP_LEVEL1 + t->id : t->prm == DXV_COARSE ? VP_RATIO1 + t->id : -1;
+    rack_mod_t m[RACK_MODS_MAX];
+    for (int k = rack_mods(c->rack, m, RACK_MODS_MAX) - 1; p >= 0 && k >= 0; k--) if (m[k].to == RACK_VOICE && m[k].param == p) return true;
+    return false;
+}
+
 static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(type_of(c)); }
 
 // A row of the synth's own settings (the voice's): its text, a bar for a value read exactly (not a list: Wav, Patch), its knob.
@@ -266,14 +288,15 @@ static void global_row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c,
     float knob;
     const int k = row_knob(c, pg, c->arg, &knob);
     const float frac = has ? synth_ui_target_peek(c->params, c->seq, c->rack, &t) : -1.0f;
-    uw_value_row(g, st, r, lab, v, frac, family_of(c), state, false, k, knob);
+    uw_value_row(g, st, r, lab, v, frac, family_of(c), state, has && fm_modulated(c, &t), k, knob);
 }
 
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     page_t pg;
     page_of(c, &pg);
     const int prm = row_param(&pg, c->arg);
-    const gui_state_t state = latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
+    const bool env_latched = ui_on_fm_env(c->ui) && c->ui->latched && c->arg == c->ui->fm_lat;   // (the envelope's push)
+    const gui_state_t state = latched || env_latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
     if (pg.slot == GLOBAL_PAGE) { global_row_draw(g, st, c, r, &pg, state); return; }
     const rack_slot_t *s = slot_of(c);
     float knob;                                                                      // ("R1".."R3" and that knob's colour)
@@ -421,7 +444,7 @@ int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node) {
 }
 
 bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out) {
-    const int node = ui->map_at - 1, i = ui->row - 1 - E_V0;
+    const int node = ui->map_at - 1, i = ui_on_fm_env(ui) ? ui->latched && ui->fm_lat : ui->row - 1 - E_V0;   // (the envelope: the point's level, or its time)
     if (!ui->in_rack || ui->map_pick || ui->map_page != 0 || !synth_ui_node_has_page(rack, node)) return false;
     page_t pg;
     page_on_show((synth_ui_t *)ui, rack, node, &pg);             // (only settles which page is on show)
@@ -457,6 +480,7 @@ bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
 
 /* ---------------- PORTS ---------------- */
 
+static int target_node(int to, int param) { return to >= 0 ? to : rack_vp_op(param) < 0 ? NAV_VOICE : NAV_OP0 + rack_vp_op(param); }
 typedef enum { PORT_IN, PORT_OUT, PORT_MOD_IN, PORT_MOD_OUT, PORT_ADD } port_kind_t;
 typedef struct { port_kind_t kind; int other, mod_slot; char left[16], right[40]; ui_colour_t col; int cable1; } port_t;   // cable1: rack.cable index + 1 (0: a first target)
 
@@ -524,31 +548,31 @@ static int ports(const ui_ctx_t *c, port_t *p) {
     if (s->type == MOD_MSEQ) {
         const ms_pattern_t *pat = rack_ms_const(r, node);
         for (int l = 0; pat && l < MS_LANES && n < PORTS - 1; l++) {
-            const int ti = pat->lane[l].tgt_id ? rack_find(r, pat->lane[l].tgt_id) : RACK_NONE;
+            const int ti = pat->lane[l].tgt_id ? rack_target(r, pat->lane[l].tgt_id) : RACK_NONE;
             if (ti == RACK_NONE) continue;
-            node_name(c, ti, who, sizeof who);
-            p[n] = (port_t){PORT_MOD_OUT, ti, -1, "mod out", "", UC_MOD, 0};
-            snprintf(p[n].right, sizeof p[n].right, "-> %s %s L%d", who, rack_param_name((module_type_t)r->slot[ti].type, pat->lane[l].tgt_param), l + 1);
+            rack_target_name(r, ti, pat->lane[l].tgt_param, who, sizeof who);
+            p[n] = (port_t){PORT_MOD_OUT, target_node(ti, pat->lane[l].tgt_param), -1, "mod out", "", UC_MOD, 0};
+            snprintf(p[n].right, sizeof p[n].right, "-> %s %s L%d", who, rack_target_param(r, ti, pat->lane[l].tgt_param), l + 1);
             n++;
         }
     } else if (rack_can_target(t) && s->tgt_id && n < PORTS - 1) {
-        const int ti = rack_find(r, s->tgt_id);
+        const int ti = rack_target(r, s->tgt_id);
         if (ti != RACK_NONE) {
-            node_name(c, ti, who, sizeof who);
+            rack_target_name(r, ti, s->tgt_param, who, sizeof who);
             depth[0] = 0;
             if (rack_depth_index(t) >= 0) rack_depth_format(r, node, depth, sizeof depth);
-            p[n] = (port_t){PORT_MOD_OUT, ti, node, "mod out", "", UC_MOD, 0};
-            snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_param_name((module_type_t)r->slot[ti].type, s->tgt_param), depth);
+            p[n] = (port_t){PORT_MOD_OUT, target_node(ti, s->tgt_param), node, "mod out", "", UC_MOD, 0};
+            snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_target_param(r, ti, s->tgt_param), depth);
             n++;
         }
     }
     for (int k = 0; k < r->n_cables && n < PORTS - 1; k++) {
-        const int ti = r->cable[k].kind == CABLE_MOD && r->cable[k].from == id ? rack_find(r, r->cable[k].to) : RACK_NONE;
+        const int ti = r->cable[k].kind == CABLE_MOD && r->cable[k].from == id ? rack_target(r, r->cable[k].to) : RACK_NONE;
         if (ti == RACK_NONE) continue;
-        node_name(c, ti, who, sizeof who);
+        rack_target_name(r, ti, r->cable[k].param, who, sizeof who);
         rack_cable_format(r, k, depth, sizeof depth);
-        p[n] = (port_t){PORT_MOD_OUT, ti, node, "mod out", "", UC_MOD, k + 1};
-        snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_param_name((module_type_t)r->slot[ti].type, r->cable[k].param), depth);
+        p[n] = (port_t){PORT_MOD_OUT, target_node(ti, r->cable[k].param), node, "mod out", "", UC_MOD, k + 1};
+        snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_target_param(r, ti, r->cable[k].param), depth);
         n++;
     }
     bool any_source = false;                                                       // the PICK list has something to offer
@@ -588,6 +612,10 @@ static void port_activate(const ui_ctx_t *c) {
         c->ui->latched = false;
         return;
     }
+    if (q->other == NAV_VOICE || q->other >= NAV_OP0) {                            // FM's voice, an operator: its page (no ports there)
+        synth_ui_open_node(c->ui, c->rack, q->other, -1);
+        return;
+    }
     if (q->other < 0 || q->other >= c->rack->count) return;                        // (the OUT has no page)
     c->ui->map_at = (uint8_t)(q->other + 1);                                       // follow the cable: the other end's ports
     c->ui->row = E_P0 + 1;
@@ -606,6 +634,12 @@ static bool node_back(const ui_ctx_t *c) {
         c->ui->map_set = false;
         c->ui->latched = false;
         c->ui->row = E_COG + 1;
+        return true;
+    }
+    if (op_of(c) >= 0 && c->ui->fm_from_list) {                                     // an operator opened from the list: the list, on it
+        const int op = op_of(c);
+        synth_ui_open_node(c->ui, c->rack, NAV_VOICE, ui_def_fm_ops);
+        c->ui->row = E_V0 + op + 1;
         return true;
     }
     c->ui->row = c->ui->map_at;                                                    // the map, its cursor on this node (element node + 1)
@@ -658,6 +692,118 @@ _Static_assert(VALUES == 6 && PORTS == 10 && LINES == 4 && CELLS == 9, "the tabl
 
 const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, node_move, true};
 
+/* ---------------- an FM operator's page, the list of the six (ADR-058) ---------------- */
+
+_Static_assert(E_PIC + 1 == NODE_ENV_ROW && VALUES == DX7_OPS, "the envelope is the picture's element, a row per operator");
+
+// "< OP2 >" and where it goes: heard, or the operators it modulates.
+static void op_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)st; (void)latched;
+    const dx7_patch_t *p = &c->rack->cfg.fm;
+    const int op = op_of(c);
+    char name[12], to[20] = "heard";
+    snprintf(name, sizeof name, "< OP%d >", op + 1);
+    if (p->mute >> op & 1) snprintf(to, sizeof to, "muted");
+    else if (!dx7_is_carrier(p, op)) {
+        int n = snprintf(to, sizeof to, ">");
+        for (int k = 0; k < op; k++) if (dx7_modulates(p, op, k)) n += snprintf(to + n, sizeof to - (size_t)n, " OP%d", k + 1);
+    }
+    r.w -= ui_marks_w(g, c->ui);
+    uw_title(g, r, name, to, op_family(c, op));
+    if (!focused) return;
+    if (ui_colour(g)) ui_ink(g, UC_CURSOR); else u8g2_SetDrawColor(g, 0);
+    u8g2_DrawFrame(g, r.x + (ui_colour(g) ? 0 : 1), r.y + (ui_colour(g) ? 0 : 1), r.w - (ui_colour(g) ? 0 : 2), r.h - (ui_colour(g) ? 0 : 2));
+    u8g2_SetDrawColor(g, 1);
+    ui_ink(g, UC_TEXT);
+}
+static bool op_title_adjust(const ui_ctx_t *c, int dir) {
+    c->ui->map_at = (uint8_t)(NAV_OP0 + (op_of(c) + dir + DX7_OPS) % DX7_OPS + 1);
+    return false;
+}
+
+static void env_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    pic_draw(g, st, c, r, focused, latched);
+    if (!focused) return;
+    ui_ink(g, UC_CURSOR);
+    u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    ui_ink(g, UC_TEXT);
+}
+// Left / right, encoder B: the point; latched, its level or its time. The push (dir 0): the level, then the time, then neither.
+static bool env_adjust(const ui_ctx_t *c, int dir) {
+    synth_ui_t *ui = c->ui;
+    if (dir == 0) {
+        if (!ui->latched) { ui->latched = true; ui->fm_lat = 0; }
+        else if (!ui->fm_lat) ui->fm_lat = 1;
+        else ui->latched = false;
+        return false;
+    }
+    if (ui->latched) return dx7_value_adjust(&c->rack->cfg.fm, op_of(c), (ui->fm_lat ? DXV_EG_T1 : DXV_EG_L1) + (ui->fm_pt & 3), dir);
+    ui->fm_pt = (ui->fm_pt + dir + 4) % 4;
+    return false;
+}
+
+// A row of the list: the operator's number in its colour, its level and a bar, its ratio, its envelope. R1..R3 drive the cursor's: the bar,
+// the ratio and the envelope take their colours.
+static void oprow_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)st; (void)latched;
+    const dx7_patch_t *p = &c->rack->cfg.fm;
+    const int op = c->arg, asc = u8g2_GetAscent(g), base = r.y + (r.h - 4 + asc) / 2, bx = r.x + 16, bw = r.w * 46 / 100;
+    const bool col = ui_colour(g), muted = p->mute >> op & 1;
+    const ui_colour_t fam = op_family(c, op);
+    char t[12], v[12];
+    if (col) ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE); else u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    snprintf(t, sizeof t, "%d", op + 1);
+    if (col) { ui_fill(g, r.x, r.y, 13, r.h, fam); uw_text(g, r.x + 5, r.y + (r.h + asc) / 2, t, UC_BG); }
+    else { u8g2_DrawStr(g, r.x + 5, r.y + (r.h + asc) / 2, t); if (dx7_is_carrier(p, op)) u8g2_DrawFrame(g, r.x + 2, r.y + 2, 11, r.h - 4); }
+    if (muted) snprintf(t, sizeof t, "mute"); else snprintf(t, sizeof t, "%d", p->op[op].level);
+    uw_text(g, bx, base, t, muted ? UC_DIM : UC_TEXT);
+    if (p->op[op].fixed_hz > 0) dx7_value_format(p, op, DXV_FIXED, v, sizeof v);
+    else snprintf(v, sizeof v, "x%g", (double)(roundf(dx7_ratio(&p->op[op]) * 100) / 100));
+    uw_text(g, bx + bw - u8g2_GetStrWidth(g, v), base, v, focused ? UC_R2 : UC_DIM);
+    const int w = p->op[op].level * bw / 99, by = r.y + r.h - 5;
+    float knob = -1;
+    if (focused && synth_ui_r_knob_caught(c->ui, c->rack, 0, &knob)) knob = -1;
+    if (col) {
+        const ui_colour_t bc = focused ? UC_R1 : fam;
+        ui_fill(g, bx, by, bw, 3, focused ? UC_R1_DIM : UC_PANEL);
+        ui_fill(g, bx, by, w, 3, bc);
+        if (knob >= 0) ui_fill(g, bx + (int)(knob * (float)(bw - 1)), by - 1, 1, 5, UC_TEXT);
+    } else u8g2_DrawBox(g, bx, by, w, 3);
+    ui_ink(g, focused ? UC_R3 : fam);
+    const int ex = bx + bw + 6;
+    draw_eg_line(g, gui_rect(ex, r.y + 2, r.x + r.w - 3 - ex, r.h - 5), &p->op[op]);
+    ui_ink(g, UC_TEXT);
+    if (focused) { ui_ink(g, UC_CURSOR); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); }
+}
+static bool oprow_adjust(const ui_ctx_t *c, int dir) { return dx7_value_adjust(&c->rack->cfg.fm, c->arg, DXV_LEVEL, dir); }
+static void oprow_activate(const ui_ctx_t *c) {
+    if (synth_ui_open_node(c->ui, c->rack, NAV_OP0 + c->arg, GP_FM_OP_BASE + c->arg)) c->ui->fm_from_list = true;
+}
+
+static bool never(const ui_ctx_t *c) { (void)c; return false; }
+#define NO_EL(e) [e] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, NULL, never, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, {0}}
+#define OP_ENV_BOX {PL_BELOW, UI_REF(E_TABS), {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {80, UN_FILL, 0}}   // (what the six rows leave)
+#define OPS_PAGE_BOX {PL_BELOW, UI_REF(E_TITLE), {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
+#define OPS_FIRST {PL_BELOW, UI_REF(E_PAGE), {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {13, UN_PCT, 0}}
+#define OPR(i, box) [E_V0 + i] = {"", EL_DIRECT, (uint8_t)(3 + i), 0, 1, NULL, oprow_adjust, oprow_activate, oprow_draw, NULL, NULL, i, LIST, box}
+
+// (the same elements at the same places as node_el's, so what reads a page's row reads theirs: the title, the envelope, the rows)
+static const el_def_t op_el[E_P0] = {
+    NO_EL(E_TITLE), NO_EL(E_PAGE),
+    [E_TABS] = {"", EL_DIRECT, 1, 0, 1, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, 0, TITLE_BOX},
+    [E_PIC]  = {"", EL_DIRECT, 2, 0, 1, NULL, env_adjust, NULL, env_draw, NULL, NULL, 0, EF_PUSH, OP_ENV_BOX},
+    VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
+};
+const screen_def_t scr_op_screen = {op_el, E_P0, true, true, NULL, node_back, NULL, NULL, NULL, true};
+
+static const el_def_t ops_el[E_P0] = {
+    [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
+    NO_EL(E_TABS), NO_EL(E_PIC),
+    [E_PAGE]  = {"", EL_DIRECT, 2, 0, 1, NULL, page_adjust, NULL, page_draw, NULL, NULL, 0, 0, OPS_PAGE_BOX},
+    OPR(0, OPS_FIRST), OPR(1, ROW_NEXT), OPR(2, ROW_NEXT), OPR(3, ROW_NEXT), OPR(4, ROW_NEXT), OPR(5, ROW_NEXT),
+};
+const screen_def_t scr_ops_screen = {ops_el, E_P0, true, true, NULL, node_back, NULL, NULL, NULL, true};
+
 /* ---------------- PICK ---------------- */
 
 // The rack's modulation sources for this module (every module that can have a target, but itself), in slot order.
@@ -691,11 +837,11 @@ static void to_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rec
 // Where a source goes now: "-> FL2 Res", or "free".
 static void source_now(const ui_ctx_t *c, int k, char *out, int n) {
     const rack_slot_t *s = &c->rack->slot[k];
-    const int ti = s->tgt_id ? rack_find(c->rack, s->tgt_id) : RACK_NONE;
+    const int ti = s->tgt_id ? rack_target(c->rack, s->tgt_id) : RACK_NONE;
     if (ti == RACK_NONE) { snprintf(out, (size_t)n, "free"); return; }
     char tn[8];
-    rack_slot_name(c->rack, ti, tn, sizeof tn);
-    snprintf(out, (size_t)n, "-> %s %s", tn, rack_param_name((module_type_t)c->rack->slot[ti].type, s->tgt_param));
+    rack_target_name(c->rack, ti, s->tgt_param, tn, sizeof tn);
+    snprintf(out, (size_t)n, "-> %s %s", tn, rack_target_param(c->rack, ti, s->tgt_param));
 }
 
 static void info_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {

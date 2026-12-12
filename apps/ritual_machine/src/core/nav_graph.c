@@ -1,10 +1,19 @@
 #include "core/nav_graph.h"
+#include <math.h>
 #include <string.h>
+#include "engine/modules/dx7_wires.h"
 
-static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) {
+static void add_edge_op(nav_graph_t *g, int from, int to, nav_edge_kind_t kind, int op) {
     if (g->n_edges >= NAV_EDGES) return;
-    for (int e = 0; e < g->n_edges; e++) if (g->edge[e].from == from && g->edge[e].to == to && g->edge[e].kind == kind) return;   // (one line per pair)
-    g->edge[g->n_edges++] = (nav_edge_t){(int8_t)from, (int8_t)to, (uint8_t)kind};
+    for (int e = 0; e < g->n_edges; e++) if (g->edge[e].from == from && g->edge[e].to == to && g->edge[e].kind == kind && g->edge[e].op == op) return;   // (one line per pair)
+    g->edge[g->n_edges++] = (nav_edge_t){(int8_t)from, (int8_t)to, (uint8_t)kind, (uint8_t)op};
+}
+static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) { add_edge_op(g, from, to, kind, 0); }
+// A modulation from node i to parameter `param` of the module (or FM's voice) `id`.
+static void mod_edge(nav_graph_t *g, const rack_t *r, int i, int id, int param) {
+    const int ti = id ? rack_target(r, id) : RACK_NONE;
+    if (ti == RACK_VOICE) add_edge_op(g, i, NAV_VOICE, EDGE_MOD, rack_vp_op(param) + 1);
+    else if (ti != RACK_NONE && g->node[ti].kind) add_edge(g, i, ti, EDGE_MOD);
 }
 
 // (an audio cable's end on the map: a module's node, NAV_OUT, NAV_VOICE; -1: none)
@@ -58,7 +67,9 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
     for (int k = 0; k < r->n_cables; k++) {                                     // the audio cables and the targets after the first
         if (r->cable[k].from == RACK_ID_VOICE) continue;                        // (drawn above)
         const int a = end_node(r, r->cable[k].from), b = end_node(r, r->cable[k].to);
-        if (a >= 0 && b >= 0 && g->node[a].kind && g->node[b].kind) add_edge(g, a, b, r->cable[k].kind == CABLE_AUDIO ? EDGE_AUDIO : EDGE_MOD);
+        if (a < 0 || !g->node[a].kind) continue;
+        if (r->cable[k].kind == CABLE_MOD) mod_edge(g, r, a, r->cable[k].to, r->cable[k].param);
+        else if (b >= 0 && g->node[b].kind) add_edge(g, a, b, EDGE_AUDIO);
     }
     // the modulation edges: a modulator (or an oscillator with a target) to its target; a motion sequencer has one per lane
     for (int i = 0; i < count; i++) {
@@ -66,14 +77,8 @@ void nav_build(nav_graph_t *g, const rack_t *r) {
         if (!g->node[i].kind) continue;
         if (s->type == MOD_MSEQ) {
             const ms_pattern_t *p = rack_ms_const(r, i);
-            for (int k = 0; p && k < MS_LANES; k++) {
-                const int ti = p->lane[k].tgt_id ? rack_find(r, p->lane[k].tgt_id) : RACK_NONE;
-                if (ti != RACK_NONE && g->node[ti].kind) add_edge(g, i, ti, EDGE_MOD);
-            }
-        } else if (rack_can_target((module_type_t)s->type) && s->tgt_id) {
-            const int ti = rack_find(r, s->tgt_id);
-            if (ti != RACK_NONE && g->node[ti].kind) add_edge(g, i, ti, EDGE_MOD);
-        }
+            for (int k = 0; p && k < MS_LANES; k++) mod_edge(g, r, i, p->lane[k].tgt_id, p->lane[k].tgt_param);
+        } else if (rack_can_target((module_type_t)s->type)) mod_edge(g, r, i, s->tgt_id, s->tgt_param);
     }
 
     // the layers: an audio node one under the deepest node feeding it (a walk relaxed as many times as there are nodes: no loops), OUT and
@@ -267,6 +272,79 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
         g->node[i].x = (int16_t)(x[i] + shift_x + 0.5f);
         g->node[i].y = (int16_t)((float)layer[i] * down + 0.5f);
         if (g->node[i].y + m->tile_h > g->height) g->height = g->node[i].y + m->tile_h;
+    }
+}
+
+/* ---------------- FM's operators ---------------- */
+
+void nav_ops_place(nav_ops_t *o, int algorithm, int w, int tile_w, int tile_h, int gap, int down) {
+    const dx7_wires_t wires = dx7_wires(algorithm);
+    memset(o, 0, sizeof *o);
+    int depth[NAV_OPS] = {0}, rows = 0;                         // the rows up from the carriers (an operator modulates lower numbers only)
+    for (int k = 0; k < NAV_OPS; k++) {
+        for (int t = 0; t < k; t++) if (wires.into[t] >> k & 1 && depth[t] + 1 > depth[k]) depth[k] = depth[t] + 1;
+        if (depth[k] + 1 > rows) rows = depth[k] + 1;
+    }
+    const int step = tile_h + down;
+    float x[NAV_OPS] = {0}, reach = 0;                          // reach: half the widest row
+    for (int d = 0; d < rows; d++) {
+        int at[NAV_OPS], n = 0;
+        float want[NAV_OPS] = {0};
+        for (int k = NAV_OPS - 1; k >= 0; k--) {                // (the higher number on the left, as on the DX7's own chart)
+            if (depth[k] != d) continue;
+            float sum = 0;
+            int to = 0;
+            for (int t = 0; t < k; t++) if (wires.into[t] >> k & 1) { sum += x[t]; to++; }
+            want[k] = to ? sum / (float)to : 0;
+            at[n++] = k;
+        }
+        if (d) for (int a = 1; a < n; a++) for (int b = a; b > 0 && want[at[b - 1]] > want[at[b]]; b--) { const int t = at[b - 1]; at[b - 1] = at[b]; at[b] = t; }
+        int g = gap, wide = tile_w;
+        while (w > 0 && g > 1 && n * wide + (n - 1) * g > w) g--;   // closer first, then narrower
+        if (w > 0 && n * wide + (n - 1) * g > w) { g = n > 5 ? 1 : 2; wide = (w - (n - 1) * g) / n; }
+        const float span = (float)(wide + g), half = (float)(n * wide + (n - 1) * g) / 2;
+        if (half > reach) reach = half;
+        for (int i = 0; i < n; i++) x[at[i]] = d ? want[at[i]] : ((float)i - (float)(n - 1) / 2) * span;
+        for (int i = 1; i < n; i++) if (x[at[i]] < x[at[i - 1]] + span) {   // too close: the run moved apart about its middle
+            int a = i - 1;
+            while (a > 0 && x[at[a]] < x[at[a - 1]] + span + 0.5f) a--;
+            float mid = 0;
+            for (int j = a; j <= i; j++) mid += want[at[j]] / (float)(i - a + 1);
+            for (int j = a; j <= i; j++) x[at[j]] = mid + ((float)(j - a) - (float)(i - a) / 2) * span;
+            for (int j = 1; j <= i; j++) if (x[at[j]] < x[at[j - 1]] + span) x[at[j]] = x[at[j - 1]] + span;
+        }
+        const float lim = w > 0 ? (float)w / 2 : 1e6f;          // ... inside the width
+        for (int i = n - 1; i >= 0; i--) { const float m = i == n - 1 ? lim - (float)wide / 2 : x[at[i + 1]] - span; if (x[at[i]] > m) x[at[i]] = m; }
+        for (int i = 0; i < n; i++) { const float m = i == 0 ? (float)wide / 2 - lim : x[at[i - 1]] + span; if (x[at[i]] < m) x[at[i]] = m; }
+        for (int i = 0; i < n; i++) {
+            const int k = at[i];
+            o->x[k] = (int16_t)lroundf(x[k]);
+            o->y[k] = (int16_t)(-d * step);
+            o->wide[k] = (uint8_t)wide;
+            const float far = fabsf(x[k]) + (float)wide / 2;
+            if (far > reach) reach = far;
+        }
+    }
+    o->half = (int16_t)(reach + 0.5f);
+    o->fm_x = (int16_t)(w > 0 ? tile_w / 2 - w / 2 + tile_w / 4 : 0);   // (to the left: what it says of the algorithm beside it)
+    if (o->half < tile_w / 2 - o->fm_x) o->half = (int16_t)(tile_w / 2 - o->fm_x);
+    o->fm_y = (int16_t)(-rows * step);
+    o->up = (int16_t)(tile_h / 2 - o->fm_y);
+}
+
+void nav_add_ops(nav_graph_t *g, const rack_t *r, const nav_ops_t *o, float cx, float cy, int tile_w, int tile_h) {
+    const dx7_wires_t wires = dx7_wires(r->cfg.fm.algorithm);
+    const float left = cx - (float)tile_w / 2, top = cy - (float)tile_h / 2;
+    g->node[NAV_VOICE].x = (int16_t)lroundf(left + (float)o->fm_x);
+    g->node[NAV_VOICE].y = (int16_t)lroundf(top + (float)o->fm_y);
+    const int n = g->n_edges;
+    for (int e = 0; e < n; e++) if (g->edge[e].op) g->edge[e].to = (int8_t)(NAV_OP0 + g->edge[e].op - 1);   // a modulation of an operator: to its box
+    for (int k = 0; k < NAV_OPS; k++) {
+        g->node[NAV_OP0 + k] = (nav_node_t){NODE_OP, -1, 0, 0, (int16_t)lroundf(left + (float)o->x[k]), (int16_t)lroundf(top + (float)o->y[k])};
+        for (int t = 0; t < k; t++) if (wires.into[t] >> k & 1) add_edge(g, NAV_OP0 + k, NAV_OP0 + t, EDGE_AUDIO);
+        if (k == wires.feedback) add_edge(g, NAV_OP0 + k, NAV_OP0 + k, EDGE_AUDIO);
+        if (!(wires.carriers >> k & 1)) continue;
+        for (int e = 0; e < n; e++) if (g->edge[e].from == NAV_VOICE && g->edge[e].kind == EDGE_AUDIO) add_edge(g, NAV_OP0 + k, g->edge[e].to, EDGE_AUDIO);
     }
 }
 

@@ -15,6 +15,7 @@ extern "C" {
 
 #define DX7_OPS            6
 #define DX7_FACTORY_COUNT  128
+#define DX7_INIT           DX7_FACTORY_COUNT   // the patch after them: INIT (dx7_init)
 #define DX7_ALGORITHMS     32
 #define DX7_NAME_LEN       12
 
@@ -25,6 +26,8 @@ typedef struct {
     float    fixed_hz;     // 0 = follow the note (ratio mode), > 0 = fixed frequency
     uint8_t  eg_l[4];      // envelope levels 0..99
     uint32_t eg_t[4];      // envelope stage times in ms
+    uint8_t  vel;          // how much the velocity moves the level, 0..100 % (a factory patch: 0)
+    uint8_t  key;          // how much the level falls up the keyboard, 0..100 %
 } dx7_op_t;
 
 typedef struct {
@@ -33,17 +36,26 @@ typedef struct {
     float    feedback;     // 0..1 (operator feedback amount)
     uint32_t rel_ms;       // release tail of the whole voice
     dx7_op_t op[DX7_OPS];  // op[0] = operator 1 ... op[5] = operator 6
+    float    bright;       // -1..1: every modulator's level down or up together, DX7_BRIGHT_LEVELS at most
+    float    time;         // -1..1: every envelope shorter or longer together, 8 times at most
+    uint8_t  mute;         // the operators that do not play, a bit each (bit 0 = operator 1)
 } dx7_patch_t;
 
 extern const dx7_patch_t dx7_factory[DX7_FACTORY_COUNT];    // generated: dx7_factory.c
 
 void dx7_load_factory(dx7_patch_t *p, int index);           // copies a factory patch for editing
 
+#define DX7_BRIGHT_LEVELS 32
+bool dx7_is_carrier(const dx7_patch_t *p, int op);          // heard (not a modulator) in the patch's algorithm
+bool dx7_modulates(const dx7_patch_t *p, int op, int to);   // op goes into `to` (itself: the feedback) in the patch's algorithm
+int  dx7_level_now(const dx7_patch_t *p, int op);           // the level it plays at: its own, with Bright; muted 0
+void dx7_init(dx7_patch_t *p);                              // a blank patch: operator 1 alone, a plain sine
+
 static inline float dx7_ratio(const dx7_op_t *o) { return o->coarse + o->fine; }
 
 /* ---- editing: same adjust / format shape as the other parameter sets (dir = +1 / -1) ---- */
 
-typedef enum { DXP_LEVEL, DXP_COARSE, DXP_FINE, DXP_FIXED, DXP_COUNT } dx7_op_param_t;
+typedef enum { DXP_LEVEL, DXP_COARSE, DXP_FINE, DXP_FIXED, DXP_VEL, DXP_KEY, DXP_COUNT } dx7_op_param_t;
 typedef enum { DXE_LEVEL, DXE_TIME } dx7_eg_field_t;
 
 bool        dx7_op_adjust(dx7_patch_t *p, int op, dx7_op_param_t id, int dir);
@@ -61,14 +73,14 @@ void dx7_feedback_format(const dx7_patch_t *p, char *out, size_t n);
  * v = DXG_* (patch-wide). get / set work on 0..1 without walking steps, so reading a value never changes it (the knob catch measures
  * with get); set returns true when the value changed. steps = the positions a knob tells apart over the range. */
 typedef enum { DXV_LEVEL, DXV_COARSE, DXV_FINE, DXV_FIXED, DXV_EG_L1, DXV_EG_L2, DXV_EG_L3, DXV_EG_L4, DXV_EG_T1, DXV_EG_T2, DXV_EG_T3, DXV_EG_T4,
-               DXV_COUNT } dx7_value_t;
+               DXV_VEL, DXV_KEY, DXV_COUNT } dx7_value_t;            // (saved in macros: append only)
 enum { DX7_GLOBAL_OP = DX7_OPS };
-enum { DXG_ALGO, DXG_FB, DXG_COUNT };
+enum { DXG_ALGO, DXG_FB, DXG_BRIGHT, DXG_TIME, DXG_COUNT };
 
 bool        dx7_value_valid(int op, int v);
 bool        dx7_value_adjust(dx7_patch_t *p, int op, int v, int dir);
 void        dx7_value_format(const dx7_patch_t *p, int op, int v, char *out, size_t n);
-const char *dx7_value_label(int op, int v);                 // "Lvl", "Crs", "Fine", "Fix", "L1".."L4", "T1".."T4", "Algo", "Fb"
+const char *dx7_value_label(int op, int v);                 // "Lvl", "Ratio", "Fine", "Fix", "L1".."L4", "Atk" "Dec" "Dec2" "Rel" (the times), "Vel", "Key", "Algo", "Fb", "Brt", "Time"
 float       dx7_value_get(const dx7_patch_t *p, int op, int v);
 bool        dx7_value_set(dx7_patch_t *p, int op, int v, float x);
 int         dx7_value_steps(int op, int v);

@@ -2,6 +2,20 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: FM has its own screens (ADR-058)
+
+- **The six operators are on the map**, wired as the algorithm, with the effects under them. Green operators are heard, violet ones modulate, grey ones are
+  muted. R1 to R3 on an operator are its level, its ratio and its decay.
+- **The FM box over them is the whole sound**: R1 Bright (every modulator's level together), R2 Time (every envelope shorter or longer), R3 feedback. Its menu has
+  the patch, the algorithm and **Init**, a plain sine to start a sound from.
+- **An operator's menu**: Edit, Mute, Copy, Paste, Add mod.
+- **One page per operator**: its envelope and its values. Left / right on the title goes to the next operator. On the envelope, left / right picks a point and R1 / R2 set
+  its level and time.
+- **OPERATORS**, the FM box's second page, lists the six with their levels, ratios and envelopes.
+- **Vel and Key on each operator**: how much the velocity moves its level, and how much it falls up the keyboard.
+- **Modulators reach the FM voice**: an LFO, an envelope, a motion sequencer ... on the pitch, the feedback, and each operator's level and ratio.
+- Presets made before sound the same.
+
 ## 2026-12-12: the sequencer's types: Euclid, Snake, Chess, Tree (ADR-057)
 
 - **SEQUENCER has a type** (encoder B on its second line, or the first row of SEQ SETUP). Each type has its own notes, its own picture and its own

@@ -152,8 +152,10 @@ typedef struct {
     int      scope_at;         // an oscillator's page: the rack id + 1 of the oscillator the scope taps (synth_ui_scope_tick); 0: none
     uint32_t scope_n, scope_ms;   // ... the tap's sample count when last looked at, the clock of the last live frame
     bool     scope_live;       // ... it played since the last frame: the picture is the live signal (else the rendered one)
-    int  fm_op;            // FM editor: selected operator 0..5
+    int  fm_op;            // FM editor: selected operator 0..5 (the SOUND tab's Op row)
     int  fm_pt;            // FM editor: selected envelope point 0..3
+    uint8_t fm_lat;        // ... what a push on the envelope latched of it (ui->latched): 0 its level, 1 its time
+    bool fm_from_list;     // an operator's page opened from the OPERATORS list: Back goes back to it
     int  ms_lane;          // motion sequencer pages: selected lane 0..3 and step
     int  ms_step;
     int  eg_pt;            // EG page: selected point 0..3
@@ -203,7 +205,7 @@ typedef struct {
     int     knob_val[SYNTH_UI_CATCH_KNOBS];       // last physical position of each knob (0..INPUT_VALUE_MAX), -1 = not moved yet
     float   knob_norm[SYNTH_UI_CATCH_KNOBS];      // what each knob drives, 0..1, as the last catch refresh measured it (-1 unknown): its LED
     uint8_t focus_id;                             // the focused module (the one last selected on the map): R1..R3 drive it from every screen;
-                                                  // SYNTH_UI_FOCUS_VOICE: the FM / Strings / Input voice (synth_ui_node_r_target)
+                                                  // SYNTH_UI_FOCUS_VOICE: the FM / Strings / Input voice, SYNTH_UI_FOCUS_OP0 + k an operator (synth_ui_node_r_target)
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
@@ -358,8 +360,10 @@ bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K
 // R1..R3 (2026-11-27): the focused module's 3 values (its tile's, synth_ui_map_shown) from every screen, with the catch (ui->knob_*[COL + k]).
 // While its page is open (2026-12-04): the values of the page on show (synth_ui_node_page_r_target).
 #define SYNTH_UI_FOCUS_VOICE 0xFD                                   // (no module has that id: they are numbered 1..RACK_MAX)
+#define SYNTH_UI_FOCUS_OP0   0xF0                                   // ... FM's operators, 0xF0 + k
+uint8_t synth_ui_own_key(int node);                                  // a node that is not a module (the voice, an operator): its focus_id
 int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the voice)
-// What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Algo Fb; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
+// What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Bright, Time, Fb, an operator (NAV_OP0 + k) Lvl, Ratio, Dec; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t);
 bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the voice while on the map
 // What R(k+1) drives on the node page on show (scr_node.c, page_knobs): 1 = *t, 0 = nothing in that place, -1 = no page open, or one with no

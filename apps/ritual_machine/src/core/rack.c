@@ -470,6 +470,50 @@ int rack_find(const rack_t *r, int id) {
 // A cable's end: a slot, or the graph's fixed ends (RACK_OUT, RACK_VOICE); and back.
 int rack_find_end(const rack_t *r, int id) { return id == RACK_ID_OUT ? RACK_OUT : id == RACK_ID_VOICE ? RACK_VOICE : rack_find(r, id); }
 static int id_of(const rack_t *r, int end) { return end == RACK_OUT ? RACK_ID_OUT : end == RACK_VOICE ? RACK_ID_VOICE : r->slot[end].id; }
+
+// A modulation's target (rack.h VP_*): the voice's parameters, in the units of depth of the modules'.
+int rack_target(const rack_t *r, int id) { return id == RACK_ID_VOICE ? (!r->fx && synth_type_is_fm(r->cfg.type) ? RACK_VOICE : RACK_NONE) : rack_find(r, id); }
+static int target_params(const rack_t *r, int to) { return to == RACK_VOICE ? VP_COUNT : to >= 0 ? info[r->slot[to].type].nparams : 0; }
+bool rack_target_takes(const rack_t *r, int to) { return to == RACK_VOICE ? rack_target(r, RACK_ID_VOICE) == RACK_VOICE : to >= 0 && to < r->count && target_params(r, to) > 0; }
+const char *rack_target_param(const rack_t *r, int to, int param) {
+    if (to != RACK_VOICE) return to >= 0 ? rack_param_name((module_type_t)r->slot[to].type, param) : "?";
+    return param == VP_PITCH ? "Pit" : param == VP_FB ? "Fb" : param < VP_RATIO1 ? "Lvl" : param < VP_COUNT ? "Ratio" : "?";
+}
+void rack_target_name(const rack_t *r, int to, int param, char *buf, int n) {
+    if (to >= 0) rack_slot_name(r, to, buf, n);
+    else if (to != RACK_VOICE) snprintf(buf, (size_t)n, "--");
+    else if (rack_vp_op(param) < 0) snprintf(buf, (size_t)n, "FM");
+    else snprintf(buf, (size_t)n, "OP%d", rack_vp_op(param) + 1);
+}
+// The next parameter of a target: a module's, around; of the voice, the other one of FM (pitch, feedback) or of that operator (level, ratio).
+static int next_param(const rack_t *r, int to, int param, int dir) {
+    if (to != RACK_VOICE) { const int n = target_params(r, to); return n > 0 ? ((param + dir) % n + n) % n : 0; }
+    return rack_vp_op(param) < 0 ? (param == VP_PITCH ? VP_FB : VP_PITCH) : param < VP_RATIO1 ? param + DX7_OPS : param - DX7_OPS;
+}
+
+int rack_mods(const rack_t *r, rack_mod_t *out, int max) {
+    int n = 0;
+    for (int i = 0; i < r->count; i++) {
+        const rack_slot_t *s = &r->slot[i];
+        if (s->type == MOD_MSEQ) {
+            const ms_pattern_t *p = rack_ms_const(r, i);
+            for (int l = 0; l < MS_LANES && n < max; l++) {
+                const int to = p->lane[l].tgt_id ? rack_target(r, p->lane[l].tgt_id) : RACK_NONE;
+                if (to != RACK_NONE) out[n++] = (rack_mod_t){(int8_t)i, (int8_t)to, p->lane[l].tgt_param, -1, (int8_t)l};
+            }
+            continue;
+        }
+        const int to = rack_can_target((module_type_t)s->type) && s->tgt_id ? rack_target(r, s->tgt_id) : RACK_NONE;
+        if (to != RACK_NONE && n < max) out[n++] = (rack_mod_t){(int8_t)i, (int8_t)to, s->tgt_param, -1, -1};
+    }
+    for (int k = 0; k < r->n_cables && n < max; k++) {
+        if (r->cable[k].kind != CABLE_MOD) continue;
+        const int from = rack_find(r, r->cable[k].from), to = rack_target(r, r->cable[k].to);
+        if (from != RACK_NONE && to != RACK_NONE) out[n++] = (rack_mod_t){(int8_t)from, (int8_t)to, r->cable[k].param, (int8_t)k, -1};
+    }
+    return n;
+}
+
 static bool end_ok(const rack_t *r, int end) { return (end >= 0 && end < r->count) || end == RACK_OUT || end == RACK_VOICE; }
 
 bool rack_slot_is_mod(const rack_t *r, int slot) {
@@ -930,21 +974,28 @@ void rack_cycle_target(rack_t *r, int slot, int dir) {
     rack_slot_t *s = &r->slot[slot];
     if (!rack_can_target((module_type_t)s->type)) return;
     // candidates: 0 = none, then every other module that takes modulation, in slot order (what the map's Connect offers: rack_mod_can)
-    int cur = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;   // slot index or none
-    int n = r->count;
-    int pos = cur + 1;                     // 0 = none, 1..n = slot+1
+    const int cur = s->tgt_id ? rack_target(r, s->tgt_id) : RACK_NONE;
+    const bool fm = rack_target(r, RACK_ID_VOICE) == RACK_VOICE;
+    const int last = r->count, n = last + (fm ? 1 + DX7_OPS : 0);
+    int pos = cur == RACK_VOICE ? last + 2 + rack_vp_op(s->tgt_param) : cur + 1;   // 0 = none, 1..last = slot + 1, then FM, OP1 .. OP6
     for (int k = 0; k <= n; k++) {
         pos = (pos + dir + n + 1) % (n + 1);
         if (pos == 0) { s->tgt_id = 0; s->tgt_param = 0; depth_reset(r, slot); return; }
+        if (pos > last) {
+            s->tgt_id = RACK_ID_VOICE;
+            s->tgt_param = (uint8_t)(pos == last + 1 ? VP_PITCH : VP_LEVEL1 + (pos - last - 2));
+            depth_reset(r, slot);
+            return;
+        }
         if (pos - 1 != slot && rack_param_count((module_type_t)r->slot[pos - 1].type) > 0) { s->tgt_id = r->slot[pos - 1].id; s->tgt_param = 0; depth_reset(r, slot); return; }
     }
 }
 
 bool rack_set_target(rack_t *r, int slot, int target, int param) {
-    if (slot < 0 || slot >= r->count || target < 0 || target >= r->count || slot == target) return false;
+    if (slot < 0 || slot >= r->count || !rack_target_takes(r, target) || slot == target) return false;
     rack_slot_t *s = &r->slot[slot];
-    if (!rack_can_target((module_type_t)s->type) || param < 0 || param >= info[r->slot[target].type].nparams) return false;
-    s->tgt_id = r->slot[target].id;
+    if (!rack_can_target((module_type_t)s->type) || param < 0 || param >= target_params(r, target)) return false;
+    s->tgt_id = (uint8_t)id_of(r, target);
     s->tgt_param = (uint8_t)param;
     depth_reset(r, slot);
     return true;
@@ -971,10 +1022,9 @@ bool rack_unlink(rack_t *r, int slot) {
 
 void rack_cycle_param(rack_t *r, int slot, int dir) {
     rack_slot_t *s = &r->slot[slot];
-    int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
+    const int ti = s->tgt_id ? rack_target(r, s->tgt_id) : RACK_NONE;
     if (!rack_can_target((module_type_t)s->type) || ti == RACK_NONE) return;
-    int n = info[r->slot[ti].type].nparams;
-    s->tgt_param = (uint8_t)((s->tgt_param + dir + n) % n);
+    s->tgt_param = (uint8_t)next_param(r, ti, s->tgt_param, dir);
     depth_reset(r, slot);
 }
 
@@ -988,11 +1038,11 @@ void rack_describe(const rack_t *r, int slot, char *buf, int n) {
     rack_slot_name(r, slot, me, sizeof me);
     if (!rack_can_target((module_type_t)s->type)) { snprintf(buf, n, "%s %s", me, info[s->type].name); return; }
     if (s->type == MOD_OSC && !s->tgt_id) { snprintf(buf, n, "%s %s", me, info[s->type].name); return; }
-    int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
+    int ti = s->tgt_id ? rack_target(r, s->tgt_id) : RACK_NONE;
     if (ti == RACK_NONE) { snprintf(buf, n, "%s > (no target)", me); return; }
     char tg[8];
-    rack_slot_name(r, ti, tg, sizeof tg);
-    snprintf(buf, n, "%s > %s %s", me, tg, info[r->slot[ti].type].plong[s->tgt_param]);
+    rack_target_name(r, ti, s->tgt_param, tg, sizeof tg);
+    snprintf(buf, n, "%s > %s %s", me, tg, ti == RACK_VOICE ? rack_target_param(r, ti, s->tgt_param) : info[r->slot[ti].type].plong[s->tgt_param]);
 }
 
 /* ---------------- modulation depth units ---------------- */
@@ -1040,12 +1090,14 @@ int rack_depth_index(module_type_t t) {
     }
 }
 
-static const depth_unit_t *unit_of(const rack_t *r, int slot) {
-    const rack_slot_t *s = &r->slot[slot];
-    int ti = s->tgt_id ? rack_find(r, s->tgt_id) : RACK_NONE;
-    const depth_unit_t *u = ti == RACK_NONE ? NULL : rack_depth_unit((module_type_t)r->slot[ti].type, s->tgt_param);
+// (the voice's: its pitch and an operator's ratio in semitones, its feedback and a level in % of the whole range)
+const depth_unit_t *rack_target_unit(const rack_t *r, int id, int param) {
+    const int to = id ? rack_target(r, id) : RACK_NONE;
+    const depth_unit_t *u = to == RACK_NONE ? NULL : to != RACK_VOICE ? rack_depth_unit((module_type_t)r->slot[to].type, param)
+                            : param == VP_PITCH || param >= VP_RATIO1 ? &du_pitch : &du_pct;
     return u ? u : &du_plain;
 }
+static const depth_unit_t *unit_of(const rack_t *r, int slot) { return rack_target_unit(r, r->slot[slot].tgt_id, r->slot[slot].tgt_param); }
 
 static bool adjust_in(float *v, const depth_unit_t *u, int dir) {
     float nv = *v + (float)dir * fine_lin_step(u->step, u->decimals);
@@ -1093,7 +1145,7 @@ int rack_audio_cable(const rack_t *r, int from, int to, int port) {
 
 int rack_mod_targets(const rack_t *r, int slot) {
     const rack_slot_t *s = &r->slot[slot];
-    int n = s->tgt_id && rack_find(r, s->tgt_id) != RACK_NONE;
+    int n = s->tgt_id && rack_target(r, s->tgt_id) != RACK_NONE;
     for (int k = 0; k < r->n_cables; k++) n += r->cable[k].kind == CABLE_MOD && r->cable[k].from == s->id;
     return n;
 }
@@ -1185,13 +1237,13 @@ bool rack_cable_cycle_port(rack_t *r, int k, int dir) {
 bool rack_mod_can(const rack_t *r, int from, int to, char *why, int n) {
     char name[8] = "";
     if (to >= 0 && to < r->count) rack_slot_name(r, to, name, sizeof name);
-    if (from < 0 || from >= r->count || to < 0 || to >= r->count) return says(why, n, "No module there", name);
+    if (from < 0 || from >= r->count || ((to < 0 || to >= r->count) && !(to == RACK_VOICE && rack_target_takes(r, to)))) return says(why, n, "No module there", name);
     if (from == to) return says(why, n, "Pick another module", name);
     if (!rack_can_target((module_type_t)r->slot[from].type)) return says(why, n, "It modulates nothing", name);
-    if (rack_param_count((module_type_t)r->slot[to].type) <= 0) return says(why, n, "%s takes no modulation", name);
+    if (!rack_target_takes(r, to)) return says(why, n, "%s takes no modulation", name);
     if (rack_mod_targets(r, from) >= RACK_MOD_MAX) return says(why, n, "6 targets at most", name);
     if (r->slot[from].tgt_id && r->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
-    if (r->slot[from].type == MOD_FOLLOW && info[r->slot[to].type].audio && rack_slot_is_shared(r, to) && !rack_slot_is_shared(r, from)) {
+    if (to >= 0 && r->slot[from].type == MOD_FOLLOW && info[r->slot[to].type].audio && rack_slot_is_shared(r, to) && !rack_slot_is_shared(r, from)) {
         // a target that runs once makes the follower run once: its per-voice sources then need a voice bus
         rack_t *t = (rack_t *)r;                                                 // (added and taken out again: r is unchanged)
         if (t->n_cables >= RACK_CABLES) return says(why, n, "No room for more cables", name);
@@ -1206,9 +1258,9 @@ bool rack_mod_can(const rack_t *r, int from, int to, char *why, int n) {
 bool rack_mod_connect(rack_t *r, int from, int to, int param) {
     if (!rack_mod_can(r, from, to, NULL, 0)) return false;
     rack_slot_t *s = &r->slot[from];
-    if (!s->tgt_id || rack_find(r, s->tgt_id) == RACK_NONE) return rack_set_target(r, from, to, param);   // its first target
-    const depth_unit_t *u = rack_depth_unit((module_type_t)r->slot[to].type, param);
-    r->cable[r->n_cables++] = (rack_cable_t){CABLE_MOD, s->id, r->slot[to].id, (uint8_t)param, u ? u->def : 1.0f};
+    if (!s->tgt_id || rack_target(r, s->tgt_id) == RACK_NONE) return rack_set_target(r, from, to, param);   // its first target
+    if (param < 0 || param >= target_params(r, to)) return false;
+    r->cable[r->n_cables++] = (rack_cable_t){CABLE_MOD, s->id, (uint8_t)id_of(r, to), (uint8_t)param, rack_target_unit(r, id_of(r, to), param)->def};
     return true;
 }
 
@@ -1221,13 +1273,10 @@ void rack_cable_remove(rack_t *r, int k) {
 void rack_cable_cycle_param(rack_t *r, int k, int dir) {
     if (k < 0 || k >= r->n_cables || r->cable[k].kind != CABLE_MOD) return;
     rack_cable_t *c = &r->cable[k];
-    const int ti = rack_find(r, c->to);
-    if (ti == RACK_NONE) return;
-    const int n = info[r->slot[ti].type].nparams;
-    if (n <= 0) return;
-    c->param = (uint8_t)((c->param + dir + n) % n);
-    const depth_unit_t *u = rack_depth_unit((module_type_t)r->slot[ti].type, c->param);
-    c->amt = u ? u->def : 1.0f;
+    const int ti = rack_target(r, c->to);
+    if (ti == RACK_NONE || !rack_target_takes(r, ti)) return;
+    c->param = (uint8_t)next_param(r, ti, c->param, dir);
+    c->amt = rack_target_unit(r, c->to, c->param)->def;
 }
 
 void rack_target_remove(rack_t *r, int slot) {
@@ -1248,10 +1297,7 @@ void rack_target_remove(rack_t *r, int slot) {
 static const depth_unit_t du_level = {"", 0, 1, 0.05f, 1, 2};
 
 static const depth_unit_t *cable_unit(const rack_t *r, const rack_cable_t *c) {
-    if (c->kind == CABLE_AUDIO) return &du_level;
-    const int ti = rack_find(r, c->to);
-    const depth_unit_t *u = ti == RACK_NONE ? NULL : rack_depth_unit((module_type_t)r->slot[ti].type, c->param);
-    return u ? u : &du_plain;
+    return c->kind == CABLE_AUDIO ? &du_level : rack_target_unit(r, c->to, c->param);
 }
 
 bool rack_cable_adjust(rack_t *r, int k, int dir) {
@@ -1290,15 +1336,11 @@ static void depth_reset(rack_t *r, int slot) {
 
 bool rack_ms_depth_adjust(const rack_t *r, int slot, ms_lane_t *l, int dir) {
     (void)slot;
-    int ti = l->tgt_id ? rack_find(r, l->tgt_id) : RACK_NONE;
-    const depth_unit_t *u = ti == RACK_NONE ? NULL : rack_depth_unit((module_type_t)r->slot[ti].type, l->tgt_param);
-    return adjust_in(&l->depth, u ? u : &du_plain, dir);
+    return adjust_in(&l->depth, rack_target_unit(r, l->tgt_id, l->tgt_param), dir);
 }
 
 void rack_ms_depth_format(const rack_t *r, ms_lane_t *l, char *out, int n) {
-    int ti = l->tgt_id ? rack_find(r, l->tgt_id) : RACK_NONE;
-    const depth_unit_t *u = ti == RACK_NONE ? NULL : rack_depth_unit((module_type_t)r->slot[ti].type, l->tgt_param);
-    format_in(l->depth, u ? u : &du_plain, out, n);
+    format_in(l->depth, rack_target_unit(r, l->tgt_id, l->tgt_param), out, n);
 }
 
 /* ---------------- motion sequencer lanes ---------------- */
@@ -1324,7 +1366,7 @@ bool rack_ms_target_ok(module_type_t t, int param) {
 void rack_ms_cycle_target(rack_t *r, int slot, int lane, int dir) {
     ms_lane_t *l = &rack_ms(r, slot)->lane[lane];
     // candidates: 0 = none, then (module, parameter) pairs in slot order
-    int cand[1 + RACK_MAX * 3][2], n = 1, cur = 0;
+    int cand[1 + RACK_MAX * 4 + VP_COUNT][2], n = 1, cur = 0;
     cand[0][0] = 0; cand[0][1] = 0;
     for (int i = 0; i < r->count; i++) {
         if (i == slot) continue;
@@ -1335,22 +1377,25 @@ void rack_ms_cycle_target(rack_t *r, int slot, int lane, int dir) {
             n++;
         }
     }
+    for (int g = -1; rack_target(r, RACK_ID_VOICE) == RACK_VOICE && g < DX7_OPS; g++)   // FM: its voice's two, then each operator's
+        for (int k = 0; k < 2; k++) {
+            const int p = g < 0 ? k : VP_LEVEL1 + g + k * DX7_OPS;
+            cand[n][0] = RACK_ID_VOICE; cand[n][1] = p;
+            if (l->tgt_id == RACK_ID_VOICE && l->tgt_param == p) cur = n;
+            n++;
+        }
     cur = (cur + dir + n) % n;
     l->tgt_id = (uint8_t)cand[cur][0];
     l->tgt_param = (uint8_t)cand[cur][1];
-    {
-        const int ti = l->tgt_id ? rack_find(r, l->tgt_id) : RACK_NONE;
-        const depth_unit_t *u = ti == RACK_NONE ? NULL : rack_depth_unit((module_type_t)r->slot[ti].type, l->tgt_param);
-        l->depth = (u ? u : &du_plain)->def;
-    }
+    l->depth = rack_target_unit(r, l->tgt_id, l->tgt_param)->def;
 }
 
 void rack_ms_target_name(const rack_t *r, const ms_lane_t *l, char *buf, int n) {
-    int ti = l->tgt_id ? rack_find(r, l->tgt_id) : RACK_NONE;
+    int ti = l->tgt_id ? rack_target(r, l->tgt_id) : RACK_NONE;
     if (ti == RACK_NONE) { snprintf(buf, n, "--"); return; }
     char nm[8];
-    rack_slot_name(r, ti, nm, sizeof nm);
-    snprintf(buf, n, "%s %s", nm, info[r->slot[ti].type].pshort[l->tgt_param]);
+    rack_target_name(r, ti, l->tgt_param, nm, sizeof nm);
+    snprintf(buf, n, "%s %s", nm, rack_target_param(r, ti, l->tgt_param));
 }
 
 bool rack_ms_adjust_step(ms_lane_t *l, int step, int dir) {

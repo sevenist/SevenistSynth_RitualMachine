@@ -63,7 +63,7 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
         return CFG_REBUILD;
     case CFGP_PATCH:
         v = c->fm_patch + dir;
-        if (v < 0 || v >= FM_PATCH_COUNT) return CFG_UNCHANGED;
+        if (v < 0 || v > DX7_INIT) return CFG_UNCHANGED;          // (INIT after the 128)
         c->fm_patch = (uint8_t)v;
         dx7_load_factory(&c->fm, v);                             // a new patch discards the edits
         return CFG_LIVE;                                         // the FM voices just get the new parameters
@@ -123,7 +123,7 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
 void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, size_t n) {
     switch (id) {
     case CFGP_TYPE:   snprintf(out, n, "%s", type_names[c->type < SYNTH_TYPE_COUNT ? c->type : 0]); break;
-    case CFGP_PATCH:  snprintf(out, n, "DX7 %03d", c->fm_patch + 1); break;
+    case CFGP_PATCH:  if (c->fm_patch == DX7_INIT) snprintf(out, n, "INIT"); else snprintf(out, n, "DX7 %03d", c->fm_patch + 1); break;
     case CFGP_VOICES: snprintf(out, n, "%d", synth_config_voices(c)); break;
     case CFGP_GLIDE:  if (c->glide == 0) snprintf(out, n, "Off"); else snprintf(out, n, "%d ms", glide_ms[c->glide < GLIDE_STEPS ? c->glide : 0]); break;
     case CFGP_LEGATO: snprintf(out, n, "%s", c->legato ? "On" : "Off"); break;

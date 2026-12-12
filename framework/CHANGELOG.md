@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: the FM voice's operators (from the Ritual Machine, its ADR-058)
+
+- **`Dx7`** has parameters that cables move: `DX7_PITCH`, `DX7_FB`, `DX7_LEVEL1` .. and `DX7_RATIO1` .. for each operator, read once a block. Without a cable they
+  cost nothing.
+- **`Dx7OpCfg`**: `vel` (the velocity on the operator's level) and `key` (its level along the keyboard), 0..100 %; `level`, what `gain_q28` was made from; `mute`.
+  All 0 but `level` = the sound as before, bit for bit.
+- **`engine/modules/dx7_wires.h`** (new, header only, C and C++): the 32 algorithms' wiring, moved out of the module, and `dx7_wires()`: who modulates whom, who is heard, who has the feedback.
+
 ## 2026-12-12: the step sequencer's modes
 
 - **`engine/core/seq_paths.h`** (new, header only, C and C++): the Euclidean pulse, the snake's and the chess pieces' paths over a

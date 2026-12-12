@@ -23,7 +23,7 @@
 //   par <wave> <pw> <volume> <filter type> <cutoff> <resonance> <filter env amount>
 //   amp  A D S R Hold ACurve DCurve RCurve          fenv ... (the same)
 //   str <wave> <osc> <lp> <ftype> <detune> <mix> <pw> <level> <lpcut> <lpenv> <lpkey> <fcut> <fres>
-//   fm <algorithm> <feedback> <release ms> <name>      op K <level> <coarse> <fine> <fixed Hz> <4 levels> <4 times ms>
+//   fm <algorithm> <feedback> <release ms> <name>      op K <level> <coarse> <fine> <fixed Hz> <4 levels> <4 times ms> [<vel> <key>]      fmall <mute bits> <bright> <time>
 //   mod <id> <CODE> <row> <para> <penv> <target id> <target param> : <its values>
 //   smp <id> <sample name>                   the file of sampler <id>
 //   ms <pool> <lane> <target id> <target param> <linear> <bipolar> <depth> <active steps, hex> : <16 values>

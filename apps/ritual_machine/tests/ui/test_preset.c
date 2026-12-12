@@ -79,6 +79,25 @@ TEST(patch_text_keeps_fm_and_the_motion_sequences) {
     CHECK_STR(ui_app.rack.cfg.fm.name, "MY BELL 2");
     CHECK_EQ(sound(), h);
 
+    dx7_patch_t *fm = &ui_app.rack.cfg.fm;                               // ADR-058: Vel and Key of an operator, the mutes, Bright, Time
+    fm->op[4].vel = 35; fm->op[5].key = 60; fm->mute = 0x12; fm->bright = -0.5f; fm->time = 0.25f;
+    const int lf = rack_add(&ui_app.rack, MOD_LFO);                      // ... and what modulates the operators
+    CHECK(rack_mod_connect(&ui_app.rack, lf, RACK_VOICE, VP_RATIO1 + 3) && rack_mod_connect(&ui_app.rack, lf, RACK_VOICE, VP_PITCH));
+    CHECK(sound() != h);
+    const uint32_t h3 = sound();
+    static char old[STORAGE_FILE_MAX];
+    memcpy(old, txt, sizeof old);
+    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, "fmall ") && !strstr(old, "fmall "));
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, old));   // a file without them: none, whatever played before
+    CHECK_EQ(sound(), h);
+    CHECK(!fm->mute && fm->bright == 0.0f && fm->time == 0.0f && !fm->op[4].vel && !fm->op[5].key);
+    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    CHECK_EQ(sound(), h3);
+    CHECK_EQ(rack_mod_targets(&ui_app.rack, ui_app.rack.count - 1), 2);
+    CHECK(ui_app.rack.slot[ui_app.rack.count - 1].tgt_id == RACK_ID_VOICE && ui_app.rack.slot[ui_app.rack.count - 1].tgt_param == VP_RATIO1 + 3);
+    CHECK(fm->op[4].vel == 35 && fm->op[5].key == 60 && fm->mute == 0x12 && fm->bright == -0.5f && fm->time == 0.25f);
+
     ui_fresh();                                                          // a motion sequencer: its lanes go with its module
     CHECK(rack_insert_row(&ui_app.rack, ui_app.rack.count, 0, MOD_MSEQ));
     ms_pattern_t *m = rack_ms(&ui_app.rack, ui_app.rack.count - 1);

@@ -3,6 +3,7 @@
 #include "core/synth_config.h"
 #include "core/curves.h"
 #include "core/controls.h"
+#include "core/nav_graph.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -237,10 +238,9 @@ static bool page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, ra
             if (sl->v[MP_SM_SLICE] > (float)slices) sl->v[MP_SM_SLICE] = (float)slices;
         }
         return changed;
-    } else if (graph_is_fm(pg->graph)) {                 // FM pages: the patch's values (live), the envelope point, Patch and Vol
+    } else if (graph_is_fm(pg->graph)) {                 // FM pages: the patch's values (live), Patch and Vol
         fm_row_t r;
         if (!fm_page_row(ui, pg, row, &r)) return false;
-        if (r.selector) { ui->fm_pt = (ui->fm_pt + dir + 4) % 4; return false; }
         if (r.cfg >= 0) {
             const cfg_effect_t fx = synth_config_adjust(&rack->cfg, (cfg_param_id_t)r.cfg, dir);
             if (fx == CFG_REBUILD) ui->rebuild = true;
@@ -336,9 +336,9 @@ static bool knob_new_position(synth_ui_t *ui, int knob, int key, int value) {
 
 // Rows a knob may drive: plain values. Not the ones that select or cycle (targets, motion / sequencer step editors, FM patch, sample file).
 static bool row_is_knobbable(const rack_t *rack, const page_t *pg, int row) {
-    if (graph_is_fm(pg->graph)) {                        // not the envelope point selector, not Patch (a walk would load every patch)
+    if (graph_is_fm(pg->graph)) {                        // not Patch (a walk would load every patch)
         fm_row_t r;
-        return fm_page_row(NULL, pg, row, &r) && !r.selector && r.cfg != CFGP_PATCH;
+        return fm_page_row(NULL, pg, row, &r) && r.cfg != CFGP_PATCH;
     }
     if (pg->graph == GRAPH_SEQ || pg->graph == GRAPH_SEQ_PAT || pg->graph == GRAPH_MS_STEPS || pg->graph == GRAPH_MS_LANE) return false;
     if (pg->graph == GRAPH_EG && row == 1) return false;
@@ -645,7 +645,7 @@ bool ui_page_row_target(const synth_ui_t *ui, const rack_t *rack, const page_t *
     if (row < 1 || row > pg->count) return false;
     fm_row_t r;
     if (graph_is_fm(pg->graph)) {
-        if (!fm_page_row(ui, pg, row, &r) || r.selector) return false;
+        if (!fm_page_row(ui, pg, row, &r)) return false;
         *out = r.cfg >= 0 ? (macro_t){MACRO_CFG, 0, (uint8_t)r.cfg} : (macro_t){MACRO_FM, (uint8_t)r.op, (uint8_t)r.v};
     } else if (pg->slot != GLOBAL_PAGE) {
         *out = (macro_t){MACRO_MODULE, rack->slot[pg->slot].id, (uint8_t)(pg->graph == GRAPH_EG ? 3 * ui->eg_pt + (row - 2) : pg->params[row - 1])};
@@ -995,7 +995,8 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         if (j->node >= 0) {                                       // a node page: on its page, the row it was left on
             const uint8_t row = j->row;
             synth_ui_open_node(ui, rack, j->node, j->def);
-            if (row >= 3) ui->row = row;                          // (an old slot's row 1..2, the pages' first rows: the first value row)
+            if (row >= 3 && !(j->node >= NAV_OP0 && j->def >= GP_FM_ENV_BASE)) ui->row = row;   // (an old slot's row 1..2, the pages' first
+                                                                  // rows: the first value row; an operator's old envelope page: its envelope)
             return false;
         }
         if (!j->in_rack) ui_leave_menu(ui, rack);                // a main view page: as leaving the menu (the rack's edits applied)

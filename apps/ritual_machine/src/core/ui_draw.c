@@ -425,10 +425,9 @@ void draw_synth_info(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const rac
 static const char *fm_row_text(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row, char *val, int n) {
     fm_row_t r;
     if (!fm_page_row(ui, pg, row, &r)) { snprintf(val, (size_t)n, "?"); return "?"; }
-    if (r.selector) { snprintf(val, (size_t)n, "%d/4", (ui->fm_pt & 3) + 1); return "Pt"; }
     if (r.cfg >= 0) { synth_config_format(&rack->cfg, (cfg_param_id_t)r.cfg, val, (size_t)n); return synth_config_label((cfg_param_id_t)r.cfg); }
     dx7_value_format(&rack->cfg.fm, r.op, r.v, val, (size_t)n);
-    if (pg->graph == GRAPH_FM_ENV) return r.v >= DXV_EG_T1 ? "Time" : "Lvl";
+    if (pg->graph == GRAPH_FM_OP && r.v >= DXV_EG_L1 && r.v <= DXV_EG_T4) return r.v >= DXV_EG_T1 ? "Time" : "Level";   // (the point's)
     return dx7_value_label(r.op, r.v);
 }
 
@@ -483,14 +482,14 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
         label = "Reset";
         snprintf(val, (size_t)n, "All");
     } else if (ms && (pg->params[i] == PRM_TGT || pg->params[i] == PRM_TPRM)) {
-        const int ti = ms->tgt_id ? rack_find(rack, ms->tgt_id) : RACK_NONE;
+        const int ti = ms->tgt_id ? rack_target(rack, ms->tgt_id) : RACK_NONE;
         if (pg->params[i] == PRM_TGT) {
             label = "Tgt";
-            if (ti == RACK_NONE) snprintf(val, (size_t)n, "--"); else rack_slot_name(rack, ti, val, n);
+            rack_target_name(rack, ti, ms->tgt_param, val, n);
         } else {
             label = "Prm";
             if (ti == RACK_NONE) snprintf(val, (size_t)n, "--");
-            else snprintf(val, (size_t)n, "%s", rack_param_name((module_type_t)rack->slot[ti].type, ms->tgt_param));
+            else snprintf(val, (size_t)n, "%s", rack_target_param(rack, ti, ms->tgt_param));
         }
     } else if (ms) {
         label = rack_slot_mparam_label(ms, pg->params[i]);
@@ -686,8 +685,7 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
         case GRAPH_SEQ_CFG: draw_seq_cfg(g, st, box, seq); break;
         case GRAPH_SEQ_PAT: draw_seq_pat(g, st, box, ui, seq); break;
         case GRAPH_FM:      draw_algo(g, box, &rack->cfg.fm, -1); break;                                   // the operator tree
-        case GRAPH_FM_OP:   draw_algo(g, box, &rack->cfg.fm, pg->def - GP_FM_OP_BASE); break;               // ... with this operator marked
-        case GRAPH_FM_ENV:  draw_eg_editor(g, box, &rack->cfg.fm.op[pg->def - GP_FM_ENV_BASE], ui->fm_pt & 3); break;
+        case GRAPH_FM_OP:   draw_eg_editor(g, box, &rack->cfg.fm, pg->def - GP_FM_OP_BASE, ui_on_fm_env(ui) ? ui->fm_pt & 3 : -1); break;
         default: break;
     }
 }

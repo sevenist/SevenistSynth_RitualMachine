@@ -49,8 +49,19 @@ VIEW: RACK                                   // home
         Env trig    // only when Para is on
       Disconnect all
       Delete
+    // FM: the voice is a block: the FM box over its six operators, wired as the algorithm (green: heard, violet: modulates)
+    an FM operator -> NODE MENU
+      Edit          -> OPn
+      Mute
+      Copy          // every value of it
+      Paste         // once one was copied
+      Add mod       // on its level; Prm: its ratio
     the voice node (FM / Strings / Input) -> NODE MENU
       Edit          -> NODE PAGE
+      Patch         // FM only; left/right
+      Algo          // FM only; left/right
+      Init          // FM only; a plain sine
+      Add mod       // FM only; on the pitch; Prm: the feedback
       Insert
       Audio to
       route 1..n    // left/right: level; push: remove
@@ -65,9 +76,14 @@ VIEW: RACK                                   // home
         Reset
       Sampler only: File -> SAMPLE BROWSER   // left/right: the samples in use
     NODE PAGE (the voice)
-      FM:      FM SYNTH, OP1, OP1 ENV ... OP6, OP6 ENV
+      FM:      FM SYNTH (Patch, Algo, Vol, Bright, Time, Fb)
+               OPERATORS    // a row per operator; left/right: its level; push -> OPn
       Strings: STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
       Input:   INPUT
+    OPn (one FM operator)                    // Back: the map, on the operator (or OPERATORS, when it came from there)
+      < OPn >       // left/right: the next operator
+      the envelope  // left/right: the point; push: its level, then its time, then neither
+      Lvl, Ratio, Fine, Vel, Key, Fix
     PICK list                                // choosing a module type
 
   SOUND                                      // also: COG on the map

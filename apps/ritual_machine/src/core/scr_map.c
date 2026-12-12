@@ -15,6 +15,11 @@
 // user, 2026-12-05): up from a node of the top layer reaches it, a push opens SOUND (the preset's rows on top: Load, Save ...), whose Back
 // comes back to it; down or right from it, the top node.
 //
+// FM (ADR-058): the voice is a block of boxes that floats as one node: its six operators wired as the algorithm (nav_ops_place), green what
+// is heard (a carrier), violet what only modulates, grey a muted one, and over them the FM box, the whole sound (Bright, Time, Fb on R1..R3;
+// its menu has the patch and the algorithm). An operator is a node like the others: R1..R3 are its Lvl, Ratio and decay, its menu Edit (its
+// page), Mute, Copy, Paste.
+//
 // A declarative screen (see ui_screen.h) with its own joystick move (`move`):
 //   - the nodes are elements 0..NAV_NODES-1, element i = node i of nav_graph.h (slot i, the OUT, the two "+", the voice), placed by layout()
 //     where they float (nav_place: in layers down the signal, pulled by their cables, never overlapping); the strip under the map is a
@@ -46,16 +51,16 @@
 // The menu's items (an element's arg): the node's (any zoom), a cable just made; MAP_K0 + k the module's cable k out, MAP_KI0 + k its In
 // (a cable into a Mixer: which input).
 enum { MAP_EDIT = 100, MAP_INSERT, MAP_ADDMOD, MAP_CONNECT, MAP_AUDIO, MAP_PARA, MAP_PENV, MAP_UNLINK, MAP_DELETE, MAP_FPRM, MAP_FDPTH,
-       MAP_CPRM, MAP_CAMT, MAP_CPORT, MAP_K0 = 120, MAP_KI0 = 140 };
+       MAP_CPRM, MAP_CAMT, MAP_CPORT, MAP_K0 = 120, MAP_KI0 = 140, MAP_PATCH = 160, MAP_ALGO, MAP_INIT, MAP_MUTE, MAP_COPY, MAP_PASTE };
 #define OUT_MAX     (RACK_AUDIO_MAX + RACK_MOD_MAX)
 // ... in their order on screen
-static const int k_items[] = {MAP_EDIT, MAP_INSERT, MAP_ADDMOD, MAP_CONNECT, MAP_AUDIO,
+static const int k_items[] = {MAP_EDIT, MAP_PATCH, MAP_ALGO, MAP_INIT, MAP_MUTE, MAP_COPY, MAP_PASTE, MAP_INSERT, MAP_ADDMOD, MAP_CONNECT, MAP_AUDIO,
                               MAP_K0, MAP_KI0, MAP_K0 + 1, MAP_KI0 + 1, MAP_K0 + 2, MAP_KI0 + 2, MAP_K0 + 3, MAP_KI0 + 3, MAP_K0 + 4, MAP_KI0 + 4,
                               MAP_K0 + 5, MAP_KI0 + 5, MAP_K0 + 6, MAP_KI0 + 6, MAP_K0 + 7, MAP_KI0 + 7, MAP_K0 + 8, MAP_KI0 + 8,
                               MAP_K0 + 9, MAP_KI0 + 9,
                               MAP_PARA, MAP_PENV, MAP_UNLINK, MAP_DELETE, MAP_FPRM, MAP_FDPTH, MAP_CPRM, MAP_CPORT, MAP_CAMT};
 #define N_ITEMS ((int)(sizeof k_items / sizeof k_items[0]))
-enum { E_INFO = NAV_NODES, E_M0, E_COG = E_M0 + 34, E_COUNT };
+enum { E_INFO = NAV_NODES, E_M0, E_COG = E_M0 + 40, E_COUNT };
 // ui->map_act: the node's menu open; a cable choosing its target (modulation, audio); a first target's Prm / Dpth; a cable's own; Insert
 // placing the new module
 enum { MAP_ACT_NONE, MAP_ACT_MENU, MAP_ACT_PICK, MAP_ACT_PARAM, MAP_ACT_PICK_AUDIO, MAP_ACT_CABLE, MAP_ACT_PLACE };
@@ -83,7 +88,22 @@ static int g_level = 1;                  // the zoom + 1 the force graph is laid
 static metrics_t g_fm = {NODE_W, NODE_H, 22, true};   // ... and its sizes
 
 static bool on_graph(const nav_node_t *n) { return n->kind != NODE_NONE && n->kind != NODE_PLUS; }
-static bool has_page(const nav_node_t *n) { return n->kind == NODE_VOICE; }                            // (the synth's own: a push opens it)
+static bool has_page(const nav_node_t *n) { return n->kind == NODE_VOICE || n->kind == NODE_OP; }      // (the synth's own: a push opens it)
+
+// FM's operators (nav_ops_place) at a level (the zoom + 1) with its boxes; NULL: no FM voice on the map. Up to zoom 0 every algorithm fits
+// the screen's width.
+static bool has_ops(const rack_t *r) { return synth_type_is_fm(r->cfg.type) && !r->fx; }
+static const nav_ops_t *ops_at(const rack_t *r, int level, const metrics_t *m) {
+    static nav_ops_t o;
+    static int algo, at = -1, w, h;
+    static const int gap[3] = {4, 8, 12}, down[3] = {6, 8, 12};
+    if (!has_ops(r)) return NULL;
+    if (algo != r->cfg.fm.algorithm || at != level || w != m->tile_w || h != m->tile_h) {
+        algo = r->cfg.fm.algorithm; at = level; w = m->tile_w; h = m->tile_h;
+        nav_ops_place(&o, algo, level < 2 ? 119 : 0, w, h, gap[level], down[level]);
+    }
+    return &o;
+}
 
 // The graph of the rack on show in nav_place's layers (28 x 14 tiles 4 px apart: where a new graph starts before it floats, and Insert's
 // places). The graph is rebuilt at every use (24 modules: cheap, and nothing to keep in step with the rack); its layers are only worked
@@ -117,6 +137,13 @@ static const nav_graph_t *graph(const ui_ctx_t *c) {
         if (g_force_set) { x = g_force.on[i] ? g_force.x[i] : g_force.cx; y = g_force.on[i] ? g_force.y[i] : g_force.cy; }
         n->x = (int16_t)lroundf(x - (float)g_m.tile_w / 2);
         n->y = (int16_t)lroundf(y - (float)g_m.tile_h / 2);
+    }
+    const nav_ops_t *o = ops_at(c->rack, g_level, &g_m);
+    if (o) {
+        const nav_node_t *v = &p->node[NAV_VOICE];
+        const bool on = g_force_set && g_force.on[NAV_VOICE];
+        nav_add_ops(&floating, c->rack, o, on ? g_force.x[NAV_VOICE] : (float)v->x + (float)g_m.tile_w / 2,
+                    on ? g_force.y[NAV_VOICE] : (float)v->y + (float)g_m.tile_h / 2, g_m.tile_w, g_m.tile_h);
     }
     return &floating;
 }
@@ -185,13 +212,21 @@ static void force_springs(const nav_graph_t *g, const rack_t *r) {
             const rack_slot_t *s = &r->slot[ed->from];
             const depth_unit_t *u = s->type == MOD_MSEQ ? NULL : rack_depth_unit((module_type_t)r->slot[ed->to].type, s->tgt_param);
             k = s->type == MOD_OSC || (u && !strcmp(u->unit, "st")) ? nav_tune.strong : nav_tune.weak;
+        } else if (ed->to == NAV_VOICE) {                                          // (FM's voice: one for all a modulator does to it)
+            bool again = false;
+            for (int p = 0; p < e; p++) again |= g->edge[p].from == ed->from && g->edge[p].to == ed->to && g->edge[p].kind == EDGE_MOD;
+            if (again) continue;
+            k = nav_tune.weak;
         }
         nav_force_mod(&g_force, ed->from, ed->to, k);
     }
 }
 
-// The level's numbers (nav_tune): its cables' length, its push, its boxes and the gap between them.
-static void force_params(void) {
+// The level's numbers (nav_tune): its cables' length, its push, its boxes and the gap between them; the voice's room (FM: its operators).
+static void force_params(const rack_t *r) {
+    const nav_ops_t *o = ops_at(r, g_level, &g_fm);
+    g_force.wide[NAV_VOICE] = o ? (float)(o->half - g_fm.tile_w / 2) : 0;
+    g_force.up[NAV_VOICE] = o ? (float)(o->up - g_fm.tile_h / 2) : 0;
     const int lv = g_level;
     const float w = (float)g_fm.tile_w + nav_tune.gap[lv];
     g_force.rest = nav_tune.rest[lv];
@@ -204,7 +239,7 @@ static void force_params(void) {
 static bool g_cam_snap = true;           // the view goes straight to its place at the next frame (a new graph)
 
 // The graph spread or drawn in to another level's boxes (about its centre), its numbers taken, set moving: a zoom.
-static void force_rescale(int level, const metrics_t *m) {
+static void force_rescale(int level, const metrics_t *m, const rack_t *r) {
     const float sx = ((float)m->tile_w + nav_tune.gap[level]) / ((float)g_fm.tile_w + nav_tune.gap[g_level]);
     const float sy = ((float)m->tile_h + nav_tune.gap[level]) / ((float)g_fm.tile_h + nav_tune.gap[g_level]);
     for (int i = 0; i < NAV_NODES; i++) {
@@ -214,7 +249,7 @@ static void force_rescale(int level, const metrics_t *m) {
         g_force.vx[i] = g_force.vy[i] = 0;
     }
     g_level = level; g_fm = *m;
-    force_params();
+    force_params(r);
     nav_force_go(&g_force);
 }
 
@@ -235,7 +270,7 @@ static void force_spawn(const nav_graph_t *p, const rack_t *r) {
     }
     const float cx = x1 >= x0 ? (x0 + x1) / 2 : 0, cy = y1 >= y0 ? (y0 + y1) / 2 : 0;
     nav_force_init(&g_force, cx, cy, 1, 1, 1, 1);
-    force_params();
+    force_params(r);
     for (int i = 0; i < NAV_NODES; i++) {
         g_force_key[i] = key_of(p, r, i);
         if (on_graph(&p->node[i])) nav_force_put(&g_force, i, ((float)p->node[i].x + 14) * sx, ((float)p->node[i].y + 7) * sy);
@@ -243,7 +278,7 @@ static void force_spawn(const nav_graph_t *p, const rack_t *r) {
     force_springs(p, r);
     nav_force_settle(&g_force);
     if (level != g_level || m.tile_w != g_fm.tile_w || m.tile_h != g_fm.tile_h) {
-        force_rescale(level, &m);
+        force_rescale(level, &m, r);
         nav_force_settle(&g_force);
     }
     g_force_set = true;
@@ -266,10 +301,12 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
         return;
     }
     bool went = false;                                                             // set going again: the 750 ms start over
-    if (level != g_level || g_fm.tile_h != m->tile_h) { force_rescale(level, m); went = true; }   // a zoom: scaled to the new boxes, then it glides
-    if (g_tune_at != nav_tune_gen) {                                               // `force NAME VALUE`: settles again from where it is
+    if (level != g_level || g_fm.tile_h != m->tile_h) { force_rescale(level, m, r); went = true; }   // a zoom: scaled to the new boxes, then it glides
+    const nav_ops_t *o = ops_at(r, g_level, &g_fm);
+    const bool other_algo = o && ((float)(o->half - g_fm.tile_w / 2) != g_force.wide[NAV_VOICE] || (float)(o->up - g_fm.tile_h / 2) != g_force.up[NAV_VOICE]);
+    if (g_tune_at != nav_tune_gen || other_algo) {                                 // `force NAME VALUE`, FM's operators in another shape: settles again from where it is
         g_tune_at = nav_tune_gen;
-        force_params();
+        force_params(r);
         force_springs(p, r);
         nav_force_go(&g_force);
         went = true;
@@ -355,7 +392,7 @@ static bool placing(const synth_ui_t *ui) { return ui->map_act == MAP_ACT_PLACE;
 /* ---------------- the nodes ---------------- */
 
 static bool node_shown(const ui_ctx_t *c) {                    // (on the graph, a module just added too, which the next frame gives its place)
-    return on_graph(&placed_graph(c)->node[c->arg]);
+    return graph(c)->node[c->arg].kind != NODE_NONE;
 }
 static bool node_enabled(const ui_ctx_t *c) {                  // (behind the menu they are drawn, not visited; a module being placed keeps the cursor)
     return !c->ui->rack_menu && node_shown(c) && (!placing(c->ui) || c->arg == c->ui->row - 1);
@@ -375,6 +412,15 @@ static bool cog_enabled(const ui_ctx_t *c);
 static int first_param(module_type_t t) {
     for (int p = 0; p < rack_param_count(t); p++) if (rack_depth_unit(t, p)) return p;
     return 0;
+}
+
+// What a modulation made on a node goes to: a module, FM's voice (its pitch first) or an operator (its level first); RACK_NONE: nothing there.
+static int mod_end(const rack_t *r, int node, int *param) {
+    *param = 0;
+    if (node >= 0 && node < RACK_MAX && node < r->count) { *param = first_param((module_type_t)r->slot[node].type); return node; }
+    if (!has_ops(r) || (node != NAV_VOICE && (node < NAV_OP0 || node >= NAV_OP0 + NAV_OPS))) return RACK_NONE;
+    *param = node == NAV_VOICE ? VP_PITCH : VP_LEVEL1 + node - NAV_OP0;
+    return RACK_VOICE;
 }
 
 // The menu on `node` with only the new modulation's parameter and depth (cable: its own, its index + 1; 0: the module's first target), or
@@ -412,7 +458,10 @@ static void pick_target(const ui_ctx_t *c) {
     const nav_node_t *n = &graph(c)->node[c->arg];
     const int src_node = ui->map_src - 1, src = src_node == NAV_VOICE ? RACK_VOICE : src_node;
     const bool audio = ui->map_act == MAP_ACT_PICK_AUDIO;
-    const int to = n->kind == NODE_MODULE ? n->slot : audio && n->kind == NODE_OUT ? RACK_OUT : RACK_NONE;   // (audio: the OUT too)
+    int prm = 0;
+    const int to = n->kind == NODE_MODULE ? n->slot : audio ? (n->kind == NODE_OUT ? RACK_OUT : RACK_NONE)   // (audio: the OUT too)
+                   : n->kind == NODE_OP || n->kind == NODE_VOICE ? mod_end(c->rack, c->arg, &prm) : RACK_NONE;   // (Mod to: FM's box, an operator)
+    if (!audio && to >= 0) prm = first_param((module_type_t)c->rack->slot[to].type);
     if (to == RACK_NONE) {
         char name[8];
         node_label(c, c->arg, name, sizeof name);
@@ -424,7 +473,7 @@ static void pick_target(const ui_ctx_t *c) {
     if (audio ? !rack_audio_can(c->rack, src, to, port < 0 ? 0 : port, ui->rack_msg, sizeof ui->rack_msg)
               : !rack_mod_can(c->rack, src, to, ui->rack_msg, sizeof ui->rack_msg)) return;
     const bool is_first = !audio && rack_mod_targets(c->rack, src) == 0;
-    if (audio ? !rack_audio_connect(c->rack, src, to, port) : !rack_mod_connect(c->rack, src, to, first_param((module_type_t)c->rack->slot[to].type))) return;
+    if (audio ? !rack_audio_connect(c->rack, src, to, port) : !rack_mod_connect(c->rack, src, to, prm)) return;
     ui->rack_dirty = true;
     cable_menu(c, src_node, is_first ? 0 : c->rack->n_cables);
 }
@@ -542,6 +591,7 @@ static void open_page(synth_ui_t *ui, int node) {
     ui->map_at = (uint8_t)(node + 1);
     ui->map_page = 0;
     ui->map_pick = false;
+    ui->fm_from_list = false;
     ui->latched = false;
     ui->row = 5;                                               // the node page's first value row (scr_node.c: element 4)
 }
@@ -610,16 +660,19 @@ static void node_label(const ui_ctx_t *c, int node, char *out, int n) {
     const nav_node_t *nd = &graph(c)->node[node];
     if (nd->kind == NODE_OUT) snprintf(out, (size_t)n, "OUT");
     else if (nd->kind == NODE_VOICE) snprintf(out, (size_t)n, "%s", synth_type_is_fm(c->rack->cfg.type) ? "FM" : synth_type_is_input(c->rack->cfg.type) ? "IN" : "STR");
+    else if (nd->kind == NODE_OP) snprintf(out, (size_t)n, "OP%d", node - NAV_OP0 + 1);
     else if (nd->kind == NODE_PLUS) snprintf(out, (size_t)n, "+");
     else if (nd->kind == NODE_MODULE) rack_slot_name(c->rack, nd->slot, out, n);
     else out[0] = 0;
 }
 
 // A node's label on the map: a module's number and code together, "12OC" (the user, 2026-12-05: the same text at every size, no space);
-// the OUT, the voice's type.
+// the OUT, the voice's type, an operator.
+static uint8_t g_node_w[NAV_NODES];      // a narrower box's width, 0: the zoom's (node_widths)
 static void map_label(const ui_ctx_t *c, int node, char *out, int n) {
     const nav_node_t *nd = &graph(c)->node[node];
     if (nd->kind == NODE_MODULE) snprintf(out, (size_t)n, "%d%s", c->rack->slot[nd->slot].id, rack_type_code((module_type_t)c->rack->slot[nd->slot].type));
+    else if (nd->kind == NODE_OP && g_node_w[node]) snprintf(out, (size_t)n, "%d", node - NAV_OP0 + 1);   // (a narrow box: the number alone)
     else node_label(c, node, out, n);
 }
 
@@ -628,6 +681,11 @@ static ui_colour_t node_family(const ui_ctx_t *c, int node) {
     if (nd->kind == NODE_OUT) return UC_OUT;
     if (nd->kind == NODE_VOICE) return UC_SRC;
     if (nd->kind == NODE_PLUS) return UC_DIM;
+    if (nd->kind == NODE_OP) {                                  // heard, only modulating, muted
+        const dx7_patch_t *p = &c->rack->cfg.fm;
+        const int k = node - NAV_OP0;
+        return p->mute >> k & 1 ? UC_DIM : dx7_is_carrier(p, k) ? UC_SRC : UC_SHP;
+    }
     return ui_family((module_type_t)c->rack->slot[nd->slot].type);
 }
 
@@ -679,20 +737,22 @@ static bool voice_on_map(const rack_t *rack) {                                  
     return synth_type_has_voice(rack->cfg.type) && !rack->fx;
 }
 
+uint8_t synth_ui_own_key(int node) { return (uint8_t)(node >= NAV_OP0 ? SYNTH_UI_FOCUS_OP0 + (node - NAV_OP0) : SYNTH_UI_FOCUS_VOICE); }
+
 bool synth_ui_node_has_page(const rack_t *rack, int node) {
-    return (node >= 0 && node < rack->count) || (node == NAV_VOICE && voice_on_map(rack));
+    return (node >= 0 && node < rack->count) || (node == NAV_VOICE && voice_on_map(rack)) || (node >= NAV_OP0 && node < NAV_OP0 + NAV_OPS && has_ops(rack));
 }
 
-// The voice's values on its wide tile, R1..R3's (fixed: the rest is on its page). FM: Algo and Fb (an operator's values depend on the algorithm). Strings: Det, then the filter's Cut and Res (the voice LP can be off).
+// The voice's values on its wide tile, R1..R3's (fixed: the rest is on its page). FM: Bright, Time and Fb, an operator's Lvl, Ratio and decay. Strings: Det, then the filter's Cut and Res (the voice LP can be off).
 // Input: Lvl and Gain (the jack, the channel and Rec are choices: its page).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t) {
     if (k < 0 || k >= RACK_SHOWN || !synth_ui_node_has_page(rack, node) || node < RACK_MAX) return false;
     static const uint8_t str[RACK_SHOWN] = {P_STR_DETUNE, P_STR_FCUT, P_STR_FRES};
-    static const uint8_t fm[RACK_SHOWN] = {DXG_ALGO, DXG_FB, 0}, in[RACK_SHOWN] = {P_IN_LEVEL, P_IN_GAIN, 0};
-    if (synth_type_is_strings(rack->cfg.type)) *t = (macro_t){MACRO_GLOBAL, 0, str[k]};
+    static const uint8_t fm[RACK_SHOWN] = {DXG_BRIGHT, DXG_TIME, DXG_FB}, op[RACK_SHOWN] = {DXV_LEVEL, DXV_COARSE, DXV_EG_T2}, in[RACK_SHOWN] = {P_IN_LEVEL, P_IN_GAIN, 0};
+    if (node >= NAV_OP0) *t = (macro_t){MACRO_FM, (uint8_t)(node - NAV_OP0), op[k]};
+    else if (synth_type_is_strings(rack->cfg.type)) *t = (macro_t){MACRO_GLOBAL, 0, str[k]};
     else if (synth_type_is_input(rack->cfg.type)) { if (k >= 2) return false; *t = (macro_t){MACRO_GLOBAL, 0, in[k]}; }
-    else if (k < 2) *t = (macro_t){MACRO_FM, DX7_GLOBAL_OP, fm[k]};
-    else return false;
+    else *t = (macro_t){MACRO_FM, DX7_GLOBAL_OP, fm[k]};
     return true;
 }
 
@@ -705,16 +765,16 @@ int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
         else if (ui->map_act == MAP_ACT_NONE) s = ui->row - 1;
     }
     if (s >= 0 && s < rack->count) ui->focus_id = rack->slot[s].id;
-    else if (s == NAV_VOICE && voice_on_map(rack)) ui->focus_id = SYNTH_UI_FOCUS_VOICE;
-    return ui->focus_id && ui->focus_id < SYNTH_UI_FOCUS_VOICE ? rack_find(rack, ui->focus_id) : RACK_NONE;
+    else if (s >= RACK_MAX && synth_ui_node_has_page(rack, s)) ui->focus_id = synth_ui_own_key(s);
+    return ui->focus_id && ui->focus_id < SYNTH_UI_FOCUS_OP0 ? rack_find(rack, ui->focus_id) : RACK_NONE;
 }
 
 int synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t) {
     const int slot = synth_ui_focus_slot(ui, rack);
-    const int node = ui->focus_id == SYNTH_UI_FOCUS_VOICE ? NAV_VOICE : -1;
+    const int node = ui->focus_id == SYNTH_UI_FOCUS_VOICE ? NAV_VOICE : ui->focus_id >= SYNTH_UI_FOCUS_OP0 ? NAV_OP0 + ui->focus_id - SYNTH_UI_FOCUS_OP0 : -1;
     const int page = synth_ui_node_page_r_target(ui, rack, k, t);                  // its page is open: what the page shows
     if (page >= 0) return page;
-    if (node >= 0 && synth_ui_node_has_page(rack, node)) return synth_ui_node_r_target(rack, node, k, t) ? 1 : 0;   // the voice
+    if (node >= 0 && synth_ui_node_has_page(rack, node)) return synth_ui_node_r_target(rack, node, k, t) ? 1 : 0;   // the voice, an operator
     if (slot < 0) return -1;
     int p[RACK_SHOWN];
     synth_ui_map_shown(rack, slot, p);
@@ -747,14 +807,17 @@ static int node_values(const ui_ctx_t *c, int node, uw_bar_t bar[RACK_SHOWN], ch
         }
     } else if (has_page(n)) {                                  // the voice's: what R1..R3 drive
         static const ui_colour_t knob_col[RACK_SHOWN] = {UC_R1, UC_R2, UC_R3};
-        const bool on = c->ui->focus_id == SYNTH_UI_FOCUS_VOICE;
-        *kind = synth_type_is_fm(c->rack->cfg.type) ? "FM synth" : synth_type_is_input(c->rack->cfg.type) ? "input" : "strings";
+        const bool on = c->ui->focus_id == synth_ui_own_key(node), fm = has_ops(c->rack);   // (FM's always in colour, as a module's)
+        static char algo[12];
+        if (fm) snprintf(algo, sizeof algo, "algo %d", c->rack->cfg.fm.algorithm);
+        *kind = n->kind == NODE_OP ? "operator" : fm ? algo : synth_type_is_input(c->rack->cfg.type) ? "input" : "strings";
         macro_t t;
         for (; k < RACK_SHOWN && synth_ui_node_r_target(c->rack, node, k, &t); k++) {
             synth_ui_target_short(c->rack, &t, lbl[k], sizeof lbl[k]);
+            if (t.kind == MACRO_FM && n->kind == NODE_OP && t.prm == DXV_COARSE) snprintf(lbl[k], sizeof lbl[k], "Rat");   // (the tile's column)
             float knob = -1.0f;                                  // focused: R1..R3 drive them; not caught yet, a tick
             if (on && synth_ui_r_knob_caught(c->ui, c->rack, k, &knob)) knob = -1.0f;
-            bar[k] = (uw_bar_t){lbl[k], synth_ui_target_peek(c->params, c->seq, c->rack, &t), on ? knob_col[k] : UC_BG, knob};
+            bar[k] = (uw_bar_t){lbl[k], synth_ui_target_peek(c->params, c->seq, c->rack, &t), on || fm ? knob_col[k] : UC_BG, knob};
         }
     } else if (n->kind == NODE_OUT) *kind = "the output";
     return k;
@@ -764,10 +827,14 @@ static gui_rect_t g_view;                // the map's part of the screen (layout
 
 // Zoom 0: a node's box as wide as its values need (1 or 2: the strip for those alone; the user, 2026-12-06), about the middle of its
 // place; 0 if it keeps the full width (3 values, none, other zooms). Set by layout for the frame (tile_at, the cables, the drawing).
-static uint8_t g_node_w[NAV_NODES];
 static void node_widths(const ui_ctx_t *c) {
     for (int i = 0; i < NAV_NODES; i++) {
         g_node_w[i] = 0;
+        if (i >= NAV_OP0 && g_zoom <= 0 && graph(c)->node[i].kind == NODE_OP) {     // an operator: its row's width
+            const int w = ops_at(c->rack, g_level, &g_m)->wide[i - NAV_OP0];
+            if (w != g_m.tile_w) g_node_w[i] = (uint8_t)w;
+            continue;
+        }
         if (g_zoom != 0 || graph(c)->node[i].kind == NODE_NONE) continue;
         uw_bar_t bar[RACK_SHOWN];
         char lbl[RACK_SHOWN][8];
@@ -815,8 +882,31 @@ static gui_rect_t tile_at(const nav_graph_t *gr, int i) {
 // to the boxes, so it leaves and arrives straight. e: the cable's edge, -1 for one still being chosen (alone on its ports).
 static int mid_x(const nav_graph_t *gr, int i) { const gui_rect_t r = tile_at(gr, i); return r.x + r.w / 2; }
 static int mid_y(const nav_graph_t *gr, int i) { const gui_rect_t r = tile_at(gr, i); return r.y + r.h / 2; }
-static bool drawn(const nav_graph_t *gr, const nav_edge_t *ed) { return gr->node[ed->from].kind != NODE_NONE && gr->node[ed->to].kind != NODE_NONE; }
+static bool drawn(const nav_graph_t *gr, const nav_edge_t *ed) { return nav_edge_shown(gr, ed); }
 static bool ranks_before(int u, int i, int v, int j) { return u < v || (u == v && i < j); }
+// A straight piece of a cable, and a modulation into an operator with others of its row in the way: over them, between two rows, then
+// down into its top (a: the modulator's side, b: the operator's box, n: how many come that way before it).
+static void cable_piece(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t kind, bool bright) {
+    const int x[4] = {x0, x0 + (x1 - x0) / 3, x1 - (x1 - x0) / 3, x1}, y[4] = {y0, y0 + (y1 - y0) / 3, y1 - (y1 - y0) / 3, y1};
+    uw_curve(g, x, y, kind, bright);
+}
+static bool op_lane(u8g2_t *g, const nav_graph_t *gr, int to, gui_rect_t b, int x0, int y0, int s, int n, uw_cable_t kind, bool bright) {
+    int edge = s > 0 ? b.x : b.x + b.w;                          // the row's end on the modulator's side
+    for (int k = NAV_OP0; k < NAV_OP0 + NAV_OPS; k++) {
+        const gui_rect_t t = tile_at(gr, k);
+        if (k == to || gr->node[k].kind != NODE_OP || t.y != tile_at(gr, to).y) continue;
+        if (s > 0 && t.x < edge) edge = t.x;
+        if (s < 0 && t.x + t.w > edge) edge = t.x + t.w;
+    }
+    if (edge == (s > 0 ? b.x : b.x + b.w) || (edge - x0) * s < 0) return false;
+    const int lane = b.y - 3 - n % 2 * 2, tx = s > 0 ? b.x + b.w / 4 + n * 3 : b.x + b.w * 3 / 4 - n * 3;
+    const int l = (edge - x0) * s / 2 < 4 ? 4 : (edge - x0) * s / 2;
+    const int x[4] = {x0, x0 + s * l, edge - s * l, edge}, y[4] = {y0, y0, lane, lane};
+    uw_curve(g, x, y, kind, bright);
+    cable_piece(g, edge, lane, tx, lane, kind, bright);
+    cable_piece(g, tx, lane, tx, b.y - 1, kind, bright);
+    return true;
+}
 static void cable_draw(u8g2_t *g, const nav_graph_t *gr, int e, int from, int to, bool mod, uw_cable_t kind, bool bright) {
     const int f = g_zoom > 0 && ui_colour(g) ? 1 : 0;          // (zoom 1 in colour: the tiles' frames, 1 px out: the cable meets them)
     const gui_rect_t a = gui_rect(tile_at(gr, from).x - f, tile_at(gr, from).y - f, tile_at(gr, from).w + 2 * f, tile_at(gr, from).h + 2 * f);
@@ -828,7 +918,7 @@ static void cable_draw(u8g2_t *g, const nav_graph_t *gr, int e, int from, int to
             ko = ki = 0;
             for (int t = 0; t < gr->n_edges; t++) {
                 const nav_edge_t *q = &gr->edge[t];
-                if (q->kind == EDGE_MOD || !drawn(gr, q)) continue;
+                if (q->kind == EDGE_MOD || q->from == q->to || !drawn(gr, q)) continue;
                 if (q->from == from) { ko++; jo += ranks_before(mid_x(gr, q->to), t, mid_x(gr, to), e); }
                 if (q->to == to) { ki++; ji += ranks_before(mid_x(gr, q->from), t, mid_x(gr, from), e); }
             }
@@ -850,12 +940,26 @@ static void cable_draw(u8g2_t *g, const nav_graph_t *gr, int e, int from, int to
             }
         }
         x[0] = s > 0 ? a.x + a.w : a.x - 1; y[0] = a.y + a.h / 2;
+        if (to >= NAV_OP0 && op_lane(g, gr, to, b, x[0], y[0], s, j, kind, bright)) return;
         x[3] = s > 0 ? b.x - 1 : b.x + b.w; y[3] = b.y + b.h * (j + 1) / (k + 1);
         int l = (x[3] - x[0]) * s / 2;
         l = l < 4 ? 4 : l;
         x[1] = x[0] + s * l; y[1] = y[0]; x[2] = x[3] - s * l; y[2] = y[3];
     }
     uw_curve(g, x, y, kind, bright);
+}
+
+// An operator that modulates itself: a line out of its bottom, round its left side, into its top.
+static void feedback_draw(u8g2_t *g, gui_rect_t r, bool bright) {
+    const int f = g_zoom > 0 && ui_colour(g) ? 1 : 0, in = r.w / 4, out = g_zoom < 0 ? 3 : 4, d = 3;
+    const int x0 = r.x - f - out, x1 = r.x + in, y0 = r.y - f - d, y1 = r.y + r.h + f + d - 1;
+    ui_ink(g, bright ? UC_MOD : UC_MOD_DIM);
+    const int x[6] = {x1, x1, x0, x0, x1, x1}, y[6] = {r.y, y0, y0, y1, y1, r.y + r.h - 1};
+    for (int i = 0; i < 5; i++) {
+        int ax = x[i], ay = y[i], bx = x[i + 1], by = y[i + 1];
+        if (gui_clip_line_to(g, &ax, &ay, &bx, &by)) u8g2_DrawLine(g, (u8g2_uint_t)ax, (u8g2_uint_t)ay, (u8g2_uint_t)bx, (u8g2_uint_t)by);   // (no wrap-around)
+    }
+    ui_ink(g, UC_TEXT);
 }
 
 // The selected node: the cursor's, or the one the menu is open on; -1 for none (the cog).
@@ -873,8 +977,9 @@ static void cables_draw(u8g2_t *g, const ui_ctx_t *c, const nav_graph_t *gr, int
         for (int e = 0; e < gr->n_edges; e++) {
             const nav_edge_t *ed = &gr->edge[e];
             if ((ed->kind == EDGE_MOD) != (pass == 1) || !drawn(gr, ed)) continue;
-            const bool mine = sel >= 0 && (ed->from == sel || ed->to == sel);
+            const bool mine = sel >= 0 && (ed->from == sel || ed->to == sel || (sel == NAV_VOICE && ed->from >= NAV_OP0));   // (the FM box: all its operators')
             if ((which == 0 && mine) || (which == 1 && !mine)) continue;
+            if (ed->from == ed->to) { feedback_draw(g, tile_at(gr, ed->from), mine || sel < 0); continue; }
             const uw_cable_t kind = ed->kind == EDGE_MOD ? UW_CABLE_MOD : ed->from == put || ed->to == put ? UW_CABLE_GATE : UW_CABLE_AUDIO;
             cable_draw(g, gr, e, ed->from, ed->to, ed->kind == EDGE_MOD, kind, mine || sel < 0);
         }
@@ -890,6 +995,14 @@ static void cables_draw(u8g2_t *g, const ui_ctx_t *c, const nav_graph_t *gr, int
 static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
     (void)st; (void)rect;
     cables_draw(g, c, graph(c), c->ui->rack_menu ? 2 : 0);
+    if (has_ops(c->rack) && g_zoom <= 0) {                                         // the algorithm, beside the FM box
+        const gui_rect_t r = tile_at(graph(c), NAV_VOICE);
+        char t[12];
+        snprintf(t, sizeof t, "algo %d", c->rack->cfg.fm.algorithm);
+        u8g2_SetClipWindow(g, g_view.x, g_view.y, g_view.x + g_view.w, g_view.y + g_view.h);
+        uw_text(g, r.x + r.w + 5, r.y + (r.h + u8g2_GetAscent(g)) / 2, t, UC_DIM);
+        u8g2_SetMaxClipWindow(g);
+    }
     u8g2_SetClipWindow(g, area.x, area.y, area.x + area.w, area.y + area.h);
 }
 
@@ -977,29 +1090,35 @@ static void cable_line(u8g2_t *g, int x, int base, int max_w, cable_item_t *it, 
     }
 }
 
-static void add_item(cable_item_t *it, int *n, char dir, const rack_t *r, int slot, const char *other, int param_of) {
+// (a modulation: `slot` the other end, to (param_of) parameter `param` of target `to`; audio: param -1)
+static void add_item(cable_item_t *it, int *n, char dir, const rack_t *r, int slot, const char *other, int to, int param) {
     if (*n >= CABLES_MAX) return;
     char name[8];
     if (other) snprintf(name, sizeof name, "%s", other); else rack_slot_name(r, slot, name, sizeof name);
-    if (param_of >= 0) snprintf(it[*n], sizeof it[*n], "%c%s %s", dir, name, rack_param_name((module_type_t)r->slot[param_of >> 8].type, param_of & 255));
+    if (param >= 0) snprintf(it[*n], sizeof it[*n], "%c%s %s", dir, name, rack_target_param(r, to, param));
     else snprintf(it[*n], sizeof it[*n], "%c%s", dir, name);
     (*n)++;
 }
-#define PARAM_OF(target_slot, p) (((target_slot) << 8) | (p))
 
 static void cables_of(const ui_ctx_t *c, int node, cable_item_t *au, int *na, cable_item_t *md, int *nm) {
     const nav_graph_t *gr = graph(c);
     const rack_t *r = c->rack;
+    rack_mod_t mods[RACK_MODS_MAX];
+    const int n_mods = rack_mods(r, mods, RACK_MODS_MAX);
     *na = *nm = 0;
     const nav_node_t *nd = &gr->node[node];
     if (nd->kind != NODE_MODULE) {                                                 // the OUT, the voice: their audio edges
+        for (int k = 0; k < n_mods; k++)                                          // (FM's box, an operator: what modulates it)
+            if (mods[k].to == RACK_VOICE && has_ops(r) && (nd->kind == NODE_OP ? node - NAV_OP0 : -1) == rack_vp_op(mods[k].param) && nd->kind != NODE_OUT)
+                add_item(md, nm, '<', r, mods[k].from, NULL, RACK_VOICE, mods[k].param);
         for (int e = 0; e < gr->n_edges; e++) {
             const nav_edge_t *ed = &gr->edge[e];
             if (ed->kind != EDGE_AUDIO || (ed->to != node && ed->from != node)) continue;
+            if (nd->kind != NODE_OP && ed->from >= NAV_OP0) continue;             // (FM's voice as one: "<FM")
             const int o = ed->to == node ? ed->from : ed->to;
             char other[8];
             if (o >= RACK_MAX) node_label(c, o, other, sizeof other);
-            add_item(au, na, ed->to == node ? '<' : '>', r, o < RACK_MAX ? o : 0, o >= RACK_MAX ? other : NULL, -1);
+            add_item(au, na, ed->to == node ? '<' : '>', r, o < RACK_MAX ? o : 0, o >= RACK_MAX ? other : NULL, 0, -1);
         }
         return;
     }
@@ -1013,26 +1132,30 @@ static void cables_of(const ui_ctx_t *c, int node, cable_item_t *au, int *na, ca
         const int e = rack_find_end(r, into ? cb->from : cb->to);
         char other[8];
         if (e == RACK_OUT || e == RACK_VOICE) node_label(c, e == RACK_OUT ? NAV_OUT : NAV_VOICE, other, sizeof other);
-        if (e != RACK_NONE) add_item(au, na, into ? '<' : '>', r, e >= 0 ? e : 0, e >= 0 ? NULL : other, -1);
+        if (e != RACK_NONE) add_item(au, na, into ? '<' : '>', r, e >= 0 ? e : 0, e >= 0 ? NULL : other, 0, -1);
     }
-    (void)gr;
-    for (int j = 0; j < r->count; j++) {                                           // modulation in: first targets, the cables, a sequencer's lanes
-        const rack_slot_t *m = &r->slot[j];
-        if (j != slot && rack_can_target((module_type_t)m->type) && m->tgt_id == id) add_item(md, nm, '<', r, j, NULL, PARAM_OF(slot, m->tgt_param));
-        if (m->type == MOD_MSEQ) {
-            const ms_pattern_t *p = rack_ms_const(r, j);
-            for (int l = 0; p && l < MS_LANES; l++) if (p->lane[l].tgt_id == id) add_item(md, nm, '<', r, j, NULL, PARAM_OF(slot, p->lane[l].tgt_param));
-        }
+    for (int k = 0; k < n_mods; k++)                                               // modulation in: first targets, a sequencer's lanes, the cables
+        if (mods[k].to == slot && mods[k].from != slot) add_item(md, nm, '<', r, mods[k].from, NULL, slot, mods[k].param);
+    for (int k = 0; k < n_mods; k++) {                                             // out: its first target, its cables
+        if (mods[k].from != slot || mods[k].lane >= 0) continue;
+        char other[8];
+        rack_target_name(r, mods[k].to, mods[k].param, other, sizeof other);
+        add_item(md, nm, '>', r, mods[k].to >= 0 ? mods[k].to : 0, other, mods[k].to, mods[k].param);
     }
-    for (int k = 0; k < r->n_cables; k++)
-        if (r->cable[k].kind == CABLE_MOD && r->cable[k].to == id && rack_find(r, r->cable[k].from) != RACK_NONE)
-            add_item(md, nm, '<', r, rack_find(r, r->cable[k].from), NULL, PARAM_OF(slot, r->cable[k].param));
-    const int ti = r->slot[slot].tgt_id ? rack_find(r, r->slot[slot].tgt_id) : RACK_NONE;    // out: its first target, its cables
-    if (rack_can_target((module_type_t)r->slot[slot].type) && ti != RACK_NONE) add_item(md, nm, '>', r, ti, NULL, PARAM_OF(ti, r->slot[slot].tgt_param));
-    for (int k = 0; k < r->n_cables; k++) {
-        const int t = r->cable[k].kind == CABLE_MOD && r->cable[k].from == id ? rack_find(r, r->cable[k].to) : RACK_NONE;
-        if (t != RACK_NONE) add_item(md, nm, '>', r, t, NULL, PARAM_OF(t, r->cable[k].param));
-    }
+}
+
+// The strip's line for FM's nodes: the patch's name, an operator's level and ratio. False: another node.
+static bool fm_line(const rack_t *r, int node, char *out, int n) {
+    if (!has_ops(r) || (node != NAV_VOICE && node < NAV_OP0)) return false;
+    const dx7_patch_t *p = &r->cfg.fm;
+    if (node == NAV_VOICE) { snprintf(out, (size_t)n, "%s", p->name); return true; }
+    const int k = node - NAV_OP0;
+    char ratio[12];
+    if (p->op[k].fixed_hz > 0) dx7_value_format(p, k, DXV_FIXED, ratio, sizeof ratio);
+    else snprintf(ratio, sizeof ratio, "x%.2f", (double)dx7_ratio(&p->op[k]));
+    if (p->mute >> k & 1) snprintf(out, (size_t)n, "muted");
+    else snprintf(out, (size_t)n, "Lvl %d  %s", p->op[k].level, ratio);
+    return true;
 }
 
 #define PLACE_HINT "stick: move  push: here"
@@ -1080,6 +1203,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         const int rh = gui_row_h(g, st), asc = u8g2_GetAscent(g);
         char l1[40], l2[40] = "", in[16], out[16], mod[16];
         if (nd->kind == NODE_OUT) snprintf(l1, sizeof l1, "OUT");
+        else if (nd->kind == NODE_OP) snprintf(l1, sizeof l1, "OP%d: %s", node - NAV_OP0 + 1, dx7_is_carrier(&rk->cfg.fm, node - NAV_OP0) ? "heard" : "modulates");
         else if (nd->kind == NODE_VOICE) snprintf(l1, sizeof l1, "%s", synth_type_is_fm(rk->cfg.type) ? "FM: patch, operators" : synth_type_is_input(rk->cfg.type) ? "Input: jack, gain, level" : "Strings: the voices");
         else rack_describe(rk, nd->slot, l1, sizeof l1);
         ports(c, node, in, out, mod, sizeof in);
@@ -1090,7 +1214,8 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             int na, nm;
             cables_of(c, node, au, &na, md, &nm);
             cable_line(g, r.x + 3, r.y + 2 + asc, r.w - 6, au, na, "no audio", UC_TEXT);
-            if (placing(ui)) uw_text(g, r.x + 3, r.y + 3 + rh + asc, PLACE_HINT, UC_GATE);
+            if (fm_line(rk, node, l2, sizeof l2) && !nm) uw_text(g, r.x + 3, r.y + 3 + rh + asc, l2, UC_DIM);
+            else if (placing(ui)) uw_text(g, r.x + 3, r.y + 3 + rh + asc, PLACE_HINT, UC_GATE);
             else cable_line(g, r.x + 3, r.y + 3 + rh + asc, r.w - 6, md, nm, "no modulation", UC_MOD);   // (1 px lower: the chips apart)
             u8g2_SetMaxClipWindow(g);
             goto menu_box;
@@ -1102,7 +1227,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             uw_text(g, r.x + 3, r.y + 2 + rh + asc, PLACE_HINT, UC_DIM);
         } else {
             if (nd->kind == NODE_MODULE && nd->col < 2) snprintf(l2, sizeof l2, "in %s  out %s", in, out);
-            else if (nd->kind == NODE_VOICE) snprintf(l2, sizeof l2, "its cables: the effects");
+            else if (!fm_line(rk, node, l2, sizeof l2) && nd->kind == NODE_VOICE) snprintf(l2, sizeof l2, "its cables: the effects");
             uw_text(g, r.x + 3, r.y + 2 + rh + asc, l2, UC_TEXT);
         }
         u8g2_SetMaxClipWindow(g);
@@ -1142,11 +1267,34 @@ static void menu_close(const ui_ctx_t *c) {
 static bool menu_on(const ui_ctx_t *c) { return c->ui->rack_menu && c->ui->map_act == MAP_ACT_MENU; }
 
 // Edit: the node's page (scr_node.c), on its values.
-static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && menu_end(c) != RACK_NONE && !c->rack->fx; }
+static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && synth_ui_node_has_page(c->rack, menu_node(c)) && !c->rack->fx; }
 static void edit_activate(const ui_ctx_t *c) {
-    const int node = menu_end(c) != RACK_NONE ? menu_node(c) : -1;
+    const int node = menu_node(c);
+    const bool page = synth_ui_node_has_page(c->rack, node);
     menu_close(c);
-    if (node >= 0) open_page(c->ui, node);
+    if (page) open_page(c->ui, node);
+}
+
+// FM: the FM box's patch and algorithm (left / right); an operator's Mute, Copy and Paste (every value of it; kept until the machine is off).
+static int menu_op(const ui_ctx_t *c) { const int n = menu_node(c); return n >= NAV_OP0 && n < NAV_OP0 + NAV_OPS && has_ops(c->rack) ? n - NAV_OP0 : -1; }
+static dx7_op_t g_op_copy;
+static bool g_op_copied;
+static void op_mute(const ui_ctx_t *c) {
+    c->rack->cfg.fm.mute ^= (uint8_t)(1u << menu_op(c));
+}
+static void op_copy(const ui_ctx_t *c) {
+    g_op_copy = c->rack->cfg.fm.op[menu_op(c)];
+    g_op_copied = true;
+    snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "OP%d copied", menu_op(c) + 1);
+}
+// The FM box's Init: the patch after the 128, a plain sine to start a sound from.
+static void fm_init(rack_t *r) {
+    r->cfg.fm_patch = DX7_INIT;
+    dx7_load_factory(&r->cfg.fm, DX7_INIT);
+}
+static void op_paste(const ui_ctx_t *c) {
+    c->rack->cfg.fm.op[menu_op(c)] = g_op_copy;
+    snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "Pasted on OP%d", menu_op(c) + 1);
 }
 
 // Insert and Add mod: left / right the type, a push adds it. Insert offers what the signal takes: a processor (then its place, moved by the
@@ -1181,9 +1329,9 @@ static bool insert_enabled(const ui_ctx_t *c) {
            insert_fits(c, c->ui->rack_type);
 }
 static bool addmod_enabled(const ui_ctx_t *c) {
-    const int slot = menu_slot(c);
     if (!menu_on(c) || c->rack->fx || c->rack->count >= RACK_MAX) return false;
-    return slot >= 0 && rack_param_count((module_type_t)c->rack->slot[slot].type) > 0 && mod_fits(c, c->ui->mod_type);
+    int prm;
+    return rack_target_takes(c->rack, mod_end(c->rack, menu_node(c), &prm)) && mod_fits(c, c->ui->mod_type);
 }
 
 static void no_room(const ui_ctx_t *c, module_type_t t) { snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "No room for %s there", rack_type_code(t)); }
@@ -1207,18 +1355,23 @@ static void addmod_activate(const ui_ctx_t *c) {
     synth_ui_t *ui = c->ui;
     rack_t *r = c->rack;
     const module_type_t t = (module_type_t)ui->mod_type;
-    const int to = menu_slot(c), m = rack_add(r, t);
+    int prm;
+    const int to = mod_end(r, menu_node(c), &prm), m = rack_add(r, t);
     if (m == RACK_NONE) { no_room(c, t); return; }
     if (!rack_can_target(t)) {                                   // a motion sequencer: its first lane on this module, its LANE page
-        ms_pattern_t *p = to >= 0 ? rack_ms(r, m) : NULL;
-        if (p) { p->lane[0].tgt_id = r->slot[to].id; p->lane[0].tgt_param = (uint8_t)first_param((module_type_t)r->slot[to].type); }
+        ms_lane_t *l = &rack_ms(r, m)->lane[0];
+        if (to != RACK_NONE) {
+            l->tgt_id = to == RACK_VOICE ? RACK_ID_VOICE : r->slot[to].id;
+            l->tgt_param = (uint8_t)prm;
+            l->depth = rack_target_unit(r, l->tgt_id, prm)->def;
+        }
         ui->rack_dirty = true;
         menu_close(c);
         synth_ui_open_node(ui, r, m, 1);
         return;
     }
-    if (to < 0 || !rack_mod_can(r, m, to, ui->rack_msg, sizeof ui->rack_msg) ||   // it modulates this module
-        !rack_mod_connect(r, m, to, first_param((module_type_t)r->slot[to].type))) { rack_delete(r, m); return; }
+    if (to == RACK_NONE || !rack_mod_can(r, m, to, ui->rack_msg, sizeof ui->rack_msg) ||   // it modulates this module (FM's voice, an operator)
+        !rack_mod_connect(r, m, to, prm)) { rack_delete(r, m); return; }
     ui->rack_dirty = true;
     cable_menu(c, m, 0);
 }
@@ -1243,7 +1396,7 @@ static int outs_of(const rack_t *r, int end, out_t *o) {
     const uint8_t id = end == RACK_VOICE ? RACK_ID_VOICE : r->slot[end].id;
     for (int k = 0; k < r->n_cables && n < OUT_MAX; k++) if (r->cable[k].kind == CABLE_AUDIO && r->cable[k].from == id) o[n++] = (out_t){OUT_CABLE, (int8_t)k};
     if (end == RACK_VOICE) return n;
-    if (r->slot[end].tgt_id && rack_find(r, r->slot[end].tgt_id) != RACK_NONE && n < OUT_MAX) o[n++] = (out_t){OUT_FIRST, -1};
+    if (r->slot[end].tgt_id && rack_target(r, r->slot[end].tgt_id) != RACK_NONE && n < OUT_MAX) o[n++] = (out_t){OUT_FIRST, -1};
     for (int k = 0; k < r->n_cables && n < OUT_MAX; k++) if (r->cable[k].kind == CABLE_MOD && r->cable[k].from == id) o[n++] = (out_t){OUT_CABLE, (int8_t)k};
     return n;
 }
@@ -1261,7 +1414,7 @@ static bool out_own(const ui_ctx_t *c, int end, out_t *o) {   // a row of the vo
     if (o->kind != OUT_VOICE) return true;
     return rack_voice_own(c->rack) && out_at(c, end, o) && o->kind == OUT_CABLE;
 }
-// Where a cable row goes: `ti` a slot, RACK_OUT or RACK_NONE, `port` its input (audio); returns whether it is audio.
+// Where a cable row goes: `ti` a slot, RACK_OUT, RACK_VOICE (a modulation of FM's) or RACK_NONE, `port` its input (audio); returns whether it is audio.
 static bool out_dest(const rack_t *r, int end, out_t o, int *ti, int *port) {
     *port = 0;
     if (o.kind == OUT_VOICE) {
@@ -1271,8 +1424,8 @@ static bool out_dest(const rack_t *r, int end, out_t o, int *ti, int *port) {
         *port = o.k < m ? vp[o.k] : 0;
         return true;
     }
-    if (o.kind == OUT_FIRST) { *ti = rack_find(r, r->slot[end].tgt_id); return false; }
-    *ti = rack_find_end(r, r->cable[o.k].to);
+    if (o.kind == OUT_FIRST) { *ti = rack_target(r, r->slot[end].tgt_id); return false; }
+    *ti = r->cable[o.k].kind == CABLE_MOD ? rack_target(r, r->cable[o.k].to) : rack_find_end(r, r->cable[o.k].to);
     *port = r->cable[o.k].param;
     return r->cable[o.k].kind == CABLE_AUDIO;
 }
@@ -1296,7 +1449,8 @@ static void out_label(const ui_ctx_t *c, int end, out_t o, char *out, int n) {
         return;
     }
     const int p = o.kind == OUT_FIRST ? r->slot[end].tgt_param : r->cable[o.k].param;
-    snprintf(out, (size_t)n, ">%s %s", to, ti >= 0 ? rack_param_name((module_type_t)r->slot[ti].type, p) : "");
+    rack_target_name(r, ti, p, to, sizeof to);
+    snprintf(out, (size_t)n, ">%s %s", to, ti != RACK_NONE ? rack_target_param(r, ti, p) : "");
 }
 
 // A cable just made: a first target's parameter and depth (MAP_ACT_PARAM), a cable's own parameter (modulation) and depth or level
@@ -1325,6 +1479,9 @@ static bool item_enabled(const ui_ctx_t *c) {
         case MAP_EDIT:   return edit_enabled(c);
         case MAP_INSERT: return insert_enabled(c);
         case MAP_ADDMOD: return addmod_enabled(c);
+        case MAP_PATCH: case MAP_ALGO: case MAP_INIT: return menu_on(c) && menu_node(c) == NAV_VOICE && has_ops(r);
+        case MAP_MUTE: case MAP_COPY: return menu_on(c) && menu_op(c) >= 0;
+        case MAP_PASTE: return menu_on(c) && menu_op(c) >= 0 && g_op_copied;
         default: break;
     }
     if (!menu_on(c)) return false;
@@ -1359,11 +1516,14 @@ static void item_value(const ui_ctx_t *c, char *out, int n) {
     switch (c->arg) {
         case MAP_INSERT: snprintf(out, (size_t)n, "%s >", rack_type_name((module_type_t)c->ui->rack_type)); return;   // (a type, and a push)
         case MAP_ADDMOD: snprintf(out, (size_t)n, "%s >", rack_type_name((module_type_t)c->ui->mod_type)); return;
+        case MAP_PATCH: snprintf(out, (size_t)n, "%s", r->cfg.fm.name); return;
+        case MAP_ALGO: snprintf(out, (size_t)n, "%d", r->cfg.fm.algorithm); return;
+        case MAP_MUTE: snprintf(out, (size_t)n, "%s", r->cfg.fm.mute >> menu_op(c) & 1 ? "On" : "Off"); return;
         case MAP_PARA: if (slot >= 0) snprintf(out, (size_t)n, "%s", r->slot[slot].para ? "On" : "Off"); return;
         case MAP_PENV: if (slot >= 0) snprintf(out, (size_t)n, "%s", rack_penv_name(r->slot[slot].penv)); return;
         case MAP_FPRM: {
-            const int ti = slot >= 0 && r->slot[slot].tgt_id ? rack_find(r, r->slot[slot].tgt_id) : RACK_NONE;
-            snprintf(out, (size_t)n, "%s", ti != RACK_NONE ? rack_param_name((module_type_t)r->slot[ti].type, r->slot[slot].tgt_param) : "--");
+            const int ti = slot >= 0 && r->slot[slot].tgt_id ? rack_target(r, r->slot[slot].tgt_id) : RACK_NONE;
+            snprintf(out, (size_t)n, "%s", ti != RACK_NONE ? rack_target_param(r, ti, r->slot[slot].tgt_param) : "--");
             return;
         }
         case MAP_FDPTH: if (slot >= 0) rack_depth_format(r, slot, out, n); return;
@@ -1372,8 +1532,8 @@ static void item_value(const ui_ctx_t *c, char *out, int n) {
             const rack_cable_t *cb = new_cable(c);
             if (!cb) return;
             if (c->arg == MAP_CAMT) { rack_cable_format(r, c->ui->map_cable - 1, out, n); return; }
-            const int ti = rack_find(r, cb->to);
-            snprintf(out, (size_t)n, "%s", ti != RACK_NONE ? rack_param_name((module_type_t)r->slot[ti].type, cb->param) : "--");
+            const int ti = rack_target(r, cb->to);
+            snprintf(out, (size_t)n, "%s", ti != RACK_NONE ? rack_target_param(r, ti, cb->param) : "--");
             return;
         }
         default: break;
@@ -1400,6 +1560,11 @@ static bool item_adjust(const ui_ctx_t *c, int dir) {
     switch (c->arg) {
         case MAP_INSERT: ui->rack_type = next_type(c, ui->rack_type, dir, insert_fits); return false;
         case MAP_ADDMOD: ui->mod_type = next_type(c, ui->mod_type, dir, mod_fits); return false;
+        case MAP_PATCH: return synth_config_adjust(&r->cfg, CFGP_PATCH, dir) != CFG_UNCHANGED;
+        case MAP_ALGO:  return dx7_algorithm_adjust(&r->cfg.fm, dir);
+        case MAP_INIT:  if (dir) return false; fm_init(r); menu_close(c); return true;
+        case MAP_MUTE:  op_mute(c); return true;                  // (a push too: EF_PUSH, so the sound changes without being built again)
+        case MAP_PASTE: if (dir) return false; op_paste(c); menu_close(c); return true;
         case MAP_PARA:                                            // either way toggles; refused, the popup says why
             if (slot < 0) return false;
             if (rack_set_para(r, slot, !r->slot[slot].para)) ui->rack_dirty = true;
@@ -1444,6 +1609,10 @@ static void item_activate(const ui_ctx_t *c) {
         case MAP_EDIT:   edit_activate(c); return;
         case MAP_INSERT: insert_activate(c); return;
         case MAP_ADDMOD: addmod_activate(c); return;
+        case MAP_MUTE:   op_mute(c); ui->rack_dirty = true; return;   // (encoder B's push)
+        case MAP_INIT:   fm_init(r); menu_close(c); ui->rack_dirty = true; return;
+        case MAP_COPY:   op_copy(c); menu_close(c); return;
+        case MAP_PASTE:  op_paste(c); menu_close(c); ui->rack_dirty = true; return;
         case MAP_FPRM: case MAP_FDPTH: case MAP_CPRM: case MAP_CAMT: case MAP_CPORT:   // a cable just made: a push keeps it and closes (the user, 2026-12-06:
             menu_close(c);                                              // Back was the only way out, and Back cancels the step before)
             return;
@@ -1484,6 +1653,9 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     switch (c->arg) {
         case MAP_EDIT: label = "Edit"; break;          case MAP_INSERT: label = "Insert"; break;
         case MAP_ADDMOD: label = "Add mod"; break;
+        case MAP_PATCH: label = "Patch"; break;        case MAP_ALGO: label = "Algo"; break;
+        case MAP_MUTE: label = "Mute"; break;          case MAP_COPY: label = "Copy"; break;
+        case MAP_PASTE: label = "Paste"; break;          case MAP_INIT: label = "Init"; break;
         case MAP_CONNECT: label = "Mod to"; break;
         case MAP_AUDIO: label = "Audio to"; break;     case MAP_PARA: label = "Para"; break;
         case MAP_PENV: label = "Env trig"; break;      case MAP_UNLINK: label = "Disconnect all"; break;
@@ -1497,7 +1669,8 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
             if (end != RACK_NONE && out_at(c, end, &o)) out_label(c, end, o, label_buf, sizeof label_buf);
         }
     }
-    const bool button = c->arg == MAP_EDIT || c->arg == MAP_CONNECT || c->arg == MAP_AUDIO || c->arg == MAP_UNLINK || c->arg == MAP_DELETE;
+    const bool button = c->arg == MAP_EDIT || c->arg == MAP_CONNECT || c->arg == MAP_AUDIO || c->arg == MAP_UNLINK || c->arg == MAP_DELETE ||
+                        c->arg == MAP_COPY || c->arg == MAP_PASTE || c->arg == MAP_INIT;
     char val[24] = "";
     if (button) snprintf(val, sizeof val, ">");
     else item_value(c, val, sizeof val);
@@ -1544,13 +1717,24 @@ static void cam_ease(uint32_t now) {
     g_cam_moving = g_cam_x != (float)g_cam_tx || g_cam_y != (float)g_cam_ty;
 }
 
+// The top left of a node's place, where the forces have it now (an operator's, the FM box's: with the voice's).
+static bool corner_of(const rack_t *r, int node, float *x, float *y) {
+    const nav_ops_t *o = node >= NAV_VOICE ? ops_at(r, g_level, &g_fm) : NULL;
+    const int at = node >= NAV_OP0 ? NAV_VOICE : node;
+    if (!g_force.on[at] || (node >= NAV_OP0 && !o)) return false;
+    *x = g_force.x[at] - g_force.hw; *y = g_force.y[at] - g_force.hh;
+    if (o && node == NAV_VOICE) { *x += o->fm_x; *y += o->fm_y; }
+    else if (o) { *x += o->x[node - NAV_OP0]; *y += o->y[node - NAV_OP0]; }
+    return true;
+}
+
 static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
     const int zoom = c->ui->map_zoom < ZOOM_MIN ? ZOOM_MIN : c->ui->map_zoom > ZOOM_MAX ? ZOOM_MAX : c->ui->map_zoom;
     const int focus = c->ui->rack_menu ? c->ui->map_menu - 1 : c->ui->row - 1;
     const bool f_ok = focus >= 0 && focus < NAV_NODES;
     float keep_x = 0, keep_y = 0;                                                  // a zoom: the cursor's node where it was on the screen
-    const bool keep = g_force_set && zoom + 1 != g_level && f_ok && g_force.on[focus];
-    if (keep) { keep_x = g_force.x[focus] - g_force.hw - g_cam_x; keep_y = g_force.y[focus] - g_force.hh - g_cam_y; }
+    const bool keep = g_force_set && zoom + 1 != g_level && f_ok && corner_of(c->rack, focus, &keep_x, &keep_y);
+    if (keep) { keep_x -= g_cam_x; keep_y -= g_cam_y; }
     g_zoom = zoom;
     g_m = metrics(area, g_zoom);
     g_map_w = area.w - 2 * TILE_PAD;
@@ -1563,8 +1747,9 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     const int room = rect[E_INFO].y - 2 - g_map_y;                                 // the map's height on show (the outline under the lowest box)
     rect[E_COG] = gui_rect(area.x, area.y, COG_W, UI_MARKS_H);
     force_update(c, &g_m);
-    if (keep && g_force.on[focus]) {
-        g_cam_x = g_force.x[focus] - g_force.hw - keep_x; g_cam_y = g_force.y[focus] - g_force.hh - keep_y;
+    float at_x, at_y;
+    if (keep && corner_of(c->rack, focus, &at_x, &at_y)) {
+        g_cam_x = at_x - keep_x; g_cam_y = at_y - keep_y;
         g_cam_tx = (int)lroundf(g_cam_x); g_cam_ty = (int)lroundf(g_cam_y);
     }
     const nav_graph_t *p = placed_graph(c), *gr = graph(c);
@@ -1579,12 +1764,15 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     }
     const int f = c->ui->rack_menu ? c->ui->map_menu - 1 : c->ui->row - 1;
     const bool on = f >= 0 && f < NAV_NODES && gr->node[f].kind != NODE_NONE;
+    node_widths(c);
+    gr = graph(c);
     int x0 = 1 << 14, x1 = -(1 << 14), y0 = 1 << 14, y1 = -(1 << 14);
     for (int i = 0; i < NAV_NODES; i++) {
         if (gr->node[i].kind == NODE_NONE) continue;
-        const int x = gr->node[i].x, y = gr->node[i].y;
+        const int in = i >= NAV_OP0 && g_node_w[i] ? (g_m.tile_w - g_node_w[i]) / 2 : 0;   // (an operator's narrower box)
+        const int x = gr->node[i].x + in, y = gr->node[i].y;
         x0 = x < x0 ? x : x0; y0 = y < y0 ? y : y0;
-        x1 = x + g_m.tile_w > x1 ? x + g_m.tile_w : x1; y1 = y + g_m.tile_h > y1 ? y + g_m.tile_h : y1;
+        x1 = x + g_m.tile_w - 2 * in > x1 ? x + g_m.tile_w - 2 * in : x1; y1 = y + g_m.tile_h > y1 ? y + g_m.tile_h : y1;
     }
     if (x1 > x0) {
         follow(&g_cam_tx, x0, x1, g_map_w, on, on ? gr->node[f].x : 0, g_m.tile_w);
@@ -1593,7 +1781,6 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     cam_ease(c->ui->now_ms);
     g_scroll_x = (int)lroundf(g_cam_x);
     g_scroll = (int)lroundf(g_cam_y);
-    node_widths(c);
     for (int i = 0; i < NAV_NODES; i++) {
         const gui_rect_t t = tile_at(gr, i);
         const bool in_view = t.y + t.h > g_view.y && t.y < g_view.y + g_view.h && t.x + t.w > area.x && t.x < area.x + area.w;   // (cut at every edge)
@@ -1614,25 +1801,28 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
 
 #define NODE(i) [i] = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, node_activate, tile_draw, node_enabled, NULL, i, 0, {0}}
 #define N4(i) NODE(i), NODE(i + 1), NODE(i + 2), NODE(i + 3)
-#define ITEM(i, kind, arg) [E_M0 + (i)] = {"", kind, 0, 0, 1, item_value, item_adjust, item_activate, item_draw, item_enabled, NULL, arg, \
-                                      EF_HIDE_WHEN_DISABLED | EF_SCROLL, {0}}
+#define ITEM_F(i, kind, arg, f) [E_M0 + (i)] = {"", kind, 0, 0, 1, item_value, item_adjust, item_activate, item_draw, item_enabled, NULL, arg, \
+                                        EF_HIDE_WHEN_DISABLED | EF_SCROLL | (f), {0}}
+#define ITEM(i, kind, arg) ITEM_F(i, kind, arg, 0)
 static const el_def_t elements[E_COUNT] = {
     N4(0), N4(4), N4(8), N4(12), N4(16), N4(20), NODE(NAV_OUT), NODE(NAV_PLUSM), NODE(NAV_PLUS_MOD), NODE(NAV_VOICE),
+    N4(NAV_OP0), NODE(NAV_OP0 + 4), NODE(NAV_OP0 + 5),
     [E_INFO] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, strip_draw, NULL, NULL, 0, EF_STATIC, {0}},
-    ITEM(0, EL_BUTTON, MAP_EDIT), ITEM(1, EL_DIRECT, MAP_INSERT), ITEM(2, EL_DIRECT, MAP_ADDMOD), ITEM(3, EL_BUTTON, MAP_CONNECT),
-    ITEM(4, EL_BUTTON, MAP_AUDIO), ITEM(5, EL_DIRECT, MAP_K0), ITEM(6, EL_DIRECT, MAP_KI0), ITEM(7, EL_DIRECT, MAP_K0 + 1),
-    ITEM(8, EL_DIRECT, MAP_KI0 + 1), ITEM(9, EL_DIRECT, MAP_K0 + 2), ITEM(10, EL_DIRECT, MAP_KI0 + 2), ITEM(11, EL_DIRECT, MAP_K0 + 3),
-    ITEM(12, EL_DIRECT, MAP_KI0 + 3), ITEM(13, EL_DIRECT, MAP_K0 + 4), ITEM(14, EL_DIRECT, MAP_KI0 + 4),
-    ITEM(15, EL_DIRECT, MAP_K0 + 5), ITEM(16, EL_DIRECT, MAP_KI0 + 5), ITEM(17, EL_DIRECT, MAP_K0 + 6),
-    ITEM(18, EL_DIRECT, MAP_KI0 + 6), ITEM(19, EL_DIRECT, MAP_K0 + 7), ITEM(20, EL_DIRECT, MAP_KI0 + 7),
-    ITEM(21, EL_DIRECT, MAP_K0 + 8), ITEM(22, EL_DIRECT, MAP_KI0 + 8), ITEM(23, EL_DIRECT, MAP_K0 + 9),
-    ITEM(24, EL_DIRECT, MAP_KI0 + 9), ITEM(25, EL_VALUE, MAP_PARA), ITEM(26, EL_VALUE, MAP_PENV), ITEM(27, EL_BUTTON, MAP_UNLINK),
-    ITEM(28, EL_BUTTON, MAP_DELETE), ITEM(29, EL_DIRECT, MAP_FPRM), ITEM(30, EL_DIRECT, MAP_FDPTH), ITEM(31, EL_DIRECT, MAP_CPRM),
-    ITEM(32, EL_DIRECT, MAP_CPORT), ITEM(33, EL_DIRECT, MAP_CAMT),
+    ITEM(0, EL_BUTTON, MAP_EDIT), ITEM(1, EL_DIRECT, MAP_PATCH), ITEM(2, EL_DIRECT, MAP_ALGO), ITEM_F(3, EL_DIRECT, MAP_INIT, EF_PUSH), ITEM_F(4, EL_DIRECT, MAP_MUTE, EF_PUSH), ITEM(5, EL_BUTTON, MAP_COPY),
+    ITEM_F(6, EL_DIRECT, MAP_PASTE, EF_PUSH), ITEM(7, EL_DIRECT, MAP_INSERT), ITEM(8, EL_DIRECT, MAP_ADDMOD), ITEM(9, EL_BUTTON, MAP_CONNECT),
+    ITEM(10, EL_BUTTON, MAP_AUDIO), ITEM(11, EL_DIRECT, MAP_K0), ITEM(12, EL_DIRECT, MAP_KI0), ITEM(13, EL_DIRECT, MAP_K0 + 1),
+    ITEM(14, EL_DIRECT, MAP_KI0 + 1), ITEM(15, EL_DIRECT, MAP_K0 + 2), ITEM(16, EL_DIRECT, MAP_KI0 + 2), ITEM(17, EL_DIRECT, MAP_K0 + 3),
+    ITEM(18, EL_DIRECT, MAP_KI0 + 3), ITEM(19, EL_DIRECT, MAP_K0 + 4), ITEM(20, EL_DIRECT, MAP_KI0 + 4),
+    ITEM(21, EL_DIRECT, MAP_K0 + 5), ITEM(22, EL_DIRECT, MAP_KI0 + 5), ITEM(23, EL_DIRECT, MAP_K0 + 6),
+    ITEM(24, EL_DIRECT, MAP_KI0 + 6), ITEM(25, EL_DIRECT, MAP_K0 + 7), ITEM(26, EL_DIRECT, MAP_KI0 + 7),
+    ITEM(27, EL_DIRECT, MAP_K0 + 8), ITEM(28, EL_DIRECT, MAP_KI0 + 8), ITEM(29, EL_DIRECT, MAP_K0 + 9),
+    ITEM(30, EL_DIRECT, MAP_KI0 + 9), ITEM(31, EL_VALUE, MAP_PARA), ITEM(32, EL_VALUE, MAP_PENV), ITEM(33, EL_BUTTON, MAP_UNLINK),
+    ITEM(34, EL_BUTTON, MAP_DELETE), ITEM(35, EL_DIRECT, MAP_FPRM), ITEM(36, EL_DIRECT, MAP_FDPTH), ITEM(37, EL_DIRECT, MAP_CPRM),
+    ITEM(38, EL_DIRECT, MAP_CPORT), ITEM(39, EL_DIRECT, MAP_CAMT),
     [E_COG] = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, cog_activate, cog_draw, cog_enabled, NULL, 0, 0, {0}},
 };
-_Static_assert(RACK_MAX == 24 && NAV_NODES == RACK_MAX + 4, "N4 x 6 covers the module nodes, then the OUT, the two +, the voice");
-_Static_assert(N_ITEMS == 34 && OUT_MAX == 10 && E_COG == E_M0 + N_ITEMS && E_COUNT == E_COG + 1, "the menu: Edit, Insert, Add mod, Mod to, Audio to, 10 cables each with its In, Para, Env trig, Disconnect all, Delete, Prm, Dpth, Prm, In, Dpth/Lvl");
+_Static_assert(RACK_MAX == 24 && NAV_NODES == RACK_MAX + 10, "N4 x 6 covers the module nodes, then the OUT, the two +, the voice, its operators");
+_Static_assert(N_ITEMS == 40 && OUT_MAX == 10 && E_COG == E_M0 + N_ITEMS && E_COUNT == E_COG + 1, "the menu: Edit, Patch, Algo, Init, Mute, Copy, Paste, Insert, Add mod, Mod to, Audio to, 10 cables each with its In, Para, Env trig, Disconnect all, Delete, Prm, Dpth, Prm, In, Dpth/Lvl");
 
 const screen_def_t scr_map_screen = {elements, E_COUNT, false, false, layout, map_back, NULL, draw_extra, node_move, true};
 

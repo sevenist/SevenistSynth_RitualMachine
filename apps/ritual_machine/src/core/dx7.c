@@ -2,17 +2,42 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "engine/modules/dx7_wires.h"
 
 void dx7_load_factory(dx7_patch_t *p, int index) {
-    if (index < 0 || index >= DX7_FACTORY_COUNT) index = 0;
+    if (index == DX7_INIT) { dx7_init(p); return; }
+    if (index < 0 || index > DX7_INIT) index = 0;
     *p = dx7_factory[index];
+}
+
+void dx7_init(dx7_patch_t *p) {
+    memset(p, 0, sizeof *p);
+    strcpy(p->name, "INIT");
+    p->algorithm = 1;
+    p->rel_ms = 100;
+    for (int k = 0; k < DX7_OPS; k++)
+        p->op[k] = (dx7_op_t){.level = k ? 0 : 99, .coarse = 1.0f, .eg_l = {99, 99, 99, 0}, .eg_t = {2, 300, 300, 50}};
+}
+
+bool dx7_is_carrier(const dx7_patch_t *p, int op) { return dx7_wires(p->algorithm).carriers >> op & 1; }
+
+bool dx7_modulates(const dx7_patch_t *p, int op, int to) {
+    const dx7_wires_t w = dx7_wires(p->algorithm);
+    return op == to ? w.feedback == op : w.into[to] >> op & 1;
+}
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+int dx7_level_now(const dx7_patch_t *p, int op) {
+    const int level = p->op[op].level;
+    if (p->mute >> op & 1) return 0;
+    if (!level || p->bright == 0.0f || dx7_is_carrier(p, op)) return level;
+    return clampi(level + (int)lroundf(p->bright * DX7_BRIGHT_LEVELS), 0, 99);
 }
 
 float dx7_amp(int level)       { return 2.0f * exp2f((float)(level - 99) / 8.0f); }
 
 /* ---------------- operator parameters ---------------- */
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 bool dx7_op_adjust(dx7_patch_t *p, int op, dx7_op_param_t id, int dir) {
     dx7_op_t *o = &p->op[op];
@@ -50,6 +75,13 @@ bool dx7_op_adjust(dx7_patch_t *p, int op, dx7_op_param_t id, int dir) {
         o->fixed_hz = v;
         return ch;
     }
+    case DXP_VEL: case DXP_KEY: {
+        uint8_t *const at = id == DXP_VEL ? &o->vel : &o->key;
+        const uint8_t v = (uint8_t)clampi(*at + dir, 0, 100);
+        const bool ch = v != *at;
+        *at = v;
+        return ch;
+    }
     default: return false;
     }
 }
@@ -65,6 +97,8 @@ void dx7_op_format(const dx7_patch_t *p, int op, dx7_op_param_t id, char *out, s
         else if (o->fixed_hz >= 1000.0f) snprintf(out, n, "%.1fkHz", o->fixed_hz / 1000.0f);
         else snprintf(out, n, "%.0fHz", o->fixed_hz);
         break;
+    case DXP_VEL: snprintf(out, n, "%d%%", o->vel); break;
+    case DXP_KEY: snprintf(out, n, "%d%%", o->key); break;
     default: out[0] = 0;
     }
 }
@@ -127,9 +161,17 @@ bool dx7_value_valid(int op, int v) {
     return op >= 0 && op < DX7_OPS && v >= 0 && v < DXV_COUNT;
 }
 
+// Bright and Time, -1..1 in steps of 0.02 (shown as percent).
+static float *whole(dx7_patch_t *p, int v) { return v == DXG_BRIGHT ? &p->bright : &p->time; }
+
 bool dx7_value_adjust(dx7_patch_t *p, int op, int v, int dir) {
     if (!dx7_value_valid(op, v)) return false;
-    if (op == DX7_GLOBAL_OP) return v == DXG_ALGO ? dx7_algorithm_adjust(p, dir) : dx7_feedback_adjust(p, dir);
+    if (op == DX7_GLOBAL_OP) {
+        if (v == DXG_ALGO) return dx7_algorithm_adjust(p, dir);
+        if (v == DXG_FB) return dx7_feedback_adjust(p, dir);
+        return dx7_value_set(p, op, v, (float)clampi((int)lroundf(*whole(p, v) * 50.0f) + dir, -50, 50) / 100.0f + 0.5f);
+    }
+    if (v >= DXV_VEL) return dx7_op_adjust(p, op, v == DXV_VEL ? DXP_VEL : DXP_KEY, dir);
     if (v <= DXV_FIXED) return dx7_op_adjust(p, op, (dx7_op_param_t)v, dir);
     if (v <= DXV_EG_L4) return dx7_eg_adjust(p, op, v - DXV_EG_L1, DXE_LEVEL, dir);
     return dx7_eg_adjust(p, op, v - DXV_EG_T1, DXE_TIME, dir);
@@ -137,15 +179,21 @@ bool dx7_value_adjust(dx7_patch_t *p, int op, int v, int dir) {
 
 void dx7_value_format(const dx7_patch_t *p, int op, int v, char *out, size_t n) {
     if (!dx7_value_valid(op, v)) { snprintf(out, n, "?"); return; }
-    if (op == DX7_GLOBAL_OP) { if (v == DXG_ALGO) snprintf(out, n, "%d", p->algorithm); else dx7_feedback_format(p, out, n); return; }
+    if (op == DX7_GLOBAL_OP) {
+        if (v == DXG_ALGO) snprintf(out, n, "%d", p->algorithm);
+        else if (v == DXG_FB) dx7_feedback_format(p, out, n);
+        else snprintf(out, n, "%+d%%", (int)lroundf((v == DXG_BRIGHT ? p->bright : p->time) * 100.0f));
+        return;
+    }
+    if (v >= DXV_VEL) { dx7_op_format(p, op, v == DXV_VEL ? DXP_VEL : DXP_KEY, out, n); return; }
     if (v <= DXV_FIXED) dx7_op_format(p, op, (dx7_op_param_t)v, out, n);
     else if (v <= DXV_EG_L4) dx7_eg_format(p, op, v - DXV_EG_L1, DXE_LEVEL, out, n);
     else dx7_eg_format(p, op, v - DXV_EG_T1, DXE_TIME, out, n);
 }
 
 const char *dx7_value_label(int op, int v) {
-    static const char *const g[DXG_COUNT] = {"Algo", "Fb"};
-    static const char *const o[DXV_COUNT] = {"Lvl", "Crs", "Fine", "Fix", "L1", "L2", "L3", "L4", "T1", "T2", "T3", "T4"};
+    static const char *const g[DXG_COUNT] = {"Algo", "Fb", "Brt", "Time"};
+    static const char *const o[DXV_COUNT] = {"Lvl", "Ratio", "Fine", "Fix", "L1", "L2", "L3", "L4", "Atk", "Dec", "Dec2", "Rel", "Vel", "Key"};
     if (!dx7_value_valid(op, v)) return "?";
     return op == DX7_GLOBAL_OP ? g[v] : o[v];
 }
@@ -168,12 +216,17 @@ static float time_pos(uint32_t t) {                         // the position whos
 // Fixed frequency: 0 = Off, then 1 Hz .. 9.9 kHz on a log scale. Envelope time: 0 .. 60 s (time_at).
 float dx7_value_get(const dx7_patch_t *p, int op, int v) {
     if (!dx7_value_valid(op, v)) return 0.0f;
-    if (op == DX7_GLOBAL_OP) return v == DXG_ALGO ? (float)(p->algorithm - 1) / (DX7_ALGORITHMS - 1) : clampf(p->feedback);
+    if (op == DX7_GLOBAL_OP) {
+        if (v == DXG_ALGO) return (float)(p->algorithm - 1) / (DX7_ALGORITHMS - 1);
+        return v == DXG_FB ? clampf(p->feedback) : clampf((v == DXG_BRIGHT ? p->bright : p->time) * 0.5f + 0.5f);
+    }
     const dx7_op_t *o = &p->op[op];
     switch (v) {
         case DXV_LEVEL:  return (float)o->level / 99.0f;
         case DXV_COARSE: return clampf((o->coarse - 0.5f) / 30.5f);
         case DXV_FINE:   return clampf(o->fine + 0.5f);
+        case DXV_VEL:    return (float)o->vel / 100.0f;
+        case DXV_KEY:    return (float)o->key / 100.0f;
         case DXV_FIXED:  return o->fixed_hz < 1.0f ? 0.0f : clampf(logf(o->fixed_hz) / logf(FIXED_MAX));
         default:
             if (v <= DXV_EG_L4) return (float)o->eg_l[v - DXV_EG_L1] / 99.0f;
@@ -186,10 +239,12 @@ bool dx7_value_set(dx7_patch_t *p, int op, int v, float x) {
     x = clampf(x);
     if (op == DX7_GLOBAL_OP) {
         if (v == DXG_ALGO) { const uint8_t a = (uint8_t)(1 + (int)(x * (DX7_ALGORITHMS - 1) + 0.5f)); const bool ch = a != p->algorithm; p->algorithm = a; return ch; }
+        if (v != DXG_FB) { const float b = roundf((x * 2.0f - 1.0f) * 50.0f) / 50.0f; float *const at = whole(p, v); const bool ch = b != *at; *at = b; return ch; }
         const float f = roundf(x * 50.0f) / 50.0f; const bool ch = f != p->feedback; p->feedback = f; return ch;
     }
     dx7_op_t *o = &p->op[op];
     switch (v) {
+        case DXV_VEL: case DXV_KEY: { uint8_t *const at = v == DXV_VEL ? &o->vel : &o->key; const uint8_t l = (uint8_t)(x * 100.0f + 0.5f); const bool ch = l != *at; *at = l; return ch; }
         case DXV_LEVEL:  { const uint8_t l = (uint8_t)(x * 99.0f + 0.5f); const bool ch = l != o->level; o->level = l; return ch; }
         case DXV_COARSE: { const float c = 0.5f + roundf(x * 61.0f) * 0.5f; const bool ch = c != o->coarse; o->coarse = c; return ch; }
         case DXV_FINE:   { const float f = roundf((x - 0.5f) * 200.0f) / 200.0f; const bool ch = f != o->fine; o->fine = f; return ch; }
@@ -203,9 +258,10 @@ bool dx7_value_set(dx7_patch_t *p, int op, int v, float x) {
 }
 
 int dx7_value_steps(int op, int v) {
-    if (op == DX7_GLOBAL_OP) return v == DXG_ALGO ? DX7_ALGORITHMS - 1 : 50;
+    if (op == DX7_GLOBAL_OP) return v == DXG_ALGO ? DX7_ALGORITHMS - 1 : v == DXG_FB ? 50 : 100;
     switch (v) {
         case DXV_COARSE: return 61;
+        case DXV_VEL: case DXV_KEY: return 100;
         case DXV_FINE:   return 127;
         case DXV_FIXED:  return 127;
         case DXV_EG_T1: case DXV_EG_T2: case DXV_EG_T3: case DXV_EG_T4: return TIME_STEPS;

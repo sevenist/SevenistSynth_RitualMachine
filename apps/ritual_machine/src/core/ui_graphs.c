@@ -1,6 +1,7 @@
 // The pictures that fill the graph box: each one only needs the display, a rectangle and the values to show.
 #include "core/ui_internal.h"
 #include "core/dx7_algos.h"
+#include "core/ui_theme.h"
 #include "core/audio.h"
 #include <math.h>
 #include <stdio.h>
@@ -554,27 +555,47 @@ void draw_algo(u8g2_t *g, gui_rect_t box, const dx7_patch_t *p, int sel_op) {
     u8g2_SetDrawColor(g, 1);
 }
 
-// Graphical envelope editor: the 4 stages as a polyline, the selected point drawn as a box.
+// Graphical envelope editor: the 4 stages as a polyline, its points; the point taken drawn as a box, its name and number in
+// the corner, the other operators' envelopes dim behind it.
 // Horizontal size of a stage grows with the logarithm of its time, so 1 ms and 5 s both stay editable.
-void draw_eg_editor(u8g2_t *g, gui_rect_t box, const dx7_op_t *o, int sel) {
-    u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
-    const int left = box.x + 4, right = box.x + box.w - 5, top = box.y + 4, bottom = box.y + box.h - 5;
-    float w[4], total = 0;
+static void eg_points(gui_rect_t box, const dx7_op_t *o, int px[5], int py[5]) {
+    const int right = box.x + box.w - 1, bottom = box.y + box.h - 1, h = box.h - 1;
+    float w[4], total = 0, acc = 0;
     for (int i = 0; i < 4; i++) { w[i] = log2f(1.0f + (float)o->eg_t[i]) + 2.0f; total += w[i]; }
-    int px[5], py[5];
-    px[0] = left; py[0] = bottom - (int)((float)o->eg_l[3] * (float)(bottom - top) / 99.0f);   // starts at the release level
-    float acc = 0;
+    px[0] = box.x; py[0] = bottom - (int)o->eg_l[3] * h / 99;                     // starts at the release level
     for (int i = 0; i < 4; i++) {
         acc += w[i];
-        px[i + 1] = left + (int)(acc / total * (float)(right - left));
-        py[i + 1] = bottom - (int)((float)o->eg_l[i] * (float)(bottom - top) / 99.0f);
+        px[i + 1] = box.x + (int)(acc / total * (float)(right - box.x));
+        py[i + 1] = bottom - (int)o->eg_l[i] * h / 99;
     }
-    for (int y = top; y <= bottom; y += 3) u8g2_DrawPixel(g, px[3], y);        // key-off: the release (stage 4) follows
+}
+
+void draw_eg_line(u8g2_t *g, gui_rect_t box, const dx7_op_t *o) {
+    int px[5], py[5];
+    eg_points(box, o, px, py);
     for (int i = 0; i < 4; i++) u8g2_DrawLine(g, px[i], py[i], px[i + 1], py[i + 1]);
-    for (int i = 0; i < 4; i++) {
-        if (i == sel) u8g2_DrawBox(g, px[i + 1] - 2, py[i + 1] - 2, 5, 5);
-        else          u8g2_DrawFrame(g, px[i + 1] - 1, py[i + 1] - 1, 3, 3);
+}
+
+void draw_eg_editor(u8g2_t *g, gui_rect_t box, const dx7_patch_t *p, int op, int sel) {
+    const gui_rect_t in = gui_rect(box.x + 4, box.y + 4, box.w - 8, box.h - 8);
+    const ui_colour_t col = dx7_is_carrier(p, op) ? UC_SRC : UC_SHP;
+    if (ui_colour(g)) {                                                          // (one colour: they would hide this one)
+        ui_ink(g, UC_DIM);
+        for (int k = 0; k < DX7_OPS; k++) if (k != op && p->op[k].level) draw_eg_line(g, in, &p->op[k]);
     }
+    int px[5], py[5];
+    eg_points(in, &p->op[op], px, py);
+    ui_ink(g, UC_DIM);
+    for (int y = in.y; y < in.y + in.h; y += 3) u8g2_DrawPixel(g, px[3], y);     // key-off: the release (stage 4) follows
+    ui_ink(g, col);
+    draw_eg_line(g, in, &p->op[op]);
+    for (int i = 0; i < 4; i++) if (i != sel) u8g2_DrawFrame(g, px[i + 1] - 1, py[i + 1] - 1, 3, 3);
+    if (sel < 0) return;
+    ui_ink(g, UC_TEXT);
+    u8g2_DrawBox(g, px[sel + 1] - 2, py[sel + 1] - 2, 5, 5);
+    char t[12];
+    snprintf(t, sizeof t, "%s %d/4", dx7_value_label(op, DXV_EG_T1 + sel), sel + 1);
+    u8g2_DrawStr(g, box.x + box.w - 3 - u8g2_GetStrWidth(g, t), box.y + 2 + u8g2_GetAscent(g), t);
 }
 
 // The Input type's level (ADR-053): the input as it comes in, before its Lvl (what Gain is set by), on a bar from -48 dBFS (empty) to

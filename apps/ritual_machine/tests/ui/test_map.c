@@ -200,8 +200,8 @@ static void open_map(void) {
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui_app.ui.row = 0;
 }
-#define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the menu's item i (0 Edit, 1 Insert, 2 Add mod ...: scr_map.c)
-#define COG_ROW (MENU_ROW(34))                         // ... and of the cog, after the menu's 34 items
+#define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the menu's item i (0 Edit, 1 Patch, 2 Algo ...: scr_map.c, MI_* below)
+#define COG_ROW (MENU_ROW(40))                         // ... and of the cog, after the menu's 40 items
 static ui_ctx_t ctx(void) { return (ui_ctx_t){&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq}; }
 
 TEST(the_rack_tab_is_the_map) {
@@ -994,7 +994,7 @@ TEST(a_zoom_keeps_the_cursors_node_in_place_on_the_screen) {
 
 // The node's menu, the same at every zoom (ADR-054 step 3; the user: "the options available in both zoom levels must be available too").
 // Its items in their order (scr_map.c k_items): ui->row of item i is MENU_ROW(i).
-enum { MI_EDIT, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 20, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
+enum { MI_EDIT, MI_PATCH, MI_ALGO, MI_INIT, MI_MUTE, MI_COPY, MI_PASTE, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 20, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
        MI_CPRM, MI_CPORT, MI_CAMT };
 #define MI_K(k)  (MI_K0 + 2 * (k))                     // cable row k (each followed by its In, shown for a cable into a Mixer)
 #define MI_KIN(k) (MI_K0 + 2 * (k) + 1)
@@ -1724,61 +1724,193 @@ TEST(fm_has_a_voice_node_whose_page_holds_the_patch_and_every_operator) {
     CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
     CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);
     int defs[UI_NODE_PAGES];
-    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 1 + 2 * DX7_OPS);   // FM SYNTH, then OPn, OPn ENV for each operator
+    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 2);                 // FM SYNTH, then the list of the six operators
     page_t first;
     ui_node_page(&ui_app.rack, NAV_VOICE, defs[0], &first);
     CHECK_STR(first.title, "FM SYNTH");
-    CHECK_EQ(defs[1], GP_FM_OP_BASE);
-    CHECK_EQ(defs[2], GP_FM_ENV_BASE);
+    CHECK_EQ(defs[1], ui_def_fm_ops);
     app_draw_frame(&ui_app);
-    ui_app.ui.row = 3;                                                              // the picker: OP1, then OP1 ENV
+    ui_app.ui.row = 3;                                                              // the picker: the operators' list
     ev(UI_NAV_RIGHT);
     app_draw_frame(&ui_app);
-    ui_app.ui.row = 5;                                                              // OP1's Lvl
-    const int lvl = ui_app.rack.cfg.fm.op[0].level;
-    ev(UI_LATCH);
-    CHECK(ev(UI_NAV_LEFT));
-    CHECK_EQ(ui_app.rack.cfg.fm.op[0].level, lvl - 1);
-    ui_app.ui.latched = false;
-    ui_app.ui.row = 3;
-    ev(UI_NAV_RIGHT);                                                               // OP1 ENV: Pt picks the point, Lvl edits it
-    page_t pg;
-    ui_node_page(&ui_app.rack, NAV_VOICE, defs[ui_app.ui.map_mpage], &pg);
-    CHECK_STR(pg.title, "OP1 ENV");
-    ui_app.ui.row = 5;
-    ev(UI_LATCH);
-    ev(UI_NAV_RIGHT);
-    CHECK_EQ(ui_app.ui.fm_pt, 1);
-    ui_app.ui.latched = false;
-    app_draw_frame(&ui_app);
-    for (int k = 0; k < 1 + 2 * DX7_OPS; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }   // every page draws
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_ops_screen);
     app_ui_event(&ui_app, UI_BACK);
     CHECK_EQ(ui_app.ui.map_at, 0);
     CHECK_EQ(ui_app.ui.row, NAV_VOICE + 1);
 }
 
-TEST(r1_r2_drive_fms_algo_and_feedback_when_its_voice_is_focused) {
+TEST(r1_r2_r3_drive_fms_bright_time_and_feedback_when_its_voice_is_focused) {
     map_on(SYNTH_FM);
     ev_idle(1);
     macro_t t;
     CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);
-    CHECK(t.kind == MACRO_FM && t.id == DX7_GLOBAL_OP && t.prm == DXG_ALGO);
+    CHECK(t.kind == MACRO_FM && t.id == DX7_GLOBAL_OP && t.prm == DXG_BRIGHT);
     CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 1, &t), 1);
-    CHECK(t.kind == MACRO_FM && t.prm == DXG_FB);
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 0);            // R3: nothing there
+    CHECK(t.kind == MACRO_FM && t.id == DX7_GLOBAL_OP && t.prm == DXG_TIME);
+    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 1);
+    CHECK(t.kind == MACRO_FM && t.id == DX7_GLOBAL_OP && t.prm == DXG_FB);
     ui_app.rack.cfg.fm.feedback = 7;
-    for (int v = INPUT_VALUE_MAX; v >= 0; v -= 32) ev_knob(CTL_KNOB_R2, v);
-    ev_knob(CTL_KNOB_R2, 0);
-    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 1, NULL));
+    for (int v = INPUT_VALUE_MAX; v >= 0; v -= 32) ev_knob(CTL_KNOB_R3, v);
+    ev_knob(CTL_KNOB_R3, 0);
+    CHECK(synth_ui_r_knob_caught(&ui_app.ui, &ui_app.rack, 2, NULL));
     CHECK_EQ(ui_app.rack.cfg.fm.feedback, 0);
     knob_drive_t pot[APP_POTS];
     app_knobs_resolve(&ui_app, pot);
-    CHECK_STR(pot[SYNTH_UI_COL_KNOBS].cell.label, "Algo");
-    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, "Fb");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS].cell.label, "Brt");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 1].cell.label, "Time");
+    CHECK_STR(pot[SYNTH_UI_COL_KNOBS + 2].cell.label, "Fb");
     CHECK(synth_ui_map_zoom(&ui_app.ui, 1));
     app_draw_frame(&ui_app);
     CHECK(synth_ui_map_zoom(&ui_app.ui, -2));
     app_draw_frame(&ui_app);
+}
+
+// The 32 algorithms on the map (ADR-058): at every zoom no box over another, each operator over what it modulates, inside the 119 px the map
+// gives them but on the widest tiles, every box reached by the joystick.
+TEST(fm_every_algorithm_is_laid_out_on_the_map) {
+    static const struct { int w, h, gap, down, room; } z[3] = {{24, 12, 4, 6, 119}, {34, 14, 8, 8, 119}, {84, 30, 12, 12, 0}};
+    rack_t r;
+    rack_clear(&r);
+    r.cfg.type = SYNTH_FM;
+    rack_append(&r, MOD_DELAY);
+    rack_append(&r, MOD_REVERB);
+    const nav_metrics_t m = {128, 28, 14, 4, 4};
+    for (int algo = 1; algo <= DX7_ALGORITHMS; algo++) for (int l = 0; l < 3; l++) {
+        const int W = z[l].w, H = z[l].h;
+        nav_graph_t g;
+        nav_ops_t o;
+        r.cfg.fm.algorithm = (uint8_t)algo;
+        nav_build(&g, &r);
+        CHECK_EQ(g.node[NAV_OP0].kind, NODE_NONE);                                 // (the rack's graph alone has none)
+        nav_place(&g, &m);
+        nav_ops_place(&o, algo, z[l].room, W, H, z[l].gap, z[l].down);
+        for (int i = 0; i < NAV_NODES; i++) if (g.node[i].kind != NODE_NONE) g.node[i].y = (int16_t)(g.node[i].y * 4);   // (the effects well under)
+        nav_add_ops(&g, &r, &o, 64, -40, W, H);
+        bool ok = true;
+        for (int k = 0; k < DX7_OPS; k++) {
+            ok &= g.node[NAV_OP0 + k].kind == NODE_OP;
+            if (z[l].room) ok &= iabs(o.x[k]) * 2 + o.wide[k] <= z[l].room + 1;
+            else ok &= o.wide[k] == W;
+            ok &= o.y[k] - H / 2 >= o.fm_y + H / 2;                                // the voice's own box over them all
+            for (int j = k + 1; j < DX7_OPS; j++) {
+                ok &= iabs(o.y[k] - o.y[j]) >= H || iabs(o.x[k] - o.x[j]) >= (o.wide[k] + o.wide[j]) / 2;
+                if (dx7_modulates(&r.cfg.fm, j, k)) ok &= o.y[j] < o.y[k];
+            }
+        }
+        ok &= all_reachable(&g);
+        if (!ok) printf("    algorithm %d, size %d\n", algo, l);
+        CHECK(ok);
+    }
+}
+
+// An operator's menu: Edit, Mute (the next push plays it again), Copy, then Paste on another; the voice's Algo and Init. None of them builds the
+// sound again but Init with encoder B.
+TEST(an_operators_menu_mutes_copies_and_pastes) {
+    map_on(SYNTH_FM);
+    dx7_patch_t *fm = &ui_app.rack.cfg.fm;
+    frame();
+    push_on(NAV_OP0 + 2);
+    CHECK(ui_app.ui.rack_menu);
+    int rows[32];
+    const int n = walk_menu(rows);
+    CHECK(n >= 3 && rows[0] == MENU_ROW(MI_EDIT) && rows[1] == MENU_ROW(MI_MUTE) && rows[2] == MENU_ROW(MI_COPY));
+    focus_item(MI_MUTE);
+    CHECK(ev(UI_LATCH));                                                            // (a live change: true)
+    CHECK(fm->mute == 1 << 2 && ui_app.ui.rack_menu && !ui_app.ui.rack_dirty);
+    frame();
+    CHECK(ev(UI_LATCH));
+    CHECK_EQ(fm->mute, 0);
+    fm->op[2].level = 77; fm->op[2].vel = 20;
+    focus_item(MI_COPY);
+    ev(UI_LATCH);
+    CHECK(!ui_app.ui.rack_menu);
+    push_on(NAV_OP0 + 4);
+    focus_item(MI_PASTE);
+    CHECK(ev(UI_LATCH));
+    CHECK(!ui_app.ui.rack_menu);
+    CHECK(memcmp(&fm->op[4], &fm->op[2], sizeof fm->op[0]) == 0);
+    push_on(NAV_VOICE);
+    focus_item(MI_ALGO);
+    fm->algorithm = 5;
+    CHECK(ev(UI_NAV_RIGHT));
+    CHECK_EQ(fm->algorithm, 6);
+    frame();
+    focus_item(MI_INIT);
+    CHECK(ev(UI_LATCH));
+    CHECK(ui_app.rack.cfg.fm_patch == DX7_INIT && !ui_app.ui.rack_menu && !ui_app.ui.rack_dirty);
+    push_on(NAV_OP0 + 3);                                                           // Edit: its page
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.map_at, NAV_OP0 + 3 + 1);
+    CHECK(!ui_app.ui.fm_from_list);
+}
+
+// Add mod on an operator: the new modulator on its level, then Prm: its ratio. Mod to: an operator, the FM box (its pitch). Each cable ends on
+// its operator's box, and the operator's page marks the value. A motion sequencer's first lane goes there too.
+TEST(an_operator_is_modulated_from_its_menu_and_by_mod_to) {
+    map_on(SYNTH_FM);
+    frame();
+    const int count = ui_app.rack.count;
+    push_on(NAV_OP0 + 2);
+    ui_app.ui.mod_type = MOD_LFO;
+    focus_item(MI_ADDMOD);
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.rack.count, count + 1);
+    const rack_slot_t *lf = &ui_app.rack.slot[count];
+    CHECK(lf->type == MOD_LFO && lf->tgt_id == RACK_ID_VOICE && lf->tgt_param == VP_LEVEL1 + 2);
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_FPRM));
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(lf->tgt_param, VP_RATIO1 + 2);
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(lf->tgt_param, VP_LEVEL1 + 2);
+    ev(UI_BACK);
+    frame();
+    push_on(count);                                                                 // Mod to: operator 5
+    focus_item(MI_CONNECT);
+    ev(UI_LATCH);
+    push_on(NAV_OP0 + 4);
+    CHECK_EQ(ui_app.rack.n_cables > 0 ? ui_app.rack.cable[ui_app.rack.n_cables - 1].to : 0, RACK_ID_VOICE);
+    CHECK_EQ(ui_app.rack.cable[ui_app.rack.n_cables - 1].param, VP_LEVEL1 + 4);
+    ev(UI_BACK);
+    push_on(count);                                                                 // ... and the FM box: the pitch
+    focus_item(MI_CONNECT);
+    ev(UI_LATCH);
+    push_on(NAV_VOICE);
+    CHECK_EQ(ui_app.rack.cable[ui_app.rack.n_cables - 1].param, VP_PITCH);
+    ev(UI_BACK);
+    CHECK_EQ(rack_mod_targets(&ui_app.rack, count), 3);
+    nav_graph_t g;                                                                  // their cables, each to its box
+    nav_ops_t o;
+    nav_build(&g, &ui_app.rack);
+    nav_ops_place(&o, ui_app.rack.cfg.fm.algorithm, 119, 34, 14, 8, 8);
+    nav_add_ops(&g, &ui_app.rack, &o, 64, 64, 34, 14);
+    int to_op3 = 0, to_op5 = 0, to_fm = 0, all = 0;
+    for (int e = 0; e < g.n_edges; e++) {
+        if (g.edge[e].kind != EDGE_MOD || g.edge[e].from != count) continue;
+        all++; to_op3 += g.edge[e].to == NAV_OP0 + 2; to_op5 += g.edge[e].to == NAV_OP0 + 4; to_fm += g.edge[e].to == NAV_VOICE;
+    }
+    CHECK(all == 3 && to_op3 == 1 && to_op5 == 1 && to_fm == 1);
+    push_on(count);                                                                 // its menu: a row per target
+    int rows[32], mods = 0;
+    const int n = walk_menu(rows);
+    for (int k = 0; k < n; k++) mods += rows[k] >= MENU_ROW(MI_K0) && rows[k] < MENU_ROW(MI_PARA);
+    CHECK_EQ(mods, 3);
+    ev(UI_BACK);
+    for (int z = 1; z >= -2; z--) { ui_app.ui.map_zoom = (int8_t)z; frame(); }
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_OP0 + 2, -1));            // the pages draw with the marks, the modulator's ports
+    app_draw_frame(&ui_app);
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, count, 0));
+    ui_app.ui.map_page = 1;
+    app_draw_frame(&ui_app);
+    ui_app.ui.map_at = 0;
+    ui_app.ui.map_zoom = 0;
+    push_on(NAV_OP0 + 1);                                                           // a motion sequencer on operator 2
+    ui_app.ui.mod_type = MOD_MSEQ;
+    focus_item(MI_ADDMOD);
+    ev(UI_LATCH);
+    CHECK(rack_ms(&ui_app.rack, count + 1)->lane[0].tgt_id == RACK_ID_VOICE && rack_ms(&ui_app.rack, count + 1)->lane[0].tgt_param == VP_LEVEL1 + 1);
+    char txt2[32];
+    rack_ms_target_name(&ui_app.rack, &rack_ms(&ui_app.rack, count + 1)->lane[0], txt2, sizeof txt2);
+    CHECK_STR(txt2, "OP2 Lvl");
 }
 
 TEST(strings_have_a_voice_node_with_its_five_pages_and_the_amp_envelope) {
@@ -1887,11 +2019,12 @@ TEST(r_knobs_follow_the_envelope_point_and_the_synths_own_pages) {
     synth_ui_map_shown(&ui_app.rack, ms, p);
     CHECK_EQ(r_prm(0), p[0]);
     map_on(SYNTH_FM);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_VOICE, GP_FM_OP_BASE + 1));   // OP2: Lvl, Crs, Fine (Fix: a switch)
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_OP0 + 1, GP_FM_OP_BASE + 1));   // OP2: Lvl, Ratio, Fine (Fix: a switch)
+    ui_app.ui.row = 5;
     macro_t t;
     CHECK(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t) == 1 && t.kind == MACRO_FM && t.id == 1 && t.prm == DXV_LEVEL);
     CHECK(r_prm(1) == DXV_COARSE && r_prm(2) == DXV_FINE);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_VOICE, GP_FM_ENV_BASE + 1));  // its envelope: the point's level and time
+    ui_app.ui.row = NODE_ENV_ROW;                                                   // its envelope: the point's level and time
     ui_app.ui.fm_pt = 1;
     CHECK(r_prm(0) == DXV_EG_L2 && r_prm(1) == DXV_EG_T2 && r_prm(2) == -1);
     app_draw_frame(&ui_app);
@@ -1943,7 +2076,7 @@ TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too)
 /* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
 
 // FM's voice (the start patch, now FM: its route the delay, where the per-voice part entered what runs once), at every zoom: a push opens
-// its menu: Edit, Insert, Audio to, its route; no Para or Delete (the voice stays).
+// its menu: Edit, its Patch, Algo and Init, Insert, Add mod, Audio to, its route; no Para or Delete (the voice stays).
 TEST(the_voice_has_its_menu_at_every_zoom) {
     for (int z = 1; z >= -2; z--) {
         map_on(SYNTH_FM);
@@ -1954,10 +2087,9 @@ TEST(the_voice_has_its_menu_at_every_zoom) {
         CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_EDIT));
         int rows[32];
         const int n = walk_menu(rows);
-        CHECK_EQ(n, 4);
-        CHECK_EQ(rows[1], MENU_ROW(MI_INSERT));
-        CHECK_EQ(rows[2], MENU_ROW(MI_AUDIO));
-        CHECK_EQ(rows[3], MENU_ROW(MI_K0));
+        static const int want[] = {MI_EDIT, MI_PATCH, MI_ALGO, MI_INIT, MI_INSERT, MI_ADDMOD, MI_AUDIO, MI_K0};
+        CHECK_EQ(n, 8);
+        for (int k = 0; k < 8; k++) CHECK_EQ(rows[k], MENU_ROW(want[k]));
         ev(UI_BACK);
         CHECK(!ui_app.ui.rack_menu);
         CHECK_EQ(ui_app.ui.row, NAV_VOICE + 1);                                    // (the cursor back on the voice)

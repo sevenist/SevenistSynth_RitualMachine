@@ -115,8 +115,8 @@ static void wanted(const nav_force_t *f, float *ox, float *oy, int8_t *passing) 
             if (q->audio || q->b != p->b || side[t] != side[s] || !live(f, q)) continue;
             k++; j += before(f->y[q->a], t, f->y[p->a], s);
         }
-        ox[s] = -(float)side[s] * beside;
-        oy[s] = -((float)j - (float)(k - 1) * 0.5f) * H;
+        ox[s] = -(float)side[s] * (beside + f->wide[p->b]);     // (FM's block: beside it, at the middle of its height)
+        oy[s] = -((float)j - (float)(k - 1) * 0.5f) * H + f->up[p->b] * 0.5f;
         if ((f->x[p->a] < f->x[p->b]) != (side[s] < 0)) passing[p->a] = p->b;
     }
 }
@@ -162,7 +162,6 @@ bool nav_force_step(nav_force_t *f) {
         f->x[a] += ex; f->y[a] += ey;
         f->x[b] -= ex; f->y[b] -= ey;
     }
-    const float mx = f->hw + f->gap / 2, my = f->hh + f->gap / 2;
     for (int s = 0; s < f->n_springs && f->cross > 0; s++) {    // a box a cable runs across: moved off it, the cable the other way
         const int a = f->spring[s].a, b = f->spring[s].b;
         if (!f->on[a] || !f->on[b]) continue;
@@ -173,7 +172,8 @@ bool nav_force_step(nav_force_t *f) {
             if (!f->on[n] || n == a || n == b || passing[n] >= 0) continue;
             float t = ((f->x[n] - f->x[a]) * dx + (f->y[n] - f->y[a]) * dy) / l2;
             if (t <= 0 || t >= 1) continue;
-            const float px = f->x[n] - (f->x[a] + t * dx), py = f->y[n] - (f->y[a] + t * dy);
+            const float mx = f->hw + f->wide[n] + f->gap / 2, my = f->hh + f->up[n] / 2 + f->gap / 2;
+            const float px = f->x[n] - (f->x[a] + t * dx), py = f->y[n] - f->up[n] / 2 - (f->y[a] + t * dy);
             if (fabsf(px) >= mx || fabsf(py) >= my) continue;
             if (upright) {
                 const float q = f->cross * (mx - fabsf(px)) * (px > 0 || (px == 0 && n > a) ? 1 : -1);
@@ -198,8 +198,8 @@ bool nav_force_step(nav_force_t *f) {
             if (!f->on[i]) continue;
             for (int j = i + 1; j < NAV_NODES; j++) {
                 if (!f->on[j] || passing[i] >= 0 || passing[j] >= 0) continue;
-                const float dx = f->x[j] - f->x[i], dy = f->y[j] - f->y[i];
-                const float ox2 = 2 * f->hw + f->gap - fabsf(dx), oy2 = 2 * f->hh + f->gap - fabsf(dy);
+                const float dx = f->x[j] - f->x[i], dy = f->y[j] - f->up[j] / 2 - (f->y[i] - f->up[i] / 2);
+                const float ox2 = 2 * f->hw + f->wide[i] + f->wide[j] + f->gap - fabsf(dx), oy2 = 2 * f->hh + (f->up[i] + f->up[j]) / 2 + f->gap - fabsf(dy);
                 if (ox2 <= 0 || oy2 <= 0) continue;
                 const bool stacked = column[i] >= 0 && column[i] == column[j], beside = column[i] == j || column[j] == i;
                 if (beside || (ox2 * f->hh < oy2 * f->hw && !stacked)) { const float m = apart * (dx < 0 || (dx == 0 && i > j) ? -ox2 : ox2) / 2; f->x[i] -= m; f->x[j] += m; }

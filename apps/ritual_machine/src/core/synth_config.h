@@ -44,7 +44,7 @@ typedef enum { PARA_ENV_LEGATO, PARA_ENV_RETRIG, PARA_ENV_COUNT } para_env_t;
 
 typedef struct {
     uint8_t type;        // synth_type_t
-    uint8_t fm_patch;    // factory patch the edit copy `fm` was loaded from, 0..127 (shown as 1..128)
+    uint8_t fm_patch;    // factory patch the edit copy `fm` was loaded from, 0..127 (shown as 1..128), DX7_INIT
     uint8_t voices;      // 1..SYNTH_MAX_VOICES (Modular, FM; 1 = mono)
     uint8_t str_voices;  // 1..SYNTH_STR_MAX_VOICES (Strings; kept apart so switching types keeps both counts)
     uint8_t glide;       // Mono: index into the glide times (0 = off)

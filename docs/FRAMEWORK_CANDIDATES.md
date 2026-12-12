@@ -1,7 +1,8 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
 Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 on 2026-12-12),
-items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, items 4 (341cc29) and 6 (fdae737) on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, items 4 (341cc29) and 6 (fdae737) on 2026-12-12. Item 7 dropped
+(user, 2026-12-12). Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -31,7 +32,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 | 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | **done** |
 | 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | **done** |
 | 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | **done** |
-| 7 | A fuller app shell (boot animation, colour canvas, power-off save, card reader start, frame pacing) | `platform/esp32/main_esp32.cpp`, `platform/sim/main_sim.c`, `app/app.c` | high | M | medium (boot order on HWV2) | after 1 |
+| 7 | A fuller app shell (boot animation, colour canvas, power-off save, card reader start, frame pacing) | `platform/esp32/main_esp32.cpp`, `platform/sim/main_sim.c`, `app/app.c` | high | M | medium (boot order on HWV2) | **dropped** |
 | 8 | Knob catch + knob legend + pot LEDs (plan item 9) | `app/app_knobs.c`, `core/ui_legend.c`, `app/key_leds.c` | high | M | medium | after 2 |
 | 9 | Control roles + board maps + bindings table (plan item 8) | `core/controls.*`, `core/boards/map_*.h`, `core/bindings.*` | high | M | medium | after 4 |
 | 10 | Serial command console with a registry | `platform/esp32/serial_cmd_esp32.cpp` | medium | M | low | any time |
@@ -140,6 +141,9 @@ the card's events in its own status line and makes the missing folders without a
 on the card, as popups) are the same for every app on these boards. A framework helper that takes a `popup_t*` and thresholds.
 
 ## 7. A fuller app shell
+
+**Dropped 2026-12-12** (user: no need for it), before any code: the Ritual Machine keeps its own entry points. The text below is the proposal
+as it was written.
 
 The Ritual Machine does not use `framework/app/` (its own `main_esp32.cpp`, `main_sim.c`). What it does that the library's entry points
 do not:
@@ -291,7 +295,7 @@ pad trim points are the app's. Small and self-contained; low priority.
 6. **`HWV1_*` names on code that runs on HWV2**: `HWV1_DEBUG_UI`, `HWV1_DEBUG_AUDIO` (`HWV1_BENCH` and `HWV1_CARD_READER`: renamed with item 3), and file comments
    "on the first prototype" in `audio_esp32.cpp`, `samples_esp32.cpp`. Rename to `DEV_*` / board-neutral names when the files move.
 7. **`main_esp32.cpp` dev blocks** (`BOOT_TRACE`, `HWV1_DEBUG_UI`): about half the file. Move them into a dev module with hooks, so the
-   entry point reads as the start order only (and can become item 7's).
+   entry point reads as the start order only.
 8. ~~**`modifiers.h` holds what the patch format needs** (item 2), and `patch.c` reads `led_roles.h` for the macros' default colours~~:
    done with item 2 (`patch.c` includes `curves.h` and `led_palette.h`).
 9. **`ui_event_t` still has the old row events** beside the new ones (item 11). Either convert the last screens (main view pages,
@@ -310,7 +314,7 @@ pad trim points are the app's. Small and self-contained; low priority.
 
 1. Item 2 (mapping text, small, frees the Studio's build) and item 3 (dev tools, moves as they are).
 2. Item 1 (settings + autosave), with rework note 1 (group `app_t`) done at the same time for the fields it removes.
-3. Items 4, 5, 6 (small helpers), then 7 (app shell) so the RM runs on the library's entry points: try on HWV2 with the power switch.
+3. Items 4, 5, 6 (small helpers). (Item 7, the app shell, was dropped.)
 4. Items 9 then 8 (roles, then catch / legend / pot LEDs), then 13 (LED roles).
 5. Rework note 9 (finish the screen conversion), then items 11 + 12 (screens, theme, widgets).
 6. Items 14 to 19 when a second app asks for them.

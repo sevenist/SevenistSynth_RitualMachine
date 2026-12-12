@@ -2,6 +2,22 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## beta 2.1 (2026-12-12)
+
+The fourth beta, for the second prototype (HWV2): its flashable image and the simulator are on the release page. Sounds, presets and
+settings of beta 2.0 are kept. The main lines of what came since:
+
+- **The map lays modules out properly**: a module's modulators share its two sides again (the known issue of beta 2.0), and the view
+  glides even when you move quickly.
+- **An oscillator's picture is its real sound**, for every engine, and it plays live while a note sounds, as on an oscilloscope.
+- **GENDY no longer clicks** above about 30 % Timbre.
+- **The simulator is one window**, drawn like the real board, which can be resized, with the PC keys named as on your keyboard.
+- **A web installer**: the firmware from Chrome or Edge, nothing to install on the computer. After an install that was cut short, the
+  machine starts on a screen that says so and waits for the installer.
+- **Settings are saved one by one**, each 2 s after its own change; a write that fails is tried again.
+- **For developers**: a good part of the app is now the library's (`framework/control/`, `ui/notices.h`, `boards/esp32/`,
+  `tools/release.ps1`), without a change on the machine.
+
 ## beta 2.0 (2026-12-10)
 
 The third beta, and the first for the second prototype (HWV2, the GRV-mini board): its flashable image and the simulator are on

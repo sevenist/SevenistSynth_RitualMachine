@@ -5,7 +5,7 @@ A polyphonic synthesizer and sampler on one ESP32-S3, the first instrument built
 64 sample pads in the other, a 128 x 128 OLED, RGB keys. It runs on the first prototype (HWV1), on the second (HWV2, GRV-mini, its
 128 x 160 colour screen) and in a desktop window that draws either board.
 
-**Status: beta 2.0** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
+**Status: beta 2.1** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
 [releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases): unzip the simulator and play it from the PC keyboard.
 
 ## The instrument

@@ -10,7 +10,7 @@ which other synths can be built on.
 
 ![SevenSynthCore](docs/images/hero.png)
 
-**Status: beta 2.0** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
+**Status: beta 2.1** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
 [releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). Install the firmware on the machine from the
 [web installer](https://sevenist.github.io/SevenistSynth_RitualMachine/) (Chrome or Edge). No hardware needed to try it:
 unzip the simulator and play it from the PC keyboard.
@@ -21,7 +21,7 @@ unzip the simulator and play it from the PC keyboard.
 
 | App | What | Status |
 | --- | --- | --- |
-| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 2.0 |
+| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 2.1 |
 | [**TechnoGen**](apps/technogen/README.md) | a techno loop generator for the second prototype: seven tracks and a dice, in colour | first version, simulator; paused |
 | [**SynthLab**](apps/synthlab/README.md) | a workbench for home-made synths: small all-in-one synths, one file each, a list of values and two encoders | new, simulator |
 | [**SynthLab Studio**](apps/studio/README.md) | SynthLab's synths on the desktop with the mouse: every value as a knob, macros dragged onto knobs, the board's screen arranged by hand | new, desktop only |

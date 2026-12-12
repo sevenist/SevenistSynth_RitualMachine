@@ -12,12 +12,12 @@ START
                                     8 knobs, a joystick, Play and 3 buttons
     ritual-machine-sim-panel.exe    the same controls with a 128 x 128 screen
 
-  Two windows open: the screen and the front panel. Esc closes the simulator.
+  One window opens: the board with its screen in it. It can be resized; F11 or Alt+Enter = full screen. Esc closes the simulator.
 
 THE PANEL
   Every part works with the mouse: click = press, wheel over a knob or an encoder = turn, drag a knob up / down, drag inside the
-  joystick, right click on the joystick = its push. Each part shows the keyboard keys that work it (physical keys, QWERTY names:
-  on another keyboard, the key at the same place). Both programs take the same keys:
+  joystick, right click on the joystick = its push. Each part shows the keyboard keys that work it, named as on your keyboard. The
+  list below has the QWERTY names (on another keyboard, the key at the same place). Both programs take the same keys:
 
     Function keys          F1 F2 F3 F4                    Shift, Menu, Back, Play
     Keys of the machine    1 2 3 4                        four rows of four:
@@ -39,8 +39,6 @@ THE PANEL
 THE MAP
   The sound is edited on one node map: every module a box, the cables between them. Push on a box for its menu (Edit, Insert,
   Add mod, Audio to, Delete ...); the three knobs R1..R3 play the values of the box you are on.
-  Known issue: the boxes are sometimes laid out off their place (modulators on one side of their module, one further out than
-  it should be). The sound is not affected; it is only the drawing.
 
 THE SEQUENCERS
   Synth: Play starts the step sequencer of the SEQUENCER page. Shift + Play arms recording: stopped, the keys enter steps (chords

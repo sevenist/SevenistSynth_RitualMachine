@@ -79,7 +79,7 @@ static void feed(app_t *app, const char *script) {
             app_step(app, (input_event_t){CTL_JOY_SW, IN_RELEASE, 0, false});
             continue;
         }
-        else if (!strncmp(t, "batt:", 5)) { extern int ui_stub_battery; ui_stub_battery = atoi(t + 5); app->batt_ms -= 10000; }
+        else if (!strncmp(t, "batt:", 5)) { extern int ui_stub_battery; ui_stub_battery = atoi(t + 5); app->batt.ms -= 10000; }
         const input_event_t e = ev(t);
         app_step(app, e);
         if (e.ctl == CTL_BTN_1 && e.kind == IN_PRESS) app_step(app, (input_event_t){CTL_BTN_1, IN_RELEASE, 0, false});   // Menu acts at its release (ADR-044)

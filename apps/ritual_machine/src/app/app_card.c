@@ -5,7 +5,6 @@
 #include "core/curves.h"
 #include "core/ui_settings.h"
 #include "core/card_layout.h"
-#include <stdio.h>
 #include <string.h>
 
 #define SETTINGS_SAVE_MS 2000           // after the first change: a few edits in a row make one write
@@ -80,51 +79,16 @@ void app_check_sd(app_t *app) {
     app->dirty = true;
 }
 
-/* ---------------- card events (hal_storage.h): what the platform found, told with popups ---------------- */
+/* ---------------- card events (hal_storage.h): what the platform found, told with popups (framework/ui/notices.h) ---------------- */
 
-#define CARD_INFO_MS 2000
-#define CARD_QUIET_MS 5000              // no "Card inserted" in the first seconds after start (the boot-time mount); errors and questions still show
-
-static void answer_folders(void *ctx, bool yes) {
-    (void)ctx;
-    if (yes) storage_make_folders();                    // STORAGE_EV_FOLDERS_DONE follows
-}
+#define CARD_QUIET_MS 5000              // no "Card inserted" in the first seconds after start (the boot-time mount)
 
 void app_card_events(app_t *app) {
+    static const char *const folders[STORAGE_FOLDER_COUNT] = STORAGE_FOLDERS;
     storage_event_t ev;
-    char t[POPUP_TEXT_LEN];
     while (storage_poll_event(&ev)) {
+        const uint32_t now = audio_millis();
+        notice_card(&app->popup, &ev, folders, STORAGE_FOLDER_COUNT, now, now - app->boot_ms < CARD_QUIET_MS);
         app->dirty = true;
-        switch (ev.kind) {
-        case STORAGE_EV_INSERTED:
-            if (ev.slow) {
-                snprintf(t, sizeof t, "A read takes %u ms (max %u). Samples are off for this card.",
-                         (unsigned)((ev.read_us + 500) / 1000), (unsigned)(ev.read_limit_us / 1000));
-                popup_error(&app->popup, "SD CARD TOO SLOW", t, NULL, NULL);
-            } else if (audio_millis() - app->boot_ms >= CARD_QUIET_MS) {   // a card that was in at power-on is no news
-                popup_info(&app->popup, "SD CARD", "Card inserted", 0, audio_millis(), CARD_INFO_MS);
-            }
-            if (ev.missing) {                           // the card is not set up (or only partly): ask before writing to it
-                static const char *const dirs[STORAGE_FOLDER_COUNT] = STORAGE_FOLDERS;
-                int n = 0, all = (1 << STORAGE_FOLDER_COUNT) - 1;
-                if ((ev.missing & all) == all) n = snprintf(t, sizeof t, "No SynthCore folders on this card. Create them?");
-                else {
-                    n = snprintf(t, sizeof t, "Missing:");
-                    for (int i = 0; i < STORAGE_FOLDER_COUNT && n < (int)sizeof t; i++)
-                        if (ev.missing & (1 << i)) n += snprintf(t + n, sizeof t - (size_t)n, " %s", dirs[i]);
-                    if (n < (int)sizeof t) snprintf(t + n, sizeof t - (size_t)n, ". Create?");
-                }
-                popup_ask(&app->popup, "SD CARD", t, false, answer_folders, app);
-            }
-            break;
-        case STORAGE_EV_REMOVED:
-            popup_info(&app->popup, "SD CARD", "Card removed", 0, audio_millis(), CARD_INFO_MS);
-            break;
-        case STORAGE_EV_FOLDERS_DONE:
-            if (ev.ok) popup_info(&app->popup, "SD CARD", ev.moved ? "Folders created, old files moved to /system" : "Folders created", 0, audio_millis(), CARD_INFO_MS);
-            else popup_error(&app->popup, NULL, "The folders could not be created on the card.", NULL, NULL);
-            break;
-        default: break;
-        }
     }
 }

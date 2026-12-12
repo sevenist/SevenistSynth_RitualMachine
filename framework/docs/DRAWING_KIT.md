@@ -11,6 +11,7 @@ Paths below are from the repo root. In code the library is included without its 
 | --- | --- |
 | `framework/ui/gui.h`, `gui.c` | the style sheet, rectangles, text, fields and buttons, sprites, sprite animations |
 | `framework/ui/popup.h`, `popup.c` | popup messages over any screen: a note that goes by itself, an error with OK, a Yes / No question |
+| `framework/ui/notices.h` | the battery getting low and the card's events, told with popups |
 | `framework/ui/canvas.h`, `canvas.c` | the colour canvas: u8g2 drawing into an RGB565 frame |
 | `framework/ui/widgets.h`, `widgets.c` | controls for a pointer and a keyboard (knob, button, stepper, slider, focus, drag and drop): section 14 |
 | `framework/hal/hal_display.h` | the screen itself: `display_init()` returns a ready `u8g2_t *`, `display_send()` shows the frame |
@@ -279,6 +280,10 @@ display_send(g);                                           // then show
 Which controls mean left, right, push and back is your choice. The Ritual Machine hands a modal popup the actions of its
 binding table and key layout instead of raw controls, so the user's own key layout works in a popup too
 (`apps/ritual_machine/src/app/app_actions.c`, `popup_action`).
+
+What every board has to tell the player is written already (`framework/ui/notices.h`, its comment has an example): `notice_battery`
+warns when the battery gets low, `notice_card` tells that a card came in or went out, is too slow, or lacks the app's folders, which it
+offers to make.
 
 ## 11. The boot animation hook
 

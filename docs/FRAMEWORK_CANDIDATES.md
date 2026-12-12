@@ -1,7 +1,7 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
 Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 is left, see there),
-items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, item 4 on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, items 4 (341cc29) and 6 on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -30,7 +30,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 | 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** but the release script |
 | 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | **done** |
 | 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | **done** |
-| 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | now |
+| 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | **done** |
 | 7 | A fuller app shell (boot animation, colour canvas, power-off save, card reader start, frame pacing) | `platform/esp32/main_esp32.cpp`, `platform/sim/main_sim.c`, `app/app.c` | high | M | medium (boot order on HWV2) | after 1 |
 | 8 | Knob catch + knob legend + pot LEDs (plan item 9) | `app/app_knobs.c`, `core/ui_legend.c`, `app/key_leds.c` | high | M | medium | after 2 |
 | 9 | Control roles + board maps + bindings table (plan item 8) | `core/controls.*`, `core/boards/map_*.h`, `core/bindings.*` | high | M | medium | after 4 |
@@ -132,6 +132,9 @@ Nothing in it is the Ritual Machine's except its line in `ui.cfg`. As `control/s
 from keys) gets scales and the in-key LEDs. Settings: the scale table could stay fixed; the grid size is already a parameter.
 
 ## 6. Battery watch, card events as popups
+
+**Done 2026-12-12**: `framework/ui/notices.h`. The header's battery icon stays in the app (its header is the app's). SynthLab still shows
+the card's events in its own status line and makes the missing folders without asking.
 
 `app_power.c` (poll every 5 s, warn at 15 %, ask at 5 %, re-arm at 25 %, the header's icon) and `app_card_events` (what the platform found
 on the card, as popups) are the same for every app on these boards. A framework helper that takes a `popup_t*` and thresholds.

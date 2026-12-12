@@ -85,8 +85,7 @@ void app_init(app_t *app, u8g2_t *display) {
     persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
     persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
     persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)
-    app->batt_warned = 0;
-    app->batt_ms = app->boot_ms;
+    notice_battery_init(&app->batt, app->boot_ms);
     audio_build(&app->rack, &app->params);
     if (input_boot_reset()) {           // the reset key was held at power-on (read by the board before its key scan started)
         keymap_reset();

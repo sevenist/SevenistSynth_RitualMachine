@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: the battery and the card told with popups (from the Ritual Machine)
+
+- **`ui/notices.h`** (new, header only): `notice_battery`, the charge looked at now and then, a note when it is low and a message to
+  confirm when it is almost empty, each once until it was charged (the app gives the levels); `notice_card`, a card event of
+  `hal_storage.h` as a popup: in, out, too slow, folders to make (asked first), made or not. English texts.
+- Its tests are in the Ritual Machine's UI suite, with the popups' own (`test_power.c`, `test_card.c`).
+
 ## 2026-12-12: short and held presses, a joystick as four buttons (from the Ritual Machine)
 
 - **`control/gesture.h`** (new, header only): `gst_down` / `gst_held` / `gst_up`, a press that does one thing at its release when short

@@ -332,7 +332,9 @@ bool storage_write(const char *name, const char *data, int len) {
     return true;
 }
 // UI_DUMP_CARD=new|slow|part in the environment: one card event at the start (a card without folders, a slow one, one missing presets/)
+storage_event_t ui_stub_card_event;                 // the next event, set by the tests (kind STORAGE_EV_NONE: none)
 bool storage_poll_event(storage_event_t *e) {
+    if (ui_stub_card_event.kind != STORAGE_EV_NONE) { *e = ui_stub_card_event; ui_stub_card_event.kind = STORAGE_EV_NONE; return true; }
     static bool sent;
     const char *c = getenv("UI_DUMP_CARD");
     if (sent || !c) return false;
@@ -345,7 +347,8 @@ bool storage_poll_event(storage_event_t *e) {
     e->missing = !strcmp(c, "part") ? 1u << 4 : !strcmp(c, "new") ? 0x1f : 0;
     return true;
 }
-void storage_make_folders(void) { printf("(storage_make_folders)\n"); }
+int ui_stub_made_folders;                           // storage_make_folders calls
+void storage_make_folders(void) { ui_stub_made_folders++; printf("(storage_make_folders)\n"); }
 int ui_stub_card_reader;                            // storage_card_reader calls (the tests' platform has none)
 bool storage_card_reader(void) { ui_stub_card_reader++; return false; }
 void storage_set_folders(const char *const *folders, int count) { (void)folders; (void)count; }

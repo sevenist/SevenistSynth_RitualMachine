@@ -12,6 +12,7 @@
 #include "core/synth_ui.h"
 #include "core/controls.h"
 #include "core/bindings.h"
+#include "ui/notices.h"
 #include "ui/popup.h"
 #include "control/gesture.h"
 #include "control/persist.h"
@@ -176,8 +177,7 @@ typedef struct {
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since
     bool           preset_tried; // the preset browser has put a preset in place of the working state (Back reads the state again)
     uint32_t       sound_look_ms;    // when the sound was last compared with its preset
-    uint8_t        batt_warned; // the battery warning given so far: 0 none, 1 low, 2 almost empty (hal_power.h)
-    uint32_t       batt_ms;     // when the battery was last looked at
+    notice_battery_t batt;      // the battery: its charge, the warning given so far (app_power.c)
     popup_t        popup;       // popup messages over the screen (ui/popup.h); a modal one takes the input
     uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): its entries (list_entry_t) ...
     uint8_t        list_n;      // ... how many

@@ -47,6 +47,12 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-12: the battery's and the card's messages moved to the library
+
+Nothing changes on the machine: the same messages at the same moments. For developers: `framework/ui/notices.h`; `app_power.c` keeps the
+levels, `app_card.c` the quiet time at the start; `app->batt` replaces `batt_warned` / `batt_ms`. New tests: the card's messages (none
+checked them), the battery icon after a reset of the UI.
+
 ## 2026-12-12: the holds and the joystick's buttons moved to the library
 
 Nothing changes on the machine: Menu and the push still act at the release when short and after half a second when held, the top left key

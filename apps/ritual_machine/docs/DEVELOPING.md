@@ -176,8 +176,8 @@ apps/ritual_machine/
    │  ├─ app_capture.c      the Rec key: what plays, recorded onto a pad
    │  ├─ app_seq.c          the synth's sequencer: its patterns and chain handed to the engine, their files, recording from the keys
    │  ├─ app_pseq.c         the Pads section's sequencer: the same, plus step mode and its live record
-   │  ├─ app_card.c         the card: the table of what it keeps, read and saved by itself (framework/control/persist.h), the card's events as popups
-   │  ├─ app_power.c        the battery (`hal_power.h`): a note when it gets low, a message to confirm when it is almost empty
+   │  ├─ app_card.c         the card: the table of what it keeps, read and saved by itself (framework/control/persist.h), the card's events as popups (framework/ui/notices.h)
+   │  ├─ app_power.c        the battery's warning levels (framework/ui/notices.h) and the header's icon
    │  ├─ app_preset.c       the sound's working state (synth.cfg: written 2 s after the last change, read at power-on) and the presets (the PRESETS tab's requests, the browser that tries a preset before it is kept)
    │  └─ key_leds.c/.h      the LEDs under the keys, from the key layout and the application's state
    ├─ hal/, ui/          (= framework/hal, framework/ui, the library) the INTERFACES the core uses, one implementation per board (display, input: the board's physical controls, LEDs, storage: small files on the card, power: the battery's level, mem: large application data, audio_out: the output that calls the app for sound), and the drawing kit (gui.c/.h: style sheet + layout / text / sprite / animation helpers over u8g2; popup)

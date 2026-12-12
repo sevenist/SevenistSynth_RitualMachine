@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0, 1 and 2 done (2026-12-12), on branch `studio-plugin`. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 3 done (2026-12-12), on branch `studio-plugin`; step 3 not tried in a DAW yet. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -44,7 +44,7 @@ name, and Windows gives each copy its own globals. No engine or firmware file is
 - That DLL (the engine, without the editor's tabs) was 14 MB and needed only Windows' own DLLs.
 - CPLUG's VST3 and CLAP files compile with the project's MinGW (GCC 14.2).
 
-Not tested: a real DAW, the editor in a DAW's window, a rack with samples.
+Not tested then: a real DAW, the editor in a DAW's window, a rack with samples.
 
 The cost: copies in the temp folder (deleted at the next start), which an antivirus may look at. The other way, every global moved into
 an instance object, is cleaner but touches the engine bridge, the Studio and the firmware. It can come later behind the same C table.
@@ -57,7 +57,8 @@ an instance object, is cleaner but touches the engine bridge, the Studio and the
    board's. The engine's rate is fixed when it is compiled; one core per rate would also work, but would no longer be the board's sound.
 3. **Macros only** as DAW parameters, not every module value: the rack's modules come and go, a DAW's list may not.
 4. **The computer keyboard's notes (KEYS) are off** in a plugin, and Space, Ctrl+S and the F keys stay the DAW's.
-5. **The presets are the Studio's own folders**, found through a small settings file the install script writes.
+5. **The presets are the Studio's own folders**. Their paths, and the core's, are written into the shell when it is built (`-Apps`); a
+   settings file can come with step 7.
 
 ## Steps
 
@@ -77,10 +78,16 @@ engine's 32-frame blocks, so up to 0.7 ms late. *Done:* `play_note_on`, `play_no
 between two blocks (framework/docs/DESIGN.md, ADR-024). A host test plays notes on one thread while the other changes values and graphs.
 
 **3. The Ritual Machine plugin (M).** The core DLL, the shell, the resampler, the state, the editor in the DAW's window (drawn with GDI, no
-SDL). A timer on the main thread does what the Studio's loop does (`rm::update`), also while the editor is closed. *Done when:*
+SDL). A thread of each instance does what the Studio's loop does (`rm::update`), also while the editor is closed. *Done when:*
 - at 44.1 kHz it renders the samples `studio.exe --ritual-render` writes, for the presets of `preset_check.py`;
 - pluginval and clap-validator pass;
 - in Bitwig: two instances with different sounds, a project saved and opened again, the editor opened, resized and closed.
+
+*Done* but for Bitwig (the user's try): `apps/studio/plugin/`, `build_plugins.ps1`. Its own test host checks the first point, two
+instances, the state, the notes, the resampler and the editor. Found on the way:
+- An engine that renders nothing takes nothing: while the DAW asks for no sound, the instance's thread renders blocks for nobody. Without
+  it opening a project took 3 s per instance (a load waits for the next block), and edits would have filled the command queue.
+- CPLUG tells no DAW that the project has changed: `wrap_clap.c` and `wrap_vst3.c` add it.
 
 **4. Macros as DAW parameters (S-M).** Names follow the macros' names; a macro turned in the editor can be recorded; automation makes no
 undo steps. When the DAW exports faster than real time, the control work and the sample loading run inside the audio call, or the
@@ -93,7 +100,8 @@ the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they wr
 **6. The DAW's clock (M).** The engine's clock takes whole BPM and starts at beat 0. It needs fractional tempo and the song's position, for
 the motion sequencer and tempo-synced values. **After the sequencer modes are merged:** same files.
 
-**7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights.
+**7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights
+(there since step 3 for the Ritual Machine). Left: the core kept with the plugins, not in a build folder.
 
 Useful after step 3: a playable plugin. Complete for sound design after step 5.
 

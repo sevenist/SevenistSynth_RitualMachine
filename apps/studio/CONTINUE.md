@@ -12,8 +12,11 @@ beside the main checkout, `lib/` copied into it), because the sequencer modes ar
 
 - [x] Step 1, the studio apart from its window (`studio_app.*`). **Not tried by hand by the user.**
 - [x] Step 2, notes from the audio thread (`Engine::play_note_on` ..., `framework/engine/core/engine.h`).
-- [ ] Step 3, the Ritual Machine plugin. A note let go in the block it started in never sounds: hold its note-off until
-      `Engine::blocks()` has moved.
+- [x] Step 3, the Ritual Machine plugin (`plugin/`, `build_plugins.ps1`). **Not tried in a DAW yet**: in Bitwig, two instances with
+      different sounds, a project saved and opened again, the editor opened, resized and closed, a preset's name typed, Space.
+- [ ] Step 4, the 12 macros as DAW parameters.
+- The installed plugin loads `build/plugins/studio_core.dll` of the checkout it was built in, by its full path: after the merge, build
+  and install again from the main checkout, before this worktree is removed.
 
 ## Session todo (updated 2026-12-01)
 

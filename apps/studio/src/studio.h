@@ -73,6 +73,7 @@ struct State {
     // playing
     int octave = 0, last_note = 48, hold_note = -1;
     bool keys_on = true;                        // KEYS: the computer keyboard plays notes (F4)
+    bool plugin = false;                        // in a DAW (apps/studio/plugin): Space, Ctrl+S and the F keys are the DAW's, the hints do not name them
     float volume = 0.7f;
     char message[128] = {};
     int message_frames = 0;

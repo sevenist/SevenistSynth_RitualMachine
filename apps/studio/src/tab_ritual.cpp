@@ -1235,17 +1235,18 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
     }
     const int k = slot_of(g.primary);
     if (k == RACK_NONE) {
-        static const char *const help[] = {       // (paragraphs, wrapped to the panel's width: a wide window takes few lines)
+        const std::string help[] = {              // (paragraphs, wrapped to the panel's width: a wide window takes few lines)
             "Nothing selected. Drag a module from the list onto a module (after it), OUT (the end of the signal) or the ground (no "
             "cables yet), then click it: its values and cables show here.",
             "MOUSE  click: select (Ctrl adds, Shift a range); the square on a module's edge: drag a cable onto another module or OUT; "
             "right click: a menu (modules, the ground, knobs, macros); wheel: turn a knob, scroll.",
-            "KEYS  arrows: walk the nodes; Delete (the path is kept); Ctrl+C / X / V / D / A; Ctrl+Z / Y: undo / redo; Ctrl+R: random "
-            "values (Ctrl+Shift+R: a variation); Ctrl+S / Ctrl+Shift+S: save / save as; Ctrl+N: new; Ctrl+B: send to the board; Esc: "
-            "nothing selected.",
+            std::string("KEYS  arrows: walk the nodes; Delete (the path is kept); Ctrl+C / X / V / D / A; Ctrl+Z / Y: undo / redo; Ctrl+R: random "
+                        "values (Ctrl+Shift+R: a variation); ") + (st.plugin ? "Ctrl+Shift+S: save as" : "Ctrl+S / Ctrl+Shift+S: save / save as") +
+                "; Ctrl+N: new; Ctrl+B: send to the board; Esc: nothing selected.",
             "MACROS  drag the handle under a macro onto a value's knob, then the ring.",
         };
-        for (const char *h : help) {
+        for (const std::string &text : help) {
+            const char *h = text.c_str();
             std::string cur, word;
             auto flush = [&] { if (!cur.empty()) line(c, R, y, cur.c_str(), t.dim); cur.clear(); };
             for (const char *p = h;; p++) {

@@ -2,6 +2,16 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: the Ritual Machine as a plugin (VST3 and CLAP)
+
+- **`build_plugins.ps1`** builds it, `-Test` tests it, `-Install` copies it where the DAWs look ([README](README.md), "The plugin"). The
+  RITUAL tab in the DAW's window, the notes and their velocity from the DAW, the sound in its project. No DAW parameter yet. Step 3 of
+  [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md); the code is in `plugin/`.
+- At 44.1 kHz it plays the samples `studio.exe --ritual-render` writes: the 14 presets of `preset_check.py`, and 161 of the 163 presets
+  of the card. The other two (Hadamard, Spectral) move by themselves from the engine's start; started together, they are equal too.
+- pluginval (level 10) and clap-validator pass. The latter warns that a state it cannot read is refused in silence.
+- `sources.ps1`: the source files and flags `build.ps1` and `build_plugins.ps1` share. `studio.exe` looks and sounds the same.
+
 ## 2026-12-12: the studio apart from its window
 
 - **`studio_app.*`** holds the studio: its start, one frame, its sound, its files, the top bar. `main.cpp` keeps the desktop program: the

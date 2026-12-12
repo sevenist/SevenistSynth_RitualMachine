@@ -1,6 +1,6 @@
 #pragma once
 // The studio as a program with no window of its own: what it is started with, one frame of it, its sound. main.cpp is the desktop program
-// around it (the window, the audio output, the command line); a plugin would be another (docs/PLUGIN_PLAN.md). One studio per process.
+// around it (the window, the audio output, the command line), apps/studio/plugin another (a DAW's plugin: docs/PLUGIN_PLAN.md). One studio per process.
 // Threads: app_render is the audio thread's, everything else is called from one other thread.
 #include <cstdint>
 #include <string>
@@ -29,6 +29,10 @@ void select_synth(int index);                   // another synth, its saved soun
 // One frame of w x h pixels (kMinW x kMinH .. kMaxW x kMaxH): the input, the engines' housekeeping, the drawing. The pixels are RGB565,
 // rows `stride` apart.
 const uint16_t *app_frame(const wg_input_t &in, int w, int h, int *stride);
+// The document shown (a synth, or the Ritual Machine's preset) as text, as Undo keeps it, and back: the engine plays it, Undo starts again
+// from it. False: not such a text, nothing changed.
+std::string app_doc();
+bool app_set_doc(const std::string &text);
 wg_ctx_t &app_ctx();                            // its widgets (--shot and --selftest draw frames by run_frame)
 
 }  // namespace studio

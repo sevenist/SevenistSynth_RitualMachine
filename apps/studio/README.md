@@ -41,6 +41,26 @@ at the next build.
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
 
+## The plugin
+
+The RITUAL tab as an instrument in a DAW, **Ritual Machine** (VST3 and CLAP, Windows 64-bit; a SynthLab one is planned:
+[docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)).
+
+```powershell
+.\apps\studio\build_plugins.ps1 -Install    # build\plugins, then %LOCALAPPDATA%\Programs\Common\VST3 and \CLAP; rescan in the DAW
+.\apps\studio\build_plugins.ps1 -Test       # its tests (they need build\studio.exe, the presets of preset_check.py make, and open a window)
+```
+
+- **The sound** is saved in the DAW's project. The preset buttons work on the simulator's card, as in the studio: the one of this
+  checkout, or of another one with `-Apps "D:\...\apps"`. A sampler's file is named in the project, not kept in it.
+- **The engine** runs at 44.1 kHz, the board's rate. In a project at another rate the sound is resampled, 0.7 ms late, which the DAW makes up for.
+- **Notes and velocity** come from the DAW (the board plays every note at velocity 100; a rack needs its Velocity module to follow it). Pitch bend,
+  the sustain pedal and aftertouch do nothing.
+- **Keys**: Space, Ctrl+S and the F keys go to the DAW. KEYS is off at start.
+- It is two kinds of files: the shell the DAW loads, and the core (`build\plugins\studio_core.dll`: the studio, its engines), found by its full path.
+  Every instance loads its own copy of the core, from `%TEMP%\Sevenist`. Keep the folder it was built in; after a build without
+  `-Install`, the next instance plays the new core.
+
 ## Controls
 
 Everywhere:

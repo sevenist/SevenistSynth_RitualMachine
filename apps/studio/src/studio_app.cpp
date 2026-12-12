@@ -430,19 +430,19 @@ void draw_bar(wg_ctx_t &c) {
     }
     if (wg_button(&c, WG_ID(F_BAR, 9), gui_rect(364, 3, 42, kBarH - 6), "KEYS", st.keys_on)) set_keys(!st.keys_on);
     if (c.hot == WG_ID(F_BAR, 9))
-        wg_set_hint(&c, "F4: the computer keyboard plays notes while latched (Z S X D C ... and Q 2 W 3 E ...); now %s", st.keys_on ? "on" : "off");
+        wg_set_hint(&c, "%sthe computer keyboard plays notes while latched (Z S X D C ... and Q 2 W 3 E ...); now %s", st.plugin ? "" : "F4: ", st.keys_on ? "on" : "off");
     const bool loops = !ritual() && cur().opt.play_bpm > 0;
     if (wg_button(&c, WG_ID(F_BAR, 3), gui_rect(410, 3, 42, kBarH - 6), loops ? "LOOP" : "HOLD", playing())) play();
-    if (c.hot == WG_ID(F_BAR, 3)) wg_set_hint(&c, "Space: %s the last note played", loops ? "loop" : "hold");
+    if (c.hot == WG_ID(F_BAR, 3)) wg_set_hint(&c, "%s%s the last note played", st.plugin ? "" : "Space: ", loops ? "loop" : "hold");
     std::snprintf(text, sizeof text, "Oct %+d", st.octave);
     const int o = wg_stepper(&c, WG_ID(F_BAR, 4), gui_rect(456, 3, 60, kBarH - 6), text);
     st.octave = std::max(-3, std::min(3, st.octave + o));
-    if (c.hot == WG_ID(F_BAR, 4)) wg_set_hint(&c, "Octave (F5 / F6). Notes, with KEYS latched: Z S X D C ... and Q 2 W 3 E ... (the keys' places)");
+    if (c.hot == WG_ID(F_BAR, 4)) wg_set_hint(&c, "Octave%s. Notes, with KEYS latched: Z S X D C ... and Q 2 W 3 E ... (the keys' places)", st.plugin ? "" : " (F5 / F6)");
     std::snprintf(text, sizeof text, "Vol %d%%", static_cast<int>(st.volume * 100.f + 0.5f));
     if (wg_slider(&c, WG_ID(F_BAR, 5), gui_rect(520, 5, 70, kBarH - 10), &st.volume, 0.7f, text, 0)) app_set_volume(st.volume);
     if (wg_button(&c, WG_ID(F_BAR, 6), gui_rect(594, 3, 40, kBarH - 6), "Save", false)) save_now();
     if (c.hot == WG_ID(F_BAR, 6)) {
-        if (ritual()) wg_set_hint(&c, "Ctrl+S: the preset on the simulator's card (and the board's, when one is chosen); Ctrl+Shift+S: save as");
+        if (ritual()) wg_set_hint(&c, "%sthe preset on the simulator's card (and the board's, when one is chosen); Ctrl+Shift+S: save as", st.plugin ? "" : "Ctrl+S: ");
         else wg_set_hint(&c, "Ctrl+S: the values, the macros, the layout (and the Modular synth's patch), in %s", st.preset_dir.c_str());
     }
     if (wg_button(&c, WG_ID(F_BAR, 7), gui_rect(638, 3, 48, kBarH - 6), "Revert", false)) {
@@ -467,7 +467,8 @@ void draw_status(wg_ctx_t &c) {
                                                                     : "Renaming: type (Ctrl+V pastes), Enter keeps, Esc drops")
                                  : (c.hint[0] ? c.hint : (st.message_frames > 0 ? st.message : ""));
     wg_text_small(&c, 6, r.y + 10, left, st.message_frames > 0 && !c.hint[0] ? t.accent : t.text);
-    const char *help = "Ctrl+Z/Y undo/redo  Ctrl+S save  right click: menu  Space play  F4 keys  Ctrl+Tab tabs";
+    const char *help = st.plugin ? "Ctrl+Z/Y undo/redo  right click: menu"
+                                 : "Ctrl+Z/Y undo/redo  Ctrl+S save  right click: menu  Space play  F4 keys  Ctrl+Tab tabs";
     const int hw = wg_text_w(&c, help, true);
     if (6 + wg_text_w(&c, left, true) + 16 + hw < g_w) wg_text_small(&c, g_w - 6 - hw, r.y + 10, help, t.dim);   // (a long hint takes the line)
     if (st.message_frames > 0) st.message_frames--;
@@ -536,29 +537,42 @@ std::string doc_text(int doc) {
     }
     return t;
 }
-void doc_restore(int doc, const std::string &text) {
+bool doc_restore(int doc, const std::string &text) {      // false: not such a text, nothing changed
     std::vector<std::string> part(1);
     for (char ch : text) { if (ch == kPart) part.emplace_back(); else part.back() += ch; }
     if (doc == kRitualDoc) {
         static rm::Sound fresh;
         fresh = rm::sound();
         rm::init_sound(fresh);
-        if (rm::from_text(fresh, part[0].c_str())) rm::sound() = fresh;
+        if (!rm::from_text(fresh, part[0].c_str())) return false;
+        rm::sound() = fresh;
         if (part.size() > 1) std::snprintf(rm::preset_name, sizeof rm::preset_name, "%s", part[1].c_str());
         rm::preset_dirty = true;
-        return;
+        return true;
     }
+    if (part.size() < 2) return false;
     if (doc == modular_index() && part.size() > 2) {
         static mod::Patch p;
         char err[64];
         if (mod::patch_from_text(p, part[2].c_str(), err, sizeof err)) { st.patch = p; patch_apply(); }
     }
-    if (part.size() > 1) layout_from_text(*lab::kSynths[doc], st.layouts[doc], part[1].c_str());
+    layout_from_text(*lab::kSynths[doc], st.layouts[doc], part[1].c_str());
     sound_defaults(doc);
     sound_from_text(doc, part[0].c_str());
     st.dirty[doc] = true;
+    return true;
 }
+int cur_doc() { return ritual() ? kRitualDoc : synth_selected(); }
 }  // namespace
+
+std::string app_doc() { return doc_text(cur_doc()); }
+
+bool app_set_doc(const std::string &text) {
+    if (!doc_restore(cur_doc(), text)) return false;
+    if (ritual()) rm::reload();
+    undo_clear();
+    return true;
+}
 
 /* ---------------- the program ---------------- */
 
@@ -600,7 +614,7 @@ bool app_start(const AppConfig &cfg) {
     st.preset_dir = cfg.preset_dir;
     g_rm_audio = ritual();
     rm::init(cfg.rm_dir);                       // (false: the RITUAL tab stays silent, rm::ready)
-    undo_hooks({[] { return ritual() ? kRitualDoc : synth_selected(); }, doc_text, doc_restore});
+    undo_hooks({cur_doc, doc_text, doc_restore});
     register_catalog();
     size_canvas(g_w, g_h);
     wg_init(&g_ctx, &g_cv);

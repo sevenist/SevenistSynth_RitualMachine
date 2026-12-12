@@ -22,7 +22,7 @@
 #include "rm_host.h"
 #include "scope.h"
 #include "undo.h"
-#include "studio.h"
+#include "studio_app.h"
 #include "synth.h"
 #include "host/png.h"
 #include "tests/test.h"
@@ -1169,6 +1169,38 @@ void test_keys(wg_ctx_t &c) {
     st.keys_on = true;
 }
 
+// A program that shows some tabs only (app_set_tabs): the others are reached by no key.
+void test_tabs(wg_ctx_t &c) {
+    wg_input_t in{};
+    in.x = in.y = -100;
+    auto key = [&](int k, uint8_t mods) {
+        in.mods = mods;
+        in.nkeys = 1; in.keys[0] = wg_key_t{static_cast<uint16_t>(k), 1, 0}; run_frame(c, in);
+        in.keys[0].down = 0; run_frame(c, in);
+        in.nkeys = 0; in.mods = 0;
+    };
+    st.tab = kTabSound;
+    app_set_tabs(1u << kTabRitual);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: it is shown (%d)", st.tab);
+    key(WG_KEY_F1, 0);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: F1 does nothing (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: Ctrl+Tab stays (%d)", st.tab);
+    app_set_tabs(1u << kTabSound | 1u << kTabPatch);
+    CHECK(st.tab == kTabSound, "SOUND and PATCH: RITUAL gives way to SOUND (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabPatch, "Ctrl+Tab goes past LAYOUT to PATCH (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabSound, "... and round to SOUND (%d)", st.tab);
+    key('2', WG_MOD_ALT);
+    CHECK(st.tab == kTabSound, "Alt+2: LAYOUT is not there (%d)", st.tab);
+    app_set_tabs(kAllTabs);
+    key(WG_KEY_TAB, WG_MOD_CTRL | WG_MOD_SHIFT);
+    CHECK(st.tab == kTabRitual, "all four again: Ctrl+Shift+Tab from SOUND to RITUAL (%d)", st.tab);
+    key(WG_KEY_F1, 0);
+    CHECK(st.tab == kTabSound, "F1: SOUND (%d)", st.tab);
+}
+
 // The SynthLab synths rebuilt from modules (apps/studio/library): each nulls against its synth (nulltest.h).
 void test_rebuilds() {
     struct { const char *synth; float min_db; } want[] = {{"Basic", 70.f}};
@@ -2096,6 +2128,7 @@ int studio_selftest(wg_ctx_t &c, const char *shot) {
     test_menu_widget();
     test_undo(c);
     test_ritual(c, shot);
+    test_tabs(c);
     std::printf("%s: %d checks, %d failed\n", tst::failures() ? "FAIL" : "PASS", tst::checks(), tst::failures());
     return tst::failures() ? 1 : 0;
 }

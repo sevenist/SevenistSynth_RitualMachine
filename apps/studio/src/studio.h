@@ -1,5 +1,5 @@
 #pragma once
-// The studio's state and the parts of its window. main.cpp: the window, the loop, the top bar, notes, files. tab_sound.cpp: the values as
+// The studio's state and the parts of its window. studio_app.cpp: the start, the frame, the top bar, notes, files. tab_sound.cpp: the values as
 // knobs and the macros. tab_layout.cpp: the arrangement editor.
 #include <string>
 #include <vector>
@@ -17,7 +17,7 @@ constexpr int kMinW = 800, kMinH = 480, kMaxW = 2040, kMaxH = 1280;
 extern int g_w, g_h;
 constexpr int kBarH = 24, kStatusH = 14;
 
-enum Tab { kTabSound, kTabLayout, kTabPatch, kTabRitual };
+enum Tab { kTabSound, kTabLayout, kTabPatch, kTabRitual, kTabs };     // (kTabs: how many)
 enum DndKind { kDndMacro = 1, kDndParam, kDndTitle, kDndModule, kDndJack, kDndRmType, kDndRmTile, kDndRmOut, kDndRmMacro };
 
 // Widget id families (WG_ID(family, index)).

@@ -5,6 +5,14 @@ its decisions in framework/docs/DESIGN.md ADR-049 and its addenda. The library's
 environment are in the root [CONTINUE.md](../../CONTINUE.md). The session notes this file held until 2026-12-01 are in git history
 (`git log -p apps/studio/CONTINUE.md`).
 
+## Plugins (2026-12-12, branch `studio-plugin`)
+
+The plan and its steps: [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md). The branch lives in its own worktree (`../studio-plugin`
+beside the main checkout, `lib/` copied into it), because the sequencer modes are built in the main one.
+
+- [x] Step 1, the studio apart from its window (`studio_app.*`). **Not tried by hand by the user.**
+- [ ] Step 2, notes from the audio thread (`engine.h` / `engine.cpp`: tell the sequencer work first).
+
 ## Session todo (updated 2026-12-01)
 
 **Next: the modular environment's changes** (the user, 2026-12-01: "let's tidy a bit then start on the modular modifications wanted";

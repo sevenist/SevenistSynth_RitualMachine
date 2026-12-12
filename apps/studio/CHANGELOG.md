@@ -2,6 +2,15 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: the studio apart from its window
+
+- **`studio_app.*`** holds the studio: its start, one frame, its sound, its files, the top bar. `main.cpp` keeps the desktop program: the
+  window, the audio output, the command line. Step 1 of the plugins ([docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)); nothing looks or
+  sounds different. `app_set_tabs` shows some of the tabs only.
+- **Fixed:** `--modules` stopped in the middle of its list, and `--null`, `--export` and the error exits ended in an abort: the program
+  left while the sample loader ran. Every exit stops it now.
+- Self-test 9856 checks.
+
 ## 2026-12-04: RITUAL, the 12 macros of a sound
 
 - **M1 to M12**: macros 13 to 16 are the board's own now (its SETUP > GLOBAL), a preset does not have them. A preset's jump views are kept

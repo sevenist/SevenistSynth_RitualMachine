@@ -1,0 +1,117 @@
+# Plan: the Studio's editors as plugins (2026-12-12)
+
+**Progress:** steps 0 and 1 done (2026-12-12), on branch `studio-plugin`. The user: two plugins, for their own use only.
+
+The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
+board's own engine, so that a sound made in a song is the sound the board plays.
+
+## What you get
+
+Two instrument plugins, each as **VST3 and CLAP** (Bitwig, installed here, loads both), Windows 64-bit:
+
+| Plugin | Editor | Sound | Automated by the DAW |
+| --- | --- | --- | --- |
+| **Ritual Machine** | the RITUAL tab | the rack's engine (`engine_synth`) | its 12 sound macros |
+| **SynthLab** | the SOUND and PATCH tabs | the selected synth, the Modular synth included | the sound's 8 macros |
+
+- The sound is saved in the DAW's project. The preset menus still open and save the Studio's preset files.
+- Send (the board's COM port) stays in the Ritual Machine's editor: a sound goes from the song to the board.
+- `studio.exe` stays as it is. The LAYOUT tab stays there only: it draws the board's screen.
+
+## Why the code suits it
+
+- The editors draw into a pixel frame and read `wg_input_t` (`framework/ui/widgets.h`). Only `desk_window.c` knows SDL, so a plugin
+  needs another implementation of `desk_window.h`, not another editor.
+- A sound is already text, written and read back by `doc_text` / `doc_restore` in `apps/studio/src/studio_app.cpp` (Undo uses them). That
+  text is the plugin's saved state.
+- Macros are already knobs that keep their meaning when the rack changes. A DAW wants a fixed list of parameters: they are it.
+
+## The shape: a thin shell and a core DLL
+
+```
+DAW -> shell (.vst3 / .clap)  -- a table of C functions -->  core DLL (the Studio's code, its engine, its editor)
+       notes, audio, parameters, state, the window's parent      one private copy per plugin instance
+```
+
+**The obstacle:** a DAW loads several instances into one process, and this code has one of everything (`s_synth`, `rm::sound()`,
+`studio::st`, and globals in dozens of other files). **The way round:** each instance loads its own copy of the core DLL under another file
+name, and Windows gives each copy its own globals. No engine or firmware file is rewritten.
+
+**Tested on 2026-12-12** (in a scratch folder, with the Studio's compiled objects):
+
+- Three copies of the Ritual Machine's engine ran in one process. With the default sound, a note played beside another
+  instance was identical to the same note played alone: 0 of 88 192 samples differed (one second, stereo). The first copy was then unloaded and the others went on.
+- That DLL (the engine, without the editor's tabs) was 14 MB and needed only Windows' own DLLs.
+- CPLUG's VST3 and CLAP files compile with the project's MinGW (GCC 14.2).
+
+Not tested: a real DAW, the editor in a DAW's window, a rack with samples.
+
+The cost: copies in the temp folder (deleted at the next start), which an antivirus may look at. The other way, every global moved into
+an instance object, is cleaner but touches the engine bridge, the Studio and the firmware. It can come later behind the same C table.
+
+## Choices I made (say if one is wrong)
+
+1. **CPLUG as the wrapper** (github.com/Tremus/CPLUG): a few C files, VST3 and CLAP, MinGW supported, public domain. JUCE would bring its
+   own window system and licence terms we do not need. DPF (ISC licence) is the fallback: the shell is small, the core does not change.
+2. **The engine stays at 44.1 kHz** and the shell resamples to the project's rate. At 44.1 kHz nothing is resampled and the output is the
+   board's. The engine's rate is fixed when it is compiled; one core per rate would also work, but would no longer be the board's sound.
+3. **Macros only** as DAW parameters, not every module value: the rack's modules come and go, a DAW's list may not.
+4. **The computer keyboard's notes (KEYS) are off** in a plugin, and Space, Ctrl+S and the F keys stay the DAW's.
+5. **The presets are the Studio's own folders**, found through a small settings file the install script writes.
+
+## Steps
+
+Each step ends with something to try. S = a session or less, M = two or three.
+
+**0. A separate working folder (S).** The other agent has uncommitted work on `sequencer-modes` in this checkout, so this goes in a git
+worktree on a branch `studio-plugin` from `main`. `lib/` is not in git: it is **copied** there, never linked (a link got it deleted on
+2026-11-17). The presets and samples are read from the main checkout.
+
+**1. The Studio without its window (M).** `main.cpp` is split: start, one frame, stop, the sound as text go to `studio_app.*`; the window,
+the audio output and the command line stay. The tabs shown become a setting. *Done when* `studio.exe --selftest` gives the same count
+and the `--shot` PNGs are identical.
+
+**2. Notes from the audio thread (S).** The engine's command queue accepts one writer, the UI thread; a DAW's notes arrive on the audio
+thread. `Engine` gets a second way in for the audio thread: note on (with velocity), note off, all notes off. Notes start on the
+engine's 32-frame blocks, so up to 0.7 ms late. *Done when* a host test plays notes from one thread while values change from another.
+
+**3. The Ritual Machine plugin (M).** The core DLL, the shell, the resampler, the state, the editor in the DAW's window (drawn with GDI, no
+SDL). A timer on the main thread does what the Studio's loop does (`rm::update`), also while the editor is closed. *Done when:*
+- at 44.1 kHz it renders the samples `studio.exe --ritual-render` writes, for the presets of `preset_check.py`;
+- pluginval and clap-validator pass;
+- in Bitwig: two instances with different sounds, a project saved and opened again, the editor opened, resized and closed.
+
+**4. Macros as DAW parameters (S-M).** Names follow the macros' names; a macro turned in the editor can be recorded; automation makes no
+undo steps. When the DAW exports faster than real time, the control work and the sample loading run inside the audio call, or the
+automation would come out coarse. CPLUG has no "exporting" flag and its CLAP part does not pass on the editor's knob moves: both are
+small additions on our side.
+
+**5. The SynthLab plugin (S-M).** The same shell and core with the other tabs. The state holds the chosen synth, its values and macros, and
+the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they write source files).
+
+**6. The DAW's clock (M).** The engine's clock takes whole BPM and starts at beat 0. It needs fractional tempo and the song's position, for
+the motion sequencer and tempo-synced values. **After the sequencer modes are merged:** same files.
+
+**7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights.
+
+Useful after step 3: a playable plugin. Complete for sound design after step 5.
+
+## Beside the sequencer work
+
+Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except one accessor in SynthLab's `synth.cpp`. Step 2 adds to `engine.h` /
+`engine.cpp`, which the other agent had not changed on 2026-12-12; `engine_synth.cpp`, which they have, is not needed. Only step 6 has
+to wait. A sequencer mode does not appear in the plugin: the DAW sequences, and the RITUAL tab has no sequencer.
+
+## Limits and risks
+
+- **Keyboard in the editor:** some DAWs keep keys for themselves; typing a preset's name is the first thing to try in step 3.
+- **Samples:** a project names the card's files and does not contain them. On another computer they are missing.
+- **MIDI:** notes and velocity (the board plays every note at 100). The engine has no pitch bend, sustain pedal or aftertouch.
+- **Level:** the engine's output is 16-bit, as on the board.
+- **Giving it to others** (not asked for): Steinberg's SDK is MIT since VST 3.8, but the VST3 header CPLUG ships still carries the older licence. Replace it
+  first, and add CPLUG to THIRD_PARTY_NOTICES.md.
+
+## Not in this plan
+
+The Pads section, an effect version (the Input type on a track), several outputs, macOS, and the FM / Strings editors: those come with
+the RITUAL tab when it gets them.

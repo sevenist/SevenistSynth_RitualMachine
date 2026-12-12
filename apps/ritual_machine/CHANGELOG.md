@@ -47,6 +47,11 @@ on the hardware.
   and the next panel (4 columns, encoders).
 - **For developers:** the repo is now a library and the apps built on it. Its guide: [framework/CHANGELOG.md](../../framework/CHANGELOG.md), 2026-10-13.
 
+## 2026-12-12: the release script's work moved to the library
+
+For developers: `tools/release/make_release.ps1` is used as before and makes the same files; how they are made is in
+`framework/tools/release.ps1`. A merge that fails no longer leaves an older image of the same name.
+
 ## 2026-12-12: the battery's and the card's messages moved to the library
 
 Nothing changes on the machine: the same messages at the same moments. For developers: `framework/ui/notices.h`; `app_power.c` keeps the

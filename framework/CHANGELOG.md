@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: what a release holds (from the Ritual Machine)
+
+- **`tools/release.ps1`** (new): `New-ReleaseImage`, an app's firmware and the USB card reader's merged into one image written at
+  address 0 (the card reader optional; builds that are missing or older than the last commit are refused); `New-ReleaseSimulator`, the
+  desktop programs with their DLLs, a card folder, the demo samples and the licence notices in a zip. An app's script gives its names.
+
 ## 2026-12-12: the battery and the card told with popups (from the Ritual Machine)
 
 - **`ui/notices.h`** (new, header only): `notice_battery`, the charge looked at now and then, a note when it is low and a message to

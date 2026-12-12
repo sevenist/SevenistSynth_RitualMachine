@@ -37,7 +37,7 @@ oled_sim/
 │  ├─ modular/              the modular catalog: float modules from SynthLab's synths, patches of them, their runner. "modular/..."
 │  ├─ host/                 desktop-only helpers (a slow-card model for tests and simulators, the .wav / .mp3 converter). "host/..."
 │  ├─ tests/                the library's own tests: the engine alone
-│  ├─ tools/                table generators, sample tools, the shared desktop build (sim_build.ps1), build_engine_tests.ps1
+│  ├─ tools/                table generators, sample tools, the shared desktop build (sim_build.ps1), the release files (release.ps1), build_engine_tests.ps1
 │  ├─ docs/                 its documents: DESIGN.md (the decisions, the index of every ADR), BOARDS.md, DRAWING_KIT.md, MODULAR.md
 │  └─ CHANGELOG.md          what changed in the library and the repo
 ├─ apps/

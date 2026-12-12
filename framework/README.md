@@ -15,7 +15,7 @@ are in [DEVELOPING.md](../DEVELOPING.md); a new app starts from the template ([a
 | `modular/` | the modular catalog: float modules from SynthLab's synths, patches of them, their runner (docs/MODULAR.md) | `"modular/..."` |
 | `boards/` | the HAL for each board: `esp32/` (what the ESP32 boards share, and the firmware dev tools any app can build in: the boot benchmark, the live performance stream, the USB card reader firmware), `hwv1/`, `hwv2/`, `desktop/` | `"boards/..."` |
 | `host/` | desktop-only helpers (a slow-card model for tests and simulators, the .wav / .mp3 converter, a PNG writer, WAV writers) | `"host/..."` |
-| `tests/`, `tools/` | the library's own tests (the engine alone) and the harness the apps' tests share (`test.h`, `test_main.cpp`, `stubs/`: a board for host tests); table generators, sample tools, the shared desktop build, the UI sprites from PNGs (`gen_ui_sprites.py`), a serial client for the board (`board_serial.py`) | `"tests/..."` |
+| `tests/`, `tools/` | the library's own tests (the engine alone) and the harness the apps' tests share (`test.h`, `test_main.cpp`, `stubs/`: a board for host tests); table generators, sample tools, the shared desktop build, the release files (`release.ps1`), the UI sprites from PNGs (`gen_ui_sprites.py`), a serial client for the board (`board_serial.py`) | `"tests/..."` |
 
 ## Its documents
 

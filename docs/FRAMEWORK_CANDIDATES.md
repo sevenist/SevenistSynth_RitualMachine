@@ -1,7 +1,7 @@
 # Report: what the Ritual Machine could give the framework (2026-12-11)
 
-Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 is left, see there),
-items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, items 4 (341cc29) and 6 on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
+Notes only when written. **Progress:** items 2 and 3 done (2026-12-11, commit 3bbcac3; the release script of item 3 on 2026-12-12),
+items 1 (commit 5f471fe) and 5 (ce89ab8) done the same day, items 4 (341cc29) and 6 (fdae737) on 2026-12-12. Scope: `apps/ritual_machine` (TechnoGen, SynthLab and the template are paused or stale; the Studio is
 mentioned only where it already uses Ritual Machine code). The question: which of the app's systems could move to `framework/`, with
 settings an app developer can change, so the next app costs less to make. Plus what should be split, merged or reworked first.
 
@@ -27,7 +27,7 @@ changes what the Ritual Machine does (the bar: no screen change, same test count
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Settings files + autosave | `app/app_card.c`, `app_preset.c`, `app_seq.c`, `app_pseq.c`, every `*_load/_save/_changed` | high | M | low | **done** |
 | 2 | Mapping text + apply / inverse into `control/macro.h` | `core/modifiers.c`, `core/curves.c` | medium | S | low | **done** |
-| 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** but the release script |
+| 3 | Dev tools that know no app (perf stream, bench, card reader, sprite generator, screenshots, release script) | `platform/esp32/*`, `tools/*` | medium | S each | low | **done** |
 | 4 | Small input helpers: joystick as buttons, press gestures (short / long / held at start) | `app/app_input.c`, `app_lists.c`, `core/bindings.h` | medium | S | low | **done** |
 | 5 | Keyboard scales | `core/keyboard.c` | medium | S | low | **done** |
 | 6 | Battery watch + card events as popups | `app/app_power.c`, `app/app_card.c` | low-medium | S | low | **done** |
@@ -94,7 +94,7 @@ should shrink to the data model (check after the move; `nav_graph.c` stays, the 
 
 ## 3. Dev tools that know no app (move as they are)
 
-**Done 2026-12-11**, except the release script (another session was working on `tools/release/` at the time). Where they went:
+**Done 2026-12-11**, the release script on 2026-12-12 (`framework/tools/release.ps1`; the web installer stays the app's). Where the others went:
 `framework/boards/esp32/bench_esp32.*` (`DEV_BENCH`), `perf_stream_esp32.*` (`PerfSource`: the app's `EngineHost`),
 `card_reader_esp32.cpp` + `card_reader.h` (`CARD_READER_FIRMWARE`; the RM's title and picture in `platform/esp32/card_reader_app.cpp`),
 `framework/tools/gen_ui_sprites.py`, `framework/tools/board_serial.py`; `ui_shots.c` uses `host/png.h` (made plain C). Not converted to

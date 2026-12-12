@@ -22,7 +22,7 @@ The other scripts are tools you run now and then, each documented at its top:
 | `tools/new_project.ps1` | a new app from `apps/template` | starting an app |
 | `tools/module_bench/` | every engine module alone, in QEMU or on the board (its README) | optimizing a module |
 | `tools/perf_view/` | the live profiler of the board (env `hwv2_perf`; its README) | optimizing on the board |
-| `framework/tools/` | the engine's generated tables (`gen_*.py`), the sample converters (`smp_convert.cpp`, `wav2smp.py`), the demo samples, the library's test builder, `sim_build.ps1` (shared by every app's `build.ps1`) | when their inputs change |
+| `framework/tools/` | the engine's generated tables (`gen_*.py`), the sample converters (`smp_convert.cpp`, `wav2smp.py`), the demo samples, the library's test builder, `sim_build.ps1` (shared by every app's `build.ps1`), `release.ps1` (the flashable image and the simulator's zip, called by an app's release script) | when their inputs change |
 | `apps/ritual_machine/tools/gen/` | the UI sprites (run by every build), the module sprites, the boot animation's import, the DX7 tables | new or changed art, new patches |
 | `apps/ritual_machine/tools/board/` | tests on the prototype over its serial port (`serial_test.py` and the scripts built on it) | measuring on the board |
 | `apps/ritual_machine/tools/host/` | the app's test builders (`test.ps1` runs them), `ui_dump.c` (screens as text) | one test set, a layout check |

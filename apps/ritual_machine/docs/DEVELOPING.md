@@ -490,7 +490,7 @@ The boards, the files of the firmware, the second prototype, the tasks and the p
 | `CARD_READER_FIRMWARE` | set by `[env:hwv2_card_reader]` / `[env:hwv1_card_reader]` only: this build is the card reader's firmware (the library's `framework/boards/esp32/card_reader_esp32.cpp`; its title and picture: `src/platform/esp32/card_reader_app.cpp`) | keep there |
 
 **A release** (`apps/ritual_machine/tools/release/make_release.ps1 -Version beta-2.0 [-Board hwv1]`, into `build/release`; the version shown at start is `BOOT_VERSION` in `app/app.h`): `[env:release_hwv2]` is HWV2's synth without `DEV_SERIAL_CMD` and the key log
-(`[env:release]` the first prototype's, with the output at 18 %, the user's settings of 2026-10-11). The script does not build the firmware (never a bare pio in a shell): build the synth's
+(`[env:release]` the first prototype's, with the output at 18 %, the user's settings of 2026-10-11). The script (its work: `framework/tools/release.ps1`) does not build the firmware (never a bare pio in a shell): build the synth's
 release environment and the board's card reader from VS Code first; it merges them with the bootloader and the partition table into one image
 written at address 0 (`esptool --chip esp32s3 write-flash 0x0 ritual-machine-<version>-<board>.bin`), refusing a build older than the last commit, and packs the simulator (two programs: `ritual-machine-sim-hwv2.exe` and `ritual-machine-sim-panel.exe`) with its DLLs, the five synthetic
 demo samples (never the user's `samples/`), a readme (`tools/release/README-simulator.txt`) and the licence notices into a zip. Published with

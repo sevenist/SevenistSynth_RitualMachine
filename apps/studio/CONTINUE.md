@@ -16,7 +16,9 @@ beside the main checkout, `lib/` copied into it), because the sequencer modes ar
       different sounds, a project saved and opened again, the editor opened, resized and closed, a preset's name typed, Space.
 - [x] Step 4, the 12 macros as DAW parameters. To try in Bitwig, as VST3 and as CLAP: an automation lane on a macro, a macro turned in the
       editor while recording, an export of both.
-- [ ] Step 5, the SynthLab plugin.
+- [x] Step 5, the SynthLab plugin (`plugin/config_synthlab.h`). To try in Bitwig: a synth picked by the top bar, a patch built in PATCH (Delete, Ctrl+C / V,
+      the middle button reach it?), a project saved and opened again, a macro automated.
+- [ ] Step 6, the DAW's clock (after the sequencer modes are merged), step 7, the core installed with the plugins.
 - The installed plugin loads `build/plugins/studio_core.dll` of the checkout it was built in, by its full path: after the merge, build
   and install again from the main checkout, before this worktree is removed.
 

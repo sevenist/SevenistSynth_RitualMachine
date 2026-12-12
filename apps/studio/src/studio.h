@@ -7,6 +7,7 @@
 #include "layout.h"
 #include "macros.h"
 #include "modular/patch.h"
+#include "synth.h"
 #include "ui/widgets.h"
 
 namespace studio {
@@ -86,11 +87,13 @@ Macro &cur_macro();
 Layout &cur_layout();
 void message(const char *fmt, ...);
 void mark_dirty();
+struct HoldValues { HoldValues() { synth_hold_values(true); } ~HoldValues() { synth_hold_values(false); } };    // a sound read: its values sent once
 float value_norm(int param);                    // the selected synth's value as its knob's position
 void set_value_norm(int param, float n);
 
 void run_frame(wg_ctx_t &c, const wg_input_t &in);     // one frame of the window: input, drawing
 void draw_sound(wg_ctx_t &c, gui_rect_t area);
+unsigned sound_macros_turned();                  // as ritual_macros_turned: the SOUND tab's
 void draw_layout(wg_ctx_t &c, gui_rect_t area);
 void draw_patch(wg_ctx_t &c, gui_rect_t area);
 void draw_ritual(wg_ctx_t &c, gui_rect_t area);

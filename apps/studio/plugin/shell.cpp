@@ -25,6 +25,7 @@
 namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
+constexpr int kMacros = PLUGIN_MACROS;          // (the config header's)
 
 HINSTANCE module() {
     HMODULE m = nullptr;
@@ -64,7 +65,7 @@ struct Instance {
 
     // The macros, the DAW's parameters. A value from the DAW waits in `want` until a thread that has `control` gives it to the core
     // (apply); `shown` is what the DAW reads back, at any time.
-    std::atomic<float> want[kCoreMacros], shown[kCoreMacros];
+    std::atomic<float> want[kMacros], shown[kMacros];
     std::atomic<unsigned> pending{0};           // a bit per macro: want[k] is not in the core yet
     // Under `control`:
     unsigned hand = 0;                          // the macros the user is turning in the editor: the DAW heard "begin", not "end"
@@ -75,7 +76,7 @@ struct Instance {
     unsigned told_edits = 0;                    // core->edits() when the DAW last heard of one
     std::string told_names;
     const DWORD ui_thread = GetCurrentThreadId();   // (a plugin is made by the DAW's main thread)
-    WrapOut out;                                // what goes to the DAW with its next block (wrap_clap.c)
+    WrapOut out{};                              // what goes to the DAW with its next block (wrap_clap.c)
 
     std::thread runner;
     HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -93,7 +94,7 @@ struct Instance {
     explicit Instance(CplugHostContext *h) : host(h) {
         Editor::first_size(&editor_w, &editor_h);
         resampler.set(kCoreRate, kCoreRate);
-        for (int k = 0; k < kCoreMacros; k++) { want[k] = 0.5f; shown[k] = 0.5f; }
+        for (int k = 0; k < kMacros; k++) { want[k] = 0.5f; shown[k] = 0.5f; }
         wrap_init(h);
         load_core();
         if (core) runner = std::thread([this] { run(); });
@@ -128,8 +129,8 @@ struct Instance {
         dll = LoadLibraryW(dll_path.c_str());
         const CoreApiFn api = dll ? reinterpret_cast<CoreApiFn>(reinterpret_cast<void *>(GetProcAddress(dll, "studio_core_api"))) : nullptr;
         if (!api) { error = "Cannot load " PLUGIN_CORE; drop_dll(); return; }
-        core = api();
-        if (core->version != kCoreVersion || core->input_bytes != sizeof(wg_input_t)) {
+        core = api(PLUGIN_CORE_KIND);
+        if (core->version != kCoreVersion || core->input_bytes != sizeof(wg_input_t) || core->macros != kMacros) {
             error = "The plugin and " PLUGIN_CORE " are of two builds: run build_plugins.ps1 -Install";
             drop_dll();
             return;
@@ -142,7 +143,7 @@ struct Instance {
 
     // [any thread] The DAW puts macro k at v.
     void param_in(uint32_t k, double v) {
-        if (k >= static_cast<uint32_t>(kCoreMacros) || !(v >= 0.0 && v <= 1.0)) return;
+        if (k >= static_cast<uint32_t>(kMacros) || !(v >= 0.0 && v <= 1.0)) return;
         want[k] = static_cast<float>(v);
         shown[k] = static_cast<float>(v);
         pending.fetch_or(1u << k);
@@ -155,17 +156,17 @@ struct Instance {
         const unsigned which = pending.load() & ~(hand | let);
         if (which) {
             pending.fetch_and(~which);
-            float pos[kCoreMacros];
-            for (int k = 0; k < kCoreMacros; k++) pos[k] = want[k];
+            float pos[kMacros];
+            for (int k = 0; k < kMacros; k++) pos[k] = want[k];
             core->turn(which, pos);
-            for (int k = 0; k < kCoreMacros; k++) if (which >> k & 1u) shown[k] = pos[k];       // (the DAW's own value: nothing to tell)
+            for (int k = 0; k < kMacros; k++) if (which >> k & 1u) shown[k] = pos[k];       // (the DAW's own value: nothing to tell)
         }
         show_macros();
     }
 
     // [control] `shown` follows the core.
     void show_macros() {
-        for (int k = 0; k < kCoreMacros; k++) {
+        for (int k = 0; k < kMacros; k++) {
             const float pos = core->macro(k);
             if ((pending.load() & ~(hand | let)) >> k & 1u || pos == shown[k]) continue;
             shown[k] = pos;
@@ -178,7 +179,7 @@ struct Instance {
     void take_over() {
         pending = 0;
         hand = let = moved = 0;
-        for (int k = 0; k < kCoreMacros; k++) shown[k] = core->macro(k);
+        for (int k = 0; k < kMacros; k++) shown[k] = core->macro(k);
         told_edits = core->edits();
         told_names = names();
     }
@@ -186,7 +187,7 @@ struct Instance {
     std::string names() const {
         std::string all;
         char name[64];
-        for (int k = 0; k < kCoreMacros; k++) { core->macro_name(k, name, sizeof name); all += name; all += '\n'; }
+        for (int k = 0; k < kMacros; k++) { core->macro_name(k, name, sizeof name); all += name; all += '\n'; }
         return all;
     }
 
@@ -220,7 +221,7 @@ struct Instance {
         bool edited = false;
         unsigned begin = 0, turned = 0, end = 0;
         uint32_t look = 0;
-        float pos[kCoreMacros];
+        float pos[kMacros];
         {
             std::lock_guard<std::mutex> lk(control);
             apply();
@@ -231,7 +232,7 @@ struct Instance {
             turned = core->turned();
             begin = turned & ~hand;
             hand |= turned;
-            for (int k = 0; k < kCoreMacros; k++) pos[k] = core->macro(k);
+            for (int k = 0; k < kMacros; k++) pos[k] = core->macro(k);
             show_macros();
             moved &= ~hand;
             if (!in.buttons) end = let_go();
@@ -243,7 +244,7 @@ struct Instance {
             }
         }
         // (not under the lock: a DAW may ask for the state, a name, a value at once)
-        for (int k = 0; k < kCoreMacros; k++) {
+        for (int k = 0; k < kMacros; k++) {
             if (begin >> k & 1u) tell(CPLUG_EVENT_PARAM_CHANGE_BEGIN, k);
             if (turned >> k & 1u) tell(CPLUG_EVENT_PARAM_CHANGE_UPDATE, k, pos[k]);
         }
@@ -258,7 +259,7 @@ struct Instance {
         hand = 0;
         return were;
     }
-    void tell_end(unsigned which) { for (int k = 0; k < kCoreMacros; k++) if (which >> k & 1u) tell(CPLUG_EVENT_PARAM_CHANGE_END, k); }
+    void tell_end(unsigned which) { for (int k = 0; k < kMacros; k++) if (which >> k & 1u) tell(CPLUG_EVENT_PARAM_CHANGE_END, k); }
 
     void close_editor() {
         unsigned end = 0;
@@ -350,17 +351,17 @@ void cplug_setSampleRateAndBlockSize(void *p, double rate, uint32_t) { inst(p).r
 void cplug_process(void *p, CplugProcessContext *ctx) { inst(p).process(ctx); }
 
 // The parameters: the sound's macros, 0..1, their number their id.
-uint32_t cplug_getNumParameters(void *) { return kCoreMacros; }
+uint32_t cplug_getNumParameters(void *) { return kMacros; }
 uint32_t cplug_getParameterID(void *, uint32_t index) { return index; }
 uint32_t cplug_getParameterFlags(void *, uint32_t) { return CPLUG_FLAG_PARAMETER_IS_AUTOMATABLE; }
 void cplug_getParameterRange(void *, uint32_t, double *lo, double *hi) { *lo = 0.0; *hi = 1.0; }
 void cplug_getParameterName(void *p, uint32_t id, char *buf, size_t n) {
     Instance &i = inst(p);
     std::lock_guard<std::mutex> lk(i.control);
-    if (i.core && id < static_cast<uint32_t>(kCoreMacros)) i.core->macro_name(static_cast<int>(id), buf, static_cast<int>(n));
+    if (i.core && id < static_cast<uint32_t>(kMacros)) i.core->macro_name(static_cast<int>(id), buf, static_cast<int>(n));
     else std::snprintf(buf, n, "M%u", static_cast<unsigned>(id) + 1);
 }
-double cplug_getParameterValue(void *p, uint32_t id) { return id < static_cast<uint32_t>(kCoreMacros) ? inst(p).shown[id].load() : 0.0; }
+double cplug_getParameterValue(void *p, uint32_t id) { return id < static_cast<uint32_t>(kMacros) ? inst(p).shown[id].load() : 0.0; }
 double cplug_getDefaultParameterValue(void *, uint32_t) { return 0.5; }
 // (A VST3 DAW that plays also sends every value to its audio thread: the copy that comes here is late, and older than the last one there.)
 void cplug_setParameterValue(void *p, uint32_t id, double v) { if (!inst(p).asked_within(200)) inst(p).param_in(id, v); }

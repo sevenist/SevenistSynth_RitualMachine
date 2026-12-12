@@ -6,6 +6,7 @@
 // under the macros, with Min, Max, Curve and the response.
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 #include <vector>
 #include "file_block.h"
 #include "params.h"
@@ -16,6 +17,7 @@ namespace studio {
 
 namespace {
 constexpr int kPanelW = 198;
+unsigned g_turned = 0;                          // sound_macros_turned()
 constexpr int kCellW = 46, kCellH = 58;
 constexpr int kSoundBlockH = file_block_h(4, true);    // the sound's file block, at the panel's bottom
 
@@ -95,7 +97,7 @@ void draw_macros(wg_ctx_t &c, gui_rect_t area) {
         const int li = k != st.macro_sel ? macro_find_link(sel, k) : -1;           // driven by the selected macro: its ring
         if (li >= 0) { kd.ring = true; kd.ring_a = &sel.d[li].min; kd.ring_b = &sel.d[li].max; kd.ring_color = macro_color(st.macro_sel); }
         const int res = wg_knob(&c, id, gui_rect(cell.x, cell.y, 46, 56), &m.pos, &kd);
-        if (res & WG_CHANGED) { macro_apply(cur(), set, k); mark_dirty(); }
+        if (res & WG_CHANGED) { macro_apply(cur(), set, k); mark_dirty(); g_turned |= 1u << k; }
         if (res & WG_RING_CHANGED) { st.dest_sel = li; macro_apply(cur(), set, st.macro_sel); mark_dirty(); }
         if (c.active == id && c.press_part == 1) wg_set_focus(&c, WG_ID(F_MACRO, st.macro_sel));   // (the ring is the selected macro's: it stays selected)
         else if (c.active == id || wg_has_focus(&c, id)) select_macro(k);
@@ -336,12 +338,12 @@ void draw_sound_file(wg_ctx_t &c, gui_rect_t area) {
     fb.title("SOUND", st.sound_name[synth], kEditSound);
     if (fb.rename(WG_ID(F_FILE, 0), st.sound_name[synth], kSoundName, kEditSound)) mark_dirty();
     if (fb.button(WG_ID(F_FILE, 1), "New", 1)) { new_sound(synth); st.dest_sel = 0; message("A new sound: every value at its default, no macro"); }
-    if (c.hot == WG_ID(F_FILE, 1)) wg_set_hint(&c, "Every value at its default, the macros empty (Revert brings back what Ctrl+S saved)");
+    if (c.hot == WG_ID(F_FILE, 1)) wg_set_hint(&c, "Every value at its default, the macros empty (Revert brings back what Save kept)");
     fb.next();
     std::string path;
     if (fb.button(WG_ID(F_FILE, 2), "Save as <name>.sound", -1))
         message(save_sound_as(synth, path) ? "Saved %s" : "Could not write %s", path.c_str());
-    if (c.hot == WG_ID(F_FILE, 2)) wg_set_hint(&c, "The sound under its name, in %s (Ctrl+S keeps the one being edited)", sound_dir(synth).c_str());
+    if (c.hot == WG_ID(F_FILE, 2)) wg_set_hint(&c, "The sound under its name, in %s (Save, at the top, keeps the one being edited)", sound_dir(synth).c_str());
     fb.next();
     const std::vector<std::string> files = sound_files(synth);
     if (fb.files(WG_ID(F_FILE, 3), files, st.sound_file)) {
@@ -355,6 +357,8 @@ void draw_sound_file(wg_ctx_t &c, gui_rect_t area) {
     if (c.hot == WG_ID(F_FILE, 5))
         wg_set_hint(&c, "As the board reads it: synthlab/sounds/<synth>.sound in SynthLab's card folder (the desktop's; copy it to the board's)");
 }
+
+unsigned sound_macros_turned() { return std::exchange(g_turned, 0u); }
 
 void draw_sound(wg_ctx_t &c, gui_rect_t area) {
     draw_macros(c, area);                       // (first: Tab visits the macros, then the values)

@@ -7,8 +7,11 @@
 #include <cstdint>
 #include "ui/widgets.h"
 
+enum CorePlugin { kPluginRitualMachine, kPluginSynthLab };      // what a copy of the core is: the plugin whose functions it was asked for
+
 struct CoreApi {
     uint32_t version, input_bytes;                              // kCoreVersion, sizeof(wg_input_t): the shell and the core of one build
+    int macros;                                                 // how many the sound has
     bool (*start)(const char *preset_dir, const char *rm_dir);  // once per copy. False: no sound engine
     void (*stop)();                                             // the last call before the copy is unloaded
     void (*render)(int16_t *stereo, int frames);                // [AUDIO] at kCoreRate
@@ -21,18 +24,17 @@ struct CoreApi {
     bool (*load)(const char *text);                             // ... and back. False: not such a text, nothing changed
     unsigned (*edits)();                                        // counts what the user changed in the editor (a drag: once, when it ends)
 
-    // The sound's macros, the DAW's parameters: 0 .. kCoreMacros - 1, each at 0..1.
+    // The sound's macros, the DAW's parameters: 0 .. macros - 1, each at 0..1.
     float (*macro)(int k);                                      // where it is
     void (*turn)(unsigned which, const float *pos);             // the macros of the bits `which` put at pos[k], by the DAW: no Undo step
     unsigned (*turned)();                                       // those the user turned in the editor since the last call, a bit each
-    void (*macro_name)(int k, char *out, int n);                // "M1", or "M1 2 FL Cut +1" (its first destination, how many more)
+    void (*macro_name)(int k, char *out, int n);                // "M1", "M1 2 FL Cut +1" (its first destination, how many more), "M1 Punch" (named by the user)
 
     void (*pump_samples)();                                     // the sample loader's work, between two blocks of an export (else its thread's)
 };
 
-constexpr uint32_t kCoreVersion = 2;
-constexpr int kCoreMacros = 12;
+constexpr uint32_t kCoreVersion = 3;
 constexpr int kCoreRate = 44100;                                // the boards' rate (ENGINE_SR)
 constexpr int kCoreMinW = 800, kCoreMinH = 480, kCoreMaxW = 2040, kCoreMaxH = 1280;   // the editor's frame (studio.h)
 
-extern "C" typedef const CoreApi *(*CoreApiFn)();               // the DLL's one exported function, "studio_core_api"
+extern "C" typedef const CoreApi *(*CoreApiFn)(int plugin);     // (a CorePlugin) the DLL's one exported function, "studio_core_api"

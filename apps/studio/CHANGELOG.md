@@ -2,6 +2,16 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: SynthLab as a plugin
+
+- **SynthLab** (VST3 and CLAP): the SOUND and PATCH tabs in the DAW's window, every synth and the Modular synth's patch, the 8 macros as DAW
+  parameters. `build_plugins.ps1` builds, tests and installs both plugins. [README](README.md), "The plugins"; step 5 of
+  [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **Fixed (studio too):** a large patch could lose its last values when it was loaded: one by one they filled the engine's command queue.
+- **Fixed (Ritual Machine plugin):** a new CLAP instance could crash, or send the DAW macro moves nobody made.
+- Undo on the SOUND and PATCH tabs brings the macros' knobs back to the exact place, not to three decimals.
+- `studio.exe --render out.raw --synth N` writes a SynthLab synth's note, as `--ritual-render` does a preset's.
+
 ## 2026-12-12: the plugin's macros are DAW parameters
 
 - The Ritual Machine plugin's **12 macros** are automated and recorded by the DAW, under the names of what they drive. Exports faster than

@@ -11,6 +11,7 @@
 //   studio.exe --export synth|engine|patch [--patch file.patch]   the PATCH tab's exports of the saved Modular patch (or that file)
 //   studio.exe --selftest              checks the models and the widgets, prints PASS / FAIL
 //   studio.exe --shot a.png --tab ritual --preset NAME --note 45 [--secs 1]   ... with that note held: the scope and the wave show it
+//   studio.exe --render out.raw [--synth N] [--patch file] [--note 57] [--secs 1]   a SynthLab synth as it plays: a note held, the left channel (16-bit)
 //   studio.exe --preset NAME --ritual-text out.txt     the RITUAL preset NAME as the tab reads it (its text written back)
 //   studio.exe --preset NAME --ritual-render out.raw [--note 57] [--secs 1]   ... as it plays: a note held, the left channel (16-bit)
 //   studio.exe --preset NAME --ritual-cost out.txt     ... what it costs the board (rack_cost.h): its graph's nodes and the estimate
@@ -54,6 +55,27 @@ static bool same_name(const char *a, const char *b) {      // case aside
     return *a == *b;
 }
 
+// A note held from the first block of the tab's engine, its left channel into a file (16-bit little-endian).
+static bool render_note(const char *file, int note, double secs) {
+    const bool rm = st.tab == kTabRitual;
+    const int total = static_cast<int>(secs * (rm ? engine_synth_sample_rate() : synth_sample_rate()));
+    std::vector<int16_t> left;
+    int16_t blk[2 * 32];
+    rm::update();
+    if (!rm) for (int at = 0; at < synth_sample_rate(); at += 32) synth_render(blk, 32);     // (a second of silence: the note finds the synth's effect at rest)
+    if (rm) rm::note_on(note); else synth_note_on(note);
+    for (int done = 0; done < total; done += 32) {
+        if (rm) rm::render(blk, 32); else synth_render(blk, 32);
+        rm::update();
+        synth_update();
+        for (int i = 0; i < 32; i++) left.push_back(blk[2 * i]);
+    }
+    std::FILE *f = std::fopen(file, "wb");
+    const bool ok = f && std::fwrite(left.data(), sizeof(int16_t), left.size(), f) == left.size();
+    if (f) std::fclose(f);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     const char *shot = nullptr;
     int want_synth = -1;
@@ -61,7 +83,7 @@ int main(int argc, char **argv) {
     int auto_style = -1;
     const char *export_what = nullptr, *patch_file = nullptr, *null_synth = nullptr, *want_preset = nullptr;
     bool list_modules = false;
-    const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr, *rm_send = nullptr;
+    const char *rm_text = nullptr, *rm_render = nullptr, *rm_cost = nullptr, *rm_send = nullptr, *render = nullptr;
     int rm_note = 57;
     bool rm_play = false;                       // --note given: --shot of the RITUAL tab plays it first
     double rm_secs = 1.0;
@@ -85,6 +107,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--auto") && i + 1 < argc) auto_style = !std::strcmp(argv[++i], "knobs") ? kKnob : kRow;
         else if (!std::strcmp(argv[i], "--selftest")) selftest = true;
         else if (!std::strcmp(argv[i], "--modules")) list_modules = true;
+        else if (!std::strcmp(argv[i], "--render") && i + 1 < argc) render = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-text") && i + 1 < argc) rm_text = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-render") && i + 1 < argc) rm_render = argv[++i];
         else if (!std::strcmp(argv[i], "--ritual-cost") && i + 1 < argc) rm_cost = argv[++i];
@@ -127,20 +150,9 @@ int main(int argc, char **argv) {
             if (!f || std::fwrite(t.data(), 1, t.size(), f) != t.size()) r = 1;
             if (f) std::fclose(f);
         }
-        if (rm_render) {                        // the note held from the first block; the left channel, 16-bit little-endian
-            const int total = static_cast<int>(rm_secs * engine_synth_sample_rate());
-            std::vector<int16_t> left;
-            int16_t blk[2 * 32];
-            rm::update();
-            rm::note_on(rm_note);
-            for (int done = 0; done < total; done += 32) {
-                rm::render(blk, 32);
-                rm::update();
-                for (int i = 0; i < 32; i++) left.push_back(blk[2 * i]);
-            }
-            std::FILE *f = std::fopen(rm_render, "wb");
-            if (!f || std::fwrite(left.data(), sizeof(int16_t), left.size(), f) != left.size()) r = 1;
-            if (f) std::fclose(f);
+        if (rm_render) {
+            st.tab = kTabRitual;
+            if (!render_note(rm_render, rm_note, rm_secs)) r = 1;
         }
         if (rm_text || rm_render || rm_cost) std::printf("%s %s at %d Hz\n", r ? "could not write" : "wrote", want_preset, engine_synth_sample_rate());
         return r;
@@ -174,6 +186,12 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (patch_file && !load_patch(patch_file)) { std::fprintf(stderr, "cannot read the patch %s\n", patch_file); return 1; }
+    if (render) {                               // --render: the synth and its saved sound (--patch: the Modular synth's patch), at full volume
+        app_set_volume(1.f);
+        const bool ok = render_note(render, rm_note, rm_secs);
+        std::printf("%s %s: %s at %d Hz\n", ok ? "wrote" : "could not write", render, cur().name, synth_sample_rate());
+        return ok ? 0 : 1;
+    }
     if (export_what) {                          // --export synth | engine | patch [--patch file]: the PATCH tab's export, without a window
         std::string path, err;
         const std::string id = patch_ident(st.patch.name);

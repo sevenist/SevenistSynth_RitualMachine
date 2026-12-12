@@ -90,6 +90,7 @@ std::string sound_to_text(int synth, const char *as, int n_values) {
 }
 
 bool sound_from_text(int synth, const char *text) {
+    const HoldValues hold;
     const lab::Synth &s = *lab::kSynths[synth];
     const pset_sound_t ps = {s.params, s.n_params, nullptr, [](void *, int i, float v) { synth_set_value(i, v); }, nullptr, nullptr,
                              st.sound_name[synth], kSoundName};
@@ -99,6 +100,7 @@ bool sound_from_text(int synth, const char *text) {
 
 namespace {
 void sound_defaults(int synth) {                // the values' defaults, no macro, "Init"
+    const HoldValues hold;
     const lab::Synth &s = *lab::kSynths[synth];
     for (int i = 0; i < s.n_params; i++) if (s.params[i].curve != lab::Head) synth_set_value(i, s.params[i].def);
     st.macros[synth] = MacroSet();
@@ -133,6 +135,7 @@ bool load_sound(int synth, const std::string &file, std::string &path) {
     path = tidy(sound_dir(synth) + file + ".sound");
     std::string text;
     if (!read_file(path, text)) return false;
+    const HoldValues hold;
     sound_defaults(synth);
     std::snprintf(st.sound_name[synth], kSoundName, "%s", file.c_str());     // (a file with no name line: its file name)
     sound_from_text(synth, text.c_str());
@@ -184,14 +187,15 @@ bool save_presets(int synth) {
     std::error_code ec;
     std::filesystem::create_directories(st.preset_dir, ec);
     const std::string sound = file_name(synth, ".sound"), lay = file_name(synth, ".layout");
-    bool ok = write_file(sound, sound_to_text(synth)) && write_file(lay, layout_to_text(*lab::kSynths[synth], st.layouts[synth]));
+    bool ok = write_file(sound, sound_to_text(synth)) && (st.plugin || write_file(lay, layout_to_text(*lab::kSynths[synth], st.layouts[synth])));   // (a plugin has no LAYOUT tab)
     if (ok && synth == modular_index()) { patch_sync(); ok = save_patch(file_name(synth, ".patch")); }
-    if (ok) { st.dirty[synth] = false; message("Saved %s and %s", sound.c_str(), lay.c_str()); }
+    if (ok) { st.dirty[synth] = false; if (st.plugin) message("Saved %s", tidy(sound).c_str()); else message("Saved %s and %s", sound.c_str(), lay.c_str()); }
     else message("Could not write in %s (does the folder exist?)", st.preset_dir.c_str());
     return ok;
 }
 
 void load_presets(int synth) {
+    const HoldValues hold;
     if (synth == modular_index() && st.loaded[synth]) load_patch(file_name(synth, ".patch"));     // (Revert: the patch too)
     std::string text;
     st.macros[synth] = MacroSet();
@@ -407,15 +411,16 @@ void draw_bar(wg_ctx_t &c) {
     const wg_theme_t &t = c.theme;
     wg_fill(&c, gui_rect(0, 0, g_w, kBarH), t.panel);
     static const char *const names[kTabs] = {"SOUND", "LAYOUT", "PATCH", "RITUAL"};
-    static const char *const hints[kTabs] = {"F1 / Alt+1: the synth's values as knobs, and its macros", "F2 / Alt+2: the board's screen, arranged by hand",
-                                         "F3 / Alt+3: build the Modular synth from modules and cables",
-                                         "Alt+4: the Ritual Machine's synth, played by its own engine, saved as its presets (Ctrl+Tab: the next tab)"};
+    static const char *const keys[kTabs] = {"F1 / Alt+1: ", "F2 / Alt+2: ", "F3 / Alt+3: ", "Alt+4: "};
+    static const char *const hints[kTabs] = {"the synth's values as knobs, and its macros", "the board's screen, arranged by hand",
+                                         "build the Modular synth from modules and cables",
+                                         "the Ritual Machine's synth, played by its own engine, saved as its presets (Ctrl+Tab: the next tab)"};
     static const int ids[kTabs] = {0, 1, 8, 10};
     for (int i = 0, x = 4; i < kTabs; i++) {
         if (!tab_shown(i)) continue;
         if (wg_tab(&c, WG_ID(F_BAR, ids[i]), gui_rect(x, 2, 55, kBarH - 4), names[i], st.tab == i)) set_tab(i);
         x += 57;
-        if (c.hot == WG_ID(F_BAR, ids[i])) wg_set_hint(&c, "%s", hints[i]);
+        if (c.hot == WG_ID(F_BAR, ids[i])) wg_set_hint(&c, "%s%s", st.plugin ? "" : keys[i], hints[i]);
     }
     char text[64];
     if (ritual()) {
@@ -426,7 +431,7 @@ void draw_bar(wg_ctx_t &c) {
         std::snprintf(text, sizeof text, "%s%s", cur().name, st.dirty[synth_selected()] ? " *" : "");
         const int step = wg_stepper(&c, WG_ID(F_BAR, 2), gui_rect(236, 3, 124, kBarH - 6), text);
         if (step) select_synth(synth_selected() + step);
-        if (c.hot == WG_ID(F_BAR, 2)) wg_set_hint(&c, "The synth (F7 / F8). Each keeps its own values, macros and layout");
+        if (c.hot == WG_ID(F_BAR, 2)) wg_set_hint(&c, st.plugin ? "The synth. Each keeps its own values and macros; the project keeps the one shown" : "The synth (F7 / F8). Each keeps its own values, macros and layout");
     }
     if (wg_button(&c, WG_ID(F_BAR, 9), gui_rect(364, 3, 42, kBarH - 6), "KEYS", st.keys_on)) set_keys(!st.keys_on);
     if (c.hot == WG_ID(F_BAR, 9))
@@ -443,6 +448,7 @@ void draw_bar(wg_ctx_t &c) {
     if (wg_button(&c, WG_ID(F_BAR, 6), gui_rect(594, 3, 40, kBarH - 6), "Save", false)) save_now();
     if (c.hot == WG_ID(F_BAR, 6)) {
         if (ritual()) wg_set_hint(&c, "%sthe preset on the simulator's card (and the board's, when one is chosen); Ctrl+Shift+S: save as", st.plugin ? "" : "Ctrl+S: ");
+        else if (st.plugin) wg_set_hint(&c, "The values and the macros (and the Modular synth's patch), in %s: what the studio opens with", tidy(st.preset_dir).c_str());
         else wg_set_hint(&c, "Ctrl+S: the values, the macros, the layout (and the Modular synth's patch), in %s", st.preset_dir.c_str());
     }
     if (wg_button(&c, WG_ID(F_BAR, 7), gui_rect(638, 3, 48, kBarH - 6), "Revert", false)) {
@@ -527,14 +533,28 @@ bool paste_value(float &norm) {
 namespace {
 constexpr int kRitualDoc = 1000;
 const char kPart = '\x1e';                      // (between a document's parts: a byte no file has)
-std::string doc_text(int doc) {
-    if (doc == kRitualDoc) {                    // (where the macros are: a preset's file does not say it)
-        std::string t = rm::to_text(rm::sound()) + kPart + rm::preset_name + kPart;
-        char pos[24];
-        for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) { std::snprintf(pos, sizeof pos, "%.9g ", static_cast<double>(rm::sound().ui.macro[k].pos)); t += pos; }
-        return t;
+// Where the macros are, the last part of a document: a preset's file does not say it, a sound's rounds it.
+std::string places_text(const mac_t *m, int n) {
+    std::string t;
+    char pos[24];
+    for (int k = 0; k < n; k++) { std::snprintf(pos, sizeof pos, "%.9g ", static_cast<double>(m[k].pos)); t += pos; }
+    return t;
+}
+void places_from(mac_t *m, int n, const std::string &text) {
+    const char *p = text.c_str();
+    for (int k = 0; k < n; k++) {
+        char *end = nullptr;
+        const float pos = std::strtof(p, &end);
+        if (end == p || !(pos <= 1.f)) return;                      // (no such part, or no number: they stay)
+        m[k].pos = pos;
+        p = end;
     }
-    std::string t = sound_to_text(doc) + kPart + layout_to_text(*lab::kSynths[doc], st.layouts[doc]);
+}
+std::string doc_text(int doc) {
+    if (doc == kRitualDoc) return rm::to_text(rm::sound()) + kPart + rm::preset_name + kPart + places_text(rm::sound().ui.macro, SYNTH_UI_SOUND_MACROS);
+    if (doc == modular_index() && doc == synth_selected()) patch_sync();     // (the DAW may have turned a macro since the last frame)
+    std::string t = sound_to_text(doc) + kPart + (st.plugin ? std::string() : layout_to_text(*lab::kSynths[doc], st.layouts[doc])) + kPart +
+                    places_text(st.macros[doc].m, kMacros);
     if (doc == modular_index()) {
         static char buf[64 * 1024];
         const int n = mod::patch_to_text(st.patch, buf, sizeof buf);
@@ -550,28 +570,26 @@ bool doc_restore(int doc, const std::string &text) {      // false: not such a t
         fresh = rm::sound();
         rm::init_sound(fresh);
         if (!rm::from_text(fresh, part[0].c_str())) return false;
-        const char *p = part.size() > 2 ? part[2].c_str() : "";
-        for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) {
-            char *end = nullptr;
-            const float pos = std::strtof(p, &end);
-            if (end == p || !(pos <= 1.f)) break;                   // (no such part, or no number: the middle, init_sound's)
-            fresh.ui.macro[k].pos = pos;
-            p = end;
-        }
+        if (part.size() > 2) places_from(fresh.ui.macro, SYNTH_UI_SOUND_MACROS, part[2]);       // (else the middle, init_sound's)
         rm::sound() = fresh;
         if (part.size() > 1) std::snprintf(rm::preset_name, sizeof rm::preset_name, "%s", part[1].c_str());
         rm::preset_dirty = true;
         return true;
     }
-    if (part.size() < 2) return false;
-    if (doc == modular_index() && part.size() > 2) {
+    const bool patched = doc == modular_index();
+    if (part.size() != (patched ? 4u : 3u)) return false;
+    const HoldValues hold;
+    if (patched) {
         static mod::Patch p;
         char err[64];
-        if (mod::patch_from_text(p, part[2].c_str(), err, sizeof err)) { st.patch = p; patch_apply(); }
+        if (!mod::patch_from_text(p, part[3].c_str(), err, sizeof err)) return false;
+        st.patch = p;
+        patch_apply();
     }
-    layout_from_text(*lab::kSynths[doc], st.layouts[doc], part[1].c_str());
+    if (!part[1].empty()) layout_from_text(*lab::kSynths[doc], st.layouts[doc], part[1].c_str());
     sound_defaults(doc);
     sound_from_text(doc, part[0].c_str());
+    places_from(st.macros[doc].m, kMacros, part[2]);
     st.dirty[doc] = true;
     return true;
 }
@@ -626,7 +644,7 @@ bool app_start(const AppConfig &cfg) {
     if (!g_fast || !g_bulk || !synth_init(g_fast, kFastBytes, g_bulk, kBulkBytes)) return false;
     st.preset_dir = cfg.preset_dir;
     g_rm_audio = ritual();
-    rm::init(cfg.rm_dir);                       // (false: the RITUAL tab stays silent, rm::ready)
+    if (!cfg.rm_dir.empty()) rm::init(cfg.rm_dir);  // (false: the RITUAL tab stays silent, rm::ready)
     undo_hooks({cur_doc, doc_text, doc_restore});
     register_catalog();
     size_canvas(g_w, g_h);

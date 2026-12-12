@@ -27,6 +27,7 @@ bool looping = false;
 int loop_bpm = 120;
 int loop_note = 60;
 float values[lab::kMaxSynths][lab::kMaxParams];   // each synth's values
+int held = 0;                           // synth_hold_values: the values wait
 
 float clamp_value(const lab::Param &p, float v) { return v < p.min ? p.min : (v > p.max ? p.max : v); }
 
@@ -153,6 +154,11 @@ void send_graph_values(int first, int count, bool all) {
         eng.set_param(w.node, w.param, lab::graph_raw(w, values[selected][i]));
     }
 }
+
+void send(int first, int count) {                   // values of the selected synth, as they are now
+    if (is_graph(selected)) send_graph_values(first, count, true);
+    else send_values(first, count);
+}
 }  // namespace
 
 int32_t lab::graph_raw(const GraphValue &w, float v) {
@@ -210,8 +216,7 @@ void synth_set_value(int param, float value) {
     if (param < 0 || param >= s.n_params) return;
     values[selected][param] = clamp_value(s.params[param], value);
     if (!host.ready()) return;
-    if (is_graph(selected)) send_graph_values(param, 1, true);
-    else send_values(param, 1);
+    if (!held) send(param, 1);
     if (looping && groove()) {                      // the loop's values, live
         const lab::Options &o = s.opt;
         if (param == o.groove_param) {              // the new groove from the end of the playing one
@@ -226,6 +231,10 @@ void synth_set_value(int param, float value) {
             eng.seq_setup(loop_setup(true));
         }
     }
+}
+void synth_hold_values(bool hold) {
+    held += hold ? 1 : -1;
+    if (!held && host.ready()) send(0, lab::kSynths[selected]->n_params);
 }
 float synth_value(int param) { return param >= 0 && param < lab::kMaxParams ? values[selected][param] : 0.f; }
 
@@ -264,3 +273,4 @@ int synth_loop_bpm() { return loop_bpm; }
 
 int synth_sample_rate() { return kSampleRate; }
 int synth_active_voices() { return host.ready() ? eng.active_voices() : 0; }
+sc::EngineHost *synth_host() { return &host; }

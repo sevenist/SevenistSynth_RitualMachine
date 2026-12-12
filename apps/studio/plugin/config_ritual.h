@@ -6,6 +6,9 @@
 #define CPLUG_WANT_MIDI_INPUT  1
 #define CPLUG_WANT_MIDI_OUTPUT 0
 
+#define PLUGIN_CORE_KIND kPluginRitualMachine   // core_api.h
+#define PLUGIN_MACROS    12
+
 #define CPLUG_COMPANY_NAME   "Sevenist"
 #define CPLUG_COMPANY_EMAIL  ""
 #define CPLUG_PLUGIN_NAME    "Ritual Machine"

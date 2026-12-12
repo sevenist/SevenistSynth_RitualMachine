@@ -1,182 +1,16 @@
-// The plugin's tests: a small CLAP host loads it as a DAW does (build_plugins.ps1 -Test).
-//   plugin_test.exe <plugin.clap> <studio.exe> <presets folder> [--all]      --all: every preset of the folder rendered, not the "Test ..." ones only
+// The plugins' tests: a small CLAP host (test_host.h) loads one as a DAW does (build_plugins.ps1 -Test). Here the program and the Ritual Machine's.
+//   plugin_test.exe "Ritual Machine.clap" <studio.exe> <the card's presets> [--all]     --all: every preset of the folder rendered, not the "Test ..." ones only
+//   plugin_test.exe SynthLab.clap <studio.exe> <studio.exe's presets>                   synthlab_test.cpp
 // The sound is compared with studio.exe --ritual-render, sample for sample; the window is a real one, and its picture is left beside the
 // plugin (editor_1.png, editor_2.png).
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <string>
-#include <vector>
-#include <windows.h>
-#include "clap/clap.h"
-#include "host/png.h"
 #include "resampler.h"
+#include "test_host.h"
 
 namespace {
-namespace fs = std::filesystem;
-int g_checks = 0, g_failed = 0;
-void check(bool ok, const std::string &what) {
-    g_checks++;
-    if (!ok) { g_failed++; std::printf("FAIL %s\n", what.c_str()); }
-}
-
-std::string read_all(const fs::path &p) {
-    std::ifstream f(p, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), {}};
-}
-
-/* ---------------- the host ---------------- */
-
-int g_dirty = 0;                                            // mark_dirty calls
-const clap_host_state_t kHostState = {[](const clap_host_t *) { g_dirty++; }};
-int g_look_values = 0, g_look_names = 0, g_flushes = 0;     // what the plugin asked the host to look at again; request_flush calls
-const clap_host_params_t kHostParams = {
-    [](const clap_host_t *, clap_param_rescan_flags f) { g_look_values += (f & CLAP_PARAM_RESCAN_VALUES) != 0; g_look_names += (f & CLAP_PARAM_RESCAN_INFO) != 0; },
-    [](const clap_host_t *, clap_id, clap_param_clear_flags) {}, [](const clap_host_t *) { g_flushes++; }};
-const clap_host_t kHost = {CLAP_VERSION_INIT, nullptr, "plugin_test", "", "", "1",
-                           [](const clap_host_t *, const char *id) -> const void * { return !std::strcmp(id, CLAP_EXT_STATE) ? &kHostState : !std::strcmp(id, CLAP_EXT_PARAMS) ? static_cast<const void *>(&kHostParams) : nullptr; },
-                           [](const clap_host_t *) {}, [](const clap_host_t *) {}, [](const clap_host_t *) {}};
-const clap_plugin_entry_t *g_entry;
-
-struct Note { uint32_t at; int key; double vel; };          // vel 0: let go
-struct Turn { uint32_t at; clap_id id; double v; };         // a parameter
-struct Out { int type; clap_id id; double v; };             // what the plugin sends: CLAP_EVENT_PARAM_...
-
-// The events of one block, in the order of their places.
-struct Events {
-    union Any { clap_event_header_t header; clap_event_note_t note; clap_event_param_value_t param; };
-    std::vector<Any> list;
-    Events(const std::vector<Note> &notes, const std::vector<Turn> &turns, uint32_t from, uint32_t to) {
-        for (const Turn &t : turns) {
-            if (t.at < from || t.at >= to) continue;
-            Any a{};
-            a.param = {{sizeof a.param, t.at - from, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0}, t.id, nullptr, -1, -1, -1, -1, t.v};
-            list.push_back(a);
-        }
-        for (const Note &k : notes) {
-            if (k.at < from || k.at >= to) continue;
-            Any a{};
-            a.note = {{sizeof a.note, k.at - from, CLAP_CORE_EVENT_SPACE_ID, static_cast<uint16_t>(k.vel > 0 ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF), 0}, -1, 0, 0,
-                      static_cast<int16_t>(k.key), k.vel};
-            list.push_back(a);
-        }
-        std::stable_sort(list.begin(), list.end(), [](const Any &a, const Any &b) { return a.header.time < b.header.time; });
-    }
-    clap_input_events_t in() {
-        return {this, [](const clap_input_events_t *l) { return static_cast<uint32_t>(static_cast<Events *>(l->ctx)->list.size()); },
-                [](const clap_input_events_t *l, uint32_t i) -> const clap_event_header_t * { return &static_cast<Events *>(l->ctx)->list[i].header; }};
-    }
-};
-
-struct Plugin {
-    const clap_plugin_t *p = nullptr;
-    std::vector<Out> sent;                                  // by the plugin, in order
-    const clap_output_events_t out = {&sent, [](const clap_output_events_t *o, const clap_event_header_t *e) {
-        Out x{e->type, 0, 0};
-        if (e->type == CLAP_EVENT_PARAM_VALUE) { x.id = reinterpret_cast<const clap_event_param_value_t *>(e)->param_id; x.v = reinterpret_cast<const clap_event_param_value_t *>(e)->value; }
-        else x.id = reinterpret_cast<const clap_event_param_gesture_t *>(e)->param_id;
-        static_cast<std::vector<Out> *>(o->ctx)->push_back(x);
-        return true;
-    }};
-    Plugin() {
-        const auto *f = static_cast<const clap_plugin_factory_t *>(g_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
-        p = f->create_plugin(f, &kHost, f->get_plugin_descriptor(f, 0)->id);
-        p->init(p);
-    }
-    ~Plugin() { p->destroy(p); }
-    Plugin(const Plugin &) = delete;
-    Plugin &operator=(const Plugin &) = delete;
-    template <class T> const T *ext(const char *id) const { return static_cast<const T *>(p->get_extension(p, id)); }
-
-    void activate(double rate) { p->activate(p, rate, 1, 4096); p->start_processing(p); }
-    void deactivate() { p->stop_processing(p); p->deactivate(p); }
-
-    // `frames` more of its sound, asked `block` at a time; the notes' places count from the first of these frames.
-    std::vector<float> render(int frames, int block, const std::vector<Note> &notes = {}, const std::vector<Turn> &turns = {}, bool paced = false) {
-        std::vector<float> l(static_cast<size_t>(frames)), r(l.size());
-        for (int at = 0; at < frames; at += block) {
-            const int n = std::min(block, frames - at);
-            Events ev(notes, turns, static_cast<uint32_t>(at), static_cast<uint32_t>(at + n));
-            const clap_input_events_t in = ev.in();
-            float *ch[2] = {&l[static_cast<size_t>(at)], &r[static_cast<size_t>(at)]};
-            clap_audio_buffer_t bus{};
-            bus.data32 = ch;
-            bus.channel_count = 2;
-            clap_process_t pr{};
-            pr.frames_count = static_cast<uint32_t>(n);
-            pr.audio_outputs = &bus;
-            pr.audio_outputs_count = 1;
-            pr.in_events = &in;
-            pr.out_events = &out;
-            p->process(p, &pr);
-            if (paced) Sleep(static_cast<DWORD>(n * 1000 / 44100));
-        }
-        return l;
-    }
-
-    std::string save() const {
-        std::string text;
-        const clap_ostream_t s = {&text, [](const clap_ostream_t *o, const void *b, uint64_t n) -> int64_t {
-            const size_t k = std::min<size_t>(n, 1000);     // (a host may take less than it is given)
-            static_cast<std::string *>(o->ctx)->append(static_cast<const char *>(b), k);
-            return static_cast<int64_t>(k);
-        }};
-        ext<clap_plugin_state_t>(CLAP_EXT_STATE)->save(p, &s);
-        return text;
-    }
-    const clap_plugin_params_t *params() const { return ext<clap_plugin_params_t>(CLAP_EXT_PARAMS); }
-    double value(clap_id id) const { double v = -1; params()->get_value(p, id, &v); return v; }
-    std::string name(uint32_t k) const { clap_param_info_t i{}; params()->get_info(p, k, &i); return i.name; }
-    void flush(const std::vector<Turn> &turns) { Events ev({}, turns, 0, 1); const clap_input_events_t in = ev.in(); params()->flush(p, &in, &out); }
-    void offline(bool on) const { ext<clap_plugin_render_t>(CLAP_EXT_RENDER)->set(p, on ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME); }
-
-    bool load(const std::string &text) const {
-        struct In { const std::string &t; size_t at; } in{text, 0};
-        const clap_istream_t s = {&in, [](const clap_istream_t *i, void *b, uint64_t n) -> int64_t {
-            In &x = *static_cast<In *>(i->ctx);
-            const size_t k = std::min<size_t>({static_cast<size_t>(n), x.t.size() - x.at, 700});
-            std::memcpy(b, x.t.data() + x.at, k);
-            x.at += k;
-            return static_cast<int64_t>(k);
-        }};
-        return ext<clap_plugin_state_t>(CLAP_EXT_STATE)->load(p, &s);
-    }
-};
-
 // The state a project would hold for a preset file, at full volume (as studio.exe --ritual-render plays it).
 std::string state_of(const fs::path &preset, const std::string &more = "") { return "ritual machine plugin 1\nvolume 1.0\n\n" + read_all(preset) + more + "\x1e" "Name"; }
 
-double peak(const std::vector<float> &v, size_t from = 0) {
-    double m = 0;
-    for (size_t i = from; i < v.size(); i++) m = std::max(m, std::fabs(static_cast<double>(v[i])));
-    return m;
-}
-
 /* ---------------- the sound ---------------- */
-
-constexpr int kRate = 44100;
-constexpr double kPi = 3.14159265358979323846;
-
-std::vector<float> studio_render(const std::string &studio, const std::string &name) {
-    const fs::path raw = fs::temp_directory_path() / "plugin_test.raw";
-    const std::string cmd = "\"\"" + studio + "\" --preset \"" + name + "\" --ritual-render \"" + raw.string() + "\" --note 57 --secs 1 >nul\"";
-    if (std::system(cmd.c_str()) != 0) return {};
-    const std::string b = read_all(raw);
-    fs::remove(raw);
-    std::vector<float> out(b.size() / 2);
-    for (size_t i = 0; i < out.size(); i++) { int16_t s; std::memcpy(&s, &b[2 * i], 2); out[i] = static_cast<float>(s) / 32768.f; }
-    return out;
-}
-
-int differ(const std::vector<float> &a, const std::vector<float> &b) {
-    int n = a.size() == b.size() ? 0 : 1 << 30;
-    for (size_t i = 0; i < std::min(a.size(), b.size()); i++) n += a[i] != b[i];
-    return n;
-}
 
 void test_sound(const std::string &studio, const fs::path &presets, bool all) {
     int same = 0, tried = 0;
@@ -184,7 +18,7 @@ void test_sound(const std::string &studio, const fs::path &presets, bool all) {
         if (e.path().extension() != ".preset" || (!all && e.path().filename().string().rfind("Test ", 0) != 0)) continue;
         std::string name = e.path().lexically_relative(presets).generic_string();
         name.resize(name.size() - 7);
-        const std::vector<float> want = studio_render(studio, name);
+        const std::vector<float> want = studio_render(studio, "--preset \"" + name + "\"", "--ritual-render");
         Plugin p;
         p.load(state_of(e.path()));
         p.activate(kRate);
@@ -427,62 +261,7 @@ void test_resampler() {
 
 /* ---------------- the editor ---------------- */
 
-int g_spaces = 0;                                           // Space key presses the DAW's window got
-
-void pump(int ms) {
-    const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(ms);
-    while (GetTickCount64() < end) {
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
-        Sleep(1);
-    }
-}
-
-// What a top-level window shows inside its frame, as RGB565; how many colours it has is how much there is to see.
-int picture(HWND h, const fs::path &png) {
-    RECT r;
-    GetClientRect(h, &r);
-    const int w = r.right & ~1, ht = r.bottom;
-    HDC dc = GetDC(h), mem = CreateCompatibleDC(dc);
-    BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -ht, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-    void *px = nullptr;
-    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, nullptr, 0);
-    HGDIOBJ old = SelectObject(mem, bmp);
-    PrintWindow(h, mem, PW_CLIENTONLY | 2);                 // (2: PW_RENDERFULLCONTENT; the window itself, whatever lies over it)
-    GdiFlush();
-    std::vector<uint16_t> seen;
-    for (int i = 0; i < w * ht; i++) { const uint32_t c = static_cast<const uint32_t *>(px)[i]; seen.push_back(static_cast<uint16_t>((c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x001F))); }
-    png_write_rgb565(png.string().c_str(), seen.data(), w, ht, 1);
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
-    ReleaseDC(h, dc);
-    std::sort(seen.begin(), seen.end());
-    return static_cast<int>(std::unique(seen.begin(), seen.end()) - seen.begin());
-}
-
-void key(HWND h, UINT vk, bool down) {
-    const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
-    PostMessageW(h, down ? WM_KEYDOWN : WM_KEYUP, vk, down ? scan | 1 : static_cast<LPARAM>(scan | 0xC0000001));
-}
-void click(HWND h, int x, int y) {
-    const LPARAM at = MAKELPARAM(x, y);
-    PostMessageW(h, WM_MOUSEMOVE, 0, at);
-    pump(40);
-    PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, at);
-    pump(40);
-    PostMessageW(h, WM_LBUTTONUP, 0, at);
-    pump(40);
-}
-
 void test_editor(const fs::path &presets, const fs::path &out) {
-    WNDCLASSW c{};
-    c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT { if (m == WM_KEYDOWN && w == VK_SPACE) g_spaces++; return DefWindowProcW(h, m, w, l); };
-    c.hInstance = GetModuleHandleW(nullptr);
-    c.lpszClassName = L"plugin_test";
-    RegisterClassW(&c);
-
     Plugin p;
     p.load(state_of(presets / "Test SA Tanh 0dB.preset"));
     p.activate(kRate);
@@ -492,7 +271,7 @@ void test_editor(const fs::path &presets, const fs::path &out) {
         uint32_t w = 0, h = 0;
         gui->get_size(p.p, &w, &h);
         check(round == 0 ? w >= 800 && h >= 480 && w % 800 == 0 : w == 1650 && h == 1010, (round == 0 ? "its first size: whole zooms (" : "its size is kept (") + std::to_string(w) + " x " + std::to_string(h) + ")");
-        HWND top = CreateWindowExW(0, L"plugin_test", L"plugin_test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 1700, 1080, nullptr, nullptr, c.hInstance, nullptr);
+        HWND top = host_window(1700, 1080);
         clap_window_t win{};
         win.api = CLAP_WINDOW_API_WIN32;
         win.win32 = top;
@@ -547,29 +326,13 @@ void test_editor(const fs::path &presets, const fs::path &out) {
     p.deactivate();
 }
 
-void drag(HWND h, int x, int y, int dy) {                    // a knob, in steps, the button still down
-    PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));
-    pump(40);
-    PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
-    pump(40);
-    for (int i = 1; i <= 5; i++) { PostMessageW(h, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y + dy * i / 5)); pump(30); }
-}
-
 // A macro turned in the editor, and what the DAW hears of it.
 void test_macro_knobs(const fs::path &presets, const fs::path &out) {
     Plugin p;
     p.load(state_of(presets / "Test FL LP24 Tanh.preset", kMacros));
     p.activate(kRate);
     const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
-    gui->create(p.p, CLAP_WINDOW_API_WIN32, false);
-    HWND top = CreateWindowExW(0, L"plugin_test", L"plugin_test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 900, 560, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
-    clap_window_t win{};
-    win.api = CLAP_WINDOW_API_WIN32;
-    win.win32 = top;
-    gui->set_parent(p.p, &win);
-    gui->set_size(p.p, 800, 480);
-    pump(100);
-    HWND ed = GetWindow(top, GW_CHILD);
+    HWND top = host_window(900, 560), ed = open_in(p, top);
     const int dirty = g_dirty, values = g_look_values;
     for (int i = 0; i < 10; i++) { p.render(kRate / 10, 441, {}, {{0, 0, 0.1 * i}}); pump(30); }
     pump(700);
@@ -618,12 +381,23 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
     pump(20);
 }
 
-int copies() {                                              // this process's copies of the core
-    int n = 0;
-    const std::string mine = "core_" + std::to_string(GetCurrentProcessId()) + "_";
-    for (const fs::directory_entry &e : fs::directory_iterator(fs::temp_directory_path() / "Sevenist")) n += e.path().filename().string().rfind(mine, 0) == 0;
-    return n;
+// A DAW's memory is not new: what the plugin's instance is made in holds what was there before.
+void test_used_memory() {
+    for (int round = 0; round < 3; round++) {
+        std::vector<void *> used;
+        for (size_t n = 1024; n < 65536; n += 64) if (int *m = static_cast<int *>(std::malloc(n))) {
+            for (size_t i = 0; i < n / sizeof *m; i++) m[i] = 1000 - static_cast<int>(i % 256);     // (of two counts side by side, the first is ahead)
+            used.push_back(m);
+        }
+        for (void *m : used) std::free(m);
+        Plugin p;
+        p.activate(kRate);
+        p.render(441, 441);
+        check(p.sent.empty(), "a new instance has nothing to say to the DAW (" + std::to_string(p.sent.size()) + " events)");
+        p.deactivate();
+    }
 }
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -634,8 +408,13 @@ int main(int argc, char **argv) {
     if (!g_entry) { std::printf("cannot load %s\n", clap.string().c_str()); return 1; }
     g_entry->init(clap.string().c_str());
     const bool all = argc > 4 && !std::strcmp(argv[4], "--all");
-    test_sound(fs::absolute(argv[2]).string(), presets, all);
-    if (!all) {
+    const std::string studio = fs::absolute(argv[2]).string();
+    const auto *f = static_cast<const clap_plugin_factory_t *>(g_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
+    const bool lab = !std::strcmp(f->get_plugin_descriptor(f, 0)->id, "sevenist.synthlab");
+    test_used_memory();
+    if (lab) test_synthlab(studio, presets, clap.parent_path());
+    else test_sound(studio, presets, all);
+    if (!lab && !all) {
         test_resampler();
         test_instances(presets);
         test_notes(presets);

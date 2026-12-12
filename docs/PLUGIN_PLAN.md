@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 to 4 done (2026-12-12), on branch `studio-plugin`; steps 3 and 4 not tried in a DAW yet. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 5 done (2026-12-12), on branch `studio-plugin`; steps 3 to 5 not tried in a DAW yet. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -103,17 +103,25 @@ three block sizes, a 5 s sample read while it exports, and what the DAW hears of
 **5. The SynthLab plugin (S-M).** The same shell and core with the other tabs. The state holds the chosen synth, its values and macros, and
 the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they write source files).
 
+*Done* but for Bitwig (the user's try). One core DLL serves both plugins: the shell says which one it is (`plugin/config_*.h`). Found on the way:
+- A patch's values sent one by one fill the engine's command queue (512) while a project opens, and the last ones were lost in silence. They
+  now go together (`synth_hold_values`), in the studio too.
+- The event queue to a CLAP DAW was not cleared when an instance was made (since step 4): memory used before could crash it, or send the DAW
+  parameter moves nobody made.
+- The project keeps the synth shown, not what was changed on another synth of the same instance. Nor does it keep the board's screen layout: the
+  plugin leaves the studio's layout files alone.
+
 **6. The DAW's clock (M).** The engine's clock takes whole BPM and starts at beat 0. It needs fractional tempo and the song's position, for
 the motion sequencer and tempo-synced values. **After the sequencer modes are merged:** same files.
 
 **7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights
-(there since step 3 for the Ritual Machine). Left: the core kept with the plugins, not in a build folder.
+(there since steps 3 and 5). Left: the core kept with the plugins, not in a build folder.
 
 Useful after step 3: a playable plugin. Complete for sound design after step 5.
 
 ## Beside the sequencer work
 
-Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except one accessor in SynthLab's `synth.cpp` (step 5). Step 2 adds to `engine.h` /
+Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except two functions in SynthLab's `synth.cpp` (step 5). Step 2 adds to `engine.h` /
 `engine.cpp`, which the other agent had not changed on 2026-12-12; `engine_synth.cpp`, which they have, is not needed. Only step 6 has
 to wait. A sequencer mode does not appear in the plugin: the DAW sequences, and the RITUAL tab has no sequencer.
 

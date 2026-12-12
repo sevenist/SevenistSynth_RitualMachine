@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: for the studio's plugin
+
+- For developers: `synth_hold_values` sends many values at once (a sound read from a file), `synth_host` gives the engine's host. The app uses
+  neither; nothing sounds different.
+
 ## 2026-11-30: the modules' bench removed
 
 - For developers: the environments `hwv2_bench`, `hwv1_bench`, `hwv1_bench_rm`, `src/bench_esp32.cpp` and `tools/module_bench.py` are

@@ -12,7 +12,7 @@ constexpr unsigned kAllTabs = (1u << kTabs) - 1;
 
 struct AppConfig {
     std::string preset_dir;                     // the studio's own files: apps/studio/presets/ (the exports are found from it)
-    std::string rm_dir;                         // apps/ritual_machine/: its sdcard/ holds the RITUAL tab's presets and samples
+    std::string rm_dir;                         // apps/ritual_machine/: its sdcard/ holds the RITUAL tab's presets and samples. Empty: no RITUAL tab, its engine not started
 };
 
 // The engines, the module catalog, the patch and the sound saved last; st.tab, set before, is the tab shown first. False: no sound engine.

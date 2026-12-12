@@ -33,6 +33,7 @@ at the next build.
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
 .\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054); --note 45 [--secs 1]: that note held, in the scope
+.\apps\studio\build\studio.exe --render a.raw [--synth 2] [--patch my.patch] [--note 57] [--secs 1]   # a SynthLab synth as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
 .\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
@@ -41,19 +42,23 @@ at the next build.
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
 
-## The plugin
+## The plugins
 
-The RITUAL tab as an instrument in a DAW, **Ritual Machine** (VST3 and CLAP, Windows 64-bit; a SynthLab one is planned:
-[docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)).
+Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)): **Ritual Machine**, the RITUAL tab, and
+**SynthLab**, the SOUND and PATCH tabs.
 
 ```powershell
 .\apps\studio\build_plugins.ps1 -Install    # build\plugins, then %LOCALAPPDATA%\Programs\Common\VST3 and \CLAP; rescan in the DAW
-.\apps\studio\build_plugins.ps1 -Test       # its tests (they need build\studio.exe, the presets of preset_check.py make, and open a window)
+.\apps\studio\build_plugins.ps1 -Test       # their tests (they need build\studio.exe, the presets of preset_check.py make, and open a window)
 ```
 
-- **The sound** is saved in the DAW's project. The preset buttons work on the simulator's card, as in the studio: the one of this
+- **The sound** is saved in the DAW's project. The Ritual Machine's preset buttons work on the simulator's card, as in the studio: the one of this
   checkout, or of another one with `-Apps "D:\...\apps"`. A sampler's file is named in the project, not kept in it.
-- **The 12 macros** are its parameters, named after what they drive ("M1 3 FL Cut +1"). The DAW automates them, and records one turned in the
+- **SynthLab's project** holds the synth shown, its values and macros, and the Modular synth's patch. What you changed on another synth of the same
+  instance is not kept: use Save as. The file buttons work on the studio's own files (`presets/`), and Save writes the sound the studio and a new
+  instance open with. The LAYOUT tab and the PATCH tab's exports are in `studio.exe` only.
+- **The macros** (the Ritual Machine's 12, SynthLab's 8) are the parameters, named after what they drive ("M1 3 FL Cut +1") or as you named
+  them ("M4 Punch"). The DAW automates them, and records one turned in the
   editor; while a macro is in your hand its automation waits. Automation makes no Undo step. The DAW sees a macro moved by another
   macro, a preset or Undo once it rests, if the editor is open.
 - **An export** faster than real time has every automation step and every sample of a Sampler in its place, to the engine's block (0.7 ms).
@@ -62,8 +67,8 @@ The RITUAL tab as an instrument in a DAW, **Ritual Machine** (VST3 and CLAP, Win
 - **Notes and velocity** come from the DAW (the board plays every note at velocity 100; a rack needs its Velocity module to follow it). Pitch bend,
   the sustain pedal and aftertouch do nothing.
 - **Keys**: Space, Ctrl+S and the F keys go to the DAW. KEYS is off at start.
-- It is two kinds of files: the shell the DAW loads, and the core (`build\plugins\studio_core.dll`: the studio, its engines), found by its full path.
-  Every instance loads its own copy of the core, from `%TEMP%\Sevenist`. Keep the folder it was built in; after a build without
+- There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`build\plugins\studio_core.dll`: the studio, its engines), found by its full path.
+  Every instance of either loads its own copy of the core, from `%TEMP%\Sevenist`. Keep the folder it was built in; after a build without
   `-Install`, the next instance plays the new core.
 
 ## Controls

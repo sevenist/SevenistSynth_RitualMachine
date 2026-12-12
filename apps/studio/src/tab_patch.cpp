@@ -785,7 +785,7 @@ void draw_left(wg_ctx_t &c, gui_rect_t area) {
         if (!last || std::strcmp(last, cat[i]->category)) { rows.push_back(Row{cat[i]->category, -1}); last = cat[i]->category; }
         rows.push_back(Row{nullptr, i});
     }
-    const int patch_y = area.y + area.h - 172;          // (the patch block at the panel's bottom: the list takes the height above it)
+    const int patch_y = area.y + area.h - (st.plugin ? 84 : 172);      // (the patch block at the panel's bottom: the list takes the height above it)
     const gui_rect_t list = gui_rect(area.x + 2, area.y + 16, kPanelW - 4, patch_y - 6 - (area.y + 16));
     const int visible = list.h / 11;
     if (in.wheel && inside(list, in.x, in.y)) st.palette_scroll -= in.wheel * 2;
@@ -862,6 +862,7 @@ void draw_left(wg_ctx_t &c, gui_rect_t area) {
         }
         if (c.hot == WG_ID(F_PATCH_BTN, 9)) wg_set_hint(&c, "Opens %s as the Modular synth's patch (Save as keeps your changes apart)", os.name);
     }
+    if (st.plugin) return;                              // (the exports write source files: the studio's)
     fb.next();
     fb.heading("EXPORT");
     std::string out, err;
@@ -1201,6 +1202,7 @@ void rename_macro(int id, const char *name) {
 }
 
 void patch_apply() {
+    const HoldValues hold;
     const int mi = modular_index();
     const lab::Synth &s = *lab::kSynths[mi];
     // what points at the list (the macros, the layout), by name: after the change the same names find their values again

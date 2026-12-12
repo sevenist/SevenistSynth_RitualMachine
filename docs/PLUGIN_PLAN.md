@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 to 3 done (2026-12-12), on branch `studio-plugin`; step 3 not tried in a DAW yet. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 4 done (2026-12-12), on branch `studio-plugin`; steps 3 and 4 not tried in a DAW yet. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -93,6 +93,12 @@ instances, the state, the notes, the resampler and the editor. Found on the way:
 undo steps. When the DAW exports faster than real time, the control work and the sample loading run inside the audio call, or the
 automation would come out coarse. CPLUG has no "exporting" flag and its CLAP part does not pass on the editor's knob moves: both are
 small additions on our side.
+
+*Done* but for Bitwig (the user's try). Those additions are in `wrap_clap.c` and `wrap_vst3.c`; the test host checks an automated export at
+three block sizes, a 5 s sample read while it exports, and what the DAW hears of a knob turned in the editor.
+- While the DAW plays, the instance's thread gives the core a parameter, since the engine's values belong to the control side (ADR-024). Only
+  an export is exact to the block.
+- A macro moved by a link is not recorded as its own: the DAW is asked to look at the values again once it rests.
 
 **5. The SynthLab plugin (S-M).** The same shell and core with the other tabs. The state holds the chosen synth, its values and macros, and
 the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they write source files).

@@ -33,15 +33,55 @@ std::string read_all(const fs::path &p) {
 
 int g_dirty = 0;                                            // mark_dirty calls
 const clap_host_state_t kHostState = {[](const clap_host_t *) { g_dirty++; }};
+int g_look_values = 0, g_look_names = 0, g_flushes = 0;     // what the plugin asked the host to look at again; request_flush calls
+const clap_host_params_t kHostParams = {
+    [](const clap_host_t *, clap_param_rescan_flags f) { g_look_values += (f & CLAP_PARAM_RESCAN_VALUES) != 0; g_look_names += (f & CLAP_PARAM_RESCAN_INFO) != 0; },
+    [](const clap_host_t *, clap_id, clap_param_clear_flags) {}, [](const clap_host_t *) { g_flushes++; }};
 const clap_host_t kHost = {CLAP_VERSION_INIT, nullptr, "plugin_test", "", "", "1",
-                           [](const clap_host_t *, const char *id) -> const void * { return std::strcmp(id, CLAP_EXT_STATE) ? nullptr : &kHostState; },
+                           [](const clap_host_t *, const char *id) -> const void * { return !std::strcmp(id, CLAP_EXT_STATE) ? &kHostState : !std::strcmp(id, CLAP_EXT_PARAMS) ? static_cast<const void *>(&kHostParams) : nullptr; },
                            [](const clap_host_t *) {}, [](const clap_host_t *) {}, [](const clap_host_t *) {}};
 const clap_plugin_entry_t *g_entry;
 
 struct Note { uint32_t at; int key; double vel; };          // vel 0: let go
+struct Turn { uint32_t at; clap_id id; double v; };         // a parameter
+struct Out { int type; clap_id id; double v; };             // what the plugin sends: CLAP_EVENT_PARAM_...
+
+// The events of one block, in the order of their places.
+struct Events {
+    union Any { clap_event_header_t header; clap_event_note_t note; clap_event_param_value_t param; };
+    std::vector<Any> list;
+    Events(const std::vector<Note> &notes, const std::vector<Turn> &turns, uint32_t from, uint32_t to) {
+        for (const Turn &t : turns) {
+            if (t.at < from || t.at >= to) continue;
+            Any a{};
+            a.param = {{sizeof a.param, t.at - from, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0}, t.id, nullptr, -1, -1, -1, -1, t.v};
+            list.push_back(a);
+        }
+        for (const Note &k : notes) {
+            if (k.at < from || k.at >= to) continue;
+            Any a{};
+            a.note = {{sizeof a.note, k.at - from, CLAP_CORE_EVENT_SPACE_ID, static_cast<uint16_t>(k.vel > 0 ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF), 0}, -1, 0, 0,
+                      static_cast<int16_t>(k.key), k.vel};
+            list.push_back(a);
+        }
+        std::stable_sort(list.begin(), list.end(), [](const Any &a, const Any &b) { return a.header.time < b.header.time; });
+    }
+    clap_input_events_t in() {
+        return {this, [](const clap_input_events_t *l) { return static_cast<uint32_t>(static_cast<Events *>(l->ctx)->list.size()); },
+                [](const clap_input_events_t *l, uint32_t i) -> const clap_event_header_t * { return &static_cast<Events *>(l->ctx)->list[i].header; }};
+    }
+};
 
 struct Plugin {
     const clap_plugin_t *p = nullptr;
+    std::vector<Out> sent;                                  // by the plugin, in order
+    const clap_output_events_t out = {&sent, [](const clap_output_events_t *o, const clap_event_header_t *e) {
+        Out x{e->type, 0, 0};
+        if (e->type == CLAP_EVENT_PARAM_VALUE) { x.id = reinterpret_cast<const clap_event_param_value_t *>(e)->param_id; x.v = reinterpret_cast<const clap_event_param_value_t *>(e)->value; }
+        else x.id = reinterpret_cast<const clap_event_param_gesture_t *>(e)->param_id;
+        static_cast<std::vector<Out> *>(o->ctx)->push_back(x);
+        return true;
+    }};
     Plugin() {
         const auto *f = static_cast<const clap_plugin_factory_t *>(g_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
         p = f->create_plugin(f, &kHost, f->get_plugin_descriptor(f, 0)->id);
@@ -56,18 +96,12 @@ struct Plugin {
     void deactivate() { p->stop_processing(p); p->deactivate(p); }
 
     // `frames` more of its sound, asked `block` at a time; the notes' places count from the first of these frames.
-    std::vector<float> render(int frames, int block, const std::vector<Note> &notes = {}) {
+    std::vector<float> render(int frames, int block, const std::vector<Note> &notes = {}, const std::vector<Turn> &turns = {}, bool paced = false) {
         std::vector<float> l(static_cast<size_t>(frames)), r(l.size());
         for (int at = 0; at < frames; at += block) {
             const int n = std::min(block, frames - at);
-            std::vector<clap_event_note_t> ev;
-            for (const Note &k : notes)
-                if (k.at >= static_cast<uint32_t>(at) && k.at < static_cast<uint32_t>(at + n))
-                    ev.push_back({{sizeof(clap_event_note_t), k.at - static_cast<uint32_t>(at), CLAP_CORE_EVENT_SPACE_ID,
-                                   static_cast<uint16_t>(k.vel > 0 ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF), 0}, -1, 0, 0, static_cast<int16_t>(k.key), k.vel});
-            const clap_input_events_t in = {&ev, [](const clap_input_events_t *l_) { return static_cast<uint32_t>(static_cast<std::vector<clap_event_note_t> *>(l_->ctx)->size()); },
-                                            [](const clap_input_events_t *l_, uint32_t i) -> const clap_event_header_t * { return &(*static_cast<std::vector<clap_event_note_t> *>(l_->ctx))[i].header; }};
-            const clap_output_events_t none = {nullptr, [](const clap_output_events_t *, const clap_event_header_t *) { return true; }};
+            Events ev(notes, turns, static_cast<uint32_t>(at), static_cast<uint32_t>(at + n));
+            const clap_input_events_t in = ev.in();
             float *ch[2] = {&l[static_cast<size_t>(at)], &r[static_cast<size_t>(at)]};
             clap_audio_buffer_t bus{};
             bus.data32 = ch;
@@ -77,8 +111,9 @@ struct Plugin {
             pr.audio_outputs = &bus;
             pr.audio_outputs_count = 1;
             pr.in_events = &in;
-            pr.out_events = &none;
+            pr.out_events = &out;
             p->process(p, &pr);
+            if (paced) Sleep(static_cast<DWORD>(n * 1000 / 44100));
         }
         return l;
     }
@@ -93,7 +128,13 @@ struct Plugin {
         ext<clap_plugin_state_t>(CLAP_EXT_STATE)->save(p, &s);
         return text;
     }
-    void load(const std::string &text) const {
+    const clap_plugin_params_t *params() const { return ext<clap_plugin_params_t>(CLAP_EXT_PARAMS); }
+    double value(clap_id id) const { double v = -1; params()->get_value(p, id, &v); return v; }
+    std::string name(uint32_t k) const { clap_param_info_t i{}; params()->get_info(p, k, &i); return i.name; }
+    void flush(const std::vector<Turn> &turns) { Events ev({}, turns, 0, 1); const clap_input_events_t in = ev.in(); params()->flush(p, &in, &out); }
+    void offline(bool on) const { ext<clap_plugin_render_t>(CLAP_EXT_RENDER)->set(p, on ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME); }
+
+    bool load(const std::string &text) const {
         struct In { const std::string &t; size_t at; } in{text, 0};
         const clap_istream_t s = {&in, [](const clap_istream_t *i, void *b, uint64_t n) -> int64_t {
             In &x = *static_cast<In *>(i->ctx);
@@ -102,12 +143,12 @@ struct Plugin {
             x.at += k;
             return static_cast<int64_t>(k);
         }};
-        ext<clap_plugin_state_t>(CLAP_EXT_STATE)->load(p, &s);
+        return ext<clap_plugin_state_t>(CLAP_EXT_STATE)->load(p, &s);
     }
 };
 
 // The state a project would hold for a preset file, at full volume (as studio.exe --ritual-render plays it).
-std::string state_of(const fs::path &preset) { return "ritual machine plugin 1\nvolume 1.0\n\n" + read_all(preset) + "\x1e" "Name"; }
+std::string state_of(const fs::path &preset, const std::string &more = "") { return "ritual machine plugin 1\nvolume 1.0\n\n" + read_all(preset) + more + "\x1e" "Name"; }
 
 double peak(const std::vector<float> &v, size_t from = 0) {
     double m = 0;
@@ -185,9 +226,13 @@ void test_instances(const fs::path &presets) {
     p.deactivate();
     q.deactivate();
 
-    const ULONGLONG t0 = GetTickCount64();                  // a DAW that opens a project asks for no sound meanwhile
-    { Plugin s; s.load(a); }
-    check(GetTickCount64() - t0 < 1000, "a sound loads in a DAW that does not play (" + std::to_string(GetTickCount64() - t0) + " ms)");
+    {                                                       // a DAW that opens a project asks for no sound meanwhile
+        Plugin s;
+        const ULONGLONG t0 = GetTickCount64();
+        s.load(a);
+        const ULONGLONG ms = GetTickCount64() - t0;
+        check(ms < 1000, "a sound loads in a DAW that does not play (" + std::to_string(ms) + " ms)");
+    }
 
     const std::string kept = p.save();                      // a project saved and opened again
     Plugin r;
@@ -195,7 +240,7 @@ void test_instances(const fs::path &presets) {
     check(r.save() == kept && kept.size() > 100, "the state: what is saved is what was loaded");
     r.activate(kRate);
     check(differ(r.render(kRate, 512, {{0, 57, 0.8}, {20000, 57, 0}}), alone[0]) == 0, "the state: the same sound");
-    for (const char *bad : {"", "garbage", "ritual machine plugin 1\nvolume 1.0\n\nnot a preset\x1eX", "ritual machine plugin 1\nvolume 7\n\n"}) r.load(bad);
+    for (const char *bad : {"", "garbage", "ritual machine plugin 1\nvolume 1.0\n\nnot a preset\x1eX", "ritual machine plugin 1\nvolume 7\n\n"}) check(!r.load(bad), "the state: a text that is none is refused");
     check(r.save() == kept, "the state: a text that is none changes nothing");
     r.deactivate();
 }
@@ -230,6 +275,118 @@ void test_notes(const fs::path &presets) {
         q.deactivate();
     }
     check(lat->get(p.p) == 0, "no latency at 44.1 kHz");
+}
+
+/* ---------------- the parameters ---------------- */
+
+const char kMacros[] = "macro 1 mod 5 1\nmacro 1 mod 5 2\nmacro 3 mac 1\n";     // M1: the filter's cutoff and resonance; M3: M1
+
+void test_params(const fs::path &presets) {
+    const std::string sound = state_of(presets / "Test FL LP24 Tanh.preset", kMacros);
+    Plugin p;
+    check(p.load(sound), "a sound with macros loads");
+    check(p.params()->count(p.p) == 12, "12 parameters");
+    clap_param_info_t info{};
+    p.params()->get_info(p.p, 11, &info);
+    check(info.id == 11 && info.min_value == 0 && info.max_value == 1 && info.default_value == 0.5 && (info.flags & CLAP_PARAM_IS_AUTOMATABLE), "0..1, 0.5, can be automated");
+    check(p.name(0).rfind("M1 ", 0) == 0 && p.name(0).find(" +1") != std::string::npos && p.name(1) == "M2" && p.name(2) == "M3 > M1", "their names: " + p.name(0) + ", " + p.name(1) + ", " + p.name(2));
+    char text[32];
+    double back = 0;
+    p.params()->value_to_text(p.p, 0, 0.253, text, sizeof text);
+    check(p.params()->text_to_value(p.p, 0, text, &back) && std::string(text) == "25.3 %" && std::fabs(back - 0.253) < 1e-9, std::string("a value as text: ") + text);
+    check(p.value(0) == 0.5, "they start in the middle");
+
+    const int names = g_look_names;
+    p.load(state_of(presets / "Test SA Tanh 0dB.preset"));
+    check(p.name(0) == "M1" && g_look_names == names + 1, "another sound: other names, and the DAW is told");
+    p.load(sound);
+
+    // while the DAW plays, the value is there at once, the sound soon after
+    p.activate(kRate);
+    p.render(512, 512, {}, {{0, 0, 0.125}});
+    check(p.value(0) == 0.125, "a parameter reads back at once");
+    p.render(8820, 441, {}, {}, true);
+    check(p.value(0) == 0.125, "... and stays");
+    p.render(512, 512, {}, {{0, 2, 0.75}});
+    p.render(8820, 441, {}, {}, true);
+    check(std::fabs(p.value(0) - 0.75) < 1e-6, "M3 takes M1 with it (" + std::to_string(p.value(0)) + ")");
+    p.deactivate();
+    p.flush({{0, 4, 0.3125}});
+    check(p.value(4) == 0.3125, "a parameter of a DAW that does not play");
+    p.flush({{0, 99, 0.5}, {0, 4, 7.0}});
+    check(p.value(4) == 0.3125, "no such parameter, no such value: nothing");
+    const std::string kept = p.save();
+    Plugin q;
+    q.load(kept);
+    check(q.value(0) == p.value(0) && q.value(2) == 0.75 && q.value(4) == 0.3125 && q.save() == kept, "the state keeps where they are");
+}
+
+// The exports: as fast as the machine goes, and the same at any block size.
+void test_offline(const fs::path &presets) {
+    const std::string sound = state_of(presets / "Test FL LP24 Tanh.preset", kMacros);
+    std::vector<Turn> ride;
+    for (uint32_t at = 0; at < 2 * kRate; at += 600) ride.push_back({at, 0, 0.5 + 0.4 * std::sin(at * 2e-4)});
+    const std::vector<Note> notes = {{0, 45, 0.8}, {30000, 52, 0.8}, {60000, 45, 0}, {61000, 52, 0}};
+    std::vector<float> got[3], still;
+    const int blocks[3] = {64, 1000, 4096};
+    for (int i = 0; i < 4; i++) {
+        Plugin p;
+        p.load(sound);
+        p.offline(true);
+        p.activate(kRate);
+        (i < 3 ? got[i] : still) = p.render(2 * kRate, i < 3 ? blocks[i] : 512, notes, i < 3 ? ride : std::vector<Turn>{});
+        p.deactivate();
+    }
+    check(differ(got[0], still) > 10000, "automation is heard");
+    check(differ(got[0], got[1]) == 0 && differ(got[0], got[2]) == 0, "an export with automation: the same at every block size (" + std::to_string(differ(got[0], got[1])) + ", " + std::to_string(differ(got[0], got[2])) + " differ)");
+
+    Plugin s;                                               // the DAW takes its time between two blocks
+    s.load(sound);
+    s.offline(true);
+    s.activate(kRate);
+    std::vector<float> slow = s.render(20000, 1000, notes, ride);
+    Sleep(400);
+    std::vector<Turn> rest;
+    for (const Turn &t : ride) if (t.at >= 20000) rest.push_back({t.at - 20000, t.id, t.v});
+    const std::vector<float> more = s.render(20000, 1000, {{10000, 52, 0.8}}, rest);
+    slow.insert(slow.end(), more.begin(), more.end());
+    slow.resize(40000);
+    check(differ(slow, std::vector<float>(got[0].begin(), got[0].begin() + 40000)) == 0, "... and after a pause of the DAW");
+    s.deactivate();
+
+    // a long sample, read from the card while it plays
+    const fs::path wav = presets.parent_path() / "system/samples/plugin_test.wav", smp = fs::path(wav).replace_extension(".smp");
+    if (fs::exists(wav) || fs::exists(smp)) { check(false, "plugin_test.wav is in the samples' folder already"); return; }
+    {
+        const uint32_t n = 6 * kRate, bytes = 2 * n, riff = 36 + bytes, sixteen = 16, rate = kRate, bps = 2 * kRate;
+        const uint16_t one = 1, two = 2, bits = 16;
+        std::ofstream f(wav, std::ios::binary);
+        const auto put = [&f](const auto &v) { f.write(reinterpret_cast<const char *>(&v), sizeof v); };
+        f.write("RIFF", 4); put(riff); f.write("WAVEfmt ", 8); put(sixteen); put(one); put(one); put(rate); put(bps); put(two); put(bits); f.write("data", 4); put(bytes);
+        uint32_t x = 1;
+        for (uint32_t i = 0; i < n; i++) { x = x * 1664525u + 1013904223u; put(static_cast<int16_t>(static_cast<int32_t>(x) >> 18)); }     // (noise: a gap shows)
+    }
+    const std::string play = "ritual machine plugin 1\nvolume 1.0\n\npatch 3\ntype 0 voices 4 strvoices 32 glide 0 legato 0 fmpatch 0\nmod 1 SM 0 0 0 0 0 : 0 1 0 0 0 0 0 0 0 0\n"
+                             "smp 1 plugin_test\ncable a 1 255 1\n\x1e" "Sample";
+    std::vector<float> take[2];
+    double ms = 0;
+    for (int i = 0; i < 2; i++) {
+        Plugin p;
+        p.load(play);
+        Sleep(500);
+        p.offline(i == 1);
+        p.activate(kRate);
+        const ULONGLONG t0 = GetTickCount64();
+        take[i] = p.render(5 * kRate, 512, {{0, 60, 0.8}}, {}, i == 0);
+        ms = static_cast<double>(GetTickCount64() - t0);
+        p.deactivate();
+    }
+    std::error_code ec;
+    fs::remove(wav, ec);
+    fs::remove(smp, ec);
+    const std::vector<float> end(take[1].end() - kRate, take[1].end());
+    check(peak(end) > 0.01, "a long sample plays to its end");
+    check(differ(take[0], take[1]) == 0, "an export reads it in time (" + std::to_string(differ(take[0], take[1])) + " differ; 5 s in " + std::to_string(ms) + " ms)");
 }
 
 // Sines through the resampler, against the same sines made at the output's rate, late by the latency it says.
@@ -390,6 +547,77 @@ void test_editor(const fs::path &presets, const fs::path &out) {
     p.deactivate();
 }
 
+void drag(HWND h, int x, int y, int dy) {                    // a knob, in steps, the button still down
+    PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));
+    pump(40);
+    PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+    pump(40);
+    for (int i = 1; i <= 5; i++) { PostMessageW(h, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y + dy * i / 5)); pump(30); }
+}
+
+// A macro turned in the editor, and what the DAW hears of it.
+void test_macro_knobs(const fs::path &presets, const fs::path &out) {
+    Plugin p;
+    p.load(state_of(presets / "Test FL LP24 Tanh.preset", kMacros));
+    p.activate(kRate);
+    const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
+    gui->create(p.p, CLAP_WINDOW_API_WIN32, false);
+    HWND top = CreateWindowExW(0, L"plugin_test", L"plugin_test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 900, 560, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    clap_window_t win{};
+    win.api = CLAP_WINDOW_API_WIN32;
+    win.win32 = top;
+    gui->set_parent(p.p, &win);
+    gui->set_size(p.p, 800, 480);
+    pump(100);
+    HWND ed = GetWindow(top, GW_CHILD);
+    const int dirty = g_dirty, values = g_look_values;
+    for (int i = 0; i < 10; i++) { p.render(kRate / 10, 441, {}, {{0, 0, 0.1 * i}}); pump(30); }
+    pump(700);
+    check(g_dirty == dirty && p.sent.empty(), "automation is no edit (" + std::to_string(g_dirty - dirty) + " told)");
+    check(g_look_values == values, "... and the DAW knows it already");
+
+    const int x = 800 - 190 + 4 + 22;                       // M1, M3 (tab_ritual.cpp: draw_macros)
+    const double was = p.value(0);
+    int y = 0;
+    for (y = 40; y < 160 && p.sent.empty(); y += 10) {      // (its height: the first place where a drag turns something)
+        drag(ed, x, y, 12);
+        p.render(441, 441);
+        if (!p.sent.empty()) break;
+        PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x, y + 12));
+        pump(40);
+    }
+    picture(top, out / "editor_macro.png");
+    check(!p.sent.empty() && p.sent[0].type == CLAP_EVENT_PARAM_GESTURE_BEGIN && p.sent[0].id == 0, "M1 turned: the DAW hears a hand on it");
+    check(p.sent.size() > 1 && p.sent.back().type == CLAP_EVENT_PARAM_VALUE && p.sent.back().v < was && p.sent.back().v == p.value(0), "... and its values (" + std::to_string(p.sent.size()) + " events)");
+    const double held = p.value(0);
+    p.render(441, 441, {}, {{0, 0, 0.875}});
+    pump(60);
+    check(p.value(0) == held, "automation waits while the hand is on it");
+    p.sent.clear();
+    PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x, y + 12));
+    pump(60);
+    p.render(441, 441);
+    check(p.sent.size() == 1 && p.sent[0].type == CLAP_EVENT_PARAM_GESTURE_END, "let go: the DAW hears it");
+    pump(250);
+    check(p.value(0) == 0.875, "... and the automation goes on");
+    check(g_dirty == dirty + 1, "one drag is one edit");
+
+    p.sent.clear();                                         // M3 drives M1; a DAW that plays nothing
+    p.deactivate();
+    const int flushes = g_flushes, looks = g_look_values;
+    drag(ed, x + 2 * 45, y, 12);
+    PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x + 2 * 45, y + 12));
+    pump(500);
+    check(g_flushes > flushes, "a DAW that does not play is asked to take the events");
+    p.flush({});
+    check(p.sent.size() >= 3 && p.sent.front().type == CLAP_EVENT_PARAM_GESTURE_BEGIN && p.sent.back().type == CLAP_EVENT_PARAM_GESTURE_END &&
+          std::all_of(p.sent.begin(), p.sent.end(), [](const Out &o) { return o.id == 2; }), "M3 turned: its events, not M1's (" + std::to_string(p.sent.size()) + ")");
+    check(std::fabs(p.value(0) - p.value(2)) < 1e-6 && g_look_values == looks + 1, "M1 went with it: the DAW is asked to look, once (" + std::to_string(g_look_values - looks) + ")");
+    gui->destroy(p.p);
+    DestroyWindow(top);
+    pump(20);
+}
+
 int copies() {                                              // this process's copies of the core
     int n = 0;
     const std::string mine = "core_" + std::to_string(GetCurrentProcessId()) + "_";
@@ -411,7 +639,10 @@ int main(int argc, char **argv) {
         test_resampler();
         test_instances(presets);
         test_notes(presets);
+        test_params(presets);
+        test_offline(presets);
         test_editor(presets, clap.parent_path());
+        test_macro_knobs(presets, clap.parent_path());
     }
     check(copies() == 0, "the copies of the core are deleted");
     g_entry->deinit();

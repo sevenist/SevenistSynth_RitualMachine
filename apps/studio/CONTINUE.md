@@ -14,7 +14,9 @@ beside the main checkout, `lib/` copied into it), because the sequencer modes ar
 - [x] Step 2, notes from the audio thread (`Engine::play_note_on` ..., `framework/engine/core/engine.h`).
 - [x] Step 3, the Ritual Machine plugin (`plugin/`, `build_plugins.ps1`). **Not tried in a DAW yet**: in Bitwig, two instances with
       different sounds, a project saved and opened again, the editor opened, resized and closed, a preset's name typed, Space.
-- [ ] Step 4, the 12 macros as DAW parameters.
+- [x] Step 4, the 12 macros as DAW parameters. To try in Bitwig, as VST3 and as CLAP: an automation lane on a macro, a macro turned in the
+      editor while recording, an export of both.
+- [ ] Step 5, the SynthLab plugin.
 - The installed plugin loads `build/plugins/studio_core.dll` of the checkout it was built in, by its full path: after the merge, build
   and install again from the main checkout, before this worktree is removed.
 

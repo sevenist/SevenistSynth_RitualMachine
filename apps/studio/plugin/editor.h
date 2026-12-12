@@ -14,6 +14,7 @@ public:
         std::function<void(const wg_input_t &in, int w, int h, const std::function<void(const uint16_t *px, int stride)> &show)> draw;
         std::function<bool()> typing;
         std::function<void(int w, int h)> size;             // the window has another size
+        std::function<void()> close;                        // the window is gone
         const char *error;
     };
     Editor(HINSTANCE module, Hooks hooks, int w, int h) : module_(module), hooks_(std::move(hooks)), w_(w), h_(h) {}

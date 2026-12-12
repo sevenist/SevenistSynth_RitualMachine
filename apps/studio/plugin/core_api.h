@@ -19,9 +19,19 @@ struct CoreApi {
     bool (*typing)();                                           // a name is being typed: the keys are the editor's
     const char *(*save)();                                      // the sound as text, good until the next call
     bool (*load)(const char *text);                             // ... and back. False: not such a text, nothing changed
+    unsigned (*edits)();                                        // counts what the user changed in the editor (a drag: once, when it ends)
+
+    // The sound's macros, the DAW's parameters: 0 .. kCoreMacros - 1, each at 0..1.
+    float (*macro)(int k);                                      // where it is
+    void (*turn)(unsigned which, const float *pos);             // the macros of the bits `which` put at pos[k], by the DAW: no Undo step
+    unsigned (*turned)();                                       // those the user turned in the editor since the last call, a bit each
+    void (*macro_name)(int k, char *out, int n);                // "M1", or "M1 2 FL Cut +1" (its first destination, how many more)
+
+    void (*pump_samples)();                                     // the sample loader's work, between two blocks of an export (else its thread's)
 };
 
-constexpr uint32_t kCoreVersion = 1;
+constexpr uint32_t kCoreVersion = 2;
+constexpr int kCoreMacros = 12;
 constexpr int kCoreRate = 44100;                                // the boards' rate (ENGINE_SR)
 constexpr int kCoreMinW = 800, kCoreMinH = 480, kCoreMaxW = 2040, kCoreMaxH = 1280;   // the editor's frame (studio.h)
 

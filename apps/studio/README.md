@@ -53,6 +53,11 @@ The RITUAL tab as an instrument in a DAW, **Ritual Machine** (VST3 and CLAP, Win
 
 - **The sound** is saved in the DAW's project. The preset buttons work on the simulator's card, as in the studio: the one of this
   checkout, or of another one with `-Apps "D:\...\apps"`. A sampler's file is named in the project, not kept in it.
+- **The 12 macros** are its parameters, named after what they drive ("M1 3 FL Cut +1"). The DAW automates them, and records one turned in the
+  editor; while a macro is in your hand its automation waits. Automation makes no Undo step. The DAW sees a macro moved by another
+  macro, a preset or Undo once it rests, if the editor is open.
+- **An export** faster than real time has every automation step and every sample of a Sampler in its place, to the engine's block (0.7 ms).
+  The editor stands still meanwhile. While the DAW plays, a parameter is heard a few milliseconds late (measured: 4, at most 30).
 - **The engine** runs at 44.1 kHz, the board's rate. In a project at another rate the sound is resampled, 0.7 ms late, which the DAW makes up for.
 - **Notes and velocity** come from the DAW (the board plays every note at velocity 100; a rack needs its Velocity module to follow it). Pitch bend,
   the sustain pedal and aftertouch do nothing.

@@ -2,6 +2,14 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: the plugin's macros are DAW parameters
+
+- The Ritual Machine plugin's **12 macros** are automated and recorded by the DAW, under the names of what they drive. Exports faster than
+  real time keep automation and long samples in place. [README](README.md), "The plugin"; step 4 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **Undo on the RITUAL tab brings the macros' knobs back too** (also in `studio.exe`): it restored the values they drive, not their places.
+- The project keeps the macros' places. A project saved before opens with them in the middle.
+- A state the plugin cannot read is refused, and a missing core no longer empties the project's sound.
+
 ## 2026-12-12: the Ritual Machine as a plugin (VST3 and CLAP)
 
 - **`build_plugins.ps1`** builds it, `-Test` tests it, `-Install` copies it where the DAWs look ([README](README.md), "The plugin"). The

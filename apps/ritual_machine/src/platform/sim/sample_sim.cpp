@@ -166,6 +166,12 @@ int dir_open(const char *dir) {
 
 extern "C" {
 
+// The loader's work, once: for a program that renders faster than time passes and calls it itself between two blocks (an export).
+void sim_samples_pump(void) {
+    std::lock_guard<std::mutex> lk(g_io_mx);
+    engine_synth_io_pump();
+}
+
 int sim_samples_init(void) {
     g_stop = false;
     if (!engine_synth_attach_storage(&g_storage)) return 0;
@@ -179,7 +185,7 @@ int sim_samples_init(void) {
     sim_card_on_folders([] { if (g_dir.empty()) find_dir(); });                                    // the card's folders were made: look for the library again
     g_io = std::thread([] {
         while (!g_stop) {
-            { std::lock_guard<std::mutex> lk(g_io_mx); engine_synth_io_pump(); }
+            sim_samples_pump();
             for (int k = 0; k < 8 && engine_synth_capture_step(); k++) {}  // a recording: what waits in its ring
             for (int k = 0; k < 8 && engine_synth_render_step(); k++) {}   // a processing job, a few chunks between the loader's reads
             for (int k = 0; k < 8 && engine_synth_import_step(); k++) {}   // the import folder

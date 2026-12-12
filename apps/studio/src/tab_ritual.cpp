@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 #include "file_block.h"
 #include "board_link.h"
@@ -58,6 +59,7 @@ struct Ritual {
     int primary = 0, anchor = 0;                // the one the inspector shows; the start of a Shift range
     int scroll = 0, pal_scroll = 0, insp_scroll = 0;
     int macro_sel = 0, dest_sel = 0;
+    unsigned turned = 0;                        // ritual_macros_turned()
     int file_sel = 0, drive_sel = 0;
     bool band = false, band_add = false;        // a zone being drawn on the rack's ground
     int bx = 0, by = 0;
@@ -1313,7 +1315,7 @@ void macro_menu(wg_ctx_t &c) {
     std::snprintf(title, sizeof title, "M%d (%s K%d)", g.macro_sel + 1, layer_name(g.macro_sel / 4), g.macro_sel % 4 + 1);
     wg_menu_title(&c, m, title);
     if (wg_menu_item(&c, m, "Clear its destinations", "", mc.n > 0)) { mc.n = 0; changed(); }
-    if (wg_menu_item(&c, m, "To 50 %", "", true)) { rm::macro_turn(S(), g.macro_sel, 0.5f); changed(); }
+    if (wg_menu_item(&c, m, "To 50 %", "", true)) { rm::macro_turn(S(), g.macro_sel, 0.5f); g.turned |= 1u << g.macro_sel; changed(); }
     for (int j = 0; j < SYNTH_UI_SOUND_MACROS; j++) {
         if (j == g.macro_sel || !mac_can_link(S().ui.macro, g.macro_sel, j)) continue;
         if (j > g.macro_sel + 4 && j != 0) continue;            // (the next few: the menu stays short; any other by its handle)
@@ -1356,7 +1358,7 @@ void draw_macros(wg_ctx_t &c, gui_rect_t R) {
         if (li >= 0) { kd.ring = true; kd.ring_a = &sel.d[li].min; kd.ring_b = &sel.d[li].max; kd.ring_color = macro_color(g.macro_sel); }
         float pos = mc.pos < 0 ? 0.5f : mc.pos;
         const int res = wg_knob(&c, id, gui_rect(cell.x, cell.y, cell.w, 48), &pos, &kd);
-        if (res & WG_CHANGED) { rm::macro_turn(S(), m, pos); changed(); }
+        if (res & WG_CHANGED) { rm::macro_turn(S(), m, pos); g.turned |= 1u << m; changed(); }
         if (res & WG_RING_CHANGED) { g.dest_sel = li; rm::macro_turn(S(), g.macro_sel, sel.pos); changed(); }
         if (c.active == id && c.press_part == 1) wg_set_focus(&c, WG_ID(F_RM_MACRO, g.macro_sel));
         else if (c.active == id || wg_has_focus(&c, id)) { if (g.macro_sel != m) { g.macro_sel = m; g.dest_sel = 0; } }
@@ -1535,6 +1537,7 @@ gui_rect_t ritual_rect(int what, int index) {
 }
 const std::vector<int> &ritual_selection() { return g.sel; }
 int ritual_macro_selected() { return g.macro_sel; }
+unsigned ritual_macros_turned() { return std::exchange(g.turned, 0u); }
 
 void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     tidy_sel();

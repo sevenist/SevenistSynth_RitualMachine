@@ -22,6 +22,11 @@ bool undo();                                        // false: nothing to undo
 bool redo();
 int  undo_steps();                                  // what can be undone / redone in the current document
 int  redo_steps();
+unsigned undo_edits();                               // counts the edits of every document: a step kept, undone or redone
+// A change that is no edit (a DAW's automation) makes no step: ask undo_settled() before it (nothing edited since the last step), and if so
+// call undo_rebase() after it: the state now is the one kept last.
+bool undo_settled();
+void undo_rebase();
 void undo_clear();                                  // every document's history (tests)
 
 }  // namespace studio

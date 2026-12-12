@@ -20,6 +20,7 @@
 extern "C" {
 int sim_samples_init(void);                         // the Ritual Machine's sample_sim.cpp
 void sim_samples_shutdown(void);
+void sim_samples_pump(void);
 }
 
 namespace studio::rm {
@@ -116,6 +117,8 @@ void update() {
     }
     engine_synth_housekeeping();
 }
+
+void pump_samples() { if (g_ready) sim_samples_pump(); }
 
 void reload() {
     if (!g_ready) return;

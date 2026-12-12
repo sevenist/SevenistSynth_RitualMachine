@@ -106,6 +106,7 @@ void ritual_revert();                            // back to the preset as it is 
 gui_rect_t ritual_rect(int what, int index);
 const std::vector<int> &ritual_selection();
 int ritual_macro_selected();
+unsigned ritual_macros_turned();                 // the macros turned by hand since the last call, a bit each (a plugin: the DAW records them)
 // The values' clipboard (the system's): a knob's value as text, and a value read back (false: the clipboard holds none).
 void copy_value(const char *label, const char *shown, float norm);
 bool paste_value(float &norm);

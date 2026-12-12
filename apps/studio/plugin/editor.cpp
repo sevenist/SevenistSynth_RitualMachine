@@ -66,6 +66,7 @@ void Editor::set_parent(HWND parent) {
         tick();                                 // (the core hears that the keys went up: a note they held ends)
         DestroyWindow(hwnd_);
         hwnd_ = nullptr;
+        hooks_.close();
     }
     if (!parent) return;
     in_ = wg_input_t{};

@@ -11,11 +11,13 @@
 #include "rm_host.h"
 #include "studio_app.h"
 #include "synth.h"
+#include "undo.h"
 
 using namespace studio;
 
 static_assert(kCoreMinW == kMinW && kCoreMinH == kMinH && kCoreMaxW == kMaxW && kCoreMaxH == kMaxH, "core_api.h has the studio's sizes");
 static_assert(kCoreRate == ENGINE_SR, "core_api.h has the engine's rate");
+static_assert(kCoreMacros == SYNTH_UI_SOUND_MACROS, "core_api.h has the sound's macros");
 
 namespace {
 sc::Engine &engine() { return engine_synth_host()->engine; }
@@ -80,17 +82,48 @@ void idle() {
     rm::update();
 }
 
-const uint16_t *frame(const wg_input_t *in, int w, int h, int *stride) { return app_frame(*in, w, h, stride); }
+unsigned g_volume_edits;
+
+const uint16_t *frame(const wg_input_t *in, int w, int h, int *stride) {
+    const float volume = st.volume;
+    const uint16_t *px = app_frame(*in, w, h, stride);
+    if (st.volume != volume) g_volume_edits++;                  // (the project's, not the sound's: Undo does not know it)
+    return px;
+}
+
+unsigned edits() { return undo_edits() + g_volume_edits; }
+
+/* ---------------- the macros ---------------- */
+
+float macro(int k) {
+    const float p = rm::sound().ui.macro[k].pos;
+    return p < 0.f ? 0.5f : p;                                  // (not known: the middle, as the tab shows it)
+}
+
+void turn(unsigned which, const float *pos) {
+    const bool settled = undo_settled();
+    for (int k = 0; k < kCoreMacros; k++) if (which >> k & 1u) rm::macro_turn(rm::sound(), k, pos[k]);
+    if (settled) undo_rebase();
+}
+
+void macro_name(int k, char *out, int n) {
+    const mac_t &m = rm::sound().ui.macro[k];
+    char dest[32];
+    if (m.n > 0) rm::target_name(rm::sound(), m.d[0].t, dest, sizeof dest);
+    if (m.n > 1) std::snprintf(out, static_cast<size_t>(n), "M%d %s +%d", k + 1, dest, static_cast<int>(m.n) - 1);
+    else if (m.n == 1) std::snprintf(out, static_cast<size_t>(n), "M%d %s", k + 1, dest);
+    else std::snprintf(out, static_cast<size_t>(n), "M%d", k + 1);
+}
 
 bool typing() { return st.editing; }
 
-// The saved state: a line that says what it is, the volume, an empty line, the sound (the preset's file and its name: studio_app.cpp).
-const char kHead[] = "ritual machine plugin 1\nvolume %f\n\n";
+// The saved state: a line that says what it is, the volume, an empty line, the sound (the preset's file, its name, where
+// its macros are: studio_app.cpp).
 
 const char *save() {
     static std::string text;
     char head[64];
-    std::snprintf(head, sizeof head, kHead, static_cast<double>(st.volume));
+    std::snprintf(head, sizeof head, "ritual machine plugin 1\nvolume %f\n\n", static_cast<double>(st.volume));
     text = head + app_doc();
     return text.c_str();
 }
@@ -105,7 +138,8 @@ bool load(const char *text) {
     return true;
 }
 
-const CoreApi kApi = {kCoreVersion, sizeof(wg_input_t), start, stop, render, note, notes_off, idle, frame, typing, save, load};
+const CoreApi kApi = {kCoreVersion, sizeof(wg_input_t), start, stop, render, note, notes_off, idle, frame, typing, save, load, edits,
+                      macro, turn, ritual_macros_turned, macro_name, rm::pump_samples};
 }  // namespace
 
 extern "C" __declspec(dllexport) const CoreApi *studio_core_api() { return &kApi; }

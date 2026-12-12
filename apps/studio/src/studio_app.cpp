@@ -528,7 +528,12 @@ namespace {
 constexpr int kRitualDoc = 1000;
 const char kPart = '\x1e';                      // (between a document's parts: a byte no file has)
 std::string doc_text(int doc) {
-    if (doc == kRitualDoc) return rm::to_text(rm::sound()) + kPart + rm::preset_name;
+    if (doc == kRitualDoc) {                    // (where the macros are: a preset's file does not say it)
+        std::string t = rm::to_text(rm::sound()) + kPart + rm::preset_name + kPart;
+        char pos[24];
+        for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) { std::snprintf(pos, sizeof pos, "%.9g ", static_cast<double>(rm::sound().ui.macro[k].pos)); t += pos; }
+        return t;
+    }
     std::string t = sound_to_text(doc) + kPart + layout_to_text(*lab::kSynths[doc], st.layouts[doc]);
     if (doc == modular_index()) {
         static char buf[64 * 1024];
@@ -545,6 +550,14 @@ bool doc_restore(int doc, const std::string &text) {      // false: not such a t
         fresh = rm::sound();
         rm::init_sound(fresh);
         if (!rm::from_text(fresh, part[0].c_str())) return false;
+        const char *p = part.size() > 2 ? part[2].c_str() : "";
+        for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) {
+            char *end = nullptr;
+            const float pos = std::strtof(p, &end);
+            if (end == p || !(pos <= 1.f)) break;                   // (no such part, or no number: the middle, init_sound's)
+            fresh.ui.macro[k].pos = pos;
+            p = end;
+        }
         rm::sound() = fresh;
         if (part.size() > 1) std::snprintf(rm::preset_name, sizeof rm::preset_name, "%s", part[1].c_str());
         rm::preset_dirty = true;

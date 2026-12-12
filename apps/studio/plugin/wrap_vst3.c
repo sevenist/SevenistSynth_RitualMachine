@@ -9,3 +9,10 @@ void wrap_mark_dirty(CplugHostContext *ctx) {
     h2->lpVtbl->setDirty(h2, 1);
     h2->lpVtbl->release(h2);
 }
+
+static Steinberg_tresult SMTG_STDMETHODCALLTYPE setup_processing(void *self, struct Steinberg_Vst_ProcessSetup *setup) {
+    shell_offline(_cplug_pointerShiftProcessor(self)->userPlugin, setup->processMode == Steinberg_Vst_ProcessModes_kOffline);
+    return VST3Processor_setupProcessing(self, setup);
+}
+
+void wrap_init(CplugHostContext *ctx) { ((VST3Plugin *)ctx)->processor.base.setupProcessing = setup_processing; }

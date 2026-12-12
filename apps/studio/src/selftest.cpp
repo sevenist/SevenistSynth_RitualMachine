@@ -1917,6 +1917,20 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     const float res0 = r.slot[rack_find(&r, fl)].v[MP_FL_RES];
     rm::macro_turn(rm::sound(), 11, 1.f);
     CHECK(r.slot[rack_find(&r, fl)].v[MP_FL_RES] > res0, "M12 moves the resonance (%g -> %g)", (double)res0, (double)r.slot[rack_find(&r, fl)].v[MP_FL_RES]);
+    // Undo: the macro back with what it drives; a DAW's automation (undo_rebase) is no step
+    undo_settle();
+    const float res1 = r.slot[rack_find(&r, fl)].v[MP_FL_RES];
+    rm::macro_turn(rm::sound(), 11, 0.25f);
+    undo_settle();
+    key('z', WG_MOD_CTRL);
+    CHECK(near(rm::sound().ui.macro[11].pos, 1.f, 1e-6f) && near(r.slot[rack_find(&r, fl)].v[MP_FL_RES], res1, 1e-4f), "Ctrl+Z: M12 and the resonance back (%g)",
+          (double)rm::sound().ui.macro[11].pos);
+    const int steps = undo_steps();
+    const bool settled = undo_settled();
+    rm::macro_turn(rm::sound(), 11, 0.75f);
+    undo_rebase();
+    undo_settle();
+    CHECK(settled && undo_steps() == steps, "a macro automated makes no step (%d -> %d)", steps, undo_steps());
     // randomize the selection: every value inside its range, the other modules untouched
     show(0, fl);
     click(ritual_rect(0, fl), 0);

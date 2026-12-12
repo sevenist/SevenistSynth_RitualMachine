@@ -16,6 +16,7 @@ struct Doc {
 };
 UndoHooks g_h;
 std::map<int, Doc> g_docs;
+unsigned g_edits = 0;
 int g_wait = -1;                                    // frames left before a settle (-1: nothing to settle)
 
 Doc *current() {
@@ -37,6 +38,7 @@ void undo_settle() {
     if (static_cast<int>(d->undo.size()) > kSteps) d->undo.erase(d->undo.begin());
     d->redo.clear();
     d->now = std::move(t);
+    g_edits++;
 }
 
 void undo_input(const wg_input_t &in, bool busy) {
@@ -57,6 +59,7 @@ bool undo() {
     d->now = d->undo.back();
     d->undo.pop_back();
     g_h.restore(g_h.doc(), d->now);
+    g_edits++;
     d->now = g_h.text(g_h.doc());                   // (what the restored state writes: the same text, or what reading it rounded)
     return true;
 }
@@ -69,8 +72,21 @@ bool redo() {
     d->now = d->redo.back();
     d->redo.pop_back();
     g_h.restore(g_h.doc(), d->now);
+    g_edits++;
     d->now = g_h.text(g_h.doc());
     return true;
+}
+
+unsigned undo_edits() { return g_edits; }
+
+bool undo_settled() {
+    const Doc *d = current();
+    return !d || !d->known || g_h.text(g_h.doc()) == d->now;
+}
+
+void undo_rebase() {
+    Doc *d = current();
+    if (d && d->known) d->now = g_h.text(g_h.doc());
 }
 
 int undo_steps() { Doc *d = current(); return d ? static_cast<int>(d->undo.size()) : 0; }

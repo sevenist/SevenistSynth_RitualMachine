@@ -61,6 +61,7 @@ bool Engine::init(Memory mem, int nvoices) {
     register_builtin_modules(reg_);
     seq_.clear();
     seq_step_.store(-1, std::memory_order_relaxed);
+    seq_nodes_.store(0, std::memory_order_relaxed);
     seq_where_.store(0, std::memory_order_relaxed);
     seq_taken_.store(0, std::memory_order_relaxed);
     seq_halts_.store(0, std::memory_order_relaxed);
@@ -710,6 +711,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);
         for (int i = 0; i < n; i++) { if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note); }
         seq_step_.store(seq_.step(), std::memory_order_relaxed);
+        seq_nodes_.store(seq_.nodes(), std::memory_order_relaxed);
         seq_taken_.store(seq_.taken(), std::memory_order_relaxed);
         seq_halts_.store(seq_.halts(), std::memory_order_relaxed);
         seq_where_.store(seq_.step() < 0 ? 0 : (1ull << 63) | (static_cast<uint64_t>(seq_.count()) << 16) |

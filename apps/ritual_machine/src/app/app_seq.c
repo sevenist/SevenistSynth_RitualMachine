@@ -4,15 +4,15 @@
 // that plays and is edited; app->bank holds all of them. While it runs, the pattern that follows (the chain's next entry, or the
 // one picked on the PATTERNS page) is handed to the engine ahead (audio_seq_queue); the engine goes on to it by itself when the
 // playing pattern has played its steps, and says so (audio_seq_taken): that pattern then becomes app->seq. Stopped, a pattern is
-// taken at once. On the card: system/config/seq.cfg (tempo, current pattern, chain) and pattern1.cfg .. pattern8.cfg, written a
-// moment after the last change, one file per pass.
+// taken at once. On the card: system/config/seq.cfg (tempo, current pattern, chain), pattern1.cfg .. pattern8.cfg and, for a pattern
+// with notes of other types than Poly, pattern1_types.cfg .., written a moment after the last change, one file per pass.
 //
 // Recording into the step sequencer from the keys (apps/ritual_machine/docs/DESIGN.md ADR-042; user, 2026-10-11: step entry + live). Rec is armed by
 // Shift + Play or the key function Rec, in the synth section.
 //   Stopped (step entry): the notes played go to the cursor's step, those pressed while others are held into the same step (a chord
 //                         of SEQ_CHORD at most); when every key is up the cursor moves on. The step's other values stay.
 //   Running (live):       a note goes to the step nearest to the moment it was pressed (the next one only when the pattern runs
-//                         forward), with the length it was held for; it adds to the step's chord (overdub). It is written once
+//                         forward, in Poly), with the length it was held for; it adds to the step's chord (overdub). It is written once
 //                         the playhead is on that step, so the sequencer does not play it a second time under the finger.
 // Notes are stored without the pattern's transpose, so they come back at the pitch they were played.
 #include "app/app_internal.h"
@@ -22,7 +22,7 @@
 #include "hal/hal_mem.h"
 #include "core/card_layout.h"
 
-static seq_pattern_t *s_patterns;               // the stored patterns: bulk memory, taken once
+static seq_pattern_t *s_patterns;               // the stored patterns, then one to work with (live_of): bulk memory, taken once
 
 #define SEQ_CFG_FILE STORAGE_DIR_CONFIG "/seq.cfg"
 #define SEQ_SAVE_MS  2000
@@ -80,7 +80,9 @@ void app_seq_link(app_t *app) {
 
 /* ---------------- patterns and chain: on the card ---------------- */
 
-static void pattern_file(int k, char *out, int n) { snprintf(out, (size_t)n, STORAGE_DIR_CONFIG "/pattern%d.cfg", k + 1); }
+static void pattern_file(int k, int file, char *out, int n) {
+    snprintf(out, (size_t)n, STORAGE_DIR_CONFIG "/pattern%d%s.cfg", k + 1, file == SEQ_FILE_NOTES ? "_types" : "");
+}
 
 static uint32_t cfg_hash(const app_t *app) {
     const seq_bank_t *b = &app->bank;
@@ -91,23 +93,29 @@ static uint32_t cfg_hash(const app_t *app) {
     return h * 16777619u;
 }
 
-// A pattern's hash: the stored one, or for the current pattern what app->seq holds now.
-static uint32_t pattern_hash(const app_t *app, int k) {
-    if (k != app->bank.cur) return app->bank.pat ? seq_pattern_hash(&app->bank.pat[k]) : 0;
-    seq_pattern_t live;
-    seq_pattern_get(&app->seq, &live);
-    return seq_pattern_hash(&live);
+// A pattern as it is now: the stored one, or for the current pattern what app->seq holds. NULL without the memory for them (nothing is saved then).
+static const seq_pattern_t *live_of(const app_t *app, int k) {
+    if (!app->bank.pat) return NULL;
+    if (k != app->bank.cur) return &app->bank.pat[k];
+    seq_pattern_get(&app->seq, &s_patterns[SEQ_PATTERNS]);
+    return &s_patterns[SEQ_PATTERNS];
+}
+
+static uint32_t pattern_hash(const app_t *app, int k, int file) {
+    const seq_pattern_t *const p = live_of(app, k);
+    return p ? seq_pattern_hash(p, (seq_file_t)file) : 0;
 }
 
 static void mark_saved(app_t *app) {
-    for (int k = 0; k < SEQ_PATTERNS; k++) app->pat_saved[k] = pattern_hash(app, k);
+    for (int k = 0; k < SEQ_PATTERNS; k++) for (int f = 0; f < SEQ_FILES; f++) app->pat_saved[k][f] = pattern_hash(app, k, f);
     app->seq_cfg_saved = cfg_hash(app);
 }
 
 void app_seq_init(app_t *app) {
-    if (!s_patterns) s_patterns = (seq_pattern_t *)mem_bulk_alloc(SEQ_PATTERNS * sizeof(seq_pattern_t));
+    if (!s_patterns) s_patterns = (seq_pattern_t *)mem_bulk_alloc((SEQ_PATTERNS + 1) * sizeof(seq_pattern_t));
     seq_bank_init(&app->bank, s_patterns, &app->seq);
     app->ui.bank = &app->bank;
+    app->ui.pattern = &app->seq;
     app->seq_queued = -1;
     app->seq_was_running = false;
     mark_saved(app);                                        // (what a card without these files stands for)
@@ -116,7 +124,7 @@ void app_seq_init(app_t *app) {
 static bool unsaved(void *ctx) {
     const app_t *app = (const app_t *)ctx;
     if (cfg_hash(app) != app->seq_cfg_saved) return true;
-    for (int k = 0; k < SEQ_PATTERNS; k++) if (pattern_hash(app, k) != app->pat_saved[k]) return true;
+    for (int k = 0; k < SEQ_PATTERNS; k++) for (int f = 0; f < SEQ_FILES; f++) if (pattern_hash(app, k, f) != app->pat_saved[k][f]) return true;
     return false;
 }
 
@@ -129,13 +137,18 @@ static bool load(void *ctx) {
     _Static_assert(SEQ_PATTERNS <= 8, "a bit a pattern");
     if (storage_read(SEQ_CFG_FILE, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_bank_from_text(&app->bank, &bpm, g_storage_buf)) { any = true; app->seq.bpm = bpm; }
     for (int k = 0; k < SEQ_PATTERNS && app->bank.pat; k++) {
-        pattern_file(k, file, sizeof file);
-        if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_pattern_from_text(&app->bank.pat[k], g_storage_buf)) any = true;
-        else missing |= (uint8_t)(1 << k);
+        pattern_file(k, SEQ_FILE_PATTERN, file, sizeof file);
+        bool has = storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_pattern_from_text(&app->bank.pat[k], g_storage_buf);
+        pattern_file(k, SEQ_FILE_NOTES, file, sizeof file);
+        if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0) {       // (it may be there alone: a pattern with nothing in Poly)
+            if (!has) seq_pattern_clear(&app->bank.pat[k]);
+            has |= seq_notes_from_text(&app->bank.pat[k], g_storage_buf);
+        }
+        if (has) any = true; else missing |= (uint8_t)(1 << k);
     }
     if (!any) return false;
     for (int k = 0; k < SEQ_PATTERNS && app->bank.pat; k++) if (missing >> k & 1) seq_pattern_clear(&app->bank.pat[k]);   // a missing one is blank (the user, 2026-12-04)
-    if (app->bank.pat) seq_pattern_put(&app->seq, &app->bank.pat[app->bank.cur]); else app->bank.cur = 0;
+    if (app->bank.pat) seq_bank_take(&app->bank, &app->seq); else app->bank.cur = 0;
     if (app->ui.cursor >= app->seq.steps) app->ui.cursor = app->seq.steps - 1;
     mark_saved(app);
     app->dirty = true;
@@ -146,16 +159,15 @@ static bool load(void *ctx) {
 static int save_one(void *ctx) {
     app_t *app = (app_t *)ctx;
     char file[48];
-    for (int k = 0; k < SEQ_PATTERNS; k++) {
-        const uint32_t h = pattern_hash(app, k);
-        if (h == app->pat_saved[k]) continue;
-        seq_pattern_t live;
-        if (k == app->bank.cur) seq_pattern_get(&app->seq, &live);
-        if (k == app->bank.cur && app->bank.pat) app->bank.pat[k] = live;
-        pattern_file(k, file, sizeof file);
-        const int n = seq_pattern_to_text(k == app->bank.cur ? &live : &app->bank.pat[k], g_storage_buf, STORAGE_FILE_MAX);
+    for (int i = 0; i < SEQ_PATTERNS * SEQ_FILES; i++) {
+        const int k = i / SEQ_FILES, f = i % SEQ_FILES;
+        const uint32_t h = pattern_hash(app, k, f);
+        if (h == app->pat_saved[k][f]) continue;
+        const seq_pattern_t *const p = live_of(app, k);
+        pattern_file(k, f, file, sizeof file);
+        const int n = f == SEQ_FILE_NOTES ? seq_notes_to_text(p, g_storage_buf, STORAGE_FILE_MAX) : seq_pattern_to_text(p, g_storage_buf, STORAGE_FILE_MAX);
         if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
-        app->pat_saved[k] = h;
+        app->pat_saved[k][f] = h;
         return PERSIST_MORE;
     }
     const uint32_t h = cfg_hash(app);
@@ -166,7 +178,7 @@ static int save_one(void *ctx) {
     return PERSIST_MORE;
 }
 
-static uint32_t rev(void *ctx) { const app_t *app = (const app_t *)ctx; return pattern_hash(app, app->bank.cur) ^ cfg_hash(app); }
+static uint32_t rev(void *ctx) { const app_t *app = (const app_t *)ctx; return pattern_hash(app, app->bank.cur, SEQ_FILE_PATTERN) ^ pattern_hash(app, app->bank.cur, SEQ_FILE_NOTES) ^ cfg_hash(app); }
 
 // A file at a look, when the pattern has been still for a moment.
 const persist_def_t app_seq_keep = {.load = load, .save = save_one, .changed = unsaved, .rev = rev, .delay_ms = SEQ_SAVE_MS, .look_ms = SEQ_LOOK_MS, .settle = true};
@@ -218,7 +230,7 @@ void app_seq_note_down(app_t *app, control_id_t ctl, int note) {
     r->ctl = (uint8_t)ctl;
     r->note = (uint8_t)note;
     if (q->running && audio_seq_where(&step, &frac, &count)) {            // live: the nearest step
-        const bool next = frac >= 128 && q->dir == SQD_FORWARD;
+        const bool next = frac >= 128 && seq_goes_forward(q);
         r->step = (uint8_t)(next ? (step + 1) % q->steps : step);
         r->count = count + (next ? 1u : 0u);
         r->state = SEQ_REC_DOWN;
@@ -272,11 +284,9 @@ static void erase_here(app_t *app) {
     int step = 0, frac = 0;
     uint32_t count = 0;
     if (!q->running || !audio_seq_where(&step, &frac, &count) || step < 0 || step >= q->steps) return;
-    seq_step_t rest;
-    seq_step_clear(&rest);
-    if (!memcmp(&q->step[step], &rest, sizeof rest)) return;
+    if (seq_step_is_rest(&q->step[step])) return;
     if (!rc->erase_kept) { seq_undo_keep(q); rc->erase_kept = true; }
-    q->step[step] = rest;
+    seq_step_empty(q, step);
     for (int i = 0; i < SEQ_REC_NOTES; i++)                                 // a note played into that step and not written yet goes too
         if (rc->note[i].state == SEQ_REC_WAIT && rc->note[i].step == step) rc->note[i].state = SEQ_REC_FREE;
     app->dirty = true;

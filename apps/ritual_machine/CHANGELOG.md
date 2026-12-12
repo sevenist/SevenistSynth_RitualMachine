@@ -2,6 +2,19 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-12: the sequencer's types: Euclid, Snake, Chess, Tree (ADR-057)
+
+- **SEQUENCER has a type** (encoder B on its second line, or the first row of SEQ SETUP). Each type has its own notes, its own picture and its own
+  settings; a pattern keeps the notes of all of them, so a change of type loses nothing.
+- **Euclid**: a pulse of Len steps with Hits spread evenly. Each hit is a note: select it with the joystick and edit it like a step. Rot moves the hits
+  later. Bars starts the pulse again every 1, 2, 4 or 8 bars, or leaves it Free to wander against the beat.
+- **Snake**: 16 steps as a board of 4 x 4, in Zigzag or wandering from square to square.
+- **Chess**: a piece moves over the board, from the Queen to the Pawn, or Random; Free takes a legal move each time, Tour a fixed round.
+- **Tree**: a pulse starts the first node, and the beat goes on along the branches, each with its chance. Add puts a node on the selected one, then encoder B
+  sets its chance. Roll: one roll that takes exactly one of a node's branches, the chances being their shares (two at 100 % = half the time each), or a roll for each branch. Back wires a node to any other, or to itself. Life (SEQ SETUP) is how many nodes further a beat goes before it dies; Off = it never does. 16 nodes at most.
+- No type is silent when it is new: Euclid has five hits, Tree its first node, Snake and Chess four notes down the board's diagonal.
+- Patterns saved before are read as they are, in Poly.
+
 ## beta 2.1 (2026-12-12)
 
 The fourth beta, for the second prototype (HWV2): its flashable image and the simulator are on the release page. Sounds, presets and

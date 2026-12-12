@@ -118,7 +118,7 @@ typedef struct {
     seq_bank_t     bank;
     int8_t         seq_queued;
     bool           seq_was_running;
-    uint32_t       pat_saved[SEQ_PATTERNS], seq_cfg_saved;
+    uint32_t       pat_saved[SEQ_PATTERNS][SEQ_FILES], seq_cfg_saved;
     // The SEQUENCER page's roll follows the playhead (app_seq_view): the UI's count of edits by hand as last seen, and when it moved
     uint8_t        seq_touch_seen;
     bool           seq_touched;

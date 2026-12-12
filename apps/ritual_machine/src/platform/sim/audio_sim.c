@@ -80,6 +80,7 @@ uint32_t audio_sd_generation(void)                              { return sim_car
 bool audio_sample_prepare(int i)                                { return sim_samples_prepare(i) != 0; }
 void audio_seq_set(const seq_t *seq)                            { engine_synth_seq_set(seq); }
 int  audio_seq_pos(void)                                        { return engine_synth_seq_pos(); }
+uint32_t audio_seq_nodes(void)                                  { return engine_synth_seq_nodes(); }
 bool audio_seq_where(int *step, int *frac, uint32_t *count)     { return engine_synth_seq_where(step, frac, count) != 0; }
 bool audio_seq_queue(const seq_pattern_t *p, int id)            { return engine_synth_seq_queue(p, id) != 0; }
 int  audio_seq_taken(void)                                      { return engine_synth_seq_taken(); }

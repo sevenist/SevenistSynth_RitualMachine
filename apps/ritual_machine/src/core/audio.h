@@ -35,6 +35,7 @@ void audio_set_master(const rack_t *rack);
 // `seq->running` and the clock runs; the motion sequencers follow it. audio_seq_pos: the step that plays, -1 while none does.
 void audio_seq_set(const seq_t *seq);
 int  audio_seq_pos(void);
+uint32_t audio_seq_nodes(void);                              // the Tree (core/seq.h): the nodes that play, a bit each
 // Several patterns (core/seq.h seq_bank_t): audio_seq_queue hands over the pattern to go on to when the playing one has played all
 // its steps (NULL: none after all; false: not taken, call again). audio_seq_taken answers its `id` once, when the engine has gone on
 // to it (-1 otherwise): call it BEFORE audio_seq_set, and make that pattern the one handed to audio_seq_set from then on.

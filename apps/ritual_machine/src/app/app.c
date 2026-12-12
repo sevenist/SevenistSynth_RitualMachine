@@ -60,7 +60,8 @@ void app_init(app_t *app, u8g2_t *display) {
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
     persist_load(&app->keep, KEEP_PADS_FX); // padsfx.cfg: the FX chains
     app->ui.pads = &app->pads;
-    app->ui.bank = &app->bank;              // (synth_ui_init cleared it)
+    app->ui.bank = &app->bank;              // (synth_ui_init cleared them)
+    app->ui.pattern = &app->seq;
     app->ui.pbank = &app->pbank;
     pads_ui_init(&app->ui);                 // no chop yet, the EDIT page's amounts
     history_load(&app->history);
@@ -322,8 +323,10 @@ bool app_step(app_t *app, input_event_t e) {
     app_seq_poll(app);
     app_pseq_poll(app);
     const int pos = app->seq.running ? audio_seq_pos() : -1;
-    const bool stepped = pos != app->seq.pos;
+    const uint16_t nodes = pos >= 0 ? (uint16_t)audio_seq_nodes() : 0;
+    const bool stepped = pos != app->seq.pos || nodes != app->seq.nodes;
     app->seq.pos = pos;
+    app->seq.nodes = nodes;
     app_seq_view(app, now);
 
     // Redraw only when something visible changed. Notes and the modifier do not change the screen. While more input is queued the redraw

@@ -10,6 +10,7 @@
 #include "core/dx7_algos.h"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 /* ---------------- graphs ---------------- */
 
@@ -86,8 +87,26 @@ static void roll_note(u8g2_t *g, int x, int y, int w, int h, const seq_step_t *s
     }
 }
 
-// The info lines under the tall roll (ADR-042 decision 26): the selected note and its step's values, the tool and its scope, then
-// the step and the run state. The value encoder A picked for encoder B is drawn filled.
+// The i-th value of the type's own line (SEQ_ROW_OWN + i).
+static void seq_own_text(const synth_ui_t *ui, const seq_t *q, int i, char *t, size_t n) {
+    char v[12];
+    const int id = seq_own_param(q->how.mode, i);
+    const seq_node_t *const node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
+    if (id >= 0) {
+        seq_param_format(q, (seq_param_id_t)id, v, sizeof v);
+        const char *const what = id == SQP_STEPS ? "Stp" : id == SQP_PULSE ? "Len" : id == SQP_HITS ? "Hit" : id == SQP_ROT ? "Rot" : id == SQP_BARS && q->how.euclid.bars ? "Bar" : "";
+        snprintf(t, n, "%s%s", what, v);
+    } else switch (i) {
+        case SEQ_TREE_ADD:  snprintf(t, n, "Add"); break;
+        case SEQ_TREE_ROLL: snprintf(t, n, "%s", node->roll ? "Roll each" : "One roll"); break;
+        case SEQ_TREE_BACK: if (node->back) snprintf(t, n, "<%d", node->back); else snprintf(t, n, "<-"); break;
+        case SEQ_TREE_BACK_PROB: if (node->back) snprintf(t, n, "%d%%", node->back_prob); else snprintf(t, n, "--"); break;
+        default:            snprintf(t, n, "Del"); break;
+    }
+}
+
+// The info lines under the tall roll (ADR-042 decision 26): the selected note and its step's values, the tool and its scope, the type,
+// the step and the run state, then the type's own line. The value encoder A picked for encoder B is drawn filled.
 static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int count, int only, const synth_ui_t *ui, const seq_t *q,
                      int cursor, int voice) {
     const seq_step_t *cs = &q->step[cursor];
@@ -116,11 +135,27 @@ static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int cou
             const int split = line.w * 9 / 16;
             gui_draw_field(g, st, gui_rect(line.x, line.y, split - st->gap, line.h), tool, NULL, ui->row == SEQ_ROW_TOOL);
             gui_draw_field(g, st, gui_rect(line.x + split, line.y, line.w - split, line.h), scope, NULL, ui->row == SEQ_ROW_SCOPE);
-        } else {                                                // the cog (SEQ SETUP), the Mode, then the step and the run state
-            const int cog_w = 11, mode_w = u8g2_GetStrWidth(g, "Poly") + 6;
+        } else if (which == 3) {                                // the type's own: each as wide as its text, what is left shared out
+            const int n = seq_own_rows(q->how.mode);
+            char t[12];
+            int room = line.w, x = line.x;
+            for (int i = 0; i < n; i++) { seq_own_text(ui, q, i, t, sizeof t); room -= u8g2_GetStrWidth(g, t); }
+            for (int i = 0; i < n; i++) {
+                seq_own_text(ui, q, i, t, sizeof t);
+                const int w = u8g2_GetStrWidth(g, t) + room / n + (i < room % n ? 1 : 0);
+                const gui_rect_t c = gui_rect(x, line.y, w, line.h);
+                if (ui->row == SEQ_ROW_OWN + i) { u8g2_DrawBox(g, c.x, c.y, c.w, c.h); u8g2_SetDrawColor(g, 0); }
+                gui_draw_text_centered(g, c, t);
+                u8g2_SetDrawColor(g, 1);
+                x += w;
+            }
+        } else {                                                // the cog (SEQ SETUP), the type, then the step and the run state
+            char mode[12];
+            seq_param_format(q, SQP_MODE, mode, sizeof mode);
+            const int cog_w = 11, mode_w = u8g2_GetStrWidth(g, mode) + 6;
             const gui_rect_t cog = gui_rect(line.x, line.y, cog_w, line.h);
             ui_cog_draw(g, cog, ui->row == SEQ_ROW_COG);
-            gui_draw_field(g, st, gui_rect(line.x + cog_w + st->gap, line.y, mode_w, line.h), "Poly", NULL, ui->row == SEQ_ROW_MODE);
+            gui_draw_field(g, st, gui_rect(line.x + cog_w + st->gap, line.y, mode_w, line.h), mode, NULL, ui->row == SEQ_ROW_MODE);
             const int sx = line.x + cog_w + mode_w + 2 * st->gap;
             const gui_rect_t rest = gui_rect(sx, line.y, gui_right(line) - sx, line.h);
             char step[24];
@@ -134,7 +169,96 @@ static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int cou
     }
 }
 
+// A hit, a square or a node: its note (a chord: the first; none: --), filled while it plays, a second line around the selected one.
+static void seq_cell(u8g2_t *g, gui_rect_t r, const seq_step_t *sp, bool plays, bool selected) {
+    char t[8];
+    int note = 0;
+    for (int k = 0; k < SEQ_CHORD && !note; k++) note = sp->note[k];
+    u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 1);
+    if (plays) u8g2_DrawBox(g, r.x, r.y, r.w, r.h); else u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    if (plays) u8g2_SetDrawColor(g, 0);
+    seq_note_name(note, t, sizeof t);
+    if (note && u8g2_GetStrWidth(g, t) > r.w) t[strlen(t) - 1] = 0;                                 // (too wide: without its octave)
+    if (u8g2_GetStrWidth(g, t) <= r.w && r.h >= 7) gui_draw_text_centered(g, r, t);
+    else if (note && r.w > 4 && r.h > 4) u8g2_DrawBox(g, r.x + 2, r.y + 2, r.w - 4, r.h - 4);       // (no room for its name)
+    u8g2_SetDrawColor(g, 1);
+    if (selected) u8g2_DrawFrame(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+}
+
+// Euclid: the pulse, eight steps a row, its notes on the hits, a dot on the others. Snake, Chess: the board, the notes on its squares; on a fixed path each
+// square's place in it.
+static void draw_seq_board(u8g2_t *g, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, int cursor) {
+    uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
+    int cols, rows, count = 0;
+    seq_places(q, col, row, &cols, &rows);
+    const seq_mode_t *const h = &q->how;
+    const bool euclid = h->mode == SEQ_MODE_EUCLID;
+    const bool fixed = h->mode == SEQ_MODE_CHESS ? h->order == SEQ_ORDER_TOUR && h->piece != SEQ_PIECE_RANDOM : h->mode == SEQ_MODE_SNAKE && h->way == SEQ_WAY_ZIGZAG;
+    const uint8_t *const tour = seq_tour(h->mode, h->piece, &count);
+    const int cw = box.w / cols, ch = box.h / rows < 17 ? box.h / rows : 17;
+    const int x0 = box.x + (box.w - cols * cw) / 2, y0 = box.y + (box.h - rows * ch) / 2;
+    ui_ink(g, UC_DIM);
+    for (int i = 0; euclid && i < h->euclid.len; i++) u8g2_DrawPixel(g, x0 + i % cols * cw + cw / 2, y0 + i / cols * ch + ch / 2);
+    ui_ink(g, UC_TEXT);
+    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < q->steps; k++) {        // (the selected one last, over the others)
+        if ((k == cursor) != (pass == 1)) continue;
+        const gui_rect_t r = gui_rect(x0 + col[k] * cw + 1, y0 + row[k] * ch + 1, cw - 2, ch - 2);
+        int place = 0;
+        for (int i = 0, n = 0; fixed && i < count; i++) if (tour[i] < q->steps) { n++; if (tour[i] == k) place = n; }
+        const int w = place ? r.w - 12 : r.w;
+        seq_cell(g, gui_rect(r.x, r.y, w, r.h), &q->step[k], q->running && q->pos == k, k == cursor);
+        if (!place) continue;
+        char t[8];
+        snprintf(t, sizeof t, "%d", place);
+        ui_ink(g, UC_DIM);
+        gui_draw_text_centered(g, gui_rect(r.x + w + 1, r.y, 11, r.h), t);
+        ui_ink(g, UC_TEXT);
+    }
+}
+
+// The Tree, its root at the left: a wire that is always taken bright, the others dim, the one into the selected node bright too. A node that goes back to
+// another has a mark at its right; with the selected node, the one it goes back to is framed with dots.
+static void draw_seq_tree(u8g2_t *g, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, int cursor) {
+    uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
+    int cols, rows;
+    seq_places(q, col, row, &cols, &rows);
+    const int cw = box.w / cols < 30 ? box.w / cols : 30, gap = cw >= 22 ? 8 : 4;
+    int bh = 2 * box.h / (rows + 1) - 2;
+    if (bh > 9) bh = 9;
+    if (bh < 3) bh = 3;
+    gui_rect_t r[SEQ_NODES];
+    for (int k = 0; k < q->steps; k++) r[k] = gui_rect(box.x + col[k] * cw + 1, box.y + (row[k] + 1) * box.h / (rows + 1) - bh / 2, cw - gap, bh);
+    for (int k = 1; k < q->steps; k++) {
+        const gui_rect_t a = r[q->how.node[k].from], b = r[k];
+        ui_ink(g, q->step[k].prob >= 100 || k == cursor ? UC_TEXT : UC_DIM);
+        u8g2_DrawLine(g, gui_right(a), a.y + bh / 2, b.x - 1, b.y + bh / 2);
+    }
+    ui_ink(g, UC_TEXT);
+    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < q->steps; k++) {
+        if ((k == cursor) != (pass == 1)) continue;
+        seq_cell(g, r[k], &q->step[k], q->running && (q->nodes >> k & 1), k == cursor);
+        if (!q->how.node[k].back) continue;
+        const int x = gui_right(r[k]) + 1, y = r[k].y + bh / 2;
+        u8g2_DrawPixel(g, x, y); u8g2_DrawVLine(g, x + 1, y - 1, 3);
+        if (k != cursor) continue;
+        const gui_rect_t t = r[q->how.node[k].back - 1];
+        for (int x2 = t.x - 2; x2 < gui_right(t) + 2; x2 += 2) { u8g2_DrawPixel(g, x2, t.y - 2); u8g2_DrawPixel(g, x2, gui_bottom(t) + 1); }
+    }
+}
+
+// The page of every type but Poly: its picture, then the info lines with one more, the type's own.
+static void draw_seq_type(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q) {
+    const int row_h = gui_row_h(g, st), cursor = ui->cursor < q->steps ? ui->cursor : q->steps - 1;
+    const bool tall = area.h >= 40 + 4 * (row_h + st->gap);          // (a lower screen: one info line, the one encoder A is on)
+    const int count = tall ? 4 : 1, lines_h = count * row_h + (count - 1) * st->gap;
+    const gui_rect_t box = gui_rect(area.x + 1, area.y + 1, area.w - 2, area.h - lines_h - st->gap - 2);
+    if (q->how.mode == SEQ_MODE_TREE) draw_seq_tree(g, box, ui, q, cursor); else draw_seq_board(g, box, ui, q, cursor);
+    const int own = ui->row >= SEQ_ROW_OWN ? 3 : ui->row >= SEQ_ROW_COG ? 2 : ui->row >= SEQ_ROW_TOOL ? 1 : 0;
+    seq_info(g, st, gui_rect(area.x, gui_bottom(area) - lines_h, area.w, lines_h), count, tall ? -1 : own, ui, q, cursor, seq_slot_voice(q, cursor, ui->seq_voice));
+}
+
 static void draw_seq(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q) {
+    if (q->how.mode != SEQ_MODE_LIST) { draw_seq_type(g, st, area, ui, q); return; }
     const int row_h = gui_row_h(g, st);
     const int tall_pitch = 3;                                        // decision 28: 3 px a semitone, notes as boxes
     const int tall_h = SEQ_ROLL_NOTES * tall_pitch + 2 * (1 + st->roll_pad) + 2 * st->gap + st->strip_h + 3 * row_h + 2 * st->gap;
@@ -215,19 +339,19 @@ static void draw_seq(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const sy
 // Timing preview for SEQ SETUP: one tick per step of the first page; every second tick moves right with swing.
 static void draw_seq_cfg(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const seq_t *q) {
     gui_rect_t in = gui_inset(box, 2 + st->padding);
-    char buf[16], rate[8], dir[8];
+    char buf[24], rate[8], dir[8];
     int step_w = in.w / SEQ_PAGE;
-    for (int s = 0; s < q->steps && s < SEQ_PAGE; s++) {
+    for (int s = 0; s < seq_pass_steps(q) && s < SEQ_PAGE; s++) {
         int x = in.x + s * step_w + ((s & 1) ? step_w * q->swing / 100 : 0);
         int h = (s % 4 == 0) ? 8 : 4;
         u8g2_DrawVLine(g, x, in.y + 10 - h / 2 + 4, h);
     }
-    snprintf(buf, sizeof buf, "%d steps", q->steps);
+    snprintf(buf, sizeof buf, "%d %s", q->steps, q->how.mode == SEQ_MODE_EUCLID ? "hits" : q->how.mode == SEQ_MODE_TREE ? "nodes" : "steps");
     gui_draw_text_centered(g, gui_rect(in.x, in.y + 2 * gui_row_h(g, st), in.w, gui_row_h(g, st)), buf);
     snprintf(buf, sizeof buf, "%d BPM", q->bpm);
     gui_draw_text_centered(g, gui_rect(in.x, in.y + 3 * gui_row_h(g, st) + 1, in.w, gui_row_h(g, st)), buf);
     seq_param_format(q, SQP_RATE, rate, sizeof rate);
-    seq_param_format(q, SQP_DIR, dir, sizeof dir);
+    seq_param_format(q, q->how.mode == SEQ_MODE_LIST ? SQP_DIR : SQP_MODE, dir, sizeof dir);
     snprintf(buf, sizeof buf, "%s %s", rate, dir);
     gui_draw_text_centered(g, gui_rect(in.x, in.y + 4 * gui_row_h(g, st) + 2, in.w, gui_row_h(g, st)), buf);
 }

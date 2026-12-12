@@ -8,7 +8,7 @@
 #include <string.h>
 
 // Sequencer rows (SEQ_ROW_*), what encoder B changes: the selected note (the chord's voice the roll's cursor is on), its step's Len,
-// Vel, Prob, Rtch; the tool and its scope.
+// Vel, Prob, Rtch; the tool and its scope; the type and its own line.
 static void handle_seq(synth_ui_t *ui, seq_t *seq, int row, int dir) {
     if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
     ui->seq_voice = seq_slot_voice(seq, ui->cursor, ui->seq_voice);
@@ -21,6 +21,34 @@ static void handle_seq(synth_ui_t *ui, seq_t *seq, int row, int dir) {
         case SEQ_ROW_RATCHET: seq_adjust_ratchet(seq, ui->cursor, dir); break;
         case SEQ_ROW_TOOL:    ui->seq_tool = (uint8_t)((ui->seq_tool + dir + SQT_COUNT) % SQT_COUNT); break;
         case SEQ_ROW_SCOPE:   ui->seq_scope = (uint8_t)((ui->seq_scope + dir + SQS_COUNT) % SQS_COUNT); break;
+        case SEQ_ROW_MODE:    seq_param_adjust(seq, SQP_MODE, dir); break;
+        default: {
+            const int own = row - SEQ_ROW_OWN, id = seq_own_param(seq->how.mode, own);
+            if (id >= 0) seq_param_adjust(seq, (seq_param_id_t)id, dir);
+            else if (seq->how.mode != SEQ_MODE_TREE) break;
+            else if (own == SEQ_TREE_ROLL) seq_tree_roll(seq, ui->cursor);
+            else if (own == SEQ_TREE_BACK) seq_tree_back(seq, ui->cursor, dir);
+            else if (own == SEQ_TREE_BACK_PROB) seq_tree_back_prob(seq, ui->cursor, dir);
+        }
+    }
+    if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;             // (fewer notes, another type)
+}
+
+// A push on a row of the type's own line: the Tree's actions, a roll flipped. A new node is selected, on the chance of the wire into it: that is what is
+// set next.
+static void seq_own_push(synth_ui_t *ui, seq_t *seq, int own) {
+    if (seq->how.mode != SEQ_MODE_TREE) return;
+    if (own == SEQ_TREE_ROLL) seq_tree_roll(seq, ui->cursor);
+    if (own == SEQ_TREE_ADD) {
+        const int k = seq_tree_add(seq, ui->cursor);
+        if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "%d nodes at most", SEQ_NODES); return; }
+        ui->cursor = k;
+        ui->row = SEQ_ROW_PROB;
+    }
+    if (own == SEQ_TREE_DEL) {
+        const int k = seq_tree_remove(seq, ui->cursor);
+        if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "The first node stays"); return; }
+        ui->cursor = k;
     }
 }
 
@@ -28,11 +56,19 @@ static void handle_seq(synth_ui_t *ui, seq_t *seq, int row, int dir) {
 // the new step nearest in pitch to the one selected (a rest: its empty slot); up / down the chord's notes and its empty slot by
 // pitch (seq_chord_slots), up past the highest one to the header, down from the header back to the row encoder A had. False when
 // it is not the roll's: on the header left / right change the page as on every page.
+// The other types than Poly: over the hits, the squares, the nodes as they are drawn (seq_neighbour), up past the highest one to the header.
 static bool seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
     if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
     if (ui->row == 0) {
         if (e != UI_NAV_DOWN) return e == UI_NAV_UP;                 // (up: nowhere further)
-        ui->row = ui->seq_row_back >= SEQ_ROW_NOTE && ui->seq_row_back <= SEQ_ROWS ? ui->seq_row_back : SEQ_ROW_NOTE;
+        ui->row = ui->seq_row_back >= SEQ_ROW_NOTE && ui->seq_row_back < SEQ_ROW_OWN + seq_own_rows(seq->how.mode) ? ui->seq_row_back : SEQ_ROW_NOTE;
+        return true;
+    }
+    if (seq->how.mode != SEQ_MODE_LIST) {
+        const int dx = e == UI_NAV_LEFT ? -1 : e == UI_NAV_RIGHT ? 1 : 0, dy = e == UI_NAV_UP ? -1 : e == UI_NAV_DOWN ? 1 : 0;
+        const int k = seq_neighbour(seq, ui->cursor, dx, dy);
+        if (k >= 0) { ui->cursor = k; ui->seq_voice = 0; ui->seq_touch++; }
+        else if (dy < 0) { ui->seq_row_back = (uint8_t)ui->row; ui->row = 0; }
         return true;
     }
     uint8_t voice[SEQ_CHORD], pitch[SEQ_CHORD];
@@ -887,8 +923,9 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
 bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     const int page = ui->page;
     const bool menu = ui->in_rack;
+    const int type = seq->how.mode;
     const bool changed = handle_event(ui, params, seq, rack, e);
-    if (ui->page != page || ui->in_rack != menu) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered: its knobs must move again before they write
+    if (ui->page != page || ui->in_rack != menu || seq->how.mode != type) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered, or its notes are others: its knobs must move again before they write
     if (ui->row != 0) ui->view_sel = false;
     // The rack's structural edits (rack_dirty) are applied at once, the node's menu open or not (the user, 2026-12-04: what a menu changes
     // is heard while it is changed).
@@ -986,7 +1023,12 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
                 synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
                 return false;
             }
-            if (ui->row == SEQ_ROW_MODE) return false;                           // (one mode so far)
+            if (ui->row == SEQ_ROW_MODE) return false;                          // (the type: encoder B's)
+            if (ui->row >= SEQ_ROW_OWN) {
+                seq_own_push(ui, seq, ui->row - SEQ_ROW_OWN);
+                ui->seq_touch++;
+                return false;
+            }
             if (ui->row == SEQ_ROW_TOOL || ui->row == SEQ_ROW_SCOPE) {
                 seq_tool_apply(seq, ui->seq_tool, ui->seq_scope, ui->cursor, ui->seq_msg, (int)sizeof ui->seq_msg);
                 if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;

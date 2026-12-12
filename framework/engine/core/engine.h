@@ -83,6 +83,7 @@ public:
         return true;
     }
     int seq_step() const { return seq_step_.load(std::memory_order_relaxed); }             // [any thread] the step that plays, -1 = none
+    uint32_t seq_nodes() const { return seq_nodes_.load(std::memory_order_relaxed); }      // [any thread] SEQ_MODE_TREE: the nodes that play, a bit each
     // [any thread] the same with how far into the step it is (0..255) and how many steps played before it; false = none plays
     bool seq_where(int *step, int *frac, uint32_t *count) const {
         const uint64_t w = seq_where_.load(std::memory_order_relaxed);
@@ -169,6 +170,7 @@ private:
     std::atomic<bool> tr_run_{false};
     Sequencer seq_;                                     // audio thread
     std::atomic<int> seq_step_{-1};
+    std::atomic<uint32_t> seq_nodes_{0};
     std::atomic<uint32_t> seq_taken_{0};
     std::atomic<uint32_t> seq_halts_{0};
     PadSequencer pseq_;                                 // audio thread

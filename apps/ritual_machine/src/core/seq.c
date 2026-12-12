@@ -20,7 +20,40 @@ static const seq_desc_t table[SQP_COUNT] = {
     [SQP_SWING]     = {{"Swing", 0, 50, 0, "%", PARAM_INT, NULL, 5, 0, PARAM_TEXT_FIXED}, F(swing)},
     [SQP_RATE]      = {{"Rate", 0, SQR_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(rate)},
     [SQP_DIR]       = {{"Dir", 0, SQD_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(dir)},
+    // the type's (bytes of seq_t.how; the pulse's: pulse_of; Euclid's Hits: its notes, seq_t.steps)
+    [SQP_MODE]      = {{"Type", 0, SEQ_MODES - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.mode)},
+    [SQP_WAY]       = {{"Way", 0, SEQ_WAYS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.way)},
+    [SQP_PIECE]     = {{"Piece", 0, SEQ_PIECES - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.piece)},
+    [SQP_ORDER]     = {{"Order", 0, SEQ_ORDERS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.order)},
+    [SQP_PULSE]     = {{"Len", 1, SEQ_MAX_STEPS, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
+    [SQP_HITS]      = {{"Hits", 1, SEQ_MAX_STEPS, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
+    [SQP_ROT]       = {{"Rot", 0, SEQ_MAX_STEPS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
+    [SQP_BARS]      = {{"Bars", 0, SEQ_BARS_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
+    [SQP_LIFE]      = {{"Life", 0, SEQ_LIFE_MAX, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.life)},
 };
+
+static const seq_mode_t mode_new = {SEQ_MODE_LIST, SEQ_WAY_ZIGZAG, SEQ_PIECE_KNIGHT, SEQ_ORDER_FREE, {SEQ_PAGE, 0, 0, 1}, {SEQ_PAGE, 4, 0, 1}, 16, {{0}}};
+
+static seq_pulse_t *pulse_of(seq_mode_t *h) { return h->mode == SEQ_MODE_TREE ? &h->beat : &h->euclid; }
+
+// Where a setting is: an int of seq_t, or a byte of its type's.
+static int *int_at(seq_t *s, seq_param_id_t id) {
+    if (id == SQP_HITS && s->how.mode == SEQ_MODE_EUCLID) return &s->steps;
+    return id < SQP_MODE ? (int *)((uint8_t *)s + table[id].offset) : NULL;
+}
+static uint8_t *byte_at(seq_t *s, seq_param_id_t id) {
+    switch (id) {
+        case SQP_PULSE: return &pulse_of(&s->how)->len;
+        case SQP_HITS:  return &pulse_of(&s->how)->hits;
+        case SQP_ROT:   return &pulse_of(&s->how)->rot;
+        case SQP_BARS:  return &pulse_of(&s->how)->bars;
+        default:        return (uint8_t *)s + table[id].offset;
+    }
+}
+static int param_get(const seq_t *s, seq_param_id_t id) {
+    const int *const v = int_at((seq_t *)s, id);                      // (read only)
+    return v ? *v : *byte_at((seq_t *)s, id);
+}
 
 void seq_step_clear(seq_step_t *st) {
     for (int k = 0; k < SEQ_CHORD; k++) st->note[k] = 0;
@@ -35,6 +68,69 @@ bool seq_step_is_rest(const seq_step_t *st) {
     return true;
 }
 
+/* ---------------- the types' notes ---------------- */
+
+static const uint8_t k_new_note = 48;                                  // the note a hit or a node has when there is none to take
+
+static void notes_new(int mode, seq_step_t *step, int *steps) {
+    for (int k = 0; k < seq_steps_max(mode); k++) seq_step_clear(&step[k]);
+    *steps = mode == SEQ_MODE_EUCLID ? 5 : mode == SEQ_MODE_TREE ? 1 : SEQ_PAGE;
+    if (mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE) for (int k = 0; k < *steps; k++) step[k].note[0] = k_new_note;   // (a pulse with nothing on it is no pulse)
+    // A board: four notes down its diagonal, so that Play is never silent: one in each row and column, all on the bishop's colour.
+    static const uint8_t diagonal[4] = {48, 55, 60, 63};
+    if (mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_CHESS) for (int k = 0; k < 4; k++) step[k * 5].note[0] = diagonal[k];
+}
+
+static seq_step_t *shelf_at(seq_shelf_t *sh, int mode) {
+    switch (mode) {
+        case SEQ_MODE_EUCLID: return sh->euclid;
+        case SEQ_MODE_SNAKE:  return sh->snake;
+        case SEQ_MODE_CHESS:  return sh->chess;
+        case SEQ_MODE_TREE:   return sh->tree;
+        default:              return sh->poly;
+    }
+}
+
+static void shelf_new(seq_shelf_t *sh, int in_use) {
+    memset(sh, 0, sizeof *sh);
+    for (int m = 0; m < SEQ_MODES; m++) {
+        int steps;
+        if (m == in_use) continue;
+        notes_new(m, shelf_at(sh, m), &steps);
+        sh->steps[m] = (uint8_t)steps;
+    }
+}
+
+// The notes in use go to the shelf, those of `mode` come into their place.
+static void notes_swap(seq_step_t *step, int *steps, uint8_t *in_use, seq_shelf_t *sh, int mode) {
+    memcpy(shelf_at(sh, *in_use), step, (size_t)seq_steps_max(*in_use) * sizeof *step);
+    sh->steps[*in_use] = (uint8_t)*steps;
+    seq_step_t *const from = shelf_at(sh, mode);
+    const int n = seq_steps_max(mode);
+    for (int k = n; k < SEQ_MAX_STEPS; k++) seq_step_clear(&step[k]);
+    memcpy(step, from, (size_t)n * sizeof *step);
+    *steps = sh->steps[mode];
+    memset(from, 0, (size_t)n * sizeof *step);
+    sh->steps[mode] = 0;
+    *in_use = (uint8_t)mode;
+}
+
+bool seq_mode_set(seq_t *s, int mode) {
+    if (mode < 0 || mode >= SEQ_MODES || mode == s->how.mode) return false;
+    if (s->shelf) { notes_swap(s->step, &s->steps, &s->how.mode, s->shelf, mode); return true; }
+    s->how.mode = (uint8_t)mode;
+    memset(s->how.node, 0, sizeof s->how.node);
+    for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&s->step[k]);
+    notes_new(mode, s->step, &s->steps);
+    return true;
+}
+
+void seq_step_empty(seq_t *s, int step) {
+    const uint8_t prob = s->step[step].prob;
+    seq_step_clear(&s->step[step]);
+    if (s->how.mode == SEQ_MODE_TREE) s->step[step].prob = prob;
+}
+
 void seq_init(seq_t *s) {
     static const uint8_t demo[SEQ_PAGE] = {48, 0, 55, 0, 60, 0, 55, 58, 48, 0, 55, 0, 63, 62, 60, 0};
     for (int i = 0; i < SEQ_MAX_STEPS; i++) seq_step_clear(&s->step[i]);
@@ -46,8 +142,11 @@ void seq_init(seq_t *s) {
     s->swing = 0;
     s->rate = SQR_16;
     s->dir = SQD_FORWARD;
+    s->how = mode_new;
+    s->shelf = NULL;
     s->running = false;
     s->pos = -1;
+    s->nodes = 0;
     s->last_note = 48;
 }
 
@@ -55,21 +154,25 @@ void seq_init(seq_t *s) {
 
 void seq_pattern_clear(seq_pattern_t *p) {
     for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&p->step[k]);
-    p->steps = SEQ_PAGE; p->rate = SQR_16; p->dir = SQD_FORWARD; p->swing = 0; p->transpose = 0;
+    p->steps = SEQ_PAGE; p->rate = SQR_16; p->dir = SQD_FORWARD; p->swing = 0; p->transpose = 0; p->how = mode_new;
+    shelf_new(&p->shelf, SEQ_MODE_LIST);
 }
 
 void seq_pattern_get(const seq_t *s, seq_pattern_t *p) {
     memcpy(p->step, s->step, sizeof p->step);
     p->steps = (uint8_t)s->steps; p->rate = (uint8_t)s->rate; p->dir = (uint8_t)s->dir; p->swing = (uint8_t)s->swing;
     p->transpose = (int8_t)s->transpose;
+    p->how = s->how;
+    if (!s->shelf) shelf_new(&p->shelf, s->how.mode);
+    else if (s->shelf != &p->shelf) p->shelf = *s->shelf;
 }
 
 void seq_pattern_put(seq_t *s, const seq_pattern_t *p) {
     memcpy(s->step, p->step, sizeof s->step);
-    s->steps = p->steps; s->rate = p->rate; s->dir = p->dir; s->swing = p->swing; s->transpose = p->transpose;
+    s->steps = p->steps; s->rate = p->rate; s->dir = p->dir; s->swing = p->swing; s->transpose = p->transpose; s->how = p->how;
 }
 
-void seq_bank_init(seq_bank_t *b, seq_pattern_t *patterns, const seq_t *s) {
+void seq_bank_init(seq_bank_t *b, seq_pattern_t *patterns, seq_t *s) {
     memset(b, 0, sizeof *b);
     b->pat = patterns;
     b->next = -1;
@@ -77,66 +180,194 @@ void seq_bank_init(seq_bank_t *b, seq_pattern_t *patterns, const seq_t *s) {
     if (!patterns) return;
     for (int k = 0; k < SEQ_PATTERNS; k++) seq_pattern_clear(&b->pat[k]);
     seq_pattern_get(s, &b->pat[0]);
+    s->shelf = &b->pat[0].shelf;
+}
+
+void seq_bank_take(seq_bank_t *b, seq_t *s) {
+    if (!b->pat) return;
+    seq_pattern_put(s, &b->pat[b->cur]);
+    s->shelf = &b->pat[b->cur].shelf;
 }
 
 void seq_bank_select(seq_bank_t *b, seq_t *s, int k) {
     if (k < 0 || k >= SEQ_PATTERNS || !b->pat) return;
     seq_pattern_get(s, &b->pat[b->cur]);
     b->cur = (uint8_t)k;
-    seq_pattern_put(s, &b->pat[k]);
-}
-
-uint32_t seq_pattern_hash(const seq_pattern_t *p) {
-    uint32_t h = 2166136261u;
-    const uint8_t *d = (const uint8_t *)p;
-    for (size_t i = 0; i < sizeof *p; i++) h = (h ^ d[i]) * 16777619u;
-    return h;
+    seq_bank_take(b, s);
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-int seq_pattern_to_text(const seq_pattern_t *p, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# Ritual Machine sequencer pattern\npattern %d %d %d %d %d\n", p->steps, p->transpose, p->swing, p->rate, p->dir);
-    for (int k = 0; k < SEQ_MAX_STEPS && n < cap; k++) {
-        const seq_step_t *st = &p->step[k];
+// The notes of a type in a stored pattern: the ones in use, or on its shelf.
+static const seq_step_t *notes_of(const seq_pattern_t *p, int mode, int *steps) {
+    const bool in_use = p->how.mode == mode;
+    *steps = in_use ? p->steps : p->shelf.steps[mode];
+    return in_use ? p->step : shelf_at((seq_shelf_t *)&p->shelf, mode);     // (read only)
+}
+
+static uint32_t fnv(uint32_t h, const void *data, size_t n) {
+    const uint8_t *d = (const uint8_t *)data;
+    for (size_t i = 0; i < n; i++) h = (h ^ d[i]) * 16777619u;
+    return h;
+}
+
+uint32_t seq_pattern_hash(const seq_pattern_t *p, seq_file_t file) {
+    uint32_t h = 2166136261u;
+    for (int m = file == SEQ_FILE_PATTERN ? SEQ_MODE_LIST : SEQ_MODE_LIST + 1; m < (file == SEQ_FILE_PATTERN ? SEQ_MODE_LIST + 1 : SEQ_MODES); m++) {
+        int steps;
+        const seq_step_t *const st = notes_of(p, m, &steps);
+        h = fnv(fnv(h, st, (size_t)seq_steps_max(m) * sizeof *st), &steps, sizeof steps);
+    }
+    if (file == SEQ_FILE_NOTES) return fnv(h, p->how.node, sizeof p->how.node);
+    const uint8_t set[5] = {p->rate, p->dir, p->swing, (uint8_t)p->transpose, p->how.mode};
+    return fnv(fnv(h, set, sizeof set), &p->how, offsetof(seq_mode_t, node));
+}
+
+static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "chess", "tree"};         // in a pattern's files
+
+#define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
+
+// The lines of a type's notes, each beginning with `word`.
+static int steps_to_text(const seq_step_t *step, int count, const char *word, char *buf, int cap, int n) {
+    for (int k = 0; k < count && n < cap; k++) {
+        const seq_step_t *st = &step[k];
         const int v[8] = {st->note[0], st->len, st->vel, st->prob, st->ratchet, st->note[1], st->note[2], st->note[3]};
         static const int def[8] = {0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
         int used = 0;
         for (int i = 0; i < 8; i++) if (v[i] != def[i]) used = i + 1;
         if (!used) continue;                                 // a plain rest: no line
-        n += snprintf(buf + n, (size_t)(cap - n), "step %d", k);
+        n += snprintf(buf + n, (size_t)(cap - n), "%s%d", word, k);
         for (int i = 0; i < used && n < cap; i++) n += snprintf(buf + n, (size_t)(cap - n), " %d", v[i]);
         if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
+    }
+    return n;
+}
+
+// Reads what follows the word in such a line. False: no step of `count`.
+static bool step_from_text(const char *s, seq_step_t *step, int count) {
+    int v[9] = {0, 0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
+    if (sscanf(s, "%d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) < 2) return false;
+    if (v[0] < 0 || v[0] >= count) return false;
+    seq_step_t *st = &step[v[0]];
+    const int note[SEQ_CHORD] = {v[1], v[6], v[7], v[8]};
+    for (int k = 0; k < SEQ_CHORD; k++) st->note[k] = (uint8_t)(note[k] < 1 ? 0 : clampi(note[k], SEQ_NOTE_MIN, SEQ_NOTE_MAX));
+    st->len = (uint8_t)clampi(v[2], 1, SEQ_LEN_MAX);
+    st->vel = (uint8_t)clampi(v[3], 1, 127);
+    st->prob = (uint8_t)clampi(v[4], 0, 100);
+    st->ratchet = (uint8_t)clampi(v[5], 1, SEQ_RATCHET_MAX);
+    return true;
+}
+
+int seq_pattern_to_text(const seq_pattern_t *p, char *buf, int cap) {
+    int steps;
+    const seq_step_t *const poly = notes_of(p, SEQ_MODE_LIST, &steps);
+    int n = snprintf(buf, (size_t)cap, "# Ritual Machine sequencer pattern\npattern %d %d %d %d %d\n", steps, p->transpose, p->swing, p->rate, p->dir);
+    const seq_mode_t *const h = &p->how;
+    if (memcmp(h, &mode_new, offsetof(seq_mode_t, node)) && n < cap)
+        n += snprintf(buf + n, (size_t)(cap - n), "mode %s %d %d %d %d %d %d %d %d %d %d %d\n", mode_word[h->mode < SEQ_MODES ? h->mode : 0], h->way, h->piece, h->order,
+                      h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life);
+    n = steps_to_text(poly, SEQ_MAX_STEPS, "step ", buf, cap, n);
+    return n < cap ? n : -1;
+}
+
+static bool has_line(const char *txt, const char *word) {
+    EACH_LINE(line, txt) if (!strncmp(line, word, strlen(word))) return true;
+    return false;
+}
+
+bool seq_pattern_from_text(seq_pattern_t *p, const char *txt) {
+    int mode = SEQ_MODE_LIST, a = 0, b = 0, c = 0, d = 0, e = 0;
+    bool is = false;
+    EACH_LINE(line, txt) if (!is && sscanf(line, "pattern %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) is = true;
+    if (!is) return false;
+    seq_pattern_clear(p);
+    p->steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); p->transpose = (int8_t)clampi(b, -24, 24); p->swing = (uint8_t)clampi(c, 0, 50);
+    p->rate = (uint8_t)clampi(d, 0, SQR_COUNT - 1); p->dir = (uint8_t)clampi(e, 0, SQD_COUNT - 1);
+    EACH_LINE(line, txt) {
+        if (!strncmp(line, "step ", 5)) step_from_text(line + 5, p->step, SEQ_MAX_STEPS);
+        else if (!strncmp(line, "mode ", 5)) {                  // (a word or a value that is missing or not known: as new)
+            char word[12] = "";
+            seq_mode_t *const h = &p->how;
+            int v[11] = {h->way, h->piece, h->order, h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life};
+            (void)sscanf(line, "mode %11s %d %d %d %d %d %d %d %d %d %d %d", word, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10]);
+            for (int k = 0; k < SEQ_MODES; k++) if (!strcmp(word, mode_word[k])) mode = k;
+            h->way = (uint8_t)clampi(v[0], 0, SEQ_WAYS - 1); h->piece = (uint8_t)clampi(v[1], 0, SEQ_PIECES - 1); h->order = (uint8_t)clampi(v[2], 0, SEQ_ORDERS - 1);
+            h->euclid.len = (uint8_t)clampi(v[3], 1, SEQ_MAX_STEPS); h->euclid.rot = (uint8_t)clampi(v[4], 0, h->euclid.len - 1);
+            h->euclid.bars = (uint8_t)clampi(v[5], 0, SEQ_BARS_COUNT - 1);
+            h->beat.len = (uint8_t)clampi(v[6], 1, SEQ_MAX_STEPS); h->beat.hits = (uint8_t)clampi(v[7], 1, h->beat.len);
+            h->beat.rot = (uint8_t)clampi(v[8], 0, h->beat.len - 1); h->beat.bars = (uint8_t)clampi(v[9], 0, SEQ_BARS_COUNT - 1);
+            h->life = (uint8_t)clampi(v[10], 0, SEQ_LIFE_MAX);
+        }
+    }
+    if (p->shelf.steps[SEQ_MODE_EUCLID] > p->how.euclid.len) p->shelf.steps[SEQ_MODE_EUCLID] = p->how.euclid.len;
+    if (mode != SEQ_MODE_LIST) {
+        int steps = p->steps;
+        notes_swap(p->step, &steps, &p->how.mode, &p->shelf, mode);
+        p->steps = (uint8_t)steps;
+    }
+    return true;
+}
+
+int seq_notes_to_text(const seq_pattern_t *p, char *buf, int cap) {
+    int n = snprintf(buf, (size_t)cap, "# Ritual Machine sequencer pattern: the other types' notes\n");
+    for (int m = SEQ_MODE_LIST + 1; m < SEQ_MODES && n < cap; m++) {
+        seq_step_t fresh[SEQ_MAX_STEPS];
+        int steps, fresh_steps;
+        const int most = seq_steps_max(m);
+        const seq_step_t *const st = notes_of(p, m, &steps);
+        notes_new(m, fresh, &fresh_steps);
+        if (steps == fresh_steps && !memcmp(st, fresh, (size_t)most * sizeof *st) && (m != SEQ_MODE_TREE || !memcmp(p->how.node, mode_new.node, sizeof mode_new.node))) continue;
+        n += snprintf(buf + n, (size_t)(cap - n), "notes %s %d\n", mode_word[m], steps);
+        n = steps_to_text(st, most, "", buf, cap, n);
+        for (int k = 0; m == SEQ_MODE_TREE && k < steps && n < cap; k++) {
+            const seq_node_t *const t = &p->how.node[k];
+            n += snprintf(buf + n, (size_t)(cap - n), "node %d %d %d %d %d\n", k, t->from, t->roll, t->back, t->back_prob);
+        }
     }
     return n < cap ? n : -1;
 }
 
-#define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
+// Is node `up` one that `at` comes from?
+static bool comes_from(const seq_node_t *node, int at, int up) {
+    while (at > 0) if ((at = node[at].from) == up) return true;
+    return false;
+}
 
-bool seq_pattern_from_text(seq_pattern_t *p, const char *txt) {
-    seq_pattern_t r;
-    bool is = false;
-    seq_pattern_clear(&r);
+bool seq_notes_from_text(seq_pattern_t *p, const char *txt) {
+    if (!has_line(txt, "notes ")) return false;
+    seq_step_t *step = NULL;
+    int count = 0;
     EACH_LINE(line, txt) {
-        int a = 0, b = 0, c = 0, d = 0, e = 0;
-        int sv[9] = {0, 0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
-        if (sscanf(line, "pattern %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) {
-            r.steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); r.transpose = (int8_t)clampi(b, -24, 24); r.swing = (uint8_t)clampi(c, 0, 50);
-            r.rate = (uint8_t)clampi(d, 0, SQR_COUNT - 1); r.dir = (uint8_t)clampi(e, 0, SQD_COUNT - 1);
-            is = true;
-        } else if (sscanf(line, "step %d %d %d %d %d %d %d %d %d", &sv[0], &sv[1], &sv[2], &sv[3], &sv[4], &sv[5], &sv[6], &sv[7], &sv[8]) >= 2) {
-            if (sv[0] < 0 || sv[0] >= SEQ_MAX_STEPS) continue;
-            seq_step_t *st = &r.step[sv[0]];
-            const int note[SEQ_CHORD] = {sv[1], sv[6], sv[7], sv[8]};
-            for (int k = 0; k < SEQ_CHORD; k++) st->note[k] = (uint8_t)(note[k] < 1 ? 0 : clampi(note[k], SEQ_NOTE_MIN, SEQ_NOTE_MAX));
-            st->len = (uint8_t)clampi(sv[2], 1, SEQ_LEN_MAX);
-            st->vel = (uint8_t)clampi(sv[3], 1, 127);
-            st->prob = (uint8_t)clampi(sv[4], 0, 100);
-            st->ratchet = (uint8_t)clampi(sv[5], 1, SEQ_RATCHET_MAX);
+        char word[12] = "";
+        int a = 0, v[5] = {0};
+        if (sscanf(line, "notes %11s %d", word, &a) == 2) {
+            step = NULL;
+            for (int m = SEQ_MODE_LIST + 1; m < SEQ_MODES; m++) {
+                if (strcmp(word, mode_word[m])) continue;
+                const bool in_use = p->how.mode == m;
+                count = seq_steps_max(m);
+                step = in_use ? p->step : shelf_at(&p->shelf, m);
+                for (int k = 0; k < count; k++) seq_step_clear(&step[k]);
+                a = clampi(a, 1, m == SEQ_MODE_EUCLID ? p->how.euclid.len : count);
+                if (in_use) p->steps = (uint8_t)a; else p->shelf.steps[m] = (uint8_t)a;
+                if (m == SEQ_MODE_TREE) memset(p->how.node, 0, sizeof p->how.node);
+            }
+        } else if (step && *line >= '0' && *line <= '9') step_from_text(line, step, count);
+        else if (sscanf(line, "node %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5 && v[0] >= 0 && v[0] < SEQ_NODES) {
+            seq_node_t *const t = &p->how.node[v[0]];
+            t->from = (uint8_t)(v[0] ? clampi(v[1], 0, v[0] - 1) : 0);
+            t->roll = v[2] ? SEQ_ROLL_EACH : SEQ_ROLL_ONE;
+            t->back = (uint8_t)clampi(v[3], 0, SEQ_NODES);
+            t->back_prob = (uint8_t)clampi(v[4], 0, 100);
         }
     }
-    if (is) *p = r;
-    return is;
+    const int nodes = p->how.mode == SEQ_MODE_TREE ? p->steps : p->shelf.steps[SEQ_MODE_TREE];
+    for (int k = 0; k < SEQ_NODES; k++) {                       // only what a tree can be
+        seq_node_t *const t = &p->how.node[k];
+        if (k >= nodes) memset(t, 0, sizeof *t);
+        else if (t->back > nodes) t->back = t->back_prob = 0;
+    }
+    return true;
 }
 
 int seq_bank_to_text(const seq_bank_t *b, int bpm, char *buf, int cap) {
@@ -239,7 +470,7 @@ void seq_note_toggle(seq_t *s, int step, int voice) {
     seq_undo_keep(s);
     if (st->note[voice]) {
         st->note[voice] = 0;
-        if (seq_step_is_rest(st)) seq_step_clear(st);
+        if (seq_step_is_rest(st)) seq_step_empty(s, step);
     } else {
         st->note[voice] = (uint8_t)seq_free_pitch(s, step);
         s->last_note = st->note[voice];
@@ -288,7 +519,8 @@ static struct {
     seq_step_t clip[SEQ_MAX_STEPS];     // what Copy took ...
     uint8_t    clip_n, clip_scope;      // ... how many steps (0: nothing) and of which scope
     seq_step_t undo[SEQ_MAX_STEPS];     // the pattern before the last tool ...
-    uint8_t    undo_steps;              // ... and its length (0: nothing to undo)
+    uint8_t    undo_steps, undo_mode;   // ... its length (0: nothing to undo), the type they are of
+    seq_node_t undo_node[SEQ_NODES];    // ... and the tree's wires
     uint32_t   rng;
 } g_tools = {.rng = 0x9E3779B9u};
 
@@ -312,11 +544,26 @@ const char *seq_scope_name(int scope) {
 static void keep_undo(const seq_t *s) {
     memcpy(g_tools.undo, s->step, sizeof g_tools.undo);
     g_tools.undo_steps = (uint8_t)s->steps;
+    g_tools.undo_mode = s->how.mode;
+    memcpy(g_tools.undo_node, s->how.node, sizeof g_tools.undo_node);
 }
 
 void seq_undo_keep(const seq_t *s) { keep_undo(s); }
 
+static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n);
+
+// In a tree the notes move, not the chances: those belong to the wires.
 bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n) {
+    uint8_t prob[SEQ_NODES];
+    const bool wires = s->how.mode == SEQ_MODE_TREE && tool != SQT_RND_PROB && tool != SQT_UNDO;
+    for (int k = 0; k < SEQ_NODES; k++) prob[k] = s->step[k].prob;
+    const bool changed = tool_run(s, tool, scope, cursor, msg, n);
+    for (int k = 0; k < SEQ_NODES && wires; k++) s->step[k].prob = prob[k];
+    return changed;
+}
+
+static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n) {
+    const int most = s->how.mode == SEQ_MODE_EUCLID ? s->how.euclid.len : s->how.mode == SEQ_MODE_TREE ? s->steps : seq_steps_max(s->how.mode);   // the steps the pattern can have
     if (cursor >= s->steps) cursor = s->steps - 1;
     if (cursor < 0) cursor = 0;
     const int page = cursor / SEQ_PAGE * SEQ_PAGE;
@@ -339,9 +586,10 @@ bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n)
             if (!g_tools.clip_n) { snprintf(msg, (size_t)n, "Nothing copied"); return false; }
             keep_undo(s);
             if (g_tools.clip_scope == SQS_ALL) {
+                const int count = g_tools.clip_n < most ? g_tools.clip_n : most;
                 for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&s->step[k]);
-                memcpy(s->step, g_tools.clip, (size_t)g_tools.clip_n * sizeof t);
-                s->steps = g_tools.clip_n;
+                memcpy(s->step, g_tools.clip, (size_t)count * sizeof t);
+                if (s->how.mode != SEQ_MODE_TREE) s->steps = count;
             } else {
                 const int at = g_tools.clip_scope == SQS_PAGE ? page : cursor;
                 memcpy(&s->step[at], g_tools.clip, (size_t)g_tools.clip_n * sizeof t);
@@ -367,9 +615,10 @@ bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n)
             snprintf(msg, (size_t)n, "Reversed");
             return true;
         case SQT_DOUBLE: {
-            if (s->steps >= SEQ_MAX_STEPS) { snprintf(msg, (size_t)n, "Already %d steps", SEQ_MAX_STEPS); return false; }
+            if (s->how.mode == SEQ_MODE_TREE) { snprintf(msg, (size_t)n, "Not a tree"); return false; }
+            if (s->steps >= most) { snprintf(msg, (size_t)n, "Already %d steps", s->steps); return false; }
             keep_undo(s);
-            const int to = 2 * s->steps < SEQ_MAX_STEPS ? 2 * s->steps : SEQ_MAX_STEPS;
+            const int to = 2 * s->steps < most ? 2 * s->steps : most;
             for (int k = s->steps; k < to; k++) s->step[k] = s->step[k - s->steps];
             s->steps = to;
             snprintf(msg, (size_t)n, "%d steps", to);
@@ -402,11 +651,12 @@ bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n)
             snprintf(msg, (size_t)n, tool == SQT_HUMANISE ? "Velocities moved" : "Random chances");
             return true;
         case SQT_UNDO: {
-            if (!g_tools.undo_steps) { snprintf(msg, (size_t)n, "Nothing to undo"); return false; }
+            if (!g_tools.undo_steps || g_tools.undo_mode != s->how.mode) { snprintf(msg, (size_t)n, "Nothing to undo"); return false; }
             const int steps = s->steps;
             for (int k = 0; k < SEQ_MAX_STEPS; k++) { t = s->step[k]; s->step[k] = g_tools.undo[k]; g_tools.undo[k] = t; }
             s->steps = g_tools.undo_steps;
             g_tools.undo_steps = (uint8_t)steps;
+            for (int k = 0; k < SEQ_NODES; k++) { const seq_node_t x = s->how.node[k]; s->how.node[k] = g_tools.undo_node[k]; g_tools.undo_node[k] = x; }
             snprintf(msg, (size_t)n, "Undone");
             return true;
         }
@@ -416,13 +666,136 @@ bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n)
     return false;
 }
 
+/* ---------------- the tree ---------------- */
+
+int seq_tree_add(seq_t *s, int at) {
+    if (s->steps >= SEQ_NODES || at < 0 || at >= s->steps) return -1;
+    keep_undo(s);
+    const int k = s->steps++;
+    s->step[k] = s->step[at];
+    s->step[k].prob = 50;
+    s->how.node[k] = (seq_node_t){.from = (uint8_t)at};
+    return k;
+}
+
+int seq_tree_remove(seq_t *s, int at) {
+    if (at < 1 || at >= s->steps) return -1;
+    keep_undo(s);
+    seq_node_t *const node = s->how.node;
+    const int up = node[at].from;                                      // (before it: it keeps its number)
+    int to[SEQ_NODES], n = 0;                                          // a node's new number, -1: it goes
+    for (int k = 0; k < s->steps; k++) to[k] = k == at || comes_from(g_tools.undo_node, k, at) ? -1 : n++;
+    for (int k = 0; k < s->steps; k++) {
+        if (to[k] < 0) continue;
+        seq_node_t t = g_tools.undo_node[k];                           // (the wires as they were)
+        t.from = (uint8_t)to[t.from];
+        if (t.back) t.back = (uint8_t)(to[t.back - 1] + 1);            // (a wire back to a node that goes: none)
+        if (!t.back) t.back_prob = 0;
+        s->step[to[k]] = s->step[k];
+        node[to[k]] = t;
+    }
+    for (int k = n; k < s->steps; k++) { seq_step_clear(&s->step[k]); memset(&node[k], 0, sizeof node[k]); }
+    s->steps = n;
+    return up;
+}
+
+void seq_tree_roll(seq_t *s, int at) { s->how.node[at].roll ^= 1; }
+
+bool seq_tree_back(seq_t *s, int at, int dir) {
+    seq_node_t *const t = &s->how.node[at];
+    const int to = clampi(t->back + dir, 0, s->steps);
+    if (to == t->back) return false;
+    if (!t->back) t->back_prob = 50;
+    t->back = (uint8_t)to;
+    if (!to) t->back_prob = 0;
+    return true;
+}
+
+bool seq_tree_back_prob(seq_t *s, int at, int dir) {
+    seq_node_t *const t = &s->how.node[at];
+    return t->back && set_u8(&t->back_prob, next_multiple(t->back_prob, dir, 5), 0, 100);
+}
+
+/* ---------------- the types' pictures ---------------- */
+
+void seq_places(const seq_t *s, uint8_t col[SEQ_MAX_STEPS], uint8_t row[SEQ_MAX_STEPS], int *cols, int *rows) {
+    const int n = s->steps;
+    if (s->how.mode == SEQ_MODE_TREE) {
+        const seq_node_t *const node = s->how.node;
+        uint8_t wide[SEQ_NODES] = {0}, next[SEQ_NODES];                // the rows a node needs (its leaves), the first free one for what grows from it
+        for (int k = n - 1; k >= 0; k--) { if (!wide[k]) wide[k] = 1; if (k) wide[node[k].from] = (uint8_t)(wide[node[k].from] + wide[k]); }
+        *cols = 1;
+        for (int k = 0; k < n; k++) {
+            const int up = node[k].from, first = k ? next[up] : 0;
+            if (k) next[up] = (uint8_t)(first + wide[k]);
+            next[k] = (uint8_t)first;
+            col[k] = (uint8_t)(k ? col[up] + 1 : 0);
+            row[k] = (uint8_t)(2 * first + wide[k] - 1);
+            if (col[k] >= *cols) *cols = col[k] + 1;
+        }
+        *rows = 2 * wide[0] - 1;
+        return;
+    }
+    const int across = s->how.mode == SEQ_MODE_EUCLID ? 8 : 4, all = s->how.mode == SEQ_MODE_EUCLID ? s->how.euclid.len : n;
+    *cols = across;
+    *rows = (all + across - 1) / across;
+    for (int k = 0; k < n; k++) {
+        const int at = s->how.mode == SEQ_MODE_EUCLID ? seq_pulse_slot(k, all, n, s->how.euclid.rot) : k;
+        col[k] = (uint8_t)(at % across);
+        row[k] = (uint8_t)(at / across);
+    }
+}
+
+int seq_neighbour(const seq_t *s, int at, int dx, int dy) {
+    const bool tree = s->how.mode == SEQ_MODE_TREE;
+    if (dx && !tree) return (at + dx + s->steps) % s->steps;
+    if (dx < 0) return at ? s->how.node[at].from : -1;
+    if (dx > 0) {
+        for (int k = at + 1; k < s->steps; k++) if (s->how.node[k].from == at) return k;
+        return -1;
+    }
+    uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
+    int cols, rows, best = -1, how_far = 0;
+    seq_places(s, col, row, &cols, &rows);
+    for (int k = 0; k < s->steps; k++) {
+        const int x = abs(col[k] - col[at]), y = (row[k] - row[at]) * dy;
+        if (y <= 0) continue;
+        const int far = tree ? x * 64 + y : y * 64 + x;                 // (a tree: first the nodes as far from the root)
+        if (best < 0 || far < how_far) { best = k; how_far = far; }
+    }
+    return best;
+}
+
+int seq_pass_steps(const seq_t *s) {
+    static const uint8_t per_beat[SQR_COUNT] = {2, 3, 4, 6, 8};        // at each rate
+    if (s->how.mode != SEQ_MODE_EUCLID && s->how.mode != SEQ_MODE_TREE) return s->steps;
+    const seq_pulse_t *const p = s->how.mode == SEQ_MODE_TREE ? &s->how.beat : &s->how.euclid;
+    return p->bars ? seq_bars(p->bars) * 4 * per_beat[s->rate >= 0 && s->rate < SQR_COUNT ? s->rate : SQR_16] : p->len;
+}
+
+/* ---------------- the settings ---------------- */
+
 bool seq_param_adjust(seq_t *s, seq_param_id_t id, int dir) {
-    const seq_desc_t *d = &table[id];
-    int *v = (int *)((uint8_t *)s + d->offset);
-    const int nv = (int)pdesc_step(&d->d, (float)*v, dir, false);     // (the sequencer keeps its steps: no fine steps)
-    bool changed = nv != *v;
-    *v = nv;
-    return changed;
+    if (!seq_mode_has(s->how.mode, id)) return false;                 // (a setting this type does not use)
+    const int v = param_get(s, id);
+    int nv = (int)pdesc_step(&table[id].d, (float)v, dir, false);     // (the sequencer keeps its steps: no fine steps)
+    seq_pulse_t *const p = pulse_of(&s->how);
+    if (id == SQP_STEPS && nv > seq_steps_max(s->how.mode)) nv = seq_steps_max(s->how.mode);
+    if (id == SQP_HITS && nv > p->len) nv = p->len;
+    if (id == SQP_ROT && nv >= p->len) nv = p->len - 1;
+    if (nv == v) return false;
+    if (id == SQP_MODE) return seq_mode_set(s, nv);
+    int *const to = int_at(s, id);
+    if (to) *to = nv; else *byte_at(s, id) = (uint8_t)nv;
+    if (id == SQP_HITS && to)                                         // a new hit is a note (one that was there before comes back)
+        for (int k = v; k < nv; k++) if (seq_step_is_rest(&s->step[k])) s->step[k].note[0] = (uint8_t)(s->last_note ? s->last_note : k_new_note);
+    if (id == SQP_PULSE) {                                            // a shorter pulse has no room for more
+        int *const hits = s->how.mode == SEQ_MODE_EUCLID ? &s->steps : NULL;
+        if (hits && *hits > nv) *hits = nv;
+        if (p->hits > nv) p->hits = (uint8_t)nv;
+        if (p->rot >= nv) p->rot = (uint8_t)(nv - 1);
+    }
+    return true;
 }
 
 const char *seq_param_label(seq_param_id_t id) { return table[id].d.name; }
@@ -430,9 +803,19 @@ const char *seq_param_label(seq_param_id_t id) { return table[id].d.name; }
 void seq_param_format(const seq_t *s, seq_param_id_t id, char *out, size_t n) {
     static const char *const rate[SQR_COUNT] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
     static const char *const dir[SQD_COUNT] = {"Fwd", "Rev", "Ping", "Rand"};
+    static const char *const mode[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Chess", "Tree"}, *const way[SEQ_WAYS] = {"Zigzag", "Wander"};
+    static const char *const piece[SEQ_PIECES] = {"Random", "Queen", "Rook", "Bishop", "Knight", "King", "Pawn"}, *const order[SEQ_ORDERS] = {"Free", "Tour"};
     const seq_desc_t *d = &table[id];
-    int v = *(const int *)((const uint8_t *)s + d->offset);
-    if (id == SQP_TRANSPOSE)  snprintf(out, n, "%+d%s", v, d->d.unit);
+    const int v = param_get(s, id);
+    if (!seq_mode_has(s->how.mode, id)) snprintf(out, n, "--");
+    else if (id == SQP_MODE)  snprintf(out, n, "%s", mode[v >= 0 && v < SEQ_MODES ? v : 0]);
+    else if (id == SQP_WAY)   snprintf(out, n, "%s", way[v >= 0 && v < SEQ_WAYS ? v : 0]);
+    else if (id == SQP_PIECE) snprintf(out, n, "%s", piece[v >= 0 && v < SEQ_PIECES ? v : 0]);
+    else if (id == SQP_ORDER) snprintf(out, n, "%s", order[v >= 0 && v < SEQ_ORDERS ? v : 0]);
+    else if (id == SQP_BARS && !v) snprintf(out, n, "Free");
+    else if (id == SQP_LIFE && !v) snprintf(out, n, "Off");
+    else if (id == SQP_BARS)  snprintf(out, n, "%d", seq_bars(v));
+    else if (id == SQP_TRANSPOSE)  snprintf(out, n, "%+d%s", v, d->d.unit);
     else if (id == SQP_RATE)  snprintf(out, n, "%s", rate[v >= 0 && v < SQR_COUNT ? v : SQR_16]);
     else if (id == SQP_DIR)   snprintf(out, n, "%s", dir[v >= 0 && v < SQD_COUNT ? v : SQD_FORWARD]);
     else                      pdesc_format(&d->d, (float)v, out, n);

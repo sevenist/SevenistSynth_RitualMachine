@@ -28,7 +28,12 @@ void ui_fresh(void) {
     ev_idle(1);
 }
 
-void ui_demo_pattern(void) { seq_init(&ui_app.seq); ev_idle(1); }
+void ui_demo_pattern(void) {
+    seq_shelf_t *shelf = ui_app.seq.shelf;                               // (the pattern's other types keep their place)
+    seq_init(&ui_app.seq);
+    ui_app.seq.shelf = shelf;
+    ev_idle(1);
+}
 
 static void send(input_event_t e) { app_step(&ui_app, e); }
 void ev_press(control_id_t c)   { send((input_event_t){c, IN_PRESS, 0, false}); }

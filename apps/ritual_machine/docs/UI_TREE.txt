@@ -168,22 +168,39 @@ VIEW: SETUP
 
 VIEW: SEQ                                    // pages, not tabs
   SEQUENCER
-    Mode      // Poly (the only one yet; later: classic, Euclidean, snake, chess moves, stochastic tree, chords)
+    Type      // Poly, Euclid, Snake, Chess, Tree: each its own notes and picture (later: chords, classic)
     COG       -> SEQ SETUP   // Back: SEQUENCER, on the cog
     Note
     Len
     Vel
-    Prob
+    Prob      // Tree: the chance of the branch into the node
     Rtch
     Tool
     On
+    Len       // Euclid: the pulse, 1 to 64 steps
+    Hits      // Euclid: how many notes
+    Rot       // Euclid
+    Bars      // Euclid: Free, 1, 2, 4, 8
+    Way       // Snake: Zigzag, Wander
+    Piece     // Chess: Random, Queen, Rook, Bishop, Knight, King, Pawn
+    Order     // Chess: Free, Tour
+    Add       // Tree: a node on the selected one
+    Roll      // Tree: one roll takes one branch (chances = shares) / a roll for each
+    Back      // Tree: a wire back to any node
+    BackProb  // Tree: its chance
+    Del       // Tree: the node and what grows from it
   SEQ SETUP  (behind SEQUENCER's cog, off the page ring)
+    Type
     BPM
-    Steps
     Transpose
     Swing
     Rate
-    Dir
+    Steps     // Poly, Snake, Chess
+    Dir       // Poly
+    Len, Hits, Rot, Bars     // Euclid, Tree
+    Life      // Tree: how many times a beat is sent on before it dies (Off, 1 to 64)
+    Way       // Snake
+    Piece, Order             // Chess
   PATTERNS
     Pat
     Chain

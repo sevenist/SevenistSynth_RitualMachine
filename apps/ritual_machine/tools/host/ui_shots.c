@@ -129,6 +129,25 @@ int main(int argc, char **argv) {
     shot_keep("popup_info", true);
     popup_ask(&app.popup, "RESET", "Put FL1 back to its default?", false, NULL, NULL);
     shot("popup_ask");
+    popup_init(&app.popup);
+
+    // the sequencer's modes (last: the numbers before stay)
+    static const char *const mode[SEQ_MODES] = {"", "seq_euclid", "seq_snake", "seq_chess", "seq_tree"};
+    static const uint8_t tune[SEQ_BOARD] = {48, 0, 55, 51, 60, 58, 0, 63, 48, 55, 0, 60, 63, 62, 60, 0};
+    go(SYNTH_GO_SEQ);
+    for (int m = SEQ_MODE_EUCLID; m < SEQ_MODES; m++) {
+        seq_t *const q = &app.seq;
+        seq_mode_set(q, m);
+        if (m == SEQ_MODE_TREE) {
+            static const uint8_t on[] = {0, 0, 1, 1, 2, 3, 3};
+            for (int k = 0; k < (int)sizeof on; k++) { const int at = seq_tree_add(q, on[k]); q->step[at].note[0] = tune[(at * 5) % 16] ? tune[(at * 5) % 16] : 67; }
+            seq_tree_back(q, 5, 2);
+        } else for (int k = 0; k < q->steps; k++) q->step[k].note[0] = tune[k];
+        app.ui.cursor = m == SEQ_MODE_TREE ? 5 : 2;
+        app.ui.row = SEQ_ROW_NOTE;
+        shot(mode[m]);
+    }
+    go(SYNTH_GO_SEQ_SETUP); shot("seq_setup_tree");
 
     printf("%d screens in %s\n", n_shots, out_dir);
     return 0;

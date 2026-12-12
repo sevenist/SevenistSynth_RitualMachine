@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: the step sequencer's modes
+
+- **`engine/core/seq_paths.h`** (new, header only, C and C++): the Euclidean pulse, the snake's and the chess pieces' paths over a
+  board of 16 steps, and a tree of nodes (which nodes a node sends the beat on to). Plain data and pure functions: the engine plays them, a screen draws them.
+- **`SeqSetup`** has a mode (`SEQ_MODE_LIST`, the list as before, is the default) and its settings. A pulse that starts again every n bars
+  is placed from the clock, not counted. In a tree several steps may start in the same slot. `StepSeq::chance(step)`, a new virtual: the chance of the
+  wire into a node. `Engine::seq_nodes()`: the nodes of the slot that plays.
+
 ## 2026-12-12: what a release holds (from the Ritual Machine)
 
 - **`tools/release.ps1`** (new): `New-ReleaseImage`, an app's firmware and the USB card reader's merged into one image written at

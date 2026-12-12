@@ -545,6 +545,17 @@ SeqSetup seq_setup_of(int run, int steps, int rate, int dir, int swing, int tran
     su.transpose = static_cast<int8_t>(transpose < -48 ? -48 : (transpose > 48 ? 48 : transpose));
     return su;
 }
+
+void seq_mode_of(const seq_mode_t &h, SeqSetup &su) {       // after seq_setup_of: Euclid's hits are its steps
+    const bool tree = h.mode == SEQ_MODE_TREE;
+    const seq_pulse_t &p = tree ? h.beat : h.euclid;
+    su.mode = h.mode < SEQ_MODES ? h.mode : static_cast<uint8_t>(SEQ_MODE_LIST);
+    su.way = h.way;
+    su.piece = h.piece; su.order = h.order;
+    su.pulse = seq_clamp(p.len, 1, kSeqSteps); su.hits = tree ? p.hits : su.steps; su.rot = p.rot;
+    su.bars = static_cast<uint8_t>(seq_bars(p.bars));
+    if (tree) { su.life = h.life; std::memcpy(su.node, h.node, sizeof su.node); }
+}
 }  // namespace
 
 // The pattern goes over in chunks of kSeqChunk steps, the settings after it (a run then starts on the steps it was given). What the
@@ -559,7 +570,8 @@ void engine_synth_seq_set(const seq_t *q) {
         if (s.seq_sent && !std::memcmp(st, &s.seq_step[first], sizeof st)) continue;
         if (s.eng.seq_steps(first, kSeqChunk, st)) std::memcpy(&s.seq_step[first], st, sizeof st); else all = false;
     }
-    const SeqSetup su = seq_setup_of(q->running, q->steps, q->rate, q->dir, q->swing, q->transpose);
+    SeqSetup su = seq_setup_of(q->running, q->steps, q->rate, q->dir, q->swing, q->transpose);
+    seq_mode_of(q->how, su);
     if (!s.seq_sent || std::memcmp(&su, &s.seq_setup, sizeof su)) {
         if (all && s.eng.seq_setup(su)) s.seq_setup = su; else all = false;
     }
@@ -580,6 +592,7 @@ int engine_synth_seq_queue(const seq_pattern_t *p, int id) {
         if (!s.eng.seq_steps(first, kSeqChunk, st, true)) return 0;
     }
     su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, p->transpose);
+    seq_mode_of(p->how, su);
     su.queue = SEQ_QUEUE;
     su.id = static_cast<uint8_t>(id);
     return s.eng.seq_setup(su) ? 1 : 0;
@@ -654,6 +667,7 @@ int engine_synth_pseq_pos(void) { return ready() ? s_synth.eng.pseq_step() : -1;
 int engine_synth_pseq_where(int *step, int *frac, uint32_t *count) { return ready() && s_synth.eng.pseq_where(step, frac, count) ? 1 : 0; }
 
 int engine_synth_seq_pos(void) { return ready() ? s_synth.eng.seq_step() : -1; }
+uint32_t engine_synth_seq_nodes(void) { return ready() ? s_synth.eng.seq_nodes() : 0; }
 int engine_synth_seq_where(int *step, int *frac, uint32_t *count) { return ready() && s_synth.eng.seq_where(step, frac, count) ? 1 : 0; }
 
 void engine_synth_set_metronome(int on) {

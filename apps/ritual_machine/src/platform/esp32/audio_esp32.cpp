@@ -267,6 +267,7 @@ extern "C" uint32_t audio_sd_read_us(void)                                  { re
 extern "C" uint32_t audio_sd_generation(void)                               { return samples_esp32_sd_generation(); }
 extern "C" void audio_seq_set(const seq_t *seq)                            { engine_synth_seq_set(seq); }
 extern "C" int  audio_seq_pos(void)                                        { return engine_synth_seq_pos(); }
+extern "C" uint32_t audio_seq_nodes(void)                                  { return engine_synth_seq_nodes(); }
 extern "C" bool audio_seq_where(int *step, int *frac, uint32_t *count)     { return engine_synth_seq_where(step, frac, count) != 0; }
 extern "C" bool audio_seq_queue(const seq_pattern_t *p, int id)            { return engine_synth_seq_queue(p, id) != 0; }
 extern "C" int  audio_seq_taken(void)                                      { return engine_synth_seq_taken(); }

@@ -31,12 +31,13 @@ static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? 
 typedef enum { GRAPH_WAVE, GRAPH_ENV, GRAPH_FILTER, GRAPH_SAT, GRAPH_AMP_ENV, GRAPH_SEQ, GRAPH_SEQ_CFG, GRAPH_FM, GRAPH_MS_STEPS, GRAPH_MS_LANE, GRAPH_SAMPLE, GRAPH_EG, GRAPH_EG_REL, GRAPH_COMB,
                GRAPH_STR_OSC, GRAPH_STR_LP, GRAPH_STR_FILTER, GRAPH_FM_OP, GRAPH_FM_ENV, GRAPH_FX, GRAPH_SEQ_PAT, GRAPH_STR_MULTI, GRAPH_INPUT } graph_t;
 
+#define PAGE_PARAMS 10                 // the most rows of a page with parameters (SEQ SETUP of a tree)
 // A resolved page: what to show for ui->page right now.
 typedef struct {
     char    title[24];
     graph_t graph;
     int     count;          // rows
-    int     params[6];      // module pages: index into slot.v[]; global: param_id_t / seq_param_id_t
+    int     params[PAGE_PARAMS];   // module pages: index into slot.v[]; global: param_id_t / seq_param_id_t
     int     slot;           // rack slot of the module, or GLOBAL_PAGE
     int     def;
 } page_t;
@@ -47,9 +48,13 @@ typedef struct {
 // encoder B: the selected note and its step's values, then the quick edit tools: Tool picks one, On its scope (core/seq.h). The
 // joystick picks the step and the note of its chord (ui->cursor, ui->seq_voice: seq_nav), its push adds / removes that note or,
 // on Tool / On, runs the tool. Then the bottom line's cog (a push: SEQ SETUP, whose Back comes back to it; the user, 2026-12-05) and
-// the sequencer's Mode (only Poly so far: the others are to come, CONTINUE.md).
+// the sequencer's type (core/seq.h seq_mode_t). Every type but Poly has a line of its own under that one (SEQ_ROW_OWN ..): its settings
+// (seq_own_param), the Tree's: what is done with the selected node (SEQ_TREE_*).
 enum { SEQ_ROW_NOTE = 1, SEQ_ROW_LEN, SEQ_ROW_VEL, SEQ_ROW_PROB, SEQ_ROW_RATCHET, SEQ_ROW_TOOL, SEQ_ROW_SCOPE, SEQ_ROW_COG, SEQ_ROW_MODE,
-       SEQ_ROWS = SEQ_ROW_MODE };
+       SEQ_ROWS = SEQ_ROW_MODE, SEQ_ROW_OWN };
+enum { SEQ_TREE_ADD, SEQ_TREE_ROLL, SEQ_TREE_BACK, SEQ_TREE_BACK_PROB, SEQ_TREE_DEL, SEQ_TREE_ROWS };
+int seq_own_rows(int mode);                        // how many the type has on that line
+int seq_own_param(int mode, int i);                // ... the i-th one's seq_param_id_t, -1 in a Tree
 // SEQ SETUP: a page of the main view behind the SEQUENCER page's cog, not in the SEQ view's ring (left / right, the page list).
 bool ui_page_off_ring(const synth_ui_t *ui, int idx);
 // The PATTERNS page's rows (handle_seq_pat): the pattern that plays (while it runs: the one that follows it), the chain on / off, its

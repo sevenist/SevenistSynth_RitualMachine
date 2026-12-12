@@ -227,8 +227,9 @@ static void synth_rec_end(app_t *app) {
 static uint8_t pattern_grid(const seq_t *q) {
     static const uint8_t per_beat[SQR_COUNT] = {2, 3, 4, 6, 8};             // steps per beat at each rate (core/seq.h seq_rate_t)
     const int spb = per_beat[q->rate >= 0 && q->rate < SQR_COUNT ? q->rate : SQR_16];
-    if (q->steps % (4 * spb) == 0) return PAD_GRID_BAR;
-    return q->steps % spb == 0 ? PAD_GRID_BEAT : PAD_GRID_OFF;
+    const int steps = seq_pass_steps(q);
+    if (steps % (4 * spb) == 0) return PAD_GRID_BAR;
+    return steps % spb == 0 ? PAD_GRID_BEAT : PAD_GRID_OFF;
 }
 
 static void synth_rec_start(app_t *app, int mode) {

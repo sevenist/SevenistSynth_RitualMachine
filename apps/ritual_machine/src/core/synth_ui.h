@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define SYNTH_UI_MAX_PAGES 3              // the main view's: SEQUENCER, SEQ SETUP, PATTERNS
+#define SYNTH_UI_MAX_PAGES 3              // the main view's: SEQUENCER, PATTERNS, SEQ SETUP
 // The header's recording mark (ADR-046 rule R18): "REC" framed = armed, inverted = recording; "ERS" inverted = the playhead erases.
 enum { REC_MARK_NONE, REC_MARK_ARMED, REC_MARK_ON, REC_MARK_ERASE };
 #define BROWSE_PAGE 12
@@ -109,6 +109,7 @@ typedef struct {
     int seq_voice;      // ... and the note of its chord the roll's cursor is on (0..SEQ_CHORD-1; an empty voice: the empty slot, seq_slot_voice)
     uint8_t seq_row_back;          // SEQUENCER page: the row the joystick left for the header, given back when it comes down
     seq_bank_t *bank;              // the sequencer's patterns and chain (the app's), for the PATTERNS page
+    const seq_t *pattern;          // the pattern that plays (the app's): SEQUENCER's and SEQ SETUP's rows follow its type
     uint8_t seq_chain_cur;         // ... the chain entry its Slot row shows
     bool    seq_rec;               // Rec is armed (the app's: notes played go into the pattern); the page's Run field says so
     bool    seq_audio;             // ... the pattern's sound is being recorded (the app's; the field reads Audio)

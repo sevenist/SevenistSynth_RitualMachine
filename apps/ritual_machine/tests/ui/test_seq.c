@@ -153,9 +153,9 @@ TEST(seq_play_runs_the_engine_sequencer_with_the_clock) {
 TEST(seq_long_patterns_page_by_sixteen_steps) {
     ui_fresh();
     CHECK(open_page("SEQ SETUP"));
-    row_turn(2, 16); row_turn(2, 14);                                    // Steps 16 -> 46 (an encoder turn is 16 steps at most)
+    row_turn(6, 16); row_turn(6, 14);                                    // Steps 16 -> 46 (an encoder turn is 16 steps at most)
     CHECK_EQ(ui_app.seq.steps, 46);
-    row_turn(2, 16); row_turn(2, 16);
+    row_turn(6, 16); row_turn(6, 16);
     CHECK_EQ(ui_app.seq.steps, SEQ_MAX_STEPS);
     CHECK_EQ(ui_stub_seq.steps, SEQ_MAX_STEPS);
     CHECK(open_page("SEQUENCER"));
@@ -169,7 +169,7 @@ TEST(seq_long_patterns_page_by_sixteen_steps) {
     // the pattern gets shorter than the cursor: the cursor comes back into it
     ui_app.ui.cursor = 40;
     CHECK(open_page("SEQ SETUP"));
-    row_turn(2, -16); row_turn(2, -16); row_turn(2, -12);
+    row_turn(6, -16); row_turn(6, -16); row_turn(6, -12);
     CHECK_EQ(ui_app.seq.steps, 20);
     CHECK_EQ(ui_app.ui.cursor, 19);
     CHECK(open_page("SEQUENCER"));                                       // (drawn on its second page: steps 17..20)
@@ -196,7 +196,7 @@ TEST(seq_setup_has_the_rate_and_the_direction) {
     CHECK_STR(v, "1/32");
     row_turn(5, -9);
     CHECK_EQ(ui_app.seq.rate, SQR_8);
-    row_turn(6, 2);
+    row_turn(7, 2);
     CHECK_EQ(ui_app.seq.dir, SQD_PINGPONG);
     seq_param_format(&ui_app.seq, SQP_DIR, v, sizeof v);
     CHECK_STR(v, "Ping");
@@ -251,7 +251,7 @@ TEST(seq_pattern_text_round_trip_and_limits) {
     seq_pattern_clear(&back);
     CHECK(seq_pattern_from_text(&back, text));
     CHECK(!memcmp(&back, &want, sizeof want));
-    CHECK_EQ(seq_pattern_hash(&back), seq_pattern_hash(&want));
+    CHECK_EQ(seq_pattern_hash(&back, SEQ_FILE_PATTERN), seq_pattern_hash(&want, SEQ_FILE_PATTERN));
     // values out of range in a file are brought back into it; a text that is not a pattern changes nothing
     CHECK(seq_pattern_from_text(&back, "pattern 99 0 0 9 9\nstep 2 200 0 300 150 9 5\nstep 70 60\nstep -1 60\n"));
     CHECK_EQ(back.steps, SEQ_MAX_STEPS); CHECK_EQ(back.rate, SQR_COUNT - 1); CHECK_EQ(back.dir, SQD_COUNT - 1);
@@ -331,7 +331,7 @@ TEST(seq_roll_follows_the_playhead_and_stays_on_the_cursor_after_an_edit) {
     ui_stub_seq_pos = -1;
 }
 
-// The user, 2026-12-05: SEQ SETUP behind a cog on the SEQUENCER page, like the map's; a Mode next to it (Poly, the others to come).
+// The user, 2026-12-05: SEQ SETUP behind a cog on the SEQUENCER page, like the map's; the type (test_seq_modes.c) next to it.
 TEST(the_sequencers_cog_opens_seq_setup_and_back_comes_back_to_it) {
     ui_fresh();
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
@@ -341,7 +341,7 @@ TEST(the_sequencers_cog_opens_seq_setup_and_back_comes_back_to_it) {
     ev_turn(CTL_ENC_A, 1);
     CHECK_EQ(ui_app.ui.row, SEQ_ROW_MODE);
     const int notes = ui_app.seq.step[ui_app.ui.cursor].note[0];
-    ev_tap(CTL_JOY_SW);                                                 // a push on Mode: nothing (no note in or out)
+    ev_tap(CTL_JOY_SW);                                                 // a push on the type: nothing (no note in or out)
     CHECK_EQ(ui_app.seq.step[ui_app.ui.cursor].note[0], notes);
     CHECK(synth_ui_shows_seq(&ui_app.ui));
     ui_app.ui.row = SEQ_ROW_COG;

@@ -48,16 +48,16 @@ are the ADRs.
 
 ### Built, waiting for the user's try on the board
 
-- [ ] **The line-out level** (the user, 2026-12-07: CN2 about 18 dB under other synths; CHANGELOG 2026-12-09): MasterOut's Limit
+- [x] **The line-out level** **Tried by the user, OK (2026-12-12).** (the user, 2026-12-07: CN2 about 18 dB under other synths; CHANGELOG 2026-12-09): MasterOut's Limit
   was flashed 2026-12-08; since then, not flashed: the MACHINE tab's **Limit** row (Off, +3 .. +12, default +6, `limit N` in ui.cfg;
   HWV1 gets the +6 too) and the **Limiter module LM**. To ask after the try: pumping on bass-heavy chords (then a longer release).
   LM's cost (2500, an estimate) to measure with `module_costs.py`; LM has the generated sprite, no drawn one. The other ~10 dB is
   hardware: a line driver on rev B (REV-B-NOTES.md) (from: user)
-- [ ] **The map after the second try** (the user, 2026-12-06; CHANGELOG 2026-12-09): the nodes frozen 750 ms after they were set
+- [x] **The map after the second try** **Tried by the user, OK (2026-12-12).** (the user, 2026-12-06; CHANGELOG 2026-12-09): the nodes frozen 750 ms after they were set
   going, the user's `force` numbers as the defaults, zoom 0's boxes as wide as their values, the cog and the wide tiles' frames from
   the mockups, the map up to the top of the screen, no page ring in RACK, a push closes a new cable's rows. UI-tested (336) (from: user)
 
-- [ ] **The card's import folder** (the user, 2026-12-04; ADR-056; host-tested and tried in the simulator, every source compiles for the board, not
+- [x] **The card's import folder** **Tried by the user, OK (2026-12-12).** (the user, 2026-12-04; ADR-056; host-tested and tried in the simulator, every source compiles for the board, not
   flashed). To look at on the board: the time it takes (the log: `[SD] import: ...`; not measured), pads that stream meanwhile, an .mp3 with a full rack
   (45 KB of PSRAM). The user, 2026-12-05: loose files in `Import` yes; the originals stay in `import/`, listed in `import/converted.txt` (done the
   same day). To confirm: exactly 10 files are converted without a question (from: user)
@@ -81,9 +81,11 @@ are the ADRs.
     pattern's settings behind STEPS' "Setup" cog. My choice to confirm: Pat stays on STEPS' main list
   - the sample browser: encoder A's push plays the highlighted sample on its own (Engine::preview), a move or Back stops it
 - [ ] **The sequencer's modes** (the user, 2026-12-05): Poly today (the Mode row on SEQUENCER's second line shows it); later classic,
-  Euclidean, snake, chess moves, stochastic tree, chords. A design round first (from: user)
+  Euclidean, snake, chess moves, stochastic tree, chords. docs/DESIGN.md ADR-057. Built 2026-12-12 with a
+  basic screen: Euclid, Snake, Chess, Tree, each type with its own notes; tried by the user on HWV2 the same day: "all working". The ADR lists my choices
+  to confirm. Next: the navigation of each type (the user proposes it), chords, classic (a rework) (from: user)
 
-- [ ] **Each engine its own sound, global macros, layouts of four pages, scales, a linked pattern** (the user, 2026-12-04; ADR-055; 312 UI tests, not flashed).
+- [x] **Each engine its own sound, global macros, layouts of four pages, scales, a linked pattern** **Tried by the user, OK (2026-12-12).** (the user, 2026-12-04; ADR-055; 312 UI tests, not flashed).
   To confirm: Default 1's pages 3 and 4 and Default 2, which I made up (the user: "I propose, you correct"); HWV1's function keys; 8 patterns enough
   for the presets' links (from: user)
 
@@ -93,8 +95,9 @@ are the ADRs.
   MULTI's and PORTS' pages keep the map tile's three; the module page without the bar too; a source added chooses where it goes; "before" takes all the
   cables in, in the Studio too) (from: user)
 - [x] **The LEDs' brightness** (SETUP > MACHINE > LEDs): the user's levels, Eco 20, Low 40, Medium 60, High 100 % (`synth_config.c`, `led_levels`)
-- [ ] **The OSC's SubH and Byte waves; a Mix as a modulation target** (2026-11-29): host-tested, not listened to (from: user)
-- [ ] **The knob resolver** (ADR-047): Shift / Mod held in Pads (the knobs, the legend, the "S"); on GRV-mini the pot LEDs on the
+- [x] **The OSC's SubH and Byte waves** (2026-11-29). **Tried by the user, OK (2026-12-12).**
+- [ ] **A Mix as a modulation target** (2026-11-29): host-tested, not listened to (from: user)
+- [x] **The knob resolver** **Tried by the user, OK (2026-12-12).** (ADR-047): Shift / Mod held in Pads (the knobs, the legend, the "S"); on GRV-mini the pot LEDs on the
   SEQUENCER, CURVES and Pads screens and over the pads (from: notes)
 
 ### Wanted, from the user's tries (2026-12-01)

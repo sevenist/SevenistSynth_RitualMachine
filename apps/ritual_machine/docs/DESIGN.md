@@ -748,7 +748,7 @@ machine; velocity = a source in the rack, against my recommendation "amp level")
    pattern's transpose. The Run field of the page reads Rec while armed.
 12. **8 patterns and a chain of up to 16 entries, kept with the machine**: `seq_t` stays the pattern that plays and is edited,
    `seq_bank_t` (core/seq.h) holds all of them; Steps, Trsp, Swing, Rate, Dir belong to a pattern, the tempo to the machine. Files:
-   `system/config/seq.cfg` (tempo, current pattern, chain) and `pattern1.cfg` .. `pattern8.cfg`, each written 2 s after the last
+   `system/config/seq.cfg` (tempo, current pattern, chain) and `pattern1.cfg` .. `pattern8.cfg` (since ADR-057 also `patternN_types.cfg`), each written 2 s after the last
    change, one file per pass; a pattern never touched has no file. Loading a preset leaves them alone.
 13. **The change of pattern is the audio thread's** (the user: at the pattern's end): the control thread hands the next pattern over
    ahead (`Engine::seq_steps(.., queue)` + `seq_setup` with `SEQ_QUEUE` and an id); the `Sequencer` goes on to it when the playing one
@@ -1614,3 +1614,65 @@ convert them on loading".
   accented letter `_`.
 - MP3 wants 45 KB of PSRAM while a run that meets one lasts, the list 9 bytes a line; without them the run stops and says so. FATFS holds 9 files open (was 8: the streams' 6, the
   import's 2, one for a settings file or a header).
+
+### ADR-057: The synth sequencer's types: Poly, Euclid, Snake, Chess, Tree, each with its own notes (user choices of 2026-12-12; tried by the user on HWV2 the same day, "all working"; Chords and Classic to come)
+
+**Context.** ADR-042's sequencer plays a list of up to 64 steps in one of four directions. The user (2026-12-05): "classic, Euclidean, snake, chess
+moves, stochastic tree, chords". A design round and a first build (Euclid, Snake, Chess over the same notes, their settings on a page of their own), then the user's
+correction, the same day: "we need to simplify the sequencer modes: each has its note pool, editable in the seq mode page, ditch the seq mode page, add setting for
+the sequencer type, then the whole UI updates for the specific mode; Euclidean for example has its hits, which are just notes now, and when selected by user, note is
+editable"; "a new way to navigate will be proposed soon for each sequencer type, after some UX real world tests".
+
+**User choices:**
+1. **One list of exclusive types, each with its own notes** (my recommendation was settings that combine: order, gate). Risk kept: no Euclidean rhythm on a chess path. Gain: each type has
+   its own few settings, its own picture, and nothing to explain about what another type does to the notes.
+2. **Euclid**: its notes are its hits.
+3. **Snake**: **Way** = Zigzag (row 1 left to right, row 2 right to left ...) or Wander (one square at a time, turns at random, never straight back).
+4. **Chess**: "a param for choosing from random to pawn (with other pieces moves in between)", "all pieces". **Piece** = Random, Queen, Rook, Bishop, Knight, King, Pawn.
+   **Order** = Free (a legal move at random) or Tour (a fixed round).
+5. **Tree**: "a sequencer with a base rhythm that will propagate on its branches; it is actually a graph, but visualize it as tree because I limit the graph to go back to a
+   previous node; only nodes can be wired in and out, with each branch having a probability of propagation; they can be configured either one roll each or all at once: they
+   share a roll for all branches, or they have each a roll"; "creating a tree is done by adding a node, user select the probability, and its roll mode (for its child
+   branches)". Loops, and phrases that overlap: yes. 16 nodes at most, no keyboard as nodes.
+6. **Later**: Chords typed into the steps (a root, a type, an inversion); Classic, one note a step with accent and slide ("yes it needs a rework, let's do it after"); the screens' rework.
+
+**Decision:**
+- **A type belongs to a pattern, and a pattern keeps the notes of every type** (`seq_mode_t` + `seq_shelf_t`, `core/seq.h`). The notes in use are `seq_t.step[]`, as before: tools, recording, Undo and
+  the engine know one list. The others are on the **shelf**, inside the stored pattern (PSRAM); `seq_mode_set` changes them over. Undo does not cross types.
+- **`steps` is the number of the type's notes**: Poly's, Snake's and Chess's steps, Euclid's hits, the Tree's nodes. Poly 64 at most; a board and a tree 16 ("16 nodes maximum"), one screen.
+- **The pulse**, one generator for Euclid and for the Tree's root: **Len** 1..64 slots, **Hits**, **Rot**, **Bars** = Free (the cycle runs on and wanders against the beat) or 1, 2, 4, 8 (it starts
+  again every so many bars). It counts slots of the pattern's Rate. 4 beats are a whole number of slots at every rate, so a restart is exact; the place in the pulse is computed from the clock, not counted.
+- **Euclid**: the pulse's k-th hit plays note k, the same in every pulse; a hit emptied of its note is silent. Hits raised = new notes (the last one entered); a shorter pulse trims Hits and Rot.
+- **Snake, Chess**: 16 steps = a 4 x 4 board. A pass is as many moves as there are steps and starts on step 1, so the downbeat stays. A square past the last step is not legal.
+  - Tours are in flash, 16 bytes a piece, found by search: closed rounds of 16 for Queen, Rook, King. **A knight has none on a plain 4 x 4 board**; with the edges joined it has, so the Knight's
+    board wraps, in Free too. **The Bishop keeps to its colour's 8 squares.** Pawn: down its column, then the next one. Piece Random = any square; Order does not apply to it.
+- **Tree**: node 1 is the root, started by the pulse. Every other node grows from one before it (`seq_node_t.from`), so the wires are a tree by construction; on top of that a node may have **one wire back, to any
+  node**, itself too (first only to a node it came from; the user: "wire back can go to any node"). The chance of the wire into a node is the node's own **Prob** (the root's: the chance that a beat starts), so adding a node and setting its chance is one gesture.
+  - A node sends the beat on one slot of the Rate later. **Roll One**: one roll that takes exactly one of its wires, the wire back included; the
+    chances are normalized, so they are shares (the user: "2 branches at 1.0 have in fact only 0.5 chance to be chosen"): 100 / 100 = half the time each, 20 / 60 = a quarter and three quarters, a
+    wire on its own = always, all at 0 = none. **Roll Each**: a roll a wire.
+  - **Life** ("add a max propagation to a triggered note so it can die artificially"): how many times a beat of the pulse is sent on before it dies, 1..64, or Off (it never does). 16 as new. Two beats that
+    meet on a node go on as one, with the longer life left. A shorter Life counts at once for the beats on their way. It is a setting of the tree (SEQ SETUP), not of a node.
+  - State: a 16-bit mask of the nodes of this slot (`StepSeq::live_`) and one of those still to start (`due_`): the work is bounded whatever is wired, beats overlap, loops are safe, a node reached
+    twice in a slot plays once. 16 notes started at once wait for room in the block; none is lost.
+  - Removing a node removes what grows from it; Undo brings it all back. Double refuses a tree. The edit tools move notes and leave the chances on their wires.
+- **What ends a pass** (the chain, a queued pattern, the audio recording): Poly, Snake, Chess: the steps. Euclid, Tree: Bars, or Len when Bars is Free.
+- **Motion sequencers** follow the note that plays; in a Tree the clock (slot modulo 16), as several nodes may play.
+- **Live recording** goes to the nearest step in Poly going forward, else to the step that plays (as for Poly's other directions).
+- **The engine**: the pulse, the paths and the tree's roll are `framework/engine/core/seq_paths.h`, plain data and pure functions that the screen reads too. The Pads' sequencer keeps its directions.
+- **Files**: two for each pattern, because all the notes do not fit in one of 4096 bytes. `patternN.cfg` as it was (Poly's notes), plus `mode <poly|euclid|snake|chess|tree> way piece order len rot bars len hits rot bars life`
+  when something differs from new. `patternN_types.cfg`: `notes <type> <count>`, a line a note, `node K from roll back back_prob`; not there while nothing was entered. No `mode` line = Poly: every pattern on the
+  cards is read as before. An impossible tree (a node on a later one, a wire back to a node there is not) is put right while it is read.
+
+**The screen (a basic one, until the user's navigation):** SEQUENCER's second line has the type (encoder B) and the note's number; the picture is the type's: the roll, the pulse with a box a
+hit, the board, the tree. The joystick walks over what is drawn; the selected note is edited as a step always was. Below the tools, the type's own line: Len Hits Rot Bars / Way / Piece Order / Add Roll
+Back its chance Del. SEQ SETUP starts with Type and ends with the type's settings. As new: Euclid 5 hits of C3 over 16, Tree a root of C3 four times a bar, Snake and Chess
+C3 G3 C4 Eb4 down the diagonal (the user, 2026-12-12: no type is silent; every piece gets to these four squares).
+
+**Life is one setting for the whole tree** (the user, 2026-12-12).
+
+**Chosen by me, to correct:** Life 16 as new; the chance on the node; a deleted node takes its branch along; Type on both pages.
+
+**Cost (estimates, not measured on the board):** per slot only, nothing per sample. The engine about 100 bytes of static RAM more; the shelves in PSRAM.
+
+**Left**: 1. Chords. 2. Classic, with the keys as steps. 3. The screens, once the user gives the navigation of each type.

@@ -194,6 +194,8 @@ seq_t ui_stub_seq;
 int ui_stub_seq_sets, ui_stub_seq_pos = -1;
 void audio_seq_set(const seq_t *q) { ui_stub_seq = *q; ui_stub_seq_sets++; }
 int  audio_seq_pos(void) { return ui_stub_seq.running && ui_stub_clock_run ? ui_stub_seq_pos : -1; }
+uint32_t ui_stub_seq_nodes;                  // the Tree's nodes that "play"
+uint32_t audio_seq_nodes(void) { return ui_stub_seq_nodes; }
 // The queued pattern: its id as the app handed it over (-1: none), how often; ui_stub_seq_take() = the "engine" goes on to it.
 int ui_stub_seq_queued = -1, ui_stub_seq_queues, ui_stub_seq_taken = -1;
 seq_pattern_t ui_stub_seq_next;

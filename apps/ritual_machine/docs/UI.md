@@ -546,7 +546,7 @@ after a preset replaced the sound.
 
 Since 2026-11-27 (ADR-052) the sound is edited on the map's node pages (`scr_node.c`, the rework log above); the **main view** holds
 the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pages`, `ui_pages.c`; `pg_def[]`, `page_count`,
-`SYNTH_UI_MAX_PAGES` = 3). The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row) change the page.
+`SYNTH_UI_MAX_PAGES` = 3). SEQ SETUP is behind SEQUENCER's cog, off the ring. The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row) change the page.
 
 **A node's pages** (`ui_node_page_list(rack, node, defs)`, `ui_node_page(rack, node, def, &page_t)`):
 
@@ -624,8 +624,8 @@ Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_pa
 
 | Page | Selected by | Drawn by (`ui_draw.c`) | Edited by (`ui_input.c`) |
 | --- | --- | --- | --- |
-| SEQUENCER (piano roll, the info lines: the selected note's values, the tools) | `GRAPH_SEQ` | `draw_seq` (`roll_note`, `seq_info`) | `handle_seq`; the joystick: `seq_nav`; the step knobs: `seq_knob` |
-| SEQ SETUP | `GRAPH_SEQ_CFG` | generic rows + `draw_seq_cfg` | `seq_param_adjust` through `page_row_step` |
+| SEQUENCER (the type's picture: the roll, the pulse, the board or the tree; the info lines: the selected note's values, the tools, the type, the type's own line from `SEQ_ROW_OWN`; ADR-057) | `GRAPH_SEQ` | `draw_seq` (`roll_note`, `seq_info`; `draw_seq_type`: `draw_seq_board`, `draw_seq_tree`; where each note is: `seq_places`) | `handle_seq`; the joystick: `seq_nav` (`seq_neighbour`); the step knobs: `seq_knob` |
+| SEQ SETUP | `GRAPH_SEQ_CFG` | generic rows (Type first, the type's own last: `seq_own_param`, added in `get_page`) + `draw_seq_cfg` | `seq_param_adjust` through `page_row_step` |
 | PATTERNS (patterns and chain) | `GRAPH_SEQ_PAT` | generic rows (`seq_pat_row_text`) + `draw_seq_pat` | `handle_seq_pat` |
 | MOTION n (a lane's steps: Lane, Step, Val, On) | `GRAPH_MS_STEPS` | node page rows (`ui_page_row_text`) + `draw_ms_curve`, the step edited dotted, the one playing solid | `handle_ms` |
 | MS n LANE (Lane, Tgt, Mode, Pol, Dpth) | `GRAPH_MS_LANE` | node page rows + `draw_ms_curve` | `handle_ms` |

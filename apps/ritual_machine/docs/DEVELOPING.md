@@ -115,7 +115,7 @@ is read at power-on, so the machine comes back as it was left. A preset is a tex
 voice settings, the amp envelope, the Strings and FM settings, the motion sequences, a sampler's file by name, **the macros and the joystick's XY
 bindings** (they point at that rack's modules; they left ui.cfg). Not in it: the machine's settings (volume, output, speaker, knob mode, LED brightness: ui.cfg, where
 the three first are saved now; key layout; LED colours; the Shift / Mod layers, whose Param entries are pruned when their module is gone) and the
-sequencers (their patterns have their own files: `seq.cfg`, `pattern1..8.cfg`, `padseq.cfg`, `padpat1..8.cfg`; ADR-042). **Menu > PRESETS** (second tab): Load opens the browser on the presets folder (the sample browser, `BROWSE_PRESET`; the listing is
+sequencers (their patterns have their own files: `seq.cfg`, `pattern1..8.cfg`, `pattern1..8_types.cfg`, `padseq.cfg`, `padpat1..8.cfg`; ADR-042). **Menu > PRESETS** (second tab): Load opens the browser on the presets folder (the sample browser, `BROWSE_PRESET`; the listing is
 `audio_dir_open(":<folder>")`): the highlighted preset is put in place once the highlight rests, so the keys play it; a push keeps it, Back reads the
 working state again. Save writes over the preset the sound came from (asks first), Save as makes `Preset N` next to it (no naming on the machine:
 rename and sort the files on a computer, through the card reader), Init starts a new sound (asks first). The tab's box names the preset and says
@@ -315,7 +315,8 @@ A note longer than a step rings over the following ones (16 held at most; the sa
 - **Patterns and chain**: `seq_bank_t` (8 `seq_pattern_t`, the chain) is the app's; `seq_bank_select` stores `seq_t` and takes
   another. Page `PATTERNS` (`handle_seq_pat`, rows `PAT_ROW_*`). While it runs the next pattern is handed to the engine ahead
   (`audio_seq_queue`), which goes on to it at the pattern's end and says so (`audio_seq_taken`, called before `audio_seq_set`).
-  Files: `system/config/seq.cfg` + `pattern1.cfg` .. `pattern8.cfg` (`seq_pattern_to_text`), saved and read by
+  Files: `system/config/seq.cfg` + `pattern1.cfg` .. `pattern8.cfg` (`seq_pattern_to_text`: the settings and Poly's notes) and
+  `patternN_types.cfg` (`seq_notes_to_text`: the notes of Euclid, Snake, Chess and Tree, ADR-057), saved and read by
   `app_seq_keep` (an entry of the table in `app_card.c`). The sound's `synth.cfg` and the presets hold no sequencer.
 - **Velocity** reaches a Modular sound through the rack module VL (`MOD_VEL`: Tgt / Prm / Dpth; `rack_graph.cpp`: a cable from the
   note's velocity, no node). FM and Strings use velocity by themselves.

@@ -54,6 +54,7 @@ void engine_synth_set_master(const rack_t *rack);                               
 // when both start together). The motion sequencers follow it. seq_pos: the step that plays, -1 while none does.
 void engine_synth_seq_set(const seq_t *seq);
 int  engine_synth_seq_pos(void);
+uint32_t engine_synth_seq_nodes(void);
 // Several patterns: seq_queue hands over the pattern the sequencer goes on to when the playing one has played all its steps (NULL:
 // none after all); 0 when the command queue was full (call again). seq_taken answers `id` once, when the audio thread has gone on to
 // it (-1 otherwise): the application then makes that pattern the one it edits and hands to seq_set, which sends it whole again.

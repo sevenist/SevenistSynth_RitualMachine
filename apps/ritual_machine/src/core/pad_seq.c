@@ -98,6 +98,7 @@ bool pseq_param_adjust(pseq_pattern_t *p, pseq_param_t k, int dir) {
 void pseq_param_format(const pseq_pattern_t *p, pseq_param_t k, char *out, int n) {
     seq_t s;                                                 // (the rate's and the direction's names are the synth sequencer's)
     s.rate = p->rate; s.dir = p->dir;
+    s.how = (seq_mode_t){.mode = SEQ_MODE_LIST};
     switch (k) {
         case PSP_STEPS: snprintf(out, (size_t)n, "%d", p->steps); break;
         case PSP_SWING: snprintf(out, (size_t)n, "%d%%", p->swing); break;

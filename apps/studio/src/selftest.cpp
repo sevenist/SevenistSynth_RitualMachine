@@ -2236,6 +2236,79 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     click(ritual_rect(5, 1), 0);
     CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == 1000, "a click selects the voice");
     CHECK(ritual_rect(0, id_of(MOD_OSC)).w == 0, "the per-voice part is not drawn");
+    {   // modulations onto FM's voice (RACK_ID_VOICE, VP_*): made, shown, copied
+        static rack_t before;
+        before = r;
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        auto onto_voice = [&](gui_rect_t from) { show(5, 1); auto [x, y] = center(ritual_rect(5, 1)); drag(from, x, y, 0); step(); step(); };
+        auto count_of = [&](module_type_t t) { int n = 0; for (int i = 0; i < r.count; i++) n += r.slot[i].type == t; return n; };
+        while (id_of(MOD_LFO)) rack_delete(&r, rack_find(&r, id_of(MOD_LFO)));
+        show_type(MOD_LFO);
+        onto_voice(ritual_rect(3, MOD_LFO));
+        const int lf = id_of(MOD_LFO);
+        CHECK(lf && r.slot[rack_find(&r, lf)].tgt_id == RACK_ID_VOICE && r.slot[rack_find(&r, lf)].tgt_param == VP_PITCH, "FM: an LFO dropped onto the voice modulates its pitch");
+        if (lf) {
+            CHECK(visible(ritual_rect(0, lf)), "the LFO in view with the voice");
+            onto_voice(handle_of(ritual_rect(0, lf)));
+            const int op3 = item_of("Modulate OP3 Lvl");
+            CHECK(wg_menu_is_open(&c, 0) && op3 > 0 && item_of("Modulate FM Fb") > 0 && item_of("Modulate OP6 Ratio") > 0, "its handle onto the voice: the voice's values and the operators'");
+            if (op3 > 0) pick_item(op3);
+            step();
+            const rack_cable_t last = r.cable[r.n_cables - 1];
+            CHECK(last.kind == CABLE_MOD && last.from == lf && last.to == RACK_ID_VOICE && last.param == VP_LEVEL1 + 2 && last.amt == 50.f, "... a second target: operator 3's level, 50 %%");
+            if (shot) {
+                in.x = in.y = -100;
+                step();
+                std::string p = shot;
+                if (p.size() > 4) p.insert(p.size() - 4, "_fm");
+                png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+            }
+            // a copy keeps both; in a sound of another type it has none
+            click(ritual_rect(0, lf), 0);
+            key('c', WG_MOD_CTRL);
+            const int cables = r.n_cables;
+            key('v', WG_MOD_CTRL);
+            const rack_slot_t &copy = r.slot[r.count - 1];
+            CHECK(count_of(MOD_LFO) == 2 && copy.type == MOD_LFO && copy.tgt_id == RACK_ID_VOICE && copy.tgt_param == VP_PITCH && r.n_cables == cables + 1 &&
+                  r.cable[cables].from == copy.id && r.cable[cables].to == RACK_ID_VOICE && r.cable[cables].param == VP_LEVEL1 + 2, "a copy of it modulates the same two");
+            r.cfg.type = SYNTH_MODULAR;
+            key('v', WG_MOD_CTRL);
+            CHECK(count_of(MOD_LFO) == 3 && r.slot[r.count - 1].tgt_id == 0 && r.n_cables == cables + 1, "... pasted into a Modular sound: no target");
+            r.cfg.type = SYNTH_FM;
+            step();
+        }
+        // a module that modulates nothing: said; a motion sequencer: a lane
+        const int dly = id_of(MOD_DELAY);
+        if (show(0, dly) && visible(ritual_rect(5, 1))) {
+            onto_voice(handle_of(ritual_rect(0, dly)));
+            CHECK(wg_menu_is_open(&c, 0) && item_of("It modulates nothing") > 0, "the delay's handle onto the voice: refused, with the reason");
+            key(WG_KEY_ESC, 0);
+        }
+        r = before;
+        step();
+        step();
+        show_type(MOD_MSEQ);
+        onto_voice(ritual_rect(3, MOD_MSEQ));
+        const int ms = id_of(MOD_MSEQ);
+        CHECK(ms && rack_ms(&r, rack_find(&r, ms))->lane[0].tgt_id == RACK_ID_VOICE, "a motion sequencer dropped onto the voice: its lane 1 drives it");
+        if (ms) {
+            click(ritual_rect(7, 1), 0);                                // lane 1's target (LanePart)
+            step();
+            CHECK(item_of("FM, the voice...") > 0, "a lane's targets: the voice is one");
+            if (item_of("FM, the voice...") > 0) pick_item(item_of("FM, the voice..."));
+            step();
+            step();
+            const int ratio = item_of("OP1 Ratio");
+            CHECK(ratio > 0, "... then its values");
+            if (ratio > 0) pick_item(ratio);
+            step();
+            const ms_lane_t &l = rack_ms(&r, rack_find(&r, ms))->lane[0];
+            CHECK(l.tgt_id == RACK_ID_VOICE && l.tgt_param == VP_RATIO1 && l.depth == 12.f && ritual_rect(7, 2).w > 0, "lane 1 on operator 1's ratio, 12 semitones");
+        }
+        r = before;
+        step();
+        step();
+    }
     r.cfg.type = SYNTH_MODULAR;
     step();
     // save as, load back, both cards: the simulator's (a board's card, if one is plugged in, is not written by the test)

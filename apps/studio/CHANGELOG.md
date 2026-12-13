@@ -2,6 +2,12 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: FM's voice as a modulation target in RITUAL
+
+- **A modulator or a motion sequencer's lane can drive FM's voice** (its pitch, its feedback, each operator's level and ratio: the Ritual Machine's
+  ADR-058), in the plugin and in `studio.exe`: dropped onto the voice, or by its handle and a menu. Its depth is in the inspector, as any other's.
+- One made on the board is shown ("> OP3 Lvl"; it said "> --" or "drives nothing"), and a copy of the module keeps it in an FM sound.
+
 ## 2026-12-13: Linux
 
 - **Send** works on Linux (`/dev/ttyACM0`, `/dev/ttyUSB0`). Tried with a simulated board on a virtual port, not yet with a real one.

@@ -42,6 +42,7 @@ the modular environment".
       first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
       middle (it scrolls, the view follows the selection).
 - [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
+- [x] FM's voice as a modulation target in RITUAL (2026-12-13; only the rack's `rack_target*` functions: Strings' follow when the rack has them). **Not tried by the user yet.**
 - [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
 - [x] The motion sequencer's lanes and steps in RITUAL (2026-12-13), tried by the user in the plugin.
 - [ ] A sampler's file picked from the card's library.

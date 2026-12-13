@@ -319,6 +319,17 @@ than four accumulated between `gc()` calls; and the first design let `gc()` free
 audio thread taking the pending plan and publishing it.
 Note: commands are applied at the next block, so a note-on and note-off posted in the same block never open the gate.
 
+**Addendum (2026-12-12): notes on the audio thread.** A plugin's notes come with its audio, on the audio thread, and the ring has one
+producer (the control thread). `play_note_on`, `play_note_off` and `play_all_off` are called there, between two `render()` calls: they
+take what was posted first (the waiting plan, the commands), then act on the voices at once. No second queue, no memory, and a note
+played after a graph or a voice mode was posted stands. The boards call none of them. The same-block rule above holds for them too.
+
+**Addendum (2026-12-12): the clock of a host.** A DAW gives a tempo and a place in the song with each block, and the place jumps (a loop, a
+click in the timeline). `play_clock` sets both, on the audio thread, before every block. The step sequencers cannot follow it: they count
+from where they started, and after a jump would wait for the next bar or play all the steps in between. A plugin does not need them (the
+DAW sequences), only what follows them, the motion sequencer. So its place is computed from the clock alone (`seq_pos_at`: 16 steps of a 16th
+from beat 0) with the arithmetic `StepSeq::run` uses, and a song started at beat 0 gives the samples the board gives.
+
 ### ADR-025: DX7-style FM voice in the engine (Accepted, `modules/dx7_voice.*`, `platform/engine/dx7_convert.*`)
 Replacing AMY removed the only FM implementation, so the engine got its own: one module per voice, the MSFA algorithm
 wiring (32 tables, copied from AMY's `algorithms.c`), operator output `amp*sin(2 pi(phase + modulation + feedback))` with

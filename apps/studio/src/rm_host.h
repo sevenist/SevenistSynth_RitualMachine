@@ -32,6 +32,8 @@ void shutdown();
 bool ready();
 void render(int16_t *stereo, int frames);           // the audio thread's call
 void update();                                      // once a frame: the sound sent to the engine when it changed, its housekeeping
+void run_clock();                                   // the studio alone, once after init: a clock at 110 BPM from now on, for the motion sequencers (a plugin: the DAW's song)
+void pump_samples();                                // the sample loader's work, for a render faster than real time (else its thread's)
 void reload();                                      // the sound built anew (after a load: a moment of silence)
 void note_on(int note);
 void note_off(int note);

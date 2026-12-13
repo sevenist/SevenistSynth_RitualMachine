@@ -19,6 +19,7 @@ The other scripts are tools you run now and then, each documented at its top:
 
 | Where | What | When |
 | --- | --- | --- |
+| `tools/setup.ps1` | gets `lib/` and, on Linux, PlatformIO and the CH32V platform | once, before the first build |
 | `tools/new_project.ps1` | a new app from `apps/template` | starting an app |
 | `tools/module_bench/` | every engine module alone, in QEMU or on the board (its README) | optimizing a module |
 | `tools/perf_view/` | the live profiler of the board (env `hwv2_perf`; its README) | optimizing on the board |
@@ -32,9 +33,28 @@ The other scripts are tools you run now and then, each documented at its top:
 
 ## Before the first build
 
+The same scripts run on Windows and on Linux. Where the compiler, SDL2 and PlatformIO are on each is in one file,
+`framework/tools/host_env.ps1`.
+
+**On Linux** (tried on Linux Mint 22.3, which is Ubuntu 24.04), with [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux):
+
+```bash
+sudo apt install git build-essential pkg-config libsdl2-dev python3-venv
+pwsh tools/setup.ps1        # lib/ at fixed versions; PlatformIO and the key scanner's platform (CH32V) in ~/.platformio
+```
+
+Then start `pwsh` in the repo and type the commands of this page as they are (`.\build.ps1`), or put `pwsh` in front of one from any
+shell: `pwsh build.ps1 -App synthlab`. The programs are called `<name>.exe` on Linux too, so every name here holds for both. For VS Code,
+the extension is pioarduino (the workspace recommends it). Flashing needs your user in the group `dialout` and PlatformIO's udev rules
+(https://docs.platformio.org/en/latest/core/installation/udev-rules.html); a port is `/dev/ttyACM0` instead of `COM12`.
+Only on Windows: the Studio's plugins, and the simulator's zip of a release (`make_release.ps1 -SkipSimulator` makes the rest).
+
+**On Windows:**
+
 - **MSYS2 UCRT64** in `C:\msys64\ucrt64`, with gcc, g++ and SDL2. The scripts put `C:\msys64\ucrt64\bin` on PATH themselves.
-- **`lib/u8g2`** (https://github.com/olikraus/u8g2: its `csrc/`). `lib/` is not versioned: copy it in.
-- Optional: **`lib/minimp3`** (`minimp3.h`, `minimp3_ex.h` from https://github.com/lieff/minimp3, public domain), which the
+- **`lib/`** (not versioned): `.\tools\setup.ps1` gets `u8g2` and `minimp3` at fixed versions; what is there already stays.
+- **`lib/u8g2`** (https://github.com/olikraus/u8g2: its `csrc/`): the display library.
+- **`lib/minimp3`** (`minimp3.h`, `minimp3_ex.h` from https://github.com/lieff/minimp3, public domain), which the
   Ritual Machine needs to import `.mp3` samples.
 - Optional: **`lib/amy`** (`git clone --depth 1 https://github.com/shorepine/amy.git lib/amy`), read only by
   `apps/ritual_machine/tools/gen/gen_dx7.py` to regenerate the DX7 tables.
@@ -132,7 +152,7 @@ needs `-Clean`.
 The ESP32 firmware is built by PlatformIO from the app's `platformio.ini`. Build it from VS Code with the app's folder open, or with
 `.\upload.ps1 -App <app>` (for HWV2; `-Board hwv1` for the first prototype, `-BuildOnly` flashes nothing, `-Port COM12` picks the
 port, `-Env <env>` picks another environment).
-`upload.ps1` always calls PlatformIO's own `C:\.platformio\penv\Scripts\pio.exe`, never a bare `pio`. See [framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32
+`upload.ps1` always calls PlatformIO's own `C:\.platformio\penv\Scripts\pio.exe` (Linux: `~/.platformio/penv/bin/pio`), never a bare `pio`. See [framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32
 firmware and performance work".
 
 The environments are named after the board: `hwv2` (the default, in `upload.ps1` and in VS Code) and `hwv1`, plus the Ritual Machine's

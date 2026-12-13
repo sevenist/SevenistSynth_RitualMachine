@@ -68,7 +68,7 @@ enum { GAIN_LEVEL, GAIN_TRIM, GAIN_N };
 //   Repeat   the last `div` of sound before Act, looped (a beat repeat; each pass `decay` quieter)
 //   Reverse  the same slice backwards, looped
 //   Stop     the live sound slowed to a halt over `div` (a tape stop), then silence
-// `div` is a length of the machine clock's beat (Transport::bpm, running or not): GLITCH_DIVS below, at most a second. A Repeat or a
+// `div` is a length of the machine clock's beat (Transport::mbpm, running or not): GLITCH_DIVS below, at most a second. A Repeat or a
 // Reverse reads the new length at the end of each pass (a roll: 1/8 -> 1/16 -> 1/32 while held). Each pass fades in and out over
 // about 1.3 ms, and Act fades the glitch in and out over the same, so nothing clicks. Mix blends it with the input (a cable moves it).
 //   mode GLTM_*     act q15     div 0 .. GLITCH_DIVS - 1     mix q15     decay q15 (per pass)

@@ -39,6 +39,6 @@ if ($text.Contains($folder) -and $text.Contains($search)) {
 Write-Host "Created apps/$Name" -ForegroundColor Green
 Write-Host "  .\build.ps1 -App $Name        build its desktop program"
 Write-Host "  .\run.ps1 -App $Name          run it"
-Write-Host "  C:\.platformio\penv\Scripts\pio.exe run -d apps\$Name        build its firmware (first prototype)"
+Write-Host "  .\upload.ps1 -App $Name -Board hwv1 -BuildOnly        build its firmware (first prototype)"
 Write-Host "  apps\$Name\README.md          what each file is and where to change things"
 exit 0

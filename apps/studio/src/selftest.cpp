@@ -22,7 +22,7 @@
 #include "rm_host.h"
 #include "scope.h"
 #include "undo.h"
-#include "studio.h"
+#include "studio_app.h"
 #include "synth.h"
 #include "host/png.h"
 #include "tests/test.h"
@@ -1167,6 +1167,51 @@ void test_keys(wg_ctx_t &c) {
     run_frame(c, in);
     CHECK(!st.keys_on, "the KEYS button unlatches it");
     st.keys_on = true;
+    in.x = in.y = -100; in.released = 0;
+    // a key let go while a menu is open or a name is typed: its note ends (one still held would not start again)
+    for (const bool menu : {true, false}) {
+        key('z', true);
+        if (menu) c.menu_id = 1; else { st.editing = true; st.edit_what = kEditMacro; st.edit_text = "a"; }
+        key('z', false);
+        wg_menu_close(&c);
+        st.editing = false;
+        st.last_note = 0;
+        key('z', true);
+        CHECK(st.last_note == 48, "a key let go %s: its note ended (%d)", menu ? "with a menu open" : "while a name is typed", st.last_note);
+        key('z', false);
+    }
+}
+
+// A program that shows some tabs only (app_set_tabs): the others are reached by no key.
+void test_tabs(wg_ctx_t &c) {
+    wg_input_t in{};
+    in.x = in.y = -100;
+    auto key = [&](int k, uint8_t mods) {
+        in.mods = mods;
+        in.nkeys = 1; in.keys[0] = wg_key_t{static_cast<uint16_t>(k), 1, 0}; run_frame(c, in);
+        in.keys[0].down = 0; run_frame(c, in);
+        in.nkeys = 0; in.mods = 0;
+    };
+    st.tab = kTabSound;
+    app_set_tabs(1u << kTabRitual);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: it is shown (%d)", st.tab);
+    key(WG_KEY_F1, 0);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: F1 does nothing (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabRitual, "RITUAL alone: Ctrl+Tab stays (%d)", st.tab);
+    app_set_tabs(1u << kTabSound | 1u << kTabPatch);
+    CHECK(st.tab == kTabSound, "SOUND and PATCH: RITUAL gives way to SOUND (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabPatch, "Ctrl+Tab goes past LAYOUT to PATCH (%d)", st.tab);
+    key(WG_KEY_TAB, WG_MOD_CTRL);
+    CHECK(st.tab == kTabSound, "... and round to SOUND (%d)", st.tab);
+    key('2', WG_MOD_ALT);
+    CHECK(st.tab == kTabSound, "Alt+2: LAYOUT is not there (%d)", st.tab);
+    app_set_tabs(kAllTabs);
+    key(WG_KEY_TAB, WG_MOD_CTRL | WG_MOD_SHIFT);
+    CHECK(st.tab == kTabRitual, "all four again: Ctrl+Shift+Tab from SOUND to RITUAL (%d)", st.tab);
+    key(WG_KEY_F1, 0);
+    CHECK(st.tab == kTabSound, "F1: SOUND (%d)", st.tab);
 }
 
 // The SynthLab synths rebuilt from modules (apps/studio/library): each nulls against its synth (nulltest.h).
@@ -1697,7 +1742,12 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     {                                                                   // Send with no board port: refused, with a reason (board_link.h)
         std::string msg;
         CHECK(!board::send_now("", "zz", "patch 3\n", msg) && msg.find("no board port") != std::string::npos, "Send without a port says so (%s)", msg.c_str());
-        for (const board::Port &p : board::ports()) CHECK(p.name.compare(0, 3, "COM") == 0, "a serial port's name (%s)", p.name.c_str());
+#ifdef _WIN32
+        const std::string first = "COM";
+#else
+        const std::string first = "/dev/tty";
+#endif
+        for (const board::Port &p : board::ports()) CHECK(p.name.compare(0, first.size(), first) == 0, "a serial port's name (%s)", p.name.c_str());
     }
     rack_t &r = rm::sound().rack;
     rm::init_sound(rm::sound());
@@ -1885,6 +1935,20 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     const float res0 = r.slot[rack_find(&r, fl)].v[MP_FL_RES];
     rm::macro_turn(rm::sound(), 11, 1.f);
     CHECK(r.slot[rack_find(&r, fl)].v[MP_FL_RES] > res0, "M12 moves the resonance (%g -> %g)", (double)res0, (double)r.slot[rack_find(&r, fl)].v[MP_FL_RES]);
+    // Undo: the macro back with what it drives; a DAW's automation (undo_rebase) is no step
+    undo_settle();
+    const float res1 = r.slot[rack_find(&r, fl)].v[MP_FL_RES];
+    rm::macro_turn(rm::sound(), 11, 0.25f);
+    undo_settle();
+    key('z', WG_MOD_CTRL);
+    CHECK(near(rm::sound().ui.macro[11].pos, 1.f, 1e-6f) && near(r.slot[rack_find(&r, fl)].v[MP_FL_RES], res1, 1e-4f), "Ctrl+Z: M12 and the resonance back (%g)",
+          (double)rm::sound().ui.macro[11].pos);
+    const int steps = undo_steps();
+    const bool settled = undo_settled();
+    rm::macro_turn(rm::sound(), 11, 0.75f);
+    undo_rebase();
+    undo_settle();
+    CHECK(settled && undo_steps() == steps, "a macro automated makes no step (%d -> %d)", steps, undo_steps());
     // randomize the selection: every value inside its range, the other modules untouched
     show(0, fl);
     click(ritual_rect(0, fl), 0);
@@ -2034,6 +2098,136 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         CHECK(cho && rack_audio_cable(&r, rack_find(&r, cho), RACK_OUT, 0) >= 0, "a chorus at the end of the signal, into OUT");
         step();
     }
+    // A motion sequencer dropped onto the filter: its first lane on the cutoff; its lanes edited, its line heard
+    {
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        enum { STEPS, TARGET, DEPTH, SMOOTH, BIPOLAR, PARTS };          // (tab_ritual.cpp LanePart)
+        auto lane_r = [&](int lane, int part) { return ritual_rect(7, lane * PARTS + part); };
+        show(0, fl);
+        CHECK(show_type(MOD_MSEQ), "the list scrolls to the motion sequencer");
+        auto [fx, fy] = center(ritual_rect(0, fl));
+        drag(ritual_rect(3, MOD_MSEQ), fx, fy, 0);
+        step();
+        step();
+        const int ms = id_of(MOD_MSEQ);
+        CHECK(ms && ritual_selection().size() == 1 && ritual_selection()[0] == ms, "a motion sequencer dropped onto the filter, selected");
+        if (!ms) return;
+        auto lane = [&](int i) -> ms_lane_t & { return rack_ms(&r, rack_find(&r, ms))->lane[i]; };
+        CHECK(lane(0).tgt_id == fl && lane(0).tgt_param == 0 && lane(0).depth == 2.f, "... its lane 1 on the cutoff, 2 octaves");
+        CHECK(lane_r(3, STEPS).w > 0, "its four lanes are drawn");
+        auto cell = [&](int i, int s, int pct) {                        // a place in a lane: step s, at a height
+            const gui_rect_t a = lane_r(i, STEPS);
+            const int cw = a.w / 16;
+            return gui_rect(a.x + s * cw + cw / 2, a.y + a.h - 2 - pct * (a.h - 3) / 100, 1, 1);
+        };
+        // a click: on, off; a drag: a ramp, every step on the way; the wheel, the keys
+        click(cell(1, 5, 20), 0);
+        CHECK(lane(1).active == 1u << 5 && lane(1).val[5] == 50, "a click turns a step on, its value kept (%d)", lane(1).val[5]);
+        click(cell(1, 5, 20), 0);
+        CHECK(lane(1).active == 0, "... and off");
+        const gui_rect_t to = cell(1, 11, 100);
+        drag(cell(1, 3, 0), to.x, to.y, 0);
+        CHECK(lane(1).active == 0x0FF8 && lane(1).val[11] == 100 && lane(1).val[3] <= 5, "a drag draws the steps it passes (%04x, %d .. %d)", lane(1).active, lane(1).val[3], lane(1).val[11]);
+        bool up = true;
+        for (int s = 4; s <= 11; s++) up = up && lane(1).val[s] >= lane(1).val[s - 1];
+        CHECK(up && lane(1).val[7] > 20 && lane(1).val[7] < 80, "... a ramp (the middle: %d)", lane(1).val[7]);
+        const gui_rect_t w = cell(1, 11, 50);
+        in.x = w.x; in.y = w.y; in.wheel = -2; step();
+        CHECK(lane(1).val[11] == 90, "the wheel: 5 %% a detent (%d)", lane(1).val[11]);
+        key(WG_KEY_LEFT, 0);
+        const int v10 = lane(1).val[10];
+        key(WG_KEY_DOWN, WG_MOD_SHIFT);
+        CHECK(lane(1).val[10] == v10 - 1, "the keys: the step before, 1 %% down with Shift (%d -> %d)", v10, lane(1).val[10]);
+        key(WG_KEY_ENTER, 0);
+        CHECK(!(lane(1).active >> 10 & 1), "... Enter turns it off");
+        // lane 2's target: a module with several values asks which; then its depth, smooth, one way
+        click(lane_r(1, TARGET), 0);
+        step();
+        const int osc = id_of(MOD_OSC);
+        char nm[16], lab[48];
+        rack_slot_name(&r, rack_find(&r, osc), nm, sizeof nm);
+        std::snprintf(lab, sizeof lab, "%s %s...", nm, rack_type_name(MOD_OSC));
+        CHECK(wg_menu_is_open(&c, 0) && item_of(lab) > 0 && item_of("Nothing") > 0, "its target: the menu of the modules");
+        if (item_of(lab) > 0) pick_item(item_of(lab));
+        step();
+        step();
+        const int lvl = item_of("Level");
+        CHECK(lvl > 0 && item_of("Pitch") > 0 && item_of("Morph") > 0, "... then the oscillator's values");
+        r.slot[rack_find(&r, osc)].v[MP_OC_WAVE] = 0;
+        step();
+        CHECK(item_of("Pulse width") > 0 && item_of("Morph") < 0, "... a plain wave has no Morph");
+        if (lvl > 0) pick_item(lvl);
+        step();
+        CHECK(lane(1).tgt_id == osc && lane(1).tgt_param == 1 && lane(1).depth == 50.f, "lane 2 on the oscillator's level, 50 %%");
+        const gui_rect_t d = lane_r(1, DEPTH);
+        in.x = d.x + 4; in.y = d.y + 4; in.wheel = 5; step();
+        CHECK(lane(1).depth == 60.f, "its depth moves in its unit's steps (%.1f)", static_cast<double>(lane(1).depth));
+        const int smooth = lane(1).linear, both = lane(1).bipolar;
+        click(lane_r(1, SMOOTH), 0);
+        click(lane_r(1, BIPOLAR), 0);
+        CHECK(lane(1).linear != smooth && lane(1).bipolar != both, "Steps / Smooth and + / - change");
+        if (shot) {
+            in.x = in.y = -100;
+            step();
+            std::string p = shot;
+            if (p.size() > 4) p.insert(p.size() - 4, "_motion");
+            png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+        }
+        // the cable's handle onto the filter: the first free lane
+        {
+            show(0, fl);
+            auto [gx, gy] = center(ritual_rect(0, fl));
+            CHECK(visible(ritual_rect(0, ms)), "the motion sequencer in view with the filter");
+            drag(handle_of(ritual_rect(0, ms)), gx, gy, 0);
+            step();
+            const int cut = item_of("Cutoff");
+            CHECK(wg_menu_is_open(&c, 0) && cut > 0 && item_of("Resonance") < 0, "its handle onto the filter: what a lane can drive there");
+            if (cut > 0) pick_item(cut);
+            step();
+            CHECK(lane(2).tgt_id == fl && lane(2).tgt_param == 0, "... lane 3, the first that drove nothing");
+        }
+        // saved with the preset, and undone as any edit
+        const std::string text = rm::to_text(rm::sound());
+        static rm::Sound again;
+        rm::init_sound(again);
+        CHECK(rm::from_text(again, text.c_str()) && rm::to_text(again) == text && text.find("\nms ") != std::string::npos, "the lanes are in the preset's text, and read back");
+        // heard: one lane on the gain, full and off by turns: the sound's level follows the steps (the studio's clock, 110 BPM)
+        rm::init_sound(rm::sound());
+        const int g2 = id_of(MOD_GAIN), slot = rack_add(&r, MOD_MSEQ);
+        CHECK(g2 && slot != RACK_NONE, "a motion sequencer in a new sound");
+        if (g2 && slot != RACK_NONE) {
+            ms_lane_t &l = rack_ms(&r, slot)->lane[0];
+            l.tgt_id = static_cast<uint8_t>(g2);
+            l.tgt_param = 0;
+            l.bipolar = 1;
+            l.depth = 100.f;
+            l.active = 0xFFFF;
+            for (int s = 0; s < 16; s++) l.val[s] = s % 8 < 4 ? 50 : 0;     // 2 beats: as it is, then silent
+            auto quiet = [&](bool on) {                                     // the blocks of 4 s under a tenth of the loudest, in %
+                l.active = on ? 0xFFFF : 0;
+                rm::reload();
+                rm::note_on(60);
+                std::vector<int> level;
+                for (int b = 0; b < 4 * 44100 / 512; b++) {
+                    rm::render(buf, 512);
+                    rm::update();
+                    int p = 0;
+                    for (int16_t v : buf) p = std::max(p, std::abs(static_cast<int>(v)));
+                    if (b > 20) level.push_back(p);
+                }
+                rm::note_off(60);
+                const int top = *std::max_element(level.begin(), level.end());
+                return static_cast<int>(100 * std::count_if(level.begin(), level.end(), [&](int v) { return v * 10 < top; }) / static_cast<int>(level.size()));
+            };
+            const int off = quiet(false), on = quiet(true);
+            CHECK(off == 0 && on > 35 && on < 65, "heard: the sound is cut half of the time by its steps (%d %%, without them %d %%)", on, off);
+        }
+        rm::init_sound(rm::sound());
+        rack_init_startup(&r);
+        rm::reload();
+        step();
+        step();
+    }
     // FM: its voice on top, selected by a click, its route (the delay, where the per-voice part met what runs once)
     r.cfg.type = SYNTH_FM;
     step();
@@ -2042,6 +2236,79 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     click(ritual_rect(5, 1), 0);
     CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == 1000, "a click selects the voice");
     CHECK(ritual_rect(0, id_of(MOD_OSC)).w == 0, "the per-voice part is not drawn");
+    {   // modulations onto FM's voice (RACK_ID_VOICE, VP_*): made, shown, copied
+        static rack_t before;
+        before = r;
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        auto onto_voice = [&](gui_rect_t from) { show(5, 1); auto [x, y] = center(ritual_rect(5, 1)); drag(from, x, y, 0); step(); step(); };
+        auto count_of = [&](module_type_t t) { int n = 0; for (int i = 0; i < r.count; i++) n += r.slot[i].type == t; return n; };
+        while (id_of(MOD_LFO)) rack_delete(&r, rack_find(&r, id_of(MOD_LFO)));
+        show_type(MOD_LFO);
+        onto_voice(ritual_rect(3, MOD_LFO));
+        const int lf = id_of(MOD_LFO);
+        CHECK(lf && r.slot[rack_find(&r, lf)].tgt_id == RACK_ID_VOICE && r.slot[rack_find(&r, lf)].tgt_param == VP_PITCH, "FM: an LFO dropped onto the voice modulates its pitch");
+        if (lf) {
+            CHECK(visible(ritual_rect(0, lf)), "the LFO in view with the voice");
+            onto_voice(handle_of(ritual_rect(0, lf)));
+            const int op3 = item_of("Modulate OP3 Lvl");
+            CHECK(wg_menu_is_open(&c, 0) && op3 > 0 && item_of("Modulate FM Fb") > 0 && item_of("Modulate OP6 Ratio") > 0, "its handle onto the voice: the voice's values and the operators'");
+            if (op3 > 0) pick_item(op3);
+            step();
+            const rack_cable_t last = r.cable[r.n_cables - 1];
+            CHECK(last.kind == CABLE_MOD && last.from == lf && last.to == RACK_ID_VOICE && last.param == VP_LEVEL1 + 2 && last.amt == 50.f, "... a second target: operator 3's level, 50 %%");
+            if (shot) {
+                in.x = in.y = -100;
+                step();
+                std::string p = shot;
+                if (p.size() > 4) p.insert(p.size() - 4, "_fm");
+                png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+            }
+            // a copy keeps both; in a sound of another type it has none
+            click(ritual_rect(0, lf), 0);
+            key('c', WG_MOD_CTRL);
+            const int cables = r.n_cables;
+            key('v', WG_MOD_CTRL);
+            const rack_slot_t &copy = r.slot[r.count - 1];
+            CHECK(count_of(MOD_LFO) == 2 && copy.type == MOD_LFO && copy.tgt_id == RACK_ID_VOICE && copy.tgt_param == VP_PITCH && r.n_cables == cables + 1 &&
+                  r.cable[cables].from == copy.id && r.cable[cables].to == RACK_ID_VOICE && r.cable[cables].param == VP_LEVEL1 + 2, "a copy of it modulates the same two");
+            r.cfg.type = SYNTH_MODULAR;
+            key('v', WG_MOD_CTRL);
+            CHECK(count_of(MOD_LFO) == 3 && r.slot[r.count - 1].tgt_id == 0 && r.n_cables == cables + 1, "... pasted into a Modular sound: no target");
+            r.cfg.type = SYNTH_FM;
+            step();
+        }
+        // a module that modulates nothing: said; a motion sequencer: a lane
+        const int dly = id_of(MOD_DELAY);
+        if (show(0, dly) && visible(ritual_rect(5, 1))) {
+            onto_voice(handle_of(ritual_rect(0, dly)));
+            CHECK(wg_menu_is_open(&c, 0) && item_of("It modulates nothing") > 0, "the delay's handle onto the voice: refused, with the reason");
+            key(WG_KEY_ESC, 0);
+        }
+        r = before;
+        step();
+        step();
+        show_type(MOD_MSEQ);
+        onto_voice(ritual_rect(3, MOD_MSEQ));
+        const int ms = id_of(MOD_MSEQ);
+        CHECK(ms && rack_ms(&r, rack_find(&r, ms))->lane[0].tgt_id == RACK_ID_VOICE, "a motion sequencer dropped onto the voice: its lane 1 drives it");
+        if (ms) {
+            click(ritual_rect(7, 1), 0);                                // lane 1's target (LanePart)
+            step();
+            CHECK(item_of("FM, the voice...") > 0, "a lane's targets: the voice is one");
+            if (item_of("FM, the voice...") > 0) pick_item(item_of("FM, the voice..."));
+            step();
+            step();
+            const int ratio = item_of("OP1 Ratio");
+            CHECK(ratio > 0, "... then its values");
+            if (ratio > 0) pick_item(ratio);
+            step();
+            const ms_lane_t &l = rack_ms(&r, rack_find(&r, ms))->lane[0];
+            CHECK(l.tgt_id == RACK_ID_VOICE && l.tgt_param == VP_RATIO1 && l.depth == 12.f && ritual_rect(7, 2).w > 0, "lane 1 on operator 1's ratio, 12 semitones");
+        }
+        r = before;
+        step();
+        step();
+    }
     r.cfg.type = SYNTH_MODULAR;
     step();
     // save as, load back, both cards: the simulator's (a board's card, if one is plugged in, is not written by the test)
@@ -2096,6 +2363,7 @@ int studio_selftest(wg_ctx_t &c, const char *shot) {
     test_menu_widget();
     test_undo(c);
     test_ritual(c, shot);
+    test_tabs(c);
     std::printf("%s: %d checks, %d failed\n", tst::failures() ? "FAIL" : "PASS", tst::checks(), tst::failures());
     return tst::failures() ? 1 : 0;
 }

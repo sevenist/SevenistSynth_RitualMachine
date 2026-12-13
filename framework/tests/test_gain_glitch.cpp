@@ -196,3 +196,26 @@ TEST(glitch_act_off_brings_the_input_back_without_a_click) {
     CHECK(back == 0.0);
     CHECK(step < sine_step * 4.0);                                         // (a 1.3 ms crossfade between two sines; a click is ~ 20000)
 }
+
+// The clock of a host (a plugin's song) gives a tempo that is no whole number: the Div follows it, also while the song stands still.
+TEST(glitch_takes_the_tempo_of_a_host) {
+    for (int mbpm : {93700, 121350}) {
+        const int len = static_cast<int>(int64_t{12} * 60000 * kSampleRate / (int64_t{48} * mbpm));       // 1/16
+        Chain c(T_GLITCH, true);
+        c.fx->param[GLT_DIV] = 5;
+        CHECK(c.rig.eng.load(c.g) == Err::Ok);
+        c.rig.eng.play_clock(false, mbpm, 0);
+        c.rig.run(DspRig::blocks_for(0.4));
+        c.rig.eng.set_param(2, GLT_ACT, kUnity);
+        std::vector<double> y;
+        c.rig.run(DspRig::blocks_for(0.6), &y);
+        const auto off = [&](int period) {                                   // how far a pass is from the one `period` samples before it
+            double worst = 0;
+            for (int k = 2 * kFade; k < len - 2 * kFade; k++) worst = std::max(worst, std::fabs(y[static_cast<size_t>(period + k)] - y[static_cast<size_t>(k)]));
+            return worst;
+        };
+        std::printf("    %.2f BPM: a pass of %d samples repeats within %.0f; of the whole number's %d: %.0f\n", mbpm / 1000.0, len, off(len), beat_len(12, mbpm / 1000), off(beat_len(12, mbpm / 1000)));
+        CHECK(off(len) <= 1.0);
+        CHECK(off(beat_len(12, mbpm / 1000)) > 50.0);
+    }
+}

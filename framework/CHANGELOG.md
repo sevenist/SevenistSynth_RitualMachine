@@ -8,6 +8,31 @@ What changed in the library (`framework/`) and in the repo as a whole. Each app 
   width, the level and the cutoff. Without a cable they cost nothing, and the sound is as before, bit for bit.
 - **`VoiceOut`**: a pan for each copy of a key (the blob `VoicePans`). Without it, the `pan` parameter as before.
 
+## 2026-12-13: the repo builds on Linux
+
+- **The same scripts on Windows and Linux** (PowerShell 7 there). `framework/tools/host_env.ps1` (new) is the one place that knows where the
+  compiler, SDL2 and PlatformIO are; every script takes them from it. VS Code's tasks use `pwsh` on Linux.
+- **`tools/setup.ps1`** (new): `lib/u8g2` (2.36.18, the firmware's version) and `lib/minimp3` at fixed commits; on Linux also PlatformIO's Core and the
+  key scanner's platform (CH32V), fixed at a commit that fixes its SDK too. `apps/HWV2_scanner/flash.ps1` finds `objcopy` by its GCC 15 name as well.
+- **`tests/test_exact.cpp`**: the Filter's and the Reverb's checksums are pinned per system. The two C libraries round the last bit of `sinf`,
+  `expf` and `expm1f` differently; the engine is unchanged.
+
+## 2026-12-12: the clock of a host (for the Studio's plugins)
+
+- **`Engine::play_clock`** (`engine/core/engine.h`): the tempo and the place in the song, given by the audio thread before each block. The
+  place may jump. `MotionSeq` then follows the song (`seq_pos_at`, `engine/core/sequencer.h`), not the step sequencer. The boards do not call it.
+- **`Transport::mbpm`**, thousandths of a BPM, replaces `bpm`. The Glitch's Div is computed from it: at a whole tempo, the same length as before.
+- `mod::engine_tempo` (`modular/engine_adapter.h`): the tempo of the engine modules in a patch, 120 BPM until it is called.
+- New tests: one here (the Glitch at 93.7 and 121.35 BPM) and one in the Ritual Machine's (a lane under a host's clock is, sample for sample,
+  the lane under the step sequencer). The library's tests: 244.
+
+## 2026-12-12: notes on the audio thread (for the Studio's plugins)
+
+- **`Engine::play_note_on` / `play_note_off` / `play_all_off`** (`engine/core/engine.h`): notes given by the audio thread itself, between
+  two `render()` calls, beside the control thread's (ADR-024, addendum). `render()` does what it did.
+- New tests in `test_threads.cpp` (3): such a note sounds bit for bit as a posted one, comes after what was posted before it, and is
+  never lost beside rebuilds, values and the control thread's own notes. The library's tests: 243.
+
 ## 2026-12-12: the FM voice's operators (from the Ritual Machine, its ADR-058)
 
 - **`Dx7`** has parameters that cables move: `DX7_PITCH`, `DX7_FB`, `DX7_LEVEL1` .. and `DX7_RATIO1` .. for each operator, read once a block. Without a cable they

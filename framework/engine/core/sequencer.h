@@ -114,6 +114,10 @@ struct PadSeqEvent { uint8_t pad, level, release; };    // a push at a level 0..
 // The time of step slot k of a run that started at `base` (beats Q32): k steps later, the odd ones late by the swing.
 uint64_t seq_slot_time(uint64_t base, uint32_t k, int steps_per_beat, int swing);
 
+// Where a pattern of 16 steps of a 16th, forward, that began on beat 0 is at the end of this block of `tr`: computed from the clock's place
+// alone, so the clock may jump. What the modules that follow the step sequencer follow in a host (Engine::play_clock).
+SeqPos seq_pos_at(const Transport &tr, int frames);
+
 // What the two sequencers share. A subclass holds the pattern and plays it.
 class StepSeq {
 public:

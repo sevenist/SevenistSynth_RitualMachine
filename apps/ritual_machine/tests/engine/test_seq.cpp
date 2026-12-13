@@ -30,7 +30,7 @@ struct SeqBench {
     std::vector<Ev> ev;
     explicit SeqBench(int bpm = 120) {
         seq.clear();
-        tr.bpm = bpm;
+        tr.mbpm = 1000 * bpm;
         tr.inc_q32 = (static_cast<uint64_t>(bpm) << 32) / (60ull * static_cast<uint64_t>(kSampleRate));
         set.run = 1;
     }

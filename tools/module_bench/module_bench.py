@@ -21,7 +21,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, ".pio", "build", "qemu")
-PIO = r"C:\.platformio"
+PIO = r"C:\.platformio" if os.name == "nt" else os.environ.get("PLATFORMIO_CORE_DIR", os.path.expanduser("~/.platformio"))
+EXE = ".exe" if os.name == "nt" else ""
 
 LINE = re.compile(r"\[MB\] mod (\d+) (\S+) (voice|global) (q15|f32) def (\d+) driven (\d+) modramp (\d+) modslow (\d+) start (\d+) "
                   r"fast (\d+) spill (\d+) silent (\d) sum ([0-9a-f]+)")
@@ -32,8 +33,8 @@ CALIB = re.compile(r"\[MB\] calib nop1024 (\d+)")
 def find_qemu(given):
     if given:
         return given
-    pats = [os.path.expanduser("~/.espressif/tools/qemu-xtensa/*/qemu/bin/qemu-system-xtensa.exe"),
-            os.path.expanduser("~/.espressif/tools/qemu-xtensa/qemu/bin/qemu-system-xtensa.exe")]
+    pats = [os.path.expanduser("~/.espressif/tools/qemu-xtensa/*/qemu/bin/qemu-system-xtensa" + EXE),
+            os.path.expanduser("~/.espressif/tools/qemu-xtensa/qemu/bin/qemu-system-xtensa" + EXE)]
     for p in pats:
         hits = sorted(glob.glob(p))
         if hits:
@@ -49,7 +50,7 @@ def make_image():
     out = os.path.join(BUILD, "flash_qemu.bin")
     if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(fw):
         return out
-    esptool = os.path.join(PIO, "penv", "Scripts", "esptool.exe")
+    esptool = os.path.join(PIO, "penv", "Scripts" if os.name == "nt" else "bin", "esptool" + EXE)
     parts = ["0x0", os.path.join(BUILD, "bootloader.bin"), "0x8000", os.path.join(BUILD, "partitions.bin")]
     if boot_app0:
         parts += ["0xe000", boot_app0[0]]
@@ -201,7 +202,7 @@ def main():
     ap.add_argument("--max", action="store_true", help="also each value at its extremes (slow)")
     ap.add_argument("--save", help="write the results (JSON)")
     ap.add_argument("--baseline", help="compare with a saved run")
-    ap.add_argument("--qemu-bin", help="qemu-system-xtensa.exe")
+    ap.add_argument("--qemu-bin", help="qemu-system-xtensa" + EXE)
     ap.add_argument("--qemu-args", default="-m 4M", help="more QEMU arguments (default -m 4M: 4 MB of PSRAM)")
     ap.add_argument("--shift", type=int, default=5, help="QEMU -icount shift: 2^shift ns an instruction (5: ~1.3 counts an instruction)")
     ap.add_argument("--timeout", type=float, default=900)

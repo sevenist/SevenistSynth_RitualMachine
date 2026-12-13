@@ -22,6 +22,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,9 +99,10 @@ def tests():
 
 # ---------------------------------------------------------------- the Studio's node list
 def studio_nodes(name):
-    out = os.path.join(os.environ.get("TEMP", "."), "module_costs_nodes_%s.txt" % name.replace(" ", "_"))
+    out = os.path.join(tempfile.gettempdir(), "module_costs_nodes_%s.txt" % name.replace(" ", "_"))
     env = dict(os.environ)
-    env["PATH"] = "C:\\msys64\\ucrt64\\bin;" + env.get("PATH", "")
+    if os.name == "nt":
+        env["PATH"] = "C:\\msys64\\ucrt64\\bin;" + env.get("PATH", "")     # SDL2.dll
     r = subprocess.run([STUDIO, "--preset", "Cost/" + name, "--ritual-cost", out], capture_output=True, text=True, env=env)
     if r.returncode != 0:
         return None

@@ -42,8 +42,8 @@ if (-not $NoSamples -and (Test-Path samples_src)) {
 }
 # The card layout (hal/hal_storage.h, STORAGE_FOLDERS) and the samples in system\samples: on the simulator's card sdcard\ always, on a real card with -Sd.
 function Sync-Card([string]$root) {
-    foreach ($d in @("system", "system\samples", "system\config", "import", "presets")) { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
-    $dest = Join-Path $root "system\samples"
+    foreach ($d in @("system", "system/samples", "system/config", "import", "presets")) { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
+    $dest = Join-Path $root "system/samples"
     $n = 0
     foreach ($f in Get-ChildItem samples -Filter *.smp -ErrorAction SilentlyContinue) {
         $t = Join-Path $dest $f.Name
@@ -60,7 +60,7 @@ if ($Sd) {
 }
 
 # ---- UI sprites: assets/UI_Sprites/{8,16,24,64}/*.png -> src/core/ui_sprites_gen.c/.h (rewritten only when they change) ----
-$py = "C:\.platformio\penv\Scripts\python.exe"           # the PlatformIO Python (never a bare python: see CONTINUE.md, traps)
+$py = $PioPython           # the PlatformIO Python (never a bare python: see CONTINUE.md, traps)
 if (Test-Path $py) {
     & $py "$fw/tools/gen_ui_sprites.py"
     if ($LASTEXITCODE -ne 0) { Write-Host "Some UI sprites could not be converted (see above)" -ForegroundColor Yellow }
@@ -73,7 +73,7 @@ $cSrc   = @(Get-ChildItem src/core/*.c) + @(Get-ChildItem src/app/*.c) + @(Get-C
 $cppSrc = @(Get-EngineSources) + @(Get-ChildItem src/platform/engine/*.cpp) +
           @(Get-ChildItem src/platform/$Platform/*.cpp -ErrorAction SilentlyContinue)
 
-$flags = @("-O2", "-DPLATFORM_$($Platform.ToUpper())", "-Isrc", "-I$fw", "-I$u8g2/csrc", "-IC:/msys64/ucrt64/include/SDL2", "-I$lib/minimp3") + $simBoard.Flags
+$flags = @("-O2", "-DPLATFORM_$($Platform.ToUpper())", "-Isrc", "-I$fw", "-I$u8g2/csrc", "-I$lib/minimp3") + $SdlFlags + $simBoard.Flags
 if ($Display -match '^(\d+)x(\d+)$') { $flags += @("-DDISPLAY_WIDTH=$($Matches[1])", "-DDISPLAY_HEIGHT=$($Matches[2])") }
 if ($Defs) { $flags += @($Defs -split '\s+' | Where-Object { $_ }) }
 

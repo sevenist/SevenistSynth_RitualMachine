@@ -19,7 +19,7 @@ if (-not $exe) { Write-Host "Nothing built for '$App' on the board '$Board' yet:
 $newer = Get-ChildItem "$dir/build/$base.exe", "$dir/build/${base}_*.exe" -ErrorAction SilentlyContinue |
     Where-Object { $_.BaseName -ne $name -and $_.BaseName -notmatch '_new$' -and $_.LastWriteTime -gt $exe.LastWriteTime.AddMinutes(1) } | Select-Object -First 1
 if ($newer) { Write-Host "Note: $($exe.Name) is older than $($newer.Name): build this board again if the code changed (.\build.ps1 -App $App -Board $Board)" -ForegroundColor Yellow }
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH      # SDL2.dll and the compiler's runtime DLLs
+. "$PSScriptRoot/framework/tools/host_env.ps1"      # (Windows: SDL2.dll and the compiler's runtime DLLs on PATH)
 Push-Location $dir
 try { & $exe.FullName @args } finally { Pop-Location }
 exit $LASTEXITCODE

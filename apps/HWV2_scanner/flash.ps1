@@ -5,9 +5,12 @@
 #   .\flash.ps1 -Erase     erase the whole flash first
 #   .\flash.ps1 -Loop      flash one board after another: Enter flashes the next, Ctrl+C stops
 param([switch]$Erase, [switch]$Loop)
-$wlink   = "C:\.platformio\packages\tool-wlink\wlink.exe"
-$objcopy = "C:\.platformio\packages\toolchain-riscv\bin\riscv-wch-elf-objcopy.exe"
-$build   = Join-Path $PSScriptRoot ".pio\build\HWV2_scanner"
+. "$PSScriptRoot/../../framework/tools/host_env.ps1"
+$exe     = if ($HostIsWindows) { ".exe" } else { "" }
+$wlink   = "$PioHome/packages/tool-wlink/wlink$exe"
+$objcopy = "$PioHome/packages/toolchain-riscv/bin/riscv-wch-elf-objcopy$exe"
+if (-not (Test-Path $objcopy)) { $objcopy = $objcopy -replace "riscv-wch-elf", "riscv32-wch-elf" }      # (its name since GCC 15)
+$build   = Join-Path $PSScriptRoot ".pio/build/HWV2_scanner"
 $elf     = Join-Path $build "firmware.elf"
 $bin     = Join-Path $build "firmware.bin"
 

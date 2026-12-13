@@ -2,6 +2,83 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: FM's voice as a modulation target in RITUAL
+
+- **A modulator or a motion sequencer's lane can drive FM's voice** (its pitch, its feedback, each operator's level and ratio: the Ritual Machine's
+  ADR-058), in the plugin and in `studio.exe`: dropped onto the voice, or by its handle and a menu. Its depth is in the inspector, as any other's.
+- One made on the board is shown ("> OP3 Lvl"; it said "> --" or "drives nothing"), and a copy of the module keeps it in an FM sound.
+
+## 2026-12-13: Linux
+
+- **Send** works on Linux (`/dev/ttyACM0`, `/dev/ttyUSB0`). Tried with a simulated board on a virtual port, not yet with a real one.
+- The Studio makes its `presets/` folder when it starts: without it, a fresh clone on Linux did not find `library/`, the exports or the Ritual Machine.
+
+## 2026-12-13: notes held on the computer keyboard (KEYS)
+
+- **In the plugins a click no longer stops them**: the end of each click let go of every key held. They still end when another window takes the keyboard.
+- **A key let go while a menu is open or a name is typed ends its note**, in the plugins and in `studio.exe`: the note stayed on.
+
+## 2026-12-13: the plugins stand on their own
+
+- **`build_plugins.ps1 -Install` installs the core too**, in `%LOCALAPPDATA%\Programs\Common\Sevenist`, beside VST3 and CLAP. It was read from the
+  folder it was built in, which had to stay, and a build alone changed the plugins installed. Step 7 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **The folder of the presets** (`-Apps`) is a line in `Sevenist\apps.txt`, kept by the next installs, no longer written into the plugins.
+- It copies what changed, so a new core goes in with the DAW open. With a plugin in use that must change, it installs nothing and says so.
+- The plugins installed before work until the folder they were built in goes: install once more, with the DAW closed and `-Apps` (it is not kept yet).
+
+## 2026-12-13: a motion sequencer's lanes in RITUAL
+
+- **Its four lanes of 16 steps** are edited in the RITUAL tab, in the plugin and in `studio.exe`: the steps drawn with the mouse, what each lane
+  drives, its depth, Steps / Smooth, one way or both ways. Before, the tab could add one, but it drove nothing. The presets are the board's, as before.
+- Dropped onto a module, or cabled to it by its handle, it drives one of that module's values.
+- `studio.exe` plays the motion too, at 110 BPM: it has no song.
+
+## 2026-12-12: the plugins follow the DAW's song
+
+- **Ritual Machine: a motion sequencer plays with the song**, its 16 steps a bar of 16ths from the song's first beat, from wherever the song starts or
+  loops. It stood still in the plugin before. While the song is stopped it still does, as on the board.
+- **The Glitch's Div** takes the song's tempo, decimals included, in both plugins (a patch's RMGlitch in SynthLab). It was 110 BPM in the Ritual
+  Machine, 120 in SynthLab, and still is in `studio.exe`.
+- The plugins must be installed again (`build_plugins.ps1 -Install`): those installed before show a message in place of the editor with this core.
+  Step 6 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+
+## 2026-12-12: SynthLab as a plugin
+
+- **SynthLab** (VST3 and CLAP): the SOUND and PATCH tabs in the DAW's window, every synth and the Modular synth's patch, the 8 macros as DAW
+  parameters. `build_plugins.ps1` builds, tests and installs both plugins. [README](README.md), "The plugins"; step 5 of
+  [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **Fixed (studio too):** a large patch could lose its last values when it was loaded: one by one they filled the engine's command queue.
+- **Fixed (Ritual Machine plugin):** a new CLAP instance could crash, or send the DAW macro moves nobody made.
+- Undo on the SOUND and PATCH tabs brings the macros' knobs back to the exact place, not to three decimals.
+- `studio.exe --render out.raw --synth N` writes a SynthLab synth's note, as `--ritual-render` does a preset's.
+
+## 2026-12-12: the plugin's macros are DAW parameters
+
+- The Ritual Machine plugin's **12 macros** are automated and recorded by the DAW, under the names of what they drive. Exports faster than
+  real time keep automation and long samples in place. [README](README.md), "The plugin"; step 4 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **Undo on the RITUAL tab brings the macros' knobs back too** (also in `studio.exe`): it restored the values they drive, not their places.
+- The project keeps the macros' places. A project saved before opens with them in the middle.
+- A state the plugin cannot read is refused, and a missing core no longer empties the project's sound.
+
+## 2026-12-12: the Ritual Machine as a plugin (VST3 and CLAP)
+
+- **`build_plugins.ps1`** builds it, `-Test` tests it, `-Install` copies it where the DAWs look ([README](README.md), "The plugin"). The
+  RITUAL tab in the DAW's window, the notes and their velocity from the DAW, the sound in its project. No DAW parameter yet. Step 3 of
+  [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md); the code is in `plugin/`.
+- At 44.1 kHz it plays the samples `studio.exe --ritual-render` writes: the 14 presets of `preset_check.py`, and 161 of the 163 presets
+  of the card. The other two (Hadamard, Spectral) move by themselves from the engine's start; started together, they are equal too.
+- pluginval (level 10) and clap-validator pass. The latter warns that a state it cannot read is refused in silence.
+- `sources.ps1`: the source files and flags `build.ps1` and `build_plugins.ps1` share. `studio.exe` looks and sounds the same.
+
+## 2026-12-12: the studio apart from its window
+
+- **`studio_app.*`** holds the studio: its start, one frame, its sound, its files, the top bar. `main.cpp` keeps the desktop program: the
+  window, the audio output, the command line. Step 1 of the plugins ([docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)); nothing looks or
+  sounds different. `app_set_tabs` shows some of the tabs only.
+- **Fixed:** `--modules` stopped in the middle of its list, and `--null`, `--export` and the error exits ended in an abort: the program
+  left while the sample loader ran. Every exit stops it now.
+- Self-test 9856 checks.
+
 ## 2026-12-04: RITUAL, the 12 macros of a sound
 
 - **M1 to M12**: macros 13 to 16 are the board's own now (its SETUP > GLOBAL), a preset does not have them. A preset's jump views are kept

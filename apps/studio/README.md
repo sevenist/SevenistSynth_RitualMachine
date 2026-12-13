@@ -33,13 +33,47 @@ at the next build.
 .\apps\studio\build\studio.exe --selftest   # the models, the widgets and the window driven by scripted input
 .\apps\studio\build\studio.exe --shot a.png --tab layout --synth 5 [--try] [--auto rows|knobs]   # one frame into a PNG (--tab patch too)
 .\apps\studio\build\studio.exe --shot a.png --tab ritual --preset "name"   # the RITUAL tab with a preset of the simulator's card (patch 3: ADR-054); --note 45 [--secs 1]: that note held, in the scope
+.\apps\studio\build\studio.exe --render a.raw [--synth 2] [--patch my.patch] [--note 57] [--secs 1]   # a SynthLab synth as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
 .\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
-.\apps\studio\build\studio.exe --preset "name" --ritual-send auto      # onto the board over its COM port (auto: the ESP32's USB; or COM16)
+.\apps\studio\build\studio.exe --preset "name" --ritual-send auto      # onto the board over its COM port (auto: the ESP32's USB; or COM16, /dev/ttyACM0)
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```
+
+## The plugins
+
+Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)): **Ritual Machine**, the RITUAL tab, and
+**SynthLab**, the SOUND and PATCH tabs.
+
+```powershell
+.\apps\studio\build_plugins.ps1 -Install    # into %LOCALAPPDATA%\Programs\Common: VST3, CLAP and Sevenist; the first time, rescan in the DAW
+.\apps\studio\build_plugins.ps1 -Test       # their tests (they need build\studio.exe, the presets of preset_check.py make, and open a window)
+```
+
+- **The sound** is saved in the DAW's project. The Ritual Machine's preset buttons work on the simulator's card, as in the studio: the one of the apps
+  folder given with `-Install -Apps "D:\...\apps"` (the first time, this checkout's if none is given; later installs keep it). A sampler's file is named in the project, not kept in it.
+- **SynthLab's project** holds the synth shown, its values and macros, and the Modular synth's patch. What you changed on another synth of the same
+  instance is not kept: use Save as. The file buttons work on the studio's own files (`presets/`), and Save writes the sound the studio and a new
+  instance open with. The LAYOUT tab and the PATCH tab's exports are in `studio.exe` only.
+- **The macros** (the Ritual Machine's 12, SynthLab's 8) are the parameters, named after what they drive ("M1 3 FL Cut +1") or as you named
+  them ("M4 Punch"). The DAW automates them, and records one turned in the
+  editor; while a macro is in your hand its automation waits. Automation makes no Undo step. The DAW sees a macro moved by another
+  macro, a preset or Undo once it rests, if the editor is open.
+- **An export** faster than real time has every automation step and every sample of a Sampler in its place, to the engine's block (0.7 ms).
+  The editor stands still meanwhile. While the DAW plays, a parameter is heard a few milliseconds late (measured: 4, at most 30).
+- **The engine** runs at 44.1 kHz, the board's rate. In a project at another rate the sound is resampled, 0.7 ms late, which the DAW makes up for.
+- **Notes and velocity** come from the DAW (the board plays every note at velocity 100; a rack needs its Velocity module to follow it). Pitch bend,
+  the sustain pedal and aftertouch do nothing.
+- **The song**: the Ritual Machine's motion sequencers follow it (16 steps of a 16th, a bar of 4/4 from its first beat; nothing while it is stopped), and a
+  Glitch's Div takes its tempo, in SynthLab's patches too. SynthLab's PLAY loops keep their own tempo.
+- **Keys**: Space, Ctrl+S and the F keys go to the DAW. KEYS is off at start.
+- There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`Sevenist\studio_core.dll`: the studio, its engines).
+  Beside the core, `apps.txt` names the apps folder of the presets and samples. Every instance of either plugin loads its own copy of the core, from
+  `%TEMP%\Sevenist`. The folder they were built in is not needed once they are installed.
+- **A new version:** `-Install` again. It copies what changed. When only the core did, the DAW can stay open: the next instance has it. When a plugin
+  that is in use changed, it installs nothing and asks to close the DAW.
 
 ## Controls
 
@@ -252,6 +286,12 @@ The status line at the bottom says what the control under the pointer is and wha
 - **Values:** the selected module's as knobs (drag, wheel, arrows; double click or Ctrl+click: default; right click: menu); a
   modulator's depth in its target's unit. The amp is a Gain and an envelope on its Lvl (New has one). With nothing selected: the
   help, and what the rack holds.
+- **A motion sequencer's lanes:** select it (MS): its four lanes of 16 steps show in place of the knobs. A click on a step turns it on or
+  off, a drag draws the steps' values (5 % at a time, with Shift 1 %), the wheel moves one; with the keys: left / right, up / down, Enter. A
+  lane's button picks what it drives (a module, then one of its values: the ones the board's lanes can move); or drop the sequencer, or the
+  square on its edge, onto that module. Then its depth, Steps or Smooth (held, or gliding to the next step that is on), `+ / -` (50 % changes
+  nothing) or `+` (0 % changes nothing). The line is what the lane gives, the lit step the one that plays. `studio.exe` plays the steps
+  all the time, as 16ths at 110 BPM; a plugin with the song; the board at its sequencer's rate and length.
 - **Para and Env trig** (beside the selected module's name, and in its menu): Para runs the module once on the voices' sum, and what
   it feeds too. With Para on, Env trig says how the envelopes that run once from there on follow the keys: Legato, the first key
   starts them and added keys do not; Retrig, every new key restarts them. The board's map menu has the same two.
@@ -307,8 +347,8 @@ Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/
 - The board reads a synth's sound (SynthLab, `synthlab/sounds/<Synth>.sound`: one per synth, its values; not its macros yet), not
   the layouts.
 - One layout per synth. Undo lives while the studio runs (it is not saved).
-- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); a motion
-  sequencer's lanes and steps are edited on the board (its module's values here); FM and Strings values on the board.
+- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); FM and
+  Strings values are edited on the board; a motion sequencer plays 16 steps of a 16th here, whatever the board's sequencer is set to.
 - The layout's drawing (`layout_draw`) uses u8g2 and the device's 5x7 font only, so the board could use it as it is.
 - Patches: a modulation moves its value once a block (32 samples), by its source's mean; audio-rate modulation goes through
   inputs (an Osc's Pitch and FM, a VCA's CV). A change of modules or cables rebuilds the voices (a note that sounds is cut). The

@@ -28,6 +28,10 @@ namespace mod {
 // Adds every type of `reg` that can be hosted (see above) to the catalog. Call once, before patches are read. Returns the number added.
 int register_engine_modules(const sc::Registry &reg);
 
+// The machine clock's tempo for the hosted modules (the Glitch's Div), thousandths of a BPM: 120 BPM until it is called. On the audio
+// thread, between two blocks.
+void engine_tempo(int mbpm);
+
 bool is_engine_module(const ModuleDef *d);                  // an "RM" entry: d->engine is the engine type's name
 int32_t engine_raw_value(const ModuleDef *d, int param, float v);   // value `param` at v (as shown) in the engine's own units
 const char *engine_param_name(const ModuleDef *d, int param);       // its name in the engine (the export uses it)

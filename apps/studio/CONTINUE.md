@@ -5,6 +5,22 @@ its decisions in framework/docs/DESIGN.md ADR-049 and its addenda. The library's
 environment are in the root [CONTINUE.md](../../CONTINUE.md). The session notes this file held until 2026-12-01 are in git history
 (`git log -p apps/studio/CONTINUE.md`).
 
+## Plugins (2026-12-12, branch `studio-plugin`)
+
+The plan and its steps: [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md). The branch lives in its own worktree (`../studio-plugin`
+beside the main checkout, `lib/` copied into it), because the sequencer modes are built in the main one.
+
+Steps 3 to 6 and the motion sequencer's lanes tried in Bitwig by the user, 2026-12-13: "all working".
+
+- [x] Step 1, the studio apart from its window (`studio_app.*`). **Not tried by hand by the user.**
+- [x] Step 2, notes from the audio thread (`Engine::play_note_on` ..., `framework/engine/core/engine.h`).
+- [x] Step 3, the Ritual Machine plugin (`plugin/`, `build_plugins.ps1`).
+- [x] Step 4, the 12 macros as DAW parameters.
+- [x] Step 5, the SynthLab plugin (`plugin/config_synthlab.h`).
+- [x] Step 6, the DAW's clock (`Engine::play_clock`). The motion's rate (16ths) and length (16) are fixed in the plugin: on the board they are the sequencer's.
+- [x] Step 7, the core installed with the plugins (`Sevenist\studio_core.dll`, `apps.txt`). Plugins installed before it load the core of the checkout
+      they were built in: install once more before this worktree is removed. Installed and tried by the user, 2026-12-13.
+
 ## Session todo (updated 2026-12-01)
 
 **Next: the modular environment's changes** (the user, 2026-12-01: "let's tidy a bit then start on the modular modifications wanted";
@@ -26,8 +42,10 @@ the modular environment".
       first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
       middle (it scrolls, the view follows the selection).
 - [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
+- [x] FM's voice as a modulation target in RITUAL (2026-12-13; only the rack's `rack_target*` functions: Strings' follow when the rack has them). **Not tried by the user yet.**
 - [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
-- [ ] The motion sequencer's lanes and steps in RITUAL; a sampler's file picked from the card's library.
+- [x] The motion sequencer's lanes and steps in RITUAL (2026-12-13), tried by the user in the plugin.
+- [ ] A sampler's file picked from the card's library.
 - [ ] My other RITUAL choices, not confirmed: a new macro destination 30 % wide around the value; Random leaves the oscillators' Out
       alone; undo per document (a synth, the preset), 200 steps, not saved.
 

@@ -216,3 +216,40 @@ TEST(motion_sequencer_in_the_rack_moves_the_filter_in_time) {
     std::printf("    sequencer stopped: roughness %.0f (neutral cutoff)\n", idle);
     CHECK(idle < bright && idle > dark * 0.5);
 }
+
+// A host's clock (Engine::play_clock, a plugin's song): the lanes as the step sequencer plays them when both start on beat 0, at once in their
+// place wherever the song goes, nothing while it stands still.
+TEST(motion_follows_the_clock_of_a_host) {
+    int v[16];
+    for (int i = 0; i < 16; i++) v[i] = (i * 37) % 101;
+    const int blocks = DspRig::blocks_for(3.0);
+    for (bool linear : {false, true}) for (int bpm : {97, 120, 240}) {
+        const MotionBlob b = blob_with(v, linear ? 0x9249u : 0xFFFFu, linear, linear);
+        MsBench a(b, bpm), h(b, bpm);
+        a.start();
+        const std::vector<double> want = a.run(3.0);
+        std::vector<double> got;
+        const uint64_t inc = (static_cast<uint64_t>(bpm) << 32) / (60ull * static_cast<uint64_t>(kSampleRate));
+        for (int k = 0; k < blocks; k++) {
+            h.rig.eng.play_clock(true, 1000 * bpm, inc * static_cast<uint64_t>(k) * kBlock);
+            h.rig.run(1, &got);
+        }
+        CHECK(want == got);
+    }
+
+    const MotionBlob b = blob_with(v, 0xFFFF, false, false);
+    MsBench m(b);
+    const auto at = [&](double beat, bool running = true) {                  // the lane at the end of the second block there
+        std::vector<double> y;
+        for (int k = 0; k < 2; k++) {
+            m.rig.eng.play_clock(running, 123456, static_cast<uint64_t>(beat * 4294967296.0));
+            m.rig.run(1, &y);
+        }
+        return y.back();
+    };
+    for (double beat : {0.1, 1001.6, 2.3, 3.9, 0.4, 70000.85})
+        CHECK_NEAR(at(beat), v[static_cast<int>(std::fmod(beat, 4.0) * 4)] * 327.67, 2);
+    CHECK_EQ(at(2.3, false), 0);
+    CHECK_EQ(m.rig.eng.transport_running(), false);
+    CHECK_NEAR(at(2.3), v[9] * 327.67, 2);
+}

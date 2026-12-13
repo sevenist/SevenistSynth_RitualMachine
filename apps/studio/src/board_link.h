@@ -1,16 +1,16 @@
 #pragma once
-// The board on a COM port (RITUAL's Send): the sound being edited, sent to a Ritual Machine over its USB serial port as its own preset
+// The board on a serial port (RITUAL's Send): the sound being edited, sent to a Ritual Machine over its USB serial port as its own preset
 // text (the board's dev command `pput`: written to its card as presets/<name>.preset, then loaded as its PRESETS page loads one). The
 // board needs a firmware with -DDEV_SERIAL_CMD from 2026-12-02 on. The port is opened with DTR and RTS low (no reset), only while
-// sending: a serial monitor can hold it the rest of the time (not both at once). Windows only (elsewhere: no ports, Send says so).
+// sending: a serial monitor can hold it the rest of the time (not both at once).
 #include <string>
 #include <vector>
 
 namespace studio::board {
 
 struct Port {
-    std::string name;       // "COM16"
-    std::string desc;       // what Windows calls it ("USB Serial Device (COM16)")
+    std::string name;       // "COM16"; on Linux "/dev/ttyACM0"
+    std::string desc;       // what the system calls it ("USB Serial Device (COM16)")
     bool esp = false;       // the ESP32-S3's own USB (VID 303A): the board's console
 };
 

@@ -3,7 +3,7 @@
 //
 // Threading contract (ADR-024):
 //   [CONTROL] load(), gc(), set_param(), set_blob(), note_on(), note_off(), all_notes_off()   -- one control thread
-//   [AUDIO]   render()                                                                       -- one audio thread, never allocates
+//   [AUDIO]   render(), play_note_on(), play_note_off(), play_all_off(), play_clock()        -- one audio thread, never allocates
 // The control calls that touch sounding state do not touch it: they post a command into a lock-free ring that
 // render() drains at the start of every block. load() compiles a new plan on the control thread and publishes it
 // with one atomic pointer; render() switches to it at the next block start and applies, at that moment, the new
@@ -98,6 +98,18 @@ public:
     bool preview(int slot);
 
     void render(q15 *l, q15 *r);                        // [AUDIO] exactly kBlock frames
+    // [AUDIO] notes that come on the audio thread itself (a plugin: its host gives them with the audio), between two render() calls: the
+    // next block plays them. The command ring has one producer, the control thread: note_on() from here would be a second one. What the
+    // control thread posted before (a new graph, the voice mode, all notes off) is applied first, so a note played after it stands.
+    // Both threads may play notes. As with note_on(), a note let go before a block was rendered (blocks() has not moved) never sounds.
+    void play_note_on(int note, int velocity127 = 100);
+    void play_note_off(int note);
+    void play_all_off();
+    // [AUDIO] the clock of a host (a plugin's song): before every render(), where the block starts, in beats (Q32) of the song, and the tempo in
+    // thousandths of a BPM. It may jump (a loop, another place in the song). From the first call on the modules that follow the step
+    // sequencer (MotionSeq) follow the song instead: 16 steps of a 16th, a bar, from beat 0 (seq_pos_at). Not beside set_transport() or the
+    // step sequencers, which count from where they started.
+    void play_clock(bool running, int mbpm, uint64_t beat_q32);
     int active_voices() const;
 
 #ifdef ENGINE_PROFILE
@@ -132,6 +144,8 @@ private:
     void run(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx);
     int alloc_voice(int note, int copy);
     void apply(const Command &c);                       // [AUDIO]
+    void take_posted();                                 // [AUDIO] the plan that waits, then the commands
+    void set_clock(bool running, int mbpm);             // [AUDIO]
     void do_note_on(int note, int velocity127);
     void do_note_off(int note);
     void mono_play(int note, q15 velocity);             // [AUDIO] start / retrigger / retarget the single voice
@@ -163,6 +177,7 @@ private:
     uint64_t dyn_fast_ = ~0ull;                         // ADR-050: the Rate::Dynamic nodes (bit = node index) whose last block was fast
     std::atomic<uint64_t> time_{0};
     Transport tr_;                                      // audio thread
+    bool hosted_ = false;                               // play_clock() was called
     bool click_on_ = false;
     uint32_t click_ph_ = 0, click_inc_ = 0;             // the metronome click: a sine burst ...
     int32_t click_env_ = 0;                             // ... with a fast decay (q15)

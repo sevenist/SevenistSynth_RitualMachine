@@ -1,5 +1,5 @@
 #pragma once
-// The studio's state and the parts of its window. main.cpp: the window, the loop, the top bar, notes, files. tab_sound.cpp: the values as
+// The studio's state and the parts of its window. studio_app.cpp: the start, the frame, the top bar, notes, files. tab_sound.cpp: the values as
 // knobs and the macros. tab_layout.cpp: the arrangement editor.
 #include <string>
 #include <vector>
@@ -7,6 +7,7 @@
 #include "layout.h"
 #include "macros.h"
 #include "modular/patch.h"
+#include "synth.h"
 #include "ui/widgets.h"
 
 namespace studio {
@@ -17,13 +18,13 @@ constexpr int kMinW = 800, kMinH = 480, kMaxW = 2040, kMaxH = 1280;
 extern int g_w, g_h;
 constexpr int kBarH = 24, kStatusH = 14;
 
-enum Tab { kTabSound, kTabLayout, kTabPatch, kTabRitual };
+enum Tab { kTabSound, kTabLayout, kTabPatch, kTabRitual, kTabs };     // (kTabs: how many)
 enum DndKind { kDndMacro = 1, kDndParam, kDndTitle, kDndModule, kDndJack, kDndRmType, kDndRmTile, kDndRmOut, kDndRmMacro };
 
 // Widget id families (WG_ID(family, index)).
 enum Family { F_BAR = 1, F_KNOB, F_MACRO, F_HANDLE, F_DEST, F_DEST_X, F_DEST_ED, F_MACRO_ED, F_KIND, F_LAYOUT_BTN, F_PREVIEW, F_LIST, F_INSPECT,
               F_PALETTE, F_NODE, F_JACK, F_PROW, F_PATCH_BTN, F_CANVAS, F_PINSP, F_PMENU, F_FILE,
-              F_RM_PAL, F_RM_TILE, F_RM_OUT, F_RM_KNOB, F_RM_INSP, F_RM_MACRO, F_RM_HANDLE, F_RM_DEST, F_RM_FILE, F_RM_MENU, F_RM_GEN, F_KNOB_MENU, F_RM_SCOPE };
+              F_RM_PAL, F_RM_TILE, F_RM_OUT, F_RM_KNOB, F_RM_INSP, F_RM_MACRO, F_RM_HANDLE, F_RM_DEST, F_RM_FILE, F_RM_MENU, F_RM_GEN, F_KNOB_MENU, F_RM_SCOPE, F_RM_LANE };
 
 // What the keyboard types into (st.editing): a macro's name, the patch's, a layout element's text, the sound's name.
 enum EditWhat { kEditMacro = 0, kEditPatch = 1, kEditElText = 2, kEditSound = 3, kEditNode = 4, kEditGroup = 5, kEditPreset = 6, kEditPresetAs = 7 };   // kEditGroup: edit_node = a group's id (> 0) or a selector's (-id)
@@ -73,6 +74,7 @@ struct State {
     // playing
     int octave = 0, last_note = 48, hold_note = -1;
     bool keys_on = true;                        // KEYS: the computer keyboard plays notes (F4)
+    bool plugin = false;                        // in a DAW (apps/studio/plugin): Space, Ctrl+S and the F keys are the DAW's, the hints do not name them
     float volume = 0.7f;
     char message[128] = {};
     int message_frames = 0;
@@ -85,11 +87,13 @@ Macro &cur_macro();
 Layout &cur_layout();
 void message(const char *fmt, ...);
 void mark_dirty();
+struct HoldValues { HoldValues() { synth_hold_values(true); } ~HoldValues() { synth_hold_values(false); } };    // a sound read: its values sent once
 float value_norm(int param);                    // the selected synth's value as its knob's position
 void set_value_norm(int param, float n);
 
 void run_frame(wg_ctx_t &c, const wg_input_t &in);     // one frame of the window: input, drawing
 void draw_sound(wg_ctx_t &c, gui_rect_t area);
+unsigned sound_macros_turned();                  // as ritual_macros_turned: the SOUND tab's
 void draw_layout(wg_ctx_t &c, gui_rect_t area);
 void draw_patch(wg_ctx_t &c, gui_rect_t area);
 void draw_ritual(wg_ctx_t &c, gui_rect_t area);
@@ -105,6 +109,7 @@ void ritual_revert();                            // back to the preset as it is 
 gui_rect_t ritual_rect(int what, int index);
 const std::vector<int> &ritual_selection();
 int ritual_macro_selected();
+unsigned ritual_macros_turned();                 // the macros turned by hand since the last call, a bit each (a plugin: the DAW records them)
 // The values' clipboard (the system's): a knob's value as text, and a value read back (false: the clipboard holds none).
 void copy_value(const char *label, const char *shown, float norm);
 bool paste_value(float &norm);

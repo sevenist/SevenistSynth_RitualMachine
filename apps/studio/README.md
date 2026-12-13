@@ -37,7 +37,7 @@ at the next build.
 .\apps\studio\build\studio.exe --preset "name" --ritual-text t.txt     # the preset as RITUAL reads it (its text written back)
 .\apps\studio\build\studio.exe --preset "name" --ritual-render a.raw [--note 57] [--secs 1]   # as it plays: a note held, the left channel
 .\apps\studio\build\studio.exe --preset "name" --ritual-cost c.txt     # its graph's nodes and the CPU estimate (rack_cost.h)
-.\apps\studio\build\studio.exe --preset "name" --ritual-send auto      # onto the board over its COM port (auto: the ESP32's USB; or COM16)
+.\apps\studio\build\studio.exe --preset "name" --ritual-send auto      # onto the board over its COM port (auto: the ESP32's USB; or COM16, /dev/ttyACM0)
 .\apps\studio\build\studio.exe --export synth|engine|patch [--patch my.patch]   # the PATCH tab's exports, of the saved Modular patch (or that file)
 .\apps\studio\build\studio.exe --null Kick [--patch my.patch]   # how close a patch is to a SynthLab synth (default: its rebuild in library/)
 ```

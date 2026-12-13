@@ -6,7 +6,7 @@
 # An app's tests that need the engine with its own code (a rack, a sequencer pattern) live with the app: apps/<name>/tools.
 param([int]$Sr = 48000, [int]$Block = 32, [switch]$Matrix, [string]$Filter = "", [string]$Defs = "")
 $ErrorActionPreference = "Continue"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+. "$PSScriptRoot/host_env.ps1"
 $fw = "."                               # the library: the commands run in framework/, with relative paths (no folder name on the
 Push-Location (Join-Path $PSScriptRoot "..")    # command line, so the repo can move and the line stays short)
 try {
@@ -18,7 +18,7 @@ $cpp = @(Get-ChildItem "$fw/tests/*.cpp" | Resolve-Path -Relative) + @(Get-Child
 $cpp += @("$fw/modular/catalog.cpp", "$fw/modular/patch.cpp", "$fw/modular/engine_modules.cpp")
 
 function Run-One($sr, $block) {
-    $out = ".\$outDir\engine_tests_${sr}_${block}.exe"
+    $out = "./$outDir/engine_tests_${sr}_${block}.exe"
     if (Test-Path $out) { Remove-Item $out }
     $log = Join-Path $env:TEMP "fw_engine_build.log"
     $ccArgs = @("-std=c++17", "-O2", "-pthread", "-Wall", "-Wextra", "-Wconversion", "-Wno-sign-conversion", "-Wno-unused-parameter", "-fno-exceptions", "-fno-rtti",

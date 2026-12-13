@@ -4,12 +4,12 @@
 #   .\tools\host\build_ui_shots.ps1 -Out D:\somewhere  another folder
 param([string]$Out = "")
 $ErrorActionPreference = "Continue"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+. "$PSScriptRoot/../../../../framework/tools/host_env.ps1"
 $u8g2 = "../../lib/u8g2"
 $fw = "../../framework"
 Push-Location (Join-Path $PSScriptRoot "../..")
 try {
-if (-not $Out) { $Out = Join-Path (Resolve-Path "../..") "aseprite\screens" }
+if (-not $Out) { $Out = Join-Path (Resolve-Path "../..") "aseprite/screens" }
 New-Item -ItemType Directory -Force build, $Out | Out-Null
 $src = @("tools/host/ui_shots.c") + @(Get-ChildItem src/core/*.c, src/app/*.c, $fw/ui/*.c | Resolve-Path -Relative) +
        @("$fw/boards/hwv1/hwv1_controls.c", "$fw/boards/hwv2/hwv2_controls.c", "$fw/boards/desktop/panel_controls.c") + @(Get-ChildItem $u8g2/csrc/*.c | Resolve-Path -Relative)
@@ -24,6 +24,6 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path $exe)) {
     Write-Host "ui_shots build FAILED" -ForegroundColor Red
     exit 2
 }
-& ".\$exe" $Out
+& "./$exe" $Out
 exit $LASTEXITCODE
 } finally { Pop-Location }

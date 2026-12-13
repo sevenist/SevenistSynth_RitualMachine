@@ -12,10 +12,10 @@ $ErrorActionPreference = "Stop"
 if ($Apps -and -not $Install) { Write-Host "-Apps goes with -Install" -ForegroundColor Red; exit 1 }
 if ($Apps) { $Apps = (Resolve-Path $Apps).Path -replace '\\', '/' }
 $cplugCommit = "b8b964b805fae6728203a05782d90bb4d39f6696"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 Push-Location $PSScriptRoot
 try {
     . ../../framework/tools/sim_build.ps1
+    if (-not $HostIsWindows) { Write-Host "The plugins are for Windows: build them there" -ForegroundColor Red; exit 1 }
     . ./sources.ps1                     # $cSrc, $cppSrc, $flags, $libs
     $out = "build/plugins"
     if ($Clean -and (Test-Path $out)) { Remove-Item -Recurse -Force $out }

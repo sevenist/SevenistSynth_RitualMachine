@@ -20,6 +20,7 @@ import argparse
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,7 +91,8 @@ def make():
 def studio(name, work):
     txt, raw = os.path.join(work, "studio.txt"), os.path.join(work, "studio.raw")
     env = dict(os.environ)
-    env["PATH"] = "C:\\msys64\\ucrt64\\bin;" + env.get("PATH", "")
+    if os.name == "nt":
+        env["PATH"] = "C:\\msys64\\ucrt64\\bin;" + env.get("PATH", "")     # SDL2.dll
     r = subprocess.run([STUDIO, "--preset", name, "--ritual-text", txt, "--ritual-render", raw, "--note", str(NOTE), "--secs", "1.6"],
                        capture_output=True, text=True, env=env)
     if r.returncode != 0:
@@ -228,7 +230,7 @@ def check(args):
     import serial_test as st
     if not os.path.exists(STUDIO):
         sys.exit("no Studio at %s: build it (apps/studio/build.ps1)" % STUDIO)
-    work = os.path.join(os.environ.get("TEMP", "."), "preset_check")
+    work = os.path.join(tempfile.gettempdir(), "preset_check")
     os.makedirs(work, exist_ok=True)
     port = st.Port(args.port, 115200, None)
     rows, failed = [], 0

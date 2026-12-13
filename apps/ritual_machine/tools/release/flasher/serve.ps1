@@ -4,7 +4,8 @@
 #   .\tools\release\flasher\serve.ps1 -Version beta-2.0  that one
 # Online the same page is built by .github/workflows/flasher.yml from the newest GitHub release (BUILDING.md, "The web installer").
 param([string]$Version = "", [int]$Port = 8000)
-$py = "C:\.platformio\penv\Scripts\python.exe"           # its Python, for http.server only; never pio from here
+. "$PSScriptRoot/../../../../../framework/tools/host_env.ps1"
+$py = $PioPython           # PlatformIO's Python, for http.server only; never pio from here
 $app = Join-Path $PSScriptRoot "../../.."
 $release = Join-Path $app "build/release"
 $site = Join-Path $app "build/flasher_site"

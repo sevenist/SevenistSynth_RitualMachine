@@ -9,7 +9,6 @@ $ErrorActionPreference = "Stop"
 $name = "template"                      # the program: build/<name>.exe (tools/new_project.ps1 sets it)
 $fw = "../../framework"                 # the library
 $u8g2 = "../../lib/u8g2"                # the display library (third-party, not versioned)
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 Push-Location $PSScriptRoot
 try {
     . "$fw/tools/sim_build.ps1"
@@ -20,7 +19,7 @@ try {
     $cppSrc = @(Get-EngineSources) + @(Get-AppMainSources) + @(Get-ChildItem src/*.cpp)        # (the entry point is the library's: framework/app)
     # the library's drawing kit and its desktop board (its window: the board with its screen, the PC keyboard as the keys, SDL audio), and u8g2
     $cSrc = @(Get-UiSources) + @(Get-DesktopBoardSources) + $simBoard.Sources + @(Get-ChildItem $u8g2/csrc/*.c)
-    $flags = @("-O2", "-DPLATFORM_SIM", "-Isrc", "-I$fw", "-I$u8g2/csrc", "-IC:/msys64/ucrt64/include/SDL2") + $simBoard.Flags
+    $flags = @("-O2", "-DPLATFORM_SIM", "-Isrc", "-I$fw", "-I$u8g2/csrc") + $SdlFlags + $simBoard.Flags
     if ($Defs) { $flags += @($Defs -split '\s+' | Where-Object { $_ }) }
     if (-not (Invoke-SimBuild -CSources $cSrc -CppSources $cppSrc -Flags $flags -ObjDir $objDir -Out "build/$name$($simBoard.Suffix).exe")) { exit 1 }
     exit 0

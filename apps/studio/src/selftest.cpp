@@ -1742,7 +1742,12 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     {                                                                   // Send with no board port: refused, with a reason (board_link.h)
         std::string msg;
         CHECK(!board::send_now("", "zz", "patch 3\n", msg) && msg.find("no board port") != std::string::npos, "Send without a port says so (%s)", msg.c_str());
-        for (const board::Port &p : board::ports()) CHECK(p.name.compare(0, 3, "COM") == 0, "a serial port's name (%s)", p.name.c_str());
+#ifdef _WIN32
+        const std::string first = "COM";
+#else
+        const std::string first = "/dev/tty";
+#endif
+        for (const board::Port &p : board::ports()) CHECK(p.name.compare(0, first.size(), first) == 0, "a serial port's name (%s)", p.name.c_str());
     }
     rack_t &r = rm::sound().rack;
     rm::init_sound(rm::sound());

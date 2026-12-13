@@ -32,6 +32,7 @@ without removing instructions does not show there. Check those on the board.
 
 Installing QEMU (Windows): extract `qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-w64-mingw32.tar.xz` from
 github.com/espressif/qemu/releases into `%USERPROFILE%\.espressif\tools\qemu-xtensa\` (the runner looks for
-`qemu\bin\qemu-system-xtensa.exe` there, or pass `--qemu-bin`).
+`qemu\bin\qemu-system-xtensa.exe` there, or pass `--qemu-bin`). On Linux: the same release's `x86_64-linux-gnu` file, into
+`~/.espressif/tools/qemu-xtensa/`.
 
 Host-side exactness of the same kind: `framework/tests/test_exact.cpp` (a checksum per module pinned, default configuration).

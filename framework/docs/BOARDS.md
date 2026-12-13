@@ -52,6 +52,8 @@ C:\.platformio\penv\Scripts\python.exe apps\ritual_machine\tools\board\serial_te
 .\upload.ps1 -Board hwv1 [-Port COM8] [-App template] [-Env hwv1_card_reader] [-BuildOnly]   # the same from the repo root (HWV2 without -Board), with the right pio and a check that the board is there
 ```
 
+On Linux the same two programs are `~/.platformio/penv/bin/pio` and `~/.platformio/penv/bin/python` (made by `tools/setup.ps1`), and a port is `/dev/ttyACM0`.
+
 In VS Code: PlatformIO's own Upload button only appears with the app's folder open (`apps/ritual_machine`, the one that holds
 `platformio.ini`; open `sevenist.code-workspace` and pick `ritual_machine` in PlatformIO's status bar). From the repo root use
 **Terminal > Run Task > "Firmware: upload (Ritual Machine)"** (HWV2; "Firmware: upload HWV1 (Ritual Machine)" for the first prototype;

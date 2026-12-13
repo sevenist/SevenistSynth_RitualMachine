@@ -149,7 +149,11 @@ The user decides and I record the reasoning and move on, without re-litigating:
   endings** (git hides it in the diff): scripted edits read and write back each file's endings (`file <path>` checks).
 - **The repo's folder has a space in its name** (`Sevenist Core`) and can move (it did, 2026-10-14 and 2026-10-28): the scripts pass
   paths relative to the app's folder and quote them. A script not run since a move may still fail on the space. Still absolute: the
-  toolchains (`C:\msys64\ucrt64`, `C:\.platformio`).
+  toolchains (`C:\msys64\ucrt64`, `C:\.platformio`), in `framework/tools/host_env.ps1` (and Linux's places).
+- **Linux** (2026-12-13): the same scripts in `pwsh` (BUILDING.md, "Before the first build"). File names are case-sensitive there, and
+  `missing_folder/../file` does not open. `pwsh -File test.ps1 -Suite ui,engine` gets the list as one word (Windows too): type it inside
+  `pwsh`. The Filter's and the Reverb's pinned checksums differ from Windows' (`framework/tests/test_exact.cpp` has both): after a
+  change that is meant to move one, pin it again on both.
 - `apps/ritual_machine/src/platform/engine/engine_synth.h` is included from C: no default arguments, no C++ in it.
 - An `SC_HOT` function in a class template is instantiated once per template argument, every copy in internal RAM: keep a hot function
   out of templates. An `asm` statement inside a loop stops GCC from using the zero-overhead LOOP (write such loops whole in assembly,

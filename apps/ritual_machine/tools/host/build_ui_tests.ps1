@@ -5,7 +5,7 @@
 # From bash, in apps/ritual_machine: gcc -O1 -Wall -Wno-unused-function -Isrc -I../../framework -I../../lib/u8g2/csrc tests/ui/*.c tools/host/ui_stubs.c src/core/*.c src/app/*.c ../../framework/ui/*.c ../../framework/boards/hwv1/hwv1_controls.c ../../framework/boards/hwv2/hwv2_controls.c ../../framework/boards/desktop/panel_controls.c ../../framework/boards/desktop/sim_board.c ../../lib/u8g2/csrc/*.c -lm -o build/ui_tests.exe
 param([string]$Filter = "", [int]$Height = 128)
 $ErrorActionPreference = "Continue"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+. "$PSScriptRoot/../../../../framework/tools/host_env.ps1"
 $u8g2 = "../../lib/u8g2"                # third-party, at the repo root (not versioned)
 $fw = "../../framework"                 # the library: its HAL headers and its drawing kit (ui/)
 Push-Location (Join-Path $PSScriptRoot "../..")
@@ -29,6 +29,6 @@ if ($p.ExitCode -ne 0 -or -not (Test-Path $out)) {
 }
 $warn = Get-Content $log | Select-String "warning" | Where-Object { $_.Line -notmatch "u8g2" }
 if ($warn) { $warn | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line -ForegroundColor Yellow } }
-if ($Filter) { & ".\$out" $Filter } else { & ".\$out" }
+if ($Filter) { & "./$out" $Filter } else { & "./$out" }
 exit $LASTEXITCODE
 } finally { Pop-Location }

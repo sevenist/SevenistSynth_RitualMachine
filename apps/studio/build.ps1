@@ -10,7 +10,6 @@ param([switch]$Clean, [string]$Defs = "")
 $ErrorActionPreference = "Stop"
 $name = "studio"
 $fw = "../../framework"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 Push-Location $PSScriptRoot
 try {
     . "$fw/tools/sim_build.ps1"

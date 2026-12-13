@@ -3,12 +3,13 @@
 # what to look for: __divsf3 (a float division: the S3 has no instruction for it, each one is a call of dozens of cycles), expf, powf,
 # sinf, log10f ... (hundreds of cycles). None should be left in a sample loop; once a block, or on a change of value, is fine.
 #   .\apps\synthlab\tools\esp32_report.ps1 kick          src/synths/kick.cpp
-# Needs the ESP32 toolchain that PlatformIO installed (C:\.platformio\packages); it runs the compiler only, never pio.
+# Needs the ESP32 toolchain that PlatformIO installed (host_env.ps1: $PioHome); it runs the compiler only, never pio.
 param([Parameter(Mandatory, Position = 0)][string]$Synth)
 $ErrorActionPreference = "Stop"
-$pkgs = "C:/.platformio/packages"
+. "$PSScriptRoot/../../../framework/tools/host_env.ps1"
+$pkgs = "$PioHome/packages"
 $libs = "$pkgs/framework-arduinoespressif32-libs/esp32s3"
-$cxx = "$pkgs/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++.exe"
+$cxx = "$pkgs/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++$(if ($HostIsWindows) { ".exe" })"
 if (-not (Test-Path $cxx)) { Write-Host "No ESP32-S3 compiler at $cxx (PlatformIO installs it with the first firmware build)" -ForegroundColor Red; exit 1 }
 $root = Resolve-Path (Join-Path $PSScriptRoot "../../..")
 $src = Join-Path $PSScriptRoot "../src/synths/$Synth.cpp"

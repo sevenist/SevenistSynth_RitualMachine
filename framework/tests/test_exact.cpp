@@ -17,6 +17,15 @@ uint32_t fnv(uint32_t h, const void *data, size_t n) {
     return h;
 }
 
+// Windows' and Linux's C libraries round the last bit of sinf, expf and expm1f differently. The Filter's and the Reverb's coefficients
+// come from them, so these two have a checksum for each; the others are the same on both. Nudging each libm function by one ulp moves
+// those two checksums and no other (2026-12-13).
+#ifdef _WIN32
+constexpr uint32_t kFilterSum = 0x6125d371u, kReverbSum = 0xffd826bcu;
+#else
+constexpr uint32_t kFilterSum = 0xa1657441u, kReverbSum = 0x175b5eb9u;
+#endif
+
 bool pinned_config() { return kSampleRate == 48000 && kBlock == 32; }
 
 // What drives a module: its inputs a saw plus noise at about -6 dBFS (a different phase per input); the modulation of `mod_param`
@@ -127,7 +136,7 @@ TEST(filter_output_is_bit_for_bit_the_pinned_one) {
     std::printf("    Filter checksum %08x\n", static_cast<unsigned>(h));
     // (re-pinned 2026-11-20: the per-sample sets four per divide, equal to the former 0xefd45209 to float rounding, the output -118 dB from
     // it: tests/test_filter_fmq.cpp)
-    if (pinned_config()) CHECK_EQ(h, 0x6125d371u);
+    if (pinned_config()) CHECK_EQ(h, kFilterSum);
 }
 
 // Osc: every wave and quality, the pitch held, gliding slowly (marked slow) or at audio rate, the pitch, PW and level modulated.
@@ -292,7 +301,7 @@ TEST(reverb_output_is_bit_for_bit_the_pinned_one) {
                                               {RVB_DAMP, 90 * 256}, {RVB_MIX, 20000}}, d);
             }
     std::printf("    Reverb checksum %08x\n", static_cast<unsigned>(h));
-    if (pinned_config() && !ENGINE_REVERB_HALF) CHECK_EQ(h, 0xffd826bcu);              // (as committed on 2026-11-19)
+    if (pinned_config() && !ENGINE_REVERB_HALF) CHECK_EQ(h, kReverbSum);              // (as committed on 2026-11-19)
 }
 
 // The engine's Mix steps (engine.cpp): a graph whose plan has one scaled source, two, three with one muted (gain 0), unity ones, and

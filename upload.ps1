@@ -14,9 +14,9 @@
 # framework/docs/BOARDS.md, "ESP32 firmware").
 param([string]$App = "ritual_machine", [ValidateSet("hwv1", "hwv2")][string]$Board = "hwv2", [string]$Port = "", [string]$Env = "",
       [switch]$BuildOnly, [switch]$Erase, [switch]$Loop)
-$pio = "C:\.platformio\penv\Scripts\pio.exe"
+. "$PSScriptRoot/framework/tools/host_env.ps1"      # $Pio
 $dir = Join-Path $PSScriptRoot "apps/$App"
-if (-not (Test-Path $pio)) { Write-Host "PlatformIO not found at $pio" -ForegroundColor Red; exit 1 }
+if (-not (Test-Path $Pio)) { Write-Host "PlatformIO not found at $Pio (Linux: tools/setup.ps1 installs it)" -ForegroundColor Red; exit 1 }
 if (-not (Test-Path "$dir/platformio.ini")) { Write-Host "No firmware for '$App': $dir/platformio.ini is missing" -ForegroundColor Red; exit 1 }
 if (-not $Env) {
     $ini = [IO.File]::ReadAllText("$dir/platformio.ini")
@@ -33,7 +33,7 @@ Write-Host "apps/$App, environment $Env" -ForegroundColor Cyan
 $pioArgs = @("run", "-d", $dir, "-e", $Env)
 $flash = Join-Path $dir "flash.ps1"
 if (Test-Path $flash) {                             # its own flasher (no serial port): build here, then hand over
-    & $pio @pioArgs
+    & $Pio @pioArgs
     if ($LASTEXITCODE -ne 0 -or $BuildOnly) { exit $LASTEXITCODE }
     $flashArgs = @{}
     if ($Erase) { $flashArgs.Erase = $true }
@@ -52,5 +52,5 @@ if (-not $BuildOnly) {
     $pioArgs += @("-t", "upload")
     if ($Port) { $pioArgs += @("--upload-port", $Port) }
 }
-& $pio @pioArgs
+& $Pio @pioArgs
 exit $LASTEXITCODE

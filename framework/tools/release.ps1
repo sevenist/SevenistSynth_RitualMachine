@@ -5,7 +5,8 @@
 #   if (-not (New-ReleaseSimulator -Name my-app -Version 1.0 -Programs @{ "my-app-sim.exe" = "hwv2" } -Built my_app)) { exit 1 }
 # The Ritual Machine's is apps/ritual_machine/tools/release/make_release.ps1. Both return $true when the file was made.
 
-$ReleasePython = "C:\.platformio\penv\Scripts\python.exe"       # its esptool (merge-bin only) and the demo samples; never pio from here
+. "$PSScriptRoot/host_env.ps1"
+$ReleasePython = $PioPython                                      # its esptool (merge-bin only) and the demo samples; never pio from here
 $ReleaseMsys   = "C:\msys64\ucrt64"                             # the simulator's DLLs and SDL2's licence
 $ReleaseLib    = Split-Path $PSScriptRoot                       # framework/
 
@@ -50,8 +51,8 @@ function New-ReleaseSimulator {
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][System.Collections.IDictionary]$Programs,
           [Parameter(Mandatory)][string]$Built, [hashtable]$BuildArgs = @{}, [System.Collections.IDictionary]$Card = @{}, [string]$Samples = "",
           [string]$Readme = "", [string]$OutDir = "build/release")
+    if (-not $HostIsWindows) { Write-Host "The simulator's zip is for Windows (win64 and its DLLs): make it on Windows, or pass -SkipSimulator" -ForegroundColor Red; return $false }
     . "$ReleaseLib/tools/sim_build.ps1"
-    $env:PATH = "$ReleaseMsys\bin;" + $env:PATH
     $name_ = "$Name-simulator-$Version-win64"
     $stage = "$OutDir/$name_"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }

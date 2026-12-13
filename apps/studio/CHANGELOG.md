@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: Linux
+
+- **Send** works on Linux (`/dev/ttyACM0`, `/dev/ttyUSB0`). Tried with a simulated board on a virtual port, not yet with a real one.
+- The Studio makes its `presets/` folder when it starts: without it, a fresh clone on Linux did not find `library/`, the exports or the Ritual Machine.
+
 ## 2026-12-13: notes held on the computer keyboard (KEYS)
 
 - **In the plugins a click no longer stops them**: the end of each click let go of every key held. They still end when another window takes the keyboard.

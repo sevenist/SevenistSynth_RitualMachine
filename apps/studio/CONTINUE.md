@@ -42,8 +42,11 @@ the modular environment".
       first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
       middle (it scrolls, the view follows the selection).
 - [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
-- [x] FM's voice as a modulation target in RITUAL (2026-12-13; only the rack's `rack_target*` functions: Strings' follow when the rack has them). **Not tried by the user yet.**
-- [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
+- [x] FM's voice as a modulation target in RITUAL (2026-12-13; only the rack's `rack_target*` functions), tried by the user.
+- [x] FM and Strings in RITUAL (2026-12-13, the user: "strings first then fm"; branch `ritual-voices`): the sound's type, their voice as the board's
+      boxes (`nav_add_ops`) with their values. Tried by the user in the plugin; the type was a button with a menu, which they did not
+      see as the way in: three tabs since. My choices, to confirm: the sound is in stereo here (the
+      board's Out setting starts in mono); no envelope picture yet, its values are knobs.
 - [x] The motion sequencer's lanes and steps in RITUAL (2026-12-13), tried by the user in the plugin.
 - [ ] A sampler's file picked from the card's library.
 - [ ] My other RITUAL choices, not confirmed: a new macro destination 30 % wide around the value; Random leaves the oscillators' Out

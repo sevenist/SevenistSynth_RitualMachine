@@ -105,7 +105,10 @@ void ritual_send();                              // the sound as it is, onto the
 void ritual_named(const std::string &name, bool save);   // the typed name: kept (kEditPreset), or kept and saved (kEditPresetAs)
 void ritual_revert();                            // back to the preset as it is on the card
 // The self-test's view of the RITUAL tab as it was last drawn: what 0 a module's tile (index: its id), 1 the inspector's knob index,
-// 2 macro index's handle, 3 the list's entry of module type index, 4 row index's lane, 5 the AMP (index 1000) or the MIX; the selection.
+// 2 macro index's handle, 3 the list's entry of module type index, 4 the rack, 5 OUT (index 0) or the voice, 6 the inspector's Env trig,
+// 7 a lane's widget, 8 box index of the voice (FM's operator index + 1, Strings' voices, 4 its lowpass, 5 its envelope), 9 the voice
+// inspector's buttons (1 Mute, or the lowpass's On; 2 Add / Remove; 3 Stack; 4 the FM patch), 10 the sound type's tab (0 Modular, 1 FM,
+// 2 Strings); the selection.
 gui_rect_t ritual_rect(int what, int index);
 const std::vector<int> &ritual_selection();
 int ritual_macro_selected();

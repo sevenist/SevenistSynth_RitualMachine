@@ -171,12 +171,19 @@ bool param_is_continuous(param_id_t id) { return pdesc_is_continuous(&table[id].
 
 float param_norm(const synth_params_t *p, param_id_t id) {
     const desc_t *t = &table[id];
-    return pdesc_is_continuous(&t->d) ? pdesc_to_norm(&t->d, get(p, t)) : 0.0f;
+    return pdesc_to_norm(&t->d, get(p, t));
 }
 
 bool param_set_norm(synth_params_t *p, param_id_t id, float n) {
     const desc_t *t = &table[id];
-    return pdesc_is_continuous(&t->d) && put(p, t, pdesc_from_norm(&t->d, n));     // (to the precision shown: whole units stay whole)
+    return put(p, t, pdesc_from_norm(&t->d, n));                    // (to the precision shown: whole units stay whole)
+}
+
+int param_steps(param_id_t id) {
+    const param_desc_t *d = &table[id].d;
+    if (d->curve == PARAM_ENUM) return pdesc_choices(d);
+    const float n = d->curve == PARAM_LIN ? (d->max - d->min) * powf(10.0f, (float)d->decimals) : 0.0f;
+    return n > 0 && n <= 200.5f ? (int)(n + 0.5f) + 1 : 0;
 }
 
 const char *param_label(param_id_t id) { return table[id].d.name; }

@@ -114,10 +114,13 @@ bool param_reset(synth_params_t *p, param_id_t id);     // back to its synth_par
 
 // Changes a parameter by one step (dir = +1 / -1), clamped. Returns true if it changed.
 int  param_adjust(synth_params_t *p, param_id_t id, int dir);
-// Continuous access for knobs: the value as 0..1 of its range (logarithmic parameters: of their log range). Enumerations: not continuous.
+// Access for knobs: the value as 0..1 of its range (logarithmic parameters: of their log range). Enumerations are not continuous (the
+// board's knobs step through them); their norm is the choice's place among them. param_steps: how many values a knob tells apart (the
+// choices, a linear range in the digits it shows), 0: too many to count, or a logarithmic range.
 bool  param_is_continuous(param_id_t id);
 float param_norm(const synth_params_t *p, param_id_t id);
 bool  param_set_norm(synth_params_t *p, param_id_t id, float n);
+int   param_steps(param_id_t id);
 
 // Short label ("Cut") and formatted value ("4.0kHz", "Saw") for display.
 const char *param_label(param_id_t id);

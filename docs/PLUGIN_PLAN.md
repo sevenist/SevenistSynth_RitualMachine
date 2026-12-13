@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 to 6 done (2026-12-12), on branch `studio-plugin`; steps 3 to 6 not tried in a DAW yet. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 7 done (2026-12-13), on branch `studio-plugin`; steps 3 to 6 tried in Bitwig by the user ("all working", 2026-12-13), step 7's install not yet. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -57,8 +57,7 @@ an instance object, is cleaner but touches the engine bridge, the Studio and the
    board's. The engine's rate is fixed when it is compiled; one core per rate would also work, but would no longer be the board's sound.
 3. **Macros only** as DAW parameters, not every module value: the rack's modules come and go, a DAW's list may not.
 4. **The computer keyboard's notes (KEYS) are off** in a plugin, and Space, Ctrl+S and the F keys stay the DAW's.
-5. **The presets are the Studio's own folders**. Their paths, and the core's, are written into the shell when it is built (`-Apps`); a
-   settings file can come with step 7.
+5. **The presets are the Studio's own folders**. The path of their apps folder is in `apps.txt`, beside the core (`-Install -Apps`).
 
 ## Steps
 
@@ -83,7 +82,7 @@ SDL). A thread of each instance does what the Studio's loop does (`rm::update`),
 - pluginval and clap-validator pass;
 - in Bitwig: two instances with different sounds, a project saved and opened again, the editor opened, resized and closed.
 
-*Done* but for Bitwig (the user's try): `apps/studio/plugin/`, `build_plugins.ps1`. Its own test host checks the first point, two
+*Done*, tried in Bitwig (the user, 2026-12-13): `apps/studio/plugin/`, `build_plugins.ps1`. Its own test host checks the first point, two
 instances, the state, the notes, the resampler and the editor. Found on the way:
 - An engine that renders nothing takes nothing: while the DAW asks for no sound, the instance's thread renders blocks for nobody. Without
   it opening a project took 3 s per instance (a load waits for the next block), and edits would have filled the command queue.
@@ -94,7 +93,7 @@ undo steps. When the DAW exports faster than real time, the control work and the
 automation would come out coarse. CPLUG has no "exporting" flag and its CLAP part does not pass on the editor's knob moves: both are
 small additions on our side.
 
-*Done* but for Bitwig (the user's try). Those additions are in `wrap_clap.c` and `wrap_vst3.c`; the test host checks an automated export at
+*Done*, tried in Bitwig (the user, 2026-12-13). Those additions are in `wrap_clap.c` and `wrap_vst3.c`; the test host checks an automated export at
 three block sizes, a 5 s sample read while it exports, and what the DAW hears of a knob turned in the editor.
 - While the DAW plays, the instance's thread gives the core a parameter, since the engine's values belong to the control side (ADR-024). Only
   an export is exact to the block.
@@ -103,7 +102,7 @@ three block sizes, a 5 s sample read while it exports, and what the DAW hears of
 **5. The SynthLab plugin (S-M).** The same shell and core with the other tabs. The state holds the chosen synth, its values and macros, and
 the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they write source files).
 
-*Done* but for Bitwig (the user's try). One core DLL serves both plugins: the shell says which one it is (`plugin/config_*.h`). Found on the way:
+*Done*, tried in Bitwig (the user, 2026-12-13). One core DLL serves both plugins: the shell says which one it is (`plugin/config_*.h`). Found on the way:
 - A patch's values sent one by one fill the engine's command queue (512) while a project opens, and the last ones were lost in silence. They
   now go together (`synth_hold_values`), in the studio too.
 - The event queue to a CLAP DAW was not cleared when an instance was made (since step 4): memory used before could crash it, or send the DAW
@@ -114,7 +113,7 @@ the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they wr
 **6. The DAW's clock (M).** The engine's clock takes whole BPM and starts at beat 0. It needs fractional tempo and the song's position, for
 the motion sequencer and tempo-synced values. **After the sequencer modes are merged:** same files.
 
-*Done* but for Bitwig (the user's try). The tempo-synced values are one: the Glitch's Div. Found on the way:
+*Done*, tried in Bitwig (the user, 2026-12-13). The tempo-synced values are one: the Glitch's Div. Found on the way:
 - The place is given for each block of the engine (0.7 ms), not once per block of the DAW: the sound is the same at every block size.
 - The step sequencers do not follow a song that jumps, and need not: the motion's place is computed from the song's (framework/docs/DESIGN.md, ADR-024).
 - CPLUG's CLAP part takes a song at beat 0 for a song without a place: `wrap_clap.c` corrects it.
@@ -123,6 +122,11 @@ the motion sequencer and tempo-synced values. **After the sequencer modes are me
 
 **7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights
 (there since steps 3 and 5). Left: the core kept with the plugins, not in a build folder.
+
+*Done* but for Bitwig (the user's try): the core goes in a `Sevenist` folder beside VST3 and CLAP, where the shell looks for it from its own place. The
+tests run on plugins installed in `build\plugins\installed`.
+- The same objects now link to the same file (no date in it), so the script can tell what changed.
+- A shell and a core are of one build: with a plugin in use whose shell changed, nothing is installed, rather than half of it.
 
 Useful after step 3: a playable plugin. Complete for sound design after step 5.
 

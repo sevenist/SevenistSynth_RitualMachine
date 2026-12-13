@@ -48,12 +48,12 @@ Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](
 **SynthLab**, the SOUND and PATCH tabs.
 
 ```powershell
-.\apps\studio\build_plugins.ps1 -Install    # build\plugins, then %LOCALAPPDATA%\Programs\Common\VST3 and \CLAP; rescan in the DAW
+.\apps\studio\build_plugins.ps1 -Install    # into %LOCALAPPDATA%\Programs\Common: VST3, CLAP and Sevenist; the first time, rescan in the DAW
 .\apps\studio\build_plugins.ps1 -Test       # their tests (they need build\studio.exe, the presets of preset_check.py make, and open a window)
 ```
 
-- **The sound** is saved in the DAW's project. The Ritual Machine's preset buttons work on the simulator's card, as in the studio: the one of this
-  checkout, or of another one with `-Apps "D:\...\apps"`. A sampler's file is named in the project, not kept in it.
+- **The sound** is saved in the DAW's project. The Ritual Machine's preset buttons work on the simulator's card, as in the studio: the one of the apps
+  folder given with `-Install -Apps "D:\...\apps"` (the first time, this checkout's if none is given; later installs keep it). A sampler's file is named in the project, not kept in it.
 - **SynthLab's project** holds the synth shown, its values and macros, and the Modular synth's patch. What you changed on another synth of the same
   instance is not kept: use Save as. The file buttons work on the studio's own files (`presets/`), and Save writes the sound the studio and a new
   instance open with. The LAYOUT tab and the PATCH tab's exports are in `studio.exe` only.
@@ -69,9 +69,11 @@ Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](
 - **The song**: the Ritual Machine's motion sequencers follow it (16 steps of a 16th, a bar of 4/4 from its first beat; nothing while it is stopped), and a
   Glitch's Div takes its tempo, in SynthLab's patches too. SynthLab's PLAY loops keep their own tempo.
 - **Keys**: Space, Ctrl+S and the F keys go to the DAW. KEYS is off at start.
-- There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`build\plugins\studio_core.dll`: the studio, its engines), found by its full path.
-  Every instance of either loads its own copy of the core, from `%TEMP%\Sevenist`. Keep the folder it was built in; after a build without
-  `-Install`, the next instance plays the new core.
+- There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`Sevenist\studio_core.dll`: the studio, its engines).
+  Beside the core, `apps.txt` names the apps folder of the presets and samples. Every instance of either plugin loads its own copy of the core, from
+  `%TEMP%\Sevenist`. The folder they were built in is not needed once they are installed.
+- **A new version:** `-Install` again. It copies what changed. When only the core did, the DAW can stay open: the next instance has it. When a plugin
+  that is in use changed, it installs nothing and asks to close the DAW.
 
 ## Controls
 

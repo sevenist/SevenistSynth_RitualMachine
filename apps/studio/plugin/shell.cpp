@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -18,7 +19,6 @@
 #include "cplug.h"
 #include "core_api.h"
 #include "editor.h"
-#include "paths.h"                              // made by build_plugins.ps1: PLUGIN_CORE, PLUGIN_PRESETS, PLUGIN_RM
 #include "resampler.h"
 #include "wrap.h"
 
@@ -32,6 +32,17 @@ HINSTANCE module() {
     HMODULE m = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&module), &m);
     return m;
+}
+
+// The folder of studio_core.dll and apps.txt (the apps folder whose presets and samples the plugins use): "Sevenist", beside the folder a DAW
+// finds the plugins in (build_plugins.ps1), so beside CLAP for CLAP/X.clap, beside VST3 for VST3/X.vst3/Contents/x86_64-win/X.vst3. Empty: none.
+fs::path core_dir() {
+    wchar_t file[MAX_PATH] = L"";
+    GetModuleFileNameW(module(), file, MAX_PATH);
+    std::error_code ec;
+    for (fs::path dir = fs::path(file).parent_path(); dir.has_relative_path(); dir = dir.parent_path())
+        if (fs::exists(dir / "Sevenist" / "studio_core.dll", ec)) return dir / "Sevenist";
+    return {};
 }
 
 // The copies of the core: %TEMP%/Sevenist/core_<process>_<instance>.dll, deleted when the instance ends.
@@ -55,7 +66,7 @@ void delete_old_copies() {                      // (a DAW that crashed left its 
 
 struct Instance {
     CplugHostContext *host;
-    const char *error = nullptr;                // why there is no core: shown in the editor's place
+    std::string error;                          // why there is no core (empty: there is one): shown in the editor's place
     HMODULE dll = nullptr;
     fs::path dll_path;
     const CoreApi *core = nullptr;
@@ -123,21 +134,27 @@ struct Instance {
 
     void load_core() {
         delete_old_copies();
+        const fs::path dir = core_dir();
+        if (dir.empty()) { error = "The plugin's engine (Sevenist\\studio_core.dll) is not installed: run build_plugins.ps1 -Install"; return; }
+        const std::string file = (dir / "studio_core.dll").string();
+        std::string apps;
+        std::ifstream list(dir / "apps.txt");
+        if (!std::getline(list, apps)) { error = "No apps.txt beside " + file + ": run build_plugins.ps1 -Install"; return; }
         char name[64];
         std::snprintf(name, sizeof name, "core_%lu_%p.dll", static_cast<unsigned long>(GetCurrentProcessId()), static_cast<void *>(this));
         std::error_code ec;
         dll_path = copies_dir() / name;
-        if (!fs::copy_file(PLUGIN_CORE, dll_path, fs::copy_options::overwrite_existing, ec)) { error = "Cannot copy " PLUGIN_CORE; dll_path.clear(); return; }
+        if (!fs::copy_file(file, dll_path, fs::copy_options::overwrite_existing, ec)) { error = "Cannot copy " + file; dll_path.clear(); return; }
         dll = LoadLibraryW(dll_path.c_str());
         const CoreApiFn api = dll ? reinterpret_cast<CoreApiFn>(reinterpret_cast<void *>(GetProcAddress(dll, "studio_core_api"))) : nullptr;
-        if (!api) { error = "Cannot load " PLUGIN_CORE; drop_dll(); return; }
+        if (!api) { error = "Cannot load " + file; drop_dll(); return; }
         core = api(PLUGIN_CORE_KIND);
         if (core->version != kCoreVersion || core->input_bytes != sizeof(wg_input_t) || core->macros != kMacros) {
-            error = "The plugin and " PLUGIN_CORE " are of two builds: run build_plugins.ps1 -Install";
+            error = "The plugin and " + file + " are of two builds: run build_plugins.ps1 -Install";
             drop_dll();
             return;
         }
-        if (!core->start(PLUGIN_PRESETS, PLUGIN_RM)) { core->stop(); error = "The sound engine did not start"; drop_dll(); return; }
+        if (!core->start((apps + "/studio/presets/").c_str(), (apps + "/ritual_machine/").c_str())) { core->stop(); error = "The sound engine did not start"; drop_dll(); return; }
         take_over();
     }
 
@@ -405,7 +422,7 @@ void *cplug_createGUI(void *p) {
     hooks.draw = [&i](const wg_input_t &in, int w, int h, const std::function<void(const uint16_t *, int)> &show) { i.draw(in, w, h, show); };
     hooks.typing = [&i] { std::lock_guard<std::mutex> lk(i.control); return i.core && i.core->typing(); };
     hooks.size = [&i](int w, int h) { i.editor_w = w; i.editor_h = h; };
-    hooks.error = i.error;
+    hooks.error = i.error.empty() ? nullptr : i.error.c_str();
     hooks.close = [&i] { i.close_editor(); };
     return new Editor(module(), std::move(hooks), i.editor_w, i.editor_h);
 }

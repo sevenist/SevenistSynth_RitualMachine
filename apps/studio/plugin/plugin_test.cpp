@@ -460,7 +460,7 @@ void test_used_memory() {
 
 int main(int argc, char **argv) {
     if (argc < 4) { std::printf("plugin_test <plugin.clap> <studio.exe> <presets folder> [--all]\n"); return 2; }
-    const fs::path clap = fs::absolute(argv[1]), presets = argv[3];
+    const fs::path clap = fs::absolute(argv[1]), presets = argv[3], out = fs::absolute(argv[0]).parent_path();
     HMODULE m = LoadLibraryW(clap.c_str());
     g_entry = m ? reinterpret_cast<const clap_plugin_entry_t *>(reinterpret_cast<void *>(GetProcAddress(m, "clap_entry"))) : nullptr;
     if (!g_entry) { std::printf("cannot load %s\n", clap.string().c_str()); return 1; }
@@ -470,7 +470,7 @@ int main(int argc, char **argv) {
     const auto *f = static_cast<const clap_plugin_factory_t *>(g_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
     const bool lab = !std::strcmp(f->get_plugin_descriptor(f, 0)->id, "sevenist.synthlab");
     test_used_memory();
-    if (lab) test_synthlab(studio, presets, clap.parent_path());
+    if (lab) test_synthlab(studio, presets, out);
     else test_sound(studio, presets, all);
     if (!lab && !all) {
         test_resampler();
@@ -479,8 +479,8 @@ int main(int argc, char **argv) {
         test_song();
         test_params(presets);
         test_offline(presets);
-        test_editor(presets, clap.parent_path());
-        test_macro_knobs(presets, clap.parent_path());
+        test_editor(presets, out);
+        test_macro_knobs(presets, out);
     }
     check(copies() == 0, "the copies of the core are deleted");
     g_entry->deinit();

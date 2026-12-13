@@ -2,6 +2,14 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: the plugins stand on their own
+
+- **`build_plugins.ps1 -Install` installs the core too**, in `%LOCALAPPDATA%\Programs\Common\Sevenist`, beside VST3 and CLAP. It was read from the
+  folder it was built in, which had to stay, and a build alone changed the plugins installed. Step 7 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+- **The folder of the presets** (`-Apps`) is a line in `Sevenist\apps.txt`, kept by the next installs, no longer written into the plugins.
+- It copies what changed, so a new core goes in with the DAW open. With a plugin in use that must change, it installs nothing and says so.
+- The plugins installed before work until the folder they were built in goes: install once more, with the DAW closed and `-Apps` (it is not kept yet).
+
 ## 2026-12-13: a motion sequencer's lanes in RITUAL
 
 - **Its four lanes of 16 steps** are edited in the RITUAL tab, in the plugin and in `studio.exe`: the steps drawn with the mouse, what each lane

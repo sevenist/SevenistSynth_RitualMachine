@@ -44,6 +44,7 @@ typedef struct { const char *label; float frac; ui_colour_t col; float knob; } u
 // The strip for n bars (1..3): no empty slot (the user, 2026-12-06: a module with 1 or 2 values has a narrower box, no dark slots).
 static inline int uw_node_bars_w(int n) { return 3 * (n < 1 ? 1 : n > 3 ? 3 : n) + 1; }
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small, const uw_bar_t *bar, int n);
+void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused);     // an empty place: a dotted box, what a push does ("+"); the cursor 2 px around it
 void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
 // A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and its bar.
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
@@ -66,7 +67,7 @@ void uw_button(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *label
 void uw_port_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *left, const char *right, ui_colour_t right_c, bool focused);
 void uw_list_row(u8g2_t *g, const gui_style_t *st, gui_rect_t r, const char *name, const char *info, ui_colour_t family, bool focused);
 void uw_panel(u8g2_t *g, gui_rect_t r);
-// A cell of a table (the Strings MULTI page): its text centred, transparent over the fill. In colour: on a tile (tile: an editable cell),
+// A cell of a table (the KEYBOARD tab's keys): its text centred, transparent over the fill. In colour: on a tile (tile: an editable cell),
 // focused: the cursor's frame, latched: the text <between> in the accent on the highlight, an accent frame; dim: a value that does not act
 // now. One colour: focused framed, latched filled.
 void uw_cell(u8g2_t *g, gui_rect_t r, const char *text, ui_colour_t accent, gui_state_t state, bool dim, bool tile);

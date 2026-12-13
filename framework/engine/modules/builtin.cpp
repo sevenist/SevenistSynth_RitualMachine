@@ -38,6 +38,7 @@ public:
         return i;
     }
     void reset() override { silent_ = 0; }
+    void set_blob(const void *data, size_t bytes) override { if (bytes == sizeof pans_) std::memcpy(&pans_, data, sizeof pans_); }
     void set_param(int idx, int32_t v) override {
         if (idx == VO_LEVEL) level_ = static_cast<q15>(v);
         else if (idx == VO_PAN) pan_ = static_cast<q15>(v);
@@ -48,7 +49,8 @@ public:
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         // pan: linear, the louder side stays at `level` (centre = both at level)
-        int32_t pan = pan_;
+        int32_t pan = pan_ + (ctx.voice ? pans_.pan[ctx.voice->copy & 3] : 0);
+        pan = pan < -32767 ? -32767 : (pan > 32767 ? 32767 : pan);
         q15 gl = pan > 0 ? mul15(level_, static_cast<q15>(32767 - pan)) : level_;
         q15 gr = pan < 0 ? mul15(level_, static_cast<q15>(32767 + pan)) : level_;
         // The bus is 32 bits: the voices add without clipping, BusIn saturates the sum once (a q15 bus clipped after every voice).
@@ -83,6 +85,7 @@ private:
         }
     }
     q15 level_ = kUnity, pan_ = 0;
+    VoicePans pans_{};
     bool in2_ = false, send_[kSendBuses] = {};
     uint32_t silent_ = 0, tail_blocks_ = 4000u * kControlRate / 1000u;
 };

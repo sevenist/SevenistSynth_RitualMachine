@@ -12,6 +12,7 @@ namespace {
 constexpr int kLog2Block = kBlock == 8 ? 3 : kBlock == 16 ? 4 : kBlock == 32 ? 5 : kBlock == 64 ? 6 : kBlock == 128 ? 7 : 8;
 static_assert((1 << kLog2Block) == kBlock, "kBlock must be a power of two");
 constexpr int32_t kEnvOne = 1 << 30;                    // envelope full scale (Q30)
+constexpr int32_t kModSemi = 96 * 256;                  // a full cable on the Strings' pitch or cutoff, in 1/256 semitone
 
 /* ------------------------------------------------------------------ Strings voice */
 
@@ -27,7 +28,7 @@ public:
              {"pw", 16384, 1638, 31130},
              {"attack", 300, 1, 10000}, {"decay", 500, 1, 10000}, {"sustain", 26000, 0, kUnity}, {"release", 900, 1, 10000},
              {"lp_on", 0, 0, 1}, {"lp_cut", 96 * 256, 24 * 256, 135 * 256}, {"lp_env", 24 * 256, 0, 96 * 256}, {"lp_key", 16384, 0, kUnity},
-             {"level", 16384, 0, kUnity}}};
+             {"level", 16384, 0, kUnity}, {"lp_vel", 0, 0, 96 * 256}, {"pitch", 0, 0, 0}}};
         return i;
     }
     bool init(Memory &) override {
@@ -62,7 +63,7 @@ public:
             case STR_OSC:     mip_ = v != 0; break;
             case STR_DETUNE:  detune_ = v; break;
             case STR_MIX:     mix_ = v; break;
-            case STR_PW:      pw_off_ = static_cast<uint32_t>(v) << 17; break;     // q15 duty -> phase offset (2^32 = one cycle)
+            case STR_PW:      pw_ = v; break;
             case STR_ATTACK:  att_step_ = step_for(v, kEnvOne); break;
             case STR_DECAY:   dec_ms_ = v; break;
             case STR_SUSTAIN: sus_ = static_cast<int32_t>(static_cast<int64_t>(v) * kEnvOne / kUnity); break;
@@ -72,6 +73,7 @@ public:
             case STR_LP_ENV:  lp_env_ = v; break;
             case STR_LP_KEY:  lp_key_ = v; break;
             case STR_LEVEL:   level_ = v; break;
+            case STR_LP_VEL:  lp_vel_ = v; break;
             default: break;
         }
         dec_step_ = step_for(dec_ms_, kEnvOne - sus_);
@@ -90,23 +92,36 @@ public:
         step_env();
 
         const int k = ctx.voice && ctx.voice->copy < cp_.n ? ctx.voice->copy : 0;         // this voice's copy of its key (0: the key's own)
+        if (cp_.level[k] == 0) {                                           // a muted copy: its envelope alone, so it ends with its key
+            for (int i = 0; i < ctx.frames; i++) p.out[0][i] = 0;
+            amp_ = 0;
+            return;
+        }
+        auto moved = [&](int idx) -> int32_t { return p.mod[idx] ? p.mod[idx][ctx.frames - 1] : 0; };     // a cable's value at the block's end, q15
         const int32_t key = kPitchCvCenter + static_cast<int32_t>(static_cast<int64_t>(p.in[0][0]) * kPitchCvSpan / 32768);
-        const int32_t pitch = key + cp_.pitch[k];
-        int32_t det = detune_ + cp_.detune[k];
+        const int32_t pitch = key + cp_.pitch[k] + moved(STR_PITCH) * kModSemi / 32768;
+        int32_t det = detune_ + cp_.detune[k] + moved(STR_DETUNE) / 128;                  // (full scale: 256 = 100 cents)
         det = det < 0 ? 0 : (det > 512 ? 512 : det);
         const uint32_t inc1 = pitch_to_inc(pitch - det / 2, a4_), inc2 = pitch_to_inc(pitch + (det - det / 2), a4_);
         const int32_t vel = ctx.voice ? ctx.voice->velocity : kUnity;
-        int32_t gain = (level_ * vel) >> 15;                                              // q15
+        int32_t level = level_;
+        if (p.mod[STR_LEVEL]) { level += moved(STR_LEVEL); level = level < 0 ? 0 : (level > kUnity ? static_cast<int32_t>(kUnity) : level); }
+        int32_t gain = (level * vel) >> 15;                                               // q15
         if (cp_.n > 1) gain = (gain * norm_) >> 15;
+        if (cp_.level[k] != kUnity) gain = (gain * cp_.level[k]) >> 15;
         const int32_t amp_end = static_cast<int32_t>((static_cast<int64_t>(env_ >> 15) * gain) >> 15);   // q15
         if (lp_on_) {
             const int32_t env_q15 = env_ >> 15;
             const int32_t cut = lp_cut_ + cp_.lp[k] + static_cast<int32_t>((static_cast<int64_t>(pitch - kPitchCvCenter) * lp_key_) >> 15)
-                                + static_cast<int32_t>((static_cast<int64_t>(lp_env_) * env_q15) >> 15);
+                                + static_cast<int32_t>((static_cast<int64_t>(lp_env_) * env_q15) >> 15)
+                                - static_cast<int32_t>((static_cast<int64_t>(lp_vel_) * (kUnity - vel)) >> 15) + moved(STR_LP_CUT) * kModSemi / 32768;
             const float w = static_cast<float>(pitch_to_inc(cut, a4_)) * (6.2831853f / 4294967296.0f);
             lp_g_ = static_cast<int32_t>(-std::expm1f(-w) * 32767.0f);              // one-pole coefficient, q15
         }
-        Ctx c{inc1, inc2, pw_off_, mix_, amp_, (amp_end - amp_) >> kLog2Block, lp_g_};
+        int32_t pw = pw_;
+        if (p.mod[STR_PW]) { pw += moved(STR_PW); pw = pw < 1638 ? 1638 : (pw > 31130 ? 31130 : pw); }
+        Ctx c{inc1, inc2, static_cast<uint32_t>(pw) << 17, mix_,                          // (q15 duty -> phase offset, 2^32 = one cycle)
+               amp_, (amp_end - amp_) >> kLog2Block, lp_g_};
         c.t1 = table(inc1);
         c.t2 = table(inc2);
         (this->*kRender[wave_][mip_ ? 1 : 0][lp_on_ ? 1 : 0])(c, p.out[0], ctx.frames);
@@ -173,10 +188,10 @@ private:
     using RenderFn = void (Strings::*)(Ctx &, q15 *, int);
     static const RenderFn kRender[STRW_N][2][2];
 
-    uint32_t a4_ = 0, rng_ = 0, ph1_ = 0, ph2_ = 0, pw_off_ = 0x80000000u;
+    uint32_t a4_ = 0, rng_ = 0, ph1_ = 0, ph2_ = 0;
     int32_t env_ = 0, att_step_ = 1, dec_step_ = 1, rel_step_ = 1, sus_ = 0, dec_ms_ = 500;
     int32_t amp_ = 0, lp_y_ = 0, lp_g_ = 32767;
-    int32_t wave_ = STRW_SAW, detune_ = 40, mix_ = kUnity, lp_cut_ = 96 * 256, lp_env_ = 0, lp_key_ = 0, level_ = 16384;
+    int32_t wave_ = STRW_SAW, detune_ = 40, mix_ = kUnity, lp_cut_ = 96 * 256, lp_env_ = 0, lp_key_ = 0, lp_vel_ = 0, level_ = 16384, pw_ = 16384;
     Stage stage_ = kIdle;
     bool mip_ = true, lp_on_ = false, gate_ = false;
     StrCopies cp_{};

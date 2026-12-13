@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-13: the Strings voice's copies and its modulation (from the Ritual Machine, its ADR-059)
+
+- **`Strings`**: `StrCopies` has a level for each copy of a key; `STR_LP_VEL`, how much the velocity opens the lowpass; parameters that cables move, read once a block: `STR_PITCH`, the detune, the pulse
+  width, the level and the cutoff. Without a cable they cost nothing, and the sound is as before, bit for bit.
+- **`VoiceOut`**: a pan for each copy of a key (the blob `VoicePans`). Without it, the `pan` parameter as before.
+
 ## 2026-12-12: the FM voice's operators (from the Ritual Machine, its ADR-058)
 
 - **`Dx7`** has parameters that cables move: `DX7_PITCH`, `DX7_FB`, `DX7_LEVEL1` .. and `DX7_RATIO1` .. for each operator, read once a block. Without a cable they

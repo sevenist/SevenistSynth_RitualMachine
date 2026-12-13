@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: Strings has its own screens (ADR-059)
+
+- **The voices of a key are on the map**: the STR box (the oscillators), up to four voices under it, then the lowpass they go through with the envelope beside it. A dotted box is a free
+  voice: push it to add one. R1 to R3 on a voice are its pitch, its detune and its level.
+- **A voice's menu**: Edit, Mute, Copy, Paste, Remove.
+- **Stack** in the STR box's menu sets all the voices of a key in one go: One, Unison, Octaves, Sub, Fifth, Organ. Then change what you want.
+- **Each voice has a level and a pan**, and the first one can be tuned too.
+- **Four pages: STRINGS, VOICES, LOWPASS, ENVELOPE.** Left / right on the title goes from one to the next. VOICES shows the four voices on one page; on ENVELOPE you take the points on the picture.
+- **Vel on the lowpass**: soft notes are darker.
+- **Modulators reach the Strings voice**: an LFO, an envelope, a motion sequencer ... on the pitch, the detune, the pulse width, the level and the lowpass. One LFO moves all the voices together.
+- **The STR FILTER page is gone**: a Filter module does the same on the map. A sound saved with that filter opens with the module at the same values and sounds the same.
+
 ## 2026-12-12: FM has its own screens (ADR-058)
 
 - **The six operators are on the map**, wired as the algorithm, with the effects under them. Green operators are heard, violet ones modulate, grey ones are

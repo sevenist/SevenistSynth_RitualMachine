@@ -398,6 +398,7 @@ void rack_init_engine(rack_t *r, synth_type_t type) {
     if (type == SYNTH_MODULAR) { rack_init_startup(r); return; }
     rack_clear(r);
     r->cfg.type = (uint8_t)type;
+    if (type == SYNTH_STRINGS) r->slot[rack_append(r, MOD_FILTER)].v[MP_FL_CUT] = 6000;
     add_delay_reverb(r);
 }
 
@@ -472,23 +473,31 @@ int rack_find_end(const rack_t *r, int id) { return id == RACK_ID_OUT ? RACK_OUT
 static int id_of(const rack_t *r, int end) { return end == RACK_OUT ? RACK_ID_OUT : end == RACK_VOICE ? RACK_ID_VOICE : r->slot[end].id; }
 
 // A modulation's target (rack.h VP_*): the voice's parameters, in the units of depth of the modules'.
-int rack_target(const rack_t *r, int id) { return id == RACK_ID_VOICE ? (!r->fx && synth_type_is_fm(r->cfg.type) ? RACK_VOICE : RACK_NONE) : rack_find(r, id); }
-static int target_params(const rack_t *r, int to) { return to == RACK_VOICE ? VP_COUNT : to >= 0 ? info[r->slot[to].type].nparams : 0; }
+int rack_target(const rack_t *r, int id) { return id == RACK_ID_VOICE ? (!r->fx && (synth_type_is_fm(r->cfg.type) || synth_type_is_strings(r->cfg.type)) ? RACK_VOICE : RACK_NONE) : rack_find(r, id); }
+static bool strings(const rack_t *r) { return synth_type_is_strings(r->cfg.type); }
+int rack_voice_box(const rack_t *r, int p) { return strings(r) ? (p == VS_CUT ? STR_BOX_LP : -1) : p < VP_LEVEL1 || p >= VP_COUNT ? -1 : (p - VP_LEVEL1) % DX7_OPS; }
+int rack_voice_param(const rack_t *r, int box) { return strings(r) ? (box < 0 ? VS_PITCH : box == STR_BOX_LP ? VS_CUT : -1) : box < 0 ? VP_PITCH : VP_LEVEL1 + box; }
+static int target_params(const rack_t *r, int to) { return to == RACK_VOICE ? (strings(r) ? VS_COUNT : VP_COUNT) : to >= 0 ? info[r->slot[to].type].nparams : 0; }
 bool rack_target_takes(const rack_t *r, int to) { return to == RACK_VOICE ? rack_target(r, RACK_ID_VOICE) == RACK_VOICE : to >= 0 && to < r->count && target_params(r, to) > 0; }
 const char *rack_target_param(const rack_t *r, int to, int param) {
     if (to != RACK_VOICE) return to >= 0 ? rack_param_name((module_type_t)r->slot[to].type, param) : "?";
+    static const char *const vs[VS_COUNT] = {"Pit", "Det", "PW", "Lvl", "Cut"};
+    if (strings(r)) return param < VS_COUNT ? vs[param] : "?";
     return param == VP_PITCH ? "Pit" : param == VP_FB ? "Fb" : param < VP_RATIO1 ? "Lvl" : param < VP_COUNT ? "Ratio" : "?";
 }
 void rack_target_name(const rack_t *r, int to, int param, char *buf, int n) {
     if (to >= 0) rack_slot_name(r, to, buf, n);
     else if (to != RACK_VOICE) snprintf(buf, (size_t)n, "--");
-    else if (rack_vp_op(param) < 0) snprintf(buf, (size_t)n, "FM");
-    else snprintf(buf, (size_t)n, "OP%d", rack_vp_op(param) + 1);
+    else if (strings(r)) snprintf(buf, (size_t)n, rack_voice_box(r, param) < 0 ? "STR" : "LP");
+    else if (rack_voice_box(r, param) < 0) snprintf(buf, (size_t)n, "FM");
+    else snprintf(buf, (size_t)n, "OP%d", rack_voice_box(r, param) + 1);
 }
-// The next parameter of a target: a module's, around; of the voice, the other one of FM (pitch, feedback) or of that operator (level, ratio).
+// The next parameter of a target: a module's, around; of the voice, the other one of FM (pitch, feedback) or of that operator (level, ratio);
+// Strings': its oscillators' four, around (the lowpass has one).
 static int next_param(const rack_t *r, int to, int param, int dir) {
     if (to != RACK_VOICE) { const int n = target_params(r, to); return n > 0 ? ((param + dir) % n + n) % n : 0; }
-    return rack_vp_op(param) < 0 ? (param == VP_PITCH ? VP_FB : VP_PITCH) : param < VP_RATIO1 ? param + DX7_OPS : param - DX7_OPS;
+    if (strings(r)) return param >= VS_CUT ? VS_CUT : (param + dir + VS_CUT) % VS_CUT;
+    return rack_voice_box(r, param) < 0 ? (param == VP_PITCH ? VP_FB : VP_PITCH) : param < VP_RATIO1 ? param + DX7_OPS : param - DX7_OPS;
 }
 
 int rack_mods(const rack_t *r, rack_mod_t *out, int max) {
@@ -975,15 +984,17 @@ void rack_cycle_target(rack_t *r, int slot, int dir) {
     if (!rack_can_target((module_type_t)s->type)) return;
     // candidates: 0 = none, then every other module that takes modulation, in slot order (what the map's Connect offers: rack_mod_can)
     const int cur = s->tgt_id ? rack_target(r, s->tgt_id) : RACK_NONE;
-    const bool fm = rack_target(r, RACK_ID_VOICE) == RACK_VOICE;
-    const int last = r->count, n = last + (fm ? 1 + DX7_OPS : 0);
-    int pos = cur == RACK_VOICE ? last + 2 + rack_vp_op(s->tgt_param) : cur + 1;   // 0 = none, 1..last = slot + 1, then FM, OP1 .. OP6
+    const bool voice = rack_target(r, RACK_ID_VOICE) == RACK_VOICE;
+    const int last = r->count, n = last + (voice ? 1 + DX7_OPS : 0);
+    int pos = cur == RACK_VOICE ? last + 2 + rack_voice_box(r, s->tgt_param) : cur + 1;   // 0 = none, 1..last = slot + 1, then the voice, its boxes
     for (int k = 0; k <= n; k++) {
         pos = (pos + dir + n + 1) % (n + 1);
         if (pos == 0) { s->tgt_id = 0; s->tgt_param = 0; depth_reset(r, slot); return; }
         if (pos > last) {
+            const int p = rack_voice_param(r, pos - last - 2);
+            if (p < 0) continue;
             s->tgt_id = RACK_ID_VOICE;
-            s->tgt_param = (uint8_t)(pos == last + 1 ? VP_PITCH : VP_LEVEL1 + (pos - last - 2));
+            s->tgt_param = (uint8_t)p;
             depth_reset(r, slot);
             return;
         }
@@ -1049,6 +1060,7 @@ void rack_describe(const rack_t *r, int slot, char *buf, int n) {
 
 static const depth_unit_t du_pitch = {"st",  -96, 96, 1,    12, 0};
 static const depth_unit_t du_pct   = {"%",  -100, 100, 5,   50, 0};
+static const depth_unit_t du_cents = {"c",  -100, 100, 5,   20, 0};
 static const depth_unit_t du_oct   = {"oct",  -8, 8, 0.25f, 2,  2};
 static const depth_unit_t du_drive = {"oct",  -4, 4, 0.25f, 1,  2};
 static const depth_unit_t du_db    = {"dB",  -24, 24, 1,    6,  0};      // the limiter's drive (a full cable: 24 dB, kLimiterModDb)
@@ -1090,10 +1102,11 @@ int rack_depth_index(module_type_t t) {
     }
 }
 
-// (the voice's: its pitch and an operator's ratio in semitones, its feedback and a level in % of the whole range)
+// (the voice's: its pitch and an operator's ratio in semitones, its feedback and a level in % of the whole range; Strings' detune in cents, its cutoff in octaves)
 const depth_unit_t *rack_target_unit(const rack_t *r, int id, int param) {
     const int to = id ? rack_target(r, id) : RACK_NONE;
     const depth_unit_t *u = to == RACK_NONE ? NULL : to != RACK_VOICE ? rack_depth_unit((module_type_t)r->slot[to].type, param)
+                            : strings(r) ? (param == VS_PITCH ? &du_pitch : param == VS_DETUNE ? &du_cents : param == VS_CUT ? &du_oct : &du_pct)
                             : param == VP_PITCH || param >= VP_RATIO1 ? &du_pitch : &du_pct;
     return u ? u : &du_plain;
 }
@@ -1377,13 +1390,12 @@ void rack_ms_cycle_target(rack_t *r, int slot, int lane, int dir) {
             n++;
         }
     }
-    for (int g = -1; rack_target(r, RACK_ID_VOICE) == RACK_VOICE && g < DX7_OPS; g++)   // FM: its voice's two, then each operator's
-        for (int k = 0; k < 2; k++) {
-            const int p = g < 0 ? k : VP_LEVEL1 + g + k * DX7_OPS;
-            cand[n][0] = RACK_ID_VOICE; cand[n][1] = p;
-            if (l->tgt_id == RACK_ID_VOICE && l->tgt_param == p) cur = n;
-            n++;
-        }
+    for (int k = 0; rack_target(r, RACK_ID_VOICE) == RACK_VOICE && k < target_params(r, RACK_VOICE); k++) {
+        const int p = strings(r) || k < VP_LEVEL1 ? k : VP_LEVEL1 + (k - VP_LEVEL1) / 2 + (k & 1) * DX7_OPS;   // (FM: its own two, then each operator's)
+        cand[n][0] = RACK_ID_VOICE; cand[n][1] = p;
+        if (l->tgt_id == RACK_ID_VOICE && l->tgt_param == p) cur = n;
+        n++;
+    }
     cur = (cur + dir + n) % n;
     l->tgt_id = (uint8_t)cand[cur][0];
     l->tgt_param = (uint8_t)cand[cur][1];

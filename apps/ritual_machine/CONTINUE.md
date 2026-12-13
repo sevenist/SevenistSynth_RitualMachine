@@ -117,8 +117,8 @@ are the ADRs.
   firmware. Later on the same engine node: the IN module for the other types, the input in the Pads section (ADR-053) (from: user)
 
 - [ ] **Each sound type gets its own GUI** (the user, 2026-11-29): **FM done 2026-12-12** (ADR-058, tried by the user on HWV2, "all working"); left:
-  the FM voice's cost to measure on the board. **Then Strings**, a design round with the user first (from: user)
-- [ ] **The Studio's RITUAL tab: the FM voice as a modulation target** (ADR-058): the presets keep it, the Studio shows no way to set it
+  the FM voice's cost to measure on the board. **Strings done 2026-12-13** (ADR-059, tried by the user on HWV2, "all working"); left: the cost of its pans to measure on the board (from: user)
+- [ ] **The Studio's RITUAL tab: the FM and the Strings voice as modulation targets** (ADR-058, 059): the presets keep it, the Studio shows no way to set it
 - [ ] **Cables as in the Studio's PATCH tab**: the same information and a similar behaviour, removing a cable from the node page. **The
   user explains it first** (from: user)
 - [ ] **Inserting a module on the cable between two others**: after more work on the Studio, once the modular model is "perfect"; and

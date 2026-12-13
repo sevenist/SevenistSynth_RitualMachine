@@ -9,6 +9,7 @@
 #include "core/rack.h"
 #include "core/synth_params.h"
 #include "engine/core/graph.h"
+#include "engine/modules/builtin.h"
 #include "engine/modules/dx7_voice.h"
 #include "engine/modules/motion_seq.h"
 #include "engine/modules/strings_modules.h"
@@ -40,13 +41,14 @@ struct RackGraph {
     static constexpr int kMaxConv = 4;          // Convolver nodes and the IR each one plays (sent as taps with set_blob, see fx2_modules.h)
     int conv_count = 0;
     int conv_node[kMaxConv] = {}, conv_ir[kMaxConv] = {}, conv_len[kMaxConv] = {};
-    bool str = false;                           // the Strings type: its copies' offsets (sent to RN_STR with set_blob), copies.n the voices a key starts
+    bool str = false;                           // the Strings type: a key's voices: their offsets and levels (sent to RN_STR with set_blob), copies.n the voices a key starts
     StrCopies copies{};
+    VoicePans pans{};                           // ... and where each one sits (sent to RN_VOICE_OUT)
 };
 
 enum RackNode : int {
     RN_NOTE = 1, RN_VOICE_OUT, RN_MASTER, RN_DX7,
-    RN_STR, RN_STR_FLT_L, RN_STR_FLT_R,     // the Strings type: its voice module and the shared stereo filter
+    RN_STR,                                 // the Strings type: its voice module
     RN_GATE_IN,                             // the keyboard gate of the envelopes that run once
     RN_AUDIO_IN,                            // the Input type: the live input, its voice (ADR-053)
     RN_BUSIN0, RN_FADE_ENV = RN_BUSIN0 + RACK_VOICE_BUSES,   // the voice buses' BusIn; the release fade's envelope (per voice)

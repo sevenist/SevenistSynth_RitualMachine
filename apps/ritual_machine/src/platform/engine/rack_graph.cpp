@@ -119,8 +119,12 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
     }
 }
 
-// FM's voice (VP_*; ADR-058) on the Dx7 node.
-DepthTarget voice_target(int param) {
+// The voice's parameters: FM's (VP_*; ADR-058) on the Dx7 node, Strings' (VS_*; ADR-059) on its module (a full cable on the detune: 100 cents).
+DepthTarget voice_target(bool str, int param) {
+    if (str) {
+        static const DepthTarget vs[VS_COUNT] = {{STR_PITCH, 96.0}, {STR_DETUNE, 100.0}, {STR_PW, 100.0}, {STR_LEVEL, 100.0}, {STR_LP_CUT, 8.0}};
+        return vs[param];
+    }
     return param == VP_PITCH ? DepthTarget{DX7_PITCH, 96.0} : param == VP_FB ? DepthTarget{DX7_FB, 100.0}
            : param < VP_RATIO1 ? DepthTarget{DX7_LEVEL1 + (param - VP_LEVEL1), 100.0} : DepthTarget{DX7_RATIO1 + (param - VP_RATIO1), 96.0};
 }
@@ -347,6 +351,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     out.conv_count = 0;
     out.str = false;
     out.copies = StrCopies{};
+    out.pans = VoicePans{};
     B b{out.g, reg};
     const synth_config_t &cfg = rack.cfg;
     const bool modular = synth_type_is_rack(cfg.type);
@@ -433,7 +438,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         in->param[AIN_TAP] = ip.rec == IN_REC_DRY ? 1 : 0;
         voice = ip.chan == IN_CH_STEREO ? stereo(RN_AUDIO_IN, 0, RN_AUDIO_IN, 1) : mono(RN_AUDIO_IN, 0);
     } else if (synth_type_is_strings(cfg.type)) {
-        // ---- Strings (ADR-037): one module per voice; its envelope is the AMP ENV page (linear: the curves are not used)
+        // ---- Strings (ADR-037): one module per voice; its envelope is the ENVELOPE page (linear: the curves are not used)
         const str_params_t &sp = params.str;
         NodeDesc *s = b.add(RN_STR, T_STRINGS);
         if (!s) return false;
@@ -451,16 +456,20 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         s->param[STR_LP_ENV] = static_cast<int32_t>(std::lround(sp.lp_env * 12.0 * kSemi));
         s->param[STR_LP_KEY] = q(sp.lp_key);
         s->param[STR_LEVEL] = q(sp.level);
-        out.str = true;                                              // MULTI: the voices a key plays and each copy's offsets
+        s->param[STR_LP_VEL] = static_cast<int32_t>(std::lround(sp.lp_vel * 4.0 * 12.0 * kSemi));
+        out.str = true;                                              // the voices a key plays, each one's offsets, level and place
         out.copies.n = static_cast<uint8_t>(std::max(1, std::min(kMaxCopies, static_cast<int>(std::lround(sp.voices)))));
-        for (int k = 0; k < 3; k++) {
-            out.copies.pitch[k + 1] = static_cast<int16_t>(std::lround(sp.cp_pit[k]) * kSemi);
-            out.copies.detune[k + 1] = static_cast<int16_t>(std::lround(sp.cp_det[k] * kSemi / 100.0));
-            out.copies.lp[k + 1] = static_cast<int16_t>(std::lround(sp.cp_lp[k] * 12.0 * kSemi));
+        for (int k = 0; k < STR_VOX; k++) {
+            out.copies.pitch[k] = static_cast<int16_t>(std::lround(sp.cp_pit[k]) * kSemi);
+            out.copies.detune[k] = static_cast<int16_t>(std::lround(sp.cp_det[k] * kSemi / 100.0));
+            out.copies.lp[k] = static_cast<int16_t>(std::lround(sp.cp_lp[k] * 12.0 * kSemi));
+            out.copies.level[k] = (sp.mute >> k & 1) ? q15{0} : q(sp.cp_lvl[k] / 100.0);
+            out.pans.pan[k] = q(sp.cp_pan[k] / 100.0);
         }
         b.cable(RN_NOTE, 0, RN_STR, Dst::In, 0);
         b.cable(RN_NOTE, 1, RN_STR, Dst::In, 1);
         b.cable(RN_STR, 0, RN_VOICE_OUT, Dst::In, 0);
+        tgt[kVoiceT] = Target{RN_STR, 0, true};
         tail_ms = params.amp_env.release_ms;
     }
     if (out.fm || synth_type_is_strings(cfg.type)) {                 // their voices summed (voice bus 0), in stereo
@@ -468,16 +477,6 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         if (!bi) return false;
         bi->param[BUS_SEL] = 0;
         voice = stereo(RN_BUSIN0, 0, RN_BUSIN0, 1);
-        const str_params_t &sp = params.str;
-        if (synth_type_is_strings(cfg.type) && sp.ftype != FILT_OFF && sp.ftype < FILT_COUNT) {
-            // the Strings type's shared filter, on its voices (one per channel; Off = not built, a change of that is a rebuild)
-            NodeDesc *fl = b.add(RN_STR_FLT_L, T_FILTER_G), *fr = b.add(RN_STR_FLT_R, T_FILTER_G);
-            if (fl && fr) {
-                for (NodeDesc *f : {fl, fr}) filter_params(f, sp.ftype, sp.fcut, sp.fres);
-                feed(voice, kUnity, RN_STR_FLT_L, 0, RN_STR_FLT_R, 0);
-                voice = stereo(RN_STR_FLT_L, 0, RN_STR_FLT_R, 0);
-            }
-        }
     }
 
     // ---- what a module plays: built when it runs here (the Modular type: every module; the others: what runs once)
@@ -806,13 +805,14 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)
     struct ModT { int ti; DepthTarget dt; double depth; };
+    const int voice_params = out.str ? static_cast<int>(VS_COUNT) : static_cast<int>(VP_COUNT);
     auto mod_targets = [&](int i, ModT *tg) {
         const rack_slot_t &s = rack.slot[i];
         int nt = 0;
         auto want = [&](int ti, int param, double depth) {
             if (nt >= RACK_MOD_MAX || ti == RACK_NONE || ti == i || ti >= RACK_MAX) return;
             if (ti == RACK_VOICE) {
-                if (tgt[kVoiceT].supported && param < VP_COUNT) tg[nt++] = ModT{kVoiceT, voice_target(param), depth};
+                if (tgt[kVoiceT].supported && param < voice_params) tg[nt++] = ModT{kVoiceT, voice_target(out.str, param), depth};
                 return;
             }
             DepthTarget dt;
@@ -861,7 +861,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         if (!nt) continue;
         int first_global = -1;                                       // a target that runs once: the modulator runs once too (its gate: that target's)
         for (int k = 0; k < nt && first_global < 0; k++) if (tgt_global[tg[k].ti]) first_global = tg[k].ti;
-        const bool to_global = first_global >= 0;
+        // (an LFO on the Strings voice runs once, so a key's voices move together, as an ensemble: the user, 2026-12-13)
+        const bool to_global = first_global >= 0 || (out.str && s.type == MOD_LFO);
         const int id = node_of(s.id);
         bool per_voice = !to_global;                                 // the node runs per voice: no target that runs once
         if (s.type == MOD_VEL) {                                     // the note's velocity: no node of its own, a cable from the note per target
@@ -939,7 +940,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
 
     // ---- motion sequencers: one engine node per MS module, one cable per lane that has a realisable target
     for (int i = 0; i < count && out.ms_count < MS_POOL; i++) {
-        if (rack.slot[i].type != MOD_MSEQ) continue;                 // (FM, Strings, Input: only its lanes on FM's voice play, per voice)
+        if (rack.slot[i].type != MOD_MSEQ) continue;                 // (FM, Strings, Input: only its lanes on the voice of FM or Strings play, per voice)
         const ms_pattern_t &pat = *rack_ms_const(&rack, i);
         int wired[MS_LANES] = {};
         bool any = false;
@@ -947,7 +948,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             const ms_lane_t &ln = pat.lane[l];
             int ti = ln.tgt_id ? rack_target(&rack, ln.tgt_id) : RACK_NONE;
             if (ti == RACK_VOICE) {
-                if (!tgt[kVoiceT].supported || ln.tgt_param >= VP_COUNT) continue;
+                if (!tgt[kVoiceT].supported || ln.tgt_param >= voice_params) continue;
                 wired[l] = kVoiceT + 1;
                 any = true;
                 continue;
@@ -964,7 +965,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             const ms_lane_t &ln = pat.lane[l];
             const int ti = wired[l] - 1;
             DepthTarget dt;
-            if (ti == kVoiceT) dt = voice_target(ln.tgt_param);
+            if (ti == kVoiceT) dt = voice_target(out.str, ln.tgt_param);
             else if (!depth_target(rack.slot[ti], ln.tgt_param, true, dt)) continue;
             b.cable(id, l, tgt[ti].node, Dst::Param, dt.dst, qd(ln.depth / dt.range));
             if (tgt[ti].node2) b.cable(id, l, tgt[ti].node2, Dst::Param, dt.dst, qd(ln.depth / dt.range));

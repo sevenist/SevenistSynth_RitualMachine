@@ -96,9 +96,9 @@ TEST(fm_voice_targets_are_named_and_cycled) {
     int voice = 0;
     for (int k = 0; k < 40; k++) { rack_ms_cycle_target(&r, ms, 0, 1); if (l->tgt_id == 0) break; voice += l->tgt_id == RACK_ID_VOICE; }
     CHECK_EQ(voice, VP_COUNT);
-    // not FM: no such target, and what aimed there aims at nothing
+    // a type without a voice to modulate (the input): no such target, and what aimed there aims at nothing
     CHECK(rack_set_target(&r, lf, RACK_VOICE, VP_PITCH));
-    r.cfg.type = SYNTH_STRINGS;
+    r.cfg.type = SYNTH_INPUT;
     CHECK(rack_target(&r, RACK_ID_VOICE) == RACK_NONE && rack_mod_targets(&r, lf) == 0 && !rack_mod_can(&r, lf, RACK_VOICE, nullptr, 0));
     RackGraph rg;
     DspRig rig;

@@ -56,12 +56,26 @@ VIEW: RACK                                   // home
       Copy          // every value of it
       Paste         // once one was copied
       Add mod       // on its level; Prm: its ratio
+    // Strings: the voice is a block too: the STR box, a key's four voices, their lowpass with the envelope at its left
+    a Strings voice -> NODE MENU             // a free one (dotted, "+"): push: add it
+      Edit          -> VOICES
+      Mute
+      Copy
+      Paste         // once one was copied
+      Remove        // not the first
+    the Strings LP -> NODE MENU
+      Edit          -> LOWPASS
+      Lowpass       // On / Off
+      Add mod       // on its cutoff
+    the Strings ENV -> NODE MENU
+      Edit          -> ENVELOPE
     the voice node (FM / Strings / Input) -> NODE MENU
       Edit          -> NODE PAGE
       Patch         // FM only; left/right
       Algo          // FM only; left/right
       Init          // FM only; a plain sine
-      Add mod       // FM only; on the pitch; Prm: the feedback
+      Stack         // Strings only; left/right: One, Unison, Octaves, Sub, Fifth, Organ
+      Add mod       // FM, Strings; on the pitch; Prm: the feedback; Strings: detune, pulse width, level
       Insert
       Audio to
       route 1..n    // left/right: level; push: remove
@@ -78,12 +92,16 @@ VIEW: RACK                                   // home
     NODE PAGE (the voice)
       FM:      FM SYNTH (Patch, Algo, Vol, Bright, Time, Fb)
                OPERATORS    // a row per operator; left/right: its level; push -> OPn
-      Strings: STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
       Input:   INPUT
     OPn (one FM operator)                    // Back: the map, on the operator (or OPERATORS, when it came from there)
       < OPn >       // left/right: the next operator
       the envelope  // left/right: the point; push: its level, then its time, then neither
       Lvl, Ratio, Fine, Vel, Key, Fix
+    STRINGS PAGES                            // Back: the map, on the box; left/right on the title: the next of the four
+      < STRINGS >   // the STR box: Wav, Det, Mix, PW, Lvl, Osc
+      < VOICES >    // the four voices, a line each: Pit, Det, LP, Lvl, Pan; left/right: the cell; push: latch; "+ voice n": push: add it
+      < LOWPASS >   // LP, Cut, Env, Key, Vel
+      < ENVELOPE >  // the envelope: left/right: the point; push: its value; then Atk, Dec, Sus, Rel
     PICK list                                // choosing a module type
 
   SOUND                                      // also: COG on the map

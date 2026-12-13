@@ -925,6 +925,7 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     const bool menu = ui->in_rack;
     const int type = seq->how.mode;
     const bool changed = handle_event(ui, params, seq, rack, e);
+    scr_node_follow(ui, rack);
     if (ui->page != page || ui->in_rack != menu || seq->how.mode != type) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered, or its notes are others: its knobs must move again before they write
     if (ui->row != 0) ui->view_sel = false;
     // The rack's structural edits (rack_dirty) are applied at once, the node's menu open or not (the user, 2026-12-04: what a menu changes

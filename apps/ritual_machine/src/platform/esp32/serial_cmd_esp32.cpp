@@ -481,7 +481,7 @@ void run(char *line) {
         Serial.printf("[CMD] flt %d\n", v);
         return;
     }
-    if (!strcmp(line, "str") && g_app) {                  // str <field> <value>: Strings settings for tests (wave osc det mix lvl lp ftype), "str fx 0" = every FX slot None
+    if (!strcmp(line, "str") && g_app) {                  // str <field> <value>: Strings settings for tests (wave osc det mix lvl lp), "str fx 0" = every FX slot None
         char f[8] = {};
         float x = 0;
         sscanf(arg ? arg : "", "%7s %f", f, &x);
@@ -492,9 +492,8 @@ void run(char *line) {
         else if (!strcmp(f, "mix")) s.mix = x;
         else if (!strcmp(f, "lvl")) s.level = x;
         else if (!strcmp(f, "lp")) s.lp_on = (uint8_t)x;
-        else if (!strcmp(f, "ftype")) s.ftype = (uint8_t)x;
         else if (!strcmp(f, "fx")) clear_row_m();
-        else { Serial.println("[CMD] str wave|osc|det|mix|lvl|lp|ftype|fx <value>"); return; }
+        else { Serial.println("[CMD] str wave|osc|det|mix|lvl|lp|fx <value>"); return; }
         audio_build(&g_app->rack, &g_app->params);
         Serial.printf("[CMD] str %s %g\n", f, (double)x);
         return;

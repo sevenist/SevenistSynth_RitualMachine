@@ -29,7 +29,7 @@
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 typedef enum { GRAPH_WAVE, GRAPH_ENV, GRAPH_FILTER, GRAPH_SAT, GRAPH_AMP_ENV, GRAPH_SEQ, GRAPH_SEQ_CFG, GRAPH_FM, GRAPH_MS_STEPS, GRAPH_MS_LANE, GRAPH_SAMPLE, GRAPH_EG, GRAPH_EG_REL, GRAPH_COMB,
-               GRAPH_STR_OSC, GRAPH_STR_LP, GRAPH_STR_FILTER, GRAPH_FM_OP, GRAPH_FM_OPS, GRAPH_FX, GRAPH_SEQ_PAT, GRAPH_STR_MULTI, GRAPH_INPUT } graph_t;
+               GRAPH_STR_OSC, GRAPH_STR_LP, GRAPH_FM_OP, GRAPH_FM_OPS, GRAPH_FX, GRAPH_SEQ_PAT, GRAPH_STR_VOICES, GRAPH_INPUT } graph_t;
 
 #define PAGE_PARAMS 10                 // the most rows of a page with parameters (SEQ SETUP of a tree)
 // A resolved page: what to show for ui->page right now.
@@ -84,12 +84,12 @@ typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX
 #define GP_FM_OP_BASE  32
 #define GP_FM_ENV_BASE (GP_FM_OP_BASE + DX7_OPS)
 // What row `row` (1-based) of an FM page edits: a DX7 value (op, v: dx7.h; op = DX7_GLOBAL_OP for Algo / Fb), or a GENERAL setting (cfg >= 0).
-// False for a row that is not there. An operator's page with the cursor on its envelope (ui_on_fm_env): its first two rows are the point's.
+// False for a row that is not there. An operator's page with the cursor on its envelope (ui_on_env): its first two rows are the point's.
 typedef struct { int op, v, cfg; } fm_row_t;
 bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out);
 extern const int ui_def_fm_ops;           // the page def of OPERATORS
-#define NODE_ENV_ROW 4                   // ui->row on the envelope of an operator's page (scr_node.c: its picture)
-bool ui_on_fm_env(const synth_ui_t *ui);
+#define NODE_ENV_ROW 4                   // ui->row on the envelope of an operator's page, of Strings' ENVELOPE (scr_node.c: their picture)
+bool ui_on_env(const synth_ui_t *ui, const page_t *pg);   // ... the cursor is on it (pg: the page on show); its point: ui->fm_pt
 // What row `row` (1-based) of a page sets, as a target (a module's value, an FM value, a GENERAL setting, a global or sequencer value);
 // false for a row that is not one.
 bool ui_page_row_target(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row, macro_t *out);
@@ -106,8 +106,8 @@ int  ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]);
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out);     // def UI_PAGE_SET: the hidden settings, then Reset
 // The page a node's page shows now (scr_node.c: ui->map_mpage of the ring, or SET behind the cog: ui->map_set).
 void ui_node_page_shown(synth_ui_t *ui, const rack_t *rack, int node, page_t *pg);
-// Any node's pages (nav_graph.h's node numbers): a module's (the two above), the AMP's (the global AMP ENV and AMP CURVE) or the voice's
-// (FM: FM SYNTH, OPERATORS; Strings: its four and AMP ENV), an operator's own: their defs are global page defs, out->slot GLOBAL_PAGE.
+// Any node's pages (nav_graph.h's node numbers): a module's (the two above), the voice's (FM: FM SYNTH, OPERATORS; Strings: STRINGS) or one of
+// its boxes' (an operator's own; Strings: VOICES, LOWPASS, ENVELOPE): their defs are global page defs, out->slot GLOBAL_PAGE.
 // 0 pages: a node with no page.
 int  ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]);
 void ui_node_page(const rack_t *rack, int node, int def, page_t *out);
@@ -152,6 +152,9 @@ bool draw_osc_scope(u8g2_t *g, gui_rect_t box, int rack_id, float cycles);   // 
 float curve_shape(float pct, float p);
 void draw_curve_seg(u8g2_t *g, int x0, int y0, int x1, int y1, float pct);
 void draw_env(u8g2_t *g, gui_rect_t box, const env_params_t *e);
+void draw_env_editor(u8g2_t *g, gui_rect_t box, const env_params_t *e, int sel);   // straight, its four points to take (sel: the one taken, -1 none)
+void draw_str_osc(u8g2_t *g, gui_rect_t box, const str_params_t *s);              // Strings: what the two oscillators make together
+void draw_str_lp(u8g2_t *g, gui_rect_t box, const str_params_t *s);               // ... the lowpass where a note starts and at the envelope's top
 float filter_gain(int type, float f, float fc, float q);
 void draw_filter(u8g2_t *g, gui_rect_t box, int type, float cutoff_hz, float resonance);
 void draw_sat(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms);

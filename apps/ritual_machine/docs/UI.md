@@ -555,7 +555,9 @@ the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pag
 | a module | its page definitions (`ui_module_page_list`), then **SET** (`UI_PAGE_SET`) for a module with hidden settings |
 | the voice (FM) | FM SYNTH, OPERATORS (the list of the six, `scr_ops_screen`) |
 | an FM operator (`NAV_OP0 + k`) | OPn (`scr_op_screen`: no picker, the title steps the operators) |
-| the voice (Strings) | STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV (MULTI has no rows: its Vox and its table are elements of `scr_node.c`) |
+| the voice (Strings) | STRINGS (`scr_op_screen`; left / right on the title goes round the four boxes' pages) |
+| a voice of a key (Strings, `NAV_OP0` + 0..3) | VOICES, the same page for the four (`scr_voices_screen`: no rows, its table is the page; `scr_node_follow` keeps `map_at` on the cursor's voice) |
+| its lowpass, its envelope (`STR_BOX_LP`, `STR_BOX_ENV`) | LOWPASS, ENVELOPE (`scr_op_screen`) |
 | the voice (Input) | INPUT |
 
 A **module page definition** says what to show:
@@ -631,7 +633,8 @@ Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_pa
 | MOTION n (a lane's steps: Lane, Step, Val, On) | `GRAPH_MS_STEPS` | node page rows (`ui_page_row_text`) + `draw_ms_curve`, the step edited dotted, the one playing solid | `handle_ms` |
 | MS n LANE (Lane, Tgt, Mode, Pol, Dpth) | `GRAPH_MS_LANE` | node page rows + `draw_ms_curve` | `handle_ms` |
 | EG n (the multi-stage envelope's points: Pt, Time, Lvl, Crv) | `GRAPH_EG` | node page rows + `draw_eg_graph` | `handle_eg` |
-| FM SYNTH, OPERATORS (the voice node), OPn (an operator's) | `GRAPH_FM`, `GRAPH_FM_OPS`, `GRAPH_FM_OP` | rows (`fm_row_text`; the list: `oprow_draw`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits; on the envelope (`ui_on_fm_env`) rows 1 and 2 are the point's level and time |
+| FM SYNTH, OPERATORS (the voice node), OPn (an operator's) | `GRAPH_FM`, `GRAPH_FM_OPS`, `GRAPH_FM_OP` | rows (`fm_row_text`; the list: `oprow_draw`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits; on the envelope (`ui_on_env`) rows 1 and 2 are the point's level and time |
+| STRINGS, LOWPASS, ENVELOPE, VOICES (Strings' boxes) | `GRAPH_STR_OSC`, `GRAPH_STR_LP`, `GRAPH_AMP_ENV`, `GRAPH_STR_VOICES` | rows + `draw_str_osc`, `draw_str_lp`, `draw_env_editor`; VOICES: `vox_line_draw`, `vox_cell_draw` | `param_adjust`; R1..R3: `page_knobs`, `vox_r_target` |
 
 The rows of the sequencer pages are numbered by hand (`SEQ_ROW_*`, `PAT_ROW_*` in `ui_internal.h`), and the numbers in the
 handler and in the drawing must agree. That is what the declarative model replaces.
@@ -829,6 +832,9 @@ then at the zoom last used, the cursor where it was left).
   | the voice (FM, Strings, Input) | Edit, Insert, Audio to, a row per route (its level; a push removes it, not the last: "The voice needs a cable"; into a Mixer, its In under it) |
   | the FM box | as the voice, with Patch, Algo and Init after Edit, and Add mod |
   | an FM operator | Edit, Mute, Copy, Paste (once one was copied), Add mod |
+  | the STR box | as the voice, with Stack (left / right: the next of the ready-made ones) after Edit, and Add mod |
+  | a Strings voice | Edit, Mute, Copy, Paste (once one was copied), Remove (not the first); a free one has no menu: a push adds it |
+  | the Strings lowpass, envelope | Edit, Lowpass On / Off, Add mod; Edit |
   | OUT | Insert (at the end of the signal) |
 
 - **Insert is placed on the graph** (`MAP_ACT_PLACE`: `place_start`, `place_move`, `place_end`; the user, 2026-12-04). The new module is in
@@ -865,7 +871,17 @@ knows only the voice, so the forces and the effects' layout are unchanged; `nav_
 - **R1..R3**: the FM box Bright, Time, Fb; an operator Lvl, Ratio, Decay.
 - **Modulation** (`rack_target`, `VP_*` in `rack.h`): Add mod and Mod to take the FM box (pitch, feedback) and the operators (level, ratio); Prm in the menu chooses. A
   modulation of an operator whose row is in the way runs between the rows (`op_lane`), never across a box.
-- The map's menu is 40 items long (`N_ITEMS`); the cog's element comes after it (`E_COG`).
+- The map's menu is 43 items long (`N_ITEMS`); the cog's element comes after it (`E_COG`).
+
+### Strings' voices on the map (ADR-059)
+
+The same kind of block: the **STR box** (the oscillators), a key's **four voices** in a row under it, the **lowpass** they go through with the **envelope** at its left. `nav_str_place` places them, `nav_add_ops` gives
+them the nodes an FM sound has for its operators (`NAV_OP0` + 0..3 the voices, + `STR_BOX_LP`, + `STR_BOX_ENV`) and their cables.
+
+- **Colours** (`scr_str_family`): green, the lowpass violet, the envelope amber; grey = a muted voice, the lowpass off. A voice the key does not play: a dotted box (`uw_node_free`), without a cable.
+- **R1..R3**: STR Det, Mix, Lvl; a voice Pit, Det, Lvl; the lowpass Cut, Env, Key; the envelope Atk, Sus, Rel.
+- **Modulation** (`VS_*` in `rack.h`): the STR box (pitch, detune, pulse width, level) and the lowpass (cutoff). One voice of a key takes none: a modulation moves them all.
+- The strip says what the box is and its values ("STR: Saw x2", "4 a key, 8 keys"); with a modulator on it, the second line is the modulator's.
 
 ### The Pads section's FX chains (`scr_rack.c`)
 

@@ -87,15 +87,18 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         const str_params_t *st = &params->str;
         const float par[7] = {(float)params->wave, params->pulse_width, params->volume, (float)params->filter_type, params->cutoff_hz, params->resonance,
                               params->filter_env_amt};
-        const float str[13] = {(float)st->wave, (float)st->osc, (float)st->lp_on, (float)st->ftype, st->detune, st->mix, st->pw, st->level, st->lp_cut,
-                               st->lp_env, st->lp_key, st->fcut, st->fres};
+        const float str[11] = {(float)st->wave, (float)st->osc, (float)st->lp_on, st->detune, st->mix, st->pw, st->level, st->lp_cut, st->lp_env, st->lp_key,
+                               st->lp_vel};
         add_line(buf, cap, &n, "par", par, 7);
         add_env(buf, cap, &n, "amp", &params->amp_env);
         add_env(buf, cap, &n, "fenv", &params->filter_env);
-        add_line(buf, cap, &n, "str", str, 13);
-        const float multi[10] = {st->voices, st->cp_pit[0], st->cp_det[0], st->cp_lp[0], st->cp_pit[1], st->cp_det[1], st->cp_lp[1],
-                                 st->cp_pit[2], st->cp_det[2], st->cp_lp[2]};
-        add_line(buf, cap, &n, "multi", multi, 10);
+        add_line(buf, cap, &n, "str", str, 11);
+        float multi[2 + STR_VOX * STV_COUNT] = {st->voices, (float)st->mute};
+        for (int k = 0; k < STR_VOX; k++) {
+            const float v[STV_COUNT] = {st->cp_pit[k], st->cp_det[k], st->cp_lp[k], st->cp_lvl[k], st->cp_pan[k]};
+            memcpy(&multi[2 + k * STV_COUNT], v, sizeof v);
+        }
+        add_line(buf, cap, &n, "multi", multi, 2 + STR_VOX * STV_COUNT);
         const in_params_t *in = &params->in;
         const float inp[5] = {(float)in->jack, in->gain, (float)in->chan, in->level, (float)in->rec};
         add_line(buf, cap, &n, "input", inp, 5);
@@ -267,6 +270,27 @@ static void read_jump(const char *line, jump_slot_t jump[SYNTH_UI_JUMP_SLOTS]) {
     jump[a - 1] = j;
 }
 
+// A Strings sound saved while its voice had a filter of its own (before ADR-059): an FL module right after the voice, at the same values;
+// what drove its Cut or Res (a macro, the joystick) drives the module's.
+static void strings_filter(rack_t *r, macro_def_t *macro, mapping_t *joy, const float flt[3]) {
+    int at = RACK_NONE;
+    if (synth_type_is_strings(r->cfg.type) && flt[0] > FILT_OFF && flt[0] < FILT_COUNT) at = rack_insert_by(r, RACK_VOICE, true, MOD_FILTER);
+    if (at != RACK_NONE) { r->slot[at].v[MP_FL_TYPE] = flt[0]; r->slot[at].v[MP_FL_CUT] = flt[1]; r->slot[at].v[MP_FL_RES] = flt[2]; }
+    #define OLD(t) ((t).kind == MACRO_GLOBAL && (t).prm >= P_STR_OLD_FTYPE && (t).prm <= P_STR_OLD_FRES)
+    #define MOVED(t) ((macro_t){MACRO_MODULE, r->slot[at].id, (t).prm == P_STR_OLD_FCUT ? MP_FL_CUT : MP_FL_RES})
+    for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++)
+        for (int i = macro[k].n - 1; i >= 0; i--) {
+            if (!OLD(macro[k].d[i].t)) continue;
+            if (at != RACK_NONE && macro[k].d[i].t.prm != P_STR_OLD_FTYPE) macro[k].d[i].t = MOVED(macro[k].d[i].t); else mac_remove(&macro[k], i);
+        }
+    for (int a = 0; a < 2; a++) {
+        if (!OLD(joy[a].t)) continue;
+        if (at != RACK_NONE && joy[a].t.prm != P_STR_OLD_FTYPE) joy[a].t = MOVED(joy[a].t); else memset(&joy[a], 0, sizeof joy[a]);
+    }
+    #undef OLD
+    #undef MOVED
+}
+
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
 bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char *preset, bool *edited, const char *txt) {
@@ -310,6 +334,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     uint8_t para[RACK_MAX];
     for (int i = 0; i < MS_POOL; i++) pool_of[i] = -1;
     memset(para, 0, sizeof para);
+    float flt[3] = {FILT_OFF, 0, 0};                          // the filter an old Strings sound had after its voices: type, cutoff, resonance
     EACH_LINE(line, txt) {
         float v[MOD_PARAM_MAX];
         int a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, at = 0;
@@ -324,17 +349,30 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         } else if (word(line, "fenv")) {
             read_env(line + 4, &p.filter_env);
         } else if (word(line, "str")) {
-            if (floats(line + 3, v, 13) == 13) {
-                str_params_t *st = &p.str;
-                st->wave = (uint8_t)v[0]; st->osc = (uint8_t)v[1]; st->lp_on = (uint8_t)v[2]; st->ftype = (uint8_t)v[3];
-                st->detune = v[4]; st->mix = v[5]; st->pw = v[6]; st->level = v[7]; st->lp_cut = v[8]; st->lp_env = v[9]; st->lp_key = v[10];
-                st->fcut = v[11]; st->fres = v[12];
-            }
+            const int got = floats(line + 3, v, 13);                  // (13: a file from before ADR-059, with the voice's own filter)
+            if (got != 11 && got != 13) continue;
+            str_params_t *st = &p.str;
+            const float *u = got == 13 ? v + 4 : v + 3;
+            st->wave = (uint8_t)clampi_((int)v[0], 0, STRW_COUNT - 1); st->osc = v[1] >= 1; st->lp_on = v[2] >= 1;
+            st->detune = u[0]; st->mix = u[1]; st->pw = u[2]; st->level = u[3]; st->lp_cut = u[4]; st->lp_env = u[5]; st->lp_key = u[6];
+            if (got == 11) st->lp_vel = v[10] < 0 ? 0 : v[10] > 1 ? 1 : v[10];
+            else { flt[0] = v[3]; flt[1] = v[11]; flt[2] = v[12]; }
         } else if (word(line, "multi")) {
-            if (floats(line + 5, v, 10) == 10) {
-                str_params_t *st = &p.str;
-                st->voices = v[0] < 1 ? 1 : v[0] > 4 ? 4 : roundf(v[0]);
-                for (int k = 0; k < 3; k++) { st->cp_pit[k] = v[1 + 3 * k]; st->cp_det[k] = v[2 + 3 * k]; st->cp_lp[k] = v[3 + 3 * k]; }
+            float m[2 + STR_VOX * STV_COUNT];
+            const int got = floats(line + 5, m, 2 + STR_VOX * STV_COUNT);
+            str_params_t *st = &p.str;
+            if (got != 10 && got != 2 + STR_VOX * STV_COUNT) continue;
+            st->voices = m[0] < 1 ? 1 : m[0] > STR_VOX ? STR_VOX : roundf(m[0]);
+            if (got == 10) {                                              // (before ADR-059: voices 2..4's three offsets)
+                for (int k = 0; k < 3; k++) { st->cp_pit[k + 1] = m[1 + 3 * k]; st->cp_det[k + 1] = m[2 + 3 * k]; st->cp_lp[k + 1] = m[3 + 3 * k]; }
+                continue;
+            }
+            st->mute = (uint8_t)((int)m[1] & ((1 << STR_VOX) - 1));
+            for (int k = 0; k < STR_VOX; k++) {
+                const float *u = &m[2 + k * STV_COUNT];
+                st->cp_pit[k] = u[STV_PIT]; st->cp_det[k] = u[STV_DET]; st->cp_lp[k] = u[STV_LP];
+                st->cp_lvl[k] = u[STV_LVL] < 0 ? 0 : u[STV_LVL] > 100 ? 100 : u[STV_LVL];
+                st->cp_pan[k] = u[STV_PAN] < -100 ? -100 : u[STV_PAN] > 100 ? 100 : u[STV_PAN];
             }
         } else if (word(line, "input")) {
             if (floats(line + 5, v, 5) == 5) {
@@ -441,6 +479,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         if (para[i]) rack_set_para(&r, i, true);
     }
     r.cfg.type = (uint8_t)type_now;
+    strings_filter(&r, macro, joy, flt);
 
     *rack = r;
     *params = p;

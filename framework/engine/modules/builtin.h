@@ -29,6 +29,8 @@ constexpr q15 pitch_to_cv(int32_t pitch) {
     return sat16(static_cast<int32_t>(v));
 }
 
+// A voice's place by its copy (VoiceState::copy: the voices one key starts), added to Pan; set_blob.
+struct VoicePans { q15 pan[4] = {}; };
 enum { VO_LEVEL, VO_PAN, VO_TAIL_MS, VO_IN2, VO_IN3, VO_IN4 };   // in3 / in4: into the send buses (ProcessCtx.send_l / send_r)
 enum { BUS_SEL };
 enum { MO_LEVEL, MO_BOOST, MO_MONO, MO_TAP, MO_LIMIT };

@@ -20,8 +20,9 @@
 // Bright, Time, Fb: the operator tree) and OPERATORS, the six in a list (a screen of its own, scr_ops_screen: a row each with its level, its
 // ratio and its envelope; left / right its level, R1..R3 as on the map, a push its page). An operator's page (scr_op_screen): "< OP2 >" the
 // operator (left / right the next), its envelope (left / right a point, R1 / R2 its level and time; a push latches the level, a second the
-// time, a third lets go), then Lvl, Ratio, Fine, Vel, Key, Fix. Strings': STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER,
-// AMP ENV. MULTI has no list of values: its table is the page (Vox above it; the cells: the MULTI section below).
+// time, a third lets go), then Lvl, Ratio, Fine, Vel, Key, Fix. Strings (ADR-059): a page a box, the same screen: STRINGS
+// (the STR box's), LOWPASS, ENVELOPE (its picture's points as an operator's: a push latches the point's value), and the four voices' VOICES, a
+// table (the VOICES section below); left / right on the title goes round the four. The Input's: its one page, on the first screen.
 // Its wide tile's values are fixed (synth_ui_node_r_target: Mod + Select does nothing there).
 // Back: the map, the cursor on this node.
 //
@@ -38,17 +39,15 @@
 #define VALUES  6                        // value rows: a page's (page_t.params)
 #define PORTS   10                       // port rows
 #define SOURCES 24                       // PICK rows (RACK_MAX)
-#define LINES   4                        // the MULTI table's lines: the key's own voice, its copies 2..4
-#define CELLS   9                        // ... its cells: copies 2..4 x Pit, Det, LP
 
-enum { E_TITLE, E_TABS, E_PAGE, E_PIC, E_V0, E_P0 = E_V0 + VALUES,
-       E_MVOX = E_P0 + PORTS, E_MHEAD, E_MLINE, E_MC0 = E_MLINE + LINES, E_COG = E_MC0 + CELLS, E_COUNT };
+enum { E_TITLE, E_TABS, E_PAGE, E_PIC, E_V0, E_P0 = E_V0 + VALUES, E_COG = E_P0 + PORTS, E_COUNT };
 enum { K_TITLE, K_TO, K_INFO, K_S0, K_COUNT = K_S0 + SOURCES };
 _Static_assert(SOURCES == RACK_MAX, "one row per module");
 
 static int node_of(const ui_ctx_t *c) { return c->ui->map_at - 1; }                       // also the module's slot (nav_graph.h)
 static bool is_own(const ui_ctx_t *c) { return node_of(c) >= RACK_MAX; }                   // the voice (else a module: screen_shown checks)
 static bool is_fm(const ui_ctx_t *c) { return synth_type_is_fm(c->rack->cfg.type); }
+static bool is_str(const ui_ctx_t *c) { return is_own(c) && synth_type_is_strings(c->rack->cfg.type); }
 static uint8_t own_key(int node) { return synth_ui_own_key(node); }                        // (its focus, its pages' key)
 static int op_of(const ui_ctx_t *c) { return node_of(c) - NAV_OP0; }                       // (scr_op_screen: its operator, 0..5)
 static ui_colour_t op_family(const ui_ctx_t *c, int op) {                                  // as on the map: heard, only modulating, muted
@@ -57,7 +56,7 @@ static ui_colour_t op_family(const ui_ctx_t *c, int op) {                       
 }
 static rack_slot_t *slot_of(const ui_ctx_t *c) { return &c->rack->slot[node_of(c)]; }
 static module_type_t type_of(const ui_ctx_t *c) { return (module_type_t)slot_of(c)->type; }
-static ui_colour_t family_of(const ui_ctx_t *c) { return op_of(c) >= 0 ? op_family(c, op_of(c)) : is_own(c) ? UC_SRC : ui_family(type_of(c)); }
+static ui_colour_t family_of(const ui_ctx_t *c) { return is_str(c) ? scr_str_family(c->params, node_of(c)) : op_of(c) >= 0 ? op_family(c, op_of(c)) : is_own(c) ? UC_SRC : ui_family(type_of(c)); }
 
 static const nav_graph_t *graph(const ui_ctx_t *c) {
     static nav_graph_t g;
@@ -80,7 +79,7 @@ static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     (void)st; (void)focused; (void)latched;
     r.w -= ui_marks_w(g, c->ui);                                                   // (the corner: the battery, the modifier held)
     if (cog_enabled(c)) { r.x += COG_W; r.w -= COG_W; }
-    if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "STR", is_fm(c) ? "FM synth" : "strings", UC_SRC); return; }
+    if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "IN", is_fm(c) ? "FM synth" : "input", UC_SRC); return; }
     char name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
     uw_title(g, r, name, rack_type_name(type_of(c)), ui_family(type_of(c)));
@@ -149,11 +148,21 @@ static bool row_sweeps(const synth_ui_t *ui, const rack_t *rack, const page_t *p
 static int page_knobs(const synth_ui_t *ui, const rack_t *rack, const page_t *pg, int row[RACK_SHOWN]) {
     int sweep[VALUES], n = 0, cur = 0;
     macro_t t;
+    if (pg->graph == GRAPH_STR_OSC || pg->graph == GRAPH_STR_LP || pg->graph == GRAPH_AMP_ENV) {   // Strings' pages: the box's three values, as on the
+        static const int8_t fixed[3][RACK_SHOWN] = {{1, 2, 4}, {1, 2, 3}, {0, 2, 3}};              // map; the fourth (PW, Vel, Dec) takes a knob
+        const int q = pg->graph == GRAPH_STR_OSC ? 0 : pg->graph == GRAPH_STR_LP ? 1 : 2;          // while the cursor is on it
+        const int at = ui_on_env(ui, pg) ? ui->fm_pt & 3 : ui->row - 1 - E_V0;
+        for (int k = 0; k < RACK_SHOWN; k++) row[k] = fixed[q][k];
+        if (q == 0 && at == 3) row[2] = 3;
+        if (q == 1 && at == 4) row[2] = 4;
+        if (q == 2 && at == 1) row[0] = 1;
+        return RACK_SHOWN;
+    }
     for (int k = 0; k < RACK_SHOWN; k++) row[k] = -1;
     for (int i = 0; i < pg->count && i < VALUES; i++) {
         if (!row_sweeps(ui, rack, pg, i, &t)) continue;
         if (i <= ui->row - 1 - E_V0 && ui->row <= E_V0 + VALUES) cur = n;            // (the cursor on it, or under it)
-        if (i >= 2 && ui_on_fm_env(ui)) break;                                      // (an operator's envelope: the point's two)
+        if (i >= 2 && ui_on_env(ui, pg)) break;                                      // (an operator's envelope: the point's two)
         sweep[n++] = i;
     }
     const int first = cur < RACK_SHOWN ? 0 : cur - (RACK_SHOWN - 1);
@@ -161,6 +170,7 @@ static int page_knobs(const synth_ui_t *ui, const rack_t *rack, const page_t *pg
     return n;
 }
 
+static int vox_r_target(const synth_ui_t *ui, int k, macro_t *t);
 int synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t) {
     const int node = ui->map_at - 1;
     if (k < 0 || k >= RACK_SHOWN || !ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_pick || ui->map_page != 0 ||
@@ -172,6 +182,7 @@ int synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro
         const int op = ui->row - 1 - E_V0;
         return op < 0 || op >= DX7_OPS ? -1 : synth_ui_node_r_target(rack, NAV_OP0 + op, k, t) ? 1 : 0;
     }
+    if (pg.graph == GRAPH_STR_VOICES) return vox_r_target(ui, k, t);
     if (!page_knobs(ui, rack, &pg, row)) return -1;
     return row[k] >= 0 && row_sweeps(ui, rack, &pg, row[k], t) ? 1 : 0;
 }
@@ -268,10 +279,11 @@ static bool modulated(const ui_ctx_t *c, int i) {
     return false;
 }
 
-// ... and the same for a value of FM's voice (VP_*): its feedback, an operator's level or ratio.
-static bool fm_modulated(const ui_ctx_t *c, const macro_t *t) {
-    if (t->kind != MACRO_FM) return false;
-    const int p = t->id == DX7_GLOBAL_OP ? (t->prm == DXG_FB ? VP_FB : -1) : t->prm == DXV_LEVEL ? VP_LEVEL1 + t->id : t->prm == DXV_COARSE ? VP_RATIO1 + t->id : -1;
+// ... and the same for a value of the voice. FM (VP_*): its feedback, an operator's level or ratio; Strings (VS_*).
+static bool voice_modulated(const ui_ctx_t *c, const macro_t *t) {
+    int p = -1;
+    if (t->kind == MACRO_FM) p = t->id == DX7_GLOBAL_OP ? (t->prm == DXG_FB ? VP_FB : -1) : t->prm == DXV_LEVEL ? VP_LEVEL1 + t->id : t->prm == DXV_COARSE ? VP_RATIO1 + t->id : -1;
+    else if (is_str(c)) p = t->prm == P_STR_DETUNE ? VS_DETUNE : t->prm == P_STR_PW ? VS_PW : t->prm == P_STR_LEVEL ? VS_LEVEL : t->prm == P_STR_LPCUT ? VS_CUT : -1;
     rack_mod_t m[RACK_MODS_MAX];
     for (int k = rack_mods(c->rack, m, RACK_MODS_MAX) - 1; p >= 0 && k >= 0; k--) if (m[k].to == RACK_VOICE && m[k].param == p) return true;
     return false;
@@ -279,23 +291,33 @@ static bool fm_modulated(const ui_ctx_t *c, const macro_t *t) {
 
 static bool is_depth(const ui_ctx_t *c, int i) { return i == rack_depth_index(type_of(c)); }
 
+// A value of Strings that does nothing now: the pulse width of another wave, the lowpass's while it is off.
+static bool idle_row(const ui_ctx_t *c, const page_t *pg, int i) {
+    if (pg->graph == GRAPH_STR_OSC) return pg->params[i] == P_STR_PW && c->params->str.wave != STRW_PULSE_;
+    return pg->graph == GRAPH_STR_LP && i > 0 && !c->params->str.lp_on;
+}
+
 // A row of the synth's own settings (the voice's): its text, a bar for a value read exactly (not a list: Wav, Patch), its knob.
 static void global_row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, const page_t *pg, gui_state_t state) {
     char v[24];
     const char *lab = ui_page_row_text(c->ui, c->params, c->seq, c->rack, pg, c->arg + 1, v, sizeof v);
+    if (idle_row(c, pg, c->arg)) { uw_field(g, st, r, lab, v, family_of(c), state, true); return; }
     macro_t t;
     const bool has = ui_page_row_target(c->ui, c->rack, pg, c->arg + 1, &t);
     float knob;
     const int k = row_knob(c, pg, c->arg, &knob);
     const float frac = has ? synth_ui_target_peek(c->params, c->seq, c->rack, &t) : -1.0f;
-    uw_value_row(g, st, r, lab, v, frac, family_of(c), state, has && fm_modulated(c, &t), k, knob);
+    uw_value_row(g, st, r, lab, v, frac, family_of(c), state, has && voice_modulated(c, &t), k, knob);
 }
+
+// The cursor on an envelope's picture: the row that shows what its push latches. FM: the point's level or its time; Strings: the point's value.
+static int env_row(const synth_ui_t *ui, const page_t *pg) { return pg->graph == GRAPH_AMP_ENV ? ui->fm_pt & 3 : ui->latched && ui->fm_lat; }
 
 static void value_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     page_t pg;
     page_of(c, &pg);
     const int prm = row_param(&pg, c->arg);
-    const bool env_latched = ui_on_fm_env(c->ui) && c->ui->latched && c->arg == c->ui->fm_lat;   // (the envelope's push)
+    const bool env_latched = ui_on_env(c->ui, &pg) && c->ui->latched && c->arg == env_row(c->ui, &pg);   // (the envelope's push)
     const gui_state_t state = latched || env_latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
     if (pg.slot == GLOBAL_PAGE) { global_row_draw(g, st, c, r, &pg, state); return; }
     const rack_slot_t *s = slot_of(c);
@@ -344,116 +366,36 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
     return ui_page_row_step(c->ui, c->params, c->seq, c->rack, &pg, c->arg + 1, dir);
 }
 
-/* ---------------- MULTI (Strings): the table is the page ---------------- */
+/* ---------------- VOICES (Strings): the elements ---------------- */
 
-// The Strings voice's MULTI page (the user, 2026-11-29: "the table should be the way to edit, do not make a list of parameters"): Vox,
-// then the table of a key's voices. Line 1 is the voice as its own pages set it (its Det, its LP cutoff: shown, edited on those pages),
-// lines 2..4 its copies, a cell per offset (Pit st, Det cents, LP octaves). The joystick goes from cell to cell (left / right wrap in the
-// line: they never edit), push latches a cell (the joystick then changes it, up / down by four), encoder B changes the focused one. A copy
-// the key does not play (past Vox) is dim; the LP column is dim while the voice LP is off (its offsets do nothing then).
-static bool on_multi(const ui_ctx_t *c) {
-    if (!on_values(c) || !is_own(c) || !c->params) return false;
-    page_t pg;
-    page_of(c, &pg);
-    return pg.graph == GRAPH_STR_MULTI;
-}
-static bool pic_enabled(const ui_ctx_t *c) { return on_values(c) && !on_multi(c); }
-
-// The value of MULTI element `el` (Vox, a cell: also its `arg`), -1 for the others.
-static int multi_param(int el) {
-    if (el == E_MVOX) return P_STR_VOX;
-    return el >= E_MC0 && el < E_MC0 + CELLS ? P_STR_C2_PIT + (el - E_MC0) : -1;
-}
-
-static int vox_of(const ui_ctx_t *c) { const int v = (int)lroundf(c->params->str.voices); return v < 1 ? 1 : v > LINES ? LINES : v; }
-
-// The table's columns in a line: the line's number (col -1, 16 %), then Pit, Det, LP (28 % each; as CELL_BOX places the cells).
-static gui_rect_t col_rect(gui_rect_t r, int col) {
-    if (col < 0) return gui_rect(r.x, r.y, r.w * 16 / 100 - 1, r.h);
-    return gui_rect(r.x + r.w * (16 + 28 * col) / 100, r.y, r.w * 28 / 100 - 1, r.h);
-}
-
-static void mvox_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
-    const int voices = synth_config_voices(&c->rack->cfg), keys = voices / vox_of(c);
-    char label[20], v[8];
-    snprintf(label, sizeof label, "Vox (%d key%s)", keys, keys == 1 ? "" : "s");           // the keys that sound together
-    param_format(c->params, P_STR_VOX, v, sizeof v);
-    uw_value_row(g, st, r, label, v, param_norm(c->params, P_STR_VOX), UC_SRC, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN,
-                 false, 0, -1.0f);
-}
-
-static void mhead_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
-    (void)st; (void)focused; (void)latched;
-    (void)c;
-    static const char *const name[3] = {"Pit", "Det", "LP"};
-    for (int j = 0; j < 3; j++) uw_cell(g, col_rect(r, j), name[j], UC_SRC, GUI_PLAIN, true, false);
-}
-
-// A line's number; line 1 also its values (the voice's own: not edited here, so not on tiles).
-static void mline_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
-    (void)st; (void)focused; (void)latched;
-    const str_params_t *s = &c->params->str;
-    char t[8];
-    snprintf(t, sizeof t, "%d", (c->arg & 3) + 1);
-    uw_cell(g, col_rect(r, -1), t, UC_SRC, GUI_PLAIN, c->arg >= vox_of(c), false);
-    if (c->arg > 0) return;                                                         // (a copy's cells are elements of their own)
-    uw_cell(g, col_rect(r, 0), "key", UC_SRC, GUI_PLAIN, false, false);
-    snprintf(t, sizeof t, "%.0fc", (double)s->detune);
-    uw_cell(g, col_rect(r, 1), t, UC_SRC, GUI_PLAIN, false, false);
-    if (!s->lp_on) snprintf(t, sizeof t, "off");
-    else if (s->lp_cut >= 1000) snprintf(t, sizeof t, "%.1fk", (double)s->lp_cut / 1000.0);
-    else snprintf(t, sizeof t, "%.0f", (double)s->lp_cut);
-    uw_cell(g, col_rect(r, 2), t, UC_SRC, GUI_PLAIN, !s->lp_on, false);
-}
-
-static void mcell_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
-    (void)st;
-    const str_params_t *s = &c->params->str;
-    const int i = c->arg - P_STR_C2_PIT, k = i / 3, j = i % 3;                     // copy k + 2, column j
-    char t[12];
-    if (j == 0) snprintf(t, sizeof t, "%+.0f", (double)s->cp_pit[k]);
-    else if (j == 1) snprintf(t, sizeof t, "%+.0fc", (double)s->cp_det[k]);
-    else {
-        const float v = s->cp_lp[k];                                                // octaves in quarters: as few decimals as it needs
-        snprintf(t, sizeof t, v == floorf(v) ? "%+.0f" : v * 2 == floorf(v * 2) ? "%+.1f" : "%+.2f", (double)v);
-    }
-    const bool dim = k + 1 >= vox_of(c) || (j == 2 && !s->lp_on);
-    uw_cell(g, r, t, UC_SRC, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, dim, true);
-}
-
-// Vox and the cells: the push latches (dir 0), a step changes the value (its `arg`).
-static bool multi_adjust(const ui_ctx_t *c, int dir) {
-    if (dir == 0) { c->ui->latched = !c->ui->latched; return false; }
-    return param_adjust(c->params, (param_id_t)c->arg, dir) != 0;
-}
-
-// The joystick: left / right in a line of the table wrap around it (at its ends they would edit, as on a row with no neighbour); the
-// rest the grid's.
-static int node_move(const ui_ctx_t *c, int cur, char dir) {
-    if (cur >= E_MC0 && cur < E_MC0 + CELLS && (dir == 'l' || dir == 'r')) {
-        const int i = cur - E_MC0;
-        return E_MC0 + i - i % 3 + (i % 3 + (dir == 'r' ? 1 : 2)) % 3;
-    }
-    return screen_grid_move(&scr_node_screen, c, cur, dir);
+// The four voices of a key on one page (the VOICES section below draws it): the title, a line a voice (static: its number, its pan), the
+// line's five cells, and for a voice the key does not play its place ("+ voice 3"). (The title is where scr_op_screen's is.)
+enum { W_NONE, W_TITLE, W_LINE, W_C0 = W_LINE + STR_VOX, W_CELLS = STR_VOX * STV_COUNT, W_ADD = W_C0 + W_CELLS, W_COUNT = W_ADD + STR_VOX };
+static int vox_el(int k) { return W_C0 + k * STV_COUNT; }
+// The voice the cursor is on, -1: the title.
+static int vox_line(const synth_ui_t *ui) {
+    const int e = ui->row - 1;
+    return e >= W_C0 && e < W_ADD ? (e - W_C0) / STV_COUNT : e >= W_ADD && e < W_COUNT ? e - W_ADD : -1;
 }
 
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node) {
     page_t pg;
     page_on_show(ui, rack, node, &pg);
-    return (pg.graph == GRAPH_STR_MULTI ? E_MVOX : E_V0) + 1;
+    return (pg.graph == GRAPH_STR_VOICES ? vox_el(node - NAV_OP0) : E_V0) + 1;
 }
 
 bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out) {
-    const int node = ui->map_at - 1, i = ui_on_fm_env(ui) ? ui->latched && ui->fm_lat : ui->row - 1 - E_V0;   // (the envelope: the point's level, or its time)
+    const int node = ui->map_at - 1;
     if (!ui->in_rack || ui->map_pick || ui->map_page != 0 || !synth_ui_node_has_page(rack, node)) return false;
     page_t pg;
     page_on_show((synth_ui_t *)ui, rack, node, &pg);             // (only settles which page is on show)
-    if (pg.graph == GRAPH_STR_MULTI) {                           // the MULTI table: Vox, a cell
-        const int prm = multi_param(ui->row - 1);
-        if (prm < 0) return false;
-        *out = (macro_t){MACRO_GLOBAL, 0, (uint8_t)prm};
+    if (pg.graph == GRAPH_STR_VOICES) {                          // VOICES: a cell
+        const int cell = ui->row - 1 - W_C0;
+        if (cell < 0 || cell >= W_CELLS) return false;
+        *out = (macro_t){MACRO_GLOBAL, 0, (uint16_t)str_voice_param(cell / STV_COUNT, (str_vox_t)(cell % STV_COUNT))};
         return true;
     }
+    const int i = ui_on_env(ui, &pg) ? env_row(ui, &pg) : ui->row - 1 - E_V0;
     if (i < 0 || i >= VALUES) return false;
     return ui_page_row_knobbable(rack, &pg, i + 1) && ui_page_row_target(ui, rack, &pg, i + 1, out);
 }
@@ -480,7 +422,7 @@ bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
 
 /* ---------------- PORTS ---------------- */
 
-static int target_node(int to, int param) { return to >= 0 ? to : rack_vp_op(param) < 0 ? NAV_VOICE : NAV_OP0 + rack_vp_op(param); }
+static int target_node(const rack_t *r, int to, int param) { const int b = to >= 0 ? 0 : rack_voice_box(r, param); return to >= 0 ? to : b < 0 ? NAV_VOICE : NAV_OP0 + b; }
 typedef enum { PORT_IN, PORT_OUT, PORT_MOD_IN, PORT_MOD_OUT, PORT_ADD } port_kind_t;
 typedef struct { port_kind_t kind; int other, mod_slot; char left[16], right[40]; ui_colour_t col; int cable1; } port_t;   // cable1: rack.cable index + 1 (0: a first target)
 
@@ -551,7 +493,7 @@ static int ports(const ui_ctx_t *c, port_t *p) {
             const int ti = pat->lane[l].tgt_id ? rack_target(r, pat->lane[l].tgt_id) : RACK_NONE;
             if (ti == RACK_NONE) continue;
             rack_target_name(r, ti, pat->lane[l].tgt_param, who, sizeof who);
-            p[n] = (port_t){PORT_MOD_OUT, target_node(ti, pat->lane[l].tgt_param), -1, "mod out", "", UC_MOD, 0};
+            p[n] = (port_t){PORT_MOD_OUT, target_node(r, ti, pat->lane[l].tgt_param), -1, "mod out", "", UC_MOD, 0};
             snprintf(p[n].right, sizeof p[n].right, "-> %s %s L%d", who, rack_target_param(r, ti, pat->lane[l].tgt_param), l + 1);
             n++;
         }
@@ -561,7 +503,7 @@ static int ports(const ui_ctx_t *c, port_t *p) {
             rack_target_name(r, ti, s->tgt_param, who, sizeof who);
             depth[0] = 0;
             if (rack_depth_index(t) >= 0) rack_depth_format(r, node, depth, sizeof depth);
-            p[n] = (port_t){PORT_MOD_OUT, target_node(ti, s->tgt_param), node, "mod out", "", UC_MOD, 0};
+            p[n] = (port_t){PORT_MOD_OUT, target_node(r, ti, s->tgt_param), node, "mod out", "", UC_MOD, 0};
             snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_target_param(r, ti, s->tgt_param), depth);
             n++;
         }
@@ -571,7 +513,7 @@ static int ports(const ui_ctx_t *c, port_t *p) {
         if (ti == RACK_NONE) continue;
         rack_target_name(r, ti, r->cable[k].param, who, sizeof who);
         rack_cable_format(r, k, depth, sizeof depth);
-        p[n] = (port_t){PORT_MOD_OUT, target_node(ti, r->cable[k].param), node, "mod out", "", UC_MOD, k + 1};
+        p[n] = (port_t){PORT_MOD_OUT, target_node(r, ti, r->cable[k].param), node, "mod out", "", UC_MOD, k + 1};
         snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_target_param(r, ti, r->cable[k].param), depth);
         n++;
     }
@@ -612,7 +554,7 @@ static void port_activate(const ui_ctx_t *c) {
         c->ui->latched = false;
         return;
     }
-    if (q->other == NAV_VOICE || q->other >= NAV_OP0) {                            // FM's voice, an operator: its page (no ports there)
+    if (q->other == NAV_VOICE || q->other >= NAV_OP0) {                            // the voice, one of its boxes: its page (no ports there)
         synth_ui_open_node(c->ui, c->rack, q->other, -1);
         return;
     }
@@ -663,53 +605,58 @@ static bool node_back(const ui_ctx_t *c) {
 #define VAL(i, box) [E_V0 + i] = {"", EL_VALUE, (uint8_t)(3 + i), 0, 1, NULL, value_adjust, NULL, value_draw, value_enabled, NULL, i, LIST | EF_PUSH, box}
 #define PRT(i, box) [E_P0 + i] = {"", EL_DIRECT, (uint8_t)(2 + i), 0, 1, NULL, port_adjust, port_activate, port_draw, port_enabled, NULL, i, LIST, box}
 
-// MULTI: Vox under the page picker (where the picture is on the other pages), the columns' names, the 4 lines; a copy's cells inside its line
-// (CELL_BOX: col_rect's columns). Navigation: Vox on grid row 3, copy k's cells on row 4 + k, columns 0..2.
-#define MVOX_BOX  {PL_BELOW, UI_REF(E_PAGE), {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
-#define MHEAD_BOX {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 0}}
-#define MLINE_BOX {PL_BELOW, 0, {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
-#define CELL_BOX(line, j) {PL_IN, UI_REF(line), {16 + 28 * (j), UN_PCT, 0}, {0, UN_PX, 0}, {28, UN_PCT, -1}, {100, UN_PCT, 0}}
-#define MULTI_EL (EF_HIDE_WHEN_DISABLED)
-#define MLN(k)    [E_MLINE + k] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, mline_draw, on_multi, NULL, k, EF_STATIC | MULTI_EL, MLINE_BOX}
-#define MCL(k, j) [E_MC0 + 3 * (k) + (j)] = {"", EL_VALUE, (uint8_t)(4 + (k)), j, 1, NULL, multi_adjust, NULL, mcell_draw, on_multi, NULL, \
-                                             P_STR_C2_PIT + 3 * (k) + (j), EF_PUSH | MULTI_EL, CELL_BOX(E_MLINE + 1 + (k), j)}
-
 static const el_def_t node_el[E_COUNT] = {
     [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
     [E_TABS]  = {"", EL_DIRECT, 1, 0, 1, NULL, tabs_adjust, NULL, tabs_draw, NULL, NULL, 0, 0, TABS_BOX},
     [E_PAGE]  = {"", EL_DIRECT, 2, 0, 1, NULL, page_adjust, NULL, page_draw, on_values, NULL, 0, EF_HIDE_WHEN_DISABLED, PAGE_BOX},
-    [E_PIC]   = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pic_draw, pic_enabled, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, PIC_BOX},
+    [E_PIC]   = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pic_draw, on_values, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, PIC_BOX},
     VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
     PRT(0, PORT_FIRST), PRT(1, ROW_NEXT), PRT(2, ROW_NEXT), PRT(3, ROW_NEXT), PRT(4, ROW_NEXT),
     PRT(5, ROW_NEXT), PRT(6, ROW_NEXT), PRT(7, ROW_NEXT), PRT(8, ROW_NEXT), PRT(9, ROW_NEXT),
-    [E_MVOX]  = {"", EL_VALUE, 3, 0, 3, NULL, multi_adjust, NULL, mvox_draw, on_multi, NULL, P_STR_VOX, EF_PUSH | MULTI_EL, MVOX_BOX},
-    [E_MHEAD] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, mhead_draw, on_multi, NULL, 0, EF_STATIC | MULTI_EL, MHEAD_BOX},
-    MLN(0), MLN(1), MLN(2), MLN(3),
-    MCL(0, 0), MCL(0, 1), MCL(0, 2), MCL(1, 0), MCL(1, 1), MCL(1, 2), MCL(2, 0), MCL(2, 1), MCL(2, 2),
     [E_COG]   = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, cog_activate, cog_draw, cog_enabled, NULL, 0, EF_HIDE_WHEN_DISABLED, COG_BOX},
 };
-_Static_assert(VALUES == 6 && PORTS == 10 && LINES == 4 && CELLS == 9, "the tables below list them");
+_Static_assert(VALUES == 6 && PORTS == 10, "the tables below list them");
 
-const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, node_move, true};
+const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, NULL, true};
 
-/* ---------------- an FM operator's page, the list of the six (ADR-058) ---------------- */
+/* ---------------- a page of one of the voice's boxes: an FM operator's, Strings' (ADR-058, 059); the list of the six ---------------- */
 
 _Static_assert(E_PIC + 1 == NODE_ENV_ROW && VALUES == DX7_OPS, "the envelope is the picture's element, a row per operator");
 
-// "< OP2 >" and where it goes: heard, or the operators it modulates.
+// Strings' four pages, in the order the title goes through them: the STR box's, the voices', the lowpass's, the envelope's; what is written
+// at the right of each.
+static const uint8_t str_pages[4] = {NAV_VOICE, NAV_OP0, NAV_OP0 + STR_BOX_LP, NAV_OP0 + STR_BOX_ENV};
+static int str_page(int node) { return node == NAV_VOICE ? 0 : node < NAV_OP0 + STR_BOX_LP ? 1 : node - (NAV_OP0 + STR_BOX_LP) + 2; }
+static void str_title(const ui_ctx_t *c, char *name, int n, char *right, int rn) {
+    const str_params_t *s = &c->params->str;
+    const int pg_i = str_page(node_of(c)), keys = synth_config_voices(&c->rack->cfg) / str_voices(s);
+    page_t pg;
+    page_of(c, &pg);
+    snprintf(name, (size_t)n, "< %s >", pg.title);
+    if (pg_i == 0) param_format(c->params, P_STR_WAVE, right, (size_t)rn);
+    else if (pg_i == 1) snprintf(right, (size_t)rn, "%d key%s", keys, keys == 1 ? "" : "s");
+    else if (pg_i == 3) snprintf(right, (size_t)rn, s->lp_on ? "level, LP" : "level");
+    else if (s->lp_on) param_format(c->params, P_STR_LPCUT, right, (size_t)rn);
+    else snprintf(right, (size_t)rn, "off");
+}
+
+// "< OP2 >" and where it goes: heard, or the operators it modulates. Strings: str_title.
 static void op_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
     const dx7_patch_t *p = &c->rack->cfg.fm;
     const int op = op_of(c);
-    char name[12], to[20] = "heard";
-    snprintf(name, sizeof name, "< OP%d >", op + 1);
-    if (p->mute >> op & 1) snprintf(to, sizeof to, "muted");
+    const bool str = is_str(c);
+    char name[20], to[20] = "heard";
+    if (str) str_title(c, name, sizeof name, to, sizeof to);
+    else snprintf(name, sizeof name, "< OP%d >", op + 1);
+    if (str) {}
+    else if (p->mute >> op & 1) snprintf(to, sizeof to, "muted");
     else if (!dx7_is_carrier(p, op)) {
         int n = snprintf(to, sizeof to, ">");
         for (int k = 0; k < op; k++) if (dx7_modulates(p, op, k)) n += snprintf(to + n, sizeof to - (size_t)n, " OP%d", k + 1);
     }
     r.w -= ui_marks_w(g, c->ui);
-    uw_title(g, r, name, to, op_family(c, op));
+    uw_title(g, r, name, to, !str ? op_family(c, op) : str_page(node_of(c)) == 1 ? UC_SRC : family_of(c));
     if (!focused) return;
     if (ui_colour(g)) ui_ink(g, UC_CURSOR); else u8g2_SetDrawColor(g, 0);
     u8g2_DrawFrame(g, r.x + (ui_colour(g) ? 0 : 1), r.y + (ui_colour(g) ? 0 : 1), r.w - (ui_colour(g) ? 0 : 2), r.h - (ui_colour(g) ? 0 : 2));
@@ -717,6 +664,7 @@ static void op_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, g
     ui_ink(g, UC_TEXT);
 }
 static bool op_title_adjust(const ui_ctx_t *c, int dir) {
+    if (is_str(c)) { c->ui->map_at = (uint8_t)(str_pages[(str_page(node_of(c)) + dir + 4) % 4] + 1); return false; }   // (the title's the same element in each)
     c->ui->map_at = (uint8_t)(NAV_OP0 + (op_of(c) + dir + DX7_OPS) % DX7_OPS + 1);
     return false;
 }
@@ -728,15 +676,19 @@ static void env_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
     u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
     ui_ink(g, UC_TEXT);
 }
-// Left / right, encoder B: the point; latched, its level or its time. The push (dir 0): the level, then the time, then neither.
+static bool env_enabled(const ui_ctx_t *c) { return !is_str(c) || node_of(c) == NAV_OP0 + STR_BOX_ENV; }   // (STRINGS', LOWPASS's picture only shows)
+// Left / right, encoder B: the point; latched, its level or its time. The push (dir 0): the level, then the time, then neither. Strings: a
+// point has one value.
 static bool env_adjust(const ui_ctx_t *c, int dir) {
     synth_ui_t *ui = c->ui;
     if (dir == 0) {
-        if (!ui->latched) { ui->latched = true; ui->fm_lat = 0; }
+        if (is_str(c)) ui->latched = !ui->latched;
+        else if (!ui->latched) { ui->latched = true; ui->fm_lat = 0; }
         else if (!ui->fm_lat) ui->fm_lat = 1;
         else ui->latched = false;
         return false;
     }
+    if (ui->latched && is_str(c)) return param_adjust(c->params, (param_id_t)(P_AMP_A + (ui->fm_pt & 3)), dir) != 0;
     if (ui->latched) return dx7_value_adjust(&c->rack->cfg.fm, op_of(c), (ui->fm_lat ? DXV_EG_T1 : DXV_EG_L1) + (ui->fm_pt & 3), dir);
     ui->fm_pt = (ui->fm_pt + dir + 4) % 4;
     return false;
@@ -782,19 +734,27 @@ static void oprow_activate(const ui_ctx_t *c) {
 
 static bool never(const ui_ctx_t *c) { (void)c; return false; }
 #define NO_EL(e) [e] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, NULL, never, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, {0}}
-#define OP_ENV_BOX {PL_BELOW, UI_REF(E_TABS), {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {80, UN_FILL, 0}}   // (what the six rows leave)
 #define OPS_PAGE_BOX {PL_BELOW, UI_REF(E_TITLE), {0, UN_PX, 0}, {1, UN_PX, 0}, {0, UN_SAME, 0}, {1, UN_ROW, 2}}
 #define OPS_FIRST {PL_BELOW, UI_REF(E_PAGE), {0, UN_PX, 0}, {2, UN_PX, 0}, {0, UN_SAME, 0}, {13, UN_PCT, 0}}
 #define OPR(i, box) [E_V0 + i] = {"", EL_DIRECT, (uint8_t)(3 + i), 0, 1, NULL, oprow_adjust, oprow_activate, oprow_draw, NULL, NULL, i, LIST, box}
+
+// The picture: what the page's rows leave (an operator's six, 80 px with them), under the title.
+static void op_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
+    page_t pg;
+    page_of(c, &pg);
+    const int row_h = gui_row_h(g, st), top = row_h + 4, h = area.h - top - 80 + (VALUES - pg.count) * (row_h + 4);
+    memset(rect, 0, E_P0 * sizeof *rect);
+    rect[E_PIC] = gui_rect(area.x, area.y + top, area.w, h < 0 ? 0 : h);
+}
 
 // (the same elements at the same places as node_el's, so what reads a page's row reads theirs: the title, the envelope, the rows)
 static const el_def_t op_el[E_P0] = {
     NO_EL(E_TITLE), NO_EL(E_PAGE),
     [E_TABS] = {"", EL_DIRECT, 1, 0, 1, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, 0, TITLE_BOX},
-    [E_PIC]  = {"", EL_DIRECT, 2, 0, 1, NULL, env_adjust, NULL, env_draw, NULL, NULL, 0, EF_PUSH, OP_ENV_BOX},
+    [E_PIC]  = {"", EL_DIRECT, 2, 0, 1, NULL, env_adjust, NULL, env_draw, env_enabled, NULL, 0, EF_PUSH, {0}},
     VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
 };
-const screen_def_t scr_op_screen = {op_el, E_P0, true, true, NULL, node_back, NULL, NULL, NULL, true};
+const screen_def_t scr_op_screen = {op_el, E_P0, true, true, op_layout, node_back, NULL, NULL, NULL, true};
 
 static const el_def_t ops_el[E_P0] = {
     [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
@@ -803,6 +763,161 @@ static const el_def_t ops_el[E_P0] = {
     OPR(0, OPS_FIRST), OPR(1, ROW_NEXT), OPR(2, ROW_NEXT), OPR(3, ROW_NEXT), OPR(4, ROW_NEXT), OPR(5, ROW_NEXT),
 };
 const screen_def_t scr_ops_screen = {ops_el, E_P0, true, true, NULL, node_back, NULL, NULL, NULL, true};
+
+/* ---------------- VOICES (Strings): the four voices of a key, a line each (ADR-059) ---------------- */
+
+// A line: the voice's number in its colour (grey: muted), its five values (Pit semitones, Det cents, LP octaves, Lvl %, Pan), and between L
+// and R a dot where it is, the bigger the louder. The joystick goes from cell to cell (left / right wrap in the line: they never edit), a
+// push latches a cell (the joystick then changes it, up / down by four), encoder B changes the focused one. R1..R3: the line's Pit, Det and
+// Lvl, as on the map; on LP or Pan, R3 is that one's. A voice the key does not play: its place, a push adds the next one. The LP column is
+// grey while the lowpass is off. The node on show follows the cursor (scr_node_follow): Back leaves the map on that voice.
+static int vox_knob(const synth_ui_t *ui, int j) {                                 // the knob of column j on the cursor's line, 0..2, -1 none
+    const int at = (ui->row - 1 - W_C0) % STV_COUNT, third = at == STV_LP || at == STV_PAN ? at : STV_LVL;
+    return j == STV_PIT ? 0 : j == STV_DET ? 1 : j == third ? 2 : -1;
+}
+static int vox_r_target(const synth_ui_t *ui, int k, macro_t *t) {
+    const int v = vox_line(ui);
+    if (v < 0) return -1;                                                          // (the title: the box's, as on the map)
+    if (ui->row - 1 >= W_ADD) return 0;
+    for (int j = 0; j < STV_COUNT; j++) if (vox_knob(ui, j) == k) *t = (macro_t){MACRO_GLOBAL, 0, (uint16_t)str_voice_param(v, (str_vox_t)j)};
+    return 1;
+}
+void scr_node_follow(synth_ui_t *ui, const rack_t *rack) {
+    const int node = ui->map_at - 1;
+    if (!ui->in_rack || !synth_type_is_strings(rack->cfg.type) || rack->fx || node < NAV_OP0 || node >= NAV_OP0 + STR_VOX || vox_line(ui) < 0) return;
+    ui->map_at = (uint8_t)(NAV_OP0 + vox_line(ui) + 1);
+}
+
+static bool vox_played(const ui_ctx_t *c) { return c->arg / STV_COUNT < str_voices(&c->params->str); }
+static bool vox_is_free(const ui_ctx_t *c) { return c->arg >= str_voices(&c->params->str); }
+
+static void vox_line_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)st; (void)focused; (void)latched;
+    if (vox_is_free(c)) return;
+    const int k = c->arg, asc = u8g2_GetAscent(g), x0 = r.x + 18, w = r.x + r.w - 5 - x0, y = r.y + r.h - 5;
+    const ui_colour_t fam = scr_str_family(c->params, NAV_OP0 + k);
+    const str_params_t *s = &c->params->str;
+    char t[4];
+    snprintf(t, sizeof t, "%d", k + 1);
+    if (ui_colour(g)) {
+        ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
+        ui_fill(g, r.x, r.y, 13, r.h, fam);
+    } else { u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); u8g2_DrawVLine(g, r.x + 13, r.y, r.h); }
+    uw_text(g, r.x + 4, r.y + (r.h + asc) / 2, t, ui_colour(g) ? UC_BG : UC_TEXT);
+    ui_ink(g, UC_DIM);
+    u8g2_DrawHLine(g, x0, y, w);
+    u8g2_DrawVLine(g, x0 + w / 2, y - 2, 5);
+    const int h = 1 + (int)(s->cp_lvl[k] / 45.0f), x = x0 + (int)((s->cp_pan[k] + 100.0f) / 200.0f * (float)(w - 1) + 0.5f);
+    ui_ink(g, fam);
+    u8g2_DrawBox(g, x - h, y - h, 2 * h + 1, 2 * h + 1);
+    if (!ui_colour(g) && s->mute >> k & 1) { u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, x - h + 1, y - h + 1, 2 * h - 1, 2 * h - 1); u8g2_SetDrawColor(g, 1); }   // (muted: hollow)
+    ui_ink(g, UC_TEXT);
+}
+
+static void vox_text(const str_params_t *s, int k, int j, char *t, int n) {
+    switch (j) {
+        case STV_PIT: if (k == 0 && s->cp_pit[0] == 0) snprintf(t, (size_t)n, "key"); else snprintf(t, (size_t)n, s->cp_pit[k] ? "%+.0f" : "%.0f", (double)s->cp_pit[k]); break;
+        case STV_DET: snprintf(t, (size_t)n, s->cp_det[k] ? "%+.0f" : "%.0f", (double)s->cp_det[k]); break;
+        case STV_LP: {                                                              // octaves in quarters: as few decimals as it needs
+            const float v = s->cp_lp[k];
+            snprintf(t, (size_t)n, v == 0 ? "%.0f" : v == floorf(v) ? "%+.0f" : v * 2 == floorf(v * 2) ? "%+.1f" : "%+.2f", (double)v);
+        } break;
+        case STV_LVL: snprintf(t, (size_t)n, "%.0f", (double)s->cp_lvl[k]); break;
+        default: snprintf(t, (size_t)n, s->cp_pan[k] == 0 ? "C" : "%c%.0f", s->cp_pan[k] < 0 ? 'L' : 'R', (double)fabsf(s->cp_pan[k])); break;
+    }
+}
+
+// A cell: its name (on the cursor's line in its knob's colour), its value, under a value with a knob its bar (a tick: the knob, not caught yet).
+static void vox_cell_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    static const char *const name[STV_COUNT] = {"Pit", "Det", "LP", "Lvl", "Pan"};
+    static const ui_colour_t col[3] = {UC_R1, UC_R2, UC_R3};
+    const str_params_t *s = &c->params->str;
+    const int k = c->arg / STV_COUNT, j = c->arg % STV_COUNT, kn = vox_line(c->ui) == k ? vox_knob(c->ui, j) : -1;
+    const bool idle = s->mute >> k & 1 || (j == STV_LP && !s->lp_on);
+    char t[12];
+    vox_text(s, k, j, t, sizeof t);
+    if (latched && ui_colour(g)) ui_fill(g, r.x, r.y, r.w, r.h, UC_HILITE);
+    u8g2_SetFont(g, u8g2_font_4x6_tr);
+    uw_text(g, r.x + 2, r.y + 2 + u8g2_GetAscent(g), name[j], kn >= 0 ? col[kn] : UC_DIM);
+    u8g2_SetFont(g, st->font);
+    if (u8g2_GetStrWidth(g, t) > r.w - 3) u8g2_SetFont(g, u8g2_font_4x6_tr);        // ("+1.25", "L100")
+    uw_text(g, r.x + 2, r.y + r.h - 4, t, idle ? UC_DIM : latched && kn >= 0 ? col[kn] : UC_TEXT);
+    u8g2_SetFont(g, st->font);
+    if (kn >= 0) {
+        float knob = -1;
+        if (c->ui->focus_id != own_key(node_of(c)) || synth_ui_r_knob_caught(c->ui, c->rack, kn, &knob)) knob = -1;
+        const int bw = r.w - 4, y = r.y + r.h - 3, w = (int)(param_norm(c->params, str_voice_param(k, (str_vox_t)j)) * (float)bw + 0.5f);
+        if (ui_colour(g)) {
+            ui_fill(g, r.x + 2, y, bw, 1, knob >= 0 ? UC_PANEL : ui_dim(col[kn]));
+            ui_fill(g, r.x + 2, y, w > 0 ? w : 1, 1, knob >= 0 ? ui_dim(col[kn]) : col[kn]);
+            if (knob >= 0) ui_fill(g, r.x + 2 + (int)((knob > 1 ? 1 : knob) * (float)(bw - 1) + 0.5f), y - 1, 1, 3, UC_TEXT);
+        } else if (w > 0) u8g2_DrawHLine(g, r.x + 2, y, w);
+    }
+    if (!focused) return;
+    ui_ink(g, latched && kn >= 0 ? col[kn] : UC_CURSOR);
+    u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    if (latched && !ui_colour(g)) { u8g2_SetDrawColor(g, 2); u8g2_DrawBox(g, r.x + 1, r.y + 1, r.w - 2, r.h - 2); u8g2_SetDrawColor(g, 1); }
+    ui_ink(g, UC_TEXT);
+}
+static bool vox_adjust(const ui_ctx_t *c, int dir) {
+    if (dir == 0) { c->ui->latched = !c->ui->latched; return false; }
+    return param_adjust(c->params, str_voice_param(c->arg / STV_COUNT, (str_vox_t)(c->arg % STV_COUNT)), dir) != 0;
+}
+
+static void vox_free_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
+    (void)st; (void)latched;
+    char t[12];
+    snprintf(t, sizeof t, "+ voice %d", c->arg + 1);
+    uw_node_free(g, gui_inset(r, 2), t, focused);
+}
+// The push: the next voice joins, the cursor on it.
+static bool vox_add(const ui_ctx_t *c, int dir) {
+    if (dir) return false;
+    const int k = str_voices(&c->params->str);
+    c->params->str.voices = (float)(k + 1);
+    c->ui->row = vox_el(k) + 1;
+    return true;
+}
+static void vox_add_push(const ui_ctx_t *c) { if (vox_add(c, 0)) c->ui->rack_dirty = true; }   // (encoder B's push)
+
+// The joystick: left / right in a line wrap around it (at its ends they would edit, as on a row with no neighbour); the rest the grid's.
+static int vox_move(const ui_ctx_t *c, int cur, char dir) {
+    if (cur >= W_C0 && cur < W_ADD && (dir == 'l' || dir == 'r')) {
+        const int i = cur - W_C0;
+        return W_C0 + i - i % STV_COUNT + (i % STV_COUNT + (dir == 'r' ? 1 : STV_COUNT - 1)) % STV_COUNT;
+    }
+    return screen_grid_move(&scr_voices_screen, c, cur, dir);
+}
+
+static void vox_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
+    (void)c;
+    const int top = gui_row_h(g, st) + 5, gap = 2, h = (area.h - top - (STR_VOX - 1) * gap) / STR_VOX;
+    rect[W_NONE] = gui_rect(0, 0, 0, 0);
+    for (int k = 0; k < STR_VOX; k++) {
+        const gui_rect_t r = gui_rect(area.x, area.y + top + k * (h + gap), area.w, h);
+        rect[W_LINE + k] = rect[W_ADD + k] = r;
+        for (int j = 0; j < STV_COUNT; j++) {
+            const int x0 = 14 + (r.w - 14) * j / STV_COUNT, x1 = 14 + (r.w - 14) * (j + 1) / STV_COUNT;
+            rect[vox_el(k) + j] = gui_rect(r.x + x0, r.y, x1 - x0, h - 8);
+        }
+    }
+}
+
+#define VLINE(k) [W_LINE + k] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, vox_line_draw, NULL, NULL, k, EF_STATIC, {0}}
+#define VCELL(k, j) [W_C0 + STV_COUNT * (k) + (j)] = {"", EL_VALUE, (uint8_t)(2 + (k)), j, 1, NULL, vox_adjust, NULL, vox_cell_draw, vox_played, NULL, \
+                                                      STV_COUNT * (k) + (j), EF_PUSH | EF_HIDE_WHEN_DISABLED, {0}}
+#define VCELLS(k) VCELL(k, 0), VCELL(k, 1), VCELL(k, 2), VCELL(k, 3), VCELL(k, 4)
+#define VADD(k) [W_ADD + k] = {"", EL_DIRECT, (uint8_t)(2 + (k)), 0, STV_COUNT, NULL, vox_add, vox_add_push, vox_free_draw, vox_is_free, NULL, k, \
+                               EF_PUSH | EF_HIDE_WHEN_DISABLED, {0}}
+static const el_def_t vox_table[W_COUNT] = {
+    NO_EL(W_NONE),
+    [W_TITLE] = {"", EL_DIRECT, 1, 0, STV_COUNT, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, 0, TITLE_BOX},
+    VLINE(0), VLINE(1), VLINE(2), VLINE(3),
+    VCELLS(0), VCELLS(1), VCELLS(2), VCELLS(3),
+    VADD(0), VADD(1), VADD(2), VADD(3),
+};
+_Static_assert(STR_VOX == 4 && STV_COUNT == 5 && (int)W_TITLE == (int)E_TABS, "the table lists them; the title's element is the other pages'");
+const screen_def_t scr_voices_screen = {vox_table, W_COUNT, true, true, vox_layout, node_back, NULL, NULL, vox_move, true};
 
 /* ---------------- PICK ---------------- */
 

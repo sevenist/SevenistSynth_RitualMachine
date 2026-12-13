@@ -363,11 +363,11 @@ bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack);    // K
 #define SYNTH_UI_FOCUS_OP0   0xF0                                   // ... FM's operators, 0xF0 + k
 uint8_t synth_ui_own_key(int node);                                  // a node that is not a module (the voice, an operator): its focus_id
 int  synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack);          // follows the map's cursor and node page; RACK_NONE: none (or the voice)
-// What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Bright, Time, Fb, an operator (NAV_OP0 + k) Lvl, Ratio, Dec; Strings Det, the filter's Cut and Res. False: nothing in that place (or not such a node).
+// What R(k+1) drives on the voice node (nav_graph.h's NAV_VOICE; its wide tile's values, fixed): FM Bright, Time, Fb, an operator (NAV_OP0 + k) Lvl, Ratio, Dec; Strings Det, Mix, Lvl, a voice Pit, Det, Lvl, its lowpass Cut, Env, Key, its envelope Atk, Sus, Rel. False: nothing in that place (or not such a node).
 bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t);
 bool synth_ui_node_has_page(const rack_t *rack, int node);             // a module of the rack, or the voice while on the map
 // What R(k+1) drives on the node page on show (scr_node.c, page_knobs): 1 = *t, 0 = nothing in that place, -1 = no page open, or one with no
-// value to sweep (the motion sequencer's, MULTI, PORTS): the tile's values then.
+// value to sweep (the motion sequencer's, PORTS): the tile's values then.
 int  synth_ui_node_page_r_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);
 int  synth_ui_focus_target(synth_ui_t *ui, const rack_t *rack, int k, macro_t *t);   // what R(k+1) drives: 1 = *t, 0 = nothing there, -1 = no focus
 bool synth_ui_r_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, const macro_t *t, int value);

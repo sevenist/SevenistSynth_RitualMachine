@@ -671,21 +671,14 @@ void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const syn
         } break;
         case GRAPH_FILTER:  draw_filter(g, box, (int)ms->v[MP_FL_TYPE], ms->v[MP_FL_CUT], ms->v[MP_FL_RES]); break;
         case GRAPH_SAT:     draw_sat(g, box, ms); break;
-        case GRAPH_AMP_ENV: draw_env(g, box, &p->amp_env); break;
-        case GRAPH_STR_OSC: {
-            static const int wave[STRW_COUNT] = {WAVE_SAW_UP, WAVE_PULSE, WAVE_TRIANGLE};
-            draw_wave(g, box, wave[p->str.wave < STRW_COUNT ? p->str.wave : 0], p->str.pw, st->wave_cycles);
-        } break;
-        case GRAPH_STR_LP:
-            if (p->str.lp_on) draw_filter(g, box, FILT_LP, p->str.lp_cut, 0.7f);
-            else gui_draw_text_centered(g, gui_rect(box.x, box.y + box.h / 2 - 4, box.w, 9), "off");
-            break;
-        case GRAPH_STR_FILTER: draw_filter(g, box, p->str.ftype, p->str.fcut, p->str.fres); break;
+        case GRAPH_AMP_ENV: draw_env_editor(g, box, &p->amp_env, ui_on_env(ui, pg) ? ui->fm_pt & 3 : -1); break;
+        case GRAPH_STR_OSC: draw_str_osc(g, box, &p->str); break;
+        case GRAPH_STR_LP:  draw_str_lp(g, box, &p->str); break;
         case GRAPH_INPUT:   draw_input_meter(g, box); break;
         case GRAPH_SEQ_CFG: draw_seq_cfg(g, st, box, seq); break;
         case GRAPH_SEQ_PAT: draw_seq_pat(g, st, box, ui, seq); break;
         case GRAPH_FM:      draw_algo(g, box, &rack->cfg.fm, -1); break;                                   // the operator tree
-        case GRAPH_FM_OP:   draw_eg_editor(g, box, &rack->cfg.fm, pg->def - GP_FM_OP_BASE, ui_on_fm_env(ui) ? ui->fm_pt & 3 : -1); break;
+        case GRAPH_FM_OP:   draw_eg_editor(g, box, &rack->cfg.fm, pg->def - GP_FM_OP_BASE, ui_on_env(ui, pg) ? ui->fm_pt & 3 : -1); break;
         default: break;
     }
 }

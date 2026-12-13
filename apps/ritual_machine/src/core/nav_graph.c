@@ -1,6 +1,7 @@
 #include "core/nav_graph.h"
 #include <math.h>
 #include <string.h>
+#include "core/synth_params.h"
 #include "engine/modules/dx7_wires.h"
 
 static void add_edge_op(nav_graph_t *g, int from, int to, nav_edge_kind_t kind, int op) {
@@ -9,10 +10,10 @@ static void add_edge_op(nav_graph_t *g, int from, int to, nav_edge_kind_t kind, 
     g->edge[g->n_edges++] = (nav_edge_t){(int8_t)from, (int8_t)to, (uint8_t)kind, (uint8_t)op};
 }
 static void add_edge(nav_graph_t *g, int from, int to, nav_edge_kind_t kind) { add_edge_op(g, from, to, kind, 0); }
-// A modulation from node i to parameter `param` of the module (or FM's voice) `id`.
+// A modulation from node i to parameter `param` of the module (or the voice) `id`.
 static void mod_edge(nav_graph_t *g, const rack_t *r, int i, int id, int param) {
     const int ti = id ? rack_target(r, id) : RACK_NONE;
-    if (ti == RACK_VOICE) add_edge_op(g, i, NAV_VOICE, EDGE_MOD, rack_vp_op(param) + 1);
+    if (ti == RACK_VOICE) add_edge_op(g, i, NAV_VOICE, EDGE_MOD, rack_voice_box(r, param) + 1);
     else if (ti != RACK_NONE && g->node[ti].kind) add_edge(g, i, ti, EDGE_MOD);
 }
 
@@ -275,7 +276,7 @@ void nav_place(nav_graph_t *g, const nav_metrics_t *m) {
     }
 }
 
-/* ---------------- FM's operators ---------------- */
+/* ---------------- the voice's boxes: FM's operators, Strings' voices ---------------- */
 
 void nav_ops_place(nav_ops_t *o, int algorithm, int w, int tile_w, int tile_h, int gap, int down) {
     const dx7_wires_t wires = dx7_wires(algorithm);
@@ -326,19 +327,49 @@ void nav_ops_place(nav_ops_t *o, int algorithm, int w, int tile_w, int tile_h, i
         }
     }
     o->half = (int16_t)(reach + 0.5f);
-    o->fm_x = (int16_t)(w > 0 ? tile_w / 2 - w / 2 + tile_w / 4 : 0);   // (to the left: what it says of the algorithm beside it)
-    if (o->half < tile_w / 2 - o->fm_x) o->half = (int16_t)(tile_w / 2 - o->fm_x);
-    o->fm_y = (int16_t)(-rows * step);
-    o->up = (int16_t)(tile_h / 2 - o->fm_y);
+    o->voice_x = (int16_t)(w > 0 ? tile_w / 2 - w / 2 + tile_w / 4 : 0);   // (to the left: what it says of the algorithm beside it)
+    if (o->half < tile_w / 2 - o->voice_x) o->half = (int16_t)(tile_w / 2 - o->voice_x);
+    o->voice_y = (int16_t)(-rows * step);
+    o->up = (int16_t)(tile_h / 2 - o->voice_y);
 }
 
-void nav_add_ops(nav_graph_t *g, const rack_t *r, const nav_ops_t *o, float cx, float cy, int tile_w, int tile_h) {
-    const dx7_wires_t wires = dx7_wires(r->cfg.fm.algorithm);
+void nav_str_place(nav_ops_t *o, int w, int tile_w, int tile_h, int gap, int down) {
+    memset(o, 0, sizeof *o);
+    int g = gap, wide = tile_w;
+    if (w > 0 && STR_VOX * wide + (STR_VOX - 1) * g > w) { g = 2; wide = (w - (STR_VOX - 1) * g) / STR_VOX; }
+    const int step = tile_h + down, span = STR_VOX * wide + (STR_VOX - 1) * g, aside = tile_w + (gap < 8 ? 8 : gap);
+    for (int k = 0; k < STR_VOX; k++) {
+        o->x[k] = (int16_t)((wide - span) / 2 + k * (wide + g));
+        o->y[k] = (int16_t)-step;
+        o->wide[k] = (uint8_t)wide;
+    }
+    o->wide[STR_BOX_LP] = o->wide[STR_BOX_ENV] = (uint8_t)tile_w;
+    o->x[STR_BOX_ENV] = (int16_t)-aside;
+    o->half = (int16_t)(span / 2 > aside + tile_w / 2 ? span / 2 : aside + tile_w / 2);
+    o->voice_y = (int16_t)(-2 * step);
+    o->up = (int16_t)(tile_h / 2 - o->voice_y);
+}
+
+static void add_str_boxes(nav_graph_t *g, const nav_ops_t *o, int voices, float left, float top) {
+    const int n = g->n_edges, lp = NAV_OP0 + STR_BOX_LP, env = NAV_OP0 + STR_BOX_ENV;
+    for (int k = 0; k < NAV_OPS; k++) {
+        g->node[NAV_OP0 + k] = (nav_node_t){NODE_OP, -1, 0, 0, (int16_t)lroundf(left + (float)o->x[k]), (int16_t)lroundf(top + (float)o->y[k])};
+        if (k >= voices || k >= STR_VOX) continue;
+        add_edge(g, NAV_VOICE, NAV_OP0 + k, EDGE_AUDIO);
+        add_edge(g, NAV_OP0 + k, lp, EDGE_AUDIO);
+    }
+    for (int e = 0; e < n; e++) if (g->edge[e].from == NAV_VOICE && g->edge[e].kind == EDGE_AUDIO) add_edge(g, lp, g->edge[e].to, EDGE_AUDIO);
+    add_edge(g, env, lp, EDGE_MOD);
+}
+
+void nav_add_ops(nav_graph_t *g, const rack_t *r, const nav_ops_t *o, int voices, float cx, float cy, int tile_w, int tile_h) {
     const float left = cx - (float)tile_w / 2, top = cy - (float)tile_h / 2;
-    g->node[NAV_VOICE].x = (int16_t)lroundf(left + (float)o->fm_x);
-    g->node[NAV_VOICE].y = (int16_t)lroundf(top + (float)o->fm_y);
+    g->node[NAV_VOICE].x = (int16_t)lroundf(left + (float)o->voice_x);
+    g->node[NAV_VOICE].y = (int16_t)lroundf(top + (float)o->voice_y);
     const int n = g->n_edges;
-    for (int e = 0; e < n; e++) if (g->edge[e].op) g->edge[e].to = (int8_t)(NAV_OP0 + g->edge[e].op - 1);   // a modulation of an operator: to its box
+    for (int e = 0; e < n; e++) if (g->edge[e].op) g->edge[e].to = (int8_t)(NAV_OP0 + g->edge[e].op - 1);   // a modulation of an operator, of the lowpass: to its box
+    if (synth_type_is_strings(r->cfg.type)) { add_str_boxes(g, o, voices, left, top); return; }
+    const dx7_wires_t wires = dx7_wires(r->cfg.fm.algorithm);
     for (int k = 0; k < NAV_OPS; k++) {
         g->node[NAV_OP0 + k] = (nav_node_t){NODE_OP, -1, 0, 0, (int16_t)lroundf(left + (float)o->x[k]), (int16_t)lroundf(top + (float)o->y[k])};
         for (int t = 0; t < k; t++) if (wires.into[t] >> k & 1) add_edge(g, NAV_OP0 + k, NAV_OP0 + t, EDGE_AUDIO);

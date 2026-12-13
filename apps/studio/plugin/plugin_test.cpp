@@ -111,6 +111,64 @@ void test_notes(const fs::path &presets) {
     check(lat->get(p.p) == 0, "no latency at 44.1 kHz");
 }
 
+/* ---------------- the DAW's song ---------------- */
+
+// A note held, its level the steps of a motion sequencer (its depth 25 %: under the master's limiter): the steps that play are read from the sound.
+void test_song() {
+    const int level[16] = {100, 10, 55, 25, 80, 0, 40, 70, 15, 95, 30, 60, 5, 85, 20, 45};
+    std::string sound = "ritual machine plugin 1\nvolume 1.0\n\npatch 3\ntype 0 voices 4 strvoices 32 glide 0 legato 0 fmpatch 0\n"
+                        "mod 1 OC 0 0 0 0 0 : 3 0.5 1 0 0 0 1 0.5 0 0.5\nmod 40 GN 0 0 0 0 0 : 0 0\nmod 80 MS 0 0 0 1 0 :\nms 0 0 40 0 0 0 25 ffff :";
+    for (int v : level) sound += " " + std::to_string(v);
+    sound += "\ncable a 1 40 1\ncable a 40 255 1\n\x1e" "Song";
+    const double bpm = 120.5;
+    const auto play = [&](Plugin &p, double seconds, int block) { return p.render(static_cast<int>(seconds * p.rate), block); };
+    const auto loud = [](const std::vector<float> &v, double from, double to) {
+        double s = 0;
+        const size_t a = static_cast<size_t>(from), b = std::min(v.size(), static_cast<size_t>(to));
+        for (size_t i = a; i < b; i++) s += static_cast<double>(v[i]) * v[i];
+        return std::sqrt(s / static_cast<double>(std::max<size_t>(1, b - a)));
+    };
+    // how many 16ths of `v`, which starts at `beat`, do not have their step's level (`full`: the 100 % step's)
+    const auto wrong = [&](const std::vector<float> &v, double rate, double beat, double full) {
+        const double step = rate * 15 / bpm;
+        int bad = 0;
+        for (long k = std::lround(std::ceil(beat * 4 - 1e-6)); ; k++) {
+            const double at = (k / 4.0 - beat) * 4 * step;
+            if (at + step > static_cast<double>(v.size())) return bad;
+            bad += !(std::fabs(loud(v, at + 0.2 * step, at + 0.9 * step) / full - level[((k % 16) + 16) % 16] / 100.0) < 0.02);      // (silence: all)
+        }
+    };
+    double full = 0;
+    for (double rate : {44100.0, 48000.0}) {
+        std::vector<float> first;
+        for (int block : {441, 64, 4096}) {
+            Plugin p;
+            check(p.load(sound), "a sound with a motion sequencer loads");
+            p.activate(rate);
+            p.render(4410, 441, {{0, 57, 0.8}});
+            check(peak(play(p, 0.2, block)) == 0, "a DAW that says nothing of its song: the motion stands still");
+            p.song = {true, false, bpm, 3};
+            check(peak(play(p, 0.2, block)) == 0, "... and while the song stands still");
+            p.song = {true, true, bpm, 0};
+            const std::vector<float> v = play(p, 5, block);
+            if (full == 0) { full = loud(v, 0.2 * rate * 15 / bpm, 0.9 * rate * 15 / bpm); check(full > 0.05, "from the song's first beat the first step is heard (" + std::to_string(full) + ")"); }
+            const std::string how = " (" + std::to_string(static_cast<int>(rate)) + " Hz, blocks of " + std::to_string(block) + ")";
+            check(wrong(v, rate, 0, full) == 0, "the steps are the song's 16ths" + how);
+            if (first.empty()) first = v;
+            check(differ(v, first) == 0, "... to the sample, whatever the DAW's block" + how);
+            for (double beat : {6.37, 2.0, 801.6, -1.3}) {      // another place, a loop, far on, before the start
+                p.song.beat = beat;
+                const int bad = wrong(play(p, 3, block), rate, beat, full);
+                check(bad == 0, "the song at beat " + std::to_string(beat) + ": " + std::to_string(bad) + " steps are not its own" + how);
+            }
+            p.song.plays = false;
+            play(p, 0.1, block);
+            check(peak(play(p, 0.2, block)) == 0, "stopped: still again" + how);
+            p.deactivate();
+        }
+    }
+}
+
 /* ---------------- the parameters ---------------- */
 
 const char kMacros[] = "macro 1 mod 5 1\nmacro 1 mod 5 2\nmacro 3 mac 1\n";     // M1: the filter's cutoff and resonance; M3: M1
@@ -232,7 +290,7 @@ void test_resampler() {
             long in = 0;
             const int n = static_cast<int>(rate / 4);
             std::vector<float> l(static_cast<size_t>(n)), r(l.size());
-            rs.render(l.data(), r.data(), n, [&](int16_t *s, int f) {
+            rs.render(l.data(), r.data(), n, [&](int16_t *s, int f, int) {
                 for (int i = 0; i < f; i++, in++) { s[2 * i] = static_cast<int16_t>(std::lround(16000 * std::sin(2 * kPi * hz * in / kRate))); s[2 * i + 1] = 0; }
             });
             double err = 0, sig = 0, side = 0;              // (the latency is a whole number of frames: the sine is fitted, its place then compared)
@@ -418,6 +476,7 @@ int main(int argc, char **argv) {
         test_resampler();
         test_instances(presets);
         test_notes(presets);
+        test_song();
         test_params(presets);
         test_offline(presets);
         test_editor(presets, clap.parent_path());

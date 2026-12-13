@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 to 5 done (2026-12-12), on branch `studio-plugin`; steps 3 to 5 not tried in a DAW yet. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 6 done (2026-12-12), on branch `studio-plugin`; steps 3 to 6 not tried in a DAW yet. The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -113,6 +113,13 @@ the Modular synth's patch. Export > Synth / Engine stay in `studio.exe` (they wr
 
 **6. The DAW's clock (M).** The engine's clock takes whole BPM and starts at beat 0. It needs fractional tempo and the song's position, for
 the motion sequencer and tempo-synced values. **After the sequencer modes are merged:** same files.
+
+*Done* but for Bitwig (the user's try). The tempo-synced values are one: the Glitch's Div. Found on the way:
+- The place is given for each block of the engine (0.7 ms), not once per block of the DAW: the sound is the same at every block size.
+- The step sequencers do not follow a song that jumps, and need not: the motion's place is computed from the song's (framework/docs/DESIGN.md, ADR-024).
+- CPLUG's CLAP part takes a song at beat 0 for a song without a place: `wrap_clap.c` corrects it.
+- The RITUAL tab could not edit a motion sequencer, so the plugin had none to play: its lanes are edited there since 2026-12-13.
+- A loop that ends inside a block of the DAW is followed from the next block on, unless the DAW cuts its blocks there.
 
 **7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights
 (there since steps 3 and 5). Left: the core kept with the plugins, not in a build folder.

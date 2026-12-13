@@ -14,6 +14,16 @@ uint64_t seq_slot_time(uint64_t base, uint32_t k, int steps_per_beat, int swing)
     return t;
 }
 
+// (StepSeq::run's own arithmetic at that rate: a step due before the middle of the block starts with it)
+SeqPos seq_pos_at(const Transport &tr, int frames) {
+    SeqPos p;
+    p.running = tr.running;
+    const uint64_t step = (tr.beat_q32 + tr.inc_q32 * static_cast<uint64_t>(frames / 2)) >> 30;
+    const uint64_t f = (tr.beat_q32 + tr.inc_q32 * static_cast<uint64_t>(frames) - (step << 30)) >> 14;
+    p.pos_q16 = static_cast<uint32_t>(step % p.steps) << 16 | static_cast<uint32_t>(f > 0xFFFF ? 0xFFFF : f);
+    return p;
+}
+
 /* ---------------- what the sequencers share ---------------- */
 
 void StepSeq::reset() {

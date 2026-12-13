@@ -17,6 +17,8 @@ struct CoreApi {
     void (*render)(int16_t *stereo, int frames);                // [AUDIO] at kCoreRate
     void (*note)(int key, int velocity);                        // [AUDIO] between two render() calls; velocity 0: the key let go
     void (*notes_off)();                                        // [AUDIO]
+    void (*clock)(bool running, double bpm, double beat);       // [AUDIO] before a render() of kCoreBlock frames: the DAW's tempo, and where in the
+                                                                // song the first of them is, in quarter notes. Never called: the engine's own tempo
     void (*idle)();                                             // often: the engines' housekeeping, the edits sent to them
     const uint16_t *(*frame)(const wg_input_t *in, int w, int h, int *stride);   // the editor's next frame (studio_app.h app_frame)
     bool (*typing)();                                           // a name is being typed: the keys are the editor's
@@ -33,8 +35,9 @@ struct CoreApi {
     void (*pump_samples)();                                     // the sample loader's work, between two blocks of an export (else its thread's)
 };
 
-constexpr uint32_t kCoreVersion = 3;
+constexpr uint32_t kCoreVersion = 4;
 constexpr int kCoreRate = 44100;                                // the boards' rate (ENGINE_SR)
+constexpr int kCoreBlock = 32;                                  // the engine's block
 constexpr int kCoreMinW = 800, kCoreMinH = 480, kCoreMaxW = 2040, kCoreMaxH = 1280;   // the editor's frame (studio.h)
 
 extern "C" typedef const CoreApi *(*CoreApiFn)(int plugin);     // (a CorePlugin) the DLL's one exported function, "studio_core_api"

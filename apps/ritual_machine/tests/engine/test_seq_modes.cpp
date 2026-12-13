@@ -28,7 +28,7 @@ struct ModeBench {
     int held = 0;
     explicit ModeBench(int steps, int notes = 64, int bpm = 120) {
         seq.clear();
-        tr.bpm = bpm;
+        tr.mbpm = 1000 * bpm;
         tr.inc_q32 = (static_cast<uint64_t>(bpm) << 32) / (60ull * static_cast<uint64_t>(kSampleRate));
         set.run = 1; set.steps = static_cast<uint8_t>(steps);
         for (int k = 0; k < notes; k++) note(k, 20 + k);

@@ -2,6 +2,22 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: a motion sequencer's lanes in RITUAL
+
+- **Its four lanes of 16 steps** are edited in the RITUAL tab, in the plugin and in `studio.exe`: the steps drawn with the mouse, what each lane
+  drives, its depth, Steps / Smooth, one way or both ways. Before, the tab could add one, but it drove nothing. The presets are the board's, as before.
+- Dropped onto a module, or cabled to it by its handle, it drives one of that module's values.
+- `studio.exe` plays the motion too, at 110 BPM: it has no song.
+
+## 2026-12-12: the plugins follow the DAW's song
+
+- **Ritual Machine: a motion sequencer plays with the song**, its 16 steps a bar of 16ths from the song's first beat, from wherever the song starts or
+  loops. It stood still in the plugin before. While the song is stopped it still does, as on the board.
+- **The Glitch's Div** takes the song's tempo, decimals included, in both plugins (a patch's RMGlitch in SynthLab). It was 110 BPM in the Ritual
+  Machine, 120 in SynthLab, and still is in `studio.exe`.
+- The plugins must be installed again (`build_plugins.ps1 -Install`): those installed before show a message in place of the editor with this core.
+  Step 6 of [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md).
+
 ## 2026-12-12: SynthLab as a plugin
 
 - **SynthLab** (VST3 and CLAP): the SOUND and PATCH tabs in the DAW's window, every synth and the Modular synth's patch, the 8 macros as DAW

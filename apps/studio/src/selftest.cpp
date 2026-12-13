@@ -2080,6 +2080,136 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         CHECK(cho && rack_audio_cable(&r, rack_find(&r, cho), RACK_OUT, 0) >= 0, "a chorus at the end of the signal, into OUT");
         step();
     }
+    // A motion sequencer dropped onto the filter: its first lane on the cutoff; its lanes edited, its line heard
+    {
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        enum { STEPS, TARGET, DEPTH, SMOOTH, BIPOLAR, PARTS };          // (tab_ritual.cpp LanePart)
+        auto lane_r = [&](int lane, int part) { return ritual_rect(7, lane * PARTS + part); };
+        show(0, fl);
+        CHECK(show_type(MOD_MSEQ), "the list scrolls to the motion sequencer");
+        auto [fx, fy] = center(ritual_rect(0, fl));
+        drag(ritual_rect(3, MOD_MSEQ), fx, fy, 0);
+        step();
+        step();
+        const int ms = id_of(MOD_MSEQ);
+        CHECK(ms && ritual_selection().size() == 1 && ritual_selection()[0] == ms, "a motion sequencer dropped onto the filter, selected");
+        if (!ms) return;
+        auto lane = [&](int i) -> ms_lane_t & { return rack_ms(&r, rack_find(&r, ms))->lane[i]; };
+        CHECK(lane(0).tgt_id == fl && lane(0).tgt_param == 0 && lane(0).depth == 2.f, "... its lane 1 on the cutoff, 2 octaves");
+        CHECK(lane_r(3, STEPS).w > 0, "its four lanes are drawn");
+        auto cell = [&](int i, int s, int pct) {                        // a place in a lane: step s, at a height
+            const gui_rect_t a = lane_r(i, STEPS);
+            const int cw = a.w / 16;
+            return gui_rect(a.x + s * cw + cw / 2, a.y + a.h - 2 - pct * (a.h - 3) / 100, 1, 1);
+        };
+        // a click: on, off; a drag: a ramp, every step on the way; the wheel, the keys
+        click(cell(1, 5, 20), 0);
+        CHECK(lane(1).active == 1u << 5 && lane(1).val[5] == 50, "a click turns a step on, its value kept (%d)", lane(1).val[5]);
+        click(cell(1, 5, 20), 0);
+        CHECK(lane(1).active == 0, "... and off");
+        const gui_rect_t to = cell(1, 11, 100);
+        drag(cell(1, 3, 0), to.x, to.y, 0);
+        CHECK(lane(1).active == 0x0FF8 && lane(1).val[11] == 100 && lane(1).val[3] <= 5, "a drag draws the steps it passes (%04x, %d .. %d)", lane(1).active, lane(1).val[3], lane(1).val[11]);
+        bool up = true;
+        for (int s = 4; s <= 11; s++) up = up && lane(1).val[s] >= lane(1).val[s - 1];
+        CHECK(up && lane(1).val[7] > 20 && lane(1).val[7] < 80, "... a ramp (the middle: %d)", lane(1).val[7]);
+        const gui_rect_t w = cell(1, 11, 50);
+        in.x = w.x; in.y = w.y; in.wheel = -2; step();
+        CHECK(lane(1).val[11] == 90, "the wheel: 5 %% a detent (%d)", lane(1).val[11]);
+        key(WG_KEY_LEFT, 0);
+        const int v10 = lane(1).val[10];
+        key(WG_KEY_DOWN, WG_MOD_SHIFT);
+        CHECK(lane(1).val[10] == v10 - 1, "the keys: the step before, 1 %% down with Shift (%d -> %d)", v10, lane(1).val[10]);
+        key(WG_KEY_ENTER, 0);
+        CHECK(!(lane(1).active >> 10 & 1), "... Enter turns it off");
+        // lane 2's target: a module with several values asks which; then its depth, smooth, one way
+        click(lane_r(1, TARGET), 0);
+        step();
+        const int osc = id_of(MOD_OSC);
+        char nm[16], lab[48];
+        rack_slot_name(&r, rack_find(&r, osc), nm, sizeof nm);
+        std::snprintf(lab, sizeof lab, "%s %s...", nm, rack_type_name(MOD_OSC));
+        CHECK(wg_menu_is_open(&c, 0) && item_of(lab) > 0 && item_of("Nothing") > 0, "its target: the menu of the modules");
+        if (item_of(lab) > 0) pick_item(item_of(lab));
+        step();
+        step();
+        const int lvl = item_of("Level");
+        CHECK(lvl > 0 && item_of("Pitch") > 0 && item_of("Morph") > 0, "... then the oscillator's values");
+        r.slot[rack_find(&r, osc)].v[MP_OC_WAVE] = 0;
+        step();
+        CHECK(item_of("Pulse width") > 0 && item_of("Morph") < 0, "... a plain wave has no Morph");
+        if (lvl > 0) pick_item(lvl);
+        step();
+        CHECK(lane(1).tgt_id == osc && lane(1).tgt_param == 1 && lane(1).depth == 50.f, "lane 2 on the oscillator's level, 50 %%");
+        const gui_rect_t d = lane_r(1, DEPTH);
+        in.x = d.x + 4; in.y = d.y + 4; in.wheel = 5; step();
+        CHECK(lane(1).depth == 60.f, "its depth moves in its unit's steps (%.1f)", static_cast<double>(lane(1).depth));
+        const int smooth = lane(1).linear, both = lane(1).bipolar;
+        click(lane_r(1, SMOOTH), 0);
+        click(lane_r(1, BIPOLAR), 0);
+        CHECK(lane(1).linear != smooth && lane(1).bipolar != both, "Steps / Smooth and + / - change");
+        if (shot) {
+            in.x = in.y = -100;
+            step();
+            std::string p = shot;
+            if (p.size() > 4) p.insert(p.size() - 4, "_motion");
+            png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+        }
+        // the cable's handle onto the filter: the first free lane
+        {
+            show(0, fl);
+            auto [gx, gy] = center(ritual_rect(0, fl));
+            CHECK(visible(ritual_rect(0, ms)), "the motion sequencer in view with the filter");
+            drag(handle_of(ritual_rect(0, ms)), gx, gy, 0);
+            step();
+            const int cut = item_of("Cutoff");
+            CHECK(wg_menu_is_open(&c, 0) && cut > 0 && item_of("Resonance") < 0, "its handle onto the filter: what a lane can drive there");
+            if (cut > 0) pick_item(cut);
+            step();
+            CHECK(lane(2).tgt_id == fl && lane(2).tgt_param == 0, "... lane 3, the first that drove nothing");
+        }
+        // saved with the preset, and undone as any edit
+        const std::string text = rm::to_text(rm::sound());
+        static rm::Sound again;
+        rm::init_sound(again);
+        CHECK(rm::from_text(again, text.c_str()) && rm::to_text(again) == text && text.find("\nms ") != std::string::npos, "the lanes are in the preset's text, and read back");
+        // heard: one lane on the gain, full and off by turns: the sound's level follows the steps (the studio's clock, 110 BPM)
+        rm::init_sound(rm::sound());
+        const int g2 = id_of(MOD_GAIN), slot = rack_add(&r, MOD_MSEQ);
+        CHECK(g2 && slot != RACK_NONE, "a motion sequencer in a new sound");
+        if (g2 && slot != RACK_NONE) {
+            ms_lane_t &l = rack_ms(&r, slot)->lane[0];
+            l.tgt_id = static_cast<uint8_t>(g2);
+            l.tgt_param = 0;
+            l.bipolar = 1;
+            l.depth = 100.f;
+            l.active = 0xFFFF;
+            for (int s = 0; s < 16; s++) l.val[s] = s % 8 < 4 ? 50 : 0;     // 2 beats: as it is, then silent
+            auto quiet = [&](bool on) {                                     // the blocks of 4 s under a tenth of the loudest, in %
+                l.active = on ? 0xFFFF : 0;
+                rm::reload();
+                rm::note_on(60);
+                std::vector<int> level;
+                for (int b = 0; b < 4 * 44100 / 512; b++) {
+                    rm::render(buf, 512);
+                    rm::update();
+                    int p = 0;
+                    for (int16_t v : buf) p = std::max(p, std::abs(static_cast<int>(v)));
+                    if (b > 20) level.push_back(p);
+                }
+                rm::note_off(60);
+                const int top = *std::max_element(level.begin(), level.end());
+                return static_cast<int>(100 * std::count_if(level.begin(), level.end(), [&](int v) { return v * 10 < top; }) / static_cast<int>(level.size()));
+            };
+            const int off = quiet(false), on = quiet(true);
+            CHECK(off == 0 && on > 35 && on < 65, "heard: the sound is cut half of the time by its steps (%d %%, without them %d %%)", on, off);
+        }
+        rm::init_sound(rm::sound());
+        rack_init_startup(&r);
+        rm::reload();
+        step();
+        step();
+    }
     // FM: its voice on top, selected by a click, its route (the delay, where the per-voice part met what runs once)
     r.cfg.type = SYNTH_FM;
     step();

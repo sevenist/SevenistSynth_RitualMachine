@@ -2,6 +2,15 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-12: the clock of a host (for the Studio's plugins)
+
+- **`Engine::play_clock`** (`engine/core/engine.h`): the tempo and the place in the song, given by the audio thread before each block. The
+  place may jump. `MotionSeq` then follows the song (`seq_pos_at`, `engine/core/sequencer.h`), not the step sequencer. The boards do not call it.
+- **`Transport::mbpm`**, thousandths of a BPM, replaces `bpm`. The Glitch's Div is computed from it: at a whole tempo, the same length as before.
+- `mod::engine_tempo` (`modular/engine_adapter.h`): the tempo of the engine modules in a patch, 120 BPM until it is called.
+- New tests: one here (the Glitch at 93.7 and 121.35 BPM) and one in the Ritual Machine's (a lane under a host's clock is, sample for sample,
+  the lane under the step sequencer). The library's tests: 244.
+
 ## 2026-12-12: notes on the audio thread (for the Studio's plugins)
 
 - **`Engine::play_note_on` / `play_note_off` / `play_all_off`** (`engine/core/engine.h`): notes given by the audio thread itself, between

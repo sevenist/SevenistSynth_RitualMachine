@@ -1,5 +1,6 @@
 // The CLAP format: CPLUG's wrapper, and what it lacks (wrap.h): the parameters turned in the editor reach the DAW, those the DAW sends while
-// it does not play reach the plugin, the export flag, "no" to a state that is none, and no event of another namespace is taken for a CLAP one.
+// it does not play reach the plugin, the export flag, "no" to a state that is none, no event of another namespace is taken for a CLAP one,
+// and the song's first beat is a place.
 #include "cplug_clap.c"
 #include "wrap.h"
 
@@ -53,6 +54,13 @@ static clap_process_status process(const clap_plugin_t *plugin, const clap_proce
     const clap_input_events_t in = {.ctx = &own, .size = own_size, .get = own_get};
     clap_process_t b = *block;
     b.in_events = &in;
+    clap_event_transport_t song;
+    if (b.transport) {                          // CPLUG takes the place 0 for none, and one that is not valid for a place
+        song = *b.transport;
+        if (!(song.flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE)) song.song_pos_beats = 0;
+        else if (!song.song_pos_beats) song.song_pos_beats = 1;         // (the smallest there is: 2^-31 beat)
+        b.transport = &song;
+    }
     return CLAPPlugin_process(plugin, &b);
 }
 

@@ -43,6 +43,9 @@ struct Note { uint32_t at; int key; double vel; };          // vel 0: let go
 struct Turn { uint32_t at; clap_id id; double v; };         // a parameter
 struct Out { int type; clap_id id; double v; };             // what the plugin sends: CLAP_EVENT_PARAM_...
 
+// The DAW's transport, where the next render() starts.
+struct Song { bool told = false, plays = false; double bpm = 120, beat = 0; };      // not told: a DAW that says nothing of it
+
 // The events of one block, in the order of their places.
 struct Events {
     union Any { clap_event_header_t header; clap_event_note_t note; clap_event_param_value_t param; };
@@ -89,7 +92,9 @@ struct Plugin {
     Plugin &operator=(const Plugin &) = delete;
     template <class T> const T *ext(const char *id) const { return static_cast<const T *>(p->get_extension(p, id)); }
 
-    void activate(double rate) { p->activate(p, rate, 1, 4096); p->start_processing(p); }
+    double rate = 0;
+    Song song;
+    void activate(double hz) { rate = hz; p->activate(p, hz, 1, 4096); p->start_processing(p); }
     void deactivate() { p->stop_processing(p); p->deactivate(p); }
 
     // `frames` more of its sound, asked `block` at a time; the notes' places count from the first of these frames.
@@ -109,7 +114,14 @@ struct Plugin {
             pr.audio_outputs_count = 1;
             pr.in_events = &in;
             pr.out_events = &out;
+            clap_event_transport_t t{};
+            t.header = {sizeof t, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_TRANSPORT, 0};
+            t.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | (song.plays ? CLAP_TRANSPORT_IS_PLAYING : 0);
+            t.tempo = song.bpm;
+            t.song_pos_beats = std::llround(song.beat * static_cast<double>(CLAP_BEATTIME_FACTOR));
+            if (song.told) pr.transport = &t;
             p->process(p, &pr);
+            if (song.plays) song.beat += n * song.bpm / (60 * rate);
             if (paced) Sleep(static_cast<DWORD>(n * 1000 / 44100));
         }
         return l;

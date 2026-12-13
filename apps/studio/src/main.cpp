@@ -121,6 +121,7 @@ int main(int argc, char **argv) {
     if (!app_start(cfg)) { std::fprintf(stderr, "the synth did not start\n"); return 1; }
     const struct Running { ~Running() { app_stop(); } } running;       // (whatever exit: the engines and the sample loader end first)
     if (!rm::ready()) std::fprintf(stderr, "the Ritual Machine's engine did not start: the RITUAL tab stays silent\n");
+    rm::run_clock();
     if (want_preset) { std::string where; if (!rm::load(want_preset, where)) std::fprintf(stderr, "cannot read the preset %s\n", where.c_str()); }
     if (rm_text || rm_render || rm_cost || rm_send) {   // --ritual-text / -render / -cost / -send: the RITUAL tab's preset as it reads it, plays it, costs, onto the board
         if (!want_preset) { std::fprintf(stderr, "--ritual-text / --ritual-render / --ritual-cost / --ritual-send need --preset NAME\n"); return 1; }

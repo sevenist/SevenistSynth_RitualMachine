@@ -118,6 +118,16 @@ void update() {
     engine_synth_housekeeping();
 }
 
+// (as on the board: the motion sequencers follow the step sequencer, here an empty pattern of 16 steps of a 16th)
+void run_clock() {
+    static seq_t q;
+    seq_init(&q);
+    for (seq_step_t &s : q.step) seq_step_clear(&s);
+    q.running = true;
+    engine_synth_seq_set(&q);
+    engine_synth_set_clock(110, 1);
+}
+
 void pump_samples() { if (g_ready) sim_samples_pump(); }
 
 void reload() {

@@ -24,17 +24,18 @@ public:
     }
     int latency() const { return latency_; }                        // output frames
 
-    // [AUDIO] n frames; pull(int16_t *stereo, int frames) gives the engine's next ones.
+    // [AUDIO] n frames; pull(int16_t *stereo, int frames, int i) gives the engine's next ones, wanted
+    // at output frame i.
     template <class Pull> void render(float *l, float *r, int n, Pull pull) {
         for (int i = 0; i < n; i++) {
             if (step_ == 1.0) {
-                const int16_t *s = next(pull);
+                const int16_t *s = next(pull, i);
                 l[i] = s[0] * kScale;
                 r[i] = s[1] * kScale;
                 continue;
             }
             for (; frac_ >= 1.0; frac_ -= 1.0) {                    // (the history is written twice, so the last kTaps are in one piece)
-                const int16_t *s = next(pull);
+                const int16_t *s = next(pull, i);
                 for (int c = 0; c < 2; c++) hist_[c][at_] = hist_[c][at_ + kTaps] = s[c] * kScale;
                 at_ = (at_ + 1) % kTaps;
             }
@@ -57,8 +58,8 @@ public:
 private:
     static constexpr float kScale = 1.f / 32768.f;
 
-    template <class Pull> const int16_t *next(Pull &pull) {
-        if (got_ >= kPull) { pull(in_, kPull); got_ = 0; }
+    template <class Pull> const int16_t *next(Pull &pull, int i) {
+        if (got_ >= kPull) { pull(in_, kPull, i); got_ = 0; }
         return &in_[2 * got_++];
     }
 

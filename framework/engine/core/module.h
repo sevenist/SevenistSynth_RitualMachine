@@ -58,10 +58,11 @@ struct ModuleInfo {
 };
 
 // The machine clock (ADR-041 decision 24): a 4/4 transport counted in beats, advanced by the engine at the end of every block. A module reads
-// where the block starts and how far one sample moves it (Engine::set_transport sets the tempo and starts / stops it; a start is beat 0).
+// where the block starts and how far one sample moves it (Engine::set_transport sets the tempo and starts / stops it; a start is beat 0. In a
+// plugin the host has the clock: Engine::play_clock).
 struct Transport {
     bool running = false;
-    int32_t bpm = 120;
+    int32_t mbpm = 120000;      // the tempo, thousandths of a BPM
     uint64_t beat_q32 = 0;      // the position at the first sample of this block, in beats (Q32); the bar is beat / 4
     uint64_t inc_q32 = 0;       // beats per sample (Q32)
     // The sample of this block (0..n-1) where the position reaches `at` (beats Q32); n when it does not in this block (or stopped).

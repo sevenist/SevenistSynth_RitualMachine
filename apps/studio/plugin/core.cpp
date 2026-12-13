@@ -1,6 +1,8 @@
 // The plugins' core DLL (core_api.h): the Studio with the RITUAL tab alone (the Ritual Machine) or the SOUND and PATCH tabs (SynthLab), played
 // by a DAW's notes.
 #include "core_api.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -8,6 +10,7 @@
 #include <windows.h>
 #include "board_link.h"
 #include "engine/core/host.h"
+#include "modular/engine_adapter.h"
 #include "modular_synth.h"
 #include "platform/engine/engine_synth.h"
 #include "params.h"
@@ -19,7 +22,7 @@
 using namespace studio;
 
 static_assert(kCoreMinW == kMinW && kCoreMinH == kMinH && kCoreMaxW == kMaxW && kCoreMaxH == kMaxH, "core_api.h has the studio's sizes");
-static_assert(kCoreRate == ENGINE_SR, "core_api.h has the engine's rate");
+static_assert(kCoreRate == ENGINE_SR && kCoreBlock == sc::kBlock, "core_api.h has the engine's rate and block");
 
 namespace {
 sc::EngineHost *g_host;                                         // the engine that plays
@@ -48,6 +51,8 @@ void notes_off() {
     g_waiting = 0;
     if (ready()) engine().play_all_off();
 }
+
+int mbpm(double bpm) { return static_cast<int>(std::lround(std::clamp(bpm, 1.0, 1000.0) * 1000.0)); }
 
 void render(int16_t *stereo, int frames) {
     while (frames > 0) {
@@ -139,6 +144,13 @@ bool read_state(const char *whose, const char *text, float &volume, std::string 
 namespace ritual {
 bool start(const char *preset_dir, const char *rm_dir) { return ::start(preset_dir, rm_dir, 1u << kTabRitual, engine_synth_host()); }
 
+// The motion sequencers follow the song, the Glitch its tempo. Before the song's start (a count-in) the bars go on backwards.
+void clock(bool running, double bpm, double beat) {
+    if (!ready()) return;
+    if (beat < 0.0) beat -= 4.0 * std::floor(beat / 4.0);
+    engine().play_clock(running, mbpm(bpm), static_cast<uint64_t>(beat * 4294967296.0 + 0.5));
+}
+
 float macro(int k) {
     const float p = rm::sound().ui.macro[k].pos;
     return p < 0.f ? 0.5f : p;                                  // (not known: the middle, as the tab shows it)
@@ -175,6 +187,9 @@ namespace synthlab {
 Macro &sel(int k) { return st.macros[synth_selected()].m[k]; }
 
 bool start(const char *preset_dir, const char *) { return ::start(preset_dir, "", 1u << kTabSound | 1u << kTabPatch, synth_host()); }
+
+// The tempo, for a patch's Glitch. The engine's own clock stays the PLAY button's (a Kick's loop, the DrumLab's grooves).
+void clock(bool, double bpm, double) { mod::engine_tempo(mbpm(bpm)); }
 
 float macro(int k) { return sel(k).pos; }
 
@@ -225,9 +240,9 @@ bool load(const char *text) {
 }  // namespace synthlab
 
 const CoreApi kApi[] = {
-    {kCoreVersion, sizeof(wg_input_t), SYNTH_UI_SOUND_MACROS, ritual::start, stop, render, note, notes_off, idle, frame, typing, ritual::save, ritual::load, edits,
+    {kCoreVersion, sizeof(wg_input_t), SYNTH_UI_SOUND_MACROS, ritual::start, stop, render, note, notes_off, ritual::clock, idle, frame, typing, ritual::save, ritual::load, edits,
      ritual::macro, ritual::turn, ritual_macros_turned, ritual::macro_name, rm::pump_samples},
-    {kCoreVersion, sizeof(wg_input_t), kMacros, synthlab::start, stop, render, note, notes_off, idle, frame, typing, synthlab::save, synthlab::load, edits,
+    {kCoreVersion, sizeof(wg_input_t), kMacros, synthlab::start, stop, render, note, notes_off, synthlab::clock, idle, frame, typing, synthlab::save, synthlab::load, edits,
      synthlab::macro, synthlab::turn, sound_macros_turned, synthlab::macro_name, rm::pump_samples},
 };
 }  // namespace

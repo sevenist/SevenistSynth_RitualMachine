@@ -902,7 +902,7 @@ public:
         const int n = ctx.frames;
         const q15 *ma = p.mod[GLT_ACT];
         const bool on = act_ + (ma ? ma[n - 1] : 0) >= kUnity / 2;           // (read once a block: Act is a switch)
-        bpm_ = ctx.transport && ctx.transport->bpm > 0 ? ctx.transport->bpm : 120;
+        mbpm_ = ctx.transport && ctx.transport->mbpm > 0 ? ctx.transport->mbpm : 120000;
         if (on && !active_) start();
         active_ = on;
         int32_t mv, ms;
@@ -933,7 +933,7 @@ private:
     // A Div as samples at the clock's tempo (1/48 beats per division): at most the buffer, at least four fades.
     int div_len() const {
         static const uint8_t units[GLITCH_DIVS] = {96, 48, 32, 24, 16, 12, 8, 6, 4, 3};
-        const int64_t len = static_cast<int64_t>(units[div_]) * 60 * kSampleRate / (48 * static_cast<int64_t>(bpm_));
+        const int64_t len = static_cast<int64_t>(units[div_]) * 60000 * kSampleRate / (48 * static_cast<int64_t>(mbpm_));
         return static_cast<int>(len < 4 * fade_len() ? 4 * fade_len() : (len > size_ ? size_ : len));
     }
     static constexpr int fade_len() { return kSampleRate / 750 > 8 ? kSampleRate / 750 : 8; }   // (64 samples at 48 kHz: 1.3 ms)
@@ -981,7 +981,7 @@ private:
     Heap *heap_ = nullptr;
     q15 *buf_[2] = {nullptr, nullptr};
     int size_ = 0, w_ = 0;
-    int32_t mode_ = GLTM_REPEAT, act_ = 0, div_ = 5, mix_ = kUnity, decay_ = 0, bpm_ = 120;
+    int32_t mode_ = GLTM_REPEAT, act_ = 0, div_ = 5, mix_ = kUnity, decay_ = 0, mbpm_ = 120000;
     bool active_ = false;
     int xf_ = 0;                                                             // the Act fade, 0 .. fade_len()
     int32_t run_ = GLTM_REPEAT, len_ = 1, end_ = 0, k_ = 0, pass_g_ = kUnity;

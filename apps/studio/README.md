@@ -66,6 +66,8 @@ Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](
 - **The engine** runs at 44.1 kHz, the board's rate. In a project at another rate the sound is resampled, 0.7 ms late, which the DAW makes up for.
 - **Notes and velocity** come from the DAW (the board plays every note at velocity 100; a rack needs its Velocity module to follow it). Pitch bend,
   the sustain pedal and aftertouch do nothing.
+- **The song**: the Ritual Machine's motion sequencers follow it (16 steps of a 16th, a bar of 4/4 from its first beat; nothing while it is stopped), and a
+  Glitch's Div takes its tempo, in SynthLab's patches too. SynthLab's PLAY loops keep their own tempo.
 - **Keys**: Space, Ctrl+S and the F keys go to the DAW. KEYS is off at start.
 - There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`build\plugins\studio_core.dll`: the studio, its engines), found by its full path.
   Every instance of either loads its own copy of the core, from `%TEMP%\Sevenist`. Keep the folder it was built in; after a build without
@@ -282,6 +284,12 @@ The status line at the bottom says what the control under the pointer is and wha
 - **Values:** the selected module's as knobs (drag, wheel, arrows; double click or Ctrl+click: default; right click: menu); a
   modulator's depth in its target's unit. The amp is a Gain and an envelope on its Lvl (New has one). With nothing selected: the
   help, and what the rack holds.
+- **A motion sequencer's lanes:** select it (MS): its four lanes of 16 steps show in place of the knobs. A click on a step turns it on or
+  off, a drag draws the steps' values (5 % at a time, with Shift 1 %), the wheel moves one; with the keys: left / right, up / down, Enter. A
+  lane's button picks what it drives (a module, then one of its values: the ones the board's lanes can move); or drop the sequencer, or the
+  square on its edge, onto that module. Then its depth, Steps or Smooth (held, or gliding to the next step that is on), `+ / -` (50 % changes
+  nothing) or `+` (0 % changes nothing). The line is what the lane gives, the lit step the one that plays. `studio.exe` plays the steps
+  all the time, as 16ths at 110 BPM; a plugin with the song; the board at its sequencer's rate and length.
 - **Para and Env trig** (beside the selected module's name, and in its menu): Para runs the module once on the voices' sum, and what
   it feeds too. With Para on, Env trig says how the envelopes that run once from there on follow the keys: Legato, the first key
   starts them and added keys do not; Retrig, every new key restarts them. The board's map menu has the same two.
@@ -337,8 +345,8 @@ Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/
 - The board reads a synth's sound (SynthLab, `synthlab/sounds/<Synth>.sound`: one per synth, its values; not its macros yet), not
   the layouts.
 - One layout per synth. Undo lives while the studio runs (it is not saved).
-- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); a motion
-  sequencer's lanes and steps are edited on the board (its module's values here); FM and Strings values on the board.
+- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); FM and
+  Strings values are edited on the board; a motion sequencer plays 16 steps of a 16th here, whatever the board's sequencer is set to.
 - The layout's drawing (`layout_draw`) uses u8g2 and the device's 5x7 font only, so the board could use it as it is.
 - Patches: a modulation moves its value once a block (32 samples), by its source's mean; audio-rate modulation goes through
   inputs (an Osc's Pitch and FM, a VCA's CV). A change of modules or cables rebuilds the voices (a note that sounds is cut). The

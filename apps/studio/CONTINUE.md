@@ -18,7 +18,9 @@ beside the main checkout, `lib/` copied into it), because the sequencer modes ar
       editor while recording, an export of both.
 - [x] Step 5, the SynthLab plugin (`plugin/config_synthlab.h`). To try in Bitwig: a synth picked by the top bar, a patch built in PATCH (Delete, Ctrl+C / V,
       the middle button reach it?), a project saved and opened again, a macro automated.
-- [ ] Step 6, the DAW's clock (after the sequencer modes are merged), step 7, the core installed with the plugins.
+- [x] Step 6, the DAW's clock (`Engine::play_clock`). To try in Bitwig: a motion sequencer (its lanes: the RITUAL tab), the song started in the middle of a bar, looped, its
+      tempo changed; a Glitch. The motion's rate (16ths) and length (16) are fixed in the plugin: on the board they are the sequencer's.
+- [ ] Step 7, the core installed with the plugins.
 - The installed plugin loads `build/plugins/studio_core.dll` of the checkout it was built in, by its full path: after the merge, build
   and install again from the main checkout, before this worktree is removed.
 
@@ -44,7 +46,8 @@ the modular environment".
       middle (it scrolls, the view follows the selection).
 - [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
 - [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
-- [ ] The motion sequencer's lanes and steps in RITUAL; a sampler's file picked from the card's library.
+- [x] The motion sequencer's lanes and steps in RITUAL (2026-12-13). **Not tried by the user yet.**
+- [ ] A sampler's file picked from the card's library.
 - [ ] My other RITUAL choices, not confirmed: a new macro destination 30 % wide around the value; Random leaves the oscillators' Out
       alone; undo per document (a synth, the preset), 200 steps, not saved.
 

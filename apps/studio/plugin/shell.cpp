@@ -26,6 +26,7 @@ namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 constexpr int kMacros = PLUGIN_MACROS;          // (the config header's)
+static_assert(Resampler::kPull == kCoreBlock, "the engine is asked for a block at a time");
 
 HINSTANCE module() {
     HMODULE m = nullptr;
@@ -83,6 +84,7 @@ struct Instance {
     std::atomic<bool> quit{false};
 
     Resampler resampler;                        // audio thread, and cplug_setSampleRateAndBlockSize while it does not run
+    double rate = kCoreRate;                    // ... the DAW's
     std::atomic_flag rendering = ATOMIC_FLAG_INIT;
     std::atomic<int64_t> processed{-100000};    // when the DAW last asked for sound, ms
     std::atomic<bool> offline{false};           // the DAW exports: faster than time passes, or slower
@@ -296,6 +298,11 @@ struct Instance {
         if (core) while (rendering.test_and_set(std::memory_order_acquire)) _mm_pause();    // (one block of run(), at the first call only)
         const unsigned int csr = _mm_getcsr();
         _mm_setcsr(csr | 0x8040);               // (denormals are zero, a fading tail costs no more than a loud note)
+        // The song, for each block of the engine: its place in it is that of the DAW's frame that asks for it, as a note's is.
+        const bool tempo = (ctx->flags & CPLUG_FLAG_TRANSPORT_HAS_BPM) && ctx->bpm > 0.0;
+        constexpr uint32_t kPlays = CPLUG_FLAG_TRANSPORT_IS_PLAYING | CPLUG_FLAG_TRANSPORT_HAS_PLAYHEAD_BEATS;
+        const bool plays = (ctx->flags & kPlays) == kPlays;
+        const double per_frame = ctx->bpm / (60.0 * rate);
         uint32_t at = 0;
         CplugEvent e;
         while (ctx->dequeueEvent(ctx, &e, at)) {
@@ -303,8 +310,9 @@ struct Instance {
             if (e.type == CPLUG_EVENT_PARAM_CHANGE_UPDATE) param_in(e.parameter.id, e.parameter.value);
             if (e.type != CPLUG_EVENT_PROCESS_AUDIO) continue;
             const uint32_t end = e.processAudio.endFrame > at && e.processAudio.endFrame < ctx->numFrames ? e.processAudio.endFrame : ctx->numFrames;
-            if (out && core) resampler.render(out[0] + at, out[1] + at, static_cast<int>(end - at), [&](int16_t *s, int n) {
+            if (out && core) resampler.render(out[0] + at, out[1] + at, static_cast<int>(end - at), [&](int16_t *s, int n, int i) {
                 if (exports) { apply(); core->idle(); core->pump_samples(); }
+                if (tempo) core->clock(plays, ctx->bpm, plays ? ctx->playheadBeats + (at + static_cast<uint32_t>(i)) * per_frame : 0.0);
                 core->render(s, n);
             });
             else if (out) for (int c = 0; c < 2; c++) std::memset(out[c] + at, 0, (end - at) * sizeof(float));
@@ -347,7 +355,7 @@ void cplug_getOutputBusName(void *, uint32_t, char *buf, size_t n) { std::snprin
 uint32_t cplug_getLatencyInSamples(void *p) { return static_cast<uint32_t>(inst(p).resampler.latency()); }
 uint32_t cplug_getTailInSamples(void *) { return 10 * 48000; }          // (a reverb's, a delay's: the DAW keeps asking for sound that long)
 
-void cplug_setSampleRateAndBlockSize(void *p, double rate, uint32_t) { inst(p).resampler.set(kCoreRate, rate); }
+void cplug_setSampleRateAndBlockSize(void *p, double rate, uint32_t) { inst(p).resampler.set(kCoreRate, rate); inst(p).rate = rate; }
 void cplug_process(void *p, CplugProcessContext *ctx) { inst(p).process(ctx); }
 
 // The parameters: the sound's macros, 0..1, their number their id.

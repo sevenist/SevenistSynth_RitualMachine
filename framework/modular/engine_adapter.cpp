@@ -137,10 +137,7 @@ struct State {
 };
 constexpr size_t kHeader = (sizeof(State) + 15) / 16 * 16;
 
-const sc::Transport &transport() {                      // the machine clock: stopped, 120 BPM (the patch has no transport yet)
-    static sc::Transport t;
-    return t;
-}
+sc::Transport g_clock;                                  // the machine clock: stopped, at 120 BPM or at engine_tempo()'s
 
 void construct_at(void *mem, int k, int area) {
     State *s = new (mem) State();
@@ -197,7 +194,7 @@ void process(void *mem, const Ctx &c, const IO &io) {
         sc::ProcessCtx pc{};
         pc.frames = kB;
         pc.time = s->time++;
-        pc.transport = &transport();
+        pc.transport = &g_clock;
         if (voice) {
             sc::VoiceState &v = s->vs;
             const float note = 69.f + 12.f * std::log2(c.hz / 440.f);
@@ -343,6 +340,8 @@ int register_engine_modules(const sc::Registry &reg) {
     }
     return added;
 }
+
+void engine_tempo(int mbpm) { g_clock.mbpm = mbpm; }
 
 bool is_engine_module(const ModuleDef *d) {
     for (int k = 0; k < g_n; k++) if (d == &g_slots[k].def) return true;

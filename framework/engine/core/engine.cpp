@@ -68,6 +68,7 @@ bool Engine::init(Memory mem, int nvoices) {
     pseq_.clear();
     pseq_node_ = -1;
     pseq_routed_ = false;
+    hosted_ = false;
     tr_ = Transport{};                          // the clock stopped at beat 0: an engine started again starts its run on the one
     click_on_ = false;
     click_env_ = 0;
@@ -451,13 +452,17 @@ SC_HOT void Engine::transport_block(q15 *l, q15 *r) {   // (every block: in inte
     tr_run_.store(tr_.running, std::memory_order_relaxed);
 }
 
+void Engine::set_clock(bool running, int mbpm) {
+    tr_.running = running;
+    tr_.mbpm = mbpm;
+    tr_.inc_q32 = (static_cast<uint64_t>(mbpm) << 32) / (60000ull * static_cast<uint64_t>(kSampleRate));
+}
+
 void Engine::apply(const Command &c) {
     switch (c.type) {
     case Cmd::Transport:
         if (c.node && !tr_.running) { tr_.beat_q32 = 0; seq_.rewind(); pseq_.rewind(); }   // a start: bar 1, beat 1 (the sequencers' first step)
-        tr_.running = c.node != 0;
-        tr_.bpm = c.value;
-        tr_.inc_q32 = (static_cast<uint64_t>(c.value) << 32) / (60ull * static_cast<uint64_t>(kSampleRate));
+        set_clock(c.node != 0, c.value * 1000);
         click_on_ = c.idx != 0;
         if (!click_on_) click_env_ = 0;
         break;
@@ -725,6 +730,12 @@ void Engine::play_all_off() {
     c.type = Cmd::AllNotesOff;
     apply(c);
 }
+void Engine::play_clock(bool running, int mbpm, uint64_t beat_q32) {
+    take_posted();
+    set_clock(running, mbpm < 1000 ? 1000 : mbpm > 1000000 ? 1000000 : mbpm);
+    tr_.beat_q32 = beat_q32;
+    hosted_ = true;
+}
 
 SC_HOT void Engine::render(q15 *l, q15 *r) {
     take_posted();
@@ -816,7 +827,8 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     ctx.transport = &tr_;
     ctx.silence = pl->silence;
     ctx.fsilence = pl->fsilence;
-    ctx.seq = &seq_.pos();
+    const SeqPos song = hosted_ ? seq_pos_at(tr_, kBlock) : SeqPos{};
+    ctx.seq = hosted_ ? &song : &seq_.pos();
     ctx.voices = voices_;
     ctx.nvoices = nvoices_;
     for (int v = 0; v < nvoices_; v++) ctx.keys_held += voices_[v].active && voices_[v].gate;

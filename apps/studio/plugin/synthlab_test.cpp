@@ -152,6 +152,29 @@ void test_params(const std::string &patch) {
     }
 }
 
+// A Glitch in a patch: the 1/16 it repeats is as long as the song's.
+void test_tempo() {
+    const std::string sound = state_of("1 Modular", "macro 1 \"Macro 1\" 0\ndest \"3 RMGlitch/act\" 0 1 Lin\n",
+                                       "patch \"Glitch\"\nnode 1 voice Osc 20 20 Wave=2 Level=50\nnode 3 voice RMGlitch 160 20 mode=0 act=0 div=5 mix=100 decay=0\n"
+                                       "node 4 voice VoiceOut 300 20 Level=100\ncable 1.Out 3.L 1\ncable 3.L 4.In 1\n");
+    for (double bpm : {0.0, 93.7, 151.25}) {                    // (0: a DAW that says nothing of its song, 120)
+        Plugin p;
+        check(p.load(sound), "a patch with a Glitch loads");
+        p.offline(true);
+        p.activate(kRate);
+        if (bpm > 0) p.song = {true, true, bpm, 0};
+        p.render(kRate / 2, 441, {{0, 57, 0.8}});
+        const std::vector<float> v = p.render(kRate, 441, {}, {{0, 0, 1.0}});
+        p.deactivate();
+        const size_t from = 8000, pass = static_cast<size_t>(kRate * 15 / (bpm > 0 ? bpm : 120));
+        int off = 0;
+        for (size_t i = from; i < from + pass; i++) off += std::fabs(v[i] - v[i + pass]) > 1e-4f;
+        int moved = 0;                                          // (a pass one sample longer is not its own)
+        for (size_t i = from; i < from + pass; i++) moved += std::fabs(v[i] - v[i + pass + 1]) > 1e-4f;
+        check(off == 0 && moved > 1000 && peak(v) > 0.01, "a Glitch at " + std::to_string(bpm) + " BPM repeats a 16th (" + std::to_string(off) + ", " + std::to_string(moved) + " off)");
+    }
+}
+
 void test_editor(const std::string &patch, const fs::path &out) {
     Plugin p;
     p.load(state_of("1 Basic", kMacros));
@@ -207,5 +230,6 @@ void test_synthlab(const std::string &studio, const fs::path &presets, const fs:
     const std::vector<std::string> synths = test_sounds(studio, presets);
     test_states(synths, patch);
     test_params(patch);
+    test_tempo();
     test_editor(patch, out);
 }

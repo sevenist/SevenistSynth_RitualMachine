@@ -6,6 +6,8 @@
 # changed; compiles run in parallel. C files are built with gcc, C++ files with g++ -std=c++17 (the engine: no exceptions, no RTTI).
 # The link takes every object of -ObjDir, so the folder belongs to one program.
 
+. "$PSScriptRoot/host_env.ps1"       # the compiler, $SdlFlags, $SdlLibs, $PioPython
+
 # The engine's C++ sources (framework/engine), for an app's -CppSources.
 function Get-EngineSources {
     return @(Get-ChildItem (Join-Path $PSScriptRoot "../engine") -Recurse -Filter *.cpp)
@@ -72,14 +74,14 @@ function Format-ToolArgs([object[]]$List) {
 }
 
 # Returns $true when the program was built. -Flags go to both compilers (include paths, defines; -MMD is added here), -CFlags / -CppFlags
-# to one of them, -Libs to the link (default: SDL2 and what it needs on Windows).
+# to one of them, -Libs to the link (default: SDL2 and what it needs, host_env.ps1).
 function Invoke-SimBuild {
     param(
         [object[]]$CSources = @(), [object[]]$CppSources = @(),
         [string[]]$Flags = @(), [string[]]$CFlags = @(),
         [string[]]$CppFlags = @("-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Wno-unused-parameter"),
         [string]$ObjDir = "build/obj", [Parameter(Mandatory)][string]$Out,
-        [string[]]$Libs = @("-LC:/msys64/ucrt64/lib", "-lSDL2", "-lm", "-lole32", "-lwinmm")
+        [string[]]$Libs = $SdlLibs
     )
     New-Item -ItemType Directory -Force $ObjDir | Out-Null
     # Objects built with other flags are stale even when no file changed (a flag that sizes a struct links two layouts of it): the flags

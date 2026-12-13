@@ -579,7 +579,12 @@ std::string base_dir() {
     char *b = SDL_GetBasePath();                // apps/studio/build/
     std::string d = b ? b : "./";
     SDL_free(b);
-    return d + "../presets/";
+    d += "../presets/";
+    // Every other folder is found from this one ("presets/../library/"), and only Windows resolves that when presets/ is not there
+    // (it is not versioned: a fresh clone has none).
+    std::error_code ec;
+    std::filesystem::create_directories(d, ec);
+    return d;
 }
 }  // namespace
 }  // namespace studio

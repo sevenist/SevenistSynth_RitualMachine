@@ -11,7 +11,6 @@ param([string]$Filter = "", [switch]$Clean, [string[]]$Values = @())
 $ErrorActionPreference = "Stop"
 $fw = "../../framework"
 $u8g2 = "../../lib/u8g2"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
     . "$fw/tools/sim_build.ps1"

@@ -9,7 +9,7 @@
 #   $env:DX7_GAIN_OUT = "src/platform/engine/fm_patch_gain.h"   regenerates the FM loudness trim table during the run
 param([int]$Sr = 48000, [int]$Block = 32, [switch]$Matrix, [string]$Filter = "", [string]$Defs = "")
 $ErrorActionPreference = "Continue"
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+. "$PSScriptRoot/../../../../framework/tools/host_env.ps1"
 $fw = "../../framework"                 # the library: its engine, and the tests' runner and rig (framework/tests)
 Push-Location (Join-Path $PSScriptRoot "../..")
 try {
@@ -45,7 +45,7 @@ function Run-One($sr, $block) {
     }
     $warn = Get-Content $log | Select-String "warning"
     if ($warn) { $warn | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line -ForegroundColor Yellow } }
-    if ($Filter) { & ".\$out" $Filter | Out-Host } else { & ".\$out" | Out-Host }
+    if ($Filter) { & "./$out" $Filter | Out-Host } else { & "./$out" | Out-Host }
     return [int]$LASTEXITCODE
 }
 

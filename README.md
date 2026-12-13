@@ -79,11 +79,11 @@ Open hardware: the schematics and 3D files are coming soon.
 
 ## Build & run
 
-On Windows, with [MSYS2](https://www.msys2.org/) UCRT64 (gcc, g++, SDL2) and Python 3. The firmware builds with
-[PlatformIO](https://platformio.org/).
+On Windows, with [MSYS2](https://www.msys2.org/) UCRT64 (gcc, g++, SDL2) and Python 3, or on Linux with gcc, SDL2 and PowerShell 7
+([BUILDING.md](BUILDING.md), "Before the first build"). The firmware builds with [PlatformIO](https://platformio.org/).
 
 ```powershell
-git clone https://github.com/olikraus/u8g2 lib/u8g2     # the display library, once
+.\tools\setup.ps1              # the libraries of lib/, once
 .\build.ps1                    # the simulator
 .\run.ps1                      # one window: the front panel, the screen in it
 .\build.ps1 -Board hwv1        # the same, drawn as the first prototype

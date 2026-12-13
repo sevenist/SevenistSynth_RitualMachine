@@ -2,6 +2,15 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-13: the repo builds on Linux
+
+- **The same scripts on Windows and Linux** (PowerShell 7 there). `framework/tools/host_env.ps1` (new) is the one place that knows where the
+  compiler, SDL2 and PlatformIO are; every script takes them from it. VS Code's tasks use `pwsh` on Linux.
+- **`tools/setup.ps1`** (new): `lib/u8g2` (2.36.18, the firmware's version) and `lib/minimp3` at fixed commits; on Linux also PlatformIO's Core and the
+  key scanner's platform (CH32V), fixed at a commit that fixes its SDK too. `apps/HWV2_scanner/flash.ps1` finds `objcopy` by its GCC 15 name as well.
+- **`tests/test_exact.cpp`**: the Filter's and the Reverb's checksums are pinned per system. The two C libraries round the last bit of `sinf`,
+  `expf` and `expm1f` differently; the engine is unchanged.
+
 ## 2026-12-12: the FM voice's operators (from the Ritual Machine, its ADR-058)
 
 - **`Dx7`** has parameters that cables move: `DX7_PITCH`, `DX7_FB`, `DX7_LEVEL1` .. and `DX7_RATIO1` .. for each operator, read once a block. Without a cable they

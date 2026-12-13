@@ -1,4 +1,4 @@
-// The board on a COM port: see board_link.h.
+// The board on a serial port: see board_link.h.
 #include "board_link.h"
 #include <atomic>
 #include <chrono>
@@ -12,6 +12,16 @@
 #include <setupapi.h>
 // The "Ports (COM & LPT)" device class (devguid.h's GUID_DEVCLASS_PORTS, which MinGW's libraries do not define)
 static const GUID kPortsClass = {0x4D36E978, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <poll.h>
+#include <sys/file.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
 #endif
 
 namespace studio::board {
@@ -23,11 +33,10 @@ std::mutex g_mx;
 bool g_have = false, g_ok = false;
 std::string g_msg;
 
-#ifdef _WIN32
 // One open port: the board's lines as they come, writes of whole lines.
 struct Serial {
+#ifdef _WIN32
     HANDLE h = INVALID_HANDLE_VALUE;
-    std::string buf;
     bool open(const std::string &port, std::string &err) {
         const std::string path = "\\\\.\\" + port;
         h = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -56,6 +65,56 @@ struct Serial {
         DWORD n = 0;
         return WriteFile(h, l.data(), static_cast<DWORD>(l.size()), &n, nullptr) && n == l.size();
     }
+    size_t read_some(char *to, size_t size) {               // what came within 20 ms
+        DWORD n = 0;
+        return ReadFile(h, to, static_cast<DWORD>(size), &n, nullptr) ? n : 0;
+    }
+#else
+    int fd = -1;
+    bool open(const std::string &port, std::string &err) {
+        fd = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
+            err = errno == EBUSY ? port + " is in use (a serial monitor? close it)"
+                : errno == EACCES ? "no access to " + port + ": add yourself to the group dialout, then log in again"
+                                  : "cannot open " + port;
+            return false;
+        }
+        if (flock(fd, LOCK_EX | LOCK_NB) != 0) { err = port + " is in use (a serial monitor? close it)"; return false; }
+        termios t{};
+        if (tcgetattr(fd, &t) != 0) { err = "cannot set up " + port; return false; }
+        cfmakeraw(&t);
+        t.c_cflag |= CLOCAL | CREAD;
+        t.c_cflag &= ~static_cast<tcflag_t>(CRTSCTS | CSTOPB | HUPCL);
+        cfsetispeed(&t, B115200);
+        cfsetospeed(&t, B115200);
+        if (tcsetattr(fd, TCSANOW, &t) != 0) { err = "cannot set up " + port; return false; }
+        int lines = TIOCM_DTR | TIOCM_RTS;                  // (asserted they can reset the ESP32: its auto-reset circuit)
+        ioctl(fd, TIOCMBIC, &lines);
+        tcflush(fd, TCIOFLUSH);
+        return true;
+    }
+    ~Serial() { if (fd >= 0) ::close(fd); }
+    bool line_out(const std::string &s) {
+        const std::string l = s + "\n";
+        size_t at = 0;
+        while (at < l.size()) {
+            pollfd p{fd, POLLOUT, 0};
+            if (::poll(&p, 1, 500) <= 0) return false;
+            const ssize_t n = ::write(fd, l.data() + at, l.size() - at);
+            if (n > 0) at += static_cast<size_t>(n);
+            else if (errno != EAGAIN && errno != EINTR) return false;
+        }
+        return true;
+    }
+    size_t read_some(char *to, size_t size) {               // what came within 20 ms
+        pollfd p{fd, POLLIN, 0};
+        if (::poll(&p, 1, 20) <= 0) return 0;
+        const ssize_t n = ::read(fd, to, size);
+        if (n <= 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));      // (unplugged: poll returns at once)
+        return n > 0 ? static_cast<size_t>(n) : 0;
+    }
+#endif
+    std::string buf;
     // The next line that starts with `prefix` within `ms` (true), the others skipped.
     bool wait(const char *prefix, int ms, std::string &got) {
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -69,15 +128,12 @@ struct Serial {
             }
             if (std::chrono::steady_clock::now() > end) return false;
             char tmp[512];
-            DWORD n = 0;
-            if (ReadFile(h, tmp, sizeof tmp, &n, nullptr) && n) buf.append(tmp, n);
+            buf.append(tmp, read_some(tmp, sizeof tmp));
         }
     }
 };
-#endif
 
 bool transfer(const std::string &port, const std::string &name, const std::string &text, std::string &msg) {
-#ifdef _WIN32
     if (port.empty()) { msg = "no board port: plug the board in (its USB port), then pick it"; return false; }
     Serial s;
     if (!s.open(port, msg)) return false;
@@ -108,11 +164,6 @@ bool transfer(const std::string &port, const std::string &name, const std::strin
     }
     msg = "On the board (" + port + "): presets/" + name + ".preset, playing";
     return true;
-#else
-    (void)port; (void)name; (void)text;
-    msg = "sending to the board needs Windows' COM ports";
-    return false;
-#endif
 }
 
 }  // namespace
@@ -138,6 +189,25 @@ std::vector<Port> ports() {
         out.insert(p.esp ? out.begin() : out.end(), p);
     }
     SetupDiDestroyDeviceInfoList(set);
+#else
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (const char *kind : {"ttyACM", "ttyUSB"})
+        for (int i = 0; i < 32; i++) {
+            const std::string tty = kind + std::to_string(i);
+            fs::path dev = fs::canonical("/sys/class/tty/" + tty + "/device", ec);
+            if (ec) continue;
+            // the USB device is one to three folders above its serial interface
+            for (int up = 0; up < 4 && !fs::exists(dev / "idVendor", ec); up++) dev = dev.parent_path();
+            std::string vid, product;
+            std::ifstream(dev / "idVendor") >> vid;
+            std::getline(std::ifstream(dev / "product") >> std::ws, product);
+            Port p;
+            p.name = "/dev/" + tty;
+            p.desc = (product.empty() ? "USB serial" : product) + " (" + tty + ")";
+            p.esp = vid == "303a";
+            out.insert(p.esp ? out.begin() : out.end(), p);
+        }
 #endif
     return out;
 }

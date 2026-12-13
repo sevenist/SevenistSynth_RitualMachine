@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: Linux
+
+- **Send** works on Linux (`/dev/ttyACM0`, `/dev/ttyUSB0`). Tried with a simulated board on a virtual port, not yet with a real one.
+- The Studio makes its `presets/` folder when it starts: without it, a fresh clone on Linux did not find `library/`, the exports or the Ritual Machine.
+
 ## 2026-12-04: RITUAL, the 12 macros of a sound
 
 - **M1 to M12**: macros 13 to 16 are the board's own now (its SETUP > GLOBAL), a preset does not have them. A preset's jump views are kept

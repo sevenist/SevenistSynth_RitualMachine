@@ -1167,6 +1167,19 @@ void test_keys(wg_ctx_t &c) {
     run_frame(c, in);
     CHECK(!st.keys_on, "the KEYS button unlatches it");
     st.keys_on = true;
+    in.x = in.y = -100; in.released = 0;
+    // a key let go while a menu is open or a name is typed: its note ends (one still held would not start again)
+    for (const bool menu : {true, false}) {
+        key('z', true);
+        if (menu) c.menu_id = 1; else { st.editing = true; st.edit_what = kEditMacro; st.edit_text = "a"; }
+        key('z', false);
+        wg_menu_close(&c);
+        st.editing = false;
+        st.last_note = 0;
+        key('z', true);
+        CHECK(st.last_note == 48, "a key let go %s: its note ended (%d)", menu ? "with a menu open" : "while a name is typed", st.last_note);
+        key('z', false);
+    }
 }
 
 // A program that shows some tabs only (app_set_tabs): the others are reached by no key.

@@ -286,7 +286,8 @@ void set_keys(bool on) {
     st.keys_on = on;
 }
 
-void note_keys(const wg_input_t &in) {
+// The notes of the frame's keys. start false (a menu is open, text is typed): only the notes whose key goes up end.
+void note_keys(const wg_input_t &in, bool start) {
     if (!st.keys_on) return;
     for (int i = 0; i < in.nkeys; i++) {
         const wg_key_t &k = in.keys[i];
@@ -294,7 +295,7 @@ void note_keys(const wg_input_t &in) {
         for (const NoteKey &nk : kNoteKeys) {
             if (nk.key != static_cast<char>(k.key)) continue;
             if (k.down) {
-                if ((in.mods & (WG_MOD_CTRL | WG_MOD_ALT)) || held_note[k.key]) break;
+                if ((in.mods & (WG_MOD_CTRL | WG_MOD_ALT)) || held_note[k.key] || !start) break;
                 const int note = 48 + 12 * st.octave + nk.semi;
                 if (note < 0 || note > 127) break;
                 note_on(note);
@@ -369,7 +370,6 @@ void global_keys(const wg_input_t &in) {
     if (ctrl && wg_key_pressed(&in, 'z')) do_undo(shift);
     if (ctrl && wg_key_pressed(&in, 'y')) do_undo(true);
     if (ctrl && wg_key_pressed(&in, 'n')) new_document();
-    note_keys(in);
 }
 
 // Renaming a macro, the patch or the sound, a layout element's text: the typed text goes into it; Enter keeps it, Esc drops it.
@@ -486,8 +486,10 @@ void run_frame(wg_ctx_t &c, const wg_input_t &in) {
     // While text is typed the keys are the text's: the widgets get none that frame (Enter would press the focused Done / Rename again).
     // An open menu takes the keys (wg_menu_*): the app's shortcuts wait until it is closed.
     wg_input_t ui = in;
+    const bool keys = !st.editing && !wg_menu_is_open(&c, 0);
     if (st.editing) { edit_keys(in); ui.nkeys = 0; ui.text[0] = 0; }
-    else if (!wg_menu_is_open(&c, 0)) global_keys(in);
+    else if (keys) global_keys(in);
+    note_keys(in, keys);
     wg_begin(&c, &ui);
     wg_fill(&c, gui_rect(0, 0, c.cv->w, c.cv->h), c.theme.bg);
     const gui_rect_t area = gui_rect(0, kBarH, g_w, g_h - kBarH - kStatusH);

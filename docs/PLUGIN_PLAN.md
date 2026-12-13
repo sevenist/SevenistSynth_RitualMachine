@@ -1,6 +1,6 @@
 # Plan: the Studio's editors as plugins (2026-12-12)
 
-**Progress:** steps 0 to 7 done (2026-12-13), on branch `studio-plugin`; steps 3 to 6 tried in Bitwig by the user ("all working", 2026-12-13), step 7's install not yet. The user: two plugins, for their own use only.
+**Progress:** steps 0 to 7 done (2026-12-13), on branch `studio-plugin`; all tried in Bitwig by the user ("all working", 2026-12-13). The user: two plugins, for their own use only.
 
 The aim: play and edit a Ritual Machine or SynthLab sound inside a DAW, with the Studio's own editor and the
 board's own engine, so that a sound made in a song is the sound the board plays.
@@ -123,7 +123,7 @@ the motion sequencer and tempo-synced values. **After the sequencer modes are me
 **7. Install script (S).** `build_plugins.ps1` builds both and copies them to the user's VST3 and CLAP folders, no administrator rights
 (there since steps 3 and 5). Left: the core kept with the plugins, not in a build folder.
 
-*Done* but for Bitwig (the user's try): the core goes in a `Sevenist` folder beside VST3 and CLAP, where the shell looks for it from its own place. The
+*Done*, tried in Bitwig (the user, 2026-12-13): the core goes in a `Sevenist` folder beside VST3 and CLAP, where the shell looks for it from its own place. The
 tests run on plugins installed in `build\plugins\installed`.
 - The same objects now link to the same file (no date in it), so the script can tell what changed.
 - A shell and a core are of one build: with a plugin in use whose shell changed, nothing is installed, rather than half of it.

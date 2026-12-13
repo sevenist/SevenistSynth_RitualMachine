@@ -19,7 +19,7 @@ Steps 3 to 6 and the motion sequencer's lanes tried in Bitwig by the user, 2026-
 - [x] Step 5, the SynthLab plugin (`plugin/config_synthlab.h`).
 - [x] Step 6, the DAW's clock (`Engine::play_clock`). The motion's rate (16ths) and length (16) are fixed in the plugin: on the board they are the sequencer's.
 - [x] Step 7, the core installed with the plugins (`Sevenist\studio_core.dll`, `apps.txt`). Plugins installed before it load the core of the checkout
-      they were built in: install once more before this worktree is removed. **The new install not tried in Bitwig yet.**
+      they were built in: install once more before this worktree is removed. Installed and tried by the user, 2026-12-13.
 
 ## Session todo (updated 2026-12-01)
 

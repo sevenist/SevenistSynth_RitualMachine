@@ -128,7 +128,8 @@ LRESULT Editor::handle(UINT msg, WPARAM w, LPARAM l) {
     case WM_RBUTTONUP: button(WG_BTN_RIGHT, false, l); return 0;
     case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: button(WG_BTN_MIDDLE, true, l); return 0;
     case WM_MBUTTONUP: button(WG_BTN_MIDDLE, false, l); return 0;
-    case WM_CAPTURECHANGED: case WM_KILLFOCUS: let_go(); return 0;
+    case WM_CAPTURECHANGED: buttons_up(); return 0;     // (also after each click, by ReleaseCapture: the keys held stay)
+    case WM_KILLFOCUS: let_go(); return 0;
     case WM_MOUSEWHEEL: {
         POINT at{GET_X_LPARAM(l), GET_Y_LPARAM(l)};         // (of the screen, this one)
         ScreenToClient(hwnd_, &at);
@@ -185,9 +186,13 @@ bool Editor::key(UINT msg, WPARAM w, LPARAM l) {
     return true;
 }
 
-void Editor::let_go() {
+void Editor::buttons_up() {
     in_.released |= in_.buttons;
     in_.buttons = 0;
+}
+
+void Editor::let_go() {
+    buttons_up();
     for (int k = 0; k < 512; k++) {
         if (!held_[k] || in_.nkeys >= WG_KEYS_MAX) continue;
         in_.keys[in_.nkeys++] = wg_key_t{static_cast<uint16_t>(k), 0, 0};

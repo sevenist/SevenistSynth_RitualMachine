@@ -37,7 +37,8 @@ private:
     void mouse(int x, int y);                   // the pointer, in the window's pixels
     void button(int bit, bool down, LPARAM l);
     bool key(UINT msg, WPARAM w, LPARAM l);     // false: not the editor's
-    void let_go();                              // the keys and buttons held: up (the window lost them)
+    void buttons_up();                          // the buttons held: up (the window lost the mouse)
+    void let_go();                              // ... and the keys held (it lost the keyboard)
 
     HINSTANCE module_;
     Hooks hooks_;

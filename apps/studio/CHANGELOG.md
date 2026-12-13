@@ -2,6 +2,11 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: notes held on the computer keyboard (KEYS)
+
+- **In the plugins a click no longer stops them**: the end of each click let go of every key held. They still end when another window takes the keyboard.
+- **A key let go while a menu is open or a name is typed ends its note**, in the plugins and in `studio.exe`: the note stayed on.
+
 ## 2026-12-13: the plugins stand on their own
 
 - **`build_plugins.ps1 -Install` installs the core too**, in `%LOCALAPPDATA%\Programs\Common\Sevenist`, beside VST3 and CLAP. It was read from the

@@ -357,9 +357,18 @@ void test_editor(const fs::path &presets, const fs::path &out) {
             key(ed, 'Z', true);
             pump(60);
             check(peak(p.render(22050, 441)) > 0.01, "KEYS on: the computer keyboard plays");
+            click(ed, 790, 11);                             // (nothing there)
+            check(peak(p.render(44100, 441), 22050) > 0.01, "a click: the note held goes on");
             key(ed, 'Z', false);
             pump(60);
             check(peak(p.render(44100, 441), 22050) < 1e-3, "... and its note ends");
+            key(ed, 'Z', true);
+            pump(60);
+            p.render(22050, 441);
+            PostMessageW(ed, WM_KILLFOCUS, 0, 0);           // (the key's release goes to another window)
+            pump(60);
+            check(peak(p.render(44100, 441), 22050) < 1e-3, "the keyboard lost: the note held ends");
+            key(ed, 'Z', false);
             key(ed, VK_SPACE, true);
             key(ed, VK_SPACE, false);
             pump(60);

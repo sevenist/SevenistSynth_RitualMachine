@@ -7,7 +7,8 @@ The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 In the plugin and in `studio.exe`. Their values could only be edited on the board, and a sound made here was always Modular.
 
 - **The sound's type** is three tabs at the left of the general settings: Modular, FM, Strings. Each keeps the sound you leave in it, as on the
-  board. New (Ctrl+N) makes a new sound of the type shown.
+  board. New (Ctrl+N) makes a new sound of the type shown. In a narrow window Glide and Legato show only when Voices is 1 (they do nothing
+  with more), so that the CPU bar keeps its place.
 - **Strings** is drawn as the board's boxes: the oscillators (STR), the four voices of a key, their lowpass and their envelope. Click one for
   its values. A double click on a free voice adds it. The Stack button, or the menu of STR, sets all the voices in one go.
 - **FM** is drawn as its six operators, wired as the algorithm: green ones are heard, violet ones modulate. Click one for its values and its

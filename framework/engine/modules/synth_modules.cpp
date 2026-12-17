@@ -686,9 +686,17 @@ private:
         in_to_ = g * (1.0f / 32768.0f);
     }
     // The light low-passes (FLT_ALGO). Float, one coefficient per block end, interpolated.
-    static float lite_coef(int algo, uint32_t inc) {
+    // r: res 0..1. Chamberlin's linear stability: with f = the coefficient and q = 1/Q, the loop is stable only while
+    // f^2 + 2 f q < 4 (the eigenvalues of [[1, f], [-f, 1 - f q - f^2]]). At Q 0.5..0.6 that caps the cutoff near 6..7.5 kHz.
+    static float lite_coef(int algo, uint32_t inc, float r) {
         const float x = static_cast<float>(inc) * 2.3283064e-10f;                 // cycles per sample
-        if (algo == FLTA_CHAM) { const float f = 2.0f * std::sin(3.14159265f * x); return f < 1.0f ? f : 1.0f; }   // f <= 1: cutoff <= fs / 6
+        if (algo == FLTA_CHAM) {
+            const float f = 2.0f * std::sin(3.14159265f * x);
+            const float q = 1.0f / (0.5f + 9.5f * r);
+            const float f_stable = 0.98f * (std::sqrt(q * q + 4.0f) - q);         // 2% under the limit: the ring dies, no sustained break-up
+            const float f_max = f_stable < 1.0f ? f_stable : 1.0f;                 // f <= 1: cutoff <= fs / 6
+            return f < f_max ? f : f_max;
+        }
         const float g = 1.0f - std::exp(-6.2831853f * x);                       // one-pole: exact pole at the cutoff
         return algo == FLTA_LADDER && g > 0.95f ? 0.95f : g;
     }
@@ -698,9 +706,9 @@ private:
         const q15 *mc = p.mod[FLT_CUTOFF];
         const int frames = ctx.frames;
         const int32_t p0 = prev + (mc ? scaled(mc[0], cmod_) : 0), pe = cut_s_ + (mc ? scaled(mc[frames - 1], cmod_) : 0);
-        float c = lite_coef(algo_, pitch_to_inc(p0, a4_));
-        const float dc = frames > 1 && p0 != pe ? (lite_coef(algo_, pitch_to_inc(pe, a4_)) - c) / static_cast<float>(frames - 1) : 0.0f;
         const float r = static_cast<float>(res_) * (1.0f / 32768.0f);
+        float c = lite_coef(algo_, pitch_to_inc(p0, a4_), r);
+        const float dc = frames > 1 && p0 != pe ? (lite_coef(algo_, pitch_to_inc(pe, a4_), r) - c) / static_cast<float>(frames - 1) : 0.0f;
         const q15 *in = p.in[0];
         q15 *out = p.out[0];
         float x[kBlock];

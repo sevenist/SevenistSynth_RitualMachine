@@ -1,7 +1,7 @@
 #pragma once
 // What the plugin's shell (shell.cpp, the .vst3 / .clap a DAW loads) asks of its core (core.cpp: the Studio, its engines and its editor, in
 // a DLL of its own). The Studio has one of everything per process; each plugin instance loads its own copy of the DLL under another file
-// name, and Windows gives each copy its own globals (docs/PLUGIN_PLAN.md).
+// name, and the system gives each copy its own globals (docs/PLUGIN_PLAN.md; on Linux exports.ld has a part in it).
 // Threads (ADR-024): the functions marked [AUDIO] are the audio thread's, the others the control side's. The control side may be several
 // threads of the DAW, one call at a time: the shell holds a lock around them.
 #include <cstdint>

@@ -28,7 +28,7 @@ if (-not $HostIsWindows) {
     if (-not $SdlFlags) { $missing += "SDL2's headers" }
     if ($missing) {
         Write-Host "Missing: $($missing -join ', '). On Ubuntu, Debian or Mint:" -ForegroundColor Red
-        Write-Host "  sudo apt install git build-essential pkg-config libsdl2-dev python3-venv"
+        Write-Host "  sudo apt install git build-essential pkg-config libsdl2-dev libxcb1-dev python3-venv"
         exit 1
     }
 }

@@ -20,7 +20,8 @@
             "apps/synthlab": true,
             "apps/HWV2_scanner": true,
             "apps/HWV2_selftest": true
-        }
+        },
+        "powershell.cwd": "sevenist"
     },
     "extensions": {
         "recommendations": ["pioarduino.pioarduino-ide"]

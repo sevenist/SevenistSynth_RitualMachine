@@ -150,7 +150,8 @@ The user decides and I record the reasoning and move on, without re-litigating:
 - **The repo's folder has a space in its name** (`Sevenist Core`) and can move (it did, 2026-10-14 and 2026-10-28): the scripts pass
   paths relative to the app's folder and quote them. A script not run since a move may still fail on the space. Still absolute: the
   toolchains (`C:\msys64\ucrt64`, `C:\.platformio`), in `framework/tools/host_env.ps1` (and Linux's places).
-- **Linux** (2026-12-13): the same scripts in `pwsh` (BUILDING.md, "Before the first build"). File names are case-sensitive there, and
+- **Linux** (2026-12-13): the same scripts in `pwsh` (BUILDING.md, "Before the first build"); the user builds, flashes the board and
+  uses the plugins in Bitwig from there. File names are case-sensitive there, and
   `missing_folder/../file` does not open. `pwsh -File test.ps1 -Suite ui,engine` gets the list as one word (Windows too): type it inside
   `pwsh`. The Filter's and the Reverb's pinned checksums differ from Windows' (`framework/tests/test_exact.cpp` has both): after a
   change that is meant to move one, pin it again on both.

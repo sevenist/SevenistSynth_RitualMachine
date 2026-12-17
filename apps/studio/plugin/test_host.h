@@ -10,7 +10,13 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+#include <chrono>
+#include <thread>
 #include "clap/clap.h"
 #include "host/png.h"
 
@@ -26,6 +32,9 @@ inline std::string read_all(const fs::path &p) {
     return {std::istreambuf_iterator<char>(f), {}};
 }
 
+inline void sleep_ms(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+inline int64_t now_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
 /* ---------------- the host ---------------- */
 
 inline int g_dirty = 0;                                            // mark_dirty calls
@@ -34,8 +43,30 @@ inline int g_look_values = 0, g_look_names = 0, g_flushes = 0;     // what the p
 inline const clap_host_params_t kHostParams = {
     [](const clap_host_t *, clap_param_rescan_flags f) { g_look_values += (f & CLAP_PARAM_RESCAN_VALUES) != 0; g_look_names += (f & CLAP_PARAM_RESCAN_INFO) != 0; },
     [](const clap_host_t *, clap_id, clap_param_clear_flags) {}, [](const clap_host_t *) { g_flushes++; }};
+// Timers for the plugins' windows (X11's need them: pump() of test_x11.h runs them). Windows has its own.
+struct Timer { const clap_plugin_t *const *plugin; clap_id id; int64_t every, due; };
+inline std::vector<Timer> g_timers;
+inline const clap_host_timer_support_t kHostTimers = {
+    [](const clap_host_t *h, uint32_t ms, clap_id *id) {
+        static clap_id last = 0;
+        g_timers.push_back({static_cast<const clap_plugin_t *const *>(h->host_data), *id = last++, ms, now_ms() + ms});
+        return true;
+    },
+    [](const clap_host_t *, clap_id id) {
+        const size_t n = g_timers.size();
+        g_timers.erase(std::remove_if(g_timers.begin(), g_timers.end(), [id](const Timer &t) { return t.id == id; }), g_timers.end());
+        return g_timers.size() < n;
+    }};
+inline const void *host_extension(const clap_host_t *, const char *id) {
+    if (!std::strcmp(id, CLAP_EXT_STATE)) return &kHostState;
+    if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &kHostParams;
+#ifndef _WIN32
+    if (!std::strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &kHostTimers;
+#endif
+    return nullptr;
+}
 inline const clap_host_t kHost = {CLAP_VERSION_INIT, nullptr, "plugin_test", "", "", "1",
-                           [](const clap_host_t *, const char *id) -> const void * { return !std::strcmp(id, CLAP_EXT_STATE) ? &kHostState : !std::strcmp(id, CLAP_EXT_PARAMS) ? static_cast<const void *>(&kHostParams) : nullptr; },
+                           host_extension,
                            [](const clap_host_t *) {}, [](const clap_host_t *) {}, [](const clap_host_t *) {}};
 inline const clap_plugin_entry_t *g_entry;
 
@@ -74,6 +105,7 @@ struct Events {
 
 struct Plugin {
     const clap_plugin_t *p = nullptr;
+    clap_host_t host = kHost;                               // (one each: a timer is a plugin's)
     std::vector<Out> sent;                                  // by the plugin, in order
     const clap_output_events_t out = {&sent, [](const clap_output_events_t *o, const clap_event_header_t *e) {
         Out x{e->type, 0, 0};
@@ -84,7 +116,8 @@ struct Plugin {
     }};
     Plugin() {
         const auto *f = static_cast<const clap_plugin_factory_t *>(g_entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
-        p = f->create_plugin(f, &kHost, f->get_plugin_descriptor(f, 0)->id);
+        host.host_data = &p;
+        p = f->create_plugin(f, &host, f->get_plugin_descriptor(f, 0)->id);
         p->init(p);
     }
     ~Plugin() { p->destroy(p); }
@@ -122,7 +155,7 @@ struct Plugin {
             if (song.told) pr.transport = &t;
             p->process(p, &pr);
             if (song.plays) song.beat += n * song.bpm / (60 * rate);
-            if (paced) Sleep(static_cast<DWORD>(n * 1000 / 44100));
+            if (paced) sleep_ms(n * 1000 / 44100);
         }
         return l;
     }
@@ -164,7 +197,10 @@ constexpr double kPi = 3.14159265358979323846;
 // What studio.exe renders with these options (file_option: the one that names the file): a note held a second. said: its last line.
 inline std::vector<float> studio_render(const std::string &studio, const std::string &options, const char *file_option, std::string *said = nullptr) {
     const fs::path raw = fs::temp_directory_path() / "plugin_test.raw", log = fs::temp_directory_path() / "plugin_test.txt";
-    const std::string cmd = "\"\"" + studio + "\" " + options + " " + file_option + " \"" + raw.string() + "\" --note 57 --secs 1 >\"" + log.string() + "\"\"";
+    std::string cmd = "\"" + studio + "\" " + options + " " + file_option + " \"" + raw.string() + "\" --note 57 --secs 1 >\"" + log.string() + "\"";
+#ifdef _WIN32
+    cmd = "\"" + cmd + "\"";                                  // (cmd takes the outer quotes away)
+#endif
     const bool ok = std::system(cmd.c_str()) == 0;
     if (said) *said = read_all(log);
     const std::string b = ok ? read_all(raw) : std::string();
@@ -190,89 +226,24 @@ inline int differ(const std::vector<float> &a, const std::vector<float> &b) {
 
 /* ---------------- the editor ---------------- */
 
-inline int g_spaces = 0;                                           // Space key presses the DAW's window got
+#ifdef _WIN32
+#include "test_win.h"
+#else
+#include "test_x11.h"
+#endif
 
-inline void pump(int ms) {
-    const ULONGLONG end = GetTickCount64() + static_cast<ULONGLONG>(ms);
-    while (GetTickCount64() < end) {
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
-        Sleep(1);
-    }
-}
-
-// What a top-level window shows inside its frame, as RGB565; how many colours it has is how much there is to see.
-inline int picture(HWND h, const fs::path &png) {
-    RECT r;
-    GetClientRect(h, &r);
-    const int w = r.right & ~1, ht = r.bottom;
-    HDC dc = GetDC(h), mem = CreateCompatibleDC(dc);
-    BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -ht, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-    void *px = nullptr;
-    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &px, nullptr, 0);
-    HGDIOBJ old = SelectObject(mem, bmp);
-    PrintWindow(h, mem, PW_CLIENTONLY | 2);                 // (2: PW_RENDERFULLCONTENT; the window itself, whatever lies over it)
-    GdiFlush();
-    std::vector<uint16_t> seen;
-    for (int i = 0; i < w * ht; i++) { const uint32_t c = static_cast<const uint32_t *>(px)[i]; seen.push_back(static_cast<uint16_t>((c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x001F))); }
-    png_write_rgb565(png.string().c_str(), seen.data(), w, ht, 1);
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
-    ReleaseDC(h, dc);
-    std::sort(seen.begin(), seen.end());
-    return static_cast<int>(std::unique(seen.begin(), seen.end()) - seen.begin());
-}
-
-inline void key(HWND h, UINT vk, bool down) {
-    const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) << 16;
-    PostMessageW(h, down ? WM_KEYDOWN : WM_KEYUP, vk, down ? scan | 1 : static_cast<LPARAM>(scan | 0xC0000001));
-}
-inline void click(HWND h, int x, int y) {
-    const LPARAM at = MAKELPARAM(x, y);
-    PostMessageW(h, WM_MOUSEMOVE, 0, at);
-    pump(40);
-    PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, at);
-    pump(40);
-    PostMessageW(h, WM_LBUTTONUP, 0, at);
-    pump(40);
-}
-
-inline void drag(HWND h, int x, int y, int dy) {                    // a knob, in steps, the button still down
-    PostMessageW(h, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));
-    pump(40);
-    PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
-    pump(40);
-    for (int i = 1; i <= 5; i++) { PostMessageW(h, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y + dy * i / 5)); pump(30); }
-}
-
-// The DAW's window, and the plugin's editor opened in it at its smallest size.
-inline HWND host_window(int w, int h) {
-    WNDCLASSW c{};
-    c.lpfnWndProc = [](HWND hw, UINT m, WPARAM wp, LPARAM l) -> LRESULT { if (m == WM_KEYDOWN && wp == VK_SPACE) g_spaces++; return DefWindowProcW(hw, m, wp, l); };
-    c.hInstance = GetModuleHandleW(nullptr);
-    c.lpszClassName = L"plugin_test";
-    RegisterClassW(&c);                                     // (the second time: it is there already)
-    return CreateWindowExW(0, L"plugin_test", L"plugin_test", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, w, h, nullptr, nullptr, c.hInstance, nullptr);
-}
-inline HWND open_in(const Plugin &p, HWND top) {
+// The plugin's editor opened in the DAW's window, at its smallest size.
+inline Window open_in(const Plugin &p, Window top) {
     const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
-    gui->create(p.p, CLAP_WINDOW_API_WIN32, false);
-    clap_window_t win{};
-    win.api = CLAP_WINDOW_API_WIN32;
-    win.win32 = top;
+    gui->create(p.p, kWindowApi, false);
+    const clap_window_t win = clap_window(top);
     gui->set_parent(p.p, &win);
     gui->set_size(p.p, 800, 480);
     pump(100);
-    return GetWindow(top, GW_CHILD);
-}
-
-inline int copies() {                                              // this process's copies of the core
-    int n = 0;
-    const std::string mine = "core_" + std::to_string(GetCurrentProcessId()) + "_";
-    for (const fs::directory_entry &e : fs::directory_iterator(fs::temp_directory_path() / "Sevenist")) n += e.path().filename().string().rfind(mine, 0) == 0;
-    return n;
+    return child_of(top);
 }
 
 void test_synthlab(const std::string &studio, const fs::path &presets, const fs::path &out);     // synthlab_test.cpp
+#ifndef _WIN32
+void test_vst3(const fs::path &file, const std::string &state, const std::vector<float> &want, int rest, int macros, const fs::path &png);       // vst3_test.cpp
+#endif

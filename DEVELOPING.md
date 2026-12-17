@@ -81,4 +81,5 @@ of roles with a map per board (`core/controls.h`, `core/boards/map_*.h`).
 
 In [BUILDING.md](BUILDING.md): what to install and copy into `lib/` ("Before the first build"), the four everyday commands and
 every other script ("Scripts"), the boards of the desktop program, and the firmware (`upload.ps1`, **never a bare `pio`**:
-[framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32 firmware and performance work").
+[framework/docs/BOARDS.md](framework/docs/BOARDS.md), "ESP32 firmware and performance work"). Moving between Windows and Linux:
+[docs/LINUX_WINDOWS.md](docs/LINUX_WINDOWS.md).

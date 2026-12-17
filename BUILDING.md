@@ -34,12 +34,13 @@ The other scripts are tools you run now and then, each documented at its top:
 ## Before the first build
 
 The same scripts run on Windows and on Linux. Where the compiler, SDL2 and PlatformIO are on each is in one file,
-`framework/tools/host_env.ps1`.
+`framework/tools/host_env.ps1`. Every difference between the two, side by side (commands, folders, flags, serial ports):
+[docs/LINUX_WINDOWS.md](docs/LINUX_WINDOWS.md).
 
 **On Linux** (tried on Linux Mint 22.3, which is Ubuntu 24.04), with [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux):
 
 ```bash
-sudo apt install git build-essential pkg-config libsdl2-dev python3-venv
+sudo apt install git build-essential pkg-config libsdl2-dev libxcb1-dev python3-venv
 pwsh tools/setup.ps1        # lib/ at fixed versions; PlatformIO and the key scanner's platform (CH32V) in ~/.platformio
 ```
 
@@ -47,7 +48,8 @@ Then start `pwsh` in the repo and type the commands of this page as they are (`.
 shell: `pwsh build.ps1 -App synthlab`. The programs are called `<name>.exe` on Linux too, so every name here holds for both. For VS Code,
 the extension is pioarduino (the workspace recommends it). Flashing needs your user in the group `dialout` and PlatformIO's udev rules
 (https://docs.platformio.org/en/latest/core/installation/udev-rules.html); a port is `/dev/ttyACM0` instead of `COM12`.
-Only on Windows: the Studio's plugins, and the simulator's zip of a release (`make_release.ps1 -SkipSimulator` makes the rest).
+The Studio's plugins: `pwsh apps/studio/build_plugins.ps1 -Install` (CLAP and VST3, into the home folder; [apps/studio/README.md](apps/studio/README.md), "The plugins").
+Only on Windows: the simulator's zip of a release (`make_release.ps1 -SkipSimulator` makes the rest).
 
 **On Windows:**
 

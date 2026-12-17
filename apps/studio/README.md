@@ -44,7 +44,7 @@ at the next build.
 
 ## The plugins
 
-Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)): **Ritual Machine**, the RITUAL tab, and
+Two instruments for a DAW (VST3 and CLAP, Windows and Linux 64-bit; [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md)): **Ritual Machine**, the RITUAL tab, and
 **SynthLab**, the SOUND and PATCH tabs.
 
 ```powershell
@@ -72,6 +72,9 @@ Two instruments for a DAW (VST3 and CLAP, Windows 64-bit; [docs/PLUGIN_PLAN.md](
 - There are two kinds of files: a shell per plugin, which the DAW loads, and their core (`Sevenist\studio_core.dll`: the studio, its engines).
   Beside the core, `apps.txt` names the apps folder of the presets and samples. Every instance of either plugin loads its own copy of the core, from
   `%TEMP%\Sevenist`. The folder they were built in is not needed once they are installed.
+- **On Linux** (X11): `pwsh apps/studio/build_plugins.ps1 -Install` puts them in `~/.clap` and `~/.vst3`, the core (`studio_core.so`) and `apps.txt` in
+  `~/.local/share/Sevenist`. A copy of the core is in the temp folder only while it is loaded. A Bitwig installed as a Flatpak has a temp folder of its own and
+  sees the home folder: the presets and samples named in `apps.txt` must be in a place it sees.
 - **A new version:** `-Install` again. It copies what changed. When only the core did, the DAW can stay open: the next instance has it. When a plugin
   that is in use changed, it installs nothing and asks to close the DAW.
 

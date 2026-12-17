@@ -42,10 +42,12 @@ std::vector<std::string> test_sounds(const std::string &studio, const fs::path &
         if (name != "Modular") compare(synths.back(), want, state_of(synths.back(), read_all(presets / (name + ".sound"))));
     }
     const std::string modular = "--synth " + std::to_string(synths.size() - 1);
-    for (const fs::path &dir : {presets / "patches", presets / "../library"})
+    for (const fs::path &dir : {presets / "patches", presets / "../library"}) {
+        if (!fs::exists(dir)) continue;                     // (no patch saved yet)
         for (const fs::directory_entry &e : fs::directory_iterator(dir))
             if (e.path().extension() == ".patch")
                 compare(e.path().filename().string(), studio_render(studio, modular + " --patch \"" + e.path().string() + "\"", "--render"), state_of("1 Modular", "", read_all(e.path())));
+    }
     std::printf("SynthLab's sound: %d of %d, sample for sample\n", same, tested);
     check(synths.size() > 3 && synths.back() == "1 Modular", "the synths are found");
     return synths;
@@ -59,7 +61,7 @@ void test_states(const std::vector<std::string> &synths, const std::string &patc
     Plugin p, q;                                            // both at once, a block of one, a block of the other
     p.load(a);
     q.load(b);
-    Sleep(100);                                             // (the volume loaded slides to its place within a block)
+    sleep_ms(100);                                             // (the volume loaded slides to its place within a block)
     p.activate(kRate);
     q.activate(kRate);
     std::vector<float> got[2];
@@ -99,9 +101,9 @@ void test_states(const std::vector<std::string> &synths, const std::string &patc
         x.deactivate();
     }
     {                                                       // a DAW that opens a project asks for no sound meanwhile
-        const ULONGLONG t0 = GetTickCount64();
+        const int64_t t0 = now_ms();
         p.load(b);
-        const ULONGLONG ms = GetTickCount64() - t0;
+        const int64_t ms = now_ms() - t0;
         check(ms < 1000, "a patch loads in a DAW that does not play (" + std::to_string(ms) + " ms)");
     }
 }
@@ -134,18 +136,18 @@ void test_params(const std::string &patch) {
         for (uint32_t at = 0; at < kRate; at += 600) ride.push_back({at, 0, 0.5 + 0.4 * std::sin(at * 2e-4)});
         std::vector<float> got[3], still;
         const int blocks[3] = {64, 1000, 4096};
-        ULONGLONG ms = 0;
+        int64_t ms = 0;
         for (int i = 0; i < 4; i++) {
             Plugin x;
             x.load(sound);
             x.offline(true);
             x.activate(kRate);
-            const ULONGLONG t0 = GetTickCount64();
+            const int64_t t0 = now_ms();
             (i < 3 ? got[i] : still) = x.render(kRate, i < 3 ? blocks[i] : 512, {{0, 45, 0.8}, {20000, 52, 0.8}, {30000, 45, 0}}, i < 3 ? ride : std::vector<Turn>{});
-            ms = std::max(ms, GetTickCount64() - t0);
+            ms = std::max(ms, now_ms() - t0);
             x.deactivate();
         }
-        std::printf("an export with automation: 1 s in %llu ms\n", ms);
+        std::printf("an export with automation: 1 s in %lld ms\n", static_cast<long long>(ms));
         check(differ(got[0], still) > 10000, "automation is heard");
         check(differ(got[0], got[1]) == 0 && differ(got[0], got[2]) == 0, "an export with automation: the same at every block size");
         check(ms < 500, "... and faster than it plays");
@@ -179,7 +181,7 @@ void test_editor(const std::string &patch, const fs::path &out) {
     Plugin p;
     p.load(state_of("1 Basic", kMacros));
     p.activate(kRate);
-    HWND top = host_window(900, 560), ed = open_in(p, top);
+    Window top = host_window(900, 560), ed = open_in(p, top);
     pump(1200);
     const int dirty = g_dirty;
     for (int i = 0; i < 10; i++) { p.render(kRate / 10, 441, {}, {{0, 0, 0.1 * i}}); pump(30); }
@@ -190,7 +192,7 @@ void test_editor(const std::string &patch, const fs::path &out) {
     const double was = p.value(0);                          // M1 turned (tab_sound.cpp: draw_macros)
     drag(ed, 27, 66, 12);
     p.render(441, 441);
-    PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(27, 78));
+    mouse_up(ed, 27, 78);
     pump(60);
     p.render(441, 441);
     check(p.sent.size() > 2 && p.sent.front().type == CLAP_EVENT_PARAM_GESTURE_BEGIN && p.sent.back().type == CLAP_EVENT_PARAM_GESTURE_END && p.sent[1].id == 0 && p.value(0) < was,
@@ -219,7 +221,7 @@ void test_editor(const std::string &patch, const fs::path &out) {
     pump(100);
     check(p.save().find("\nsynth 1 Kick\n") != std::string::npos, "... and stays");
     p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI)->destroy(p.p);
-    DestroyWindow(top);
+    close_window(top);
     p.deactivate();
     pump(20);
 }

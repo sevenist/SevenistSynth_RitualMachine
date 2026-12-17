@@ -2,6 +2,21 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: the plugins on Linux
+
+Tested by the repo's own test hosts (`build_plugins.ps1 -Test`) on Linux Mint 22.3 with X11, and tried in
+Bitwig there by the user: they install and work. No other DAW tried on Linux.
+
+- **`build_plugins.ps1` builds both plugins on Linux**, CLAP and VST3. `-Install` puts them in `~/.clap` and `~/.vst3`, their core and `apps.txt` in
+  `~/.local/share/Sevenist`. As on Windows, nothing is installed over a plugin that a running program has open.
+- **The editor is an X11 window** (`plugin/editor_x11.cpp`), drawn on the DAW's timer (CLAP's timer support, VST3's run loop). A DAW without one shows a message in its place.
+- **Each instance still has its own copy of the core**. Its file is deleted as soon as it is loaded: a DAW that crashes leaves nothing behind.
+- **CPLUG on Linux** lacked the timers, and wrote some VST3 names (the MIDI controllers', a note's tuning) twice as wide as they are, past their end. Both
+  are dealt with in `wrap_clap.c` and `wrap_vst3.c`; CPLUG itself is as it was.
+- **New tests**, on Linux: the VST3 files (`plugin/vst3_test.cpp`), a name typed in the editor, the DAW's window closed before the editor. `-Test` makes the "Test ..."
+  presets by itself when the card has none, on Windows too.
+- **Windows**: its code is the same, partly moved to `plugin/os.h` and `plugin/test_win.h`. **Not built on Windows since**: run `build_plugins.ps1 -Test` there once.
+
 ## 2026-12-13: Linux
 
 - **Send** works on Linux (`/dev/ttyACM0`, `/dev/ttyUSB0`). Tried with a simulated board on a virtual port, not yet with a real one.

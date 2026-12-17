@@ -1,6 +1,7 @@
 // The plugins' tests: a small CLAP host (test_host.h) loads one as a DAW does (build_plugins.ps1 -Test). Here the program and the Ritual Machine's.
 //   plugin_test.exe "Ritual Machine.clap" <studio.exe> <the card's presets> [--all]     --all: every preset of the folder rendered, not the "Test ..." ones only
 //   plugin_test.exe SynthLab.clap <studio.exe> <studio.exe's presets>                   synthlab_test.cpp
+//   plugin_test.exe <either plugin's>.so ...                                            (Linux: the VST3's file) vst3_test.cpp
 // The sound is compared with studio.exe --ritual-render, sample for sample; the window is a real one, and its picture is left beside the
 // plugin (editor_1.png, editor_2.png).
 #include "resampler.h"
@@ -57,14 +58,15 @@ void test_instances(const fs::path &presets) {
         for (int i = 0; i < 2; i++) { const std::vector<float> v = (i ? q : p).render(n, 512, on); got[i].insert(got[i].end(), v.begin(), v.end()); }
     }
     check(differ(got[0], alone[0]) == 0 && differ(got[1], alone[1]) == 0, "two instances: each plays as it does alone");
+    check(copies() >= 2, "... each with its own copy of the core");
     p.deactivate();
     q.deactivate();
 
     {                                                       // a DAW that opens a project asks for no sound meanwhile
         Plugin s;
-        const ULONGLONG t0 = GetTickCount64();
+        const int64_t t0 = now_ms();
         s.load(a);
-        const ULONGLONG ms = GetTickCount64() - t0;
+        const int64_t ms = now_ms() - t0;
         check(ms < 1000, "a sound loads in a DAW that does not play (" + std::to_string(ms) + " ms)");
     }
 
@@ -237,7 +239,7 @@ void test_offline(const fs::path &presets) {
     s.offline(true);
     s.activate(kRate);
     std::vector<float> slow = s.render(20000, 1000, notes, ride);
-    Sleep(400);
+    sleep_ms(400);
     std::vector<Turn> rest;
     for (const Turn &t : ride) if (t.at >= 20000) rest.push_back({t.at - 20000, t.id, t.v});
     const std::vector<float> more = s.render(20000, 1000, {{10000, 52, 0.8}}, rest);
@@ -265,12 +267,12 @@ void test_offline(const fs::path &presets) {
     for (int i = 0; i < 2; i++) {
         Plugin p;
         p.load(play);
-        Sleep(500);
+        sleep_ms(500);
         p.offline(i == 1);
         p.activate(kRate);
-        const ULONGLONG t0 = GetTickCount64();
+        const int64_t t0 = now_ms();
         take[i] = p.render(5 * kRate, 512, {{0, 60, 0.8}}, {}, i == 0);
-        ms = static_cast<double>(GetTickCount64() - t0);
+        ms = static_cast<double>(now_ms() - t0);
         p.deactivate();
     }
     std::error_code ec;
@@ -325,14 +327,12 @@ void test_editor(const fs::path &presets, const fs::path &out) {
     p.activate(kRate);
     const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
     for (int round = 0; round < 2; round++) {               // opened, closed, opened again
-        check(gui->create(p.p, CLAP_WINDOW_API_WIN32, false), "the editor opens");
+        check(gui->create(p.p, kWindowApi, false), "the editor opens");
         uint32_t w = 0, h = 0;
         gui->get_size(p.p, &w, &h);
         check(round == 0 ? w >= 800 && h >= 480 && w % 800 == 0 : w == 1650 && h == 1010, (round == 0 ? "its first size: whole zooms (" : "its size is kept (") + std::to_string(w) + " x " + std::to_string(h) + ")");
-        HWND top = host_window(1700, 1080);
-        clap_window_t win{};
-        win.api = CLAP_WINDOW_API_WIN32;
-        win.win32 = top;
+        Window top = host_window(1700, 1080);
+        const clap_window_t win = clap_window(top);
         gui->set_parent(p.p, &win);
         gui->show(p.p);
         w = 500; h = 300;
@@ -340,10 +340,10 @@ void test_editor(const fs::path &presets, const fs::path &out) {
         check(w == 800 && h == 480, "its smallest size");
         gui->set_size(p.p, w, h);
         pump(150);
-        HWND ed = GetWindow(top, GW_CHILD);
-        RECT r{};
-        GetClientRect(ed, &r);
-        check(ed && r.right == 800 && r.bottom == 480, "a window in the DAW's");
+        Window ed = child_of(top);
+        int ew = 0, eh = 0;
+        size_of(ed, &ew, &eh);
+        check(ed && ew == 800 && eh == 480, "a window in the DAW's");
         if (round == 0) {
             check(picture(top, out / "editor_1.png") > 10, "it shows something");
             pump(1200);                                     // (about a second between two looks for a change)
@@ -365,18 +365,16 @@ void test_editor(const fs::path &presets, const fs::path &out) {
             key(ed, 'Z', true);
             pump(60);
             p.render(22050, 441);
-            PostMessageW(ed, WM_KILLFOCUS, 0, 0);           // (the key's release goes to another window)
+            lose_keyboard(ed);           // (the key's release goes to another window)
             pump(60);
             check(peak(p.render(44100, 441), 22050) < 1e-3, "the keyboard lost: the note held ends");
             key(ed, 'Z', false);
-            key(ed, VK_SPACE, true);
-            key(ed, VK_SPACE, false);
+            key(ed, ' ', true);
+            key(ed, ' ', false);
             pump(60);
             check(g_spaces == 1, "Space goes to the DAW (" + std::to_string(g_spaces) + ")");
             const std::string before = p.save();
-            POINT vol{555, 11};                             // the volume: a turn of the wheel
-            ClientToScreen(ed, &vol);
-            PostMessageW(ed, WM_MOUSEWHEEL, MAKEWPARAM(0, static_cast<WORD>(-WHEEL_DELTA)), MAKELPARAM(vol.x, vol.y));
+            wheel(ed, 555, 11, -1);                         // the volume: a turn of the wheel
             pump(1500);
             check(p.save() != before, "an edit is in the state");
             check(g_dirty == 1, "an edit: the DAW hears of it once (" + std::to_string(g_dirty) + ")");
@@ -386,8 +384,8 @@ void test_editor(const fs::path &presets, const fs::path &out) {
         }
         gui->hide(p.p);
         gui->destroy(p.p);
-        check(!IsWindow(ed), "the editor closes");
-        DestroyWindow(top);
+        check(!is_there(ed), "the editor closes");
+        close_window(top);
         pump(20);
     }
     p.deactivate();
@@ -399,7 +397,7 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
     p.load(state_of(presets / "Test FL LP24 Tanh.preset", kMacros));
     p.activate(kRate);
     const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
-    HWND top = host_window(900, 560), ed = open_in(p, top);
+    Window top = host_window(900, 560), ed = open_in(p, top);
     const int dirty = g_dirty, values = g_look_values;
     for (int i = 0; i < 10; i++) { p.render(kRate / 10, 441, {}, {{0, 0, 0.1 * i}}); pump(30); }
     pump(700);
@@ -413,7 +411,7 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
         drag(ed, x, y, 12);
         p.render(441, 441);
         if (!p.sent.empty()) break;
-        PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x, y + 12));
+        mouse_up(ed, x, y + 12);
         pump(40);
     }
     picture(top, out / "editor_macro.png");
@@ -424,7 +422,7 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
     pump(60);
     check(p.value(0) == held, "automation waits while the hand is on it");
     p.sent.clear();
-    PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x, y + 12));
+    mouse_up(ed, x, y + 12);
     pump(60);
     p.render(441, 441);
     check(p.sent.size() == 1 && p.sent[0].type == CLAP_EVENT_PARAM_GESTURE_END, "let go: the DAW hears it");
@@ -436,7 +434,7 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
     p.deactivate();
     const int flushes = g_flushes, looks = g_look_values;
     drag(ed, x + 2 * 45, y, 12);
-    PostMessageW(ed, WM_LBUTTONUP, 0, MAKELPARAM(x + 2 * 45, y + 12));
+    mouse_up(ed, x + 2 * 45, y + 12);
     pump(500);
     check(g_flushes > flushes, "a DAW that does not play is asked to take the events");
     p.flush({});
@@ -444,9 +442,44 @@ void test_macro_knobs(const fs::path &presets, const fs::path &out) {
           std::all_of(p.sent.begin(), p.sent.end(), [](const Out &o) { return o.id == 2; }), "M3 turned: its events, not M1's (" + std::to_string(p.sent.size()) + ")");
     check(std::fabs(p.value(0) - p.value(2)) < 1e-6 && g_look_values == looks + 1, "M1 went with it: the DAW is asked to look, once (" + std::to_string(g_look_values - looks) + ")");
     gui->destroy(p.p);
-    DestroyWindow(top);
+    close_window(top);
     pump(20);
 }
+
+#ifndef _WIN32
+// X11: a name typed, by the keyboard's map; a DAW that closes its window, and the editor's in it, before it says so.
+void test_x11_window(const fs::path &presets) {
+    Plugin p;
+    p.load(state_of(presets / "Test SA Tanh 0dB.preset"));
+    p.activate(kRate);
+    const auto *gui = p.ext<clap_plugin_gui_t>(CLAP_EXT_GUI);
+    Window top = host_window(900, 560), ed = open_in(p, top);
+    check(is_there(ed) && g_timers.size() == 1, "the editor's timer runs");
+    click(ed, 39, 340);                                     // Rename, then g, H, a space (the DAW's but while a name is typed), Enter
+    const int spaces = g_spaces;
+    for (int c : {'g', 'h', ' ', 'b', '\n'}) {
+        key(ed, c, true, c == 'h' ? XCB_MOD_MASK_SHIFT : 0);
+        key(ed, c, false);
+        pump(40);
+    }
+    const std::string state = p.save();
+    check(state.find("\x1e" "NamegH b\x1e") != std::string::npos && g_spaces == spaces, "a name typed: " + state.substr(state.find('\x1e') + 1, 20));
+    close_window(top);
+    pump(100);
+    check(!is_there(ed), "the DAW's window closed, the editor's is too");
+    gui->hide(p.p);
+    gui->destroy(p.p);
+    check(g_timers.empty(), "closed: no timer is left");
+    top = host_window(900, 560);
+    ed = open_in(p, top);
+    check(picture(top, fs::temp_directory_path() / "plugin_test.png") > 10, "opened again, it shows something");
+    gui->destroy(p.p);
+    close_window(top);
+    p.deactivate();
+    std::error_code ec;
+    fs::remove(fs::temp_directory_path() / "plugin_test.png", ec);
+}
+#endif
 
 // A DAW's memory is not new: what the plugin's instance is made in holds what was there before.
 void test_used_memory() {
@@ -470,8 +503,18 @@ void test_used_memory() {
 int main(int argc, char **argv) {
     if (argc < 4) { std::printf("plugin_test <plugin.clap> <studio.exe> <presets folder> [--all]\n"); return 2; }
     const fs::path clap = fs::absolute(argv[1]), presets = argv[3], out = fs::absolute(argv[0]).parent_path();
-    HMODULE m = LoadLibraryW(clap.c_str());
-    g_entry = m ? reinterpret_cast<const clap_plugin_entry_t *>(reinterpret_cast<void *>(GetProcAddress(m, "clap_entry"))) : nullptr;
+#ifndef _WIN32
+    if (clap.extension() == ".so") {                        // (a bundle's file: X.vst3/Contents/x86_64-linux/X.so)
+        const std::string exe = fs::absolute(argv[2]).string();
+        if (clap.stem() == "SynthLab") test_vst3(clap, "synthlab plugin 1\nvolume 1.0\nsynth 1 Basic\n\n" + read_all(presets / "Basic.sound") + "\x1e\x1e", studio_render(exe, "--synth 0", "--render"), (kRate + 31) / 32 * 32, 8, out / "vst3_synthlab.png");
+        else test_vst3(clap, state_of(presets / "Test SA Tanh 0dB.preset"), studio_render(exe, "--preset \"Test SA Tanh 0dB\"", "--ritual-render"), 0, 12, out / "vst3_ritual.png");
+        check(copies() == 0, "the copies of the core are deleted");
+        std::printf("%s: %d checks, %d failed\n", g_failed ? "FAIL" : "PASS", g_checks, g_failed);
+        return g_failed ? 1 : 0;
+    }
+#endif
+    const Library m(clap);
+    g_entry = static_cast<const clap_plugin_entry_t *>(m.symbol("clap_entry"));
     if (!g_entry) { std::printf("cannot load %s\n", clap.string().c_str()); return 1; }
     g_entry->init(clap.string().c_str());
     const bool all = argc > 4 && !std::strcmp(argv[4], "--all");
@@ -490,10 +533,12 @@ int main(int argc, char **argv) {
         test_offline(presets);
         test_editor(presets, out);
         test_macro_knobs(presets, out);
+#ifndef _WIN32
+        test_x11_window(presets);
+#endif
     }
     check(copies() == 0, "the copies of the core are deleted");
     g_entry->deinit();
-    FreeLibrary(m);
     std::printf("%s: %d checks, %d failed\n", g_failed ? "FAIL" : "PASS", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

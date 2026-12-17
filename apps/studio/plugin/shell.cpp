@@ -15,10 +15,10 @@
 #include <string>
 #include <thread>
 #include <xmmintrin.h>
-#include <windows.h>
 #include "cplug.h"
 #include "core_api.h"
 #include "editor.h"
+#include "os.h"
 #include "resampler.h"
 #include "wrap.h"
 
@@ -28,52 +28,28 @@ using Clock = std::chrono::steady_clock;
 constexpr int kMacros = PLUGIN_MACROS;          // (the config header's)
 static_assert(Resampler::kPull == kCoreBlock, "the engine is asked for a block at a time");
 
-HINSTANCE module() {
-    HMODULE m = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&module), &m);
-    return m;
-}
-
-// The folder of studio_core.dll and apps.txt (the apps folder whose presets and samples the plugins use): "Sevenist", beside the folder a DAW
-// finds the plugins in (build_plugins.ps1), so beside CLAP for CLAP/X.clap, beside VST3 for VST3/X.vst3/Contents/x86_64-win/X.vst3. Empty: none.
+// The folder of the core (studio_core.dll, Linux: .so) and apps.txt (the apps folder whose presets and samples the plugins use): "Sevenist", beside
+// the folder a DAW finds the plugins in (build_plugins.ps1), so beside CLAP for CLAP/X.clap, beside VST3 for VST3/X.vst3/Contents/x86_64-win/X.vst3.
+// On Linux .local/share/Sevenist, in the folder that has .clap and .vst3: the home folder. Empty: none.
 fs::path core_dir() {
-    wchar_t file[MAX_PATH] = L"";
-    GetModuleFileNameW(module(), file, MAX_PATH);
     std::error_code ec;
-    for (fs::path dir = fs::path(file).parent_path(); dir.has_relative_path(); dir = dir.parent_path())
-        if (fs::exists(dir / "Sevenist" / "studio_core.dll", ec)) return dir / "Sevenist";
+    for (fs::path dir = os::module_file().parent_path(); dir.has_relative_path(); dir = dir.parent_path())
+        if (fs::exists(os::core_under(dir) / os::kCoreFile, ec)) return os::core_under(dir);
     return {};
-}
-
-// The copies of the core: %TEMP%/Sevenist/core_<process>_<instance>.dll, deleted when the instance ends.
-fs::path copies_dir() {
-    std::error_code ec;
-    const fs::path dir = fs::temp_directory_path(ec) / "Sevenist";
-    fs::create_directories(dir, ec);
-    return dir;
-}
-
-void delete_old_copies() {                      // (a DAW that crashed left its own)
-    std::error_code ec;
-    for (fs::directory_iterator e(copies_dir(), ec), end; !ec && e != end; e.increment(ec)) {
-        unsigned long pid = 0;
-        if (std::sscanf(e->path().filename().string().c_str(), "core_%lu_", &pid) != 1) continue;
-        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-        if (p) CloseHandle(p);
-        else if (GetLastError() == ERROR_INVALID_PARAMETER) DeleteFileW(e->path().c_str());        // (no such process)
-    }
 }
 
 struct Instance {
     CplugHostContext *host;
     std::string error;                          // why there is no core (empty: there is one): shown in the editor's place
-    HMODULE dll = nullptr;
-    fs::path dll_path;
+    os::CoreCopy dll;
     const CoreApi *core = nullptr;
 
     std::mutex control;                         // the core's control side
     std::string unread;                         // no core: the project's sound, given back as it came when the project is saved
     int editor_w = 0, editor_h = 0;             // the editor's size when it was last open
+#ifndef _WIN32
+    Editor *gui = nullptr;                      // in a window of the DAW, whose timer draws it (shell_tick)
+#endif
 
     // The macros, the DAW's parameters. A value from the DAW waits in `want` until a thread that has `control` gives it to the core
     // (apply); `shown` is what the DAW reads back, at any time.
@@ -87,11 +63,11 @@ struct Instance {
     int64_t moved_at = 0;
     unsigned told_edits = 0;                    // core->edits() when the DAW last heard of one
     std::string told_names;
-    const DWORD ui_thread = GetCurrentThreadId();   // (a plugin is made by the DAW's main thread)
+    const os::ThreadId ui_thread = os::this_thread();   // (a plugin is made by the DAW's main thread)
     WrapOut out{};                              // what goes to the DAW with its next block (wrap_clap.c)
 
     std::thread runner;
-    HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    os::Wake wake;
     std::atomic<bool> quit{false};
 
     Resampler resampler;                        // audio thread, and cplug_setSampleRateAndBlockSize while it does not run
@@ -116,37 +92,27 @@ struct Instance {
     ~Instance() {
         if (runner.joinable()) {
             quit = true;
-            SetEvent(wake);
+            wake.set();
             runner.join();
         }
-        CloseHandle(wake);
         if (core) core->stop();
         drop_dll();
     }
 
     void drop_dll() {
         core = nullptr;
-        if (dll) FreeLibrary(dll);
-        dll = nullptr;
-        std::error_code ec;
-        if (!dll_path.empty()) fs::remove(dll_path, ec);
+        dll.drop();
     }
 
     void load_core() {
-        delete_old_copies();
         const fs::path dir = core_dir();
-        if (dir.empty()) { error = "The plugin's engine (Sevenist\\studio_core.dll) is not installed: run build_plugins.ps1 -Install"; return; }
-        const std::string file = (dir / "studio_core.dll").string();
+        if (dir.empty()) { error = std::string("The plugin's engine (") + os::kCorePlace + ") is not installed: run build_plugins.ps1 -Install"; return; }
+        const std::string file = (dir / os::kCoreFile).string();
         std::string apps;
         std::ifstream list(dir / "apps.txt");
         if (!std::getline(list, apps)) { error = "No apps.txt beside " + file + ": run build_plugins.ps1 -Install"; return; }
-        char name[64];
-        std::snprintf(name, sizeof name, "core_%lu_%p.dll", static_cast<unsigned long>(GetCurrentProcessId()), static_cast<void *>(this));
-        std::error_code ec;
-        dll_path = copies_dir() / name;
-        if (!fs::copy_file(file, dll_path, fs::copy_options::overwrite_existing, ec)) { error = "Cannot copy " + file; dll_path.clear(); return; }
-        dll = LoadLibraryW(dll_path.c_str());
-        const CoreApiFn api = dll ? reinterpret_cast<CoreApiFn>(reinterpret_cast<void *>(GetProcAddress(dll, "studio_core_api"))) : nullptr;
+        if (!dll.load(file, error)) return;
+        const CoreApiFn api = reinterpret_cast<CoreApiFn>(dll.symbol("studio_core_api"));
         if (!api) { error = "Cannot load " + file; drop_dll(); return; }
         core = api(PLUGIN_CORE_KIND);
         if (core->version != kCoreVersion || core->input_bytes != sizeof(wg_input_t) || core->macros != kMacros) {
@@ -224,7 +190,7 @@ struct Instance {
     // Not while the DAW exports: it may take its time between two blocks, and a block rendered here would be missing in the file.
     void run() {
         bool late = false;                      // a parameter waits: another thread had `control`
-        while (WaitForSingleObject(wake, late ? 1 : 10), !quit) {
+        while (wake.wait(late ? 1 : 10), !quit) {
             const bool mine = control.try_lock();
             if (mine) { apply(); core->idle(); control.unlock(); }
             late = !mine && pending.load() != 0;
@@ -300,7 +266,7 @@ struct Instance {
             if (!core->load(text.c_str())) return false;
             take_over();
         }
-        if (GetCurrentThreadId() == ui_thread) host->rescan(host, CPLUG_FLAG_RESCAN_PARAM_VALUES | CPLUG_FLAG_RESCAN_PARAM_NAMES);
+        if (os::this_thread() == ui_thread) host->rescan(host, CPLUG_FLAG_RESCAN_PARAM_VALUES | CPLUG_FLAG_RESCAN_PARAM_NAMES);
         return true;
     }
 
@@ -337,7 +303,7 @@ struct Instance {
         }
         _mm_setcsr(csr);
         if (core) rendering.clear(std::memory_order_release);
-        if (core && !exports && pending.load()) SetEvent(wake);
+        if (core && !exports && pending.load()) wake.set();
     }
 
     void midi(uint8_t status, uint8_t a, uint8_t b) {
@@ -356,8 +322,13 @@ Editor &editor(void *p) { return *static_cast<Editor *>(p); }
 
 extern "C" {
 
-void cplug_libraryLoad() { Editor::register_class(module()); }
-void cplug_libraryUnload() { Editor::unregister_class(module()); }
+#ifdef _WIN32
+void cplug_libraryLoad() { Editor::register_class(os::module()); }
+void cplug_libraryUnload() { Editor::unregister_class(os::module()); }
+#else
+void cplug_libraryLoad() {}
+void cplug_libraryUnload() {}
+#endif
 
 void *cplug_createPlugin(CplugHostContext *host) { return new Instance(host); }
 void cplug_destroyPlugin(void *p) { delete static_cast<Instance *>(p); }
@@ -424,10 +395,20 @@ void *cplug_createGUI(void *p) {
     hooks.size = [&i](int w, int h) { i.editor_w = w; i.editor_h = h; };
     hooks.error = i.error.empty() ? nullptr : i.error.c_str();
     hooks.close = [&i] { i.close_editor(); };
-    return new Editor(module(), std::move(hooks), i.editor_w, i.editor_h);
+#ifdef _WIN32
+    return new Editor(os::module(), std::move(hooks), i.editor_w, i.editor_h);
+#else
+    hooks.timer = [&i](Editor *e, unsigned ms) { i.gui = ms ? e : nullptr; return wrap_timer(i.host, ms); };
+    return new Editor(std::move(hooks), i.editor_w, i.editor_h);
+#endif
 }
 void cplug_destroyGUI(void *g) { delete static_cast<Editor *>(g); }
+#ifdef _WIN32
 void cplug_setParent(void *g, void *parent) { editor(g).set_parent(static_cast<HWND>(parent)); }
+#else
+void cplug_setParent(void *g, void *parent) { editor(g).set_parent(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(parent))); }     // (an X11 window's number)
+void shell_tick(void *p) { if (inst(p).gui) inst(p).gui->tick(); }
+#endif
 void cplug_setVisible(void *g, bool on) { editor(g).show(on); }
 void cplug_setScaleFactor(void *, float) {}                             // (the size is in pixels, and the zoom follows it)
 void cplug_getSize(void *g, uint32_t *w, uint32_t *h) { *w = static_cast<uint32_t>(editor(g).width()); *h = static_cast<uint32_t>(editor(g).height()); }

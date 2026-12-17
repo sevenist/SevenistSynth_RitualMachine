@@ -7,7 +7,12 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <chrono>
+#include "clipboard_x11.h"
+#endif
 #include "board_link.h"
 #include "engine/core/host.h"
 #include "modular/engine_adapter.h"
@@ -86,11 +91,17 @@ bool start(const char *preset_dir, const char *rm_dir, unsigned tabs, sc::Engine
 void stop() {
     while (board::busy()) std::this_thread::sleep_for(std::chrono::milliseconds(10));   // (Send's thread runs this DLL's code)
     app_stop();
+#ifndef _WIN32
+    clipboard_close();
+#endif
 }
 
 void idle() {
     synth_update();
     rm::update();
+#ifndef _WIN32
+    clipboard_serve();
+#endif
 }
 
 unsigned g_other_edits;                                         // what Undo does not know: the volume (the project's, not the sound's), another synth
@@ -247,8 +258,14 @@ const CoreApi kApi[] = {
 };
 }  // namespace
 
-extern "C" __declspec(dllexport) const CoreApi *studio_core_api(int plugin) { return &kApi[plugin]; }
+#ifdef _WIN32
+#define CORE_EXPORT __declspec(dllexport)
+#else
+#define CORE_EXPORT __attribute__((visibility("default")))      // (and exports.ld)
+#endif
+extern "C" CORE_EXPORT const CoreApi *studio_core_api(int plugin) { return &kApi[plugin]; }
 
+#ifdef _WIN32                   // (Linux: clipboard_x11.cpp)
 // The clipboard (boards/desktop/desk_window.h), by Windows itself: the desktop's window, which does it with SDL, is not in this DLL.
 extern "C" bool desk_clipboard_set(const char *text) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, text ? text : "", -1, nullptr, 0);
@@ -281,3 +298,4 @@ extern "C" bool desk_clipboard_get(char *out, int n) {
     CloseClipboard();
     return out[0] != 0;
 }
+#endif

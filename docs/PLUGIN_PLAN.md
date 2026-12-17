@@ -7,7 +7,7 @@ board's own engine, so that a sound made in a song is the sound the board plays.
 
 ## What you get
 
-Two instrument plugins, each as **VST3 and CLAP** (Bitwig, installed here, loads both), Windows 64-bit:
+Two instrument plugins, each as **VST3 and CLAP** (Bitwig, installed here, loads both), Windows 64-bit (Linux: below):
 
 | Plugin | Editor | Sound | Automated by the DAW |
 | --- | --- | --- | --- |
@@ -130,6 +130,33 @@ tests run on plugins installed in `build\plugins\installed`.
 
 Useful after step 3: a playable plugin. Complete for sound design after step 5.
 
+## Linux (2026-12-13, branch `linux-plugins`)
+
+Both plugins in both formats, by the same `build_plugins.ps1`. Tested by our own hosts (`-Test`: CLAP, and a small VST3 host), and
+tried in Bitwig (the Flatpak) by the user, 2026-12-13: they install and work.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| the system's part of the shell (`plugin/os.h`) | `LoadLibrary`, an event | `dlopen`, a semaphore |
+| a copy of the core | `%TEMP%\Sevenist`, deleted when the instance ends | a folder of its own in the temp folder, deleted once loaded |
+| the editor | `editor.cpp`: a child window, GDI, Windows' timer | `editor_x11.cpp`: a child window, XCB, the DAW's timer |
+| the clipboard | in `core.cpp` | `clipboard_x11.cpp`, served from the core's `idle()` |
+| installed in `%LOCALAPPDATA%\Programs\Common`, the home folder | `CLAP`, `VST3`, `Sevenist` | `.clap`, `.vst3`, `.local/share/Sevenist` |
+
+What CPLUG has for Linux at the pinned commit: the entry points and the X11 window types of both formats. What it lacks is in our two wrappers:
+
+- **Timers.** An X11 window's events come to a connection that somebody must read, on the DAW's main thread. CLAP has `timer-support`, VST3 the frame's `IRunLoop`.
+- **VST3 text.** CPLUG writes a few names as `wchar_t`, 4 bytes on Linux where VST3 has 2. One filled its whole buffer, 256 bytes too many.
+
+Found on the way:
+
+- **The copies of the core would have shared some globals.** GCC marks inline variables and the statics of templates as one per process, whatever the file. `plugin/exports.ld`
+  keeps every name inside, which also stops a DAW's own function from taking the place of ours.
+- **XCB, not Xlib**: Xlib's error handler belongs to the whole process, and its default one ends it (a DAW that closes its window first is enough).
+- A file written over while a DAW has it open changes under it: `-Install` puts a new file in its place, and reads `/proc` to know that a plugin is in use.
+
+Wayland: through XWayland, as the DAWs themselves; not tried.
+
 ## Beside the sequencer work
 
 Steps 1, 3, 4, 5 and 7 stay in `apps/studio` and new files, except two functions in SynthLab's `synth.cpp` (step 5). Step 2 adds to `engine.h` /
@@ -147,5 +174,5 @@ to wait. A sequencer mode does not appear in the plugin: the DAW sequences, and 
 
 ## Not in this plan
 
-The Pads section, an effect version (the Input type on a track), several outputs, macOS, and the FM / Strings editors: those come with
+The Pads section, an effect version (the Input type on a track), several outputs, macOS, a Wayland window, and the FM / Strings editors: those come with
 the RITUAL tab when it gets them.

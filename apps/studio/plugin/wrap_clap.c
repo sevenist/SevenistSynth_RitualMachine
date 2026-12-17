@@ -1,6 +1,6 @@
 // The CLAP format: CPLUG's wrapper, and what it lacks (wrap.h): the parameters turned in the editor reach the DAW, those the DAW sends while
 // it does not play reach the plugin, the export flag, "no" to a state that is none, no event of another namespace is taken for a CLAP one,
-// and the song's first beat is a place.
+// and the song's first beat is a place. On Linux, the DAW's timer too.
 #include "cplug_clap.c"
 #include "wrap.h"
 
@@ -96,10 +96,32 @@ static bool render_set(const clap_plugin_t *plugin, clap_plugin_render_mode mode
 }
 static const clap_plugin_render_t s_render = {.has_hard_realtime_requirement = has_hard_realtime_requirement, .set = render_set};
 
+#ifndef _WIN32
+// The editor's timer: one per instance, as the editor.
+static void on_timer(const clap_plugin_t *plugin, clap_id id) {
+    void *shell = ((CLAPPlugin *)plugin->plugin_data)->userPlugin;
+    if (shell_out(shell)->timed && id == shell_out(shell)->timer_id) shell_tick(shell);
+}
+static const clap_plugin_timer_support_t s_timer = {.on_timer = on_timer};
+
+bool wrap_timer(CplugHostContext *ctx, unsigned ms) {
+    CLAPPlugin *clap = clap_of(ctx);
+    WrapOut *own = shell_out(clap->userPlugin);
+    const clap_host_timer_support_t *host = (const clap_host_timer_support_t *)clap->host->get_extension(clap->host, CLAP_EXT_TIMER_SUPPORT);
+    if (!host) return false;
+    if (own->timed) host->unregister_timer(clap->host, own->timer_id);
+    own->timed = ms && host->register_timer(clap->host, ms, &own->timer_id);
+    return own->timed || !ms;
+}
+#endif
+
 static const void *get_extension(const clap_plugin_t *plugin, const char *id) {
     if (!strcmp(id, CLAP_EXT_PARAMS)) return &s_params;
     if (!strcmp(id, CLAP_EXT_STATE)) return &s_state;
     if (!strcmp(id, CLAP_EXT_RENDER)) return &s_render;
+#ifndef _WIN32
+    if (!strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &s_timer;
+#endif
     return CLAPPlugin_get_extension(plugin, id);
 }
 

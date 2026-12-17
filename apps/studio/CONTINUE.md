@@ -21,6 +21,15 @@ Steps 3 to 6 and the motion sequencer's lanes tried in Bitwig by the user, 2026-
 - [x] Step 7, the core installed with the plugins (`Sevenist\studio_core.dll`, `apps.txt`). Plugins installed before it load the core of the checkout
       they were built in: install once more before this worktree is removed. Installed and tried by the user, 2026-12-13.
 
+### Linux (2026-12-13, branch `linux-plugins`)
+
+Both plugins, CLAP and VST3, build, install and pass their tests there (docs/PLUGIN_PLAN.md, "Linux"). Open:
+
+- [x] Tried in Bitwig on Linux (a Flatpak) by the user, 2026-12-13: installed, "they work in bitwig". Not reported one by one: a key held on KEYS (one long
+      note, not many), Space and Ctrl+S reaching Bitwig from the editor.
+- [ ] **Build and test on Windows** (`build_plugins.ps1 -Test`): its code was moved (`plugin/os.h`, `plugin/test_win.h`) without a Windows compiler at hand.
+- [ ] pluginval and clap-validator on the Linux files: not run.
+
 ## Session todo (updated 2026-12-01)
 
 **Next: the modular environment's changes** (the user, 2026-12-01: "let's tidy a bit then start on the modular modifications wanted";

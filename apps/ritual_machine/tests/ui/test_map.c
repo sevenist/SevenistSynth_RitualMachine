@@ -546,11 +546,27 @@ TEST(the_map_draws_on_every_rack_and_the_cursor_can_reach_every_node) {
     app_draw_frame(&ui_app);
 }
 
-// The zoom (ACT_ZOOM: on no control by default, the KEYS / MODIFIERS tabs give it one): only on the map, one level at a time, within its
+// The zoom (ACT_ZOOM: on Mod + encoder A by default, the KEYS / MODIFIERS tabs change it): only on the map, one level at a time, within its
 // range; zoomed in, the map is wider than the screen and scrolls so that the cursor's tile is always drawn (its outline in the map's part).
 static bool cursor_on_map(canvas_t *cv) {
     for (int y = 0; y < 138; y++) for (int x = 0; x < 128; x++) if (canvas_get(cv, x, y) == ui_rgb(UC_CURSOR)) return true;
     return false;
+}
+
+TEST(mod_and_encoder_a_zoom_the_map_by_default_and_the_tab_changes_it) {
+    map_on_sample_rack();
+    const control_id_t mod = CTL_KEY(1, 0);
+    keymap_set(1 * KEY_COLS + 0, (key_fn_t){ACT_MOD, 0});
+    ui_app.ui.map_zoom = 0;
+    ev_press(mod); ev_turn(CTL_ENC_A, 1);
+    CHECK_EQ(ui_app.ui.map_zoom, 1);
+    ev_turn(CTL_ENC_A, -1); ev_turn(CTL_ENC_A, -1); ev_release(mod);
+    CHECK_EQ(ui_app.ui.map_zoom, -1);
+    CHECK(modifiers_set(MODL_MOD, CTL_ENC_A, (mod_entry_t){ME_ACTION, ACT_NONE, 0, {MACRO_NONE, 0, 0}}));   // taken off in the tab
+    ev_press(mod); ev_turn(CTL_ENC_A, 1); ev_release(mod);
+    CHECK_EQ(ui_app.ui.map_zoom, -1);
+    modifiers_reset();                                                             // its Reset: back
+    CHECK(modifiers_get(MODL_MOD, CTL_ENC_A).act == ACT_ZOOM);
 }
 
 TEST(the_zoom_widens_the_map_and_keeps_the_cursor_in_view) {

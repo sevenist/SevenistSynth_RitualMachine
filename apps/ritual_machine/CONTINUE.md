@@ -10,6 +10,7 @@ are the ADRs.
 
 ### Next
 
+- [ ] **Try on the board: Strings at zoom 1** (2026-12-17): the voices' boxes with their values, as in the plugin (from: user)
 - [ ] **The sequencer types' navigation** (ADR-057): the user proposes it for each type; then Chords and Classic (a rework).
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
@@ -108,8 +109,8 @@ are the ADRs.
 
 ### Wanted, from the user's tries (2026-12-01)
 
-- [ ] **The zoom on Mod + encoder A by default**, changeable: the encoders' functions separated (turn / push, per modifier) and offered
-  in the KEYS and MODIFIERS menus like the keys' (from: user)
+- [x] **The zoom on Mod + encoder A by default** (2026-12-17; Zoom was already offered in KEYS and MODIFIERS). Not tried on the board. From the same note, not done:
+  the encoders' push functions separated per modifier in those menus (from: user)
 - [x] **A key that cycles the User layouts**: the layouts' pages, KPg 1..4 and KPg + (2026-12-04, ADR-055)
 - [ ] **Hadamard: more settings or wider ranges** (which ones: to ask) (from: user)
 - [ ] **More impulse responses for the convolver** (from: user)

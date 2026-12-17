@@ -72,6 +72,7 @@ enum { MAP_ACT_NONE, MAP_ACT_MENU, MAP_ACT_PICK, MAP_ACT_PARAM, MAP_ACT_PICK_AUD
 
 #define TILE_PAD 2                       // the margin left and right of the map (the cursor's outline is 2 px outside a tile)
 #define MENU_W   96
+#define STR_BOX_W 38                     // zoom 1: Strings' STR, LP and ENV boxes (the four voices share the screen's width)
 #define ZOOM_MIN (-1)
 #define ZOOM_MAX 1
 #define NODE_W   24                      // a node's box at zoom -1: "12OC" in the screen's font (the user: no smaller text)
@@ -112,7 +113,8 @@ static const nav_ops_t *ops_at(const rack_t *r, int level, const metrics_t *m) {
     const int shape = is_str(r) ? 0 : r->cfg.fm.algorithm;             // (an algorithm is 1..32)
     if (algo != shape || at != level || w != m->tile_w || h != m->tile_h) {
         algo = shape; at = level; w = m->tile_w; h = m->tile_h;
-        if (is_str(r)) nav_str_place(&o, level < 2 ? 119 : 0, w, h, gap[level], down[level]);
+        if (is_str(r) && level == 2) nav_str_place(&o, 124, STR_BOX_W, h, 4, down[level]);
+        else if (is_str(r)) nav_str_place(&o, 119, w, h, gap[level], down[level]);
         else nav_ops_place(&o, algo, level < 2 ? 119 : 0, w, h, gap[level], down[level]);
     }
     return &o;
@@ -873,7 +875,8 @@ static gui_rect_t g_view;                // the map's part of the screen (layout
 static void node_widths(const ui_ctx_t *c) {
     for (int i = 0; i < NAV_NODES; i++) {
         g_node_w[i] = 0;
-        if (i >= NAV_OP0 && g_zoom <= 0 && graph(c)->node[i].kind == NODE_OP) {     // an operator: its row's width
+        if (i == NAV_VOICE && g_zoom > 0 && is_str(c->rack)) { g_node_w[i] = STR_BOX_W; continue; }
+        if (i >= NAV_OP0 && (g_zoom <= 0 || is_str(c->rack)) && graph(c)->node[i].kind == NODE_OP) {     // an operator: its row's width
             const int w = ops_at(c->rack, g_level, &g_m)->wide[i - NAV_OP0];
             if (w != g_m.tile_w) g_node_w[i] = (uint8_t)w;
             continue;
@@ -887,6 +890,32 @@ static void node_widths(const ui_ctx_t *c) {
     }
 }
 
+// Zoom 1, Strings: a box of the voice as the plugin writes it (the user, 2026-12-17): its name, then what it is set to. A voice: its Pit
+// and Lvl ("mute" when muted); STR: the wave; ENV: the attack; LP: the cutoff, or "off".
+static void str_tile(u8g2_t *g, const ui_ctx_t *c, gui_rect_t r, int node) {
+    const str_params_t *s = str_of(c);
+    const int v = str_voice(c->rack, node);
+    char name[16] = "STR", a[12], b[12];
+    const char *second = NULL;
+    if (v >= 0) {
+        snprintf(name, sizeof name, "V%d", v + 1);
+        snprintf(a, sizeof a, "%+.0f", (double)s->cp_pit[v]);
+        param_format(c->params, str_voice_param(v, STV_LVL), b, sizeof b);
+        if (s->mute >> v & 1) snprintf(b, sizeof b, "mute");
+        second = b;
+    } else if (node == NAV_VOICE) param_format(c->params, P_STR_WAVE, a, sizeof a);
+    else if (node == NAV_OP0 + STR_BOX_LP) {
+        snprintf(name, sizeof name, "LP");
+        if (!s->lp_on) snprintf(a, sizeof a, "off");
+        else if (s->lp_cut < 1000.0f) snprintf(a, sizeof a, "%.0f", (double)s->lp_cut);
+        else snprintf(a, sizeof a, "%.1fk", (double)s->lp_cut / 1000.0);
+    } else {
+        snprintf(name, sizeof name, "ENV");
+        param_format(c->params, P_AMP_A, a, sizeof a);
+    }
+    uw_tile_lines(g, r, name, a, second, node_family(c, node));
+}
+
 static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
     if (r.w <= 0 || r.h <= 0) return;                           // not in the part of the map on show
@@ -895,7 +924,14 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     const bool selected = focused || (c->ui->rack_menu && c->ui->map_menu == c->arg + 1);     // (the node the menu is open on)
     u8g2_SetClipWindow(g, g_view.x, g_view.y, g_view.x + g_view.w, g_view.y + g_view.h);   // (a node at the view's edge: cut there)
     if (str_free(c, c->arg)) {                                  // a voice the key does not play: its place, dotted
-        uw_node_free(g, r, "+", selected);
+        char add[16] = "+";
+        if (g_zoom > 0) snprintf(add, sizeof add, "V%d+", str_voice(c->rack, c->arg) + 1);
+        uw_node_free(g, r, add, selected);
+        u8g2_SetMaxClipWindow(g);
+        return;
+    }
+    if (g_zoom > 0 && is_str(c->rack) && c->arg >= NAV_VOICE && has_page(n)) {
+        str_tile(g, c, r, c->arg);
         u8g2_SetMaxClipWindow(g);
         return;
     }

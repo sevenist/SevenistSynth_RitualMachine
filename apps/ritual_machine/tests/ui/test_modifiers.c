@@ -24,7 +24,7 @@ TEST(modifiers_shift_starting_entries) {
     CHECK(modifiers_get(MODL_SHIFT, CTL_ENC_A).act == ACT_PAGE_MOVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_JOY_UP).act == ACT_OCTAVE);
     CHECK(modifiers_get(MODL_SHIFT, CTL_KNOB_R1).act == ACT_MACRO_LEARN);
-    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c) && (c < CTL_KEY_FIRST || c > CTL_KEY_LAST)) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
+    for (int c = 1; c < CTL_COUNT; c++) if (!is_col_knob(c) && c != CTL_ENC_A && (c < CTL_KEY_FIRST || c > CTL_KEY_LAST)) CHECK(modifiers_get(MODL_MOD, (control_id_t)c).kind == ME_DEFAULT);
 }
 
 TEST(modifiers_shift_and_a_column_knob_play_macros_5_to_8) {

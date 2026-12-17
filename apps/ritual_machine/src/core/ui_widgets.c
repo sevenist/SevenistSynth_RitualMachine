@@ -321,6 +321,26 @@ static void node_bars(u8g2_t *g, gui_rect_t r, ui_colour_t family, const uw_bar_
     }
 }
 
+void uw_tile_lines(u8g2_t *g, gui_rect_t r, const char *name, const char *a, const char *b, ui_colour_t family) {
+    if (r.w <= 0 || r.h <= 0) return;
+    if (ui_colour(g)) {
+        ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
+        frame2(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, family);
+    } else {
+        u8g2_SetDrawColor(g, 0);                               // (a cable under it: cleared)
+        u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
+        u8g2_SetDrawColor(g, 1);
+        u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    }
+    const char *line[3] = {name, a, b};
+    int n = !a ? 1 : !b ? 2 : 3;
+    const int asc = u8g2_GetAscent(g), lh = asc + 2;
+    while (n > 1 && n * lh > r.h) n--;
+    const int top = r.y + (r.h - (n * lh - 2)) / 2;
+    for (int i = 0; i < n; i++)
+        uw_text(g, r.x + (r.w - u8g2_GetStrWidth(g, line[i]) + 1) / 2, top + i * lh + asc, line[i], i ? UC_TEXT : family);
+}
+
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small, const uw_bar_t *bar, int n) {
     if (r.w <= 0 || r.h <= 0) return;
     const bool col = ui_colour(g);

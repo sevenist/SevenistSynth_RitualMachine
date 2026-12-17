@@ -13,7 +13,7 @@
 // Shift and Mod held together use a third layer, Shift + Mod. The column knobs start on the layer's macros (Shift 5..8, Mod 9..12,
 // Shift + Mod 13..16; none held: 1..4). There is no learn chord any more (2026-11-27).
 // While a layer is held, the key LEDs show the role of each key's function in it (app/key_leds.c).
-// Shift and Mod themselves are key functions (core/keymap.h); Mod is not on any built-in layout.
+// The Mod layer starts with the map's zoom on EncA. Shift and Mod themselves are key functions (core/keymap.h; Default 1: F1 and F2).
 // Each page of a key layout carries its layers (core/keymap.h): the layout in use's are kept as what differs from the defaults, at most
 // MODS_DIFFS entries for its 4 pages (an edit past that is refused); modifiers_get answers for the page(s) shown. They are in the layout's file.
 // A Param on a module names it by its id: with a sound that has no such module the entry says "gone" (a macro is the way to a sound's values).

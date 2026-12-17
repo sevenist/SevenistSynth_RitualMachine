@@ -44,6 +44,8 @@ typedef struct { const char *label; float frac; ui_colour_t col; float knob; } u
 // The strip for n bars (1..3): no empty slot (the user, 2026-12-06: a module with 1 or 2 values has a narrower box, no dark slots).
 static inline int uw_node_bars_w(int n) { return 3 * (n < 1 ? 1 : n > 3 ? 3 : n) + 1; }
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small, const uw_bar_t *bar, int n);
+// A compact tile of up to three centred lines: a name, then what it is set to (the lines that fit its height; NULL: none).
+void uw_tile_lines(u8g2_t *g, gui_rect_t r, const char *name, const char *a, const char *b, ui_colour_t family);
 void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused);     // an empty place: a dotted box, what a push does ("+"); the cursor 2 px around it
 void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
 // A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and its bar.

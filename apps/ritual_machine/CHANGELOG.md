@@ -2,6 +2,17 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-17: Strings' voices with their values, zoomed in
+
+- **The map at zoom 1, a Strings sound: the boxes as the plugin draws them** (the user's choice: zoomed in only). The four voices of a key fit side by side,
+  each with its pitch and its level ("V2", "+12", "100%"; "mute" when muted; "V4+" for one the key does not play); STR shows the wave, ENV the attack, LP the
+  cutoff or "off". They were 84 px tiles with bars, one and a half on the screen. Zooms 0 and -1 as before. Seen in `ui_shots`, 375 UI tests; firmware not built.
+
+## 2026-12-17: the map's zoom on Mod + encoder A
+
+- **Hold Mod and turn encoder A to zoom the map**: right in, left out. It had no control until one was given to it. Change it in MODIFIERS (layer Mod, EncA)
+  or put Zoom + / Zoom - on keys in KEYS. UI-tested, firmware not built.
+
 ## 2026-12-13: Strings has its own screens (ADR-059)
 
 - **The voices of a key are on the map**: the STR box (the oscillators), up to four voices under it, then the lowpass they go through with the envelope beside it. A dotted box is a free

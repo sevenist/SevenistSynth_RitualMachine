@@ -193,7 +193,8 @@ static mod_entry_t g_def[MODL_COUNT][CTL_COUNT];        // the defaults: the fil
 
 static mod_entry_t act(uint8_t a, int8_t arg) { return (mod_entry_t){ME_ACTION, a, arg, {MACRO_NONE, 0, 0}}; }
 
-// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod and Shift + Mod layers start empty. In every layer
+// The Shift layer starts with what Shift always did (it used to be fixed in bindings.c); the Mod layer with the map's zoom on encoder A (the user,
+// 2026-12-17); the Shift + Mod layer empty. In every layer
 // the column knobs start on that layer's macros: Shift 5..8, Mod 9..12, Shift + Mod 13..16 (no modifier: 1..4, bindings.c).
 static void set_defaults(void) {
     clear_all();
@@ -209,6 +210,7 @@ static void set_defaults(void) {
     g_e[MODL_SHIFT][CTL_JOY_LEFT]   = act(ACT_VALUE_FINE, -1);       // fine steps of the value (user, 2026-10-07; was Pages: row 0 still changes the page)
     g_e[MODL_SHIFT][CTL_JOY_RIGHT]  = act(ACT_VALUE_FINE, 1);
     g_e[MODL_SHIFT][CTL_JOY_SW]     = act(ACT_JOY_MODE, 0);           // Shift + push: joystick XY mode (user, 2026-10-07)
+    g_e[MODL_MOD][CTL_ENC_A]        = act(ACT_ZOOM, 1);
 }
 
 static bool same(const mod_entry_t *a, const mod_entry_t *b);

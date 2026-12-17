@@ -71,4 +71,9 @@ TEST(steps_knobs_are_continuous) {
     param_set_norm(&p, P_CUTOFF, 0.5f);                                  // log: the middle of 20..18000 Hz is their geometric mean
     CHECK(fabsf(p.cutoff_hz - sqrtf(20.0f * 18000.0f)) < 1.0f);
     CHECK(fabsf(param_norm(&p, P_CUTOFF) - 0.5f) < 0.001f);
+    CHECK(param_steps(P_CUTOFF) == 0 && param_steps(P_STR_WAVE) == STRW_COUNT && param_steps(P_STR_C2_PIT) == 49 && param_steps(P_STR_MIX) == 101);
+    for (int k = 0; k < STRW_COUNT; k++) {                              // a choice: its place among them
+        param_set_norm(&p, P_STR_WAVE, (float)k / (STRW_COUNT - 1));
+        CHECK(p.str.wave == k && fabsf(param_norm(&p, P_STR_WAVE) - (float)k / (STRW_COUNT - 1)) < 0.001f);
+    }
 }

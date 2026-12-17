@@ -358,6 +358,21 @@ void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, boo
     u8g2_SetFont(g, font);
 }
 
+// (u8g2_DrawPixel is not cut at the left and top edges: a coordinate below 0 wraps)
+static void dot(u8g2_t *g, int x, int y) {
+    if (x >= (int)g->clip_x0 && y >= (int)g->clip_y0 && x < (int)g->clip_x1 && y < (int)g->clip_y1) u8g2_DrawPixel(g, (u8g2_uint_t)x, (u8g2_uint_t)y);
+}
+void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused) {
+    if (r.w <= 0 || r.h <= 0) return;
+    for (int pass = 0; pass < (focused ? 2 : 1); pass++) {             // the dots, then the cursor around them (in full)
+        const int o = pass ? 2 : 0, step = pass ? 1 : 2, x0 = r.x - o, y0 = r.y - o, x1 = r.x + r.w - 1 + o, y1 = r.y + r.h - 1 + o;
+        ui_ink(g, pass ? UC_CURSOR : UC_DIM);
+        for (int x = x0; x <= x1; x += step) { dot(g, x, y0); dot(g, x, y1); }
+        for (int y = y0; y <= y1; y += step) { dot(g, x0, y); dot(g, x1, y); }
+    }
+    uw_text(g, r.x + (r.w - u8g2_GetStrWidth(g, label) + 1) / 2, baseline_mid(g, r), label, focused ? UC_CURSOR : UC_DIM);
+}
+
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family) {
     const int base = baseline_mid(g, r);
     const int rw = u8g2_GetStrWidth(g, right);

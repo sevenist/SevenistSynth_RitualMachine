@@ -2228,6 +2228,196 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
         step();
         step();
     }
+    // The sound's type: each keeps its sound; then Strings' and FM's voices, edited as their boxes
+    {
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        auto right = [&](gui_rect_t t) {
+            auto [x, y] = center(t);
+            in.x = x; in.y = y; in.buttons = WG_BTN_RIGHT; in.pressed = WG_BTN_RIGHT; step();
+            in.buttons = 0; in.released = WG_BTN_RIGHT; step();
+        };
+        auto choose = [&](const char *label) { const int i = item_of(label); CHECK(wg_menu_is_open(&c, 0) && i > 0, "the menu has \"%s\"", label); if (i > 0) pick_item(i); else key(WG_KEY_ESC, 0); step(); step(); };
+        auto type = [&](const char *name) { click(ritual_rect(10, !std::strcmp(name, "FM") ? 1 : !std::strcmp(name, "Strings") ? 2 : 0), 0); step(); step(); };
+        auto box = [&](int k) { show(8, k); click(ritual_rect(8, k), 0); step(); step(); };
+        auto wheel = [&](int knob, int n, int mods) { auto [x, y] = center(ritual_rect(1, knob)); in.x = x; in.y = y - 6; in.wheel = n; in.mods = mods; step(); in.mods = 0; step(); };
+        auto picture = [&](const char *name) {
+            if (!shot) return;
+            in.x = in.y = -100;
+            step();
+            std::string p = shot;
+            if (p.size() > 4) p.insert(p.size() - 4, name);
+            png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+        };
+        auto loud = [&](int note) {                                     // how loud a note is, the first half second, and on which side
+            rm::reload();
+            rm::note_on(note);
+            double l = 0, rr = 0;
+            for (int b = 0; b < 44; b++) { rm::render(buf, 512); rm::update(); for (int i = 0; i < 512; i++) { l += std::abs(buf[2 * i]); rr += std::abs(buf[2 * i + 1]); } }
+            rm::note_off(note);
+            for (int b = 0; b < 60; b++) { rm::render(buf, 512); rm::update(); }
+            return std::pair<double, double>(l / (44 * 512), rr / (44 * 512));
+        };
+        str_params_t &s = rm::sound().params.str;
+        dx7_patch_t &fm = r.cfg.fm;
+        mac_t *const macros = rm::sound().ui.macro;
+        const std::string modular = rm::to_text(rm::sound());
+        const std::string name = rm::preset_name;
+        type("Strings");
+        CHECK(synth_type_is_strings(r.cfg.type) && !std::strcmp(rm::preset_name, "Init") && id_of(MOD_FILTER), "the type's tab: a new Strings sound, a filter after it");
+        CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == 1000, "... its voice selected");
+        CHECK(ritual_rect(8, 0).w && ritual_rect(8, 3).w && ritual_rect(8, 4).w && ritual_rect(8, 5).w, "its boxes are drawn: four voices, the lowpass, the envelope");
+        bool apart = true;
+        for (int a = -1; a < 6; a++) for (int b = a + 1; b < 6; b++) {
+            const gui_rect_t p = a < 0 ? ritual_rect(5, 1) : ritual_rect(8, a), q = ritual_rect(8, b);
+            apart = apart && (p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y);
+        }
+        CHECK(apart, "no box is over another");
+        CHECK(loud(57).first > 30, "it sounds");
+        // the oscillators: a choice and a value on their knobs, the stack
+        wheel(0, 1, 0);
+        CHECK(s.wave == STRW_PULSE_, "the wheel on Wav: the next wave (%d)", s.wave);
+        wheel(2, 1, 0);
+        CHECK(s.detune == 13.f, "... on Det: a cent (%.1f)", static_cast<double>(s.detune));
+        right(ritual_rect(5, 1));
+        choose("Stack: Octaves");
+        CHECK(str_stack_now(&s) == 2 && str_voices(&s) == 4, "Stack: four voices in octaves");
+        picture("_strings");
+        {
+            auto [x, y] = center(ritual_rect(9, 3));
+            in.x = x + 30; in.y = y; in.wheel = 1; step();
+            CHECK(str_stack_now(&s) == 3 && str_voices(&s) == 2, "the Stack button: the next one (%s)", str_stack_name(str_stack_now(&s)));
+        }
+        // a voice: added by a double click, its values, mute, copy, paste, removed
+        step();
+        show(8, 2);
+        {
+            auto [x, y] = center(ritual_rect(8, 2));
+            in.x = x; in.y = y; in.buttons = in.pressed = WG_BTN_LEFT; in.double_click = 1; step();
+            in.buttons = 0; in.released = WG_BTN_LEFT; step();
+        }
+        step();
+        CHECK(str_voices(&s) == 3 && ritual_selection()[0] == 1004, "a double click on a free voice adds it");
+        const float pit = s.cp_pit[2];
+        wheel(0, 2, 0);
+        CHECK(s.cp_pit[2] == pit + 2 && s.cp_pit[1] == -12, "its pitch moves by semitones, its own only (%.1f)", static_cast<double>(s.cp_pit[2]));
+        picture("_strings_voice");
+        in.x = in.y = -100;                                             // (over a knob, Ctrl+C is that value's)
+        step();
+        key('c', WG_MOD_CTRL);
+        box(0);
+        in.x = in.y = -100;
+        key('v', WG_MOD_CTRL);
+        CHECK(s.cp_pit[0] == pit + 2, "Ctrl+C, Ctrl+V: its values on another voice");
+        click(ritual_rect(9, 1), 0);
+        CHECK(s.mute == 1, "Mute");
+        click(ritual_rect(9, 1), 0);
+        box(2);
+        key(WG_KEY_DELETE, 0);
+        CHECK(str_voices(&s) == 2 && s.mute == 0 && ritual_selection()[0] == 1003, "Delete: a key plays one voice less");
+        box(3);
+        CHECK(ritual_rect(1, 0).w == 0 && ritual_rect(9, 2).w > 0, "a free voice: no values, a button to add it");
+        click(ritual_rect(9, 2), 0);
+        step();
+        CHECK(str_voices(&s) == 4, "... which adds it and those before it");
+        // heard: the voices panned to one side
+        for (int k = 0; k < STR_VOX; k++) s.cp_pan[k] = -100;
+        static rack_t effects;
+        effects = r;
+        rack_delete(&r, rack_find(&r, id_of(MOD_DELAY)));               // (the delay and the reverb play on both sides)
+        rack_delete(&r, rack_find(&r, id_of(MOD_REVERB)));
+        const auto left = loud(57);
+        r = effects;
+        CHECK(left.first > 10 * (left.second + 0.1), "every voice panned left is heard there (%.0f, %.0f)", left.first, left.second);
+        str_stack_set(&s, 0);
+        step();
+        // the lowpass and the envelope; a modulator, a macro on them
+        box(4);
+        CHECK(ritual_rect(9, 1).w > 0, "the lowpass: its switch");
+        const int lp = s.lp_on;
+        click(ritual_rect(9, 1), 0);
+        CHECK(s.lp_on != lp, "... turns it");
+        while (id_of(MOD_LFO)) rack_delete(&r, rack_find(&r, id_of(MOD_LFO)));
+        show_type(MOD_LFO);
+        show(8, 4);
+        { auto [x, y] = center(ritual_rect(8, 4)); drag(ritual_rect(3, MOD_LFO), x, y, 0); }
+        step();
+        const int lf = id_of(MOD_LFO);
+        CHECK(lf && r.slot[rack_find(&r, lf)].tgt_id == RACK_ID_VOICE && r.slot[rack_find(&r, lf)].tgt_param == VS_CUT, "an LFO dropped onto the lowpass modulates its cutoff");
+        step();
+        show(8, 1);
+        { auto [x, y] = center(ritual_rect(8, 1)); show(0, lf); drag(handle_of(ritual_rect(0, lf)), x, y, 0); }
+        step();
+        CHECK(item_of("Modulate STR Det") > 0 && item_of("Modulate LP Cut") < 0, "its handle onto a voice: what moves every voice");
+        choose("Modulate STR Det");
+        CHECK(r.n_cables && r.cable[r.n_cables - 1].to == RACK_ID_VOICE && r.cable[r.n_cables - 1].param == VS_DETUNE, "... its detune");
+        box(5);
+        right(ritual_rect(1, 0));
+        const int mq = ritual_macro_selected();
+        choose(("Drive with M" + std::to_string(mq + 1) + " (the selected macro)").c_str());
+        CHECK(macros[mq].n == 1 && macros[mq].d[0].t.kind == MACRO_GLOBAL && macros[mq].d[0].t.prm == P_AMP_A, "a macro on the attack");
+        rm::macro_turn(rm::sound(), mq, 1.f);
+        CHECK(rm::sound().params.amp_env.attack_ms > 10, "... moves it (%.0f ms)", static_cast<double>(rm::sound().params.amp_env.attack_ms));
+        picture("_strings_env");
+        const std::string strings = rm::to_text(rm::sound());
+        static rm::Sound again;
+        rm::init_sound(again);
+        CHECK(rm::from_text(again, strings.c_str()) && rm::to_text(again) == strings, "the sound's text, read back, is the same");
+        // FM: the patches, an operator
+        type("FM");
+        CHECK(synth_type_is_fm(r.cfg.type) && loud(57).first > 30, "a new FM sound, which sounds");
+        {
+            auto [x, y] = center(ritual_rect(9, 4));
+            in.x = x + 40; in.y = y; in.wheel = 1; step();
+            CHECK(r.cfg.fm_patch == 1 && !std::strncmp(fm.name, dx7_factory[1].name, DX7_NAME_LEN), "the patch's button: the next one (%.12s)", fm.name);
+        }
+        picture("_fm_voice");
+        box(0);
+        wheel(0, -3, 0);
+        CHECK(fm.op[0].level == dx7_factory[1].op[0].level - 3, "operator 1's level: 3 down (%d)", fm.op[0].level);
+        const float coarse = fm.op[0].coarse;
+        wheel(1, 1, 0);
+        CHECK(fm.op[0].coarse == coarse + 0.5f, "... its ratio: a half up (%.1f)", static_cast<double>(fm.op[0].coarse));
+        for (int v = 0; v < 14; v++) CHECK(ritual_rect(1, v).w > 0, "its knob %d is drawn", v + 1);
+        picture("_fm_op");
+        right(ritual_rect(1, 0));
+        choose("A new LFO");
+        CHECK(id_of(MOD_LFO) && r.slot[rack_find(&r, id_of(MOD_LFO))].tgt_param == VP_LEVEL1, "a knob's menu: an LFO on the operator's level");
+        for (int a = 1; a <= DX7_ALGORITHMS; a++) {                     // every algorithm: the boxes inside the rack, none over another
+            fm.algorithm = static_cast<uint8_t>(a);
+            step();
+            step();
+            const gui_rect_t in_rack = ritual_rect(4, 0);
+            bool fine = true;
+            for (int p = 0; p < 6; p++) {
+                const gui_rect_t m = ritual_rect(8, p);
+                fine = fine && m.w >= 24 && m.x >= in_rack.x && m.x + m.w <= in_rack.x + in_rack.w;
+                for (int q = p + 1; q < 6; q++) { const gui_rect_t n = ritual_rect(8, q); fine = fine && (m.x + m.w <= n.x || n.x + n.w <= m.x || m.y + m.h <= n.y || n.y + n.h <= m.y); }
+                const gui_rect_t l = ritual_rect(0, id_of(MOD_LFO));
+                fine = fine && (m.x + m.w <= l.x || l.x + l.w <= m.x || m.y + m.h <= l.y || l.y + l.h <= m.y);
+            }
+            CHECK(fine, "algorithm %d: its boxes fit", a);
+        }
+        const int op2 = fm.op[1].level;
+        box(1);
+        in.x = in.y = -100;
+        key('r', WG_MOD_CTRL);
+        CHECK(fm.op[1].fixed_hz == dx7_factory[1].op[1].fixed_hz && (fm.op[1].level != op2 || fm.op[1].coarse != dx7_factory[1].op[1].coarse), "Random: the operator's values, not its fixed frequency");
+        const std::string fm_text = rm::to_text(rm::sound());
+        // back: each type as it was left; New stays in the type
+        type("Strings");
+        CHECK(rm::to_text(rm::sound()) == strings, "back to Strings: its sound as it was left");
+        type("Modular");
+        CHECK(rm::to_text(rm::sound()) == modular && name == rm::preset_name, "back to Modular: its sound and its name");
+        type("FM");
+        CHECK(rm::to_text(rm::sound()) == fm_text, "... and FM's");
+        key('n', WG_MOD_CTRL);
+        step();
+        CHECK(synth_type_is_fm(r.cfg.type) && rm::to_text(rm::sound()) != fm_text, "New: an FM sound again");
+        key('z', WG_MOD_CTRL);
+        CHECK(rm::to_text(rm::sound()) == fm_text, "... undone");
+        type("Modular");
+        CHECK(rm::to_text(rm::sound()) == modular, "Modular again");
+    }
     // FM: its voice on top, selected by a click, its route (the delay, where the per-voice part met what runs once)
     r.cfg.type = SYNTH_FM;
     step();
@@ -2236,6 +2426,79 @@ void test_ritual(wg_ctx_t &c, const char *shot) {
     click(ritual_rect(5, 1), 0);
     CHECK(ritual_selection().size() == 1 && ritual_selection()[0] == 1000, "a click selects the voice");
     CHECK(ritual_rect(0, id_of(MOD_OSC)).w == 0, "the per-voice part is not drawn");
+    {   // modulations onto FM's voice (RACK_ID_VOICE, VP_*): made, shown, copied
+        static rack_t before;
+        before = r;
+        auto item_of = [&](const char *label) { for (int i = 0; i < c.menu_n; i++) if (std::strcmp(c.menu_item[i].label, label) == 0) return i; return -1; };
+        auto onto_voice = [&](gui_rect_t from) { show(5, 1); auto [x, y] = center(ritual_rect(5, 1)); drag(from, x, y, 0); step(); step(); };
+        auto count_of = [&](module_type_t t) { int n = 0; for (int i = 0; i < r.count; i++) n += r.slot[i].type == t; return n; };
+        while (id_of(MOD_LFO)) rack_delete(&r, rack_find(&r, id_of(MOD_LFO)));
+        show_type(MOD_LFO);
+        onto_voice(ritual_rect(3, MOD_LFO));
+        const int lf = id_of(MOD_LFO);
+        CHECK(lf && r.slot[rack_find(&r, lf)].tgt_id == RACK_ID_VOICE && r.slot[rack_find(&r, lf)].tgt_param == VP_PITCH, "FM: an LFO dropped onto the voice modulates its pitch");
+        if (lf) {
+            CHECK(visible(ritual_rect(0, lf)), "the LFO in view with the voice");
+            onto_voice(handle_of(ritual_rect(0, lf)));
+            const int op3 = item_of("Modulate OP3 Lvl");
+            CHECK(wg_menu_is_open(&c, 0) && op3 > 0 && item_of("Modulate FM Fb") > 0 && item_of("Modulate OP6 Ratio") > 0, "its handle onto the voice: the voice's values and the operators'");
+            if (op3 > 0) pick_item(op3);
+            step();
+            const rack_cable_t last = r.cable[r.n_cables - 1];
+            CHECK(last.kind == CABLE_MOD && last.from == lf && last.to == RACK_ID_VOICE && last.param == VP_LEVEL1 + 2 && last.amt == 50.f, "... a second target: operator 3's level, 50 %%");
+            if (shot) {
+                in.x = in.y = -100;
+                step();
+                std::string p = shot;
+                if (p.size() > 4) p.insert(p.size() - 4, "_fm");
+                png_write_rgb565(p.c_str(), c.cv->px, c.cv->w, g_h, shot_scale);
+            }
+            // a copy keeps both; in a sound of another type it has none
+            click(ritual_rect(0, lf), 0);
+            key('c', WG_MOD_CTRL);
+            const int cables = r.n_cables;
+            key('v', WG_MOD_CTRL);
+            const rack_slot_t &copy = r.slot[r.count - 1];
+            CHECK(count_of(MOD_LFO) == 2 && copy.type == MOD_LFO && copy.tgt_id == RACK_ID_VOICE && copy.tgt_param == VP_PITCH && r.n_cables == cables + 1 &&
+                  r.cable[cables].from == copy.id && r.cable[cables].to == RACK_ID_VOICE && r.cable[cables].param == VP_LEVEL1 + 2, "a copy of it modulates the same two");
+            r.cfg.type = SYNTH_MODULAR;
+            key('v', WG_MOD_CTRL);
+            CHECK(count_of(MOD_LFO) == 3 && r.slot[r.count - 1].tgt_id == 0 && r.n_cables == cables + 1, "... pasted into a Modular sound: no target");
+            r.cfg.type = SYNTH_FM;
+            step();
+        }
+        // a module that modulates nothing: said; a motion sequencer: a lane
+        const int dly = id_of(MOD_DELAY);
+        if (show(0, dly) && visible(ritual_rect(5, 1))) {
+            onto_voice(handle_of(ritual_rect(0, dly)));
+            CHECK(wg_menu_is_open(&c, 0) && item_of("It modulates nothing") > 0, "the delay's handle onto the voice: refused, with the reason");
+            key(WG_KEY_ESC, 0);
+        }
+        r = before;
+        step();
+        step();
+        show_type(MOD_MSEQ);
+        onto_voice(ritual_rect(3, MOD_MSEQ));
+        const int ms = id_of(MOD_MSEQ);
+        CHECK(ms && rack_ms(&r, rack_find(&r, ms))->lane[0].tgt_id == RACK_ID_VOICE, "a motion sequencer dropped onto the voice: its lane 1 drives it");
+        if (ms) {
+            click(ritual_rect(7, 1), 0);                                // lane 1's target (LanePart)
+            step();
+            CHECK(item_of("FM, the voice...") > 0, "a lane's targets: the voice is one");
+            if (item_of("FM, the voice...") > 0) pick_item(item_of("FM, the voice..."));
+            step();
+            step();
+            const int ratio = item_of("OP1 Ratio");
+            CHECK(ratio > 0, "... then its values");
+            if (ratio > 0) pick_item(ratio);
+            step();
+            const ms_lane_t &l = rack_ms(&r, rack_find(&r, ms))->lane[0];
+            CHECK(l.tgt_id == RACK_ID_VOICE && l.tgt_param == VP_RATIO1 && l.depth == 12.f && ritual_rect(7, 2).w > 0, "lane 1 on operator 1's ratio, 12 semitones");
+        }
+        r = before;
+        step();
+        step();
+    }
     r.cfg.type = SYNTH_MODULAR;
     step();
     // save as, load back, both cards: the simulator's (a board's card, if one is plugged in, is not written by the test)

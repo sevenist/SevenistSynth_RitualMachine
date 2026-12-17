@@ -133,7 +133,7 @@ void send_voice_mode(const rack_t &rack) {
     const bool mono = synth_config_is_mono(&rack.cfg);
     const int glide = synth_config_glide_ms(&rack.cfg);
     const int legato = mono && rack.cfg.legato ? 1 : 0;
-    const int copies = s.cur && s.cur->str ? s.cur->copies.n : 1;          // Strings' MULTI: the voices a key starts
+    const int copies = s.cur && s.cur->str ? s.cur->copies.n : 1;          // Strings: the voices a key starts
     s.eng.set_voice_mode(mono ? VoiceMode::Mono : VoiceMode::Poly, legato != 0, glide, 0, copies);
     s.last_mono = mono; s.last_glide = glide; s.last_legato = legato; s.last_copies = copies;
 }
@@ -151,7 +151,7 @@ void send_conv(const RackGraph &r, int k) {
 
 void send_blob(const RackGraph &r) {
     if (r.fm) s_synth.eng.set_blob(r.dx7_node, &r.fm_patch, sizeof r.fm_patch);
-    if (r.str) s_synth.eng.set_blob(RN_STR, &r.copies, sizeof r.copies);
+    if (r.str) { s_synth.eng.set_blob(RN_STR, &r.copies, sizeof r.copies); s_synth.eng.set_blob(RN_VOICE_OUT, &r.pans, sizeof r.pans); }
     for (int i = 0; i < r.ms_count; i++) s_synth.eng.set_blob(r.ms_node[i], &r.ms_blob[i], sizeof(MotionBlob));
     for (int k = 0; k < r.conv_count; k++) send_conv(r, k);
 }
@@ -480,6 +480,7 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
     }
     if (s.cur->fm && std::memcmp(&s.cur->fm_patch, &s.last->fm_patch, sizeof(Dx7Patch)) != 0) send_blob(*s.cur);
     if (s.cur->str && std::memcmp(&s.cur->copies, &s.last->copies, sizeof(StrCopies)) != 0) s.eng.set_blob(RN_STR, &s.cur->copies, sizeof(StrCopies));
+    if (s.cur->str && std::memcmp(&s.cur->pans, &s.last->pans, sizeof(VoicePans)) != 0) s.eng.set_blob(RN_VOICE_OUT, &s.cur->pans, sizeof(VoicePans));
     if (synth_config_is_mono(&rack->cfg) != s.last_mono || synth_config_glide_ms(&rack->cfg) != s.last_glide ||
         (s.last_mono && (rack->cfg.legato ? 1 : 0) != s.last_legato) || (s.cur->str ? s.cur->copies.n : 1) != s.last_copies) send_voice_mode(*rack);
     for (int i = 0; i < s.cur->ms_count; i++)

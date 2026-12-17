@@ -118,28 +118,23 @@ int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? 
 static bool type_has_cog(int type) { return type != MOD_MSEQ && type != MOD_EG; }
 
 typedef struct { const char *title; graph_t graph; int count; int params[6]; } gpage_def_t;
-enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT, GP_FM_OPS };   // (saved in jump slots: append only)
+enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT, GP_FM_OPS };   // (saved in jump slots: append only.
+                                    // Gone, their numbers kept: AMP_CRV, STR_TONE (its values are on STRINGS), STR_FILTER)
 const int ui_def_fm_ops = GP_FM_OPS;
 static const gpage_def_t global_pages[] = {
-    [GP_AMP_ENV] = {"AMP ENV",   GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},
+    [GP_AMP_ENV] = {"ENVELOPE",  GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},   // Strings' (its box's: ADR-059)
     [GP_SEQ]     = {"SEQUENCER", GRAPH_SEQ,     SEQ_ROWS, {0}},   // rows: Note, Len, Vel, Prob, Rtch, Tool, On, the cog, the type (handle_seq), then the type's own (get_page); the picture: seq_nav
     [GP_SEQ_CFG] = {"SEQ SETUP", GRAPH_SEQ_CFG, 5, {SQP_MODE, SQP_BPM, SQP_TRANSPOSE, SQP_SWING, SQP_RATE}},   // then the type's own (get_page)
-    [GP_AMP_CRV] = {"AMP CURVE", GRAPH_AMP_ENV, 4, {P_AMP_HOLD, P_AMP_ACV, P_AMP_DCV, P_AMP_RCV}},
     [GP_FM]      = {"FM SYNTH",  GRAPH_FM,      6, {0}},       // FM mode: Patch, Algo, Vol, Bright, Time, Fb (fm_page_row)
     [GP_FM_OPS]  = {"OPERATORS", GRAPH_FM_OPS,  DX7_OPS, {0}}, // the six operators, a row each (scr_node.c draws them)
-    [GP_STR_OSC]    = {"STRINGS",    GRAPH_STR_OSC,    4, {P_STR_WAVE, P_STR_OSC, P_STR_DETUNE, P_STR_MIX}},   // the Strings type (ADR-037)
-    [GP_STR_TONE]   = {"STR TONE",   GRAPH_STR_OSC,    2, {P_STR_PW, P_STR_LEVEL}},
-    [GP_STR_LP]     = {"VOICE LP",   GRAPH_STR_LP,     4, {P_STR_LP, P_STR_LPCUT, P_STR_LPENV, P_STR_LPKEY}},
-    [GP_STR_FILTER] = {"STR FILTER", GRAPH_STR_FILTER, 3, {P_STR_FTYPE, P_STR_FCUT, P_STR_FRES}},
+    [GP_STR_OSC]    = {"STRINGS",    GRAPH_STR_OSC,    6, {P_STR_WAVE, P_STR_DETUNE, P_STR_MIX, P_STR_PW, P_STR_LEVEL, P_STR_OSC}},   // the Strings type (ADR-037, 059)
+    [GP_STR_LP]     = {"LOWPASS",    GRAPH_STR_LP,     5, {P_STR_LP, P_STR_LPCUT, P_STR_LPENV, P_STR_LPKEY, P_STR_LPVEL}},
     [GP_SEQ_PAT]    = {"PATTERNS",   GRAPH_SEQ_PAT,    PAT_ROWS, {0}},   // rows: Pat, Chain, Len, Slot, Is (see handle_seq_pat)
-    [GP_STR_MULTI]  = {"MULTI",      GRAPH_STR_MULTI,  0, {0}},   // no rows: its table is the page (scr_node.c, MULTI)
+    [GP_STR_MULTI]  = {"VOICES",     GRAPH_STR_VOICES, 0, {0}},   // no rows: its table is the page (scr_node.c, VOICES)
     [GP_INPUT]      = {"INPUT",      GRAPH_INPUT,      5, {P_IN_JACK, P_IN_GAIN, P_IN_CHAN, P_IN_LEVEL, P_IN_REC}},   // the Input type (ADR-053); the graph: its level
 };
 
-// The synth's own pages on the map's node pages (Strings' and the Input's voice; FM's: ui_node_page_list), and the main view's: the SEQ view.
-static const uint8_t str_globals[]     = {GP_STR_OSC, GP_STR_MULTI, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_AMP_ENV};
-static const uint8_t in_globals[]      = {GP_INPUT};
-
+// The main view's pages: the SEQ view.
 static const uint8_t seq_globals[]     = {GP_SEQ, GP_SEQ_PAT, GP_SEQ_CFG};   // (SEQ SETUP last: behind the cog, out of the ring)
 
 bool ui_page_off_ring(const synth_ui_t *ui, int idx) { return idx >= 0 && idx < ui->page_count && ui->pg_def[idx] == GP_SEQ_CFG; }
@@ -156,16 +151,15 @@ void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
     synth_ui_macros_prune(ui, rack);            // a macro's destination whose module was deleted is dropped
 }
 
-// The node whose pages hold the synth's page `def` (the voice's, an operator's), or -1; and where it is in a node's list (0: not there).
+// The node whose pages hold the synth's page `def` (the voice's, one of its boxes'), or -1; and where it is in a node's list (0: not there).
 static int node_of_global(const rack_t *rack, int def) {
-    if (def >= GP_FM_OP_BASE && def < GP_FM_ENV_BASE + DX7_OPS) {             // (the envelope's old page: the operator's)
-        const int node = NAV_OP0 + (def - GP_FM_OP_BASE) % DX7_OPS;
-        return synth_ui_node_has_page(rack, node) ? node : -1;
+    if (def >= GP_FM_ENV_BASE && def < GP_FM_ENV_BASE + DX7_OPS) def -= DX7_OPS;   // (an operator's envelope's old page: the operator's)
+    if (def == GP_STR_TONE) def = GP_STR_OSC;
+    for (int node = NAV_VOICE; node < NAV_OP0 + NAV_OPS; node++) {
+        int defs[UI_NODE_PAGES];
+        const int n = synth_ui_node_has_page(rack, node) ? ui_node_page_list(rack, node, defs) : 0;
+        for (int i = 0; i < n; i++) if (defs[i] == def) return node;
     }
-    int defs[UI_NODE_PAGES];
-    if (!synth_ui_node_has_page(rack, NAV_VOICE)) return -1;
-    const int n = ui_node_page_list(rack, NAV_VOICE, defs);
-    for (int i = 0; i < n; i++) if (defs[i] == def) return NAV_VOICE;
     return -1;
 }
 static int page_in_list(const rack_t *rack, int node, int def) {
@@ -297,16 +291,15 @@ int ui_module_page_list(const rack_t *rack, int slot, int defs[UI_NODE_PAGES]) {
     return n;
 }
 
-_Static_assert(sizeof str_globals <= UI_NODE_PAGES, "the voice's pages fit a node page's list");
 int ui_node_page_list(const rack_t *rack, int node, int defs[UI_NODE_PAGES]) {
     if (node >= 0 && node < rack->count) return ui_module_page_list(rack, node, defs);
     int n = 0;
-    if (node == NAV_VOICE && synth_type_is_strings(rack->cfg.type))                                            // Strings: its own, AMP ENV
-        for (int d = 0; d < (int)sizeof str_globals; d++) defs[n++] = str_globals[d];
-    else if (node == NAV_VOICE && synth_type_is_input(rack->cfg.type))                                              // Input: its one page
-        for (int d = 0; d < (int)sizeof in_globals; d++) defs[n++] = in_globals[d];
+    if (!synth_ui_node_has_page(rack, node)) return 0;
+    if (synth_type_is_strings(rack->cfg.type))                                                                  // Strings: a page a box (the voices': one for the four)
+        defs[n++] = node == NAV_VOICE ? GP_STR_OSC : node == NAV_OP0 + STR_BOX_LP ? GP_STR_LP : node == NAV_OP0 + STR_BOX_ENV ? GP_AMP_ENV : GP_STR_MULTI;
+    else if (node == NAV_VOICE && synth_type_is_input(rack->cfg.type)) defs[n++] = GP_INPUT;                          // Input: its one page
     else if (node == NAV_VOICE && synth_type_is_fm(rack->cfg.type)) { defs[n++] = GP_FM; defs[n++] = GP_FM_OPS; }   // FM: FM SYNTH, OPERATORS
-    else if (node >= NAV_OP0 && synth_ui_node_has_page(rack, node)) defs[n++] = GP_FM_OP_BASE + node - NAV_OP0;      // ... each operator's own
+    else if (node >= NAV_OP0) defs[n++] = GP_FM_OP_BASE + node - NAV_OP0;                                            // ... each operator's own
     return n;
 }
 
@@ -515,7 +508,7 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->map_mpage = (uint8_t)page_in_list(rack, node, def);       // (SET: scr_node.c turns it into map_set)
     ui->map_set = false; ui->fm_from_list = false;
     ui->map_mpage_id = node >= RACK_MAX ? synth_ui_own_key(node) : rack->slot[node].id;
-    ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (MULTI: Vox)
+    ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (VOICES: the voice's first)
     if (node >= NAV_OP0 && def >= GP_FM_ENV_BASE) ui->row = NODE_ENV_ROW;   // (an old jump slot: the operator's envelope)
     ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);
@@ -583,7 +576,9 @@ void synth_ui_view_step(synth_ui_t *ui, const rack_t *rack, int dir) {
     ui_view_note(ui, rack);
 }
 
-bool ui_on_fm_env(const synth_ui_t *ui) { return ui && ui->in_rack && ui->map_at > NAV_OP0 && ui->row == NODE_ENV_ROW; }
+bool ui_on_env(const synth_ui_t *ui, const page_t *pg) {
+    return ui && ui->in_rack && ui->map_at > NAV_OP0 && ui->row == NODE_ENV_ROW && (pg->graph == GRAPH_FM_OP || pg->graph == GRAPH_AMP_ENV);
+}
 
 bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out) {
     static const uint8_t all[6] = {0, DXG_ALGO, 0, DXG_BRIGHT, DXG_TIME, DXG_FB};          // (R1..R3 as on the map)
@@ -598,7 +593,7 @@ bool fm_page_row(const synth_ui_t *ui, const page_t *pg, int row, fm_row_t *out)
             return true;
         case GRAPH_FM_OP:
             out->op = pg->def - GP_FM_OP_BASE;
-            out->v = row <= 2 && ui_on_fm_env(ui) ? (row == 1 ? DXV_EG_L1 : DXV_EG_T1) + (ui->fm_pt & 3) : of_op[row - 1];
+            out->v = row <= 2 && ui_on_env(ui, pg) ? (row == 1 ? DXV_EG_L1 : DXV_EG_T1) + (ui->fm_pt & 3) : of_op[row - 1];
             return true;
         case GRAPH_FM_OPS:
             out->op = row - 1;

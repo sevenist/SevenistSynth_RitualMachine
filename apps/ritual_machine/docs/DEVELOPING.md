@@ -160,7 +160,7 @@ apps/ritual_machine/
    │  ├─ dx7_factory.c      GENERATED: the 128 factory DX7 patches as dx7_patch_t
    │  ├─ dx7_algos.c/.h     GENERATED: 32 algorithm diagrams (+ operator box positions)
    │  ├─ seq.c/.h           the step sequencer's pattern and settings (pure data; it plays in the engine: engine/core/sequencer.*)
-   │  ├─ synth_params.c/.h  global amp envelope (Strings' AMP ENV page) + the generic LIN/LOG/ENUM parameter table
+   │  ├─ synth_params.c/.h  the Strings voice, its envelope (the ENVELOPE page), the Input + the generic LIN/LOG/ENUM parameter table
    │  └─ sprites.h, module_sprites.h (GENERATED)   1-bit sprites
    ├─ app/               THE APPLICATION, portable plain C like core/: glues input -> bindings -> UI -> data -> audio. Only the platform's main loop and the dev tools include it.
    │  ├─ app.c/.h           app_t, the start, one frame, and the step the main loop calls (it owns the redraw policy)
@@ -237,7 +237,7 @@ That is what lets one generic list renderer show any of them.
   view's pages only (SEQUENCER, SEQ SETUP, PATTERNS). The module pages (`ui_module_page_list`): every rack module has its own (OC: `OSC n` + `OSC n TUNE` + `OSC n DEST`; every modulator (OC, LFO, ENV, EG) has a `... DEST` page with Tgt / Prm / Dpth, set from the map's menu too (Mod to); FL: `FILTER n` + `FILT n ENV`; SA: `SAT n`; LFO: `LFO n`; ENV: `ENV n` + `ENV n CRV` (curves, hold, start); EG: `EG n` (the selected point) + `EG n REL`; RS: `RES n`; FL also has `FILT n CRV`;
   MS: `MOTION n` + `MS n LANE`; SM: `SMP n`, `SMP n LOOP`, `SMP n SLICE`; VL (the note's velocity as a source): `VEL n`; EF (the envelope follower): `FOLLOW n`
   (Atk, Rel, Gain, Dpth) + `FOLLOW n DEST`).
-  FM's voice `FM SYNTH` (Patch, Algo, Vol, Bright, Time, Fb) and `OPERATORS` (the six in a list), each of its operators on the map (ADR-058) `OPn`; Strings' voice its four and `AMP ENV`; the Input's `INPUT`.
+  FM's voice `FM SYNTH` (Patch, Algo, Vol, Bright, Time, Fb) and `OPERATORS` (the six in a list), each of its operators on the map (ADR-058) `OPn`; Strings' boxes (ADR-059) `STRINGS`, `VOICES`, `LOWPASS`, `ENVELOPE`; the Input's `INPUT`.
 - **SOUND tab** (what was GENERAL, ADR-044): **Type** = Modular, FM, Strings (ADR-041; a copy of every voice module per voice), Patch (FM), Voices (**1 = mono**: one real voice, last-note priority; Modular / FM), **Glide** and **Legato** (shown with Voices 1), Vol, Out, **Spk** (built-in loudspeaker: Off, 5..100 % in 5 % steps; ESP32 only, `audio_out_esp32.cpp`: the speaker's LM4871 plays the left DAC channel (`kSpeakerCh`), so the level scales that channel; on the prototype the headphones do not follow it. Off = gain 0 on that channel and the LM4871 shut down: `PIN_SPK_SD` (GPIO 5, its shutdown pin, active high) driven HIGH, LOW when on (`board_speaker_on`; until 2026-10-22 Off pulled it LOW, the LM4871's "on", silent through the gain alone); `[SPK]` on the serial log prints what the pin reads). Only the rows that apply are shown. The default is Modular with 1 voice (mono, ADR-036); the voice count is real: `Engine::load(graph, nvoices)`. Test with `synth_type_is_fm()` / `synth_type_is_rack()` / `synth_config_is_mono()`. Paraphonic is the Para switch on a rack module (RACK tab).
 - **Menu** (Enter): tabs switched with Left/Right on row 0 (the same nine for every synth type since ADR-044). `RACK` (the map: the rack as a graph, the signal down to OUT; UI.md section 7), `SOUND` (the synth's settings; Modular: a file for a rack sampler, its File row opens the sample browser, `scr_browse.c`; FM: the algorithm), `KEYS` ...
   FM: `RACK` (the voice on top, what follows it), `GENERAL`, `ALGORITHM` (Algo, Fb, Op: the operator tree; a push on Op opens that operator's page), `KEYS`, `MODIFIERS` ... The FM patch is edited on the map and its pages (ADR-058; UI.md, "FM's operators on the map"): FM SYNTH, OPERATORS, and a page per operator (its envelope, Lvl, Ratio, Fine, Vel, Key, Fix); every row but Patch can be learned (`MACRO_FM` targets). The FM values are driven by the knobs exactly (`dx7_value_get / set`, 0..1): reading one for the catch never changes it. Structural edits are applied
@@ -332,12 +332,11 @@ A note longer than a step rings over the following ones (16 held at most; the sa
   (`du_pct`); an MS lane may take it too. `rack_graph.cpp`: `mix_dst` names the engine node's Mix, and every built effect (per voice, the
   shared stereo node) and the resonator now register as targets (`tgt[]`). The engines read the cable once a block as a line
   (`ModLine`, framework `core/module.h`), so a fast source is read at the block's end. Tests: `tests/engine/test_mix_targets.cpp`.
-- **Strings MULTI** (2026-11-29): a page of the voice node (`GP_STR_MULTI`, appended to the page defs), not a rack module: the Strings
-  type has no rack slots for its voice. It has no rows (count 0): the node page (scr_node.c) shows its own elements on it instead of the
-  picture and the value rows, Vox (grid row 3) and the table, each copy's cells on grid row 4 + k, columns 0..2, a cell's `arg` its
-  `P_STR_C*` value, placed inside its line by `CELL_BOX`. `node_move` wraps left / right along a line (at a line's end the grid's move
-  would edit the cell); `synth_ui_node_target` gives the focused cell to knobs and macros. The engine side is generic: `Engine::set_voice_mode`'s copies start
-  several voices a key (`VoiceState::copy`); only the Strings voice reads the copy for now (`StrCopies`, a blob: its 16 values are full).
+- **Strings' voices** (2026-11-29, ADR-059): not rack modules, the Strings type has no slots for its voice: `str_params_t`'s `voices`, `mute` and `cp_*[STR_VOX]`
+  (`str_voice_param` gives a value's id, `str_stack_set` the ready-made ones). Their page VOICES (`GP_STR_MULTI`, its old name: the number is in jump slots) has no rows: it is a screen of its
+  own (`scr_voices_screen` in scr_node.c), a cell per value, placed by `vox_layout`. `vox_move` wraps left / right along a line (at a line's end the grid's move would edit the cell);
+  `synth_ui_node_target` gives the focused cell to knobs and macros. The engine side is generic: `Engine::set_voice_mode`'s copies start several voices a key (`VoiceState::copy`); the Strings voice
+  reads the copy (`StrCopies`, a blob: its 16 values are full) and so does `VoiceOut` (`VoicePans`). What modulates the voice: `VS_*` in `rack.h`, `voice_target` in `rack_graph.cpp`.
 - **Gain (GN) and Glitch (GL)** (2026-11-29) are effects (`rack_is_fx`): GN cheap (per voice `T_GAIN_V` before a Para point, `T_GAIN`
   shared), GL shared only (`T_GLITCH`, a one-second buffer in the bulk heap). Their targets: GN's Lvl, GL's Act (on from 50 %: the value
   plus the cable at the block's end) and Mix, all in %. GL's Act is a continuous value (0 .. 1, step 1) so a macro, Learn and the map's

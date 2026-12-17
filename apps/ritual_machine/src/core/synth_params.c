@@ -55,16 +55,19 @@ static const desc_t table[P_COUNT] = {
     [P_STR_LPCUT]      = {{"Cut", 50, 18000, 0, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED}, F(str.lp_cut)},
     [P_STR_LPENV]      = {{"Env", 0, 8, 0, "oct", PARAM_LIN, NULL, 0.25f, 2, PARAM_TEXT_FIXED}, F(str.lp_env)},
     [P_STR_LPKEY]      = {{"Key", 0, 1, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, F(str.lp_key)},
-    [P_STR_FTYPE]      = {{"Typ", 0, FILT_COUNT - 1, 0, "", PARAM_ENUM, filter_names, 1, 0, PARAM_TEXT_FIXED}, F(str.ftype)},
-    [P_STR_FCUT]       = {{"Cut", 20, 18000, 0, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED}, F(str.fcut)},
-    [P_STR_FRES]       = {{"Res", 0.5f, 10, 0, "", PARAM_LIN, NULL, 0.1f, 1, PARAM_TEXT_FIXED}, F(str.fres)},
+    [P_STR_OLD_FTYPE]  = {{"Typ", 0, FILT_COUNT - 1, 0, "", PARAM_ENUM, filter_names, 1, 0, PARAM_TEXT_FIXED}, F(filter_type)},   // (gone: nothing plays these)
+    [P_STR_OLD_FCUT]   = {{"Cut", 20, 18000, 0, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED}, F(cutoff_hz)},
+    [P_STR_OLD_FRES]   = {{"Res", 0.5f, 10, 0, "", PARAM_LIN, NULL, 0.1f, 1, PARAM_TEXT_FIXED}, F(resonance)},
     [P_STR_VOX]        = {{"Vox", 1, 4, 0, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.voices)},
-#define STR_COPY(k, n) /* copy n (2..4) of a key: its offsets */ \
-    [P_STR_C2_PIT + 3 * (k)] = {{"Pit" n, -24, 24, 0, "st", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_pit[k])}, \
-    [P_STR_C2_DET + 3 * (k)] = {{"Det" n, -100, 100, 0, "c", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_det[k])}, \
-    [P_STR_C2_LP + 3 * (k)]  = {{"LP" n, -4, 4, 0, "oct", PARAM_LIN, NULL, 0.25f, 2, PARAM_TEXT_FIXED}, F(str.cp_lp[k])},
-    STR_COPY(0, "2") STR_COPY(1, "3") STR_COPY(2, "4")
-#undef STR_COPY
+    [P_STR_LPVEL]      = {{"Vel", 0, 1, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, F(str.lp_vel)},
+#define STR_VOICE(k, n, pit) /* voice n (1..4) of a key: its offsets (pit: its first id), its level and pan */ \
+    [pit] = {{"Pit" n, -24, 24, 0, "st", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_pit[k])}, \
+    [(pit) + 1] = {{"Det" n, -100, 100, 0, "c", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED}, F(str.cp_det[k])}, \
+    [(pit) + 2] = {{"LP" n, -4, 4, 0, "oct", PARAM_LIN, NULL, 0.25f, 2, PARAM_TEXT_FIXED}, F(str.cp_lp[k])}, \
+    [P_STR_C1_LVL + (k)] = {{"Lvl" n, 0, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED}, F(str.cp_lvl[k])}, \
+    [P_STR_C1_PAN + (k)] = {{"Pan" n, -100, 100, 0, "", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED}, F(str.cp_pan[k])},
+    STR_VOICE(0, "1", P_STR_C1_PIT) STR_VOICE(1, "2", P_STR_C2_PIT) STR_VOICE(2, "3", P_STR_C3_PIT) STR_VOICE(3, "4", P_STR_C4_PIT)
+#undef STR_VOICE
     [P_IN_JACK]        = {{"Jack", 0, 1, 0, "", PARAM_ENUM, in_jack_names, 1, 0, PARAM_TEXT_FIXED}, F(in.jack)},
     [P_IN_GAIN]        = {{"Gain", 0, 24, 0, "dB", PARAM_LIN, NULL, 3, 0, PARAM_TEXT_FIXED}, F(in.gain)},
     [P_IN_CHAN]        = {{"Chan", 0, IN_CH_COUNT - 1, 0, "", PARAM_ENUM, in_chan_names, 1, 0, PARAM_TEXT_FIXED}, F(in.chan)},
@@ -82,9 +85,55 @@ void synth_params_default(synth_params_t *p) {
     p->resonance = 0.7f;
     p->filter_env_amt = 0;
     p->filter_env = (env_params_t){5, 300, 0.0f, 200, 0, 55, 60, 60};
-    p->str = (str_params_t){STRW_SAW_, 1, 0, FILT_LP, 12, 1.0f, 0.5f, 0.5f, 1500, 2.0f, 0.5f, 6000, 0.7f,
-                            1, {0, 12, -12}, {10, -6, 6}, {0, -1, 0.5f}};   // MULTI: one voice a key; set up for 2: a wider pair, an octave up, down
+    p->str = (str_params_t){.wave = STRW_SAW_, .osc = 1, .detune = 12, .mix = 1.0f, .pw = 0.5f, .level = 0.5f, .lp_cut = 1500, .lp_env = 2.0f, .lp_key = 0.5f,
+                            .voices = 1, .cp_pit = {0, 0, 12, -12}, .cp_det = {0, 10, -6, 6}, .cp_lp = {0, 0, -1, 0.5f},   // one voice a key; set up
+                            .cp_lvl = {100, 100, 100, 100}};        // for more: a wider pair, an octave up, one down
     p->in = (in_params_t){0, IN_CH_L, IN_REC_WET, 24, 1.0f};   // In 1, the plug's tip, a dynamic mic's gain (an SM58 on CN3, 2026-11-30)
+}
+
+// A stack's voices: pitch (st), detune (cents), lowpass (octaves), level and pan (%).
+static const struct { const char *name; int n; float v[STR_VOX][STV_COUNT]; } stacks[STR_STACKS] = {
+    {"One",     1, {{0, 0, 0, 100, 0}}},
+    {"Unison",  4, {{0, 0, 0, 100, -40}, {0, 9, 0, 100, 40}, {0, -7, 0, 90, -80}, {0, 14, 0, 90, 80}}},
+    {"Octaves", 4, {{0, 0, 0, 100, -20}, {12, 6, 0.5f, 70, 40}, {-12, -4, -1, 80, 0}, {12, 12, 1, 50, -60}}},
+    {"Sub",     2, {{0, 0, 0, 100, 0}, {-12, -4, -1, 90, 0}}},
+    {"Fifth",   3, {{0, 0, 0, 100, -30}, {7, 5, 0, 70, 30}, {-12, 0, -1, 80, 0}}},
+    {"Organ",   4, {{0, 0, 0, 100, 0}, {12, 0, 0, 70, -30}, {19, 0, 0, 50, 30}, {24, 0, 0, 40, 0}}},
+};
+const char *str_stack_name(int i) { return i >= 0 && i < STR_STACKS ? stacks[i].name : "-"; }
+void str_stack_set(str_params_t *s, int i) {
+    if (i < 0 || i >= STR_STACKS) return;
+    s->voices = (float)stacks[i].n;
+    s->mute = 0;
+    for (int k = 0; k < stacks[i].n; k++) {                         // (the voices it does not use keep their values)
+        const float *v = stacks[i].v[k];
+        s->cp_pit[k] = v[STV_PIT]; s->cp_det[k] = v[STV_DET]; s->cp_lp[k] = v[STV_LP]; s->cp_lvl[k] = v[STV_LVL]; s->cp_pan[k] = v[STV_PAN];
+    }
+}
+int str_stack_now(const str_params_t *s) {
+    for (int i = 0; i < STR_STACKS; i++) {
+        bool same = s->voices == (float)stacks[i].n && !s->mute;
+        for (int k = 0; same && k < stacks[i].n; k++) {
+            const float *v = stacks[i].v[k];
+            same = s->cp_pit[k] == v[STV_PIT] && s->cp_det[k] == v[STV_DET] && s->cp_lp[k] == v[STV_LP] && s->cp_lvl[k] == v[STV_LVL] && s->cp_pan[k] == v[STV_PAN];
+        }
+        if (same) return i;
+    }
+    return -1;
+}
+
+void str_voice_remove(str_params_t *s, int k) {
+    const int n = str_voices(s);
+    if (k < 1 || k >= n) return;
+    float *const val[STV_COUNT] = {s->cp_pit, s->cp_det, s->cp_lp, s->cp_lvl, s->cp_pan};
+    for (int j = 0; j < STV_COUNT; j++) {
+        const float gone = val[j][k];
+        for (int i = k; i + 1 < n; i++) val[j][i] = val[j][i + 1];
+        val[j][n - 1] = gone;
+    }
+    const int low = s->mute & ((1 << k) - 1);
+    s->mute = (uint8_t)(low | ((s->mute >> (k + 1)) << k));
+    s->voices = (float)(n - 1);
 }
 
 bool param_reset(synth_params_t *p, param_id_t id) {
@@ -122,17 +171,29 @@ bool param_is_continuous(param_id_t id) { return pdesc_is_continuous(&table[id].
 
 float param_norm(const synth_params_t *p, param_id_t id) {
     const desc_t *t = &table[id];
-    return pdesc_is_continuous(&t->d) ? pdesc_to_norm(&t->d, get(p, t)) : 0.0f;
+    return pdesc_to_norm(&t->d, get(p, t));
 }
 
 bool param_set_norm(synth_params_t *p, param_id_t id, float n) {
     const desc_t *t = &table[id];
-    return pdesc_is_continuous(&t->d) && put(p, t, pdesc_from_norm(&t->d, n));     // (to the precision shown: whole units stay whole)
+    return put(p, t, pdesc_from_norm(&t->d, n));                    // (to the precision shown: whole units stay whole)
+}
+
+int param_steps(param_id_t id) {
+    const param_desc_t *d = &table[id].d;
+    if (d->curve == PARAM_ENUM) return pdesc_choices(d);
+    const float n = d->curve == PARAM_LIN ? (d->max - d->min) * powf(10.0f, (float)d->decimals) : 0.0f;
+    return n > 0 && n <= 200.5f ? (int)(n + 0.5f) + 1 : 0;
 }
 
 const char *param_label(param_id_t id) { return table[id].d.name; }
 
 void param_format(const synth_params_t *p, param_id_t id, char *out, size_t n) {
     const desc_t *t = &table[id];
+    if (id >= P_STR_C1_PAN && id <= P_STR_C4_PAN) {                 // "L40", "C", "R40"
+        const int v = (int)lroundf(get(p, t));
+        if (v) snprintf(out, n, "%c%d", v < 0 ? 'L' : 'R', v < 0 ? -v : v); else snprintf(out, n, "C");
+        return;
+    }
     pdesc_format(&t->d, get(p, t), out, n);
 }

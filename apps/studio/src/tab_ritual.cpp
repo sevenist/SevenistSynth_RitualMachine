@@ -4,7 +4,8 @@
 //
 //   left     the modules (drag one onto a module: after it, a modulator on it; onto OUT: at the end of the signal; onto the ground: no
 //            cables yet; or double click / Enter: after the selection), then the preset's file block
-//   centre   the general settings, the rack (the graph; FM, Strings and Input: their voice on top), the selection's values and cables
+//   centre   the general settings (the sound's type first), the rack (the graph; FM, Strings and Input: their voice on top, as the board's
+//            boxes: the six operators, a key's voices with their lowpass and envelope), the selection's values and cables
 //   right    the 12 sound macros (3 layers of 4: none held, Shift, Mod on the board; 13..16 are the board's own, not a sound's) and the selected one's destinations
 //
 // The pointer: a click selects (Ctrl: adds or takes away, Shift: a range), a drag on the rack's empty ground selects a zone, the small
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,14 +43,17 @@ constexpr int kLeftW = 152, kMacW = 190;
 constexpr int kGenH = 18, kTileW = 54, kTileH = 38, kGapX = 12, kGapY = 18, kPad = 6;
 constexpr int kCellW = 46, kCellH = 58;
 constexpr int kVoice = 1000, kOut = 1001;                   // the voice (FM, Strings, Input) and OUT as nodes (module ids are 1..253)
+constexpr int kVoiceBox = 1002;                             // ... and the voice's boxes (nav_graph.h NAV_OP0 + k): FM's operators, Strings' voices, STR_BOX_LP, STR_BOX_ENV
+constexpr int kBoxH = 28;                                   // their tiles' height (kTileW wide, less when a row has many)
 std::string g_board_port;                                   // the board's COM port for Send ("" none)
 constexpr int kFileRows = 7;
 constexpr int kFileH = file_block_h(kFileRows, true);
 constexpr int kPalRow = 11;
 
 // The menus (wg_menu_*): one id each.
-enum Menu { M_TILE = 1, M_GROUND, M_KNOB, M_CONNECT, M_MACRO, M_INSERT, M_LANE, M_LANE_VALUE };
+enum Menu { M_TILE = 1, M_GROUND, M_KNOB, M_CONNECT, M_MACRO, M_INSERT, M_LANE, M_LANE_VALUE, M_VOICE };
 // A lane's widgets (a motion sequencer's, in the inspector).
+enum VoicePart { kVoiceMute, kVoiceAdd, kVoiceStack, kVoicePatch };      // the voice inspector's buttons (Add: Remove, when the voice plays; Mute: the lowpass's On)
 enum LanePart { kLaneSteps, kLaneTarget, kLaneDepth, kLaneSmooth, kLaneBipolar, kLaneParts };
 int menu_id(int m) { return WG_ID(F_RM_MENU, m); }
 
@@ -58,7 +63,7 @@ rack_t &RK() { return rm::sound().rack; }
 struct Tile { int id; gui_rect_t r; };
 
 struct Ritual {
-    std::vector<int> sel;                       // module ids (or kVoice alone)
+    std::vector<int> sel;                       // module ids (or kVoice or one of its boxes, alone)
     int primary = 0, anchor = 0;                // the one the inspector shows; the start of a Shift range
     int scroll = 0, pal_scroll = 0, insp_scroll = 0;
     int macro_sel = 0, dest_sel = 0;
@@ -69,12 +74,12 @@ struct Ritual {
     int menu_target = 0;                        // the node a tile menu or the Insert menu is about (a module's id, kVoice, kOut)
     bool insert_after = true;                   // the Insert menu: after the node, or before it
     ctl_target_t menu_knob{};                   // the knob menu's value
-    int menu_knob_slot = -1, menu_knob_i = -1;
     int link_from = 0, link_to = 0;             // the connect menu: module ids (or kVoice / kOut)
     int lane = 0, lane_step = 0;                // a motion sequencer: the lane the menus are about; the step the keys edit, or the last one drawn
     uint32_t seed = 1;
     nav_graph_t graph{};                        // the rack's graph as laid out (nav_place), kept while the rack's shape is the same
     uint32_t layout_key = 0;
+    int box_w[NAV_OPS] = {};                    // ... its voice boxes' widths
     int scrolled_for = 0;                       // the selection the view last followed
     // this frame's layout
     gui_rect_t rack{}, insp{};
@@ -86,13 +91,45 @@ struct Ritual {
     gui_rect_t env_trig_r{};                    // the inspector's Env trig (a Para module; else empty)
     gui_rect_t lane_r[MS_LANES][kLaneParts]{};  // the lanes' widgets (LanePart; a motion sequencer, else empty)
     gui_rect_t pal_r[MOD_TYPE_COUNT]{};
+    gui_rect_t type_r[3]{};                     // the sound type's tabs: Modular, FM, Strings
+    gui_rect_t voice_r[4]{};                    // the voice inspector's buttons (VoicePart; else empty)
 } g;
 
 bool inside(gui_rect_t r, int x, int y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
 int slot_of(int id) { return id > 0 && id < kVoice ? rack_find(&RK(), id) : RACK_NONE; }
 bool has_voice() { return synth_type_has_voice(RK().cfg.type) != 0; }
+bool is_fm() { return synth_type_is_fm(RK().cfg.type); }
+bool is_str() { return synth_type_is_strings(RK().cfg.type); }
+bool has_boxes() { return is_fm() || is_str(); }                // the voice is shown as boxes (the Input's is one tile)
+int box_of(int id) { return id >= kVoiceBox && id < kVoiceBox + NAV_OPS && has_boxes() ? id - kVoiceBox : -1; }    // a node's box, -1: not one
+bool is_voice(int id) { return (id == kVoice && has_voice()) || box_of(id) >= 0; }
+str_params_t &STR() { return rm::sound().params.str; }
+dx7_patch_t &FM() { return RK().cfg.fm; }
+int str_voice_of(int id) { const int b = box_of(id); return is_str() && b < STR_VOX ? b : -1; }      // a box that is a key's voice k (0..3), -1: not one
 // A cable's end in the rack's terms: a slot, RACK_VOICE, RACK_OUT (RACK_NONE: nothing).
-int end_of(int id) { return id == kVoice ? (has_voice() ? RACK_VOICE : RACK_NONE) : id == kOut ? RACK_OUT : slot_of(id); }
+int end_of(int id) { return is_voice(id) ? RACK_VOICE : id == kOut ? RACK_OUT : slot_of(id); }
+// What a modulation goes to (a target's id in the rack): a slot, RACK_VOICE (a voice that takes modulation: FM's, Strings'), RACK_NONE.
+int target_of(int id) { return id ? rack_target(&RK(), id) : RACK_NONE; }
+// The name of value `param` of a target, as its menus say it: "Cutoff"; the voice's with its part: "OP3 Lvl".
+std::string value_name(int to, int param) {
+    const rack_t &r = RK();
+    if (to >= 0) return rack_param_long(static_cast<module_type_t>(r.slot[to].type), param);
+    char part[16];
+    rack_target_name(&r, to, param, part, sizeof part);
+    return std::string(part) + " " + rack_target_param(&r, to, param);
+}
+// The voice's values a modulation can go to (none: it takes no modulation). `node`: kVoice, all of them; a box, its own (one of Strings'
+// voices or its envelope has none of its own: the oscillators', which move every voice).
+std::vector<int> voice_values(int node = kVoice) {
+    std::vector<int> all, own, whole;
+    if (rack_target_takes(&RK(), RACK_VOICE))
+        for (int p = 0; std::strcmp(rack_target_param(&RK(), RACK_VOICE, p), "?"); p++) {                   // ("?": past the last)
+            all.push_back(p);
+            const int b = rack_voice_box(&RK(), p);
+            if (b < 0) whole.push_back(p); else if (b == box_of(node)) own.push_back(p);
+        }
+    return box_of(node) < 0 ? all : own.empty() ? whole : own;
+}
 bool is_sel(int id) { return std::find(g.sel.begin(), g.sel.end(), id) != g.sel.end(); }
 void changed() { rm::preset_dirty = true; }
 
@@ -103,9 +140,9 @@ void toggle_sel(int id) {
     if (it != g.sel.end()) { g.sel.erase(it); if (g.primary == id) g.primary = g.sel.empty() ? 0 : g.sel.back(); }
     else { if (id >= kVoice || (!g.sel.empty() && g.sel[0] >= kVoice)) g.sel.clear(); g.sel.push_back(id); g.primary = g.anchor = id; }
 }
-void tidy_sel() {                               // ids of modules that went (and the voice of a type that has none)
+void tidy_sel() {                               // ids of modules that went (and the voice of a type that has none, its boxes)
     std::vector<int> keep;
-    for (int id : g.sel) if ((id == kVoice && has_voice()) || slot_of(id) != RACK_NONE) keep.push_back(id);
+    for (int id : g.sel) if (is_voice(id) || slot_of(id) != RACK_NONE) keep.push_back(id);
     g.sel = keep;
     if (!is_sel(g.primary)) g.primary = g.sel.empty() ? 0 : g.sel.back();
 }
@@ -125,6 +162,15 @@ void end_name(int end, char *out, int n) {
     else if (end == RACK_VOICE) std::snprintf(out, static_cast<size_t>(n), "%s", synth_type_is_fm(r.cfg.type) ? "FM" : synth_type_is_input(r.cfg.type) ? "IN" : "STR");
     else if (end >= 0 && end < r.count) rack_slot_name(&r, end, out, n);
     else if (n > 0) out[0] = 0;
+}
+
+// A voice node's name: "FM", "OP3", "STR", "V2", "LP", "ENV".
+std::string voice_name(int id) {
+    const int b = box_of(id);
+    char nm[16];
+    if (b < 0) { end_name(RACK_VOICE, nm, sizeof nm); return nm; }
+    if (is_fm()) return "OP" + std::to_string(b + 1);
+    return b == STR_BOX_LP ? "LP" : b == STR_BOX_ENV ? "ENV" : "V" + std::to_string(b + 1);
 }
 
 // Why the rack would refuse `type`.
@@ -152,20 +198,24 @@ bool lane_can(const rack_slot_t &t, int param) {
     return rack_ms_target_ok(static_cast<module_type_t>(t.type), param);
 }
 
-// The values of `slot` a lane can drive.
-std::vector<int> lane_values(int slot) {
+// The values of a target (a slot, RACK_VOICE: those of its node `node`) a lane can drive.
+std::vector<int> lane_values(int to, int node = kVoice) {
+    if (to == RACK_VOICE) return voice_values(node);
     std::vector<int> v;
-    const rack_slot_t &s = RK().slot[slot];
+    if (to < 0) return v;
+    const rack_slot_t &s = RK().slot[to];
     for (int p = 0; p < rack_param_count(static_cast<module_type_t>(s.type)); p++) if (lane_can(s, p)) v.push_back(p);
     return v;
 }
 
-// A lane onto a module's value (`to` RACK_NONE: onto nothing), its depth that unit's default.
+// A target's id: a module's, the voice's, 0 (nothing).
+uint8_t id_of_target(int to) { return static_cast<uint8_t>(to == RACK_VOICE ? RACK_ID_VOICE : to >= 0 ? RK().slot[to].id : 0); }
+
+// A lane onto a target's value (`to` RACK_NONE: onto nothing), its depth that unit's default.
 void lane_onto(ms_lane_t &l, int to, int param) {
-    const rack_slot_t *t = to == RACK_NONE ? nullptr : &RK().slot[to];
-    l.tgt_id = t ? t->id : 0;
-    l.tgt_param = static_cast<uint8_t>(t ? param : 0);
-    if (const depth_unit_t *u = t ? rack_depth_unit(static_cast<module_type_t>(t->type), param) : nullptr) l.depth = u->def;
+    l.tgt_id = id_of_target(to);
+    l.tgt_param = static_cast<uint8_t>(l.tgt_id ? param : 0);
+    if (l.tgt_id) l.depth = rack_target_unit(&RK(), l.tgt_id, param)->def;
 }
 
 // Insert: a module before or after a node (`at`: a module's id, kVoice, kOut; rack_insert_by).
@@ -178,9 +228,9 @@ void insert_new(module_type_t type, int at, bool after) {
     say_added(m, type);
 }
 
-// A new module put by a node (`at`: a module's id, kVoice, kOut; 0: none). Onto an audio module or the voice, a processor goes after it
+// A new module put by a node (`at`: a module's id, kVoice or a box of it, kOut; 0: none). Onto an audio module or the voice, a processor goes after it
 // (between it and all it goes to; with nothing, cabled from it into OUT); onto OUT, at the end of the signal (rack_append); a modulator onto
-// a module modulates its first value; a source onto a module that takes audio feeds it; anywhere else it has no cables yet.
+// a module (or a voice that takes modulation, the box it falls on) modulates its first value; a source onto a module that takes audio feeds it; anywhere else it has no cables yet.
 void place_new(module_type_t type, int at) {
     rack_t &r = RK();
     static rack_t old;
@@ -190,10 +240,10 @@ void place_new(module_type_t type, int at) {
     int m = RACK_NONE;
     if (a == RACK_OUT && proc) m = rack_append(&r, type);
     else if (proc && rack_insert_place(&r, a, true)) m = rack_insert_by(&r, a, true, type);
-    else if (rack_can_target(type) && rack_is_modulator(type) && a >= 0) {
-        if ((m = rack_add(&r, type)) != RACK_NONE) rack_set_target(&r, m, a, 0);   // (refused: no target yet)
-    } else if (type == MOD_MSEQ && a >= 0) {                                       // (its first lane on that module's first value)
-        if ((m = rack_add(&r, type)) != RACK_NONE) if (const std::vector<int> v = lane_values(a); !v.empty()) lane_onto(rack_ms(&r, m)->lane[0], a, v[0]);
+    else if (rack_can_target(type) && rack_is_modulator(type) && rack_target_takes(&r, a)) {
+        if ((m = rack_add(&r, type)) != RACK_NONE) rack_set_target(&r, m, a, a == RACK_VOICE ? voice_values(at)[0] : 0);   // (refused: no target yet)
+    } else if (type == MOD_MSEQ && rack_target_takes(&r, a)) {                     // (its first lane on that target's first value)
+        if ((m = rack_add(&r, type)) != RACK_NONE) if (const std::vector<int> v = lane_values(a, at); !v.empty()) lane_onto(rack_ms(&r, m)->lane[0], a, v[0]);
     } else if (source && a >= 0 && rack_takes_audio(static_cast<module_type_t>(r.slot[a].type))) {
         if ((m = rack_add(&r, type)) != RACK_NONE) rack_audio_connect(&r, m, a, 0);
     } else m = rack_add(&r, type);
@@ -216,13 +266,42 @@ struct Clip {
     std::vector<ms_pattern_t> ms;               // a motion sequencer's pattern (the others: unused)
     std::vector<rack_cable_t> cables;           // the cables out of the copied modules
     std::vector<std::pair<int, int>> outside;   // the modules outside the copy it points at: id, type
+    int sound_type = 0;                         // the sound's type: a voice it modulates is the same one only in that type
 };
 Clip g_clip;
 
+// The clipboard of a voice's box: an operator's values, or one of Strings' voices'.
+struct BoxClip { int type = -1; dx7_op_t op{}; float voice[STV_COUNT] = {}; } g_box_clip;      // type: the sound's it comes from, -1 empty
+bool box_copies(int id) { return is_fm() ? box_of(id) >= 0 : str_voice_of(id) >= 0; }           // a box whose values are copied as one
+bool box_pastes(int id) { return box_copies(id) && g_box_clip.type == RK().cfg.type; }
+void box_copy(int id) {
+    g_box_clip.type = RK().cfg.type;
+    if (is_fm()) g_box_clip.op = FM().op[box_of(id)];
+    else for (int j = 0; j < STV_COUNT; j++) g_box_clip.voice[j] = param_norm(&S().params, str_voice_param(str_voice_of(id), static_cast<str_vox_t>(j)));
+    message("%s copied", voice_name(id).c_str());
+}
+void box_paste(int id) {
+    if (is_fm()) FM().op[box_of(id)] = g_box_clip.op;
+    else for (int j = 0; j < STV_COUNT; j++) param_set_norm(&S().params, str_voice_param(str_voice_of(id), static_cast<str_vox_t>(j)), g_box_clip.voice[j]);
+    changed();
+    message("Pasted on %s", voice_name(id).c_str());
+}
+bool box_muted(int id) { return is_fm() ? FM().mute >> box_of(id) & 1 : str_voice_of(id) >= 0 && STR().mute >> str_voice_of(id) & 1; }
+void box_mute(int id) {
+    const uint8_t bit = static_cast<uint8_t>(1u << box_of(id));
+    if (is_fm()) FM().mute ^= bit; else STR().mute ^= bit;
+    changed();
+}
+// Strings: a key plays up to voice k; voice k (not the first) taken out.
+void voice_add(int k) { STR().voices = static_cast<float>(k + 1); select_only(kVoiceBox + k); changed(); }
+void voice_remove(int k) { str_voice_remove(&STR(), k); select_only(kVoiceBox + std::min(k, str_voices(&STR()) - 1)); changed(); }
+
 void copy_sel() {
+    if (box_copies(g.primary)) { box_copy(g.primary); return; }
     const std::vector<int> ks = sel_slots();
     if (ks.empty()) return;
     Clip c;
+    c.sound_type = RK().cfg.type;
     std::vector<int> ids;
     for (int k : ks) ids.push_back(RK().slot[k].id);
     auto in_copy = [&](int id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
@@ -244,10 +323,12 @@ void copy_sel() {
     message("%d module(s) copied", static_cast<int>(c.slots.size()));
 }
 
-// Pastes the clipboard: new modules with the copy's values. Their targets and cables follow them: between the copies, to OUT, and to a
+// Pastes the clipboard: new modules with the copy's values. Their targets and cables follow them: between the copies, to OUT, to the voice
+// (in a sound of the same type), and to a
 // module outside the copy when one of that number and type is here; each cable through the rack's rules (refused: left out). The pasted
 // modules become the selection.
 void paste() {
+    if (box_pastes(g.primary)) { box_paste(g.primary); return; }
     if (g_clip.slots.empty()) { message("Nothing to paste: copy modules first (Ctrl+C)"); return; }
     rack_t &r = RK();
     std::vector<std::pair<int, int>> map;       // old id -> new id
@@ -263,6 +344,7 @@ void paste() {
     auto remap = [&](int id) -> int {
         if (!id) return 0;
         if (id == RACK_ID_OUT) return id;
+        if (id == RACK_ID_VOICE) return r.cfg.type == g_clip.sound_type && target_of(id) != RACK_NONE ? id : 0;
         for (auto &m : map) if (m.first == id) return m.second;
         for (auto &o : g_clip.outside) {
             if (o.first != id) continue;
@@ -300,6 +382,7 @@ void paste() {
 
 
 void delete_sel() {
+    if (const int k = str_voice_of(g.primary); k > 0 && k < str_voices(&STR())) { voice_remove(k); return; }
     std::vector<int> ks = sel_slots();
     if (ks.empty()) return;
     for (auto it = ks.rbegin(); it != ks.rend(); ++it) rack_delete(&RK(), *it);
@@ -323,7 +406,6 @@ struct KnobSpec {
     char value[24] = {};
     float v = 0, def = 0;
     int steps = 0;
-    int slot = -1, index = -1;                  // a module's value: its slot and index in slot.v[]
 };
 
 uint16_t macro_color(int k) {                   // the board's palette, as RGB565 (core/led_palette.c's colours, approximately)
@@ -345,12 +427,27 @@ int mod_param_of(const rack_t &r, int slot, int i) {
 
 void open_knob_menu(wg_ctx_t &c, const KnobSpec &k) {
     g.menu_knob = k.t;
-    g.menu_knob_slot = k.slot;
-    g.menu_knob_i = k.index;
     wg_menu_open(&c, menu_id(M_KNOB));
 }
 
-bool set_knob(const KnobSpec &k, float v) { return rm::set_target_norm(S(), k.t, v); }
+// What modulates a value: its target (a slot, RACK_VOICE; RACK_NONE: nothing can) and the target's parameter.
+std::pair<int, int> modulated_by(const ctl_target_t &t) {
+    const std::pair<int, int> none{RACK_NONE, 0};
+    if (t.kind == MACRO_MODULE) {
+        const int s = slot_of(t.id), p = s == RACK_NONE ? -1 : mod_param_of(RK(), s, t.prm);
+        return p < 0 ? none : std::pair<int, int>{s, p};
+    }
+    if (t.kind == MACRO_FM && is_fm()) {
+        if (t.id == DX7_GLOBAL_OP) return t.prm == DXG_FB ? std::pair<int, int>{RACK_VOICE, VP_FB} : none;
+        return t.prm == DXV_LEVEL ? std::pair<int, int>{RACK_VOICE, VP_LEVEL1 + t.id} : t.prm == DXV_COARSE ? std::pair<int, int>{RACK_VOICE, VP_RATIO1 + t.id} : none;
+    }
+    if (t.kind != MACRO_GLOBAL || !is_str()) return none;
+    const int p = t.prm == P_STR_DETUNE ? VS_DETUNE : t.prm == P_STR_PW ? VS_PW : t.prm == P_STR_LEVEL ? VS_LEVEL : t.prm == P_STR_LPCUT ? VS_CUT : -1;
+    return p < 0 ? none : std::pair<int, int>{RACK_VOICE, p};
+}
+
+// False: it stays where it was (a value is kept to the digits it shows).
+bool set_knob(const KnobSpec &k, float v) { rm::set_target_norm(S(), k.t, v); return rm::target_norm(S(), k.t) != k.v; }
 
 void assign_macro(int m, const ctl_target_t &t, bool toggle) {
     mac_t &mc = S().ui.macro[m];
@@ -392,7 +489,11 @@ void draw_knob(wg_ctx_t &c, int id, gui_rect_t cell, KnobSpec &k) {
     kd.ndots = nd;
     float v = k.v;
     const int res = wg_knob(&c, id, cell, &v, &kd);
-    if ((res & WG_CHANGED) && set_knob(k, v)) changed();
+    if (res & WG_CHANGED) {
+        bool moved = set_knob(k, v);                // (a detent or a key smaller than the digits shown: as many as move it)
+        for (int n = 2; !moved && c.active != id && n <= 64; n *= 2) moved = set_knob(k, k.v + (v - k.v) * static_cast<float>(n));
+        if (moved) changed();
+    }
     if (res & WG_RING_CHANGED) { g.dest_sel = di; rm::macro_turn(S(), g.macro_sel, sel.pos); changed(); }
     const bool over = inside(cell, in.x, in.y);
     if (over) g.over_knob = true;
@@ -410,30 +511,68 @@ void draw_knob(wg_ctx_t &c, int id, gui_rect_t cell, KnobSpec &k) {
     if (macroable && wg_drop_target(&c, cell, kDndRmMacro, &m)) assign_macro(m, k.t, false);
 }
 
-KnobSpec module_knob(int slot, int i) {
+// The knob of a value, by its target key: a module's, the Strings voice's, FM's. An FM value's default is the blank patch's.
+KnobSpec value_knob(const ctl_target_t &t) {
     KnobSpec k;
-    k.t = ctl_target(MACRO_MODULE, RK().slot[slot].id, i);
-    k.label = rm::module_label(RK(), slot, i);
-    rm::module_format(RK(), slot, i, k.value, sizeof k.value);
-    k.v = rm::module_norm(RK(), slot, i);
-    k.def = rm::module_default_norm(RK(), slot, i);
-    k.steps = rm::module_steps(RK(), slot, i);
-    k.slot = slot;
-    k.index = i;
+    k.t = t;
+    k.label = rm::target_label(S(), t);
+    rm::target_format(S(), t, k.value, sizeof k.value);
+    k.v = rm::target_norm(S(), t);
+    k.steps = rm::target_steps(S(), t);
+    if (t.kind == MACRO_MODULE) k.def = rm::module_default_norm(RK(), slot_of(t.id), t.prm);
+    else {
+        static rm::Sound defs;
+        static bool have = false;
+        if (!have) { synth_params_default(&defs.params); dx7_init(&defs.rack.cfg.fm); have = true; }
+        k.def = rm::target_norm(defs, t);
+    }
     return k;
 }
+KnobSpec module_knob(int slot, int i) { return value_knob(ctl_target(MACRO_MODULE, RK().slot[slot].id, i)); }
 
-KnobSpec global_knob(param_id_t p) {
-    static synth_params_t defs;
-    static bool have = false;
-    if (!have) { synth_params_default(&defs); have = true; }
-    KnobSpec k;
-    k.t = ctl_target(MACRO_GLOBAL, 0, p);
-    k.label = param_label(p);
-    param_format(&S().params, p, k.value, sizeof k.value);
-    k.v = param_norm(&S().params, p);
-    k.def = param_norm(&defs, p);
-    return k;
+// The knobs of a voice node (kVoice, a box): what the inspector shows, and what Random and Init values move.
+std::vector<KnobSpec> voice_knobs(int id) {
+    std::vector<KnobSpec> ks;
+    auto par = [&](std::initializer_list<param_id_t> ps) { for (param_id_t p : ps) ks.push_back(value_knob(ctl_target(MACRO_GLOBAL, 0, p))); };
+    auto fm = [&](int op, std::initializer_list<int> vs) { for (int v : vs) ks.push_back(value_knob(ctl_target(MACRO_FM, op, v))); };
+    const int b = box_of(id);
+    if (is_fm()) {
+        if (b < 0) fm(DX7_GLOBAL_OP, {DXG_ALGO, DXG_FB, DXG_BRIGHT, DXG_TIME});
+        else fm(b, {DXV_LEVEL, DXV_COARSE, DXV_FINE, DXV_FIXED, DXV_VEL, DXV_KEY, DXV_EG_T1, DXV_EG_L1, DXV_EG_T2, DXV_EG_L2, DXV_EG_T3, DXV_EG_L3, DXV_EG_T4, DXV_EG_L4});
+    } else if (is_str()) {
+        if (b < 0) par({P_STR_WAVE, P_STR_OSC, P_STR_DETUNE, P_STR_MIX, P_STR_PW, P_STR_LEVEL, P_STR_VOX});
+        else if (b == STR_BOX_LP) par({P_STR_LPCUT, P_STR_LPENV, P_STR_LPKEY, P_STR_LPVEL});
+        else if (b == STR_BOX_ENV) par({P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R});
+        else if (b < str_voices(&STR())) for (int j = 0; j < STV_COUNT; j++) par({str_voice_param(b, static_cast<str_vox_t>(j))});
+    }
+    return ks;
+}
+
+// Random values for the selection (nothing selected: every module), or a variation of what it has; its values back to their defaults.
+// (A fixed frequency is left alone: an operator that stops following the keys is no sound to try.)
+std::string sel_name(const char *none) { return is_voice(g.primary) ? voice_name(g.primary) : sel_slots().empty() ? none : "the selection"; }
+void random_sel(bool vary) {
+    const uint32_t seed = g.seed++ * 2654435761u;
+    const float amount = vary ? 0.15f : 1.f;
+    if (is_voice(g.primary)) {
+        std::mt19937 rng(seed);
+        std::uniform_real_distribution<float> u(0.f, 1.f);
+        for (const KnobSpec &k : voice_knobs(g.primary))
+            if (k.t.kind != MACRO_FM || k.t.id == DX7_GLOBAL_OP || k.t.prm != DXV_FIXED) set_knob(k, vary ? k.v + (u(rng) * 2.f - 1.f) * amount : u(rng));
+    } else rm::randomize(RK(), sel_slots(), amount, seed);
+    changed();
+    message(vary ? "A variation of %s (Ctrl+Z: back)" : "Random values for %s (Ctrl+Z: back)", sel_name("every module").c_str());
+}
+void fm_blank() { RK().cfg.fm_patch = DX7_INIT; dx7_load_factory(&FM(), DX7_INIT); changed(); message("A blank patch: operator 1 alone, a sine"); }
+void init_sel() {
+    if (is_voice(g.primary)) for (const KnobSpec &k : voice_knobs(g.primary)) set_knob(k, k.def);
+    else {
+        std::vector<int> ks = sel_slots();
+        if (ks.empty()) for (int i = 0; i < RK().count; i++) ks.push_back(i);
+        for (int k : ks) rack_slot_reset(&RK(), k);
+    }
+    changed();
+    message("Values back to their defaults (%s)", sel_name("every module").c_str());
 }
 
 /* ---------------- drawing pieces ---------------- */
@@ -513,7 +652,7 @@ void draw_file(wg_ctx_t &c, gui_rect_t R) {
     fb.title("PRESET", shown, st.edit_what == kEditPresetAs ? kEditPresetAs : kEditPreset);
     if (fb.rename(WG_ID(F_RM_FILE, 0), rm::preset_name, sizeof rm::preset_name, kEditPreset)) changed();
     if (fb.button(WG_ID(F_RM_FILE, 1), "New", 1)) ritual_new();
-    if (c.hot == WG_ID(F_RM_FILE, 1)) wg_set_hint(&c, "Ctrl+N: one oscillator into a filter, the default envelope, no macro (Ctrl+Z brings back what was there)");
+    if (c.hot == WG_ID(F_RM_FILE, 1)) wg_set_hint(&c, "Ctrl+N: a new sound of this type, no macro (Ctrl+Z brings back what was there)");
     fb.next();
     if (fb.button(WG_ID(F_RM_FILE, 2), "Save", 0)) ritual_save();
     if (c.hot == WG_ID(F_RM_FILE, 2)) wg_set_hint(&c, "Ctrl+S: presets/%s.preset on the simulator's card%s", rm::preset_name, rm::card_drive.empty() ? "" : " and on the board's");
@@ -586,20 +725,9 @@ void draw_file(wg_ctx_t &c, gui_rect_t R) {
     }
     fb.next();
     fb.heading("SOUND DESIGN");
-    if (fb.button(WG_ID(F_RM_FILE, 7), "Random", 0)) {
-        const std::vector<int> ks = sel_slots();
-        rm::randomize(RK(), ks, (c.in->mods & WG_MOD_SHIFT) ? 0.15f : 1.f, g.seed++ * 2654435761u);
-        changed();
-        message((c.in->mods & WG_MOD_SHIFT) ? "A variation of %s" : "Random values for %s", ks.empty() ? "every module" : "the selection");
-    }
+    if (fb.button(WG_ID(F_RM_FILE, 7), "Random", 0)) random_sel((c.in->mods & WG_MOD_SHIFT) != 0);
     if (c.hot == WG_ID(F_RM_FILE, 7)) wg_set_hint(&c, "Ctrl+R: random values for the selection (none: every module); Shift / Ctrl+Shift+R: a variation (15 %%)");
-    if (fb.button(WG_ID(F_RM_FILE, 8), "Init values", 1)) {
-        std::vector<int> ks = sel_slots();
-        if (ks.empty()) for (int i = 0; i < RK().count; i++) ks.push_back(i);
-        for (int k : ks) rack_slot_reset(&RK(), k);
-        changed();
-        message("Values back to their defaults (%s)", sel_slots().empty() ? "every module" : "the selection");
-    }
+    if (fb.button(WG_ID(F_RM_FILE, 8), "Init values", 1)) init_sel();
     if (c.hot == WG_ID(F_RM_FILE, 8)) wg_set_hint(&c, "The values of the selection (none: every module) back to a new module's");
     (void)t;
 }
@@ -640,6 +768,65 @@ void insert_menu(wg_ctx_t &c) {
     }
 }
 
+// The items of a node's menu that move its values.
+void value_items(wg_ctx_t &c, int m) {
+    if (wg_menu_item(&c, m, "Random values", "Ctrl+R", true)) random_sel(false);
+    if (wg_menu_item(&c, m, "Vary values", "Ctrl+Shift+R", true)) random_sel(true);
+    if (wg_menu_item(&c, m, "Init values", "", true)) init_sel();
+}
+
+// FM's or Strings' voice, a right click on one of its boxes.
+void voice_menu(wg_ctx_t &c) {
+    const int m = menu_id(M_VOICE);
+    if (!wg_menu_is_open(&c, m)) return;
+    const int id = g.menu_target, b = box_of(id), k = str_voice_of(id);
+    if (!is_voice(id) || !has_boxes()) { wg_menu_close(&c); return; }
+    wg_menu_title(&c, m, (voice_name(id) + (b >= 0 ? "" : is_fm() ? "  the voice" : "  the oscillators")).c_str());
+    if (k >= str_voices(&STR())) {                                  // (a free voice)
+        if (wg_menu_item(&c, m, "Add it", "double click", true)) voice_add(k);
+        return;
+    }
+    if (b < 0 && is_fm() && wg_menu_item(&c, m, "Blank patch", "", true)) fm_blank();
+    if (b < 0 && is_str()) for (int i = 0; i < STR_STACKS; i++) {
+        char lab[32];
+        std::snprintf(lab, sizeof lab, "Stack: %s", str_stack_name(i));
+        if (wg_menu_check(&c, m, lab, "", true, str_stack_now(&STR()) == i)) { str_stack_set(&STR(), i); changed(); }
+    }
+    if (is_str() && b == STR_BOX_LP && wg_menu_check(&c, m, "Lowpass on", "", true, STR().lp_on)) { STR().lp_on ^= 1; changed(); }
+    if (box_copies(id)) {
+        if (wg_menu_check(&c, m, "Mute", "", true, box_muted(id))) box_mute(id);
+        if (wg_menu_item(&c, m, "Copy", "Ctrl+C", true)) box_copy(id);
+        if (wg_menu_item(&c, m, "Paste", "Ctrl+V", box_pastes(id))) box_paste(id);
+        if (k >= 0 && wg_menu_item(&c, m, "Remove", "Del", k > 0)) voice_remove(k);
+    }
+    wg_menu_separator(&c, m);
+    value_items(c, m);
+    if (b >= 0 && !(is_str() && b == STR_BOX_LP)) return;
+    wg_menu_separator(&c, m);                                       // (where the voice's audio leaves it)
+    if (wg_menu_item(&c, m, "Insert after...", "", true)) open_insert(c, kVoice, true, true);
+}
+
+// The sound's type, as tabs: a sound of that type takes this one's place (the one last left in it here, else a new one). Gives the x after them.
+int draw_types(wg_ctx_t &c, gui_rect_t R) {
+    static constexpr int kTypes[] = {SYNTH_MODULAR, SYNTH_FM, SYNTH_STRINGS};
+    int x = R.x;
+    for (int i = 0; i < 3; i++) {
+        const int type = kTypes[i], id = WG_ID(F_RM_GEN, 10 + i);
+        const char *name = synth_type_name(static_cast<synth_type_t>(type));
+        const bool now = RK().cfg.type == type;
+        g.type_r[i] = gui_rect(x, R.y, wg_text_w(&c, name, false) + 18, R.h);
+        x += g.type_r[i].w + 2;
+        if (wg_tab(&c, id, g.type_r[i], name, now) && !now) {
+            rm::set_type(type);
+            select_none();
+            if (has_voice()) select_only(kVoice);
+            message("%s: %s (Ctrl+Z: back)", name, rm::preset_dirty && !std::strcmp(rm::preset_name, "Init") ? "a new sound" : rm::preset_name);
+        }
+        if (c.hot == id) wg_set_hint(&c, "%s: the sound's type. Each type keeps the sound you leave in it", name);
+    }
+    return x;
+}
+
 void tile_menu(wg_ctx_t &c) {
     const int m = menu_id(M_TILE);
     if (!wg_menu_is_open(&c, m)) return;
@@ -659,9 +846,7 @@ void tile_menu(wg_ctx_t &c) {
     if (wg_menu_item(&c, m, "Duplicate", "Ctrl+D", true)) { copy_sel(); paste(); }
     if (wg_menu_item(&c, m, "Delete (keeps the path)", "Del", true)) delete_sel();
     wg_menu_separator(&c, m);
-    if (wg_menu_item(&c, m, "Random values", "Ctrl+R", true)) { rm::randomize(r, sel_slots(), 1.f, g.seed++ * 2654435761u); changed(); }
-    if (wg_menu_item(&c, m, "Vary values", "Ctrl+Shift+R", true)) { rm::randomize(r, sel_slots(), 0.15f, g.seed++ * 2654435761u); changed(); }
-    if (wg_menu_item(&c, m, "Init values", "", true)) { for (int s : sel_slots()) rack_slot_reset(&r, s); changed(); }
+    value_items(c, m);
     wg_menu_separator(&c, m);
     if (rack_can_para(&r, k) && wg_menu_check(&c, m, "Para (once on the voices' sum)", "", true, r.slot[k].para)) {
         if (rack_set_para(&r, k, !r.slot[k].para)) changed(); else message("Para refused: a module after it runs per voice only (a resonator), or no voice bus is left");
@@ -675,30 +860,30 @@ void tile_menu(wg_ctx_t &c) {
 }
 
 // The items of a menu that put lane `lane` of a motion sequencer on one of `to`'s values.
-void lane_value_items(wg_ctx_t &c, int m, int slot, int lane, int to) {
+void lane_value_items(wg_ctx_t &c, int m, int slot, int lane, int to, int node = kVoice) {
     ms_lane_t &l = rack_ms(&RK(), slot)->lane[lane];
-    const rack_slot_t &t = RK().slot[to];
-    for (int p : lane_values(to)) {
-        const char *name = rack_param_long(static_cast<module_type_t>(t.type), p);
-        if (wg_menu_check(&c, m, name, "", true, l.tgt_id == t.id && l.tgt_param == p)) {
+    const char *of = to >= 0 ? rack_type_name(static_cast<module_type_t>(RK().slot[to].type)) : "the voice:";
+    for (int p : lane_values(to, node)) {
+        const std::string name = value_name(to, p);
+        if (wg_menu_check(&c, m, name.c_str(), "", true, l.tgt_id == id_of_target(to) && l.tgt_param == p)) {
             lane_onto(l, to, p);
             changed();
-            message("Lane %d drives %s %s", lane + 1, rack_type_name(static_cast<module_type_t>(t.type)), name);
+            message("Lane %d drives %s %s", lane + 1, of, name.c_str());
         }
     }
 }
 
-// A lane's target, picked: nothing, or a module; then (M_LANE_VALUE) which of its values, when it has several.
+// A lane's target, picked: nothing, a module or a voice that takes modulation; then (M_LANE_VALUE) which of its values, when it has several.
 void lane_menu(wg_ctx_t &c) {
     const bool values = wg_menu_is_open(&c, menu_id(M_LANE_VALUE));
     const int m = menu_id(values ? M_LANE_VALUE : M_LANE);
     if (!wg_menu_is_open(&c, m)) return;
     rack_t &r = RK();
-    const int k = slot_of(g.menu_target), to = slot_of(g.link_to);
-    if (k == RACK_NONE || r.slot[k].type != MOD_MSEQ || (values && to == RACK_NONE)) { wg_menu_close(&c); return; }
+    const int k = slot_of(g.menu_target), to = end_of(g.link_to);
+    if (k == RACK_NONE || r.slot[k].type != MOD_MSEQ || (values && !rack_target_takes(&r, to))) { wg_menu_close(&c); return; }
     char nm[16], lab[48];
     if (values) {
-        rack_slot_name(&r, to, nm, sizeof nm);
+        end_name(to, nm, sizeof nm);
         std::snprintf(lab, sizeof lab, "LANE %d DRIVES %s", g.lane + 1, nm);
         wg_menu_title(&c, m, lab);
         lane_value_items(c, m, k, g.lane, to);
@@ -711,6 +896,17 @@ void lane_menu(wg_ctx_t &c) {
     wg_menu_separator(&c, m);
     bool part[RACK_MAX];
     rack_voice_part(&r, part);                                     // (FM, Strings, Input: the modules that do not play)
+    auto pick_value = [&](int id) {                                // the second menu, over this one
+        const gui_rect_t was = c.menu_r;
+        g.link_to = id;
+        wg_menu_open(&c, menu_id(M_LANE_VALUE));
+        c.menu_r = gui_rect(was.x + 12, was.y + 12, 0, 0);
+    };
+    if (rack_target_takes(&r, RACK_VOICE)) {
+        end_name(RACK_VOICE, nm, sizeof nm);
+        std::snprintf(lab, sizeof lab, "%s, the voice...", nm);
+        if (wg_menu_check(&c, m, lab, "", true, l.tgt_id == RACK_ID_VOICE)) { pick_value(kVoice); return; }
+    }
     for (int i = 0; i < r.count; i++) {
         const std::vector<int> v = lane_values(i);
         if (v.empty() || part[i]) continue;
@@ -720,28 +916,25 @@ void lane_menu(wg_ctx_t &c) {
         else std::snprintf(lab, sizeof lab, "%s %s...", nm, rack_type_name(tt));
         if (!wg_menu_check(&c, m, lab, "", true, l.tgt_id == r.slot[i].id)) continue;
         if (v.size() == 1) { lane_onto(l, i, v[0]); changed(); continue; }
-        const gui_rect_t was = c.menu_r;
-        g.link_to = r.slot[i].id;
-        wg_menu_open(&c, menu_id(M_LANE_VALUE));
-        c.menu_r = gui_rect(was.x + 12, was.y + 12, 0, 0);
+        pick_value(r.slot[i].id);
         return;
     }
 }
 
-// A cable's menu: what `from` (a module or the voice) can drive in `to` (a module or OUT): its audio into an input (a Mixer: one of
+// A cable's menu: what `from` (a module or the voice) can drive in `to` (a module, OUT, or a voice that takes modulation): its audio into an input (a Mixer: one of
 // four), a modulation of one of its values (a drop of its handle on it).
 void connect_menu(wg_ctx_t &c) {
     const int m = menu_id(M_CONNECT);
     if (!wg_menu_is_open(&c, m)) return;
     rack_t &r = RK();
     const int a = end_of(g.link_from), b = end_of(g.link_to);
-    if (a == RACK_NONE || a == RACK_OUT || b == RACK_NONE || b == RACK_VOICE) { wg_menu_close(&c); return; }
+    if (a == RACK_NONE || a == RACK_OUT || b == RACK_NONE || (b == RACK_VOICE && !rack_target_takes(&r, b))) { wg_menu_close(&c); return; }
     char na[16], nb[16], title[48], why[48];
     end_name(a, na, sizeof na);
     end_name(b, nb, sizeof nb);
     std::snprintf(title, sizeof title, "%s into %s", na, nb);
     wg_menu_title(&c, m, title);
-    if (a == RACK_VOICE || rack_slot_is_audio(&r, a)) {
+    if (b != RACK_VOICE && (a == RACK_VOICE || rack_slot_is_audio(&r, a))) {
         static rack_t probe;                                       // (the voice: as when its routes are its own cables)
         probe = r;
         if (a == RACK_VOICE) rack_voice_own(&probe);
@@ -758,24 +951,25 @@ void connect_menu(wg_ctx_t &c) {
             if (!ok) break;                                        // (one reason is enough)
         }
     }
-    if (a >= 0 && b >= 0 && r.slot[a].type == MOD_MSEQ) {           // a motion sequencer: its first free lane
+    if (a >= 0 && b != RACK_OUT && r.slot[a].type == MOD_MSEQ) {    // a motion sequencer: its first free lane
         const ms_lane_t *l = rack_ms(&r, a)->lane;
         int free = 0;
         while (free < MS_LANES && l[free].tgt_id) free++;
         if (free == MS_LANES) wg_menu_item(&c, m, "Its 4 lanes are taken", "", false);
         else if (lane_values(b).empty()) wg_menu_item(&c, m, "It has no value a lane can drive", "", false);
-        else lane_value_items(c, m, a, free, b);
+        else lane_value_items(c, m, a, free, b, g.link_to);
     }
-    if (a >= 0 && b >= 0 && rack_can_target(static_cast<module_type_t>(r.slot[a].type))) {
+    else if (a >= 0 && (b == RACK_VOICE || (b >= 0 && rack_can_target(static_cast<module_type_t>(r.slot[a].type))))) {
         const bool ok = rack_mod_can(&r, a, b, why, sizeof why);
         if (!ok) wg_menu_item(&c, m, why, "", false);
-        const module_type_t tt = static_cast<module_type_t>(r.slot[b].type);
-        for (int p = 0; ok && p < rack_param_count(tt); p++) {
-            char lab[40];
-            std::snprintf(lab, sizeof lab, "Modulate %s", rack_param_long(tt, p));
-            if (wg_menu_item(&c, m, lab, rack_param_name(tt, p), rack_depth_unit(tt, p) != nullptr) && rack_mod_connect(&r, a, b, p)) {
+        std::vector<int> params = voice_values(g.link_to);
+        if (b >= 0) { params.clear(); for (int p = 0; p < rack_param_count(static_cast<module_type_t>(r.slot[b].type)); p++) params.push_back(p); }
+        if (ok) for (int p : params) {
+            const std::string name = value_name(b, p), lab = "Modulate " + name;
+            const bool takes = b == RACK_VOICE || rack_depth_unit(static_cast<module_type_t>(r.slot[b].type), p) != nullptr;
+            if (wg_menu_item(&c, m, lab.c_str(), b == RACK_VOICE ? "" : rack_target_param(&r, b, p), takes) && rack_mod_connect(&r, a, b, p)) {
                 changed();
-                message("%s modulates %s %s: its depth on %s's values", na, nb, rack_param_long(tt, p), na);
+                message("%s modulates %s: its depth on %s's values", na, (b == RACK_VOICE ? name : nb + (" " + name)).c_str(), na);
             }
         }
     }
@@ -864,11 +1058,10 @@ void draw_general(wg_ctx_t &c, gui_rect_t R) {
     const wg_theme_t &t = c.theme;
     rack_t &r = RK();
     wg_fill(&c, R, t.panel);
-    const char *type = synth_type_name(static_cast<synth_type_t>(r.cfg.type));
-    wg_text(&c, R.x + 6, R.y + 13, type, synth_type_is_rack(r.cfg.type) ? t.accent : t.warn);
-    int x = R.x + 12 + wg_text_w(&c, type, false);
+    int x = draw_types(c, gui_rect(R.x + 4, R.y + 2, 0, R.h - 4)) + 6;
     static const cfg_param_id_t ids[] = {CFGP_VOICES, CFGP_GLIDE, CFGP_LEGATO};
-    for (int i = 0; i < 3; i++) {
+    const int shown = R.w >= 580 || synth_config_is_mono(&r.cfg) ? 3 : 1;   // (a narrow window: the CPU bar before Glide and Legato, which do nothing in poly)
+    for (int i = 0; i < shown; i++) {
         char v[24], text[40];
         synth_config_format(&r.cfg, ids[i], v, sizeof v);
         std::snprintf(text, sizeof text, "%s %s", synth_config_label(ids[i]), v);
@@ -880,8 +1073,6 @@ void draw_general(wg_ctx_t &c, gui_rect_t R) {
     }
     const int cpu_w = std::min(330, R.x + R.w - x - 8);           // the CPU bar at the right end
     if (cpu_w >= 120) draw_cpu(c, gui_rect(R.x + R.w - cpu_w - 4, R.y + 3, cpu_w, R.h - 6));
-    if (has_voice() && x + 4 + 360 < R.x + R.w - cpu_w - 8)
-        wg_text_small(&c, x + 4, R.y + 12, "the voice's own values are edited on the board; what follows it, here", t.warn);
 }
 
 // The layout's key: the graph's shape and the width (the same shape keeps its picture: nav_place is not redone each frame).
@@ -890,12 +1081,73 @@ uint32_t layout_key(const nav_graph_t &gr, int w) {
     auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
     mix(static_cast<uint32_t>(w));
     for (const nav_node_t &n : gr.node) mix(static_cast<uint32_t>(n.kind) | static_cast<uint32_t>(n.col & 0xFF) << 8 | static_cast<uint32_t>(n.depth & 0xFF) << 16);
-    for (int e = 0; e < gr.n_edges; e++) mix(static_cast<uint32_t>(gr.edge[e].from & 0xFF) | static_cast<uint32_t>(gr.edge[e].to & 0xFF) << 8 | gr.edge[e].kind << 16);
+    for (int e = 0; e < gr.n_edges; e++) mix(static_cast<uint32_t>(gr.edge[e].from & 0xFF) | static_cast<uint32_t>(gr.edge[e].to & 0xFF) << 8 | gr.edge[e].kind << 16 | static_cast<uint32_t>(gr.edge[e].op) << 24);
+    mix(has_boxes() ? static_cast<uint32_t>(RK().cfg.type) << 8 | static_cast<uint32_t>(is_fm() ? FM().algorithm : str_voices(&STR())) : 0u);
     return h ? h : 1;
 }
 
-// A node's selection id: a module's id, kVoice, kOut.
-int node_id(const rack_t &r, int node) { return node < RACK_MAX ? (node < r.count ? r.slot[node].id : 0) : node == NAV_VOICE ? kVoice : node == NAV_OUT ? kOut : 0; }
+// FM's operators, Strings' voices: the voice's tile (nav_place put it on top) becomes the block of its boxes (nav_add_ops). What was beside
+// it, the modulators, stands in columns at the block's right; the rest goes down under it.
+void place_voice(nav_graph_t &gr, int w) {
+    nav_ops_t o;
+    auto block = [&](int room) {                                   // (room 0: as wide as it needs)
+        if (is_fm()) nav_ops_place(&o, FM().algorithm, room, kTileW, kBoxH, 8, 14); else nav_str_place(&o, room, kTileW, kBoxH, 8, 14);
+    };
+    block(0);
+    std::vector<int> beside;
+    for (int i = 0; i < RACK_MAX; i++) if (gr.node[i].kind && gr.node[i].y == 0) beside.push_back(i);
+    std::sort(beside.begin(), beside.end(), [&](int a, int b) { return gr.node[a].x < gr.node[b].x; });
+    const int high = o.up + kBoxH / 2, per = std::max(1, (high + kGapY) / (kTileH + kGapY));
+    const int side = (static_cast<int>(beside.size()) + per - 1) / per * (kTileW + kGapX);
+    if (2 * o.half + side > w) block(std::max(STR_VOX * 24, w - side));
+    const int cx = std::max<int>(o.half, std::min(gr.node[NAV_VOICE].x + kTileW / 2, w - side - o.half));
+    for (nav_node_t &n : gr.node) if (n.kind && n.y > 0) n.y = static_cast<int16_t>(n.y + high - kTileH);
+    for (size_t k = 0; k < beside.size(); k++) {
+        nav_node_t &n = gr.node[beside[k]];
+        n.x = static_cast<int16_t>(cx + o.half + kGapX + static_cast<int>(k) / per * (kTileW + kGapX));
+        n.y = static_cast<int16_t>(static_cast<int>(k) % per * (kTileH + kGapY));
+    }
+    nav_add_ops(&gr, &RK(), &o, is_str() ? str_voices(&STR()) : 0, static_cast<float>(cx), static_cast<float>(o.up), kTileW, kBoxH);
+    gr.height += high - kTileH;
+    for (int k = 0; k < NAV_OPS; k++) g.box_w[k] = o.wide[k];
+}
+
+// A node's selection id: a module's id, kVoice or a box of it, kOut.
+int node_id(const rack_t &r, int node) {
+    if (node < RACK_MAX) return node < r.count ? r.slot[node].id : 0;
+    return node == NAV_VOICE ? kVoice : node == NAV_OUT ? kOut : node >= NAV_OP0 && node < NAV_OP0 + NAV_OPS ? kVoiceBox + node - NAV_OP0 : 0;
+}
+
+constexpr uint16_t kGreen = CANVAS_HEX(0x7BD88F), kViolet = CANVAS_HEX(0xC79BFF);
+
+// A voice node's colour: green what is heard, violet what modulates (an FM operator, an envelope), grey what does not play.
+uint16_t voice_color(const wg_theme_t &t, int id) {
+    const int b = box_of(id);
+    if (b < 0) return kGreen;
+    if (box_muted(id)) return t.dim;
+    if (is_fm()) return dx7_is_carrier(&FM(), b) ? kGreen : kViolet;
+    return b == STR_BOX_ENV ? kViolet : b == STR_BOX_LP ? (STR().lp_on ? t.accent : t.dim) : b < str_voices(&STR()) ? kGreen : t.line;
+}
+
+// A voice node's line under its name: what it is set to.
+std::string voice_line(int id) {
+    const int b = box_of(id);
+    char a[24], s[48];
+    if (is_fm()) {
+        if (b < 0) std::snprintf(s, sizeof s, "algo %d", FM().algorithm);
+        else if (FM().mute >> b & 1) std::snprintf(s, sizeof s, "muted");
+        else { dx7_value_format(&FM(), b, FM().op[b].fixed_hz > 0 ? DXV_FIXED : DXV_COARSE, a, sizeof a); std::snprintf(s, sizeof s, "%d %s%s", FM().op[b].level, FM().op[b].fixed_hz > 0 ? "" : "x", a); }
+    } else if (is_str()) {
+        const synth_params_t &p = S().params;
+        if (b < 0) { param_format(&p, P_STR_WAVE, s, sizeof s); }
+        else if (b == STR_BOX_LP) { param_format(&p, P_STR_LPCUT, a, sizeof a); std::snprintf(s, sizeof s, "%s", STR().lp_on ? a : "off"); }
+        else if (b == STR_BOX_ENV) param_format(&p, P_AMP_A, s, sizeof s);
+        else if (b >= str_voices(&STR())) std::snprintf(s, sizeof s, "+");
+        else if (box_muted(id)) std::snprintf(s, sizeof s, "muted");
+        else std::snprintf(s, sizeof s, "%+.0f %.0f%%", static_cast<double>(STR().cp_pit[b]), static_cast<double>(STR().cp_lvl[b]));
+    } else std::snprintf(s, sizeof s, "the input");
+    return s;
+}
 
 void draw_rack(wg_ctx_t &c, gui_rect_t R) {
     const wg_theme_t &t = c.theme;
@@ -912,6 +1164,7 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
     if (key != g.layout_key) {
         const nav_metrics_t mt{R.w - 2 * kPad, kTileW, kTileH, kGapX, kGapY};
         nav_place(&gr, &mt);
+        if (has_boxes()) place_voice(gr, mt.w);
         g.graph = gr;
         g.layout_key = key;
     }
@@ -935,7 +1188,9 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         if (G.node[i].kind == NODE_NONE || G.node[i].kind == NODE_PLUS) continue;
         const int id = node_id(r, i);
         if (!id) continue;
-        node_r[i] = gui_rect(R.x + kPad + G.node[i].x, R.y + kPad + G.node[i].y - g.scroll, kTileW, kTileH);
+        const bool box = has_boxes() && is_voice(id);
+        const int tw = i >= NAV_OP0 ? g.box_w[i - NAV_OP0] : kTileW;
+        node_r[i] = gui_rect(R.x + kPad + G.node[i].x + (kTileW - tw) / 2, R.y + kPad + G.node[i].y - g.scroll, tw, box ? kBoxH : kTileH);
         g.tiles.push_back({id, node_r[i]});
     }
     auto shown = [&](gui_rect_t a) { return a.w > 0 && a.y >= R.y && a.y + a.h <= R.y + R.h; };
@@ -962,9 +1217,13 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
     for (int e = 0; e < G.n_edges; e++) {
         const nav_edge_t &ed = G.edge[e];
         const gui_rect_t a = node_r[ed.from], b = node_r[ed.to];
-        if (!a.w || !b.w) continue;
+        if (!a.w || !b.w || !nav_edge_shown(&G, &ed)) continue;
         const bool lit = is_sel(node_id(r, ed.from)) || is_sel(node_id(r, ed.to));
-        if (ed.kind == EDGE_AUDIO) {
+        if (ed.from == ed.to) {                                    // (an operator's feedback: a loop at its right)
+            const uint16_t col = lit ? t.text : t.line;
+            const int x0 = a.x + a.w, x1 = x0 + 4, y0 = a.y + 5, y1 = a.y + a.h - 6;
+            clip_line(x0, y0, x1, y0, col); clip_line(x1, y0, x1, y1, col); clip_line(x1, y1, x0, y1, col);
+        } else if (ed.kind == EDGE_AUDIO) {
             const uint16_t col = lit ? t.text : t.line;
             const int x0 = a.x + a.w / 2, y0 = a.y + a.h, x1 = b.x + b.w / 2, y1 = b.y > a.y ? b.y - 1 : b.y + b.h;
             clip_line(x0, y0, x1, y1, col);
@@ -991,12 +1250,14 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         const int nid = node_id(r, i);
         const int id = WG_ID(F_RM_TILE, nid);
         if (!shown(tr)) { if (nid != kOut) wg_focusable(&c, id); continue; }
-        const bool is_out = nid == kOut, is_voice = nid == kVoice;
-        const int k = is_out || is_voice ? RACK_NONE : slot_of(nid);
+        const bool is_out = nid == kOut, voice = is_voice(nid);
+        const int k = is_out || voice ? RACK_NONE : slot_of(nid);
         const module_type_t type = k != RACK_NONE ? static_cast<module_type_t>(r.slot[k].type) : MOD_TYPE_COUNT;
-        const uint16_t col = is_out ? t.dim : is_voice ? CANVAS_HEX(0x7BD88F) : tile_color(t, type);
+        const uint16_t col = is_out ? t.dim : voice ? voice_color(t, nid) : tile_color(t, type);
         const bool was = c.active == id;
-        const bool handle = !is_out;
+        const int box = box_of(nid), vox = str_voice_of(nid);
+        const bool free_voice = vox >= str_voices(&STR());
+        const bool handle = !is_out && (box < 0 || (is_fm() ? dx7_is_carrier(&FM(), box) : box == STR_BOX_LP));      // (a box: where the voice's audio leaves it)
         const gui_rect_t h = gui_rect(tr.x + tr.w - 7, tr.y + tr.h - 9, 6, 6);  // its cable handle (it takes the press first)
         const int hid = WG_ID(F_RM_OUT, nid);
         if (handle) wg_behavior(&c, hid, h, false);
@@ -1005,11 +1266,17 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         if (c.active == id && (in.pressed & WG_BTN_LEFT)) wg_set_focus(&c, 0);          // (the arrows walk the nodes again)
         const bool hot = c.hot == id && !hhot, sel = is_sel(nid);
         const bool drop_here = (type_drag || cable_drag) && inside(tr, in.x, in.y);
-        wg_fill(&c, tr, sel ? wg_mix(t.panel2, col, 70) : (hot || drop_here ? t.line : (is_out ? t.panel : t.panel2)));
+        wg_fill(&c, tr, sel ? wg_mix(t.panel2, free_voice ? t.dim : col, 70) : (hot || drop_here ? t.line : free_voice ? t.bg : (is_out ? t.panel : t.panel2)));
         wg_frame(&c, tr, drop_here ? t.accent : sel ? col : (k != RACK_NONE && rack_slot_is_shared(&r, k) ? wg_mix(t.line, col, 90) : t.line));
         if (nid == g.primary) wg_frame(&c, gui_inset(tr, -1), col);
         char nm[16], sub[24] = "";
-        if (k != RACK_NONE) {
+        if (voice && has_boxes()) {
+            std::snprintf(nm, sizeof nm, "%s", voice_name(nid).c_str());
+            wg_text(&c, tr.x + 4, tr.y + 12, nm, free_voice ? t.dim : col);
+            std::string s = voice_line(nid);
+            while (s.size() > 1 && wg_text_w(&c, s.c_str(), true) > tr.w - 6) s.pop_back();
+            wg_text_small(&c, tr.x + 4, tr.y + 22, s.c_str(), free_voice || col == t.dim ? t.dim : t.text);
+        } else if (k != RACK_NONE) {
             const rack_slot_t &s = r.slot[k];
             rack_slot_name(&r, k, nm, sizeof nm);
             const param_desc_t *d0 = rack_mparam_desc(type, 0);        // its main choice when it has one (a wave, a filter type), else its kind
@@ -1019,9 +1286,9 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
             wg_text(&c, tr.x + 4, tr.y + 12, nm, col);
             wg_text_small(&c, tr.x + 4, tr.y + 22, sub, t.text);
             if (s.tgt_id && rack_can_target(type)) {
-                const int tk = slot_of(s.tgt_id);
+                const int tk = target_of(s.tgt_id);
                 char tn[16];
-                if (tk != RACK_NONE) { rack_slot_name(&r, tk, tn, sizeof tn); std::snprintf(sub, sizeof sub, ">%s %s", tn, rack_param_name(static_cast<module_type_t>(r.slot[tk].type), s.tgt_param)); }
+                if (tk != RACK_NONE) { rack_target_name(&r, tk, s.tgt_param, tn, sizeof tn); std::snprintf(sub, sizeof sub, ">%s %s", tn, rack_target_param(&r, tk, s.tgt_param)); }
                 else std::snprintf(sub, sizeof sub, "> --");
                 wg_text_small(&c, tr.x + 4, tr.y + 32, sub, t.dim);
             } else if (rack_slot_is_audio(&r, k) && rack_slot_is_shared(&r, k)) {
@@ -1030,7 +1297,7 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         } else {
             end_name(is_out ? RACK_OUT : RACK_VOICE, nm, sizeof nm);
             wg_text(&c, tr.x + 4, tr.y + 12, nm, col);
-            wg_text_small(&c, tr.x + 4, tr.y + 22, is_out ? "master" : synth_type_is_input(r.cfg.type) ? "the input" : "its voices", t.text);
+            wg_text_small(&c, tr.x + 4, tr.y + 22, is_out ? "master" : "the input", t.text);
         }
         if (handle) {
             wg_fill(&c, h, hhot ? t.text : col);
@@ -1040,7 +1307,7 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
         // the pointer on the node
         if (!is_out) {
             if (was && (in.released & WG_BTN_LEFT) && inside(tr, in.x, in.y) && c.dnd_kind == WG_DND_NONE) {
-                if (is_voice) select_only(nid);
+                if (voice) select_only(nid);
                 else if (in.mods & WG_MOD_CTRL) toggle_sel(nid);
                 else if (in.mods & WG_MOD_SHIFT) {                      // a range, in slot order, from the anchor
                     const int a = slot_of(g.anchor);
@@ -1053,24 +1320,31 @@ void draw_rack(wg_ctx_t &c, gui_rect_t R) {
                 } else select_only(nid);
             }
             if (c.active == id && (in.pressed & WG_BTN_LEFT) && !is_sel(nid) && !(in.mods & (WG_MOD_CTRL | WG_MOD_SHIFT))) select_only(nid);
+            if (c.active == id && in.double_click && free_voice) voice_add(vox);
         }
         if (inside(tr, in.x, in.y) && (in.pressed & WG_BTN_RIGHT)) {
             if (k != RACK_NONE) {
                 if (!is_sel(nid)) select_only(nid);
                 g.menu_target = nid;
                 wg_menu_open(&c, menu_id(M_TILE));
-            } else open_insert(c, nid, is_voice, false);                      // OUT: Insert before it; the voice: after it
+            } else if (voice && has_boxes()) {
+                select_only(nid);
+                g.menu_target = nid;
+                wg_menu_open(&c, menu_id(M_VOICE));
+            } else open_insert(c, nid, voice, false);                         // OUT: Insert before it; the input: after it
         }
         if (hot) {
             char d[64];
             if (k != RACK_NONE) {
                 rack_describe(&r, k, d, sizeof d);
                 wg_set_hint(&c, "%s  click: select (Ctrl adds, Shift a range), right click: menu; a module dropped on it goes after it", d);
-            } else wg_set_hint(&c, is_out ? "OUT, the master: a module dropped here goes at the end of the signal; right click: Insert before it"
-                                          : "The voice: click for its cables; a module dropped on it goes after it; right click: Insert after it");
+            } else if (free_voice) wg_set_hint(&c, "Voice %d: not played. Double click: a key plays %d voices", vox + 1, vox + 1);
+            else if (is_out) wg_set_hint(&c, "OUT, the master: a module dropped here goes at the end of the signal; right click: Insert before it");
+            else if (has_boxes()) wg_set_hint(&c, "%s: click for its values, right click: menu; a module dropped on it goes after the voice, a modulator modulates it", voice_name(nid).c_str());
+            else wg_set_hint(&c, "The input: click for its cables; a module dropped on it goes after it; right click: Insert after it");
         }
         int v;
-        if (!is_voice && wg_drop_target(&c, tr, kDndRmOut, &v) && v != nid) {
+        if ((!voice || rack_target_takes(&r, RACK_VOICE)) && wg_drop_target(&c, tr, kDndRmOut, &v) && v != nid) {
             g.link_from = v;
             g.link_to = nid;
             wg_menu_open(&c, menu_id(M_CONNECT));
@@ -1128,13 +1402,8 @@ void knob_menu(wg_ctx_t &c) {
     const int m = menu_id(M_KNOB);
     if (!wg_menu_is_open(&c, m)) return;
     rack_t &r = RK();
-    KnobSpec k;
-    if (g.menu_knob.kind == MACRO_MODULE) {
-        const int s = slot_of(g.menu_knob.id);
-        if (s == RACK_NONE) { wg_menu_close(&c); return; }
-        k = module_knob(s, g.menu_knob.prm);
-    } else if (g.menu_knob.kind == MACRO_GLOBAL) k = global_knob(static_cast<param_id_t>(g.menu_knob.prm));
-    else { wg_menu_close(&c); return; }
+    if (rm::target_norm(S(), g.menu_knob) < 0) { wg_menu_close(&c); return; }
+    const KnobSpec k = value_knob(g.menu_knob);
     char title[48];
     std::snprintf(title, sizeof title, "%s  %s", k.label, k.value);
     wg_menu_title(&c, m, title);
@@ -1153,30 +1422,29 @@ void knob_menu(wg_ctx_t &c) {
         std::snprintf(lab, sizeof lab, "Remove from M%d", q + 1);
         if (wg_menu_item(&c, m, lab, "", true)) assign_macro(q, k.t, true);
     }
-    if (k.t.kind != MACRO_MODULE || k.slot < 0) return;
-    const int p = mod_param_of(r, k.slot, k.index);
-    if (p < 0) return;
-    const module_type_t tt = static_cast<module_type_t>(r.slot[k.slot].type);
+    const auto [to, p] = modulated_by(k.t);
+    if (to == RACK_NONE) return;
+    const std::string what = value_name(to, p);
     wg_menu_separator(&c, m);
-    std::snprintf(lab, sizeof lab, "MODULATE %s WITH", rack_param_long(tt, p));
+    std::snprintf(lab, sizeof lab, "MODULATE %s WITH", what.c_str());
     wg_menu_title(&c, m, lab);
-    const int target_id = r.slot[k.slot].id;
+    const int target_id = id_of_target(to);
     for (int i = 0; i < r.count; i++) {
-        if (i == k.slot || !rack_can_target(static_cast<module_type_t>(r.slot[i].type)) || !rack_is_modulator(static_cast<module_type_t>(r.slot[i].type))) continue;
+        if (i == to || !rack_can_target(static_cast<module_type_t>(r.slot[i].type)) || !rack_is_modulator(static_cast<module_type_t>(r.slot[i].type))) continue;
         char nm[16];
         rack_slot_name(&r, i, nm, sizeof nm);
         std::snprintf(lab, sizeof lab, "%s %s", nm, rack_type_name(static_cast<module_type_t>(r.slot[i].type)));
-        if (wg_menu_item(&c, m, lab, "", rack_mod_can(&r, i, k.slot, nullptr, 0)) && rack_mod_connect(&r, i, rack_find(&r, target_id), p)) changed();
+        if (wg_menu_item(&c, m, lab, "", rack_mod_can(&r, i, to, nullptr, 0)) && rack_mod_connect(&r, i, to, p)) changed();
     }
     for (module_type_t nt : {MOD_LFO, MOD_ENV}) {
         std::snprintf(lab, sizeof lab, "A new %s", rack_type_name(nt));
         if (wg_menu_item(&c, m, lab, "", rack_can_insert(&r, r.count, 0, nt))) {
-            const int mk = rack_add(&r, nt), tk = rack_find(&r, target_id);
+            const int mk = rack_add(&r, nt), tk = target_of(target_id);
             if (mk != RACK_NONE) {
                 rack_mod_connect(&r, mk, tk, p);
                 select_only(r.slot[mk].id);
                 changed();
-                message("A new %s modulates %s: its values below", rack_type_name(nt), rack_param_long(tt, p));
+                message("A new %s modulates %s: its values below", rack_type_name(nt), what.c_str());
             }
         }
     }
@@ -1205,14 +1473,12 @@ bool audio_row(wg_ctx_t &c, gui_rect_t R, int &y, int &row_i, int k, const char 
     return gone;
 }
 
-// A modulation's depth onto value `param` of a `to` module: a slider over that unit's range, in its steps. True when it moved.
-bool depth_slider(wg_ctx_t &c, int id, gui_rect_t r, float &amt, module_type_t to, int param, const char *val) {
-    const depth_unit_t *u = rack_depth_unit(to, param);
-    float v = u ? (amt - u->min) / std::max(1e-6f, u->max - u->min) : amt;
-    const float def = u ? (u->def - u->min) / std::max(1e-6f, u->max - u->min) : 1.f;
-    if (!wg_slider(&c, id, r, &v, def, val, 0)) return false;
-    amt = u ? u->min + v * (u->max - u->min) : v;
-    if (u && u->step > 0) amt = u->min + std::round((amt - u->min) / u->step) * u->step;
+// A modulation's depth onto value `param` of the target `to` (its id): a slider over that unit's range, in its steps. True when it moved.
+bool depth_slider(wg_ctx_t &c, int id, gui_rect_t r, float &amt, int to, int param, const char *val) {
+    const depth_unit_t *u = rack_target_unit(&RK(), to, param);
+    float v = (amt - u->min) / (u->max - u->min);
+    if (!wg_slider(&c, id, r, &v, (u->def - u->min) / (u->max - u->min), val, 0)) return false;
+    amt = u->min + std::round(v * (u->max - u->min) / u->step) * u->step;
     changed();
     return true;
 }
@@ -1224,9 +1490,12 @@ void draw_cables_of(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
     const module_type_t type = static_cast<module_type_t>(r.slot[slot].type);
     int row_i = 0;
     if (rack_can_target(type)) {                                // its first target: two steppers
-        const int tk = slot_of(r.slot[slot].tgt_id);
+        const int tk = target_of(r.slot[slot].tgt_id), tp = r.slot[slot].tgt_param;
         char tn[24] = "none", pn[24] = "--";
-        if (tk != RACK_NONE) { rack_slot_name(&r, tk, tn, sizeof tn); std::snprintf(pn, sizeof pn, "%s", rack_param_long(static_cast<module_type_t>(r.slot[tk].type), r.slot[slot].tgt_param)); }
+        if (tk != RACK_NONE) {
+            rack_target_name(&r, tk, tp, tn, sizeof tn);
+            std::snprintf(pn, sizeof pn, "%s", tk >= 0 ? rack_param_long(static_cast<module_type_t>(r.slot[tk].type), tp) : rack_target_param(&r, tk, tp));
+        }
         if (y + 14 <= R.y + R.h) {
             wg_text_small(&c, R.x + 6, y + 9, "Target", t.dim);
             char a[32];
@@ -1263,13 +1532,13 @@ void draw_cables_of(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
             if (audio_row(c, R, y, row_i, k, lab)) return;
             continue;
         }
-        if (te < 0) continue;
+        if (!rack_target_takes(&r, te)) continue;
         if (y + 13 > R.y + R.h) { y += 14; continue; }
-        const module_type_t tt = static_cast<module_type_t>(r.slot[te].type);
-        std::snprintf(lab, sizeof lab, "mod > %s %s", tn, rack_param_name(tt, cb.param));
+        rack_target_name(&r, te, cb.param, tn, sizeof tn);
+        std::snprintf(lab, sizeof lab, "mod > %s %s", tn, rack_target_param(&r, te, cb.param));
         wg_text_small(&c, R.x + 6, y + 9, lab, CANVAS_HEX(0xC79BFF));
         rack_cable_format(&r, k, val, sizeof val);
-        depth_slider(c, WG_ID(F_RM_INSP, 10 + row_i), gui_rect(R.x + 110, y, R.w - 140, 12), r.cable[k].amt, tt, cb.param, val);
+        depth_slider(c, WG_ID(F_RM_INSP, 10 + row_i), gui_rect(R.x + 110, y, R.w - 140, 12), r.cable[k].amt, cb.to, cb.param, val);
         if (wg_button(&c, WG_ID(F_RM_INSP, 50 + row_i), gui_rect(R.x + R.w - 26, y, 18, 12), "x", false)) { rack_cable_remove(&r, k); changed(); return; }
         row_i++;
         y += 14;
@@ -1278,9 +1547,64 @@ void draw_cables_of(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
         line(c, R, y, "its audio goes nowhere yet: drag the square on its edge onto a module or OUT", t.warn);
 }
 
+// FM's or Strings' voice, the node selected: its name, its buttons, its values; for the whole voice and where it leaves, the routes.
+void draw_routes(wg_ctx_t &c, gui_rect_t R, int &y);
+void draw_voice(wg_ctx_t &c, gui_rect_t R, int &y) {
+    const wg_theme_t &t = c.theme;
+    rack_t &r = RK();
+    const int id = g.primary, b = box_of(id), vox = str_voice_of(id), played = str_voices(&STR());
+    const bool lp = is_str() && b == STR_BOX_LP;
+    std::string head = voice_name(id) + "  " + (is_fm() ? (b < 0 ? "FM, the voice" : dx7_is_carrier(&FM(), b) ? "operator, heard" : "operator, modulates") :
+                       b < 0 ? "Strings, the oscillators" : lp ? "the voices' lowpass" : b == STR_BOX_ENV ? "the voices' envelope" : "a voice of every key");
+    wg_text(&c, R.x + 6, y + 9, head.c_str(), vox >= played ? t.dim : voice_color(t, id));
+    int x = R.x + 12 + wg_text_w(&c, head.c_str(), false);
+    auto button = [&](VoicePart part, int w, const char *label, bool on) {
+        g.voice_r[part] = gui_rect(x, y, w, 12);
+        x += w + 4;
+        return wg_button(&c, WG_ID(F_RM_INSP, 120 + part), g.voice_r[part], label, on);
+    };
+    auto stepper = [&](VoicePart part, int w, const char *label) {
+        g.voice_r[part] = gui_rect(x, y, w, 12);
+        x += w + 4;
+        return wg_stepper(&c, WG_ID(F_RM_INSP, 120 + part), g.voice_r[part], label);
+    };
+    auto hint = [&](VoicePart part, const char *s) { if (c.hot == WG_ID(F_RM_INSP, 120 + part)) wg_set_hint(&c, "%s", s); };
+    if (is_fm() && b < 0) {
+        char lab[40], nr[16];
+        synth_config_format(&r.cfg, CFGP_PATCH, nr, sizeof nr);
+        std::snprintf(lab, sizeof lab, "%s  %.*s", nr, DX7_NAME_LEN, FM().name);
+        if (const int s = stepper(kVoicePatch, 150, lab)) {
+            bool moved = false;
+            for (int k = 0; k < std::abs(s); k++) moved |= synth_config_adjust(&r.cfg, CFGP_PATCH, s > 0 ? 1 : -1) != CFG_UNCHANGED;
+            if (moved) changed();
+        }
+        hint(kVoicePatch, "The 128 DX7 patches, then a blank one (wheel, click a side): another one takes the place of the six operators' values");
+    }
+    if (is_str() && b < 0) {
+        char lab[40];
+        const int now = str_stack_now(&STR());
+        std::snprintf(lab, sizeof lab, "Stack %s", str_stack_name(now));
+        if (const int s = stepper(kVoiceStack, 110, lab)) { str_stack_set(&STR(), now < 0 ? (s > 0 ? 0 : STR_STACKS - 1) : ((now + s) % STR_STACKS + STR_STACKS) % STR_STACKS); changed(); }
+        hint(kVoiceStack, "The voices of a key set in one go: how many, their pitch, detune, lowpass, level and pan");
+        std::snprintf(lab, sizeof lab, "a key plays %d: %d keys at once", played, std::max(1, synth_config_voices(&r.cfg) / played));
+        wg_text_small(&c, x + 2, y + 9, lab, t.dim);
+    }
+    if (lp && button(kVoiceMute, 30, STR().lp_on ? "On" : "Off", STR().lp_on)) { STR().lp_on ^= 1; changed(); }
+    if (box_copies(id) && vox < played && button(kVoiceMute, 36, "Mute", box_muted(id))) box_mute(id);
+    if (vox > 0 && vox < played && button(kVoiceAdd, 48, "Remove", false)) { voice_remove(vox); return; }
+    if (vox >= played && button(kVoiceAdd, 48, "Add it", false)) { voice_add(vox); return; }
+    y += 16;
+    if (vox >= played) { line(c, R, y, "A key does not play it. Add it here, or with a double click on its box.", t.dim); return; }
+    std::vector<KnobSpec> ks = voice_knobs(id), eg;
+    if (is_fm() && b >= 0) { eg.assign(ks.begin() + (DXV_FIXED + 3), ks.end()); ks.resize(DXV_FIXED + 3); }      // (an operator's envelope: a row of its own)
+    y = knob_rows(c, R, y, ks, 0);
+    y = knob_rows(c, R, y, eg, static_cast<int>(ks.size())) + 2;
+    if (b < 0 || lp) draw_routes(c, R, y);
+}
+
 // The voice (FM, Strings, Input): its routes, a level each; until one is edited they are where the per-voice part met what runs once
 // (or OUT), then its own cables (rack_voice_own). The last one stays: the voice always goes somewhere.
-void draw_voice(wg_ctx_t &c, gui_rect_t R, int &y) {
+void draw_routes(wg_ctx_t &c, gui_rect_t R, int &y) {
     const wg_theme_t &t = c.theme;
     rack_t &r = RK();
     int to[RACK_VOICE_BUSES], port[RACK_VOICE_BUSES];
@@ -1406,7 +1730,7 @@ void draw_lanes(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
         a[kLaneSmooth] = gui_rect(x + 65, y2, 46, 14);
         a[kLaneBipolar] = gui_rect(x + 114, y2, 38, 14);
         a[kLaneSteps] = gui_rect(R.x + kLaneW, y, R.w - kLaneW - 6, h);
-        const int to = slot_of(l.tgt_id);
+        const int to = target_of(l.tgt_id);
         rack_ms_target_name(&r, &l, text, sizeof text);
         if (wg_button(&c, id(kLaneTarget), a[kLaneTarget], to == RACK_NONE ? "drives nothing" : text, false)) {
             g.menu_target = r.slot[slot].id;
@@ -1416,7 +1740,7 @@ void draw_lanes(wg_ctx_t &c, gui_rect_t R, int &y, int slot) {
         if (c.hot == id(kLaneTarget)) wg_set_hint(&c, "What lane %d drives (or drag the square on the module's edge onto another module)", i + 1);
         if (to != RACK_NONE) {
             rack_ms_depth_format(&r, &l, text, sizeof text);
-            depth_slider(c, id(kLaneDepth), a[kLaneDepth], l.depth, static_cast<module_type_t>(r.slot[to].type), l.tgt_param, text);
+            depth_slider(c, id(kLaneDepth), a[kLaneDepth], l.depth, l.tgt_id, l.tgt_param, text);
             if (c.hot == id(kLaneDepth)) wg_set_hint(&c, "Lane %d's depth: how far a step at 100%% moves the value", i + 1);
         }
         if (wg_button(&c, id(kLaneSmooth), a[kLaneSmooth], l.linear ? "Smooth" : "Steps", false)) { l.linear ^= 1; changed(); }
@@ -1434,14 +1758,15 @@ void draw_inspector(wg_ctx_t &c, gui_rect_t R) {
     wg_fill(&c, R, t.panel);
     int y = R.y + 4;
     std::vector<KnobSpec> ks;
-    if (g.primary == kVoice && has_voice()) {
-        char head[64];
-        std::snprintf(head, sizeof head, "%s  %s", synth_type_name(static_cast<synth_type_t>(r.cfg.type)), synth_type_is_input(r.cfg.type) ? "the input" : "its voices, summed");
-        wg_text(&c, R.x + 6, y + 9, head, CANVAS_HEX(0x7BD88F));
-        y += 14;
-        line(c, R, y, "Its own values are edited on the board (its page). Its cables: drag the square on its edge onto a module or OUT.", t.dim);
-        y += 2;
-        draw_voice(c, R, y);
+    if (is_voice(g.primary)) {
+        if (has_boxes()) draw_voice(c, R, y);
+        else {
+            wg_text(&c, R.x + 6, y + 9, "Input  the input", kGreen);
+            y += 14;
+            line(c, R, y, "Its own values are edited on the board (its page). Its cables: drag the square on its edge onto a module or OUT.", t.dim);
+            y += 2;
+            draw_routes(c, R, y);
+        }
         g.insp_need = y - R.y + 6;
         return;
     }
@@ -1678,11 +2003,7 @@ void keys(wg_ctx_t &c) {
         if (wg_key_pressed(&in, 'd')) { copy_sel(); paste(); }
     }
     if (ctrl && wg_key_pressed(&in, 'a')) select_all();
-    if (ctrl && wg_key_pressed(&in, 'r')) {
-        rm::randomize(RK(), sel_slots(), shift ? 0.15f : 1.f, g.seed++ * 2654435761u);
-        changed();
-        message(shift ? "A variation of %s (Ctrl+Z: back)" : "Random values for %s (Ctrl+Z: back)", sel_slots().empty() ? "every module" : "the selection");
-    }
+    if (ctrl && wg_key_pressed(&in, 'r')) random_sel(shift);
     if (wg_key_pressed(&in, WG_KEY_DELETE) || wg_key_pressed(&in, WG_KEY_BACKSPACE)) delete_sel();
     if (wg_key_pressed(&in, WG_KEY_ESC)) select_none();
     const int dx = wg_key_pressed(&in, WG_KEY_RIGHT) - wg_key_pressed(&in, WG_KEY_LEFT);
@@ -1695,12 +2016,12 @@ void keys(wg_ctx_t &c) {
 /* ---------------- the commands ---------------- */
 
 void ritual_new() {
-    rm::init_sound(rm::sound());
+    rm::init_sound(rm::sound(), has_boxes() ? RK().cfg.type : static_cast<int>(SYNTH_MODULAR));
     std::snprintf(rm::preset_name, sizeof rm::preset_name, "Init");
     rm::preset_dirty = true;
     select_none();
     rm::reload();
-    message("A new sound: one oscillator into a filter and the amp (Ctrl+Z: back)");
+    message("A new %s sound (Ctrl+Z: back)", synth_type_name(static_cast<synth_type_t>(RK().cfg.type)));
 }
 
 void ritual_save() {
@@ -1749,6 +2070,9 @@ gui_rect_t ritual_rect(int what, int index) {
     case 4: return g.rack;
     case 5: return tile_of(index == 0 ? kOut : kVoice);
     case 6: return g.env_trig_r;
+    case 8: return tile_of(kVoiceBox + index);
+    case 9: return index >= 1 && index <= 4 ? g.voice_r[index - 1] : gui_rect(0, 0, 0, 0);
+    case 10: return index >= 0 && index < 3 ? g.type_r[index] : gui_rect(0, 0, 0, 0);
     case 7: return index >= 0 && index < MS_LANES * kLaneParts ? g.lane_r[index / kLaneParts][index % kLaneParts] : gui_rect(0, 0, 0, 0);
     default: return gui_rect(0, 0, 0, 0);
     }
@@ -1762,6 +2086,7 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     g.over_knob = false;
     g.knob_r.clear();
     g.env_trig_r = gui_rect(0, 0, 0, 0);
+    for (gui_rect_t &r : g.voice_r) r = gui_rect(0, 0, 0, 0);
     for (auto &lane : g.lane_r) for (gui_rect_t &r : lane) r = gui_rect(0, 0, 0, 0);
     for (gui_rect_t &r : g.pal_r) r = gui_rect(0, 0, 0, 0);
     const gui_rect_t left = gui_rect(area.x, area.y, kLeftW, area.h);
@@ -1783,6 +2108,7 @@ void draw_ritual(wg_ctx_t &c, gui_rect_t area) {
     draw_macros(c, right);
     keys(c);
     tile_menu(c);
+    voice_menu(c);
     insert_menu(c);
     ground_menu(c);
     connect_menu(c);

@@ -2,6 +2,29 @@
 
 The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-13: FM and Strings are edited in RITUAL
+
+In the plugin and in `studio.exe`. Their values could only be edited on the board, and a sound made here was always Modular.
+
+- **The sound's type** is three tabs at the left of the general settings: Modular, FM, Strings. Each keeps the sound you leave in it, as on the
+  board. New (Ctrl+N) makes a new sound of the type shown. In a narrow window Glide and Legato show only when Voices is 1 (they do nothing
+  with more), so that the CPU bar keeps its place.
+- **Strings** is drawn as the board's boxes: the oscillators (STR), the four voices of a key, their lowpass and their envelope. Click one for
+  its values. A double click on a free voice adds it. The Stack button, or the menu of STR, sets all the voices in one go.
+- **FM** is drawn as its six operators, wired as the algorithm: green ones are heard, violet ones modulate. Click one for its values and its
+  envelope; the FM box has the algorithm, the feedback, Bright, Time and the 128 DX7 patches.
+- **A right click on a box** opens its menu: Mute, Copy, Paste, Remove, random values, default values. Ctrl+C / V and Delete do the same.
+- **Macros, modulators, Random, Undo** work on these values as on a module's. A modulator dropped onto a box modulates that box's value.
+- **The sound is in stereo.** The Studio and the plugins played the Ritual Machine in mono, the board's setting for its one speaker: the pans,
+  the chorus and the reverb sound wider now. Sounds and projects made before are not changed, they are heard in stereo.
+- The wheel and the arrow keys move a value that one step was too small for (a short attack time stayed where it was).
+
+## 2026-12-13: FM's voice as a modulation target in RITUAL
+
+- **A modulator or a motion sequencer's lane can drive FM's voice** (its pitch, its feedback, each operator's level and ratio: the Ritual Machine's
+  ADR-058), in the plugin and in `studio.exe`: dropped onto the voice, or by its handle and a menu. Its depth is in the inspector, as any other's.
+- One made on the board is shown ("> OP3 Lvl"; it said "> --" or "drives nothing"), and a copy of the module keeps it in an FM sound.
+
 ## 2026-12-13: the plugins on Linux
 
 Tested by the repo's own test hosts (`build_plugins.ps1 -Test`) on Linux Mint 22.3 with X11, and tried in

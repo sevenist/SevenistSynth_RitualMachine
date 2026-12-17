@@ -6,7 +6,7 @@ AMY / SDL / Arduino includes). Tests: `framework/tests/` (the engine alone) and 
 `tests/engine/` drive the engine through its rack, pads and sequencers), run with `.\test.ps1 [-Matrix]` (the library's alone:
 `.\framework\tools\build_engine_tests.ps1 [-Sr 44100 -Block 64]`).
 
-**ADR numbers are shared by the whole repo** (the next one is ADR-058). An app's decisions are in its own `docs/DESIGN.md`;
+**ADR numbers are shared by the whole repo** (the next one is ADR-060). An app's decisions are in its own `docs/DESIGN.md`;
 this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_DESIGN.md` at the repo's root.
 
 | ADR | Decision | Where |
@@ -564,7 +564,7 @@ a purpose-built engine of our own for lush pads and many-voice instruments, and 
    (Rejected: one global "bank" module with its own allocator, cheaper but outside the voice manager.)
 2. **Two detuned oscillators per voice** (saw / pulse / triangle, detune, level of the second) and a linear ADSR computed once per block (ESP32Synth's envelope).
 3. **Both oscillator kinds, switchable**, so the user can judge sound against CPU / RAM: a naive phase accumulator (cheapest, aliases) and band-limited mipmap tables (one table per octave band).
-4. **After the voices:** a shared filter (Strings type only, stereo) and a new string **Ensemble** effect (FX rack, any synth type). **Per voice:** a one-pole lowpass that can be switched off, its cutoff following the voice's envelope and the key.
+4. **After the voices:** a shared filter (Strings type only, stereo; gone since the Ritual Machine's ADR-059: a Filter module does it) and a new string **Ensemble** effect (FX rack, any synth type). **Per voice:** a one-pole lowpass that can be switched off, its cutoff following the voice's envelope and the key.
 
 5. **In the modular rack too (user, 2026-10-06, "Both"):** an oscillator engine *Strng* (OSC Wav list: a detuned pair, Timbre = detune up to 50 cents, Morph = saw / pulse / tri
    in thirds) and a quality row *Q* on the OSC TUNE page: Blep (PolyBLEP, as before) / Mip / Naive for Saw, Pulse and Tri (and Naive / Mip for Strng). One table oscillator

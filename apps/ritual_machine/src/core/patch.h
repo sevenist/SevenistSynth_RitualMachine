@@ -18,11 +18,13 @@
 //   patch 2                                  the format (a patch 1 file: the OSC's Wav places from before SubH and Byte, moved on reading)
 //   from <edited 0|1> <preset>               state only: the preset the sound came from, and whether it was changed since
 //   type T voices V strvoices S glide G legato L fmpatch F
-//   multi <vox> <pit dt lp> x 3                Strings' MULTI page: voices a key plays, then copies 2..4's offsets (none: one voice a key)
 //   mix <level 1> <pan 1> <level 2> <pan 2>
 //   par <wave> <pw> <volume> <filter type> <cutoff> <resonance> <filter env amount>
 //   amp  A D S R Hold ACurve DCurve RCurve          fenv ... (the same)
-//   str <wave> <osc> <lp> <ftype> <detune> <mix> <pw> <level> <lpcut> <lpenv> <lpkey> <fcut> <fres>
+//   str <wave> <osc> <lp> <detune> <mix> <pw> <level> <lpcut> <lpenv> <lpkey> <lpvel>
+//                                              (13 values: before ADR-059, with a filter after the voices, which becomes an FL module)
+//   multi <voices> <mute bits> <voice 1: pitch detune lp level pan> .. <voice 4>      Strings: a key's voices (none: one; 10 values: before
+//                                              ADR-059, the voices and the first three values of 2..4)
 //   fm <algorithm> <feedback> <release ms> <name>      op K <level> <coarse> <fine> <fixed Hz> <4 levels> <4 times ms> [<vel> <key>]      fmall <mute bits> <bright> <time>
 //   mod <id> <CODE> <row> <para> <penv> <target id> <target param> : <its values>
 //   smp <id> <sample name>                   the file of sampler <id>

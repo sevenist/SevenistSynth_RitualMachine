@@ -1719,3 +1719,40 @@ between the rows of operators.
 **Known, not changed:** algorithms 4 and 6: on the DX7 the feedback runs through several operators; our engine feeds the operator it ends on (OP6), and the map shows that. Correcting it would change the factory patches that use them.
 
 **Cost:** not measured on the board, neither the FM voice as it was nor with modulators. **Left:** the Studio does not offer the FM voice as a target.
+
+### ADR-059: Strings' own screens: a key's voices on the map, modulators on them, the built-in filter gone (user choices of 2026-12-13; built the same day, tried on HWV2)
+
+**Context.** The user, 2026-11-29: each sound type gets its own GUI, FM first (ADR-058), then Strings. Until then Strings was one box on the rack map with six pages behind it; a key could play four
+voices, but only their offsets could be set, in a table (MULTI); no modulator reached the voice.
+
+**User choices** (on a clickable sketch, all four as proposed):
+1. **The filter after the voices goes** (STR FILTER). The FL module does the same on the map, with its own page and modulators. A saved sound that used it opens with an FL module at the same values.
+2. **One LFO moves all the voices together**: it runs once, whatever the number of voices. An envelope still runs for each note.
+3. **A Pan for each voice.**
+4. **Stack**: one choice sets the voices of a key: One, Unison, Octaves, Sub, Fifth, Organ.
+
+**Decision, the screens:**
+- **The voice is a block of seven boxes** that floats as one node, as FM's: STR (the oscillators) on top, a key's four voices in a row, the lowpass they go through (LP) with the envelope (ENV) at its left. A voice the key
+  does not play is a dotted box: a push adds the next one. Grey = muted, or the lowpass off. `nav_str_place`, `nav_add_ops`.
+- **R1..R3**: STR Det, Mix, Lvl; a voice Pit, Det, Lvl; LP Cut, Env, Key; ENV Atk, Sus, Rel.
+- **Menus**: STR: Edit, Stack, then what every voice has; a voice: Edit, Mute, Copy, Paste, Remove (not the first one); LP: Edit, Lowpass On / Off, Add mod; ENV: Edit. A removed voice's values wait in the free place, so adding one
+  brings it back.
+- **Four pages, one for each kind of box**, and left / right on the title goes round them: **STRINGS** (a picture of the two oscillators added, Wav, Det, Mix, PW, Lvl, Osc), **VOICES** (a line a voice: Pit, Det, LP, Lvl, Pan, and a dot
+  between left and right, the bigger the louder), **LOWPASS** (the cutoff where a note starts and where the envelope takes it; LP, Cut, Env, Key, Vel), **ENVELOPE** (its points are taken on the picture, as an operator's).
+- **R1..R3 on a page** are the box's three; the fourth value (PW, Vel, Dec; in VOICES LP or Pan) has a knob while the cursor is on it.
+
+**Decision, the sound:**
+- **Every voice has its own Pit, Det, LP, Lvl and Pan**, the first one too (it could not be set before). `StrCopies` (framework) has the levels; `VoiceOut` has a pan a copy (`VoicePans`). A key whose voices are all centred keeps the cheaper
+  mono path.
+- **Vel** on the lowpass: at 1.00 the softest note's cutoff is 4 octaves lower.
+- **Sounds from before play bit for bit the same** (8 patches compared with the code before this ADR, the filter's three types included).
+- **In the files**: `str` has 11 values and `multi` 22; 13 and 10 are read as the old ones. What drove the old filter's cutoff or resonance (a macro, the joystick) drives the FL module's.
+
+**Decision, modulation on the voice:** the voice is a target as FM's (`RACK_ID_VOICE`), with parameters `VS_*` (`rack.h`): pitch, detune, pulse width, level on STR, the cutoff on LP. Parameters of the Strings module moved by cables only,
+read once a block; without a cable they cost nothing.
+
+**Chosen by me, to correct:** Vel's 4 octaves; the six stacks' values; a new Strings sound starts with an FL module at 6 kHz, where its built-in filter was; R1..R3 as above.
+
+**Known:** an old sound that used the filter in a full rack (24 modules) opens without it: there is no place for the FL module.
+
+**Cost:** the pans, and the voice with modulators, are not measured on the board. **Left:** the Studio does not offer the Strings voice as a target.

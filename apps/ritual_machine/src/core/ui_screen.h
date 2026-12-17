@@ -21,6 +21,7 @@
 // Screens are written in scr_*.c, each exporting one screen_def_t, and are found by menu tab through screen_for_tab().
 #include <stdbool.h>
 #include "core/ui_internal.h"
+#include "core/ui_theme.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -122,7 +123,11 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
 
 extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
                           scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_preset_screen,
-                          scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen, scr_op_screen, scr_ops_screen;
+                          scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen, scr_op_screen, scr_ops_screen,
+                          scr_voices_screen;
+
+// A box of the Strings voice on the map (nav_graph.h NAV_VOICE, NAV_OP0 + k): its colour; grey: a voice that is free or muted, the lowpass off.
+ui_colour_t scr_str_family(const synth_params_t *p, int node);
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);
@@ -132,8 +137,10 @@ void scr_preset_request(const ui_ctx_t *c);
 void scr_preset_seq_value(const ui_ctx_t *c, char *out, int n);
 bool scr_preset_seq_adjust(const ui_ctx_t *c, int dir);
 void scr_preset_info(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t box);
-// The focus a node's page opens on (ui->row): its first value row; the MULTI page (its table, no rows): Vox.
+// The focus a node's page opens on (ui->row): its first value row; Strings' VOICES (a table): the voice's first cell.
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
+// Strings' VOICES, one page for four nodes: the node on show (ui->map_at) is the voice the cursor is on. After every event.
+void scr_node_follow(synth_ui_t *ui, const rack_t *rack);
 int scr_machine_setting(int row);        // the same for the MACHINE tab (Out, Spk, Knob, LEDs, Limit)
 
 #ifdef __cplusplus

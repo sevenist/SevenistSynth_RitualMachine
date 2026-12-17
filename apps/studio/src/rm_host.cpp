@@ -170,18 +170,45 @@ bool from_text(Sound &s, const char *text) {
     return true;
 }
 
-void init_sound(Sound &s) {
+void init_sound(Sound &s, int type) {
     const synth_config_t keep = s.rack.cfg;
     const bool had = s.rack.cfg.voices != 0;
-    rack_clear(&s.rack);
-    if (had) { s.rack.cfg.volume = keep.volume; s.rack.cfg.mono = keep.mono; }   // (the machine's settings, not the sound's)
-    s.rack.cfg.voices = 6;
-    rack_add(&s.rack, MOD_OSC);                                 // one oscillator into a filter, the amp (a Gain an envelope opens), OUT
-    rack_append(&s.rack, MOD_FILTER);
-    rack_append_amp(&s.rack);
+    if (type != SYNTH_MODULAR) rack_init_engine(&s.rack, static_cast<synth_type_t>(type));
+    else {
+        rack_clear(&s.rack);
+        rack_add(&s.rack, MOD_OSC);                             // one oscillator into a filter, the amp (a Gain an envelope opens), OUT
+        rack_append(&s.rack, MOD_FILTER);
+        rack_append_amp(&s.rack);
+    }
+    s.rack.cfg.voices = 6;                                      // (Strings has a count of its own)
+    if (had) s.rack.cfg.volume = keep.volume;                   // (the machine's setting, not the sound's)
+    s.rack.cfg.mono = 0;                                        // (the machine's too: it starts in mono for its one speaker; here the pans are heard)
     synth_params_default(&s.params);
     std::memset(static_cast<void *>(&s.ui), 0, sizeof s.ui);   // (the board's UI state: zero is its start)
     for (int k = 0; k < SYNTH_UI_MACROS; k++) { s.ui.macro[k].color = synth_ui_macro_default_color(k); s.ui.macro[k].pos = 0.5f; }
+}
+
+void set_type(int type) {
+    struct Kept { bool has, dirty; char name[PRESET_NAME_MAX]; Sound s; };
+    static Kept kept[SYNTH_TYPE_COUNT];
+    const int now = g_sound.rack.cfg.type;
+    if (type == now || type < 0 || type >= SYNTH_TYPE_COUNT) return;
+    Kept &from = kept[now], &to = kept[type];
+    from.has = true;
+    from.dirty = preset_dirty;
+    std::snprintf(from.name, sizeof from.name, "%s", preset_name);
+    from.s = g_sound;
+    if (to.has) {
+        to.s.rack.cfg.volume = g_sound.rack.cfg.volume;         // (the machine's setting)
+        g_sound = to.s;
+        std::snprintf(preset_name, sizeof preset_name, "%s", to.name);
+        preset_dirty = to.dirty;
+    } else {
+        init_sound(g_sound, type);
+        std::snprintf(preset_name, sizeof preset_name, "Init");
+        preset_dirty = true;
+    }
+    reload();
 }
 
 /* ---------------- presets ---------------- */
@@ -348,7 +375,8 @@ void module_format(const rack_t &r, int slot, int i, char *out, int n) {
 float target_norm(const Sound &s, const ctl_target_t &t) {
     switch (t.kind) {
     case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); return k == RACK_NONE ? -1.f : module_norm(s.rack, k, t.prm); }
-    case MACRO_GLOBAL: return param_is_continuous(static_cast<param_id_t>(t.prm)) ? param_norm(&s.params, static_cast<param_id_t>(t.prm)) : -1.f;
+    case MACRO_GLOBAL: return t.prm < P_COUNT ? param_norm(&s.params, static_cast<param_id_t>(t.prm)) : -1.f;
+    case MACRO_FM: return dx7_value_valid(t.id, t.prm) ? dx7_value_get(&s.rack.cfg.fm, t.id, t.prm) : -1.f;
     case MAC_KIND_MACRO: return t.prm < SYNTH_UI_SOUND_MACROS ? s.ui.macro[t.prm].pos : -1.f;
     default: return -1.f;
     }
@@ -362,9 +390,35 @@ bool set_target_norm(Sound &s, const ctl_target_t &t, float v) {
     v = std::clamp(v, 0.f, 1.f);
     switch (t.kind) {
     case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); if (k == RACK_NONE) return false; set_module_norm(s.rack, k, t.prm, v); return true; }
-    case MACRO_GLOBAL: return param_is_continuous(static_cast<param_id_t>(t.prm)) && (param_set_norm(&s.params, static_cast<param_id_t>(t.prm), v), true);
+    case MACRO_GLOBAL: return t.prm < P_COUNT && (param_set_norm(&s.params, static_cast<param_id_t>(t.prm), v), true);
+    case MACRO_FM: return dx7_value_valid(t.id, t.prm) && (dx7_value_set(&s.rack.cfg.fm, t.id, t.prm, v), true);
     default: return false;
     }
+}
+
+int target_steps(const Sound &s, const ctl_target_t &t) {
+    switch (t.kind) {
+    case MACRO_MODULE: { const int k = rack_find(&s.rack, t.id); return k == RACK_NONE ? 0 : module_steps(s.rack, k, t.prm); }
+    case MACRO_GLOBAL: return t.prm < P_COUNT ? param_steps(static_cast<param_id_t>(t.prm)) : 0;
+    case MACRO_FM:                                              // (Fine: every 0.005; a fixed frequency: continuous)
+        if (t.id < DX7_OPS && (t.prm == DXV_FINE || t.prm == DXV_FIXED)) return t.prm == DXV_FINE ? 201 : 0;
+        return dx7_value_steps(t.id, t.prm) + 1;
+    default: return 0;
+    }
+}
+
+void target_format(const Sound &s, const ctl_target_t &t, char *out, int n) {
+    const int k = t.kind == MACRO_MODULE ? rack_find(&s.rack, t.id) : RACK_NONE;
+    if (k != RACK_NONE) module_format(s.rack, k, t.prm, out, n);
+    else if (t.kind == MACRO_GLOBAL && t.prm < P_COUNT) param_format(&s.params, static_cast<param_id_t>(t.prm), out, static_cast<size_t>(n));
+    else if (t.kind == MACRO_FM) dx7_value_format(&s.rack.cfg.fm, t.id, t.prm, out, static_cast<size_t>(n));
+    else std::snprintf(out, static_cast<size_t>(n), "--");
+}
+
+const char *target_label(const Sound &s, const ctl_target_t &t) {
+    const int k = t.kind == MACRO_MODULE ? rack_find(&s.rack, t.id) : RACK_NONE;
+    if (k != RACK_NONE) return module_label(s.rack, k, t.prm);
+    return t.kind == MACRO_GLOBAL && t.prm < P_COUNT ? param_label(static_cast<param_id_t>(t.prm)) : t.kind == MACRO_FM ? dx7_value_label(t.id, t.prm) : "--";
 }
 
 void macro_turn(Sound &s, int k, float pos) {
@@ -387,7 +441,10 @@ void target_name(const Sound &s, const ctl_target_t &t, char *out, int n) {
     case MAC_KIND_MACRO: std::snprintf(out, static_cast<size_t>(n), "> M%d", t.prm + 1); return;
     case MACRO_SEQ: std::snprintf(out, static_cast<size_t>(n), "SEQ %d (board)", t.prm); return;
     case MACRO_CFG: std::snprintf(out, static_cast<size_t>(n), "%s (board)", synth_config_label(static_cast<cfg_param_id_t>(t.prm))); return;
-    case MACRO_FM: std::snprintf(out, static_cast<size_t>(n), "FM %d.%d (board)", t.id, t.prm); return;
+    case MACRO_FM:
+        if (t.id == DX7_GLOBAL_OP) std::snprintf(out, static_cast<size_t>(n), "FM %s", dx7_value_label(t.id, t.prm));
+        else std::snprintf(out, static_cast<size_t>(n), "OP%d %s", t.id + 1, dx7_value_label(t.id, t.prm));
+        return;
     default: std::snprintf(out, static_cast<size_t>(n), "--"); return;
     }
 }

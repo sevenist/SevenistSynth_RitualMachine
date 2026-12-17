@@ -201,7 +201,7 @@ static void open_map(void) {
     ui_app.ui.row = 0;
 }
 #define MENU_ROW(i) (NAV_NODES + 1 + (i) + 1)          // ui->row of the menu's item i (0 Edit, 1 Patch, 2 Algo ...: scr_map.c, MI_* below)
-#define COG_ROW (MENU_ROW(40))                         // ... and of the cog, after the menu's 40 items
+#define COG_ROW (MENU_ROW(43))                         // ... and of the cog, after the menu's 43 items
 static ui_ctx_t ctx(void) { return (ui_ctx_t){&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq}; }
 
 TEST(the_rack_tab_is_the_map) {
@@ -994,7 +994,7 @@ TEST(a_zoom_keeps_the_cursors_node_in_place_on_the_screen) {
 
 // The node's menu, the same at every zoom (ADR-054 step 3; the user: "the options available in both zoom levels must be available too").
 // Its items in their order (scr_map.c k_items): ui->row of item i is MENU_ROW(i).
-enum { MI_EDIT, MI_PATCH, MI_ALGO, MI_INIT, MI_MUTE, MI_COPY, MI_PASTE, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 20, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
+enum { MI_EDIT, MI_PATCH, MI_ALGO, MI_INIT, MI_STACK, MI_LP, MI_MUTE, MI_COPY, MI_PASTE, MI_REMOVE, MI_INSERT, MI_ADDMOD, MI_CONNECT, MI_AUDIO, MI_K0, MI_PARA = MI_K0 + 20, MI_PENV, MI_UNLINK, MI_DELETE, MI_FPRM, MI_FDPTH,
        MI_CPRM, MI_CPORT, MI_CAMT };
 #define MI_K(k)  (MI_K0 + 2 * (k))                     // cable row k (each followed by its In, shown for a cable into a Mixer)
 #define MI_KIN(k) (MI_K0 + 2 * (k) + 1)
@@ -1785,13 +1785,13 @@ TEST(fm_every_algorithm_is_laid_out_on_the_map) {
         nav_place(&g, &m);
         nav_ops_place(&o, algo, z[l].room, W, H, z[l].gap, z[l].down);
         for (int i = 0; i < NAV_NODES; i++) if (g.node[i].kind != NODE_NONE) g.node[i].y = (int16_t)(g.node[i].y * 4);   // (the effects well under)
-        nav_add_ops(&g, &r, &o, 64, -40, W, H);
+        nav_add_ops(&g, &r, &o, 0, 64, -40, W, H);
         bool ok = true;
         for (int k = 0; k < DX7_OPS; k++) {
             ok &= g.node[NAV_OP0 + k].kind == NODE_OP;
             if (z[l].room) ok &= iabs(o.x[k]) * 2 + o.wide[k] <= z[l].room + 1;
             else ok &= o.wide[k] == W;
-            ok &= o.y[k] - H / 2 >= o.fm_y + H / 2;                                // the voice's own box over them all
+            ok &= o.y[k] - H / 2 >= o.voice_y + H / 2;                                // the voice's own box over them all
             for (int j = k + 1; j < DX7_OPS; j++) {
                 ok &= iabs(o.y[k] - o.y[j]) >= H || iabs(o.x[k] - o.x[j]) >= (o.wide[k] + o.wide[j]) / 2;
                 if (dx7_modulates(&r.cfg.fm, j, k)) ok &= o.y[j] < o.y[k];
@@ -1882,7 +1882,7 @@ TEST(an_operator_is_modulated_from_its_menu_and_by_mod_to) {
     nav_ops_t o;
     nav_build(&g, &ui_app.rack);
     nav_ops_place(&o, ui_app.rack.cfg.fm.algorithm, 119, 34, 14, 8, 8);
-    nav_add_ops(&g, &ui_app.rack, &o, 64, 64, 34, 14);
+    nav_add_ops(&g, &ui_app.rack, &o, 0, 64, 64, 34, 14);
     int to_op3 = 0, to_op5 = 0, to_fm = 0, all = 0;
     for (int e = 0; e < g.n_edges; e++) {
         if (g.edge[e].kind != EDGE_MOD || g.edge[e].from != count) continue;
@@ -1913,37 +1913,161 @@ TEST(an_operator_is_modulated_from_its_menu_and_by_mod_to) {
     CHECK_STR(txt2, "OP2 Lvl");
 }
 
-TEST(strings_have_a_voice_node_with_its_five_pages_and_the_amp_envelope) {
+/* ---- Strings' boxes (ADR-059, 2026-12-13) ---- */
+
+#define STR_LP_NODE  (NAV_OP0 + STR_BOX_LP)
+#define STR_ENV_NODE (NAV_OP0 + STR_BOX_ENV)
+static bool r_is(int k, int prm) { macro_t t; return synth_ui_focus_target(&ui_app.ui, &ui_app.rack, k, &t) == 1 && t.kind == MACRO_GLOBAL && t.prm == prm; }
+
+// The block: no box over another at any zoom, inside the 119 px the map gives it but on the widest tiles, every box reached by the joystick; a
+// voice the key does not play has a box and no cable; the envelope is on the lowpass.
+TEST(strings_boxes_are_laid_out_on_the_map) {
+    static const struct { int w, h, gap, down, room; } z[3] = {{24, 12, 4, 6, 119}, {34, 14, 8, 8, 119}, {84, 30, 12, 12, 0}};
+    rack_t r;
+    rack_clear(&r);
+    r.cfg.type = SYNTH_STRINGS;
+    rack_append(&r, MOD_DELAY);
+    const nav_metrics_t m = {128, 28, 14, 4, 4};
+    for (int vox = 1; vox <= STR_VOX; vox++) for (int l = 0; l < 3; l++) {
+        const int W = z[l].w, H = z[l].h;
+        nav_graph_t g;
+        nav_ops_t o;
+        nav_build(&g, &r);
+        nav_place(&g, &m);
+        nav_str_place(&o, z[l].room, W, H, z[l].gap, z[l].down);
+        for (int i = 0; i < NAV_NODES; i++) if (g.node[i].kind != NODE_NONE) g.node[i].y = (int16_t)(g.node[i].y * 4);
+        nav_add_ops(&g, &r, &o, vox, 64, -40, W, H);
+        for (int k = 0; k < NAV_OPS; k++) {
+            CHECK_EQ(g.node[NAV_OP0 + k].kind, NODE_OP);
+            if (z[l].room) CHECK(iabs(o.x[k]) * 2 + o.wide[k] <= z[l].room + 1);
+            CHECK(o.y[k] - H / 2 >= o.voice_y + H / 2);
+            for (int j = k + 1; j < NAV_OPS; j++) CHECK(iabs(o.y[k] - o.y[j]) >= H || iabs(o.x[k] - o.x[j]) >= (o.wide[k] + o.wide[j]) / 2);
+        }
+        CHECK(all_reachable(&g));
+        int in = 0, out = 0, env = 0, lp = 0;
+        for (int e = 0; e < g.n_edges; e++) {
+            const nav_edge_t *ed = &g.edge[e];
+            if (!nav_edge_shown(&g, ed)) continue;
+            CHECK(ed->from != NAV_VOICE || (ed->to >= NAV_OP0 && ed->to < NAV_OP0 + vox));
+            in += ed->from == NAV_VOICE;
+            out += ed->from >= NAV_OP0 && ed->from < NAV_OP0 + STR_VOX && ed->to == STR_LP_NODE;
+            env += ed->from == STR_ENV_NODE && ed->to == STR_LP_NODE && ed->kind == EDGE_MOD;
+            lp += ed->from == STR_LP_NODE;
+        }
+        CHECK(in == vox && out == vox && env == 1 && lp == 1);
+    }
+}
+
+// R1..R3 on each box; the first voice only is played: the others are free.
+TEST(strings_boxes_take_the_r_knobs_on_the_map) {
     map_on(SYNTH_STRINGS);
-    open_voice_page();
-    CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
-    int defs[UI_NODE_PAGES];
-    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 6);                 // STRINGS, MULTI, STR TONE, VOICE LP, STR FILTER, AMP ENV
-    page_t pg;
-    ui_node_page(&ui_app.rack, NAV_VOICE, defs[5], &pg);
-    CHECK_STR(pg.title, "AMP ENV");
-    for (int k = 0; k < 6; k++) { ui_app.ui.map_mpage = (uint8_t)k; app_draw_frame(&ui_app); }
-    ui_app.ui.map_mpage = 0;
-    ui_app.ui.row = 5 + 2;                                                          // STRINGS: Det
-    const float det = ui_app.params.str.detune;
+    ui_app.params.str.voices = 2;
+    frame();
+    CHECK(r_is(0, P_STR_DETUNE) && r_is(1, P_STR_MIX) && r_is(2, P_STR_LEVEL));
+    ui_app.ui.row = NAV_OP0 + 1 + 1;
+    CHECK(r_is(0, P_STR_C2_PIT) && r_is(1, P_STR_C2_DET) && r_is(2, P_STR_C2_LVL));
+    ui_app.ui.row = STR_LP_NODE + 1;
+    CHECK(r_is(0, P_STR_LPCUT) && r_is(1, P_STR_LPENV) && r_is(2, P_STR_LPKEY));
+    ui_app.ui.row = STR_ENV_NODE + 1;
+    CHECK(r_is(0, P_AMP_A) && r_is(1, P_AMP_S) && r_is(2, P_AMP_R));
+    for (int z = -2; z <= 1; z++) {
+        ui_app.ui.map_zoom = (int8_t)z;
+        for (int k = 0; k <= STR_BOX_ENV; k++) { ui_app.ui.row = NAV_OP0 + k + 1; settle(200); frame(); }
+    }
+}
+
+// A push on a free voice adds the next one, the cursor on it; its menu: Mute (a live change), Copy, Paste, Remove, which the first does not have.
+TEST(a_free_voice_is_added_and_a_voices_menu_mutes_copies_and_removes) {
+    map_on(SYNTH_STRINGS);
+    str_params_t *s = &ui_app.params.str;
+    CHECK_EQ(str_voices(s), 1);
+    push_on(NAV_OP0 + 3);                                                           // the last free one: the second joins all the same
+    CHECK_EQ(str_voices(s), 2);
+    CHECK(!ui_app.ui.rack_menu && ui_app.ui.row == NAV_OP0 + 1 + 1);
+    push_on(NAV_OP0 + 2);
+    CHECK_EQ(str_voices(s), 3);
+    s->cp_pit[1] = 7; s->cp_pit[2] = 12; s->cp_pan[1] = -30;
+    int rows[32];
+    push_on(NAV_OP0);
+    int n = walk_menu(rows);
+    CHECK(n == 3 && rows[0] == MENU_ROW(MI_EDIT) && rows[1] == MENU_ROW(MI_MUTE) && rows[2] == MENU_ROW(MI_COPY));   // (nothing copied yet)
+    ev(UI_BACK);
+    push_on(NAV_OP0 + 1);
+    ui_app.ui.rack_dirty = false;                                                   // (the voices added above)
+    focus_item(MI_MUTE);
+    CHECK(ev(UI_LATCH));
+    CHECK(s->mute == 1 << 1 && ui_app.ui.rack_menu && !ui_app.ui.rack_dirty);
+    focus_item(MI_COPY);
     ev(UI_LATCH);
+    push_on(NAV_OP0 + 2);
+    n = walk_menu(rows);
+    CHECK(n == 5 && rows[3] == MENU_ROW(MI_PASTE) && rows[4] == MENU_ROW(MI_REMOVE));
+    focus_item(MI_PASTE);
+    CHECK(ev(UI_LATCH));
+    CHECK(s->cp_pit[2] == 7 && s->cp_pan[2] == -30);
+    s->cp_pit[2] = 12;
+    push_on(NAV_OP0 + 1);
+    focus_item(MI_REMOVE);
+    CHECK(ev(UI_LATCH));
+    CHECK(str_voices(s) == 2 && s->cp_pit[1] == 12 && s->mute == 0 && !ui_app.ui.rack_menu);   // the third is the second now, the muted one is gone
+    push_on(NAV_OP0 + 2);
+    CHECK(str_voices(s) == 3 && s->cp_pit[2] == 7);                                  // added again: the one removed
+}
+
+TEST(the_stack_sets_a_keys_voices_and_the_lowpass_goes_off_from_the_map) {
+    map_on(SYNTH_STRINGS);
+    str_params_t *s = &ui_app.params.str;
+    const float cut = s->lp_cut;
+    push_on(NAV_VOICE);
+    focus_item(MI_STACK);
     CHECK(ev(UI_NAV_RIGHT));
-    CHECK(ui_app.params.str.detune > det);
-    ui_app.ui.latched = false;
-    macro_t t;
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 1, &t), 1);            // on its page: Det, Mix, nothing on R3
-    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_STR_MIX);
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 0);
-    ui_app.ui.map_at = 0;                                                           // on the map: Det, the filter's Cut and Res
-    ui_app.ui.row = NAV_VOICE + 1;
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), 1);
-    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_STR_DETUNE);
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 2, &t), 1);
-    CHECK(t.kind == MACRO_GLOBAL && t.prm == P_STR_FRES);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_VOICE, -1));
-    ui_set_type(SYNTH_MODULAR);                                                     // a rack type: no voice node, its page closes
-    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_map_screen);
-    CHECK_EQ(synth_ui_focus_target(&ui_app.ui, &ui_app.rack, 0, &t), -1);
+    const int one = str_stack_now(s);
+    CHECK(one >= 0);
+    CHECK(ev(UI_NAV_RIGHT));
+    CHECK_EQ(str_stack_now(s), (one + 1) % STR_STACKS);
+    CHECK(ui_app.ui.rack_menu && s->lp_cut == cut);
+    frame();
+    ev(UI_BACK);
+    push_on(STR_LP_NODE);
+    focus_item(MI_LP);
+    const int on = s->lp_on;
+    CHECK(ev(UI_LATCH));
+    CHECK(s->lp_on == !on && ui_app.ui.rack_menu);
+    frame();
+    ev(UI_BACK);
+    push_on(STR_ENV_NODE);                                                          // the envelope: its page only
+    int rows[32];
+    CHECK_EQ(walk_menu(rows), 1);
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.map_at, STR_ENV_NODE + 1);
+    app_draw_frame(&ui_app);
+}
+
+// Add mod on the STR box drives its pitch, on the lowpass its cutoff (the cable ends on that box); the pages mark the values.
+TEST(strings_are_modulated_from_the_str_and_the_lp_box) {
+    map_on(SYNTH_STRINGS);
+    const int count = ui_app.rack.count;
+    push_on(NAV_VOICE);
+    ui_app.ui.mod_type = MOD_LFO;
+    focus_item(MI_ADDMOD);
+    ev(UI_LATCH);
+    CHECK(ui_app.rack.count == count + 1 && ui_app.rack.slot[count].tgt_id == RACK_ID_VOICE && ui_app.rack.slot[count].tgt_param == VS_PITCH);
+    ev(UI_BACK);
+    push_on(STR_LP_NODE);
+    focus_item(MI_ADDMOD);
+    ev(UI_LATCH);
+    CHECK(ui_app.rack.count == count + 2 && ui_app.rack.slot[count + 1].tgt_id == RACK_ID_VOICE && ui_app.rack.slot[count + 1].tgt_param == VS_CUT);
+    nav_graph_t g;
+    nav_build(&g, &ui_app.rack);
+    bool str = false, lp = false;
+    for (int e = 0; e < g.n_edges; e++) { str |= g.edge[e].from == count && g.edge[e].op == 0; lp |= g.edge[e].from == count + 1 && g.edge[e].op == STR_BOX_LP + 1; }
+    CHECK(str && lp);
+    ev(UI_BACK);
+    for (int z = -2; z <= 1; z++) { ui_app.ui.map_zoom = (int8_t)z; ui_app.ui.row = count + 1 + 1; settle(200); frame(); }
+    push_on(NAV_OP0);                                                               // a voice of the key takes none: they move together
+    int rows[32];
+    const int n = walk_menu(rows);
+    for (int k = 0; k < n; k++) CHECK(rows[k] != MENU_ROW(MI_ADDMOD));
 }
 
 // The user, 2026-12-04: on a module's page R1..R3 follow the page: its values with a bar, from the top; past the third, the cursor's.
@@ -2027,12 +2151,6 @@ TEST(r_knobs_follow_the_envelope_point_and_the_synths_own_pages) {
     ui_app.ui.row = NODE_ENV_ROW;                                                   // its envelope: the point's level and time
     ui_app.ui.fm_pt = 1;
     CHECK(r_prm(0) == DXV_EG_L2 && r_prm(1) == DXV_EG_T2 && r_prm(2) == -1);
-    app_draw_frame(&ui_app);
-    map_on(SYNTH_STRINGS);
-    int defs[UI_NODE_PAGES];
-    CHECK_EQ(ui_node_page_list(&ui_app.rack, NAV_VOICE, defs), 6);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, NAV_VOICE, defs[5]));              // AMP ENV
-    CHECK(r_prm(0) == P_AMP_A && r_prm(1) == P_AMP_D && r_prm(2) == P_AMP_S);
     app_draw_frame(&ui_app);
 }
 

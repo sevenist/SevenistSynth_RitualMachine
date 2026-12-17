@@ -258,7 +258,7 @@ TEST(a_voice_cap_keeps_poly_on_fewer_voices_without_a_reload) {
     CHECK_EQ(rig.eng.active_voices(), 4);
 }
 
-// A key's copies (set_voice_mode's copies; the Strings MULTI page): each key starts that many voices, told 0 .. n - 1 (VoiceState::copy);
+// A key's copies (set_voice_mode's copies; the Strings type's voices): each key starts that many voices, told 0 .. n - 1 (VoiceState::copy);
 // its key up releases them all; they come from the voice pool, and the same key again retriggers its own copies. Mono plays one.
 TEST(a_key_starts_its_copies_from_the_voice_pool) {
     DspRig rig(8);

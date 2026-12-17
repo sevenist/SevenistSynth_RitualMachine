@@ -5,10 +5,11 @@ its decisions in framework/docs/DESIGN.md ADR-049 and its addenda. The library's
 environment are in the root [CONTINUE.md](../../CONTINUE.md). The session notes this file held until 2026-12-01 are in git history
 (`git log -p apps/studio/CONTINUE.md`).
 
-## Plugins (2026-12-12, branch `studio-plugin`)
+## Plugins (2026-12-12, merged into `main` 2026-12-13)
 
-The plan and its steps: [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md). The branch lives in its own worktree (`../studio-plugin`
-beside the main checkout, `lib/` copied into it), because the sequencer modes are built in the main one.
+The plan and its steps: [docs/PLUGIN_PLAN.md](../../docs/PLUGIN_PLAN.md). They were built in their own worktree (`../studio-plugin`
+beside the main checkout, `lib/` copied into it), still there on an older commit: bring `main` into it before any work or install from it.
+The plugins installed now are built from `main` (2026-12-13). A DAW's open instance keeps the core it started with: add it again after an install.
 
 Steps 3 to 6 and the motion sequencer's lanes tried in Bitwig by the user, 2026-12-13: "all working".
 
@@ -30,11 +31,7 @@ Both plugins, CLAP and VST3, build, install and pass their tests there (docs/PLU
 - [ ] **Build and test on Windows** (`build_plugins.ps1 -Test`): its code was moved (`plugin/os.h`, `plugin/test_win.h`) without a Windows compiler at hand.
 - [ ] pluginval and clap-validator on the Linux files: not run.
 
-## Session todo (updated 2026-12-01)
-
-**Next: the modular environment's changes** (the user, 2026-12-01: "let's tidy a bit then start on the modular modifications wanted";
-the design round is in apps/ritual_machine/CONTINUE.md, "the modular routing"). The RITUAL tab "will need modifications as we modify
-the modular environment".
+## Session todo (updated 2026-12-13)
 
 - [x] The user tried the RITUAL tab by hand (2026-12-01): works; to change with the routing.
 - [x] Confirmed by the user (2026-12-01): Ctrl+click = default on every knob; Ctrl+C / V over a knob = its value, elsewhere = the modules.
@@ -42,16 +39,21 @@ the modular environment".
 - [x] **RITUAL on the graph** (ADR-054 step 5, 2026-12-01): the rack drawn as the board's map lays it out (nav_graph.c linked in),
       modules dropped onto a module / OUT / the ground, cables by the handle onto a module or OUT (a Mixer's 4 inputs), the
       inspector's audio cables in and out, FM / Strings / Input: their voice node and its cables; no rows, AMP, MIX or moving by drag.
-      The self-test builds its sound in code (the simulator card's presets are patch 1 / 2: not read since step 1). **Not tried by
-      the user yet.**
+      The self-test builds its sound in code (the simulator card's presets are patch 1 / 2: not read since step 1). In use
+      by the user in the plugin since 2026-12-13.
 - [x] **Insert** (the user, 2026-12-01: "before step 6 add insert option"): Insert before... / after... in a module's menu, a right
       click on OUT (before it) and on the voice (after it); then on every node (the user: "insert should be accessible on any
-      module"): before a source or a modulator, a modulator on its first value (rack_insert_by, the board's). **Not tried yet.**
+      module"): before a source or a modulator, a modulator on its first value (rack_insert_by, the board's). Not reported on alone.
 - [ ] My step-5 choices, to confirm: a drop onto a module puts a processor after it (on its first cable out), a modulator on its
       first value, a source into it; a paste keeps the copy's cables out (none added by position); the rack's height 45 % of the
       middle (it scrolls, the view follows the selection).
-- [ ] A rack's CPU estimate in RITUAL (the cost table first: root CONTINUE.md).
-- [ ] FM and Strings in RITUAL (one design with the board's per-sound-type GUI?): their voice's own values (step 5 shows its cables).
+- [x] A rack's CPU estimate in RITUAL (2026-12-02): the CPU bar, from costs measured on HWV2 (`rack_cost.h`).
+- [x] FM's voice as a modulation target in RITUAL (2026-12-13; only the rack's `rack_target*` functions), tried by the user.
+- [x] FM and Strings in RITUAL (2026-12-13, the user: "strings first then fm"): the sound's type, their voice as the board's
+      boxes (`nav_add_ops`) with their values. Tried by the user in Bitwig: working. The type was a button with a menu first, "the ui was
+      misleading": three tabs since, tried too. A choice between views stays visible, not behind a button's menu.
+- [ ] My choices in it, to confirm: the sound is in stereo here (the board's Out setting starts in mono); no envelope picture, its values are
+      knobs; in a narrow window Glide and Legato show only with one voice, where they do something, so that the CPU bar fits.
 - [x] The motion sequencer's lanes and steps in RITUAL (2026-12-13), tried by the user in the plugin.
 - [ ] A sampler's file picked from the card's library.
 - [ ] My other RITUAL choices, not confirmed: a new macro destination 30 % wide around the value; Random leaves the oscillators' Out

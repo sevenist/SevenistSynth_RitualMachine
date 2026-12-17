@@ -43,7 +43,11 @@ int  active_voices();
 // The sound as text (the preset's file) and back. from_text: false when it is not a preset (nothing changed then).
 std::string to_text(const Sound &s);
 bool from_text(Sound &s, const char *text);
-void init_sound(Sound &s);                          // New: one oscillator into a filter, the amp (a Gain and its envelope), no macro
+// New, no macro: one oscillator into a filter and the amp (a Gain and its envelope); FM, Strings: their voice as the board starts it, a delay and a reverb.
+void init_sound(Sound &s, int type = SYNTH_MODULAR);
+// The sound's type (synth_type_t) changed: a sound of that type takes its place, the one last left in that type here, else a new one (as the
+// board keeps one a type).
+void set_type(int type);
 
 // The presets. names: those on the simulator's card, and those only on the board's card (on_card_only: true for them).
 std::string sim_card_dir();                         // .../apps/ritual_machine/sdcard/
@@ -64,12 +68,17 @@ void  module_format(const rack_t &r, int slot, int i, char *out, int n);
 const char *module_label(const rack_t &r, int slot, int i);
 bool  module_value_shown(const rack_t &r, int slot, int i); // shown as a knob (not the sampler's file, the sequencer's pool)
 
-// The macros (16, in 4 layers of 4, as the board's knobs play them). A target's position 0..1 (-1: the tab does not set it: a
-// sequencer, a general or an FM value), and macro k turned to pos.
+// Any value by its target key (a module's, the Strings voice's and the other parameters, FM's): its position 0..1 (-1: the tab does not set
+// it: a sequencer's, a general one), the distinct values a knob tells apart (0: continuous), its text.
 float target_norm(const Sound &s, const ctl_target_t &t);
 bool  set_target_norm(Sound &s, const ctl_target_t &t, float v);
+int   target_steps(const Sound &s, const ctl_target_t &t);
+void  target_format(const Sound &s, const ctl_target_t &t, char *out, int n);
+const char *target_label(const Sound &s, const ctl_target_t &t);
+
+// The macros (16, in 4 layers of 4, as the board's knobs play them): macro k turned to pos.
 void  macro_turn(Sound &s, int k, float pos);
-void  target_name(const Sound &s, const ctl_target_t &t, char *out, int n);   // "3 FL Cut", "Det", "> M2"
+void  target_name(const Sound &s, const ctl_target_t &t, char *out, int n);   // "3 FL Cut", "Det", "OP3 Lvl", "> M2"
 
 // Randomize: the values of `slots` (all modules: empty), each anywhere in its range (amount 1) or moved from where it is by up to
 // amount of its range (a variation). Not the sampler's file, the sequencer's pool, an oscillator's Mute, a modulator's target.

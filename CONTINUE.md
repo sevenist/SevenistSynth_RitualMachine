@@ -15,10 +15,18 @@ For any CPU / memory optimization work on the board, use the project skill `.cla
 worked: measure with `apps/ritual_machine/tools/board/serial_test.py` or `tools/perf_view`, locate, change, host-test, the user flashes,
 re-measure).
 
-## Session todo (updated 2026-12-01)
+## Session todo (updated 2026-12-13)
 
-The open items of the library and the repo. The user's results of 2026-12-01 (their SESSION_TODO.md) are folded in. **The user's
-priority next is the Ritual Machine's modular routing** (apps/ritual_machine/CONTINUE.md); the items below wait behind it.
+The open items of the library and the repo. The user's results of 2026-12-01 (their SESSION_TODO.md) are folded in. What comes next
+for the app is at the top of apps/ritual_machine/CONTINUE.md.
+
+### After the merges of 2026-12-13 (the plugins, the Linux port, Strings' screens, FM and Strings in RITUAL: all on `main`)
+
+- [ ] **The firmware was not built from the merged `main`** (its sources compile for the ESP32, not linked, not flashed): the user tried
+  Strings on HWV2 before the plugins and the Linux port were merged in. Build `hwv2` from VS Code, and once through `upload.ps1`
+  (its toolchain paths moved to `framework/tools/host_env.ps1`).
+- [ ] **On Linux**: the merged `main` was not built there, and Send was not tried with a real board.
+- [ ] **SynthLab**: the user plans to update it in the week of 2026-12-14; what exactly was not said (ask).
 
 ### Done 2026-12-01
 

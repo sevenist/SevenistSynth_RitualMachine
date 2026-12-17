@@ -6,9 +6,15 @@ in the root [CONTINUE.md](../../CONTINUE.md). The session-by-session notes this 
 made while building, the board measurements) are in git history: `git log -p apps/ritual_machine/CONTINUE.md`; the decisions themselves
 are the ADRs.
 
-## Session todo (updated 2026-12-09)
+## Session todo (updated 2026-12-13)
 
-### First: the modular routing (the user's priority, 2026-12-01)
+### Next
+
+- [ ] **The sequencer types' navigation** (ADR-057): the user proposes it for each type; then Chords and Classic (a rework).
+- [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
+- [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
+
+### The modular routing (the user's priority of 2026-12-01: done, on `main`)
 
 - [x] **The design round** (2026-12-01): **ADR-054, free routing** (docs/DESIGN.md). The user's choices: a free graph (no rows, no MIX
   cell, no AMP); the amp = Gain + EN modules; the scope inferred per module (Para switch kept); a voice ends when silent; 24 modules /
@@ -62,15 +68,15 @@ are the ADRs.
   (45 KB of PSRAM). The user, 2026-12-05: loose files in `Import` yes; the originals stay in `import/`, listed in `import/converted.txt` (done the
   same day). To confirm: exactly 10 files are converted without a question (from: user)
 - [ ] **Clear on a pad** (the user, 2026-12-05: "I can't clear a pad of its sample quickly"; they chose a Clear row in the pad editor over a held key):
-  PLAY's last row, asks, the pad back to its defaults. UI-tested, not flashed (from: user)
+  PLAY's last row, asks, the pad back to its defaults. On the board since the build of 2026-12-06, not reported on alone (from: user)
 - [ ] **The browser from a Sampler's File** (the user, 2026-12-05: "selecting a new sample from the card is impossible right now in synth
-  mode"): a push on the node page's File row opens it (BROWSE_SAMPLER), the highlight plays on the sampler, Back puts it back. UI-tested,
-  not flashed (from: user)
+  mode"): a push on the node page's File row opens it (BROWSE_SAMPLER), the highlight plays on the sampler, Back puts it back. On the
+  board since the build of 2026-12-06, not reported on alone (from: user)
 - [ ] **The map's cog** (the user, 2026-12-05: a cog in the top left for the sound page, the presets in it too; they chose one page and
   PRESETS kept where it is): up from the top layer, push = SOUND with Load / Save / Save as / Init / Seq on top, Back = the map on the cog.
-  UI-tested, not flashed (from: user)
-- [ ] **The UI tree's edits** (the user, 2026-12-05, in docs/UI_TREE.txt; 323 UI tests, the changed sources compile for the board, not
-  flashed) (from: user):
+  On the board since the build of 2026-12-06, not reported on alone (from: user)
+- [ ] **The UI tree's edits** (the user, 2026-12-05, in docs/UI_TREE.txt; on the board since the build of 2026-12-06; my choices below
+  still to confirm) (from: user):
   - the map floats at every zoom, 3 levels (1 wide tiles, 0 boxes "1OC", -1 closer), S-curve cables (the selected node's bright and on
     top), the view glides, a zoom keeps the cursor's node in place; no "+" (OUT's Insert, Add mod on a module; a motion sequencer from
     Add mod aims its first lane at the module). To look at on the board: the feel of the glide, the defaults of the numbers (serial
@@ -117,8 +123,9 @@ are the ADRs.
   firmware. Later on the same engine node: the IN module for the other types, the input in the Pads section (ADR-053) (from: user)
 
 - [ ] **Each sound type gets its own GUI** (the user, 2026-11-29): **FM done 2026-12-12** (ADR-058, tried by the user on HWV2, "all working"); left:
-  the FM voice's cost to measure on the board. **Then Strings**, a design round with the user first (from: user)
-- [ ] **The Studio's RITUAL tab: the FM voice as a modulation target** (ADR-058): the presets keep it, the Studio shows no way to set it
+  the FM voice's cost to measure on the board. **Strings done 2026-12-13** (ADR-059, tried by the user on HWV2, "all working"); left: the cost of its pans to measure on the board (from: user)
+- [x] **The Studio's RITUAL tab: FM and Strings** (2026-12-13): their voices edited there and as modulation targets, in the plugin too; tried by the user
+  (apps/studio/CONTINUE.md)
 - [ ] **Cables as in the Studio's PATCH tab**: the same information and a similar behaviour, removing a cable from the node page. **The
   user explains it first** (from: user)
 - [ ] **Inserting a module on the cable between two others**: after more work on the Studio, once the modular model is "perfect"; and

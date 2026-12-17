@@ -260,6 +260,8 @@ The status line at the bottom says what the control under the pointer is and wha
   `tools/board/module_costs.py`). The engine's part, a slice per voice, then what runs once; amber over 75 %, red over 90 %. Its
   hint: the sum, how many voices fit in 90 %, the costliest node types. Set Voices from it: the board does not check it.
   The engine plays at the board's rate (44.1 kHz), so the tab sounds as the board does.
+- **The sound's type** (the tabs at the left of the general settings): Modular, FM or Strings. Each keeps the sound you leave in it while the
+  studio runs; the first time, a new one. An Input sound (the board's jacks) can be loaded, its own values stay the board's.
 - **The rack (ADR-054: a graph):** the modules and their cables as the board's map lays them out, the signal running down to OUT, a
   module under what feeds it, the modulators beside what they modulate. FM, Strings and Input: their voice on top (the per-voice
   part a Modular patch left them is not drawn: it does not play there). A plain line is an audio cable, a dotted one a modulation; a
@@ -295,6 +297,17 @@ The status line at the bottom says what the control under the pointer is and wha
   square on its edge, onto that module. Then its depth, Steps or Smooth (held, or gliding to the next step that is on), `+ / -` (50 % changes
   nothing) or `+` (0 % changes nothing). The line is what the lane gives, the lit step the one that plays. `studio.exe` plays the steps
   all the time, as 16ths at 110 BPM; a plugin with the song; the board at its sequencer's rate and length.
+- **Strings' voice** (the board's ADR-059): STR, the oscillators (the wave, the detune, how many voices a key plays, the Stack button: those
+  voices set in one go); V1 to V4, the voices of a key (pitch, detune, lowpass, level, pan; Mute); LP, the lowpass they all go through
+  (On); ENV, the envelope. A dotted line joins the envelope to the lowpass it opens. A grey box marked + is a voice no key plays: a double
+  click adds it, Delete takes the selected one out.
+- **FM's voice** (the board's ADR-058): FM, the whole voice (the algorithm, the feedback, Bright, Time; its button picks one of the 128
+  DX7 patches or the blank one, which replaces the operators' values); OP1 to OP6, wired as the algorithm: green ones are heard, violet
+  ones modulate, the loop at a box's side is the feedback. An operator's first row is its level, ratio, fine tuning, fixed frequency,
+  Vel and Key, the second its envelope: a time, then the level it goes to, four times.
+- **A box's menu (right click):** Mute, Copy, Paste (onto another box of the same kind), Remove or Add it, the Stacks (STR), Blank patch
+  (FM); Random, Vary and Init values; Insert after... where the voice's audio leaves it. A modulator dropped onto a box modulates its first
+  value; Strings' voices and envelope have none of their own, so it moves all the voices.
 - **Para and Env trig** (beside the selected module's name, and in its menu): Para runs the module once on the voices' sum, and what
   it feeds too. With Para on, Env trig says how the envelopes that run once from there on follow the keys: Legato, the first key
   starts them and added keys do not; Retrig, every new key restarts them. The board's map menu has the same two.
@@ -316,7 +329,7 @@ The status line at the bottom says what the control under the pointer is and wha
   the presets of both cards (wheel or arrows, Load), Revert (back to the file). **Card:** the board's TF card in a card reader (a
   drive with `system/config`), or none. Save writes the preset on the simulator's card and, when a card is chosen, on it too.
 - The computer keyboard, HOLD and the octave play the Ritual Machine's engine while the tab is shown (the bar's v: its voices).
-- FM and Strings presets load and play; their own values (the FM patch, the Strings pages) are edited on the board for now.
+- The sound is in stereo, whatever the board's Out setting is (it is the machine's, not the preset's).
 
 ## Files
 
@@ -350,8 +363,7 @@ Patches: `presets/Modular.patch` (the one the Modular synth plays) and `presets/
 - The board reads a synth's sound (SynthLab, `synthlab/sounds/<Synth>.sound`: one per synth, its values; not its macros yet), not
   the layouts.
 - One layout per synth. Undo lives while the studio runs (it is not saved).
-- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); FM and
-  Strings values are edited on the board; a motion sequencer plays 16 steps of a 16th here, whatever the board's sequencer is set to.
+- RITUAL: the CPU bar is an estimate (a reverb's or a model's cost can move with its values; the Sampler is not measured); a motion sequencer plays 16 steps of a 16th here, whatever the board's sequencer is set to.
 - The layout's drawing (`layout_draw`) uses u8g2 and the device's 5x7 font only, so the board could use it as it is.
 - Patches: a modulation moves its value once a block (32 samples), by its source's mean; audio-rate modulation goes through
   inputs (an Osc's Pitch and FM, a VCA's CV). A change of modules or cables rebuilds the voices (a note that sounds is cut). The

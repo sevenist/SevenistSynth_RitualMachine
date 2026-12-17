@@ -265,13 +265,18 @@ bool rack_has_signal(const rack_t *r, int slot);           // a sounding source 
 bool rack_slot_is_mod(const rack_t *r, int slot);          // modulator type, or an OSC that has a target (it is also an audio module)
 bool rack_slot_is_audio(const rack_t *r, int slot);        // an audio module (it can have audio cables out)
 
-// What a modulation goes to (a modulator's tgt_id, a CABLE_MOD's `to`, a lane's): a module, or FM's voice (RACK_ID_VOICE; ADR-058), whose
-// parameters are VP_*: its pitch, its feedback, each operator's level and ratio. On screen the voice is seven targets: FM, OP1 .. OP6.
+// What a modulation goes to (a modulator's tgt_id, a CABLE_MOD's `to`, a lane's): a module, or the voice of FM or Strings (RACK_ID_VOICE; ADR-058,
+// ADR-059). FM's parameters are VP_*: its pitch, its feedback, each operator's level and ratio; on screen it is seven targets: FM, OP1 ..
+// OP6. Strings' are VS_*, for every voice: the oscillators' pitch, detune, pulse width and level, the lowpass's cutoff; two targets: STR, LP.
 enum { VP_PITCH, VP_FB, VP_LEVEL1, VP_RATIO1 = VP_LEVEL1 + DX7_OPS, VP_COUNT = VP_RATIO1 + DX7_OPS };
-static inline int rack_vp_op(int p) { return p < VP_LEVEL1 || p >= VP_COUNT ? -1 : (p - VP_LEVEL1) % DX7_OPS; }   // its operator 0..5, -1: the whole voice
-int  rack_target(const rack_t *r, int id);                          // a slot, RACK_VOICE (FM only), RACK_NONE
+enum { VS_PITCH, VS_DETUNE, VS_PW, VS_LEVEL, VS_CUT, VS_COUNT };
+// The voice's boxes on the map (nav_graph.h NAV_OP0 + box): FM's operators; Strings' voices of a key (0..3), its lowpass, its envelope.
+enum { STR_BOX_LP = 4, STR_BOX_ENV };
+int  rack_voice_box(const rack_t *r, int param);                    // the box a parameter of the voice belongs to, -1: the voice's own
+int  rack_voice_param(const rack_t *r, int box);                    // the first parameter of a box (-1: the voice's own), -1: it has none
+int  rack_target(const rack_t *r, int id);                          // a slot, RACK_VOICE (FM, Strings), RACK_NONE
 const char *rack_target_param(const rack_t *r, int to, int param);  // "Cut", "Lvl"
-void rack_target_name(const rack_t *r, int to, int param, char *buf, int n);   // "2 FL", "FM", "OP3"
+void rack_target_name(const rack_t *r, int to, int param, char *buf, int n);   // "2 FL", "FM", "OP3", "STR", "LP"
 bool rack_target_takes(const rack_t *r, int to);                    // a modulation can go to it (a slot or RACK_VOICE)
 
 // Every modulation of the rack: the first targets and the sequencers' lanes in slot order, then the cables. Their count (<= max).
@@ -279,7 +284,7 @@ typedef struct { int8_t from, to; uint8_t param; int8_t cable, lane; } rack_mod_
 #define RACK_MODS_MAX (RACK_MAX + RACK_CABLES + MS_POOL * MS_LANES)
 int  rack_mods(const rack_t *r, rack_mod_t *out, int max);
 
-// Modulator target editing. dir = +1 / -1. Target cycles: none, each other module (FM: then FM, OP1 .. OP6), none...
+// Modulator target editing. dir = +1 / -1. Target cycles: none, each other module (FM: then FM, OP1 .. OP6; Strings: STR, LP), none...
 void rack_cycle_target(rack_t *r, int slot, int dir);
 void rack_cycle_param(rack_t *r, int slot, int dir);
 bool rack_set_target(rack_t *r, int slot, int target, int param);   // modulator `slot` drives parameter `param` of slot `target` (or RACK_VOICE; its depth reset); false: refused

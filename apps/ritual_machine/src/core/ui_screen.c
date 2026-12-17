@@ -304,7 +304,9 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
     if ((t != TAB_RACK && t != TAB_MAP) || !ui->map_at) return screen_for_tab(t);
     const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, the AMP, the voice
     if (!synth_ui_node_has_page(rack, node)) return &scr_map_screen;
-    if (node >= NAV_OP0) return &scr_op_screen;                    // ... an FM operator's; the voice's OPERATORS page
+    const bool str = node >= RACK_MAX && synth_type_is_strings(rack->cfg.type);
+    if (str && node >= NAV_OP0 && node < NAV_OP0 + STR_VOX) return &scr_voices_screen;   // ... Strings' voices
+    if (str || node >= NAV_OP0) return &scr_op_screen;             // ... its other boxes, an FM operator's; the voice's OPERATORS page
     if (node >= RACK_MAX) {
         int defs[UI_NODE_PAGES];
         page_t pg = {0};

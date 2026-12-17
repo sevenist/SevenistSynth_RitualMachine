@@ -6,6 +6,17 @@
 #include <math.h>
 #include <stdio.h>
 
+// A simple waveform at phase ph (0..1), -1..1.
+static float wave_at(int wave, float ph, float pulse_width) {
+    switch (wave) {
+        case WAVE_SINE:     return sinf(2 * PI_F * ph);
+        case WAVE_PULSE:    return ph < pulse_width ? 1.0f : -1.0f;
+        case WAVE_SAW_DOWN: return 1.0f - 2.0f * ph;
+        case WAVE_SAW_UP:   return 2.0f * ph - 1.0f;
+        default:            return 4.0f * fabsf(ph - 0.5f) - 1.0f;       // WAVE_TRIANGLE
+    }
+}
+
 // `cycles` periods of the selected waveform (the style's wave_cycles).
 void draw_wave(u8g2_t *g, gui_rect_t box, int wave, float pulse_width, float cycles) {
     const int cy = box.y + box.h / 2, amp = box.h / 2 - 3;
@@ -14,12 +25,8 @@ void draw_wave(u8g2_t *g, gui_rect_t box, int wave, float pulse_width, float cyc
     for (int i = 0; i < box.w - 2; i++) {
         float ph = fmodf((float)i * cycles / (float)(box.w - 2), 1.0f), v;
         switch (wave) {
-            case WAVE_SINE:     v = sinf(2 * PI_F * ph); break;
-            case WAVE_PULSE:    v = ph < pulse_width ? 1.0f : -1.0f; break;
-            case WAVE_SAW_DOWN: v = 1.0f - 2.0f * ph; break;
-            case WAVE_SAW_UP:   v = 2.0f * ph - 1.0f; break;
-            case WAVE_TRIANGLE: v = 4.0f * fabsf(ph - 0.5f) - 1.0f; break;
-            default:            noise = noise * 1664525u + 1013904223u; v = ((noise >> 16) & 0xFF) / 127.5f - 1.0f; break;
+            case WAVE_SINE: case WAVE_PULSE: case WAVE_SAW_DOWN: case WAVE_SAW_UP: case WAVE_TRIANGLE: v = wave_at(wave, ph, pulse_width); break;
+            default: noise = noise * 1664525u + 1013904223u; v = ((noise >> 16) & 0xFF) / 127.5f - 1.0f; break;
         }
         int x = box.x + 1 + i, y = cy - (int)(v * amp);
         if (i > 0) u8g2_DrawLine(g, px, py, x, y);
@@ -182,6 +189,76 @@ void draw_env(u8g2_t *g, gui_rect_t box, const env_params_t *e) {
     }
     int rx = box.x + 1 + (int)(t[4] / total * (float)w);
     for (int y = box.y + 2; y < bottom; y += 3) u8g2_DrawPixel(g, rx, y);
+}
+
+// The Strings voice's envelope (its stages are straight) with a point at the end of each: the times on a log scale, so a short attack shows
+// beside a long release; dotted: the key let go. The FM operator's editor (draw_eg_editor) looks the same.
+void draw_env_editor(u8g2_t *g, gui_rect_t box, const env_params_t *e, int sel) {
+    const gui_rect_t in = gui_rect(box.x + 4, box.y + 4, box.w - 8, box.h - 8);
+    const float t[4] = {e->attack_ms, e->decay_ms, 0, e->release_ms}, v[4] = {1, e->sustain, e->sustain, 0};
+    int px[5] = {in.x}, py[5] = {in.y + in.h - 1};
+    float x = 0;
+    for (int i = 0; i < 4; i++) {                                                // 4 .. 30 of 116 wide each (1 ms .. 10 s); the sustain: 26
+        const float l = log10f(t[i] < 1 ? 1 : t[i]) / 4.0f;
+        x += i == 2 ? 26.0f : 4.0f + 26.0f * (l > 1 ? 1 : l);
+        px[i + 1] = in.x + (int)(x / 116.0f * (float)(in.w - 1) + 0.5f);
+        py[i + 1] = in.y + (int)((1.0f - v[i]) * (float)(in.h - 1) + 0.5f);
+    }
+    ui_ink(g, UC_DIM);
+    for (int y = in.y; y < in.y + in.h; y += 3) u8g2_DrawPixel(g, px[3], y);
+    ui_ink(g, UC_MOD);
+    for (int i = 0; i < 4; i++) u8g2_DrawLine(g, px[i], py[i], px[i + 1], py[i + 1]);
+    for (int i = 0; i < 4; i++) if (i != sel) u8g2_DrawFrame(g, px[i + 1] - 1, py[i + 1] - 1, 3, 3);
+    if (sel < 0) return;
+    ui_ink(g, UC_TEXT);
+    u8g2_DrawBox(g, px[sel + 1] - 2, py[sel + 1] - 2, 5, 5);
+    const char *name = param_label((param_id_t)(P_AMP_A + sel));
+    u8g2_DrawStr(g, box.x + box.w - 3 - u8g2_GetStrWidth(g, name), box.y + 2 + u8g2_GetAscent(g), name);
+}
+
+// Four periods of the Strings voice's two oscillators added: the second one drifts against the first by the detune.
+void draw_str_osc(u8g2_t *g, gui_rect_t box, const str_params_t *s) {
+    static const int wave[STRW_COUNT] = {WAVE_SAW_UP, WAVE_PULSE, WAVE_TRIANGLE};
+    const int cy = box.y + box.h / 2, amp = box.h / 2 - 3, w = box.w - 2, sh = wave[s->wave < STRW_COUNT ? s->wave : 0];
+    ui_ink(g, UC_DIM);
+    for (int x = box.x + 1; x < box.x + box.w - 1; x += 3) u8g2_DrawPixel(g, x, cy);
+    ui_ink(g, UC_SRC);
+    int px = 0, py = 0;
+    for (int i = 0; i < w; i++) {
+        const float t = 4.0f * (float)i / (float)w, t2 = t * (1.0f + s->detune / 1200.0f) + 0.18f;
+        const float v = (wave_at(sh, fmodf(t, 1.0f), s->pw) + s->mix * wave_at(sh, fmodf(t2, 1.0f), s->pw)) / (1.0f + s->mix);
+        const int x = box.x + 1 + i, y = cy - (int)(v * (float)amp);
+        if (i > 0) u8g2_DrawLine(g, px, py, x, y);
+        px = x; py = y;
+    }
+}
+
+// The Strings voice's lowpass, 40 Hz .. 18 kHz: where a note starts (dim) and where the envelope takes it at its top, an arrow between them.
+static void lp_curve(u8g2_t *g, gui_rect_t in, float fc) {
+    int px = 0, py = 0;
+    for (int i = 0; i < in.w; i++) {
+        const float f = 40.0f * powf(450.0f, (float)i / (float)(in.w - 1)), db = fc > 0 ? 20.0f * log10f(filter_gain(FILT_LP6, f, fc, 0)) : 0;
+        const int x = in.x + i, y = clampi(in.y - (int)(db / 38.0f * (float)in.h), in.y, in.y + in.h - 1);
+        if (i > 0) u8g2_DrawLine(g, px, py, x, y);
+        px = x; py = y;
+    }
+}
+void draw_str_lp(u8g2_t *g, gui_rect_t box, const str_params_t *s) {
+    const gui_rect_t in = gui_rect(box.x + 2, box.y + box.h / 7, box.w - 4, box.h * 5 / 7);
+    ui_ink(g, UC_DIM);
+    lp_curve(g, in, s->lp_on ? s->lp_cut : 0);                                  // (off: flat)
+    if (!s->lp_on) return;
+    const float top = fminf(s->lp_cut * powf(2.0f, s->lp_env), 18000.0f);
+    ui_ink(g, UC_SHP);
+    lp_curve(g, in, top);
+    lp_curve(g, gui_rect(in.x, in.y + 1, in.w, in.h), top);
+    const int x0 = in.x + (int)(logf(s->lp_cut / 40.0f) / logf(450.0f) * (float)(in.w - 1)), x1 = in.x + (int)(logf(top / 40.0f) / logf(450.0f) * (float)(in.w - 1));
+    const int y = box.y + box.h - 4, tw = u8g2_GetStrWidth(g, "ENV");
+    if (x1 <= x0) return;
+    ui_ink(g, UC_MOD);
+    u8g2_DrawHLine(g, x0, y, x1 - x0 + 1);
+    for (int i = 1; i < 3 && x1 - i >= x0; i++) u8g2_DrawVLine(g, x1 - i, y - i, 2 * i + 1);
+    u8g2_DrawStr(g, x0 + tw < box.x + box.w - 2 ? x0 : box.x + box.w - 2 - tw, y - 4, "ENV");
 }
 
 // Magnitude of a 2-pole filter at frequency f.

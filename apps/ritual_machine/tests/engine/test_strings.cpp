@@ -1,4 +1,5 @@
-// The Strings synth type (ADR-037): 32 thin voices, naive vs mipmap oscillators, the per-voice lowpass, the shared filter, the Ensemble.
+// The Strings synth type (ADR-037): 32 thin voices, naive vs mipmap oscillators, the per-voice lowpass, a filter after the voices, the Ensemble,
+// a key's voices and what modulates them (ADR-059).
 // Through the production path (rack_t / synth_params_t -> mapper -> engine), like test_integration.cpp.
 #include <algorithm>
 #include <complex>
@@ -30,7 +31,6 @@ struct StrApp {
         rack.cfg.type = SYNTH_STRINGS;
         rack.cfg.mono = 0;
         rack_m_clear(rack);                                         // dry unless a test adds an effect (row M)
-        params.str.ftype = FILT_OFF;
         params.amp_env.attack_ms = 1; params.amp_env.decay_ms = 1; params.amp_env.sustain = 1.0f; params.amp_env.release_ms = 50;
     }
     ~StrApp() { engine_synth_shutdown(); }
@@ -173,10 +173,10 @@ TEST(strings_voice_lowpass_darkens_and_switches_live) {
     CHECK(rough_lp < rough_open * 0.3);
 }
 
-TEST(strings_shared_filter_and_ensemble) {
+TEST(strings_filter_and_ensemble) {
     StrApp a;
-    a.params.str.ftype = FILT_LP;
-    a.params.str.fcut = 400;
+    const int fl = rack_append(&a.rack, MOD_FILTER);
+    a.rack.slot[fl].v[MP_FL_CUT] = 400;
     a.build();
     for (int n : {48, 55, 60, 64}) engine_synth_note_on(n);
     std::vector<double> r, l = a.run(0.4, &r);
@@ -195,14 +195,14 @@ TEST(strings_shared_filter_and_ensemble) {
     CHECK(corr > 0.3);
 }
 
-// MULTI (the user, 2026-11-29): a key plays up to 4 voices, copies 2..4 at their offsets. A copy an octave down puts a voice at half the
+// A key's voices (the user, 2026-11-29): up to 4, each at its offsets. One an octave down puts a voice at half the
 // key's frequency; Vox moves live (no rebuild); with Vox 1 the offsets do nothing.
-TEST(strings_multi_plays_a_keys_copies_at_their_offsets) {
+TEST(strings_a_keys_voices_play_at_their_offsets) {
     StrApp a;
     a.params.str.wave = STRW_TRI_;
     a.params.str.detune = 0;
     a.params.str.mix = 0;
-    a.params.str.cp_pit[0] = -12; a.params.str.cp_det[0] = 0; a.params.str.cp_lp[0] = 0;
+    a.params.str.cp_pit[1] = -12; a.params.str.cp_det[1] = 0; a.params.str.cp_lp[1] = 0;
     a.params.str.voices = 1;
     a.build();
     auto play = [&]() {
@@ -220,7 +220,7 @@ TEST(strings_multi_plays_a_keys_copies_at_their_offsets) {
     a.live();
     const std::vector<double> two = play();
     const double one_220 = inharmonic_db(one, from, n, 220.0), two_220 = inharmonic_db(two, from, n, 220.0), two_110 = inharmonic_db(two, from, n, 110.0);
-    std::printf("    off the 220 Hz harmonics: Vox 1 %.1f dB, Vox 2 (copy 2 at -12) %.1f dB; off 110 Hz's %.1f dB; %u rebuilds\n", one_220, two_220, two_110,
+    std::printf("    off the 220 Hz harmonics: Vox 1 %.1f dB, Vox 2 (voice 2 at -12) %.1f dB; off 110 Hz's %.1f dB; %u rebuilds\n", one_220, two_220, two_110,
                 engine_synth_build_count() - builds);
     CHECK(one_220 < -30.0);
     CHECK(two_220 > -10.0);                                                 // a voice at 110 Hz
@@ -229,12 +229,12 @@ TEST(strings_multi_plays_a_keys_copies_at_their_offsets) {
 }
 
 // The voices a key plays come out of the voice count: 8 voices and Vox 4 hold two keys; a third steals.
-TEST(strings_multi_takes_its_copies_from_the_voice_count) {
+TEST(strings_a_keys_voices_come_from_the_voice_count) {
     StrApp a;
     a.params.str.level = 0.3f;
     a.rack.cfg.str_voices = 8;
     a.params.str.voices = 4;
-    a.params.str.cp_pit[0] = 7; a.params.str.cp_pit[1] = 12; a.params.str.cp_pit[2] = 19;
+    a.params.str.cp_pit[1] = 7; a.params.str.cp_pit[2] = 12; a.params.str.cp_pit[3] = 19;
     a.build();
     for (int k : {40, 47}) engine_synth_note_on(k);
     a.run(0.05);
@@ -242,4 +242,109 @@ TEST(strings_multi_takes_its_copies_from_the_voice_count) {
     engine_synth_note_on(52);
     a.run(0.05);
     CHECK_EQ(engine_synth_active_voices(), 8);
+}
+
+namespace {
+double peak_of(const std::vector<double> &v, size_t from) { double p = 0; for (size_t i = from; i < v.size(); i++) p = std::fmax(p, std::fabs(v[i])); return p; }
+}  // namespace
+
+// Each voice of a key has its level and its pan; a silent one still ends with its key. All of it moves live.
+TEST(strings_a_voices_level_pan_and_mute) {
+    StrApp a;
+    a.params.str.mix = 0;
+    a.params.str.voices = 2;
+    a.params.str.cp_pit[1] = 0; a.params.str.cp_det[1] = 0;
+    a.params.str.cp_lvl[1] = 0;
+    a.build();
+    const unsigned builds = engine_synth_build_count();
+    auto play = [&](std::vector<double> *r) {
+        a.live();
+        engine_synth_note_on(57);
+        std::vector<double> l = a.run(0.2, r);
+        engine_synth_note_off(57);
+        a.run(0.3);
+        CHECK_EQ(engine_synth_active_voices(), 0);
+        return peak_of(l, l.size() / 2);
+    };
+    std::vector<double> r;
+    const double full = play(&r);
+    CHECK(full > 500.0);
+    CHECK_NEAR(peak_of(r, r.size() / 2), full, 1.0);                        // in the middle: both sides the same
+    a.params.str.cp_lvl[0] = 50;
+    CHECK_NEAR(play(nullptr) / full, 0.5, 0.02);
+    a.params.str.cp_lvl[0] = 100; a.params.str.cp_pan[0] = -100;            // on the left alone
+    CHECK_NEAR(play(&r) / full, 1.0, 0.02);
+    CHECK(peak_of(r, r.size() / 2) < 2.0);
+    a.params.str.cp_pan[0] = 50;                                            // on the right, the left at half
+    CHECK_NEAR(play(&r) / full, 0.5, 0.02);
+    CHECK_NEAR(peak_of(r, r.size() / 2) / full, 1.0, 0.02);
+    a.params.str.cp_pan[0] = 0; a.params.str.mute = 1;
+    CHECK(play(nullptr) == 0.0);
+    CHECK_EQ(engine_synth_build_count(), builds);
+}
+
+// Vel on the lowpass: a note below the full velocity is darker.
+TEST(strings_velocity_opens_the_lowpass) {
+    StrApp a;
+    a.params.str.mix = 0; a.params.str.lp_on = 1; a.params.str.lp_cut = 2000; a.params.str.lp_env = 0; a.params.str.lp_key = 0;
+    a.build();
+    double bright[2];
+    for (int k = 0; k < 2; k++) {
+        a.params.str.lp_vel = static_cast<float>(k);
+        a.live();
+        engine_synth_note_on(45);                                           // (velocity 100 of 127: 0.85 octave lower at Vel 1)
+        std::vector<double> y = a.run(0.2);
+        engine_synth_note_off(45);
+        a.run(0.2);
+        double d = 0;
+        for (size_t i = y.size() / 2; i + 1 < y.size(); i++) d += std::fabs(y[i + 1] - 2 * y[i] + y[i - 1]);
+        bright[k] = d / rms(std::vector<double>(y.begin() + static_cast<long>(y.size() / 2), y.end()));
+    }
+    std::printf("    the edge of a note at 100, Vel 0: %.0f, Vel 1: %.0f\n", bright[0], bright[1]);
+    CHECK(bright[1] < bright[0] * 0.85);
+}
+
+// What modulates the voice (ADR-059): pitch, detune, pulse width, level, the lowpass's cutoff, each with every modulator; an LFO runs once
+// (two keys struck at different times move together), an envelope per voice.
+TEST(strings_modulators_move_the_voice) {
+    for (int p = 0; p < VS_COUNT; p++) {
+        StrApp a;
+        a.params.str.wave = STRW_PULSE_; a.params.str.lp_on = 1; a.params.str.voices = 1;
+        const int lf = rack_add(&a.rack, MOD_ENV);
+        CHECK(rack_set_target(&a.rack, lf, RACK_VOICE, p));
+        a.rack.slot[lf].v[MP_EN_DEPTH] = 0;
+        auto play = [&] { a.build(); engine_synth_note_on(57); std::vector<double> y = a.run(0.2); engine_synth_note_off(57); a.run(0.5); return y; };
+        const std::vector<double> still = play();
+        a.rack.slot[lf].v[MP_EN_DEPTH] = rack_target_unit(&a.rack, RACK_ID_VOICE, p)->def;
+        const std::vector<double> moved = play();
+        double diff = 0;
+        for (size_t i = 0; i < still.size(); i++) diff = std::fmax(diff, std::fabs(still[i] - moved[i]));
+        std::printf("    %s: peak difference %.0f\n", rack_target_param(&a.rack, RACK_VOICE, p), diff);
+        CHECK(diff > 100.0);
+    }
+}
+
+TEST(strings_an_lfo_moves_every_voice_together) {
+    StrApp a;
+    a.params.str.mix = 0;
+    const int lf = rack_add(&a.rack, MOD_LFO);
+    a.rack.slot[lf].v[MP_LF_RATE] = 4; a.rack.slot[lf].v[MP_LF_SHAPE] = 3;    // a square: on, off
+    CHECK(rack_set_target(&a.rack, lf, RACK_VOICE, VS_LEVEL));
+    a.rack.slot[lf].v[MP_LF_DEPTH] = -100;                                  // (Lvl 50 % down to 0 on one half)
+    a.build();
+    auto quiet = [&](double t) {                                             // the part of the next second that is silent
+        engine_synth_note_on(45);
+        a.run(t);
+        engine_synth_note_on(57);                                           // struck `t` later: with an LFO of its own it would fill the gaps
+        a.run(0.05);
+        std::vector<double> y = a.run(1.0);
+        engine_synth_note_off(45); engine_synth_note_off(57);
+        a.run(0.3);
+        size_t n = 0;
+        for (double v : y) n += std::fabs(v) < 3.0;
+        return static_cast<double>(n) / static_cast<double>(y.size());
+    };
+    const double q1 = quiet(0.06), q2 = quiet(0.125);
+    std::printf("    silent %.2f and %.2f of the time\n", q1, q2);
+    CHECK(q1 > 0.4 && q2 > 0.4);
 }

@@ -2,6 +2,63 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-18: the types' notes came back wrong from the card
+
+- **Fixed:** after a restart, a note of Euclid, Snake, Chess / Bounce or Tree could come back with extra notes in it (heard, not shown) and another velocity, chance or ratchet, taken from the next saved line. Poly was not affected. It dates from 2026-12-12.
+- A pattern that was **edited and saved again after such a restart** has the wrong values written for good: clear those steps, or delete its patternN_types.cfg.
+- **A step holding a chord is marked with a `+`** after its note in the Euclid, Snake, Bounce and Tree pictures (they name the first note only).
+- **For developers**: `step_from_text` (core/seq.c) reads its own line only; `engine_synth_voice_notes` (diagnostics) and the test `seq_modes_what_sounds_is_what_is_shown`.
+
+### 2026-12-19: the sequencers' colour screens finished to the chosen pictures (ADR-061)
+
+On the colour screen: the SEQUENCER's and SEQ SETUP's header is a panel with the view's badge filled in the type's colour (the sample sequencer's too); the strip under the picture is a panel,
+its cog and type name in that colour; Poly's roll goes down to the strip (the playhead a line with a head, no strip below), the sample sequencer's 7 rows fill the height; Euclid shows
+"Rot 0" under hits:slots. The one-colour screen is as it was. Checked on screenshots, not on the board.
+
+### 2026-12-19: the settings' cog is in the header (ADR-063)
+
+- **The same cog as the map's, at the top**: after "SQ 1/2" on SEQUENCER, after the tempo on SAMPLES and Pads STEPS. **Joystick up** from the top of the screen reaches it (SEQUENCER: title first, then the cog), up again the view's badge; push opens the settings; Back comes back onto it.
+- It is gone from the strip under the sequencer's picture and from STEPS' list of values ("Setup"). Down past the picture now does nothing.
+
+## 2026-12-18: Bounce, in the place of Chess (ADR-062)
+
+- **A ball in a box with a wall for every note** (3 to 16 walls). Each hit plays that wall's note, and the next hit always lands on a step.
+- **Every wall has a Width and a Bounce** (on its Edit page): a wider wall is hit more often; off a bouncier one (x1.5 to x4) the ball is faster, so the next note comes sooner; off x0.5 it comes later.
+- Settings: **Walls**, **Cross** (the steps a flight across the box takes at x1: the overall pace), **Angle** (the way the ball is launched), **Bars** (launched again every 1 to 8 bars, so the phrase repeats; Free: never).
+- On the screen: the walls (a thicker line is bouncier, dotted is x0.5), their notes, the ball on its way.
+- **Chess is gone.** A pattern that used it opens as Bounce, its notes on the walls.
+- **For developers**: engine/core/seq_bounce.h (integer geometry, used by the engine and the screen); `SEQ_MODE_BOUNCE`; `seq_mode_t.cross / angle / loop / wall[]`; `seq_t.nodes` and `nodes()` are 32 bits (the ball's flight); notes file lines `wall K width rank`. Tests: UI 390, engine 204. Firmware not built.
+
+## 2026-12-18: new sequencer pictures, Euclid isorhythmic (ADR-061)
+
+- **Poly has two views** ("View" in its settings): **Roll**, in colour with a keyboard at its side (bright as far as the velocity, dotted when it may not play); **Lanes**, the notes over bars of length, velocity and chance.
+- **Euclid is a ring and a color**: the hits on a circle, the notes in a strip under it. **Color** (how many notes) is set apart from **Hits**: each hit takes the next note, so the two cycle against each other. Patterns from before play as they did.
+- **Snake is its path**: circles joined with arrows, the part walked bright.
+- **Tree is an outline**: a node a line under the one it grows from, its chance as a bar. Up / down go line by line, left to the node it grows from, right to its first one.
+- Chess is as it was. Each type has its colour; in one colour the same shapes are drawn.
+- **For developers**: core/ui_seq.c (the sequencer's drawing, out of ui_draw.c); `seq_mode_t.view`, `seq_euclid_hits`, `seq_tree_order`, `seq_walk`; SQP_STEPS is Euclid's "Color" and SQP_HITS its pulse's; the mode line has two more values (Euclid's hits, the view); the engine's `nodes()` is the pulse's slot for Euclid. Tests: UI 389, engine 201. Firmware not built.
+
+## 2026-12-17: the sample sequencer in Pads (ADR-060, stage 3)
+
+- **STEPS has a Samples field** that opens a sequencer for 7 samples: the SEQUENCER page of the synth (every type: Poly, Euclid, Snake, Chess, Tree; the menu, the Edit page, Len under a step, Play every N passes), where a note is a sample and a chord fires several together. Back goes to STEPS.
+- **The samples are 7 pads in a row**: "1st pad" in its setup (A1 by default); sample 1 is that pad, sample 2 the next. One shots: a sample plays to its end.
+- **Seq On / Off** in its setup. **Live record** with Select + Rec while its page is on show: play its pads and they go into the nearest step (there the pad keys play, they are not STEPS' steps). **Knobs** 1..4: Smp, Len, Vel, Prob of the step. The roll has each row's pad beside it.
+- It plays with the Pads clock (Play), only in the Pads section. One pattern, kept on the card (smpseq.cfg, smpseq_types.cfg). It starts blank.
+- **For developers**: `seq_t.samples`, `seq_init_samples`, `seq_note_label`, `seq_setup_ids` (core/seq.h); `Engine::sseq_setup / sseq_steps / sseq_step` and `Engine::pad_events` (framework); `audio_sseq_*` (core/audio.h, the three backends and ui_stubs); `app_sseq.c`, KEEP_SSEQ; `seq_page_event / seq_page_draw` (the page lent to Pads). Tests: UI 388, engine 200 (the pads sound through the real Pads module). Firmware not built.
+
+## 2026-12-17: gates under a step, play every N passes, notes in the scale (ADR-060, stage 2)
+
+- **Len goes under a step**: 1/4, 1/2, 3/4, then whole steps. A ratchet's hits let go after the same share.
+- **Play**: a step can play always, or in pass 1 of 2, 2 of 2, 1 of 3 .. 4 of 4, 1 of 8, 8 of 8. Each of the 8 patterns counts its own passes. A step with a condition is drawn dotted, like a chance.
+- **Notes in the scale**: with a scale on and the keyboard in key, a step's pitch moves over the scale (Note row, encoder B, a new note, the Note knob) and RndNote stays in key.
+- **For developers**: `seq_step_t.gate` / `.every` and the engine's `SeqStep` ones, `seq_every_plays` (seq_paths.h), `StepSeq` pass counters by pattern id, text format (gate = negative length, condition in the ratchet number); `seq.c` now needs `keyboard.c` (engine tests and Studio source lists). Tests: UI 379, engine 199 (gate, ratchet gate, every, passes by pattern). Firmware not built.
+
+## 2026-12-17: the sequencer navigated as the map (ADR-060, stage 1)
+
+- **The SEQUENCER page is its picture**, with two lines under it: the type and the step, then the selected note's values. The stick walks the steps, encoder A too, encoder B changes the note.
+- **A push on a step opens its menu**: Edit (a page with its note, length, velocity, chance, ratchet; a Tree's node: its roll and its wire back), Add / Remove note, Copy, Paste, Clear, Tools, and the type's settings. A Tree has Add node and Delete node there.
+- **The type and its settings are in one place**, behind the cog under the picture. UI-tested, firmware not built.
+
 ## 2026-12-17: Strings' voices with their values, zoomed in
 
 - **The map at zoom 1, a Strings sound: the boxes as the plugin draws them** (the user's choice: zoomed in only). The four voices of a key fit side by side,

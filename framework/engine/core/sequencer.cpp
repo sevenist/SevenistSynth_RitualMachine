@@ -31,7 +31,7 @@ void StepSeq::reset() {
     next_set_ = SeqSetup{};
     queued_ = false; played_ = 0; taken_ = 0;
     playing_ = false; first_ = true; rewind_ = false;
-    cur_ = 0; bounce_ = 1; heading_ = SEQ_HEAD_RIGHT; rests_ = noted_ = false; live_ = due_ = 0; bar_from_ = 0; slot_ = 0; base_ = 0; step_at_ = next_at_ = 0;
+    cur_ = 0; bounce_ = 1; heading_ = SEQ_HEAD_RIGHT; rests_ = noted_ = false; live_ = due_ = 0; color_ = 0; beat_slot_ = 0; flight_ = seq_flight_t{}; flown_ = 0; bar_from_ = 0; slot_ = 0; base_ = 0; step_at_ = next_at_ = 0;
     rng_ = 0x2545F491u;
     pos_ = SeqPos{};
     frac_ = 0;
@@ -68,8 +68,9 @@ void StepSeq::setup(const SeqSetup &s) {
 }
 
 int StepSeq::pass_slots() const {
+    if (barred()) return set_.bars * 4 * seq_steps_per_beat(set_.rate);
+    if (set_.mode == SEQ_MODE_BOUNCE) return SEQ_BOARD;                 // (the ball never starts again: a pass is 16 steps)
     if (!pulsed()) return steps();
-    if (set_.bars) return set_.bars * 4 * seq_steps_per_beat(set_.rate);
     return set_.pulse < 1 ? 1 : (set_.pulse > kSeqSteps ? kSeqSteps : set_.pulse);
 }
 
@@ -103,6 +104,29 @@ void StepSeq::grow(bool start, bool beat) {
     std::memcpy(left_, left, sizeof left_);
 }
 
+// The ball: launched off the middle of the first wall on the run's first slot (and again where its bars start over), then every flight a whole
+// number of slots, its speed set by the wall it left (seq_bounce.h). A launch angle changed meanwhile is taken at the next wall.
+bool StepSeq::bounce(int at, bool start) {
+    seq_box_t box;
+    seq_box_make(&box, set_.wall, steps());
+    noted_ = true;
+    if (start || !flight_.slots || (set_.bars && at == 0)) {            // (no flight yet: the type was chosen while playing)
+        angle_ = set_.angle;
+        seq_flight(&box, set_.wall, 0, 128, seq_box_launch(&box, 0, angle_), set_.cross, &flight_);
+        flown_ = 0;
+        cur_ = 0;
+        return true;
+    }
+    if (++flown_ < flight_.slots) return false;                         // in the air
+    const int hit = flight_.to_wall < box.n ? flight_.to_wall : box.n - 1;   // (fewer walls than when it left)
+    const uint16_t dir = angle_ != set_.angle ? seq_box_launch(&box, hit, set_.angle) : seq_box_mirror(&box, hit, flight_.dir);
+    angle_ = set_.angle;
+    seq_flight(&box, set_.wall, hit, flight_.to_pos, dir, set_.cross, &flight_);
+    flown_ = 0;
+    cur_ = hit;
+    return true;
+}
+
 // Which step plays in slot `at` of the pass (0 = its first).
 bool StepSeq::next_step(int at) {
     const int n = steps();
@@ -112,26 +136,23 @@ bool StepSeq::next_step(int at) {
     switch (set_.mode) {
         case SEQ_MODE_EUCLID:
         case SEQ_MODE_TREE: {
-            if (start) { noted_ = false; cur_ = 0; }
+            if (start) { noted_ = false; cur_ = 0; color_ = 0; }
             if (cur_ >= n) cur_ = n - 1;                    // (the pattern got shorter)
             const int len = set_.pulse < 1 ? 1 : (set_.pulse > kSeqSteps ? kSeqSteps : set_.pulse);
             const int hit = seq_pulse_hit(at % len, len, set_.hits, set_.rot);
             if (set_.mode == SEQ_MODE_TREE) { grow(start, hit >= 0); return due_ != 0; }
-            if (hit < 0 || hit >= n) return false;
-            cur_ = hit;
+            beat_slot_ = at % len;
+            if (hit < 0) return false;
+            cur_ = static_cast<int>(color_++ % static_cast<uint32_t>(n));
             return noted_ = true;
         }
-        case SEQ_MODE_SNAKE:
-        case SEQ_MODE_CHESS: {
-            const bool chess = set_.mode == SEQ_MODE_CHESS;
+        case SEQ_MODE_SNAKE: {
             if (at == 0 || cur_ >= n) { cur_ = 0; heading_ = SEQ_HEAD_RIGHT; return true; }
-            if (chess ? set_.order == SEQ_ORDER_TOUR && set_.piece != SEQ_PIECE_RANDOM : set_.way != SEQ_WAY_WANDER) {
-                int count = 0;
-                const uint8_t *const tour = seq_tour(set_.mode, set_.piece, &count);
-                cur_ = seq_tour_at(tour, count, n, at);
-            } else cur_ = chess ? seq_piece_go(set_.piece, cur_, n, rnd()) : seq_wander(cur_, &heading_, n, rnd());
+            if (set_.way != SEQ_WAY_WANDER) cur_ = seq_tour_at(seq_zigzag(), SEQ_BOARD, n, at);
+            else cur_ = seq_wander(cur_, &heading_, n, rnd());
             return true;
         }
+        case SEQ_MODE_BOUNCE: return bounce(at, start);
         default: break;
     }
     if (start) {
@@ -165,12 +186,14 @@ void StepSeq::step_due(uint64_t t) {
             return;
         }
         played_ = 0;
+        pass_[id_]++;
         if (queued_) {
             const uint8_t run = set_.run;
             set_ = next_set_;
             set_.run = run;
             set_.queue = SEQ_LIVE;
             take();
+            id_ = static_cast<uint8_t>(next_set_.id % kSeqIds);
             queued_ = false;
             taken_ = ((taken_ >> 8) + 1) << 8 | next_set_.id;
             first_ = true;                              // it starts at its first step, its time counted from here
@@ -201,6 +224,8 @@ void StepSeq::run(const Transport &tr, int frames) {
     if (!playing_) {                                    // a run starts: on the next bar line (beat 0 when the clock starts with it)
         const uint64_t bar = 4ull << 32;
         playing_ = true; first_ = true;
+        for (uint32_t &p : pass_) p = 0;
+        id_ = static_cast<uint8_t>(set_.id % kSeqIds);
         base_ = bar_from_ = (tr.beat_q32 + bar - 1) / bar * bar;
         slot_ = 0;
         played_ = 0;
@@ -306,9 +331,11 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     bool any = false;
     for (int k = 0; k < kSeqChord; k++) any |= s.note[k] != 0;
     if (!any) return;
+    if (s.every && !seq_every_plays(s.every, pass())) return;
     if (s.prob < 100 && set_.mode != SEQ_MODE_TREE && rnd() % 100u >= s.prob) return;    // (a tree: the wire into the node was drawn)
     const int len = s.len < 1 ? 1 : (s.len > kSeqSteps ? kSeqSteps : s.len);
-    const uint64_t end = slot_time(slot + static_cast<uint32_t>(len));
+    const uint64_t gate = len == 1 && s.gate < 4 ? s.gate : 0;
+    const uint64_t end = gate ? t + (next_at_ - t) * gate / 4 : slot_time(slot + static_cast<uint32_t>(len));
     const int r = s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
     Ratchet *rt = nullptr;
     for (Ratchet &x : rt_) if (!x.left) { rt = &x; break; }
@@ -318,7 +345,7 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     rt->step = cur_;
     rt->at = t + rt->sub;
     rt->end = end;
-    hit(s, rt->at);
+    hit(s, gate ? t + rt->sub * gate / 4 : rt->at);
 }
 
 // What is owed: a note's end, or a ratchet hit; a note's end first when they share an instant.
@@ -344,7 +371,9 @@ void Sequencer::fire() {
     if (!r) return;
     r->left--;
     r->at += r->sub;                                    // (the hit that is due: r->at before this)
-    hit(step_[r->step], r->left > 0 ? r->at : r->end);
+    const SeqStep &s = step_[r->step];
+    const uint64_t gate = s.len <= 1 && s.gate < 4 ? s.gate : 0;
+    hit(s, gate ? r->at - r->sub + r->sub * gate / 4 : (r->left > 0 ? r->at : r->end));
 }
 
 int Sequencer::advance(const Transport &tr, int frames, SeqEvent *out, int max) {

@@ -107,7 +107,6 @@ typedef struct {
     int row;     // 0 = page selector, 1..n = parameter rows
     int cursor;  // selected sequencer step
     int seq_voice;      // ... and the note of its chord the roll's cursor is on (0..SEQ_CHORD-1; an empty voice: the empty slot, seq_slot_voice)
-    uint8_t seq_row_back;          // SEQUENCER page: the row the joystick left for the header, given back when it comes down
     seq_bank_t *bank;              // the sequencer's patterns and chain (the app's), for the PATTERNS page
     const seq_t *pattern;          // the pattern that plays (the app's): SEQUENCER's and SEQ SETUP's rows follow its type
     uint8_t seq_chain_cur;         // ... the chain entry its Slot row shows
@@ -116,6 +115,7 @@ typedef struct {
     bool    seq_erase;             // ... and Back is held while it records live: the playhead erases (the app's; the field reads Erase)
     bool    seq_follow;            // the roll shows the page and the pitch of the step that plays, not the cursor's (the app's: it runs and nothing was edited by hand lately)
     uint8_t seq_touch;             // counts the cursor's moves and the step edits made by hand: the app holds the roll on the cursor after one
+    uint8_t seq_open, seq_item;    // SEQUENCER page: what is open over the picture and its line (core/ui_internal.h SEQ_WALK ...)
     uint8_t seq_tool, seq_scope;   // SEQUENCER page: the quick edit tool and its scope (core/seq.h seq_tool_t / seq_scope_t)
     char    seq_msg[28];           // ... what a tool just did, for the app to show (a popup); "" = nothing
     // ... its column knobs (SEQ_KNOB_HYST): the step + voice + 1 they were referenced on (0 = none: every knob must move first),
@@ -166,6 +166,7 @@ typedef struct {
     int8_t kb_octave;      // the keyboard's octave shift (the app's), for the KEYBOARD tab's picture
     int  menu_tab;         // the menu tab on show (tab_kind), while in_rack
     bool view_sel;         // with row 0: the focus is on the header's view selector (left / right change the view), not on the page selector
+    bool cog_sel;          // ... on the header's cog (ADR-063: the screen's settings). Pads: the cog, as view_sel there
     int16_t view_at[VIEW_COUNT];   // where each view was left: its page / tab, counted from the view's first
     uint8_t view_last;     // the last view on show other than RACK: where Menu goes from home (the map)
     uint8_t map_row;       // the map's cursor when it was left (its row: node + 1), for the way back home
@@ -253,6 +254,12 @@ typedef struct {
     // app: it runs, the step that plays (-1: none), live record is armed
     pseq_bank_t *pbank;
     bool    pad_steps;
+    // The sample sequencer (ADR-060 stage 3; the app's seq_t with samples = 1): its page inside STEPS (pad_smp), and that page's own view of the
+    // SEQUENCER page's state (the cursor, the focus row, what is open, the chord's voice), lent to the page while it is on show
+    seq_t   *sseq;
+    bool    pad_smp;
+    int     smp_cursor, smp_row, smp_voice;
+    uint8_t smp_open, smp_item;
     uint8_t pseq_step, pseq_row, pseq_chain_cur;
     bool    pseq_setup;     // STEPS: the pattern's settings on show (its cog; the user, 2026-12-05); pseq_row: a field of the list on show
     bool    pseq_rec_req;          // ... its Rec field was turned: the app arms / disarms the live record
@@ -437,11 +444,15 @@ void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t 
 bool pads_ui_tick(synth_ui_t *ui);
 // The Pads screens' starting state (no chop yet, the EDIT page's default amounts). The app calls it once.
 void pads_ui_init(synth_ui_t *ui);
+// The sample sequencer's page in Pads: column knob k (the step's Smp, Len, Vel, Prob; each must move before it writes) and its legend cell.
+bool pads_ui_smp_knob(synth_ui_t *ui, int k, int value);
+void pads_ui_smp_legend(const synth_ui_t *ui, int k, char *label, int n, int8_t *state);
 void pads_ui_fx_open(synth_ui_t *ui, bool on);   // the FX chains page (the Menu key in the Pads section), or back to the pads
 // The Pads screen's view (ADR-046 phase 3): VIEW_RACK = the FX chains, VIEW_SEQ = STEPS, VIEW_EDIT = the grid or a pad's editor. (The
 // PERFORM and SETUP views in Pads are the synth's tabs shown over the pads: the app's, app_pads.c.) Up from the top of any of them focuses
 // the header's view selector (ui->view_sel; the app steps the views).
 view_t pads_ui_view(const synth_ui_t *ui);
+bool pads_ui_has_cog(const synth_ui_t *ui);      // the Pads screen on show has settings behind the header's cog (STEPS, SAMPLES)
 // Knob k (0..3) on a module's values page: its k-th value from 0..1; false when that page is not shown or the value is a list.
 bool pads_ui_fx_knob(synth_ui_t *ui, int k, float x, char *label, int ln, char *val, int vn);
 bool pads_ui_fx_legend(const synth_ui_t *ui, int k, char *label, int ln, float *value);   // the same, for the knob legend: its label and value 0..1

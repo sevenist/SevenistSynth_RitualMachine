@@ -115,7 +115,7 @@ static void pads_leave(app_t *app) {
     if (ui->pad_fx) pads_ui_fx_open(ui, false);
     ui->pad_steps = false;
     ui->pad_edit = false;
-    ui->view_sel = false;
+    ui->view_sel = ui->cog_sel = false;
 }
 
 void app_pads_view_go(app_t *app, view_t v) {
@@ -154,9 +154,10 @@ static bool pads_view_sel_event(app_t *app, ui_event_t ev) {
         case UI_NAV_LEFT: case UI_LEFT: case UI_VALUE_DEC: case UI_PAGE_PREV:  dir = -1; break;
         case UI_NAV_RIGHT: case UI_RIGHT: case UI_VALUE_INC: case UI_PAGE_NEXT: dir = 1; break;
         case UI_NAV_UP: return true;
-        case UI_NAV_DOWN: case UI_DOWN: case UI_LATCH: case UI_SELECT: ui->view_sel = false; return true;
-        case UI_BACK: ui->view_sel = false; app_pads_view_go(app, VIEW_EDIT); return true;
-        default: ui->view_sel = false; return false;
+        case UI_NAV_DOWN: ui->view_sel = false; ui->cog_sel = pads_ui_has_cog(ui); return true;      // (to the cog of a screen that has one)
+        case UI_DOWN: case UI_LATCH: case UI_SELECT: ui->view_sel = ui->cog_sel = false; return true;
+        case UI_BACK: ui->view_sel = ui->cog_sel = false; app_pads_view_go(app, VIEW_EDIT); return true;
+        default: ui->view_sel = ui->cog_sel = false; return false;
     }
     int at = 0;
     while (at < PADS_VIEWS - 1 && pads_ring[at] != app_pads_view(app)) at++;
@@ -216,6 +217,7 @@ void app_set_section(app_t *app, bool pads) {
     if (app->ui.in_rack) app->ui.menu_tab = app->sec_tab[!was];
     app->ui.row = app->sec_row[!was];
     app->ui.latched = false; app->ui.view_sel = false;
+    app->ui.seq_knob_key = 0;                               // (the sequencers' column knobs start over: another section's step is under them)
     for (int c = 0; c < CTL_COUNT; c++) {
         if (app->in.held[c]) audio_note_off(app->in.held[c] - 1);
         app->in.held[c] = 0;
@@ -227,7 +229,7 @@ void app_set_section(app_t *app, bool pads) {
     if (app->rec.armed) { memset(&app->rec, 0, sizeof app->rec); app->ui.seq_rec = app->ui.seq_erase = false; }   // (the sequencer's Rec goes off with its section)
     app->pads_run = false;                                  // the clock stops with the section's music
     app->ui.pad_steps = false;                              // (step mode and the pattern's live record end with it)
-    if (app->prec.armed) { memset(&app->prec, 0, sizeof app->prec); app->ui.pseq_rec = false; }
+    if (app->prec.armed) { memset(&app->prec, 0, sizeof app->prec); memset(&app->srec, 0, sizeof app->srec); app->ui.pseq_rec = false; }
     if (app->capture.stage == 1) audio_capture_stop();      // (a recording ends with the section's music too)
     app_joy_xy_off(app);
     app->section = pads ? SECTION_PADS : SECTION_SYNTH;
@@ -254,10 +256,10 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     }
     const int pad = app->ui.pad_bank * PADS_PER_BANK + k;
     const bool pick = app->in.pad_select || (app->in.shift && !app->in.mod);
-    if (app->ui.pad_steps && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
+    if (app->ui.pad_steps && !in_samples(app) && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
     app->ui.pad_cur = (uint8_t)k;
     app->dirty = true;
-    if (app->ui.pad_steps && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
+    if (app->ui.pad_steps && !in_samples(app) && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
     if (app->in.pad_mute) {
         app->pads.pad[pad].mute = !app->pads.pad[pad].mute;
         app_pad_changed(app, pad);
@@ -270,12 +272,13 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     if (app->in.shift && !app->in.mod) return;               // Shift + pad: selected, no sound (the 4-column board's Select)
     audio_pad_push(pad);
     app->in.pad_held[ctl] = (uint8_t)(pad + 1);
-    app_pseq_pad_down(app, pad);                             // (into the pattern while it records)
+    if (in_samples(app)) app_sseq_pad_down(app, pad); else app_pseq_pad_down(app, pad);   // (into the pattern on show while it records)
 }
 
 void app_pad_key_up(app_t *app, control_id_t ctl) {
     if (!app->in.pad_held[ctl]) return;
     app_pseq_pad_up(app, app->in.pad_held[ctl] - 1);
+    app_sseq_pad_up(app, app->in.pad_held[ctl] - 1);
     audio_pad_release(app->in.pad_held[ctl] - 1);
     app->in.pad_held[ctl] = 0;
 }
@@ -298,6 +301,10 @@ static uint32_t pad_frames(const pad_t *p, uint32_t *rate) {
 
 void app_pads_knob(app_t *app, int row, int value) {
     if (row < 1 || row > SYNTH_UI_COL_KNOBS) return;
+    if (in_samples(app)) {                                   // the sample sequencer's page: the step's values, as on the synth's
+        if (pads_ui_smp_knob(&app->ui, row - 1, value)) app->dirty = true;
+        return;
+    }
     char fl[24], fv[16];
     if (pads_ui_fx_knob(&app->ui, row - 1, (float)value / INPUT_VALUE_MAX, fl, sizeof fl, fv, sizeof fv)) {   // a module's values page: its first four
         if (app->ui.rack_dirty) fx_changed(app);
@@ -326,6 +333,7 @@ void app_pads_knob(app_t *app, int row, int value) {
 void app_pads_knob_cell(app_t *app, int k, legend_cell_t *c) {
     ui_legend_cell_none(c);
     if (k < 0 || k >= SYNTH_UI_COL_KNOBS) return;
+    if (in_samples(app)) { pads_ui_smp_legend(&app->ui, k, c->label, sizeof c->label, &c->state); return; }
     if (pads_ui_fx_legend(&app->ui, k, c->label, sizeof c->label, &c->value)) { c->state = 1; return; }
     if (app->ui.pad_fx == 2) return;
     const pad_t *p = &app->pads.pad[pads_ui_pad(&app->ui)];

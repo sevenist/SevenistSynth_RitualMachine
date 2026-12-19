@@ -19,8 +19,25 @@ static bool open_page(const char *title) {
 
 static void row_turn(int row, int detents) { ui_app.ui.row = row; ev_turn(CTL_ENC_B, detents); }
 
+// A value of the selected step, on its page (the step's menu: Edit), with encoder B.
+static void field_turn(seq_field_t field, int detents) {
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_EDIT; ui_app.ui.seq_item = (uint8_t)field;
+    ev_turn(CTL_ENC_B, detents);
+    ui_app.ui.seq_open = SEQ_WALK;
+}
+// A line of the step's menu, run: the push that opens it, then the push on the line.
+static void menu(int which) {
+    uint8_t item[SQM_COUNT];
+    const int n = seq_menu_items(&ui_app.seq, item);
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_WALK;
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
+    for (int k = 0; k < n && item[k] != which; k++) ev_tap(CTL_JOY_DOWN);
+    ev_tap(CTL_JOY_SW);
+}
+
 static void joy(control_id_t c, int times) {                             // the joystick on the roll (from a value row, not the header)
-    if (ui_app.ui.row == 0) ui_app.ui.row = SEQ_ROW_NOTE;
+    if (ui_app.ui.row == 0) ui_app.ui.row = SEQ_ROW_PIC;
     for (int i = 0; i < times; i++) ev_tap(c);
 }
 
@@ -32,34 +49,34 @@ TEST(seq_page_edits_the_values_of_a_step) {
     CHECK_EQ(ui_app.ui.cursor, 2);
     const int n0 = q->step[2].note[0];
     CHECK(n0 > 0);                                                       // the demo pattern has a note there
-    row_turn(SEQ_ROW_NOTE, 1);
+    field_turn(SQF_NOTE, 1);
     CHECK_EQ(q->step[2].note[0], n0 + 1);
-    row_turn(SEQ_ROW_LEN, 3);
+    field_turn(SQF_LEN, 3);
     CHECK_EQ(q->step[2].len, 4);
-    row_turn(SEQ_ROW_VEL, -1);
+    field_turn(SQF_VEL, -1);
     CHECK_EQ(q->step[2].vel, 95);
-    row_turn(SEQ_ROW_VEL, 8);
+    field_turn(SQF_VEL, 8);
     CHECK_EQ(q->step[2].vel, 127);                                       // the top of the range is not on the fives
-    row_turn(SEQ_ROW_VEL, -1);
+    field_turn(SQF_VEL, -1);
     CHECK_EQ(q->step[2].vel, 125);
-    row_turn(SEQ_ROW_PROB, -4);
+    field_turn(SQF_PROB, -4);
     CHECK_EQ(q->step[2].prob, 80);
-    row_turn(SEQ_ROW_PROB, 9);
+    field_turn(SQF_PROB, 9);
     CHECK_EQ(q->step[2].prob, 100);
-    row_turn(SEQ_ROW_RATCHET, 2);
+    field_turn(SQF_RATCHET, 2);
     CHECK_EQ(q->step[2].ratchet, 3);
-    row_turn(SEQ_ROW_RATCHET, 5);
+    field_turn(SQF_RATCHET, 5);
     CHECK_EQ(q->step[2].ratchet, SEQ_RATCHET_MAX);
     // the engine's sequencer has what the page shows
     CHECK_EQ(ui_stub_seq.step[2].note[0], n0 + 1);
     CHECK_EQ(ui_stub_seq.step[2].len, 4);
     CHECK_EQ(ui_stub_seq.step[2].ratchet, SEQ_RATCHET_MAX);
     // a note lowered below the range is a rest; raised again it is the last note entered
-    for (int i = 0; i < 200 && q->step[2].note[0]; i++) row_turn(SEQ_ROW_NOTE, -1);
+    for (int i = 0; i < 200 && q->step[2].note[0]; i++) field_turn(SQF_NOTE, -1);
     CHECK(seq_step_is_rest(&q->step[2]));
-    row_turn(SEQ_ROW_NOTE, -1);
+    field_turn(SQF_NOTE, -1);
     CHECK(seq_step_is_rest(&q->step[2]));
-    row_turn(SEQ_ROW_NOTE, 1);
+    field_turn(SQF_NOTE, 1);
     CHECK_EQ(q->step[2].note[0], SEQ_NOTE_MIN);                          // (the walk down ended on the lowest note)
 }
 
@@ -71,7 +88,7 @@ TEST(seq_chord_notes_are_picked_with_the_joystick) {
     seq_t *q = &ui_app.seq;
     for (int k = 0; k < SEQ_CHORD; k++) q->step[0].note[k] = 0;
     q->step[0].note[0] = 60;
-    row_turn(SEQ_ROW_NOTE, 4);                                           // voice 1: 64, now the last note entered
+    field_turn(SQF_NOTE, 4);                                           // voice 1: 64, now the last note entered
     CHECK_EQ(q->step[0].note[0], 64);
     uint8_t v[SEQ_CHORD], p[SEQ_CHORD];
     CHECK_EQ(seq_chord_slots(q, 0, v, p), 2);                            // the empty slot: the pitch above (64 is taken)
@@ -80,45 +97,44 @@ TEST(seq_chord_notes_are_picked_with_the_joystick) {
     joy(CTL_JOY_UP, 1);
     CHECK_EQ(ui_app.ui.seq_voice, 1);
     CHECK_EQ(q->step[0].note[1], 0);
-    row_turn(SEQ_ROW_NOTE, 1);                                           // an empty voice starts where its slot is ...
+    field_turn(SQF_NOTE, 1);                                           // an empty voice starts where its slot is ...
     CHECK_EQ(q->step[0].note[1], 65);
-    row_turn(SEQ_ROW_NOTE, 3);                                           // ... and moves from there
+    field_turn(SQF_NOTE, 3);                                           // ... and moves from there
     CHECK_EQ(q->step[0].note[1], 68);
     CHECK_EQ(q->step[0].note[0], 64);                                    // the other voice stays
     CHECK_EQ(ui_stub_seq.step[0].note[1], 68);
     joy(CTL_JOY_DOWN, 1);                                                // down: the lower note
     CHECK_EQ(ui_app.ui.seq_voice, 0);
-    joy(CTL_JOY_DOWN, 1);                                                // (the lowest: it stays)
+    joy(CTL_JOY_DOWN, 1);                                                // past the lowest: it stays
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_PIC);
     CHECK_EQ(ui_app.ui.seq_voice, 0);
-    CHECK_EQ(ui_app.ui.row, SEQ_ROW_NOTE);
     joy(CTL_JOY_UP, 2);                                                  // 68, then the empty slot above it
     CHECK_EQ(q->step[0].note[ui_app.ui.seq_voice], 0);
-    ui_app.ui.row = SEQ_ROW_VEL;
     ev_tap(CTL_JOY_UP);                                                  // past the top: the header ...
     CHECK_EQ(ui_app.ui.row, 0);
-    ev_tap(CTL_JOY_DOWN);                                                // ... and back to the row encoder A had
-    CHECK_EQ(ui_app.ui.row, SEQ_ROW_VEL);
-    // the push: the slot gets the pitch it shows, a second push removes it
+    ev_tap(CTL_JOY_DOWN);                                                // ... and back to the picture
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_PIC);
+    // the menu: Add note gives the slot the pitch it shows, Remove note takes it away
     const int slot = ui_app.ui.seq_voice;
-    ev_tap(CTL_JOY_SW);
+    menu(SQM_NOTE);
     CHECK_EQ(q->step[0].note[slot], 69);
-    ev_tap(CTL_JOY_SW);
+    menu(SQM_NOTE);
     CHECK_EQ(q->step[0].note[slot], 0);
     CHECK_EQ(q->step[0].note[0], 64);
     // a step whose last note goes is a rest with the default values; Undo brings it back
     q->step[0] = (seq_step_t){{64, 0, 0, 0}, 5, SEQ_VEL_DEFAULT, 100, 1};
     ui_app.ui.seq_voice = 0;
-    ev_tap(CTL_JOY_SW);
+    menu(SQM_NOTE);
     CHECK(seq_step_is_rest(&q->step[0]));
     CHECK_EQ(q->step[0].len, 1);
-    ui_app.ui.seq_tool = SQT_UNDO; ui_app.ui.row = SEQ_ROW_TOOL;
+    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = SQT_UNDO + 1;
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(q->step[0].note[0], 64);
     CHECK_EQ(q->step[0].len, 5);
     // left / right: the note of the next step nearest in pitch; a rest: its empty slot
     q->step[1] = (seq_step_t){{40, 70, 62, 0}, 1, SEQ_VEL_DEFAULT, 100, 1};
     seq_step_clear(&q->step[2]);
-    ui_app.ui.row = SEQ_ROW_NOTE;
+    ui_app.ui.row = SEQ_ROW_PIC;
     joy(CTL_JOY_RIGHT, 1);
     CHECK_EQ(ui_app.ui.cursor, 1);
     CHECK_EQ(q->step[1].note[ui_app.ui.seq_voice], 62);
@@ -129,7 +145,7 @@ TEST(seq_chord_notes_are_picked_with_the_joystick) {
     CHECK_EQ(seq_chord_slots(q, 0, v, p), SEQ_CHORD);
     CHECK_EQ(v[0], 3);
     ui_app.ui.cursor = 0; ui_app.ui.seq_voice = 3;
-    row_turn(SEQ_ROW_NOTE, 1);
+    field_turn(SQF_NOTE, 1);
     CHECK_EQ(q->step[0].note[3], SEQ_NOTE_MAX);
 }
 
@@ -161,7 +177,7 @@ TEST(seq_long_patterns_page_by_sixteen_steps) {
     CHECK(open_page("SEQUENCER"));
     joy(CTL_JOY_LEFT, 1);                                                // around to the last step: the fourth page is drawn
     CHECK_EQ(ui_app.ui.cursor, SEQ_MAX_STEPS - 1);
-    row_turn(SEQ_ROW_NOTE, 1);
+    field_turn(SQF_NOTE, 1);
     CHECK(ui_app.seq.step[SEQ_MAX_STEPS - 1].note[0] > 0);
     CHECK_EQ(ui_stub_seq.step[SEQ_MAX_STEPS - 1].note[0], ui_app.seq.step[SEQ_MAX_STEPS - 1].note[0]);
     joy(CTL_JOY_RIGHT, 1);
@@ -253,7 +269,7 @@ TEST(seq_pattern_text_round_trip_and_limits) {
     CHECK(!memcmp(&back, &want, sizeof want));
     CHECK_EQ(seq_pattern_hash(&back, SEQ_FILE_PATTERN), seq_pattern_hash(&want, SEQ_FILE_PATTERN));
     // values out of range in a file are brought back into it; a text that is not a pattern changes nothing
-    CHECK(seq_pattern_from_text(&back, "pattern 99 0 0 9 9\nstep 2 200 0 300 150 9 5\nstep 70 60\nstep -1 60\n"));
+    CHECK(seq_pattern_from_text(&back, "pattern 99 0 0 9 9\nstep 2 200 0 300 150 99 5\nstep 70 60\nstep -1 60\n"));
     CHECK_EQ(back.steps, SEQ_MAX_STEPS); CHECK_EQ(back.rate, SQR_COUNT - 1); CHECK_EQ(back.dir, SQD_COUNT - 1);
     CHECK_EQ(back.step[2].note[0], SEQ_NOTE_MAX); CHECK_EQ(back.step[2].len, 1); CHECK_EQ(back.step[2].vel, 127);
     CHECK_EQ(back.step[2].prob, 100); CHECK_EQ(back.step[2].ratchet, SEQ_RATCHET_MAX); CHECK_EQ(back.step[2].note[1], SEQ_NOTE_MIN);
@@ -321,7 +337,7 @@ TEST(seq_roll_follows_the_playhead_and_stays_on_the_cursor_after_an_edit) {
     CHECK(!ui_app.ui.seq_follow);
     // a tool, a live recording are not edits at the cursor
     ev_idle(420);
-    ui_app.ui.row = SEQ_ROW_TOOL; ev_turn(CTL_ENC_B, 1);
+    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0; ev_tap(CTL_JOY_RIGHT);
     ev_idle(1);
     CHECK(ui_app.ui.seq_follow);
     ev_tap(CTL_PLAY);                                                    // stopped: the cursor's page again
@@ -331,21 +347,42 @@ TEST(seq_roll_follows_the_playhead_and_stays_on_the_cursor_after_an_edit) {
     ui_stub_seq_pos = -1;
 }
 
-// The user, 2026-12-05: SEQ SETUP behind a cog on the SEQUENCER page, like the map's; the type (test_seq_modes.c) next to it.
+// ADR-063 (user, 2026-12-19): a screen's settings are behind the rack's cog, in the header. Going up: the picture, the title, the cog, the view's badge.
 TEST(the_sequencers_cog_opens_seq_setup_and_back_comes_back_to_it) {
     ui_fresh();
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
-    ui_app.ui.row = SEQ_ROW_SCOPE;
-    ev_turn(CTL_ENC_A, 1);                                              // encoder A: after On, the cog, then Mode
-    CHECK_EQ(ui_app.ui.row, SEQ_ROW_COG);
-    ev_turn(CTL_ENC_A, 1);
-    CHECK_EQ(ui_app.ui.row, SEQ_ROW_MODE);
-    const int notes = ui_app.seq.step[ui_app.ui.cursor].note[0];
-    ev_tap(CTL_JOY_SW);                                                 // a push on the type: nothing (no note in or out)
-    CHECK_EQ(ui_app.seq.step[ui_app.ui.cursor].note[0], notes);
+    ui_app.ui.row = 0;
+    ev_tap(CTL_JOY_UP);                                                 // up from the title: the cog
+    CHECK(ui_app.ui.cog_sel && !ui_app.ui.view_sel && ui_app.ui.row == 0);
+    ev_tap(CTL_JOY_UP);                                                 // up again: the view's badge
+    CHECK(ui_app.ui.view_sel && !ui_app.ui.cog_sel);
+    ev_tap(CTL_JOY_DOWN);                                               // and back down the same way
+    CHECK(ui_app.ui.cog_sel && !ui_app.ui.view_sel);
+    ev_tap(CTL_JOY_DOWN);
+    CHECK(!ui_app.ui.cog_sel && ui_app.ui.row == 0);
+    ev_tap(CTL_JOY_DOWN);
+    CHECK_EQ(ui_app.ui.row, SEQ_ROW_PIC);
+    ui_app.ui.row = 0;
+    ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_LEFT);                           // on the cog: left is the badge, beside it
+    CHECK(ui_app.ui.view_sel);
+    ev_tap(CTL_JOY_DOWN);
+    const int cursor = ui_app.ui.cursor;
+    ev_tap(CTL_JOY_SW);                                                 // a push on the cog: SEQ SETUP
+    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
+    CHECK_EQ(ui_app.ui.row, 1);
+    CHECK(!ui_app.ui.cog_sel);
+    CHECK_EQ(ui_app.ui.cursor, cursor);
+    ui_app.ui.row = 0;
+    ev_tap(CTL_JOY_RIGHT);                                              // not in the ring: the header stays on it
+    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
+    ev_tap(CTL_JOY_UP);                                                 // no cog on the cog's own page: the badge
+    CHECK(ui_app.ui.view_sel && !ui_app.ui.cog_sel);
+    ev_tap(CTL_JOY_DOWN);
+    ui_app.ui.row = 2;
+    ev_tap(CTL_BTN_2);                                                  // Back: the SEQUENCER page, on the cog
     CHECK(synth_ui_shows_seq(&ui_app.ui));
-    ui_app.ui.row = SEQ_ROW_COG;
-    ev_tap(CTL_JOY_SW);                                                 // the cog: SEQ SETUP
+    CHECK(ui_app.ui.row == 0 && ui_app.ui.cog_sel);
+    ev_tap(CTL_JOY_SW);                                                 // a push: SEQ SETUP
     CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
     CHECK_EQ(ui_app.ui.row, 1);
     ui_app.ui.row = 0;
@@ -354,10 +391,48 @@ TEST(the_sequencers_cog_opens_seq_setup_and_back_comes_back_to_it) {
     ui_app.ui.row = 2;
     ev_tap(CTL_BTN_2);                                                  // Back: the SEQUENCER page, on the cog
     CHECK(synth_ui_shows_seq(&ui_app.ui));
-    CHECK_EQ(ui_app.ui.row, SEQ_ROW_COG);
+    CHECK(ui_app.ui.row == 0 && ui_app.ui.cog_sel);
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ_SETUP);          // left by Menu: the SEQ view comes back on SEQUENCER
     ev_tap(CTL_BTN_1);
     CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));
     synth_ui_view_go(&ui_app.ui, &ui_app.rack, VIEW_SEQ);
     CHECK(synth_ui_shows_seq(&ui_app.ui));
+}
+
+// ADR-060: the step's menu and its page, one level closed at a time by Back; encoder A walks the steps, encoder B changes the note.
+TEST(a_push_on_a_step_opens_its_menu_and_edit_opens_its_page) {
+    ui_fresh(); ui_demo_pattern();
+    CHECK(open_page("SEQUENCER"));
+    seq_t *q = &ui_app.seq;
+    synth_ui_t *ui = &ui_app.ui;
+    const seq_t before = *q;
+    ui->row = SEQ_ROW_PIC;
+    ev_turn(CTL_ENC_A, 2);
+    CHECK_EQ(ui->cursor, 2);
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui->seq_open, SEQ_MENU);
+    CHECK(!memcmp(q->step, before.step, sizeof before.step));            // opening it changes nothing
+    ev_tap(CTL_JOY_SW);                                                  // its first line: Edit
+    CHECK_EQ(ui->seq_open, SEQ_EDIT);
+    ev_tap(CTL_JOY_DOWN); ev_tap(CTL_JOY_DOWN);                          // Vel
+    ev_tap(CTL_JOY_LEFT);
+    CHECK_EQ(q->step[2].vel, 95);
+    CHECK_EQ(ui->cursor, 2);
+    ev_tap(CTL_BTN_2);                                                   // Back: the picture, on the same step
+    CHECK_EQ(ui->seq_open, SEQ_WALK);
+    CHECK(synth_ui_shows_seq(ui));
+    const int n = q->step[2].note[0];
+    ev_turn(CTL_ENC_B, 3);                                               // walking: encoder B is the note
+    CHECK_EQ(q->step[2].note[0], n + 3);
+    // Tools: its scope on the first line; Back from them is the menu, Back again the picture
+    menu(SQM_TOOLS);
+    CHECK_EQ(ui->seq_open, SEQ_TOOLS);
+    ev_tap(CTL_JOY_RIGHT);
+    CHECK_EQ(ui->seq_scope, SQS_PAGE);
+    ev_tap(CTL_BTN_2);
+    CHECK_EQ(ui->seq_open, SEQ_MENU);
+    ev_tap(CTL_BTN_2);
+    CHECK_EQ(ui->seq_open, SEQ_WALK);
+    menu(SQM_SETUP);
+    CHECK(synth_ui_where(ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
 }

@@ -3,9 +3,10 @@
 // dependency, and no timing. It PLAYS in the engine, on the machine clock (core/audio.h audio_seq_set; engine/core/sequencer.h,
 // apps/ritual_machine/docs/DESIGN.md ADR-042): the application hands this model over at every step and reads back the step that plays.
 //
-// A step: up to SEQ_CHORD notes (a chord), a gate length in steps, a velocity, a probability and a ratchet (hits inside the step).
+// A step: up to SEQ_CHORD notes (a chord), a gate length in steps (or a part of one), a velocity, a probability, a ratchet (hits inside
+// the step) and a condition (the passes it plays in).
 // What a step is depends on the sequencer's type (seq_mode_t): a step of the list, a hit of the Euclidean pulse, a square of the snake's or the
-// chess board, a node of the tree. Each type has its own notes; the ones of the type in use are the pattern's `step` and `steps`.
+// snake's board, a wall of the bounce's box, a node of the tree. Each type has its own notes; the ones of the type in use are the pattern's `step` and `steps`.
 // Global settings (BPM, pattern length, transpose, swing, step rate, direction) are edited generically through the seq_param_* API,
 // like synth_params.
 #include <stdbool.h>
@@ -25,6 +26,8 @@ extern "C" {
 #define SEQ_LEN_MAX     SEQ_MAX_STEPS
 #define SEQ_RATCHET_MAX 4
 #define SEQ_VEL_DEFAULT 100
+#define SEQ_SAMPLES     7     // the sample sequencer: samples a step can fire (the notes SEQ_NOTE_MIN .. SEQ_NOTE_MIN + 6)
+#define SEQ_FIRST_PAD_MAX 56  // ... and the first of its pads (it plays that pad and the 6 after)
 
 typedef struct {
     uint8_t note[SEQ_CHORD];    // MIDI notes, 0 = none (all 0: a rest)
@@ -32,44 +35,55 @@ typedef struct {
     uint8_t vel;                // 1..127
     uint8_t prob;               // the chance in % that the step plays (0..100)
     uint8_t ratchet;            // 1..SEQ_RATCHET_MAX hits inside the step
+    uint8_t gate  : 2;          // with len 1: 1..3 = the gate is that many quarters of the step (0: the whole step)
+    uint8_t every : 6;          // the passes it plays in (seq_paths.h: seq_every_of; 0: every one)
 } seq_step_t;
 
 // Global settings editable by the UI. The numbers are saved (ui.cfg: a knob's target): append only.
 typedef enum { SQP_BPM, SQP_STEPS, SQP_TRANSPOSE, SQP_SWING, SQP_RATE, SQP_DIR,
-               SQP_MODE, SQP_WAY, SQP_PIECE, SQP_ORDER, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE, SQP_COUNT } seq_param_id_t;
+               SQP_MODE, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE, SQP_ON, SQP_VIEW, SQP_COUNT } seq_param_id_t;
+enum { SEQ_VIEW_ROLL, SEQ_VIEW_LANES, SEQ_VIEWS };                                   // Poly's two pictures (seq_mode_t.view)
 typedef enum { SQR_8, SQR_8T, SQR_16, SQR_16T, SQR_32, SQR_COUNT } seq_rate_t;       // a step = an 8th note .. a 32nd (T: triplets)
 typedef enum { SQD_FORWARD, SQD_REVERSE, SQD_PINGPONG, SQD_RANDOM, SQD_COUNT } seq_dir_t;
 
 // The sequencer's type (ADR-057; engine/core/seq_paths.h says what each does) and every type's settings, so that a type is found again as it
 // was left. seq_mode_set changes it: it brings the type's own notes.
 typedef struct {
-    uint8_t len, hits, rot;         // the pulse's length in steps 1..SEQ_MAX_STEPS, its hits (Euclid: not here, they are its notes: `steps`), how many steps late
+    uint8_t len, hits, rot;         // the pulse's length in steps 1..SEQ_MAX_STEPS, its hits, how many steps late. Euclid's hits 0: one a note (seq_euclid_hits)
     uint8_t bars;                   // ... and when it starts again: 0 Free (never: it wanders against the bar), 1..4: every 1, 2, 4, 8 bars
 } seq_pulse_t;
 typedef struct {
-    uint8_t mode;                   // SEQ_MODE_*: Poly, Euclid, Snake, Chess, Tree
+    uint8_t mode;                   // SEQ_MODE_*: Poly, Euclid, Snake, Bounce, Tree
     uint8_t way;                    // Snake: SEQ_WAY_*
-    uint8_t piece, order;           // Chess: SEQ_PIECE_*, SEQ_ORDER_*
+    uint8_t cross, angle;           // Bounce: the steps a flight across the box takes (x1), the launch angle's code (seq_bounce.h)
     seq_pulse_t euclid, beat;       // Euclid's pulse; the Tree's: the rhythm at its root
     uint8_t life;                   // the Tree: how many times a beat is sent on before it dies, 1..SEQ_LIFE_MAX; 0: it never does
+    uint8_t view;                   // Poly: SEQ_VIEW_*
+    uint8_t loop;                   // Bounce: when the ball is launched again, as a pulse's bars (0 Free: never)
     seq_node_t node[SEQ_NODES];     // ... its wires: those of its `steps` nodes, the others all 0. The chance of the wire into a node is its step's `prob`
+    seq_wall_t wall[SEQ_WALLS];     // Bounce: the walls of its `steps` notes (width, bounciness)
 } seq_mode_t;
 static inline int seq_steps_max(int mode) { return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID ? SEQ_MAX_STEPS : SEQ_BOARD; }   // the notes a type can have
 // The notes of the types that are not in use. The place of the one in use is blank (all 0).
 typedef struct {
-    seq_step_t poly[SEQ_MAX_STEPS], euclid[SEQ_MAX_STEPS], snake[SEQ_BOARD], chess[SEQ_BOARD], tree[SEQ_NODES];
+    seq_step_t poly[SEQ_MAX_STEPS], euclid[SEQ_MAX_STEPS], snake[SEQ_BOARD], bounce[SEQ_BOARD], tree[SEQ_NODES];
     uint8_t steps[SEQ_MODES];
 } seq_shelf_t;
 #define SEQ_BARS_COUNT 5
 #define SEQ_LIFE_MAX 64
+// Euclid is isorhythmic: its pulse (the hits) and its notes (the "color", `steps` of them) each cycle on their own, a hit taking the next note.
+// The hits of a pattern that never set them: one a note.
+static inline int seq_euclid_hits(const seq_mode_t *h, int notes) { const int n = h->euclid.hits ? h->euclid.hits : notes; return n > h->euclid.len ? h->euclid.len : n; }
 static inline int seq_bars(int bars) { return bars < 1 ? 0 : 1 << ((bars < SEQ_BARS_COUNT ? bars : SEQ_BARS_COUNT - 1) - 1); }   // the number of bars
 static inline bool seq_mode_has(int mode, seq_param_id_t id) {      // a mode's settings (a setting of no mode in particular: always)
     switch (id) {
-        case SQP_STEPS: return mode == SEQ_MODE_LIST || mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_CHESS;
+        case SQP_STEPS: return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_BOUNCE;
+        case SQP_VIEW:  return mode == SEQ_MODE_LIST;
         case SQP_DIR:   return mode == SEQ_MODE_LIST;
         case SQP_WAY:   return mode == SEQ_MODE_SNAKE;
-        case SQP_PIECE: case SQP_ORDER: return mode == SEQ_MODE_CHESS;
-        case SQP_PULSE: case SQP_HITS: case SQP_ROT: case SQP_BARS: return mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE;
+        case SQP_CROSS: case SQP_ANGLE: return mode == SEQ_MODE_BOUNCE;
+        case SQP_PULSE: case SQP_HITS: case SQP_ROT: return mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE;
+        case SQP_BARS:  return mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE || mode == SEQ_MODE_BOUNCE;
         case SQP_LIFE:  return mode == SEQ_MODE_TREE;
         default: return true;
     }
@@ -78,7 +92,7 @@ static inline bool seq_mode_has(int mode, seq_param_id_t id) {      // a mode's 
 typedef struct {
     seq_step_t step[SEQ_MAX_STEPS];
     int      bpm;                   // 40..240
-    int      steps;                 // how many of them there are, 1..seq_steps_max: the pattern's length, the pulse's hits, the tree's nodes
+    int      steps;                 // how many of them there are, 1..seq_steps_max: the pattern's length, Euclid's notes (its color), the tree's nodes
     int      transpose;             // semitones added at playback, -24..24
     int      swing;                 // % of a step by which every second step is delayed, 0..50
     int      rate;                  // seq_rate_t
@@ -87,7 +101,10 @@ typedef struct {
     seq_shelf_t *shelf;             // the other types' notes: in the stored pattern this one came from (seq_bank_init, _take); NULL: a type always starts as new
     bool     running;
     int      pos;                   // the step that plays, as the engine reports it (-1: none)
-    uint16_t nodes;                 // the Tree: the nodes that play, a bit each
+    uint32_t nodes;                 // what the engine tells the picture: the Tree's playing nodes, a bit each; Euclid's slot; Bounce's ball (seq_flight_pack)
+    uint8_t  samples;               // 1: the Pads section's sample sequencer (ADR-060 stage 3): a note is a sample (SEQ_SAMPLES of them from SEQ_NOTE_MIN), `transpose` is its first pad
+    uint8_t  off;                   // the sample sequencer switched off (its setup's "Seq"): the Pads clock runs without it
+    uint8_t  id;                    // which of the bank's patterns this is (the engine counts each one's passes)
     uint8_t  last_note;             // the note a rest takes when it is raised: the last one entered
 } seq_t;
 
@@ -120,10 +137,12 @@ void seq_bank_init(seq_bank_t *b, seq_pattern_t *patterns, seq_t *s);   // patte
 void seq_bank_select(seq_bank_t *b, seq_t *s, int k);            // s is stored in its place, pattern k becomes s
 // Text, for the card: two files a pattern (all the types' notes can pass STORAGE_FILE_MAX).
 // The pattern: its settings and Poly's notes:  pattern <steps> <transpose> <swing> <rate> <direction>; when it is not a Poly one with every
-// setting as new  mode <poly|euclid|snake|chess|tree> <way> <piece> <order> <Euclid: len rot bars> <Tree: len hits rot bars life>  then one line per step that is not a plain rest:
+// setting as new  mode <poly|euclid|snake|bounce|tree> <way> <cross> <angle> <Euclid: len rot bars> <Tree: len hits rot bars life> <Euclid: hits> <view> <Bounce: bars>  then one line per step that is not a plain rest:
 // step K <note> <length> <velocity> <probability> <ratchet> <note 2> <note 3> <note 4>  (what is left out at the end is the default).
-// Its notes file: for each other type whose notes are not as new  notes <euclid|snake|chess|tree> <how many>  and its steps, as above without the word;
-// the tree's nodes:  node K <from> <roll> <back> <back's chance>.
+// A gate under a step is a negative length (-1..-3 quarters); a condition is in the ratchet's number (ratchet + 4 * every): no columns
+// of their own, so that the longest notes file still fits.
+// Its notes file: for each other type whose notes are not as new  notes <euclid|snake|bounce|tree> <how many>  and its steps, as above without the word;
+// the tree's nodes:  node K <from> <roll> <back> <back's chance>; the bounce's walls:  wall K <width 1..4> <bounciness 0..5>.
 // The bank's settings:  seq <bpm> <current pattern 1..8> <chain on>  and  chain <its entries, 1..8>.
 // to_text: the length, -1 when it does not fit. from_text: false when it is not such a text (nothing is changed); the pattern's makes all of
 // it, the other types' notes as new; the notes file's then changes the types it has.
@@ -137,6 +156,13 @@ int  seq_bank_to_text(const seq_bank_t *b, int bpm, char *buf, int cap);
 bool seq_bank_from_text(seq_bank_t *b, int *bpm, const char *txt);
 
 void seq_init(seq_t *s);
+// The sample sequencer's pattern: all rests, 16 steps, Poly, the first pad A1. Its notes are samples 1..SEQ_SAMPLES (pad `transpose` + k), one
+// shots only; the scale does not apply. A step's chord fires up to SEQ_CHORD samples together.
+void seq_init_samples(seq_t *s);
+void seq_samples_fit(seq_t *s);                      // every note brought into the 7 samples (after a file was read)
+void seq_note_label(const seq_t *s, int note, char *buf, int size);   // "C#4"; the sample sequencer: its pad, "A3"
+int  seq_setup_ids(const seq_t *s, uint8_t ids[SQP_COUNT]);           // the settings of the type in use, in the order a setup list shows them (no tempo)
+const char *seq_param_label_of(const seq_t *s, seq_param_id_t id);    // seq_param_label, but the sample sequencer's transpose is its first pad
 void seq_step_clear(seq_step_t *st);                 // a rest with the default length, velocity, probability and ratchet
 void seq_set_running(seq_t *s, bool run);
 bool seq_mode_set(seq_t *s, int mode);               // another type: the notes of the one before go to the shelf, its own come. True if it changed
@@ -147,13 +173,14 @@ static inline bool seq_goes_forward(const seq_t *s) { return s->how.mode == SEQ_
 static inline int seq_motion_steps(const seq_t *s) { return s->how.mode != SEQ_MODE_TREE && s->steps < SEQ_PAGE ? s->steps : SEQ_PAGE; }   // the steps a motion lane plays
 int seq_pass_steps(const seq_t *s);                  // how many steps of the clock a pass of the pattern lasts (the steps once; the pulse's bars, or its length)
 
-// Where the steps of every type but Poly are drawn, as columns and rows (both from 0; returns how many there are of each): the pulse, eight
-// steps a row, its hits on them; the board's squares; the tree from its root at the left, a node `cols` apart from the ones it goes on to,
-// rows in halves (a node is in the middle of what grows from it).
+// Where the squares of a board (Snake) are, as columns and rows (both from 0; returns how many there are of each).
 void seq_places(const seq_t *s, uint8_t col[SEQ_MAX_STEPS], uint8_t row[SEQ_MAX_STEPS], int *cols, int *rows);
-// The step next to `at` in that picture: dx / dy = -1, 0, 1 (one of them 0). Left / right: the one before / after, around; in the tree the
-// node it comes from, the first one it goes on to. Up / down: the nearest in the rows there. -1: none.
+// The step next to `at` in the type's picture: dx / dy = -1, 0, 1 (one of them 0). Left / right: the one before / after, around; in the tree the
+// node it comes from, the first one it goes on to. Up / down: the board's rows; the tree's lines; none in Euclid. -1: none.
 int seq_neighbour(const seq_t *s, int at, int dx, int dy);
+int seq_walk(const seq_t *s, int at, int dir);       // the step `dir` further on, around, in the order the picture reads (the tree: its lines)
+// The tree as an outline: the nodes a line each, a node followed by all that grows from it. Returns how many; depth (or NULL): from the root.
+int seq_tree_order(const seq_t *s, uint8_t order[SEQ_NODES], uint8_t depth[SEQ_NODES]);
 
 /* ---- The Tree's nodes. Node 0 is the root; a node grows from one before it. One may have a wire back, to any node. ---- */
 int  seq_tree_add(seq_t *s, int at);                 // a new node on `at`, with its notes, half the time: its number, -1 when there are SEQ_NODES
@@ -164,10 +191,18 @@ bool seq_tree_back_prob(seq_t *s, int at, int dir);  // ... its chance, in fives
 
 // Per-step edits. dir = +1 / -1. Return true if the value changed.
 bool seq_adjust_note(seq_t *s, int step, int voice, int dir);   // none <-> SEQ_NOTE_MIN..MAX (raised from none: seq_free_pitch)
-bool seq_adjust_len(seq_t *s, int step, int dir);               // 1..SEQ_LEN_MAX steps
+bool seq_adjust_len(seq_t *s, int step, int dir);               // 1/4, 1/2, 3/4 of a step, then 1..SEQ_LEN_MAX steps
+bool seq_adjust_every(seq_t *s, int step, int dir);             // every pass, 1 of 2, 2 of 2, 1 of 3 ..
 bool seq_adjust_vel(seq_t *s, int step, int dir);               // 1..127, in fives
 bool seq_adjust_prob(seq_t *s, int step, int dir);              // 0..100 %, in fives
 bool seq_adjust_ratchet(seq_t *s, int step, int dir);           // 1..SEQ_RATCHET_MAX
+bool seq_adjust_width(seq_t *s, int wall, int dir);             // Bounce: 1..SEQ_WIDTHS
+bool seq_adjust_bounce(seq_t *s, int wall, int dir);            // ... x0.5, x1, x1.5, x2, x3, x4
+const char *seq_bounce_name(seq_wall_t w);                      // "x1.5"
+
+// (The sample sequencer: its pitches are its 7 samples, never the scale.)
+// With a scale set and the keyboard in key (SETUP > KEYBOARD), a step's pitch moves over the scale's notes only: seq_adjust_note, a
+// new note (seq_free_pitch), the Note knob and RndNote. Notes that are there stay as they are.
 
 // The notes of a step the piano roll picks from (ADR-042 decisions 25, 27). A note added to a step takes the last note entered, or,
 // when the step has that pitch already, the pitch above its highest note (the nearest free one below when that is past the top).

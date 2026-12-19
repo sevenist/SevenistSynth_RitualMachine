@@ -546,7 +546,7 @@ after a preset replaced the sound.
 
 Since 2026-11-27 (ADR-052) the sound is edited on the map's node pages (`scr_node.c`, the rework log above); the **main view** holds
 the SEQ view's pages only: SEQUENCER, SEQ SETUP, PATTERNS (`synth_ui_rebuild_pages`, `ui_pages.c`; `pg_def[]`, `page_count`,
-`SYNTH_UI_MAX_PAGES` = 3). SEQ SETUP is behind SEQUENCER's cog, off the ring. The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row) change the page.
+`SYNTH_UI_MAX_PAGES` = 3). SEQ SETUP is behind SEQUENCER's header cog (R24), off the ring. The header shows `< PAGE NAME >`; left / right on the header (or Page - / + from any row) change the page.
 
 **A node's pages** (`ui_node_page_list(rack, node, defs)`, `ui_node_page(rack, node, def, &page_t)`):
 
@@ -1115,6 +1115,8 @@ new screen or board that breaks a rule needs a written exception.
 - **R16 One visible focus**; focus (frame) and latch (filled, `< >`) always look different.
 - **R17 The picture follows the focus.**
 - **R18 One monochrome vocabulary**: frame = focus, invert = latched / playing, dotted = modulation / probability, wedge = catch, "n/a" = disabled, "*" = pending.
+
+- **R24 One cog, in the header**: a screen's settings are behind the map's cog, after the view's badge and the page's number (a screen with no header: top left); going up reaches it before the badge (DESIGN.md ADR-063).
 
 **D. Feedback**
 - **R19 LEDs speak roles**: one meaning per colour; red only for record and destructive; a hue per section (Enc A).

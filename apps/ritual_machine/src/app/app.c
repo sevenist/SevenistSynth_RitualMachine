@@ -50,6 +50,7 @@ void app_init(app_t *app, u8g2_t *display) {
     app_pseq_init(app);
     rack_init_startup(&app->rack);
     synth_ui_init(&app->ui, &app->rack);
+    app_sseq_init(app);
     pads_init(&app->pads);
     persist_load(&app->keep, KEEP_PADS);    // pads.cfg (the board's card shows up later: app_check_sd)
     app->lib_dirty = true;              // its files go into the catalog one per step (app_pads_resolve)
@@ -85,6 +86,7 @@ void app_init(app_t *app, u8g2_t *display) {
     persist_load(&app->keep, KEEP_STATE);   // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
     persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
     persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
+    persist_load(&app->keep, KEEP_SSEQ);    // ... and its samples'
     persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)
     notice_battery_init(&app->batt, app->boot_ms);
     audio_build(&app->rack, &app->params);
@@ -319,11 +321,12 @@ bool app_step(app_t *app, input_event_t e) {
     // order, so that a Play starts both on the same beat. What comes back is the step that plays, for the screen.
     app_capture_synth_poll(app, now);   // (before the sequencer's step: a pass to record may start it)
     app_pseq_step(app);
+    app_sseq_step(app);
     app_seq_step(app, clock_running(app));
     app_seq_poll(app);
     app_pseq_poll(app);
     const int pos = app->seq.running ? audio_seq_pos() : -1;
-    const uint16_t nodes = pos >= 0 ? (uint16_t)audio_seq_nodes() : 0;
+    const uint32_t nodes = pos >= 0 ? audio_seq_nodes() : 0;
     const bool stepped = pos != app->seq.pos || nodes != app->seq.nodes;
     app->seq.pos = pos;
     app->seq.nodes = nodes;

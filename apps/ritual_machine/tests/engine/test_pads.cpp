@@ -15,6 +15,7 @@
 extern "C" {
 #include "core/pad_seq.h"
 #include "core/pads.h"
+#include "core/seq.h"
 #include "core/rack.h"
 #include "core/synth_config.h"
 #include "core/synth_params.h"
@@ -1026,6 +1027,48 @@ TEST(pads_sequencer_pushes_its_hits_on_the_clock_with_their_level) {
     CHECK_EQ(engine_synth_pseq_pos(), -1);
     int bar = 0, beat = 0, frac = 0;
     CHECK(engine_synth_transport(&bar, &beat, &frac));
+}
+
+// ---- the sample sequencer (ADR-060 stage 3): the synth sequencer's pattern model, its notes are pads of the Pads module ----
+
+TEST(sample_sequencer_pushes_the_pads_its_samples_name_on_the_clock) {
+    PadsApp a;
+    a.add("blip", sine(880.0, 0.05));
+    a.add("low", sine(440.0, 0.05));
+    a.pad(4, "blip");                                                          // the first pad is 5 (index 4): sample 1 = pad 5, sample 2 = pad 6
+    a.pad(5, "low");
+    a.build();
+    pseq_pattern_t none;
+    pseq_clear(&none);
+    engine_synth_pseq_set(&none, 0);                                           // (the Pads module is named by the pads' sequencer's setup)
+    seq_t q;
+    seq_init_samples(&q);
+    q.steps = 8; q.transpose = 4; q.running = true;
+    q.step[0].note[0] = SEQ_NOTE_MIN;                                          // step 1: sample 1; step 3: sample 2; step 5: both
+    q.step[2].note[0] = SEQ_NOTE_MIN + 1;
+    q.step[4].note[0] = SEQ_NOTE_MIN; q.step[4].note[1] = SEQ_NOTE_MIN + 1;
+    engine_synth_sseq_set(&q);
+    engine_synth_set_clock(120, 1);
+    const Stereo s = a.run(0.99);
+    const std::vector<double> on = onsets_of(s.l);
+    CHECK_EQ(on.size(), 3u);
+    if (on.size() == 3) {
+        const double tol = 1.5 * kBlock / kSampleRate + 0.002;
+        CHECK_NEAR(on[0], 0.0, tol); CHECK_NEAR(on[1], 0.25, tol); CHECK_NEAR(on[2], 0.5, tol);
+    }
+    auto window = [&](double t) { return std::vector<double>(s.l.begin() + static_cast<long>(t * kSampleRate), s.l.begin() + static_cast<long>((t + 0.04) * kSampleRate)); };
+    const std::vector<double> w0 = window(0.005), w1 = window(0.255), w2 = window(0.505);
+    std::printf("    step 1: 880 Hz %.0f, 440 Hz %.0f; step 3: %.0f, %.0f; step 5: %.0f, %.0f\n", power_at(w0, 880.0), power_at(w0, 440.0), power_at(w1, 880.0),
+                power_at(w1, 440.0), power_at(w2, 880.0), power_at(w2, 440.0));
+    CHECK(power_at(w0, 880.0) > 1e5 && power_at(w0, 440.0) * 100.0 < power_at(w0, 880.0));
+    CHECK(power_at(w1, 440.0) > 1e5 && power_at(w1, 880.0) * 100.0 < power_at(w1, 440.0));
+    CHECK(power_at(w2, 880.0) > 1e5 && power_at(w2, 440.0) > 1e5);               // a chord: both samples
+    CHECK_EQ(engine_synth_sseq_pos(), 7);
+    q.running = false;                                                         // off: the clock goes on, the samples stop
+    engine_synth_sseq_set(&q);
+    a.run(0.2);
+    CHECK(rms(a.run(1.0).l) < 1.0);
+    CHECK_EQ(engine_synth_sseq_pos(), -1);
 }
 
 TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued_pattern) {

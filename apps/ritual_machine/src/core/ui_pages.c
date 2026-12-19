@@ -240,28 +240,15 @@ static void global_page(int def, page_t *out) {
 }
 
 // The settings that belong to a type of sequencer (seq_mode_has: to which).
-static const uint8_t seq_own[] = {SQP_STEPS, SQP_DIR, SQP_WAY, SQP_PIECE, SQP_ORDER, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE};
+static const uint8_t seq_own[] = {SQP_STEPS, SQP_DIR, SQP_VIEW, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE};
 
 void get_page(const synth_ui_t *ui, const rack_t *rack, int idx, page_t *out) {
     (void)rack;
     global_page(ui->pg_def[idx], out);
     if (!ui->pattern) return;
-    if (out->graph == GRAPH_SEQ) out->count += seq_own_rows(ui->pattern->how.mode);
     if (out->graph != GRAPH_SEQ_CFG) return;
     for (int i = 0; i < (int)sizeof seq_own; i++)
         if (seq_mode_has(ui->pattern->how.mode, (seq_param_id_t)seq_own[i])) out->params[out->count++] = seq_own[i];
-}
-
-int seq_own_param(int mode, int i) {
-    if (mode == SEQ_MODE_LIST || mode == SEQ_MODE_TREE) return -1;
-    for (int k = 0; k < (int)sizeof seq_own; k++) if (seq_mode_has(mode, (seq_param_id_t)seq_own[k]) && i-- == 0) return seq_own[k];
-    return -1;
-}
-
-int seq_own_rows(int mode) {
-    int n = 0;
-    while (seq_own_param(mode, n) >= 0) n++;
-    return mode == SEQ_MODE_TREE ? SEQ_TREE_ROWS : n;
 }
 
 void ui_module_page(const rack_t *rack, int slot, int def, page_t *out) {
@@ -309,13 +296,13 @@ void ui_node_page(const rack_t *rack, int node, int def, page_t *out) {
 }
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
-    ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_row_back = SEQ_ROW_NOTE; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL; ui->pattern = NULL;
+    ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_open = SEQ_WALK; ui->seq_item = 0; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL; ui->pattern = NULL;
     ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_FILTER; ui->mod_type = MOD_LFO;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M; ui->rack_menu = false;
     ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_set = false; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->rack_dirty = false; ui->rebuild = false; ui->engine_req = 0; ui->seq_link = 0; ui->seq_link_req = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0; ui->fm_lat = 0; ui->fm_from_list = false;
-    ui->view_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->import_req = false; ui->import_new = ui->import_at = ui->import_n = 0; ui->reset_id = 0; ui->map_row = 0;
+    ui->view_sel = ui->cog_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->import_req = false; ui->import_new = ui->import_at = ui->import_n = 0; ui->reset_id = 0; ui->map_row = 0;
     for (int v = 0; v < VIEW_COUNT; v++) ui->view_at[v] = 0;
     ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->key_erase = false; ui->kb_octave = 0; ui->eg_pt = 0;
     ui->mods_layer = 0; ui->mods_ctl = CTL_COL_KNOB_0; ui->learn_req = false; ui->learn_wait = false; ui->batt_pct = -1; ui->layer_held = -1;
@@ -345,7 +332,7 @@ void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
     ui->joy_fresh = -1; ui->joy_xy = false;
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
     ui->rack_dirty = false; ui->rebuild = false;
-    if (!ui->in_rack) { ui->row = 0; ui->latched = false; ui->view_sel = false; }
+    if (!ui->in_rack) { ui->row = 0; ui->latched = false; ui->view_sel = ui->cog_sel = false; }
     else if (ui->menu_tab >= tab_count(rack)) { ui->menu_tab = 0; ui->row = 0; ui->latched = false; }
     synth_ui_rebuild_pages(ui, rack);
 }
@@ -492,7 +479,7 @@ void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack) {
     const bool was = synth_ui_at_home(ui, rack);
     ui->in_rack = true;
     ui->menu_tab = tab_index_of(rack, TAB_RACK);
-    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui->latched = false; ui->view_sel = ui->cog_sel = false; ui->seq_knob_key = 0;
     map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
 }
@@ -510,7 +497,7 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->map_mpage_id = node >= RACK_MAX ? synth_ui_own_key(node) : rack->slot[node].id;
     ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (VOICES: the voice's first)
     if (node >= NAV_OP0 && def >= GP_FM_ENV_BASE) ui->row = NODE_ENV_ROW;   // (an old jump slot: the operator's envelope)
-    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui->latched = false; ui->view_sel = ui->cog_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);
     return true;
 }
@@ -527,7 +514,7 @@ bool synth_ui_view_go(synth_ui_t *ui, const rack_t *rack, view_t v) {
     ui->sound_from_cog = false;
     ui_view_note(ui, rack);
     const bool was = synth_ui_at_home(ui, rack);
-    ui->latched = false; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui->latched = false; ui->view_sel = ui->cog_sel = false; ui->seq_knob_key = 0;
     if (v == VIEW_SEQ) ui_leave_menu(ui, rack);
     int first;
     const int n = synth_ui_view_pages(ui, rack, v, &first);
@@ -556,7 +543,7 @@ bool synth_ui_view_page_go(synth_ui_t *ui, const rack_t *rack, view_t v, int i) 
     ui_view_note(ui, rack);
     const bool was = synth_ui_at_home(ui, rack);
     if (!ui->in_rack || ui->menu_tab != first + i) { ui->row = 1; ui->latched = false; }
-    ui->in_rack = true; ui->menu_tab = first + i; ui->view_sel = false; ui->seq_knob_key = 0;
+    ui->in_rack = true; ui->menu_tab = first + i; ui->view_sel = ui->cog_sel = false; ui->seq_knob_key = 0;
     map_arrive(ui, rack, was);
     ui_view_note(ui, rack);
     return true;
@@ -609,7 +596,7 @@ bool synth_ui_open_page(synth_ui_t *ui, const rack_t *rack, int slot, int def) {
     if (node >= 0) return synth_ui_open_node(ui, rack, node, def);            // the AMP's, the voice's
     ui_view_note(ui, rack);
     ui_leave_menu(ui, rack);                                      // leaving the menu: the same as closing it with MENU
-    ui->latched = false; ui->view_sel = false;
+    ui->latched = false; ui->view_sel = ui->cog_sel = false;
     for (int p = 0; p < ui->page_count; p++)
         if (ui->pg_def[p] == def) { ui->page = p; ui->row = 1; ui_view_note(ui, rack); return true; }
     ui->row = 0;
@@ -629,7 +616,7 @@ static const tab_t go_tab[SYNTH_GO_COUNT] = {
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where) {
     if (where < 0 || where >= SYNTH_GO_COUNT) return false;
     ui->seq_knob_key = 0;                                         // (as synth_ui_handle on a change of screen)
-    ui->view_sel = false;
+    ui->view_sel = ui->cog_sel = false;
     if (where == SYNTH_GO_SEQ) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ);
     if (where == SYNTH_GO_SEQ_SETUP) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ_CFG);
     if (where == SYNTH_GO_PATTERNS) return synth_ui_open_page(ui, rack, GLOBAL_PAGE, GP_SEQ_PAT);
@@ -656,7 +643,7 @@ void synth_ui_page_title(const synth_ui_t *ui, const rack_t *rack, int idx, char
 bool synth_ui_go_page(synth_ui_t *ui, const rack_t *rack, int idx) {
     ui_view_note(ui, rack);
     ui_leave_menu(ui, rack);
-    ui->view_sel = false;
+    ui->view_sel = ui->cog_sel = false;
     ui->seq_knob_key = 0;
     if (idx < 0 || idx >= ui->page_count) return false;
     ui->page = idx;

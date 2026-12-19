@@ -14,328 +14,6 @@
 
 /* ---------------- graphs ---------------- */
 
-/* ---------------- sequencer ---------------- */
-
-// Piano roll: one column per step of the page the cursor is on (SEQ_PAGE steps; a shorter pattern: wider columns), SEQ_ROLL_NOTES
-// semitones high, a note as long as its length. A step's chord: one per note. On the 128 x 128 screen (ADR-042 decision 28) 3 px a
-// semitone and each note an unfilled box (roll_note), the selected one larger; a lower screen keeps thin filled bars (dotted when
-// it may not play, cut into its ratchet's hits). A note outside the window: a dot on the edge it is beyond. Below it: playhead
-// strip, then the info lines (seq_info). All coordinates come from the gui_* layout helpers and the style sheet.
-//
-// The roll scrolls (user, 2026-10-14): sideways by pages of SEQ_PAGE steps, up and down by octaves. It shows the cursor's page and
-// the edited note; while it runs and nothing was edited by hand lately (ui->seq_follow, the app's), the page of the step that plays
-// and that step's highest note. The playhead on another page than the one shown: a mark at that end of its strip.
-
-// The lowest note the roll shows: the octave of the lowest note of the page, moved up when the note in focus would be above the window.
-static int seq_roll_low(const seq_t *q, int first, int shown, int focus) {
-    int low = 0;
-    for (int s = first; s < first + shown; s++)
-        for (int k = 0; k < SEQ_CHORD; k++) {
-            const int n = q->step[s].note[k];
-            if (n && (!low || n < low)) low = n;
-        }
-    if (!low) low = 48;
-    low = low / 12 * 12;
-    if (focus >= low + SEQ_ROLL_NOTES) low = focus / 12 * 12 - 12;
-    else if (focus && focus < low) low = focus / 12 * 12;
-    return low;
-}
-
-// The pitch the roll's cursor is on: the selected note, or where the empty slot would put one.
-static int seq_sel_pitch(const synth_ui_t *ui, const seq_t *q, int cursor, int *voice) {
-    *voice = seq_slot_voice(q, cursor, ui->seq_voice);
-    const int n = q->step[cursor].note[*voice];
-    return n ? n : seq_free_pitch(q, cursor);
-}
-
-void synth_ui_seq_view(const synth_ui_t *ui, const seq_t *q, int *first, int *low) {
-    const int cursor = ui->cursor < q->steps ? ui->cursor : q->steps - 1;
-    const bool follow = ui->seq_follow && q->running && q->pos >= 0 && q->pos < q->steps;
-    const int at = follow ? q->pos : cursor;
-    int voice;
-    int focus = seq_sel_pitch(ui, q, cursor, &voice);
-    if (follow) {                                                    // the step that plays: its highest note
-        focus = 0;
-        for (int k = 0; k < SEQ_CHORD; k++) if (q->step[at].note[k] > focus) focus = q->step[at].note[k];
-    }
-    const int cols = q->steps < SEQ_PAGE ? q->steps : SEQ_PAGE;
-    *first = at / SEQ_PAGE * SEQ_PAGE;
-    *low = seq_roll_low(q, *first, q->steps - *first < cols ? q->steps - *first : cols, focus);
-}
-
-// One note of the tall roll (ADR-042 decision 28): an unfilled box, its inside filled from the left to the velocity (one pixel at
-// least); the top and bottom lines dotted when it may not play (Prob); a pixel of its inside inverted where each ratchet hit after
-// the first starts. The selected note is drawn 1 px larger on every side, over what is under it.
-static void roll_note(u8g2_t *g, int x, int y, int w, int h, const seq_step_t *sp) {
-    if (w < 3) w = 3;
-    u8g2_SetDrawColor(g, 0);
-    u8g2_DrawBox(g, x, y, w, h);
-    u8g2_SetDrawColor(g, 1);
-    u8g2_DrawVLine(g, x, y, h);
-    u8g2_DrawVLine(g, x + w - 1, y, h);
-    for (int px = x + 1; px < x + w - 1; px++)
-        if (sp->prob >= 100 || (px - x) % 2 == 0) { u8g2_DrawPixel(g, px, y); u8g2_DrawPixel(g, px, y + h - 1); }
-    const int in = w - 2;
-    int fill = (sp->vel * in + 63) / 127;
-    if (fill < 1 && sp->vel > 0) fill = 1;
-    if (fill > in) fill = in;
-    if (fill > 0) for (int r = y + 1; r < y + h - 1; r++) u8g2_DrawHLine(g, x + 1, r, fill);
-    if (sp->ratchet > 1) {
-        u8g2_SetDrawColor(g, 2);
-        for (int k = 1; k < sp->ratchet; k++) u8g2_DrawVLine(g, x + 1 + k * in / sp->ratchet, y + 1, h - 2);
-        u8g2_SetDrawColor(g, 1);
-    }
-}
-
-// The i-th value of the type's own line (SEQ_ROW_OWN + i).
-static void seq_own_text(const synth_ui_t *ui, const seq_t *q, int i, char *t, size_t n) {
-    char v[12];
-    const int id = seq_own_param(q->how.mode, i);
-    const seq_node_t *const node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
-    if (id >= 0) {
-        seq_param_format(q, (seq_param_id_t)id, v, sizeof v);
-        const char *const what = id == SQP_STEPS ? "Stp" : id == SQP_PULSE ? "Len" : id == SQP_HITS ? "Hit" : id == SQP_ROT ? "Rot" : id == SQP_BARS && q->how.euclid.bars ? "Bar" : "";
-        snprintf(t, n, "%s%s", what, v);
-    } else switch (i) {
-        case SEQ_TREE_ADD:  snprintf(t, n, "Add"); break;
-        case SEQ_TREE_ROLL: snprintf(t, n, "%s", node->roll ? "Roll each" : "One roll"); break;
-        case SEQ_TREE_BACK: if (node->back) snprintf(t, n, "<%d", node->back); else snprintf(t, n, "<-"); break;
-        case SEQ_TREE_BACK_PROB: if (node->back) snprintf(t, n, "%d%%", node->back_prob); else snprintf(t, n, "--"); break;
-        default:            snprintf(t, n, "Del"); break;
-    }
-}
-
-// The info lines under the tall roll (ADR-042 decision 26): the selected note and its step's values, the tool and its scope, the type,
-// the step and the run state, then the type's own line. The value encoder A picked for encoder B is drawn filled.
-static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int count, int only, const synth_ui_t *ui, const seq_t *q,
-                     int cursor, int voice) {
-    const seq_step_t *cs = &q->step[cursor];
-    const int row_h = gui_row_h(g, st);
-    char v[5][8];
-    if (cs->note[voice]) seq_note_name(cs->note[voice], v[0], sizeof v[0]); else snprintf(v[0], sizeof v[0], "---");
-    snprintf(v[1], sizeof v[1], "L%d", cs->len);
-    snprintf(v[2], sizeof v[2], "V%d", cs->vel);
-    snprintf(v[3], sizeof v[3], "%d%%", cs->prob);
-    snprintf(v[4], sizeof v[4], "x%d", cs->ratchet);
-    for (int l = 0; l < count; l++) {
-        const int which = only >= 0 ? only : l;
-        const gui_rect_t line = gui_rect(lines.x, lines.y + l * (row_h + st->gap), lines.w, row_h);
-        if (which == 0) {
-            for (int i = 0; i < 5; i++) {
-                const gui_rect_t c = gui_grid_cell(line, 5, 1, i, 0);
-                const bool sel = ui->row == SEQ_ROW_NOTE + i;
-                if (sel) { u8g2_DrawBox(g, c.x, c.y, c.w, c.h); u8g2_SetDrawColor(g, 0); }
-                gui_draw_text_centered(g, c, v[i]);
-                u8g2_SetDrawColor(g, 1);
-            }
-        } else if (which == 1) {
-            char tool[20], scope[12];                                // "Tool RndProb" | "On Page": each read from its left
-            snprintf(tool, sizeof tool, "Tool %s", seq_tool_name(ui->seq_tool));
-            snprintf(scope, sizeof scope, "On %s", seq_scope_name(ui->seq_scope));
-            const int split = line.w * 9 / 16;
-            gui_draw_field(g, st, gui_rect(line.x, line.y, split - st->gap, line.h), tool, NULL, ui->row == SEQ_ROW_TOOL);
-            gui_draw_field(g, st, gui_rect(line.x + split, line.y, line.w - split, line.h), scope, NULL, ui->row == SEQ_ROW_SCOPE);
-        } else if (which == 3) {                                // the type's own: each as wide as its text, what is left shared out
-            const int n = seq_own_rows(q->how.mode);
-            char t[12];
-            int room = line.w, x = line.x;
-            for (int i = 0; i < n; i++) { seq_own_text(ui, q, i, t, sizeof t); room -= u8g2_GetStrWidth(g, t); }
-            for (int i = 0; i < n; i++) {
-                seq_own_text(ui, q, i, t, sizeof t);
-                const int w = u8g2_GetStrWidth(g, t) + room / n + (i < room % n ? 1 : 0);
-                const gui_rect_t c = gui_rect(x, line.y, w, line.h);
-                if (ui->row == SEQ_ROW_OWN + i) { u8g2_DrawBox(g, c.x, c.y, c.w, c.h); u8g2_SetDrawColor(g, 0); }
-                gui_draw_text_centered(g, c, t);
-                u8g2_SetDrawColor(g, 1);
-                x += w;
-            }
-        } else {                                                // the cog (SEQ SETUP), the type, then the step and the run state
-            char mode[12];
-            seq_param_format(q, SQP_MODE, mode, sizeof mode);
-            const int cog_w = 11, mode_w = u8g2_GetStrWidth(g, mode) + 6;
-            const gui_rect_t cog = gui_rect(line.x, line.y, cog_w, line.h);
-            ui_cog_draw(g, cog, ui->row == SEQ_ROW_COG);
-            gui_draw_field(g, st, gui_rect(line.x + cog_w + st->gap, line.y, mode_w, line.h), mode, NULL, ui->row == SEQ_ROW_MODE);
-            const int sx = line.x + cog_w + mode_w + 2 * st->gap;
-            const gui_rect_t rest = gui_rect(sx, line.y, gui_right(line) - sx, line.h);
-            char step[24];
-            snprintf(step, sizeof step, "%02d/%02d", cursor + 1, q->steps);
-            gui_draw_field(g, st, rest, step, NULL, false);
-            if (q->running && ui->run_anim != GUI_ANIM_INVALID) gui_anim_draw_right(g, st, ui->run_anim, rest);
-            else gui_draw_sprite_right(g, st, q->running ? &spr_play : &spr_stop, rest);
-            const char *state = ui->seq_erase ? "Erase" : ui->seq_audio ? "Audio" : ui->seq_rec ? "Rec" : NULL;
-            if (state) gui_draw_text_right(g, st, gui_rect(rest.x, rest.y, rest.w - spr_play.w - 2, rest.h), state);
-        }
-    }
-}
-
-// A hit, a square or a node: its note (a chord: the first; none: --), filled while it plays, a second line around the selected one.
-static void seq_cell(u8g2_t *g, gui_rect_t r, const seq_step_t *sp, bool plays, bool selected) {
-    char t[8];
-    int note = 0;
-    for (int k = 0; k < SEQ_CHORD && !note; k++) note = sp->note[k];
-    u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 1);
-    if (plays) u8g2_DrawBox(g, r.x, r.y, r.w, r.h); else u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
-    if (plays) u8g2_SetDrawColor(g, 0);
-    seq_note_name(note, t, sizeof t);
-    if (note && u8g2_GetStrWidth(g, t) > r.w) t[strlen(t) - 1] = 0;                                 // (too wide: without its octave)
-    if (u8g2_GetStrWidth(g, t) <= r.w && r.h >= 7) gui_draw_text_centered(g, r, t);
-    else if (note && r.w > 4 && r.h > 4) u8g2_DrawBox(g, r.x + 2, r.y + 2, r.w - 4, r.h - 4);       // (no room for its name)
-    u8g2_SetDrawColor(g, 1);
-    if (selected) u8g2_DrawFrame(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2);
-}
-
-// Euclid: the pulse, eight steps a row, its notes on the hits, a dot on the others. Snake, Chess: the board, the notes on its squares; on a fixed path each
-// square's place in it.
-static void draw_seq_board(u8g2_t *g, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, int cursor) {
-    uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
-    int cols, rows, count = 0;
-    seq_places(q, col, row, &cols, &rows);
-    const seq_mode_t *const h = &q->how;
-    const bool euclid = h->mode == SEQ_MODE_EUCLID;
-    const bool fixed = h->mode == SEQ_MODE_CHESS ? h->order == SEQ_ORDER_TOUR && h->piece != SEQ_PIECE_RANDOM : h->mode == SEQ_MODE_SNAKE && h->way == SEQ_WAY_ZIGZAG;
-    const uint8_t *const tour = seq_tour(h->mode, h->piece, &count);
-    const int cw = box.w / cols, ch = box.h / rows < 17 ? box.h / rows : 17;
-    const int x0 = box.x + (box.w - cols * cw) / 2, y0 = box.y + (box.h - rows * ch) / 2;
-    ui_ink(g, UC_DIM);
-    for (int i = 0; euclid && i < h->euclid.len; i++) u8g2_DrawPixel(g, x0 + i % cols * cw + cw / 2, y0 + i / cols * ch + ch / 2);
-    ui_ink(g, UC_TEXT);
-    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < q->steps; k++) {        // (the selected one last, over the others)
-        if ((k == cursor) != (pass == 1)) continue;
-        const gui_rect_t r = gui_rect(x0 + col[k] * cw + 1, y0 + row[k] * ch + 1, cw - 2, ch - 2);
-        int place = 0;
-        for (int i = 0, n = 0; fixed && i < count; i++) if (tour[i] < q->steps) { n++; if (tour[i] == k) place = n; }
-        const int w = place ? r.w - 12 : r.w;
-        seq_cell(g, gui_rect(r.x, r.y, w, r.h), &q->step[k], q->running && q->pos == k, k == cursor);
-        if (!place) continue;
-        char t[8];
-        snprintf(t, sizeof t, "%d", place);
-        ui_ink(g, UC_DIM);
-        gui_draw_text_centered(g, gui_rect(r.x + w + 1, r.y, 11, r.h), t);
-        ui_ink(g, UC_TEXT);
-    }
-}
-
-// The Tree, its root at the left: a wire that is always taken bright, the others dim, the one into the selected node bright too. A node that goes back to
-// another has a mark at its right; with the selected node, the one it goes back to is framed with dots.
-static void draw_seq_tree(u8g2_t *g, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, int cursor) {
-    uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
-    int cols, rows;
-    seq_places(q, col, row, &cols, &rows);
-    const int cw = box.w / cols < 30 ? box.w / cols : 30, gap = cw >= 22 ? 8 : 4;
-    int bh = 2 * box.h / (rows + 1) - 2;
-    if (bh > 9) bh = 9;
-    if (bh < 3) bh = 3;
-    gui_rect_t r[SEQ_NODES];
-    for (int k = 0; k < q->steps; k++) r[k] = gui_rect(box.x + col[k] * cw + 1, box.y + (row[k] + 1) * box.h / (rows + 1) - bh / 2, cw - gap, bh);
-    for (int k = 1; k < q->steps; k++) {
-        const gui_rect_t a = r[q->how.node[k].from], b = r[k];
-        ui_ink(g, q->step[k].prob >= 100 || k == cursor ? UC_TEXT : UC_DIM);
-        u8g2_DrawLine(g, gui_right(a), a.y + bh / 2, b.x - 1, b.y + bh / 2);
-    }
-    ui_ink(g, UC_TEXT);
-    for (int pass = 0; pass < 2; pass++) for (int k = 0; k < q->steps; k++) {
-        if ((k == cursor) != (pass == 1)) continue;
-        seq_cell(g, r[k], &q->step[k], q->running && (q->nodes >> k & 1), k == cursor);
-        if (!q->how.node[k].back) continue;
-        const int x = gui_right(r[k]) + 1, y = r[k].y + bh / 2;
-        u8g2_DrawPixel(g, x, y); u8g2_DrawVLine(g, x + 1, y - 1, 3);
-        if (k != cursor) continue;
-        const gui_rect_t t = r[q->how.node[k].back - 1];
-        for (int x2 = t.x - 2; x2 < gui_right(t) + 2; x2 += 2) { u8g2_DrawPixel(g, x2, t.y - 2); u8g2_DrawPixel(g, x2, gui_bottom(t) + 1); }
-    }
-}
-
-// The page of every type but Poly: its picture, then the info lines with one more, the type's own.
-static void draw_seq_type(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q) {
-    const int row_h = gui_row_h(g, st), cursor = ui->cursor < q->steps ? ui->cursor : q->steps - 1;
-    const bool tall = area.h >= 40 + 4 * (row_h + st->gap);          // (a lower screen: one info line, the one encoder A is on)
-    const int count = tall ? 4 : 1, lines_h = count * row_h + (count - 1) * st->gap;
-    const gui_rect_t box = gui_rect(area.x + 1, area.y + 1, area.w - 2, area.h - lines_h - st->gap - 2);
-    if (q->how.mode == SEQ_MODE_TREE) draw_seq_tree(g, box, ui, q, cursor); else draw_seq_board(g, box, ui, q, cursor);
-    const int own = ui->row >= SEQ_ROW_OWN ? 3 : ui->row >= SEQ_ROW_COG ? 2 : ui->row >= SEQ_ROW_TOOL ? 1 : 0;
-    seq_info(g, st, gui_rect(area.x, gui_bottom(area) - lines_h, area.w, lines_h), count, tall ? -1 : own, ui, q, cursor, seq_slot_voice(q, cursor, ui->seq_voice));
-}
-
-static void draw_seq(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q) {
-    if (q->how.mode != SEQ_MODE_LIST) { draw_seq_type(g, st, area, ui, q); return; }
-    const int row_h = gui_row_h(g, st);
-    const int tall_pitch = 3;                                        // decision 28: 3 px a semitone, notes as boxes
-    const int tall_h = SEQ_ROLL_NOTES * tall_pitch + 2 * (1 + st->roll_pad) + 2 * st->gap + st->strip_h + 3 * row_h + 2 * st->gap;
-    const bool tall = area.h >= tall_h;                              // (a lower screen: thin bars and one info line)
-    const int pitch = tall ? tall_pitch : st->roll_pitch_px;
-    const int bar_h = tall ? tall_pitch : st->roll_bar_h;
-    const int cursor = ui->cursor < q->steps ? ui->cursor : q->steps - 1;
-    int first, low;                                                  // the page and the pitches shown: the cursor's, or the playhead's
-    synth_ui_seq_view(ui, q, &first, &low);
-    const int cols = q->steps < SEQ_PAGE ? q->steps : SEQ_PAGE;
-    const int shown = q->steps - first < cols ? q->steps - first : cols;
-    int voice;
-    const int sel_pitch = seq_sel_pitch(ui, q, cursor, &voice);
-    int cell = area.w / cols;
-    int roll_h = SEQ_ROLL_NOTES * pitch + 2 * (1 + st->roll_pad);    // frame + padding + notes
-    gui_rect_t roll = gui_center_box(gui_rect(area.x, area.y, area.w, roll_h), cell * cols, roll_h);
-    roll.y = area.y;
-    u8g2_DrawFrame(g, roll.x, roll.y, roll.w, roll.h);
-    gui_rect_t inner = gui_inset(roll, 1);
-
-    // the notes; the selected one (or the empty slot) last, over the others
-    int sel_x = -1, sel_y = 0, sel_w = 0;
-    bool sel_empty = false;
-    const bool cursor_shown = cursor >= first && cursor < first + shown;
-    for (int i = 0; i < shown; i++) {
-        const seq_step_t *sp = &q->step[first + i];
-        int x = inner.x + i * cell;
-        if (i % st->roll_beat == 0 && i > 0)
-            for (int y = inner.y; y < gui_bottom(inner); y += 3) u8g2_DrawPixel(g, x, y);
-        int w = sp->len * cell - 2;
-        if (x + 1 + w > gui_right(roll) - 1) w = gui_right(roll) - 1 - (x + 1);
-        for (int k = 0; k < SEQ_CHORD; k++) {
-            const int n = sp->note[k];
-            if (!n) continue;
-            if (n < low || n >= low + SEQ_ROLL_NOTES) {
-                u8g2_DrawPixel(g, x + cell / 2, n < low ? gui_bottom(inner) - 1 : inner.y);
-                continue;
-            }
-            const int y = inner.y + st->roll_pad + (low + SEQ_ROLL_NOTES - 1 - n) * pitch;
-            if (cursor_shown && first + i == cursor && k == voice) { sel_x = x + 1; sel_y = y; sel_w = w; continue; }
-            if (tall) { roll_note(g, x + 1, y, w, bar_h, sp); continue; }
-            if (sp->prob >= 100) u8g2_DrawBox(g, x + 1, y, w, bar_h);
-            else for (int px = 0; px < w; px += 2) u8g2_DrawVLine(g, x + 1 + px, y, bar_h);
-            if (sp->ratchet > 1) {
-                u8g2_SetDrawColor(g, 0);
-                for (int h = 1; h < sp->ratchet; h++) u8g2_DrawVLine(g, x + 1 + h * (cell - 2) / sp->ratchet, y, bar_h);
-                u8g2_SetDrawColor(g, 1);
-            }
-        }
-    }
-    if (cursor_shown && sel_x < 0 && sel_pitch >= low && sel_pitch < low + SEQ_ROLL_NOTES) {     // the empty slot: one step long
-        sel_x = inner.x + (cursor - first) * cell + 1;
-        sel_y = inner.y + st->roll_pad + (low + SEQ_ROLL_NOTES - 1 - sel_pitch) * pitch;
-        sel_w = cell - 2;
-        sel_empty = true;
-    }
-    if (sel_x >= 0) {
-        const int w = sel_w + 2, h = bar_h + 2, x = sel_x - 1, y = sel_y - 1;
-        if (sel_empty) {
-            u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, x, y, w, h); u8g2_SetDrawColor(g, 1);
-            u8g2_DrawFrame(g, x, y, w, h);
-        } else if (tall) roll_note(g, x, y, w, h, &q->step[cursor]);
-        else { u8g2_DrawBox(g, sel_x, sel_y, sel_w, bar_h); u8g2_DrawFrame(g, x, y, w, h); }
-    }
-
-    // playhead strip right under the roll, same column geometry
-    gui_rect_t strip = gui_below(roll, st->gap, st->strip_h);
-    if (q->running && q->pos >= first && q->pos < first + shown) u8g2_DrawBox(g, inner.x + (q->pos - first) * cell + 1, strip.y, cell - 2, strip.h);
-    else if (q->running && q->pos >= 0) u8g2_DrawBox(g, q->pos < first ? inner.x : gui_right(inner) - 2, strip.y, 2, strip.h);   // on another page: that side
-
-    // the info lines; a lower screen: the one encoder A is on
-    const int count = tall ? 3 : 1;
-    gui_rect_t lines = gui_below(strip, st->gap, count * row_h + (count - 1) * st->gap);
-    lines.x = area.x; lines.w = area.w;
-    seq_info(g, st, lines, count, tall ? -1 : ui->row >= SEQ_ROW_COG ? 2 : ui->row >= SEQ_ROW_TOOL ? 1 : 0, ui, q, cursor, voice);
-}
-
 // Timing preview for SEQ SETUP: one tick per step of the first page; every second tick moves right with swing.
 static void draw_seq_cfg(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const seq_t *q) {
     gui_rect_t in = gui_inset(box, 2 + st->padding);
@@ -346,7 +24,7 @@ static void draw_seq_cfg(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const
         int h = (s % 4 == 0) ? 8 : 4;
         u8g2_DrawVLine(g, x, in.y + 10 - h / 2 + 4, h);
     }
-    snprintf(buf, sizeof buf, "%d %s", q->steps, q->how.mode == SEQ_MODE_EUCLID ? "hits" : q->how.mode == SEQ_MODE_TREE ? "nodes" : "steps");
+    snprintf(buf, sizeof buf, "%d %s", q->how.mode == SEQ_MODE_EUCLID ? seq_euclid_hits(&q->how, q->steps) : q->steps, q->how.mode == SEQ_MODE_EUCLID ? "hits" : q->how.mode == SEQ_MODE_TREE ? "nodes" : q->how.mode == SEQ_MODE_BOUNCE ? "walls" : "steps");
     gui_draw_text_centered(g, gui_rect(in.x, in.y + 2 * gui_row_h(g, st), in.w, gui_row_h(g, st)), buf);
     snprintf(buf, sizeof buf, "%d BPM", q->bpm);
     gui_draw_text_centered(g, gui_rect(in.x, in.y + 3 * gui_row_h(g, st) + 1, in.w, gui_row_h(g, st)), buf);
@@ -501,7 +179,7 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
     } else if (pg->graph == GRAPH_SEQ_PAT) {
         label = seq_pat_row_text(ui, seq, row, val, n);
     } else if (pg->graph == GRAPH_SEQ_CFG) {
-        label = seq_param_label((seq_param_id_t)pg->params[i]);
+        label = seq_param_label_of(seq, (seq_param_id_t)pg->params[i]);
         seq_param_format(seq, (seq_param_id_t)pg->params[i], val, n);
     } else {
         label = param_label((param_id_t)pg->params[i]);
@@ -578,12 +256,17 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     if (ui->in_rack) snprintf(title, sizeof title, "%s", tab_name(tab_kind(rack, ui->menu_tab)));
     else { get_page(ui, rack, ui->page, &pg); snprintf(title, sizeof title, "%s", pg.title); }
     const view_t view = synth_ui_view(ui, rack);
-    ui_accent_set(ui->in_rack ? tab_accent(tab_kind(rack, ui->menu_tab)) : UC_UTL);
-    ui_ink(g, ui_accent());                                             // (the rule under the header in the screen's colour)
+    const bool of_seq = !ui->in_rack && (pg.graph == GRAPH_SEQ || pg.graph == GRAPH_SEQ_CFG);
+    ui_accent_set(ui->in_rack ? tab_accent(tab_kind(rack, ui->menu_tab)) : of_seq ? seq_accent(seq) : UC_UTL);
+    const bool title_focus = ui->row == 0 && !ui->view_sel && !ui->cog_sel;              // (the whole header inverted)
+    const bool panel = of_seq && ui_colour(g) && !title_focus;
+    ui_ink(g, of_seq ? ui_dim(ui_accent()) : ui_accent());              // (the rule under the header in the screen's colour)
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
     ui_ink(g, UC_TEXT);
-    if (ui->row == 0 && !ui->view_sel) { u8g2_DrawBox(g, header.x, header.y, header.w, header.h); u8g2_SetDrawColor(g, 0); }
+    if (title_focus) { u8g2_DrawBox(g, header.x, header.y, header.w, header.h); u8g2_SetDrawColor(g, 0); }
+    const uint8_t was = panel ? seq_header_begin(g, header) : 0;
     const int badge = ui_view_badge(g, header.x, header.y, header.h, view, ui->row == 0 && ui->view_sel);
+    if (panel && !ui->view_sel) seq_header_badge(g, header, badge, view, ui_accent());
     int first;
     const int n_pages = synth_ui_view_pages(ui, rack, view, &first);
     int x = header.x + badge + 2;
@@ -593,12 +276,17 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     if (paged) {
         char n[24];
         snprintf(n, sizeof n, "%d/%d", (ui->in_rack ? ui->menu_tab : ui->page) - first + 1, n_pages);
+        if (panel) ui_ink(g, UC_DIM);
         u8g2_DrawStr(g, x, gui_text_center(g, header, n).y, n);
+        ui_ink(g, UC_TEXT);
         x += u8g2_GetStrWidth(g, n) + 2;
     }
+    if (synth_ui_shows_seq(ui))                                       // the screen's settings (ADR-063)
+        x += ui_header_cog(g, x, header.y, header.h, ui->row == 0 && !ui->view_sel, panel ? UC_PANEL : UC_BG) + 1;
     const int used = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);   // the battery, the modifier held
     const gui_rect_t room = gui_rect(x, header.y, header.x + header.w - used - x, header.h);
     ui_header_title(g, room, title, paged);
+    if (panel) seq_header_end(g, was);
     u8g2_SetDrawColor(g, 1);
 
     if (ui->in_rack) {                           // every tab of the menu is a declarative screen (ui_screen.h)
@@ -607,7 +295,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
         return;
     }
     if (pg.graph == GRAPH_SEQ) {
-        draw_seq(g, st, screen, ui, seq);
+        seq_page_draw(g, st, screen, ui, seq);
         return;
     }
 

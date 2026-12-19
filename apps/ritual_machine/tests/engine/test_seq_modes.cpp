@@ -1,6 +1,7 @@
-// The step sequencer's modes (engine/core/seq_paths.h, sequencer.h; ADR-057): the snake's and the chess pieces' paths over the board of 16 steps,
+// The step sequencer's modes (engine/core/seq_paths.h, sequencer.h; ADR-057): the snake's path over the board of 16 steps, the bounce's box,
 // the Euclidean pulse, when it starts again, the tree and its chances, and the modes changed while the pattern plays.
 #include <algorithm>
+#include <cstring>
 #include <set>
 #include <string>
 #include <vector>
@@ -52,10 +53,9 @@ struct ModeBench {
     std::vector<int> steps() const { std::vector<int> o; for (const On &e : on) o.push_back(e.step); return o; }
 };
 
-std::vector<int> played(int mode, int steps, double beats, int way = 0, int piece = 0, int order = 0) {
+std::vector<int> played(int mode, int steps, double beats, int way = 0) {
     ModeBench b(steps);
     b.set.mode = static_cast<uint8_t>(mode); b.set.way = static_cast<uint8_t>(way);
-    b.set.piece = static_cast<uint8_t>(piece); b.set.order = static_cast<uint8_t>(order);
     b.start();
     b.run_to(beats - 0.1);
     return b.steps();
@@ -86,49 +86,107 @@ TEST(seq_snake_wanders_to_neighbours_and_never_straight_back) {
     }
 }
 
-TEST(seq_chess_tours_are_legal_round_trips) {
-    for (int p = SEQ_PIECE_QUEEN; p < SEQ_PIECES; p++) {
-        int count = 0;
-        const uint8_t *t = seq_tour(SEQ_MODE_CHESS, p, &count);
-        CHECK_EQ(count, p == SEQ_PIECE_BISHOP ? 8 : 16);
-        CHECK_EQ(t[0], 0);
-        CHECK_EQ(std::set<int>(t, t + count).size(), static_cast<size_t>(count));
-        int bad = 0;
-        for (int i = 0; i < count; i++) {
-            if (p == SEQ_PIECE_PAWN && t[i] >= 12) continue;                                     // (the pawn's next column)
-            if (!(seq_piece_moves(p, t[i], 16) >> t[(i + 1) % count] & 1u)) bad++;
+TEST(seq_bounce_box_is_closed_and_a_flight_ends_on_another_wall) {
+    uint32_t r = 7;
+    auto rnd = [&r](int n) { r = r * 1664525u + 1013904223u; return static_cast<int>((r >> 8) % static_cast<uint32_t>(n)); };
+    int bad = 0;
+    for (int go = 0; go < 4000; go++) {
+        const int n = SEQ_WALL_MIN + rnd(SEQ_WALLS - SEQ_WALL_MIN + 1);
+        seq_wall_t w[SEQ_WALLS] = {};
+        for (seq_wall_t &x : w) x = seq_wall_t{static_cast<uint8_t>(rnd(16)), static_cast<uint8_t>(rnd(16))};
+        seq_box_t box;
+        seq_box_make(&box, w, n);
+        uint32_t round = 0;
+        for (int k = 0; k < n; k++) {
+            round += box.arc[k];
+            if (static_cast<uint16_t>(box.from[k] + box.arc[k]) != box.from[(k + 1) % n]) bad++;
         }
-        CHECK_EQ(bad, 0);
-        const std::vector<int> o = played(SEQ_MODE_CHESS, 16, 8.0, 0, p, SEQ_ORDER_TOUR);        // two passes of 16: the same
-        CHECK_EQ(o.size(), 32u);
-        for (size_t i = 0; i < o.size(); i++) if (o[i] != t[i % static_cast<size_t>(count)]) bad++;
+        if (round != 65536u) bad++;
+        seq_flight_t f;
+        seq_flight(&box, w, 0, 128, seq_box_launch(&box, 0, rnd(SEQ_ANGLES)), 1 + rnd(SEQ_CROSS_MAX), &f);
+        for (int hop = 0; hop < 20; hop++) {
+            if (f.to_wall >= n || f.to_wall == f.from_wall || f.slots < 1 || f.slots > SEQ_FLIGHT_MAX) bad++;
+            seq_flight_t g;
+            if (seq_flight_unpack(seq_flight_pack(&f, f.slots - 1), &g) != f.slots - 1) bad++;
+            if (g.from_wall != f.from_wall || g.from_pos != f.from_pos || g.to_wall != f.to_wall || g.to_pos != f.to_pos || g.slots != f.slots) bad++;
+            seq_flight(&box, w, f.to_wall, f.to_pos, seq_box_mirror(&box, f.to_wall, f.dir), 1 + rnd(SEQ_CROSS_MAX), &f);
+        }
+    }
+    CHECK_EQ(bad, 0);
+}
+
+// The hits the header's maths gives: the slot of each, and its wall.
+namespace {
+std::vector<On> bounces(const SeqSetup &set, int slots) {
+    seq_box_t box;
+    seq_box_make(&box, set.wall, set.steps);
+    seq_flight_t f;
+    seq_flight(&box, set.wall, 0, 128, seq_box_launch(&box, 0, set.angle), set.cross, &f);
+    std::vector<On> o{{0.0, 0}};
+    for (int at = f.slots; at < slots; at += f.slots) {
+        o.push_back({at * 0.25, f.to_wall});
+        seq_flight(&box, set.wall, f.to_wall, f.to_pos, seq_box_mirror(&box, f.to_wall, f.dir), set.cross, &f);
+    }
+    return o;
+}
+int heard(int rank, int slots) {                                              // the hits in `slots` steps with every wall that bouncy
+    SeqSetup s;
+    s.steps = 6;
+    for (seq_wall_t &w : s.wall) w.bounce = static_cast<uint8_t>(seq_bounce_code(rank)) & 15u;
+    return static_cast<int>(bounces(s, slots).size());
+}
+}  // namespace
+
+TEST(seq_bounce_every_hit_lands_on_a_step) {
+    for (int go = 0; go < 6; go++) {
+        ModeBench b(3 + go * 2);
+        b.set.mode = SEQ_MODE_BOUNCE;
+        b.set.cross = static_cast<uint8_t>(3 + go * 2); b.set.angle = static_cast<uint8_t>(17 + go * 2);
+        b.set.wall[1].wide = 2; b.set.wall[2].bounce = static_cast<uint8_t>(seq_bounce_code(5)) & 15u;
+        b.start();
+        b.run_to(31.9);
+        const std::vector<On> want = bounces(b.set, 128);
+        CHECK_EQ(b.on.size(), want.size());
+        int bad = 0;
+        for (size_t i = 0; i < want.size() && i < b.on.size(); i++) {
+            if (b.on[i].step != want[i].step || std::abs(b.on[i].beat - want[i].beat) > b.tol()) bad++;
+        }
         CHECK_EQ(bad, 0);
     }
 }
 
-TEST(seq_chess_free_moves_are_the_pieces) {
-    auto bits = [](std::initializer_list<int> s) { uint32_t m = 0; for (int k : s) m |= 1u << k; return m; };
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_ROOK, 5, 16), bits({4, 6, 7, 1, 9, 13}));
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_BISHOP, 5, 16), bits({0, 10, 15, 2, 8}));
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_QUEEN, 5, 16), bits({4, 6, 7, 1, 9, 13, 0, 10, 15, 2, 8}));
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_KING, 0, 16), bits({1, 4, 5}));
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_KNIGHT, 0, 16), bits({6, 9, 7 + 7, 4 + 7}));             // edges joined: four squares from everywhere
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_PAWN, 4, 16), bits({8, 9}));
-    CHECK_EQ(seq_piece_moves(SEQ_PIECE_PAWN, 14, 16), bits({2}));
-    for (int p = 0; p < SEQ_PIECES; p++) for (int steps : {16, 13, 3, 1}) {
-        const std::vector<int> o = played(SEQ_MODE_CHESS, steps, 250.0, 0, p, SEQ_ORDER_FREE);
-        std::set<int> seen;
-        int bad = 0;
-        for (size_t i = 0; i < o.size(); i++) {
-            seen.insert(o[i]);
-            if (o[i] < 0 || o[i] >= steps) bad++;
-            if (i % static_cast<size_t>(steps) == 0) { if (o[i] != 0) bad++; continue; }
-            const uint32_t to = seq_piece_moves(p, o[i - 1], steps);
-            if (to ? !(to >> o[i] & 1u) : o[i] != 0) bad++;
-        }
-        CHECK_EQ(bad, 0);
-        if (steps == 16) CHECK_EQ(seen.size(), p == SEQ_PIECE_BISHOP ? 8u : 16u);
+TEST(seq_bounce_a_bouncier_wall_brings_the_next_note_sooner) {
+    CHECK(heard(5, 256) > heard(3, 256));
+    CHECK(heard(3, 256) > heard(1, 256));
+    CHECK(heard(1, 256) > heard(0, 256));
+}
+
+TEST(seq_bounce_with_bars_starts_again_free_goes_on) {
+    for (int bars : {1, 0}) {
+        ModeBench b(5);
+        b.set.mode = SEQ_MODE_BOUNCE; b.set.bars = static_cast<uint8_t>(bars); b.set.angle = 24;
+        b.start();
+        b.run_to(15.9);
+        std::vector<int> bar[4];
+        for (const On &e : b.on) bar[std::min(3, static_cast<int>((e.beat + b.tol()) / 4.0))].push_back(e.step);
+        const bool same = bar[0] == bar[1] && bar[1] == bar[2] && bar[2] == bar[3];
+        CHECK(!bar[0].empty());
+        CHECK_EQ(bar[0][0], 0);
+        if (bars) CHECK(same); else CHECK(!same);
     }
+}
+
+TEST(seq_bounce_chosen_while_playing_launches_at_once) {
+    ModeBench b(6);
+    b.start();
+    b.run_to(0.9);
+    b.set.mode = SEQ_MODE_BOUNCE;
+    b.seq.setup(b.set);
+    b.on.clear();
+    b.run_to(3.0);
+    CHECK(!b.on.empty());
+    if (!b.on.empty()) { CHECK_EQ(b.on[0].step, 0); CHECK_NEAR(b.on[0].beat, 1.0, b.tol()); }
+    CHECK(b.seq.nodes() != 0);
 }
 
 TEST(seq_pulse_spreads_its_hits_evenly) {
@@ -180,6 +238,24 @@ TEST(seq_euclid_hits_are_the_notes) {
     z.set.mode = SEQ_MODE_EUCLID; z.set.hits = 0;
     z.start(); z.run_to(4.0);
     CHECK(z.on.empty());
+}
+
+TEST(seq_euclid_the_color_and_the_hits_cycle_apart) {
+    ModeBench b(4);                                                             // 4 notes over 3 hits: isorhythm
+    b.set.mode = SEQ_MODE_EUCLID; b.set.pulse = 8; b.set.hits = 3;
+    b.start();
+    b.run_to(3.95);
+    CHECK(b.steps() == std::vector<int>({0, 1, 2, 3, 0, 1}));                   // the notes go on where the pulse starts again
+    const double at[6] = {0, 0.75, 1.5, 2.0, 2.75, 3.5};
+    for (size_t i = 0; i < b.on.size() && i < 6; i++) CHECK_NEAR(b.on[i].beat, at[i], b.tol());
+    ModeBench f(2);                                                             // fewer notes than hits
+    f.set.mode = SEQ_MODE_EUCLID; f.set.pulse = 8; f.set.hits = 3;
+    f.start();
+    f.run_to(3.95);
+    CHECK(f.steps() == std::vector<int>({0, 1, 0, 1, 0, 1}));
+    f.start();                                                                  // a new run: from the first note
+    f.run_to(0.5);
+    CHECK_EQ(f.steps().empty() ? -1 : f.steps().back(), 0);
 }
 
 TEST(seq_euclid_pulse_wanders_free_or_starts_again_on_the_bar) {
@@ -277,7 +353,7 @@ TEST(seq_modes_change_patterns_and_record_at_the_end_of_their_pass) {
         CHECK_NEAR(at, bars ? 4.0 : 1.5, b.tol());
     }
     // the pass to record: its bars, its slots, or the board's steps
-    struct { int mode, bars; double beats; } const t[] = {{SEQ_MODE_EUCLID, 2, 8.0}, {SEQ_MODE_EUCLID, 0, 1.5}, {SEQ_MODE_SNAKE, 0, 4.0}, {SEQ_MODE_CHESS, 0, 4.0}};
+    struct { int mode, bars; double beats; } const t[] = {{SEQ_MODE_EUCLID, 2, 8.0}, {SEQ_MODE_EUCLID, 0, 1.5}, {SEQ_MODE_SNAKE, 0, 4.0}, {SEQ_MODE_BOUNCE, 0, 4.0}};
     for (const auto &k : t) {
         ModeBench b(16);
         b.set.mode = static_cast<uint8_t>(k.mode); b.set.pulse = 6; b.set.hits = 2; b.set.bars = static_cast<uint8_t>(k.bars);
@@ -499,8 +575,8 @@ TEST(seq_modes_survive_any_change_while_playing) {
                     case 2: s.dir = static_cast<uint8_t>(rnd(SEQ_DIRS)); break;
                     case 3: s.mode = static_cast<uint8_t>(rnd(SEQ_MODES)); break;
                     case 4: s.way = static_cast<uint8_t>(rnd(2)); break;
-                    case 5: s.piece = static_cast<uint8_t>(rnd(SEQ_PIECES)); break;
-                    case 6: s.order = static_cast<uint8_t>(rnd(2)); break;
+                    case 5: s.cross = static_cast<uint8_t>(rnd(40)); s.angle = static_cast<uint8_t>(rnd(40)); break;
+                    case 6: s.wall[rnd(SEQ_WALLS)] = seq_wall_t{static_cast<uint8_t>(rnd(16)), static_cast<uint8_t>(rnd(16))}; break;
                     case 7: s.pulse = static_cast<uint8_t>(1 + rnd(64)); break;
                     case 8: s.hits = static_cast<uint8_t>(rnd(65)); break;
                     case 9: s.rot = static_cast<uint8_t>(rnd(64)); break;
@@ -546,13 +622,91 @@ TEST(seq_modes_of_the_application_reach_the_engine) {
     } };
     run(0.95);                                                                 // 8 steps of 125 ms
     CHECK(at == std::vector<int>({0, 1, 2, 3, 7, 6, 5, 4}));
-    CHECK(seq_mode_set(&q, SEQ_MODE_CHESS));
-    q.how.piece = SEQ_PIECE_PAWN; q.how.order = SEQ_ORDER_TOUR;
+    CHECK(seq_mode_set(&q, SEQ_MODE_BOUNCE));
+    CHECK_EQ(q.steps, 6);
     engine_synth_seq_set(&q);
-    run(1.05);
     at.clear();
-    run(0.6);
-    CHECK(at.size() >= 4);
-    if (at.size() >= 4) CHECK(at[0] == 0 && at[1] == 4 && at[2] == 8 && at[3] == 12);      // its next pass: down the first column
+    run(4.0);                                                                  // the ball: wall after wall, never the one it left
+    CHECK(at.size() >= 6);
+    int off = 0;
+    for (size_t i = 1; i < at.size(); i++) if (at[i] < 0 || at[i] >= 6) off++;
+    CHECK_EQ(off, 0);
+    CHECK(engine_synth_seq_nodes() != 0);
+    engine_synth_shutdown();
+}
+
+// What sounds is what the screen shows: the whole way through the application's model, the bridge and the engine, for every type, with the
+// patterns, the types and the notes changed while it plays. After every block the voices held are compared with the steps the screen lights
+// (a tree: its lit nodes; the others: the step at the position).
+namespace {
+struct Shown {
+    seq_t q;
+    seq_bank_t bank;
+    seq_pattern_t pats[SEQ_PATTERNS];
+    int16_t out[2 * kBlock];
+    int wrong = 0, heard = 0;
+    std::string first;
+    Shown() {
+        seq_init(&q);
+        seq_bank_init(&bank, pats, &q);
+        q.bpm = 120;
+        seq_set_running(&q, true);
+    }
+    // the notes of the type in use: all different, each type and pattern in a range of its own
+    void tune(int low) {
+        for (int k = 0; k < q.steps; k++) { std::memset(q.step[k].note, 0, sizeof q.step[k].note); q.step[k].note[0] = static_cast<uint8_t>(low + k); q.step[k].len = 1; }
+    }
+    void run(double seconds, const char *what) {
+        const int blocks = static_cast<int>(seconds * engine_synth_sample_rate() / kBlock);
+        for (int i = 0; i < blocks; i++) {
+            engine_synth_seq_set(&q);                                          // (as the application: every frame)
+            engine_synth_set_clock(q.bpm, 1);
+            engine_synth_render(out, kBlock);
+            if (i < 100) continue;                                             // (what was held from before the change lets go)
+            const int pos = engine_synth_seq_pos();
+            const uint32_t nodes = engine_synth_seq_nodes();
+            std::set<int> lit;
+            for (int k = 0; k < SEQ_MAX_STEPS && pos >= 0; k++) {
+                if (q.how.mode == SEQ_MODE_TREE ? (k >= SEQ_NODES || !(nodes >> k & 1u)) : k != pos) continue;
+                for (int v = 0; v < SEQ_CHORD; v++) if (q.step[k].note[v]) lit.insert(q.step[k].note[v] + q.transpose);
+            }
+            uint8_t n[16];
+            const int count = engine_synth_voice_notes(n, 16);
+            for (int c = 0; c < count; c++) {
+                heard++;
+                if (lit.count(n[c])) continue;
+                if (!wrong++) first = std::string(what) + ": note " + std::to_string(n[c]) + " sounds, step " + std::to_string(pos) + " is lit (its note " +
+                                      std::to_string(pos >= 0 ? q.step[pos].note[0] : 0) + ")";
+            }
+        }
+    }
+};
+}  // namespace
+
+TEST(seq_modes_what_sounds_is_what_is_shown) {
+    static uint8_t fast[4u << 20], bulk[4u << 20];
+    CHECK_EQ(engine_synth_init(fast, sizeof fast, bulk, sizeof bulk), 0);
+    static Shown s;
+    static const char *const name[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree"};
+    static const int order[] = {SEQ_MODE_LIST, SEQ_MODE_TREE, SEQ_MODE_BOUNCE, SEQ_MODE_SNAKE, SEQ_MODE_EUCLID, SEQ_MODE_BOUNCE, SEQ_MODE_TREE, SEQ_MODE_LIST, SEQ_MODE_BOUNCE};
+    for (int round = 0; round < 2; round++) for (const int m : order) {
+        seq_mode_set(&s.q, m);
+        if (m == SEQ_MODE_TREE) while (s.q.steps < 7) seq_tree_add(&s.q, s.q.steps / 2);
+        s.tune(40 + 12 * (m % 5) + round);
+        const int before = s.heard;
+        s.run(3.0, name[m]);
+        CHECK(s.heard > before);
+    }
+    // another pattern and back, while it plays
+    for (int k : {1, 2, 0, 1}) {
+        seq_bank_select(&s.bank, &s.q, k);
+        seq_set_running(&s.q, true);
+        seq_mode_set(&s.q, k == 1 ? SEQ_MODE_TREE : SEQ_MODE_BOUNCE);
+        if (s.q.how.mode == SEQ_MODE_TREE) while (s.q.steps < 5) seq_tree_add(&s.q, 0);
+        s.tune(50 + k);
+        s.run(2.0, "another pattern");
+    }
+    if (s.wrong) std::printf("    %s (%d of %d)\n", s.first.c_str(), s.wrong, s.heard);
+    CHECK_EQ(s.wrong, 0);
     engine_synth_shutdown();
 }

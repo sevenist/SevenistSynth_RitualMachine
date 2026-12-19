@@ -1756,3 +1756,89 @@ read once a block; without a cable they cost nothing.
 **Known:** an old sound that used the filter in a full rack (24 modules) opens without it: there is no place for the FL module.
 
 **Cost:** the pans, and the voice with modulators, are not measured on the board. **Left:** the Studio does not offer the Strings voice as a target.
+
+### ADR-060: The sequencers' navigation, their parameters' refinement, a sample sequencer in Pads (user choices of 2026-12-17; in progress)
+
+**Context.** ADR-057 left the screens basic until a navigation was chosen. The SEQUENCER page had a small picture and four packed lines of values under it (the step, the tools, the type, the type's own settings).
+
+**User choices:**
+1. **Navigation as on the rack map** (my recommendation was "grab the step": push holds it, up / down the pitch, left / right the length). The joystick walks the steps, a push opens a menu on the step, Edit opens its page. Risk: more
+   pushes to change one note; kept down by encoder B changing the selected note's pitch while walking. Also shown and not taken: tabs under the picture.
+2. **Parameters**: a gate shorter than a step; a step condition "play every N passes"; a step's pitch snapped to the scale; fewer visible settings, one home for each.
+3. **A sample sequencer in the Pads section**: 7 samples, **one type for all** (Poly, Euclid, Snake ...: a step says which samples it fires), one shot only. Not taken: a type per track, 7 tracks beside the synth's sequencer too.
+
+**Stages, each usable on its own:** 1. the navigation, with "fewer visible settings". 2. gate, every N, scale. 3. the sample sequencer, on top of both.
+
+**Stage 1, the screen.** The picture and a two-line strip (the cog with the type and the step; the selected note's values). Down past the picture: the cog, a push opens SEQ SETUP, the only place for the type and its settings. A push on a
+step: Edit, Add / Remove note, Copy, Paste, Clear (a Tree: Add node, Delete node), Tools (the scope, then the tools), the type's settings. Edit: a row a value (a Tree's node: its roll and its wire back too). Back closes one level.
+While walking, encoder A goes from step to step and encoder B changes the selected note.
+
+**Stage 2, the parameters (done).** *Gate:* a step's length goes 1/4, 1/2, 3/4, then 1..64 steps (`seq_step_t.gate`, only with length 1; the Len knob sets whole steps). With a ratchet each hit lets go after that share of its own
+length. *Play (a condition):* always, or pass k of n for 1:2, 2:2, 1:3..3:3, 1:4..4:4, 1:8, 8:8 (`every`; `seq_every_plays`, framework/engine/core/seq_paths.h). The engine counts a pattern's passes from the run's start, **each of the bank's 8
+patterns apart** (`SeqSetup::id`, set from `seq_t.id`), so a chain A, B, A gives A its second pass; a tree's node and a pulse's hit are conditioned the same way (a pass: its bars, or its slots). *Scale:* with a scale on and the keyboard in
+key (SETUP > KEYBOARD) the pitch of a step moves over the scale's notes only: the Note rows and encoder B, a new note, the Note knob and RndNote; notes already there are left alone, and a chromatic keyboard changes nothing.
+*Files:* no new columns (the longest notes file had ~190 bytes of 4096 to spare): the gate is a negative length (-1..-3), the condition is in the ratchet's number (ratchet + 4 * every); an old file reads as before, an old firmware reads the new one
+as plain steps. *Model:* `seq_step_t` +1 byte (two bit-fields), the bank +~2 KB. Short gate and condition are drawn: a shorter box, and a dotted one like a chance.
+**Not done:** the pass count shows nowhere on screen; a chain that plays each pattern once only ever plays its 1-of-n steps.
+
+**Stage 3, the sample sequencer (done).** The synth sequencer's own pattern model and page (stages 1 and 2, every type), with `seq_t.samples = 1`: a step's notes are 7 samples (the notes SEQ_NOTE_MIN .. +6, a chord fires up to 4 together), and
+`seq_t.transpose` is its **first pad** (0..56; "1st pad" in its setup): sample k is pad first + k. So **the 7 samples are 7 consecutive pads of the kit**: nothing more is loaded (about 85 KB of PSRAM is free on HWV2), and a sample is changed in the Pads editor.
+It **stands beside** the pads' STEPS: a Samples field there opens it, Back goes to STEPS. *Played* by a second `Sequencer` in the engine (`Engine::sseq_*`) whose events become pad pushes (note n = pad n - 1, velocity / 8 the level, a note's end the pad let go: a gate or toggle pad is held for the
+step's length, a **one-shot plays to its end**, which is the "one shot only"); the delivery to the Pads module is shared with the pads' sequencer (`Engine::pad_events`). It runs on the Pads clock, in the Pads section only; one pattern, no bank or chain, two
+files (smpseq.cfg, smpseq_types.cfg: as a synth pattern, the first pad in the pattern line's transpose, now up to 56). The scale does not apply; RndNote and the Note knob stay on the 7. Setup is a list over the page (there is no SEQ SETUP page in Pads).
+*Added after* (user, 2026-12-18, "let's finish"): **Seq On / Off** in its setup list (`seq_t.off`, a line "off" in smpseq.cfg). **Live record**, the pads' own (Select + Rec): with its page on show the pad keys play the pads (not STEPS' steps), and a push on one of its
+7 pads goes to the nearest step as that sample, held for as long, written once the playhead is there (`app_sseq.c`; `Engine::sseq_where`). **Column knobs** Smp, Len, Vel, Prob on the step, as on the synth's page (each must move before it writes). **Pad names** beside the roll's rows.
+**Not done:** no step entry from the pads while stopped, no erase while recording, the pass a Play condition counts is not shown.
+**Cost:** +2.3 KB of bulk memory for its pattern, a second `Sequencer` in the engine (about 1.5 KB); not measured on the board.
+
+**Still open:** Chords and Classic types (ADR-057).
+
+### ADR-061: The sequencers' pictures, and Euclid as an isorhythm (user choices of 2026-12-18, from three mockups a type)
+
+**Context.** ADR-060 gave the sequencers their navigation; the pictures were still ADR-057's basic ones. Fifteen mockups (three a type) were drawn at 128 x 160 in the theme's colours.
+
+**User choices:** Poly: **both** the colour roll and the roll with value lanes. Euclid: the **ring**, and "allow back the isorhythm by having a note set setting". Snake: the **path**. Tree: the **outline** (my recommendation was
+the branches for playing and the outline for editing). Chess: put aside, another sequencer is to replace it some day; unchanged.
+
+**Decision:**
+- **Poly's view** is a setting of the pattern (`seq_mode_t.view`, "View": Roll / Lanes), saved in the mode line like the other settings. My choice of how to offer both; risk: a pattern change can change the view.
+- **Euclid: the pulse and the notes cycle apart.** `seq_t.steps` is the number of notes, shown as **"Color"** (the isorhythm's word for the pitch series, the pulse being its talea); `how.euclid.hits` is the pulse's. Each hit of a run takes the next
+  note (`StepSeq::color_`), from the first when the run or a queued pattern starts; Bars restarts the pulse, not the color. Hits 0 = one a note, which is what every file from before reads as; the number is fixed
+  as soon as the color changes. The ring shows the notes of the round that plays; the engine reports the pulse's slot where the tree reports its nodes (`audio_seq_nodes`), for the ring's hand.
+- **Tree:** the outline's order is depth first (`seq_tree_order`); the joystick and encoder A follow it.
+- **Colour** says nothing on its own: velocity is a length, a chance a dotted edge or a bar, the selection a white frame. HWV1 draws the same pictures in one colour.
+
+**Not done:** the ring names only the playing hit past 8 hits and is crowded near 64 slots; the outline scrolls past 7 to 9 lines; a Snake that wanders shows no trail. Not measured on the board (a frame's cost).
+
+### ADR-062: Bounce, a ball in a box, takes Chess's place (user request of 2026-12-18)
+
+**Context.** The user set Chess aside (ADR-061) and asked for "a sequencer with a number of notes being the number of walls, with different width, and the ball bounces with a quantized output, a wall can be more
+bouncy, and make the next note appear sooner (ball having more speed). calculate the speed to have a quantized note before the next bounce".
+
+**Decision** (the details are mine):
+- **The box** is a polygon of 3 to 16 walls with its corners on a circle, a wall's share of the circle its width (1 to 4). The ball reflects as light does. One ball.
+- **Quantized by construction.** At each bounce the next wall and the distance to it are worked out, the time to get there at the speed the wall just left gives (`Cross` steps a radius at x1; x0.5, x1, x1.5, x2, x3, x4) is rounded to a
+  whole number of steps (1 to 16), and the ball flies at whatever speed covers the way in exactly that. Every note is on a step; swing and Rate apply as to any type.
+- **A step of the pattern is a wall**: its note, length, velocity, chance, ratchet and Play condition. A wall with no note still turns the ball (a rest that lasts as long as the flight).
+- **Integer only** (`engine/core/seq_bounce.h`: Q14 sine table, 16-bit angles): the engine and the screen compute the same path, and no FPU is needed. One flight costs at most 16 wall tests and two 64-bit divisions, once a bounce.
+- **Bars** launches the ball again off the first wall (a phrase that repeats); Free never does, and the path may take long to repeat. A new Angle is taken at the next wall. The pass (chain, queued pattern, audio recording) is the Bars, or 16 steps when Free.
+- **Chess is removed**, not kept beside: its code is in git up to 2026-12-18. The word `chess` in a file is read as `bounce`: its notes become the walls', the two settings it had are replaced by Cross and Angle as new.
+
+**Consequences.** `seq_mode_t` grows by 17 bytes a pattern (the walls, the bars). What the engine tells the screen is 32 bits (the flight and the steps done). Widths, angle and Cross change the rhythm in ways that are not
+easy to predict: that is the generative part, and the drawn path shows only the flight in progress.
+
+**Not done:** several balls; a preview of the path to come; walls that move. Not measured on the board.
+
+### ADR-063: A screen's settings are behind the rack's cog, in the header (user choice of 2026-12-19)
+
+**Context.** The SEQUENCER page had its cog in the strip under the picture (ADR-060), a smaller drawing than the map's, reached by going down past everything; STEPS had it as a "Setup" field among the values.
+
+**Decision** (the user: "use the same as the main rack view", "put them in a reachable place ... at the top, put it next to the SQ 1/2", "use this design choice and generalize it, so we continue developing the UI"):
+- **One cog**: the map's 11 px one (`ui_cog_draw`). No other drawing of it.
+- **One place**: the header, after the view's badge and what says where one is (the page's number; on Pads screens the tempo). A screen without a header keeps it top left (the map, a module's page: as they were).
+- **One way to it** (my choice): up from the top of the content, before the view's badge. A page with a title selector: content, title, cog, badge. Pads: content, cog, badge. On the cog, left / up is the badge, right / down leaves it; a push
+  opens the settings; Back from them returns onto the cog.
+- **Screens that have it**: SEQUENCER (SEQ SETUP), SAMPLES (its list), Pads STEPS (the pattern's settings), and the map and module pages as before. SEQ SETUP and PATTERN n, being the settings, show none; PATTERNS has none to show.
+- **A new screen with settings** uses `ui_header_cog` and `ui_cog_event` (`core/ui_internal.h`) and adds no field, menu line or row of its own for them. (The step's "<Type>..." menu line stays, a second way.)
+
+**Consequences.** Down past a sequencer's picture now does nothing; the cog is two pushes of the joystick up from the top. On HWV1's one-line strip the type and step show while the focus is in the header. Rule R24 in UI.md 15.1.

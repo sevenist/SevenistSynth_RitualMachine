@@ -14,14 +14,15 @@
 // `queue` set); the audio thread goes on to it when the playing one has played all its steps, so the change is on time whatever the
 // control thread does then. taken() says so (a serial and the queued pattern's id).
 //
-// A step of notes: up to kSeqChord notes, a gate length in steps, a velocity, a probability and a ratchet (1..4 hits inside the step:
-// each hit lasts until the next one, the last one until the gate's end). Notes are keyed by number: a pitch that still sounds is
+// A step of notes: up to kSeqChord notes, a gate length in steps (or a quarter, a half, three quarters of one), a velocity, a
+// probability, a condition (it plays in pass k of each n of its pattern, counted from the run's start) and a ratchet (1..4 hits inside
+// the step: each hit lasts until the next one, the last one until the gate's end; with a gate under a step, each lasts that share). Notes are keyed by number: a pitch that still sounds is
 // released before it starts again. At most kSeqHeld notes are held; the one that ends first gives way.
 // A pad pattern is a list of hits (a pad on a step, with a level, a probability, a ratchet and a length after which the pad is let
 // go: the Pads module stops a Gate or Toggle pad then, a one-shot pad plays on).
 //
-// Modes (SeqSetup::mode; engine/core/seq_paths.h, ADR-057): the steps in order (a list, in a direction); a Euclidean pulse whose k-th hit plays
-// step k; 16 steps as a 4 x 4 board a snake or a chess piece walks over; or 16 nodes of a tree the pulse's beats run through, several at once.
+// Modes (SeqSetup::mode; engine/core/seq_paths.h, ADR-057): the steps in order (a list, in a direction); a Euclidean pulse whose hits take the
+// steps in turn (isorhythm: `hits` and `steps` cycle apart, from the run's start); 16 steps as a 4 x 4 board a snake walks over; a ball in a box with a wall a step (seq_bounce.h: the slot of a bounce plays that wall's step); or 16 nodes of a tree the pulse's beats run through, several at once.
 // Only which steps play in a slot changes; the slots' times are the same. On the board a pass starts on its first step. The pulse starts again
 // every `bars` bars, counted on the clock from where the run started, whatever was changed meanwhile; bars = 0: its slots go on one after the
 // other and wander against the bar. What runs through the tree goes on over that.
@@ -45,6 +46,7 @@ constexpr int kSeqRatchet = 4;          // hits of one step at most
 constexpr int kSeqHeld = 16;            // notes held at once
 constexpr int kSeqChunk = 16;           // steps per SeqChunk
 constexpr int kSeqEvents = 32;          // note events of one block (what does not fit sounds in the next one)
+constexpr int kSeqIds = 8;              // the patterns whose passes are counted apart (SeqSetup::id)
 constexpr int kSeqRatchets = 8;         // steps ratcheting at once (a tree's nodes; a ninth plays once)
 
 struct SeqStep {
@@ -53,6 +55,8 @@ struct SeqStep {
     uint8_t vel = 100;                  // 1..127
     uint8_t prob = 100;                 // the chance in % that the step plays
     uint8_t ratchet = 1;                // 1..kSeqRatchet
+    uint8_t gate = 0;                   // with len 1: 1..3 = it is let go after that many quarters of the step (0: after the step)
+    uint8_t every = 0;                  // the condition (seq_paths.h: seq_every_plays; 0: every pass)
 };
 
 enum SeqRate : uint8_t { SEQ_RATE_8, SEQ_RATE_8T, SEQ_RATE_16, SEQ_RATE_16T, SEQ_RATE_32, SEQ_RATES };   // 2, 3, 4, 6, 8 steps per beat
@@ -67,14 +71,15 @@ struct SeqSetup {
     uint8_t swing = 0;                  // 0..75 % of a step
     int8_t transpose = 0;               // semitones added to every note
     uint8_t queue = 0;                  // SEQ_LIVE: the playing pattern's settings; SEQ_QUEUE: the queued one's (it is now complete); SEQ_UNQUEUE
-    uint8_t id = 0;                     // SEQ_QUEUE: what taken() reports when it becomes the playing one
+    uint8_t id = 0;                     // SEQ_QUEUE: the pattern's number: what taken() reports when it becomes the playing one, and whose passes are counted
     uint8_t mode = SEQ_MODE_LIST;       // how the next step is found (seq_paths.h); the others' settings are kept but not used:
     uint8_t way = 0;                    //   SEQ_MODE_SNAKE: SEQ_WAY_*
-    uint8_t piece = 0, order = 0;       //   SEQ_MODE_CHESS: SEQ_PIECE_*, SEQ_ORDER_*
+    uint8_t cross = 8, angle = 22;      //   SEQ_MODE_BOUNCE: the steps a flight across the box takes (x1), the launch angle's code (seq_bounce.h)
     uint8_t pulse = 16, hits = 4, rot = 0;   // SEQ_MODE_EUCLID, _TREE: the slots of the pulse (1..kSeqSteps), its hits, how many slots late ...
     uint8_t bars = 0;                   //   ... and after how many bars it starts again (0: never)
     uint8_t life = 0;                   //   SEQ_MODE_TREE: how many times a beat of the root is sent on before it dies (0: it never does)
     seq_node_t node[SEQ_NODES] = {};    //   ... and the wires of nodes 0 .. steps - 1
+    seq_wall_t wall[SEQ_WALLS] = {};    //   SEQ_MODE_BOUNCE: the walls 0 .. steps - 1 (their widths and bounciness)
 };
 static_assert(sizeof(SeqSetup) <= kCmdBlobMax, "the settings must fit in one command");
 enum : uint8_t { SEQ_LIVE, SEQ_QUEUE, SEQ_UNQUEUE };
@@ -128,7 +133,12 @@ public:
     uint32_t halts() const { return halts_; }           // how many runs a recorded pass stopped
     const SeqPos &pos() const { return pos_; }
     int step() const { return pos_.running ? cur_ : -1; }   // the step that plays (a tree: the last one it started), -1 when none does
-    uint32_t nodes() const { return pos_.running ? live_ : 0; }   // a tree: the nodes that play, a bit each
+    // A tree: the nodes that play, a bit each. Euclid: the slot of the pulse that plays (its step() is a note of the color, not a place in it).
+    uint32_t nodes() const {
+        if (!pos_.running) return 0;
+        if (set_.mode == SEQ_MODE_BOUNCE) return seq_flight_pack(&flight_, flown_);    // the ball: its flight and how far along it
+        return set_.mode == SEQ_MODE_EUCLID ? static_cast<uint32_t>(beat_slot_) : live_;
+    }
     uint32_t taken() const { return taken_; }               // (how many queued patterns were taken) << 8 | the last one's id
     uint32_t count() const { return slot_ ? slot_ - 1 : 0; }   // how many steps played before it (it starts again at another rate)
     uint32_t frac() const { return frac_; }                 // how far into it the block ends, 0..0xFFFF (in time: also going backwards)
@@ -151,6 +161,8 @@ protected:
     virtual void take() = 0;                            // the queued pattern's content becomes the playing one's
     virtual int chance(int step) const { (void)step; return 100; }   // a tree: the chance in % of the wire into the node (the root: that a beat starts there)
 
+    uint32_t pass() const { return pass_[id_]; }        // how many passes of the playing pattern this run has played
+
     SeqSetup set_;
     int cur_ = 0;                       // the step that plays
     uint64_t next_at_ = 0;              // its end
@@ -158,7 +170,8 @@ protected:
 private:
     void step_due(uint64_t t);
     bool pulsed() const { return set_.mode == SEQ_MODE_EUCLID || set_.mode == SEQ_MODE_TREE; }
-    bool barred() const { return pulsed() && set_.bars; }    // the pass is bars of the clock, not a number of slots
+    bool barred() const { return (pulsed() || set_.mode == SEQ_MODE_BOUNCE) && set_.bars; }   // the pass is bars of the clock, not a number of slots
+    bool bounce(int at, bool start);                    // the ball, slot by slot: true when it hits a wall (cur_)
     int pass_slots() const;                             // how many slots a pass lasts
     int bar_slot(uint32_t k) const;                     // (barred) which slot of its pass slot k of the run is
     bool next_step(int at);                             // cur_ for slot `at` of the pass (a tree: due_); false: the slot plays nothing
@@ -174,6 +187,8 @@ private:
     bool halt_ = false;                 // a recorded pass stopped the run: no new run until a setup with run = 0
     uint32_t halts_ = 0;
     bool queued_ = false;               // ... it is complete and waits for the playing one's end
+    uint32_t pass_[kSeqIds] = {};
+    uint8_t id_ = 0;                    // the playing pattern's number
     int played_ = 0;                    // steps of the playing pattern played in this pass
     uint32_t taken_ = 0;
     bool playing_ = false, first_ = true, rewind_ = false;
@@ -181,6 +196,10 @@ private:
     int heading_ = SEQ_HEAD_RIGHT;      // the snake's
     bool rests_ = false;                // the pulse does not hit in this slot: cur_ is the last step it played
     bool noted_ = false;                // ... and it has played one in this run
+    uint32_t color_ = 0;                // Euclid: the hits of this run so far (each takes the next note: the pulse and the notes cycle apart)
+    int beat_slot_ = 0;                 // ... and the pulse's slot that plays
+    seq_flight_t flight_{};             // Bounce: the flight the ball is on ...
+    int flown_ = 0, angle_ = 0;         // ... its steps done, and the launch angle it has
     uint32_t live_ = 0, due_ = 0;       // a tree: the nodes that play in this slot, those that still have to start
     uint8_t left_[SEQ_NODES] = {};      // ... how many more times the beat of each goes on (kEndless: without end)
     static constexpr uint8_t kEndless = 255;

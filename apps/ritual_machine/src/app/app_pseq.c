@@ -144,7 +144,7 @@ void app_pseq_steps_set(app_t *app, bool on) {
     if (!in_pads(app) || !app->pbank.pat) on = false;
     if (on == app->ui.pad_steps) return;
     app->ui.pad_steps = on;
-    if (on) { app->ui.pad_edit = false; pads_ui_fx_open(&app->ui, false); }
+    if (on) { app->ui.pad_edit = false; app->ui.pad_smp = false; pads_ui_fx_open(&app->ui, false); }
     popup_info(&app->popup, "PADS", on ? "Steps: the pad keys are steps" : "Steps off", 0, audio_millis(), POPUP_INFO_MS);
     app->dirty = true;
 }
@@ -166,6 +166,7 @@ void app_pseq_rec_set(app_t *app, bool on) {
     if (!in_pads(app) || !app->pbank.pat) on = false;
     if (on == app->prec.armed) return;
     memset(&app->prec, 0, sizeof app->prec);
+    memset(&app->srec, 0, sizeof app->srec);
     app->prec.armed = on;
     app->ui.pseq_rec = on;
     popup_info(&app->popup, "PADS", on ? "Pattern rec on: play the pads" : "Pattern rec off", 0, audio_millis(), POPUP_INFO_MS);

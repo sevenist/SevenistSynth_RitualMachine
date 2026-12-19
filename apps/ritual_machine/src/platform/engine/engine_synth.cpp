@@ -66,6 +66,9 @@ struct Synth {
     SeqStep seq_step[kSeqSteps];
     bool seq_sent = false;
     uint32_t seq_taken_seen = 0;              // Engine::seq_taken() as last looked at
+    SeqSetup sseq_setup;                      // the sample sequencer as the engine has it
+    SeqStep sseq_step[kSeqSteps];
+    bool sseq_sent = false;
     bool pseq_sent = false;                   // the pads' sequencer: the pattern (its hash) and the run state the engine has
     uint32_t pseq_hash = 0, pseq_taken_seen = 0;
     int pseq_run = 0;
@@ -331,6 +334,14 @@ const char *engine_synth_load_error(unsigned *fails) { if (fails) *fails = s_loa
 
 unsigned engine_synth_build_count(void) { return s_builds; }
 int engine_synth_active_voices(void) { return s_synth.eng.active_voices(); }
+int engine_synth_voice_notes(uint8_t *note, int max) {
+    int n = 0;
+    for (int v = 0; v < kMaxVoices && n < max; v++) {
+        const VoiceState &s = s_synth.eng.voice(v);
+        if (s.active && s.gate) note[n++] = static_cast<uint8_t>(s.note);
+    }
+    return n;
+}
 
 // The samples whose catalog entry was removed (engine_synth_catalog_remove) are unloaded once nothing can read them: every command
 // sent before the removal has reached the audio thread (4 blocks later: a pad pushed on its old settings has started its voice by
@@ -533,6 +544,8 @@ void seq_steps_of(const seq_step_t *from, SeqStep *to, int n) {              // 
         to[i].vel = seq_clamp(u.vel, 1, 127);
         to[i].prob = seq_clamp(u.prob, 0, 100);
         to[i].ratchet = seq_clamp(u.ratchet, 1, kSeqRatchet);
+        to[i].gate = u.gate;
+        to[i].every = seq_clamp(u.every, 0, SEQ_EVERY_COUNT - 1);
     }
 }
 
@@ -547,15 +560,16 @@ SeqSetup seq_setup_of(int run, int steps, int rate, int dir, int swing, int tran
     return su;
 }
 
-void seq_mode_of(const seq_mode_t &h, SeqSetup &su) {       // after seq_setup_of: Euclid's hits are its steps
+void seq_mode_of(const seq_mode_t &h, SeqSetup &su) {       // after seq_setup_of: Euclid's steps are its notes, its hits their own
     const bool tree = h.mode == SEQ_MODE_TREE;
     const seq_pulse_t &p = tree ? h.beat : h.euclid;
     su.mode = h.mode < SEQ_MODES ? h.mode : static_cast<uint8_t>(SEQ_MODE_LIST);
     su.way = h.way;
-    su.piece = h.piece; su.order = h.order;
-    su.pulse = seq_clamp(p.len, 1, kSeqSteps); su.hits = tree ? p.hits : su.steps; su.rot = p.rot;
+    su.cross = h.cross; su.angle = h.angle;
+    su.pulse = seq_clamp(p.len, 1, kSeqSteps); su.hits = tree ? p.hits : static_cast<uint8_t>(seq_euclid_hits(&h, su.steps)); su.rot = p.rot;
     su.bars = static_cast<uint8_t>(seq_bars(p.bars));
     if (tree) { su.life = h.life; std::memcpy(su.node, h.node, sizeof su.node); }
+    if (h.mode == SEQ_MODE_BOUNCE) { su.bars = static_cast<uint8_t>(seq_bars(h.loop)); std::memcpy(su.wall, h.wall, sizeof su.wall); }
 }
 }  // namespace
 
@@ -573,11 +587,35 @@ void engine_synth_seq_set(const seq_t *q) {
     }
     SeqSetup su = seq_setup_of(q->running, q->steps, q->rate, q->dir, q->swing, q->transpose);
     seq_mode_of(q->how, su);
+    su.id = q->id;
     if (!s.seq_sent || std::memcmp(&su, &s.seq_setup, sizeof su)) {
         if (all && s.eng.seq_setup(su)) s.seq_setup = su; else all = false;
     }
     if (all) s.seq_sent = true;
 }
+
+// The sample sequencer (core/seq.h, samples = 1): the same pattern model, played by a Sequencer of its own whose notes are pads (engine.h).
+// The first pad (seq_t.transpose there) goes over as the engine's transpose so that a note arrives as pad + 1.
+void engine_synth_sseq_set(const seq_t *q) {
+    if (!ready()) return;
+    Synth &s = s_synth;
+    bool all = true;
+    for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
+        SeqStep st[kSeqChunk];
+        seq_steps_of(&q->step[first], st, kSeqChunk);
+        if (s.sseq_sent && !std::memcmp(st, &s.sseq_step[first], sizeof st)) continue;
+        if (s.eng.sseq_steps(first, kSeqChunk, st)) std::memcpy(&s.sseq_step[first], st, sizeof st); else all = false;
+    }
+    SeqSetup su = seq_setup_of(q->running, q->steps, q->rate, q->dir, q->swing, q->transpose + 1 - SEQ_NOTE_MIN);
+    seq_mode_of(q->how, su);
+    if (!s.sseq_sent || std::memcmp(&su, &s.sseq_setup, sizeof su)) {
+        if (all && s.eng.sseq_setup(su)) s.sseq_setup = su; else all = false;
+    }
+    if (all) s.sseq_sent = true;
+}
+int engine_synth_sseq_pos(void) { return ready() ? s_synth.eng.sseq_step() : -1; }
+uint32_t engine_synth_sseq_nodes(void) { return ready() ? s_synth.eng.sseq_nodes() : 0; }
+int engine_synth_sseq_where(int *step, int *frac, uint32_t *count) { return ready() && s_synth.eng.sseq_where(step, frac, count) ? 1 : 0; }
 
 int engine_synth_seq_record(int skip, int stop) { return ready() && s_synth.eng.seq_record(skip, stop != 0) ? 1 : 0; }
 uint32_t engine_synth_seq_halts(void) { return ready() ? s_synth.eng.seq_halts() : 0; }

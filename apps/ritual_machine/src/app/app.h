@@ -106,7 +106,7 @@ typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
 // What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
 // layouts, the user curves (before the sounds and ui.cfg, whose mappings name them), the sound, the two sequencers, the UI settings, the pads.
-enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_COUNT };
+enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_COUNT };
 
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
@@ -130,6 +130,12 @@ typedef struct {
     int8_t         pseq_queued;
     bool           pseq_was_running;
     uint32_t       ppat_saved[PSEQ_PATTERNS], pseq_cfg_saved;
+    // The Pads section's sample sequencer (app_sseq.c; smpseq.cfg and smpseq_types.cfg on the card): a seq_t with samples = 1, the hashes of what
+    // the card holds, the step that played as last seen
+    seq_t          sseq;
+    uint32_t       sseq_saved[SEQ_FILES];
+    pseq_rec_t     srec;        // ... and its live record (armed with the pads': prec.armed); a note's `pad` there is the sample 0..6
+    int8_t         sseq_pos_seen;
     rack_t         rack;
     pads_t         pads;        // the Pads section's 64 pads (pads.cfg)
     history_t      history;     // the versions of the library's samples (history.cfg next to them)

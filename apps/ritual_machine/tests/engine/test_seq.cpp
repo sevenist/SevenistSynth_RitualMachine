@@ -42,6 +42,13 @@ struct SeqBench {
         c.step[0].prob = static_cast<uint8_t>(prob); c.step[0].ratchet = static_cast<uint8_t>(ratchet);
         seq.chunk(c);
     }
+    void part(int k, int note, int gate, int ratchet = 1, int every = 0) {
+        SeqChunk c;
+        c.first = static_cast<uint8_t>(k); c.count = 1;
+        c.step[0].note[0] = static_cast<uint8_t>(note);
+        c.step[0].gate = static_cast<uint8_t>(gate); c.step[0].ratchet = static_cast<uint8_t>(ratchet); c.step[0].every = static_cast<uint8_t>(every);
+        seq.chunk(c);
+    }
     void chord(int k, int a, int b, int c2, int d, int len = 1) {
         SeqChunk c;
         c.first = static_cast<uint8_t>(k); c.count = 1;
@@ -189,6 +196,76 @@ TEST(seq_ratchet_hits_share_the_step_and_the_last_one_keeps_the_gate) {
         for (int i = 0; i + 1 < r && i < static_cast<int>(off.size()); i++) CHECK_NEAR(off[static_cast<size_t>(i)].beat, 0.25 * (i + 1) / r, 0.51 * b.block_beats());   // a hit ends where the next starts
         if (!off.empty()) CHECK_NEAR(off.back().beat, 0.5, 0.51 * b.block_beats());                                           // the last one: the step's length (2 steps)
     }
+}
+
+TEST(seq_a_gate_under_a_step_lets_go_inside_it) {
+    for (int gate = 1; gate <= 3; gate++) {
+        SeqBench t;
+        t.part(0, 60, gate);
+        t.set.steps = 4;
+        t.start();
+        t.run_beats(0.9);
+        CHECK(t.ev.size() == 2);
+        if (t.ev.size() < 2) return;
+        CHECK(t.ev[0].on); CHECK(!t.ev[1].on);
+        CHECK_NEAR(t.ev[1].beat - t.ev[0].beat, 0.25 * gate / 4, 1.5 * t.block_beats());
+    }
+}
+
+TEST(seq_a_ratchet_with_a_gate_under_a_step_lets_go_after_every_hit) {
+    SeqBench t(60);
+    t.part(0, 60, 2, 2);
+    t.set.steps = 4;
+    t.start();
+    t.run_beats(0.9);
+    CHECK(t.ev.size() == 4);
+    if (t.ev.size() < 4) return;
+    const double hit = 0.25 / 2, tol = 1.5 * t.block_beats();
+    CHECK(t.ev[0].on); CHECK(!t.ev[1].on); CHECK(t.ev[2].on); CHECK(!t.ev[3].on);
+    CHECK_NEAR(t.ev[1].beat - t.ev[0].beat, hit / 2, tol);
+    CHECK_NEAR(t.ev[2].beat - t.ev[0].beat, hit, tol);
+    CHECK_NEAR(t.ev[3].beat - t.ev[2].beat, hit / 2, tol);
+}
+
+TEST(seq_a_condition_plays_its_step_in_its_passes_only) {
+    for (int every = 0; every < SEQ_EVERY_COUNT; every++) {
+        SeqBench t;
+        t.part(0, 60, 0, 1, every);
+        t.set.steps = 4;                                   // a pass: one beat
+        t.start();
+        t.run_beats(15.9);
+        unsigned played = 0, want = 0;
+        for (const Ev &e : t.ons()) played |= 1u << static_cast<int>(e.beat + 0.25);
+        for (unsigned p = 0; p < 16; p++) if (seq_every_plays(every, p)) want |= 1u << p;
+        CHECK_EQ(played, want);
+    }
+}
+
+TEST(seq_each_patterns_passes_are_counted_apart) {
+    SeqBench t;
+    t.part(0, 60, 0, 1, 2);                                // pattern 0: in its second pass of two
+    t.set.steps = 4;
+    t.start();
+    auto queue = [&](int id, int note, int every) {
+        SeqChunk c;
+        c.first = 0; c.count = 1; c.queue = 1;
+        c.step[0].note[0] = static_cast<uint8_t>(note); c.step[0].every = static_cast<uint8_t>(every);
+        t.seq.chunk(c);
+        SeqSetup s = t.set;
+        s.queue = SEQ_QUEUE; s.id = static_cast<uint8_t>(id);
+        t.seq.setup(s);
+    };
+    t.run_beats(0.5);
+    queue(1, 72, 0);
+    t.run_beats(1.0);                                      // 1: pattern 1
+    queue(0, 60, 2);
+    t.run_beats(1.0);                                      // 2: pattern 0 again, its second pass
+    t.run_beats(0.4);
+    const std::vector<Ev> on = t.ons();
+    CHECK(on.size() == 2);
+    if (on.size() < 2) return;
+    CHECK_EQ(on[0].note, 72); CHECK_NEAR(on[0].beat, 1.0, 0.05);
+    CHECK_EQ(on[1].note, 60); CHECK_NEAR(on[1].beat, 2.0, 0.05);
 }
 
 TEST(seq_directions) {

@@ -152,6 +152,12 @@ void app_seq_view(app_t *app, uint32_t now);                        // every ste
 
 void app_pseq_init(app_t *app);                                     // app_init: the patterns' memory, all empty
 void app_pseq_step(app_t *app);                                     // every step, BEFORE app_seq_step (which sets the clock): the pattern to the engine
+void app_sseq_init(app_t *app);                                     // app_init, after synth_ui_init: the sample sequencer's pattern (blank), the UI's pointer to it
+void app_sseq_pad_down(app_t *app, int pad);                        // a pad pushed / let go on its page: into it while the pads' record is armed
+void app_sseq_pad_up(app_t *app, int pad);
+static inline bool in_samples(const app_t *app) { return app->section == SECTION_PADS && app->ui.pad_steps && app->ui.pad_smp && !app->ui.pad_edit && !app->ui.pad_fx; }   // its page is on show
+void app_sseq_step(app_t *app);                                     // every step: it to the engine (it plays with the Pads clock), the step that plays back
+extern const persist_def_t app_sseq_keep;                           // KEEP_SSEQ: smpseq.cfg and smpseq_types.cfg
 extern const persist_def_t app_pseq_keep;                           // KEEP_PSEQ: padseq.cfg and the pattern files
 void app_pseq_steps_set(app_t *app, bool on);                       // step mode (Select + Play): the pad keys are the selected pad's steps
 void app_pseq_step_key(app_t *app, int k);                          // ... one of them was pushed

@@ -44,7 +44,7 @@ static const persist_def_t fx_keep = {.path = PADS_FX_FILE, .to_text = fx_text, 
 
 static const persist_def_t *const KEEP[KEEP_COUNT] = {
     [KEEP_KEYS] = &keys_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
-    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep,
+    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep,
 };
 
 void app_keep_init(app_t *app) { persist_init(&app->keep, KEEP, app->keep_item, KEEP_COUNT, app, g_storage_buf, STORAGE_FILE_MAX); }

@@ -1,4 +1,6 @@
 #include "core/seq.h"
+#include "core/keyboard.h"
+#include "core/pads.h"
 #include "control/param.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,25 +22,26 @@ static const seq_desc_t table[SQP_COUNT] = {
     [SQP_SWING]     = {{"Swing", 0, 50, 0, "%", PARAM_INT, NULL, 5, 0, PARAM_TEXT_FIXED}, F(swing)},
     [SQP_RATE]      = {{"Rate", 0, SQR_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(rate)},
     [SQP_DIR]       = {{"Dir", 0, SQD_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(dir)},
-    // the type's (bytes of seq_t.how; the pulse's: pulse_of; Euclid's Hits: its notes, seq_t.steps)
+    // the type's (bytes of seq_t.how; the pulse's: pulse_of)
     [SQP_MODE]      = {{"Type", 0, SEQ_MODES - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.mode)},
     [SQP_WAY]       = {{"Way", 0, SEQ_WAYS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.way)},
-    [SQP_PIECE]     = {{"Piece", 0, SEQ_PIECES - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.piece)},
-    [SQP_ORDER]     = {{"Order", 0, SEQ_ORDERS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.order)},
+    [SQP_CROSS]     = {{"Cross", 1, SEQ_CROSS_MAX, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.cross)},
+    [SQP_ANGLE]     = {{"Angle", 0, SEQ_ANGLES - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.angle)},
     [SQP_PULSE]     = {{"Len", 1, SEQ_MAX_STEPS, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
     [SQP_HITS]      = {{"Hits", 1, SEQ_MAX_STEPS, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
     [SQP_ROT]       = {{"Rot", 0, SEQ_MAX_STEPS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
     [SQP_BARS]      = {{"Bars", 0, SEQ_BARS_COUNT - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, 0},
     [SQP_LIFE]      = {{"Life", 0, SEQ_LIFE_MAX, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.life)},
+    [SQP_ON]        = {{"Seq", 0, 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(off)},     // (the sample sequencer's; up = on)
+    [SQP_VIEW]      = {{"View", 0, SEQ_VIEWS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.view)},
 };
 
-static const seq_mode_t mode_new = {SEQ_MODE_LIST, SEQ_WAY_ZIGZAG, SEQ_PIECE_KNIGHT, SEQ_ORDER_FREE, {SEQ_PAGE, 0, 0, 1}, {SEQ_PAGE, 4, 0, 1}, 16, {{0}}};
+static const seq_mode_t mode_new = {SEQ_MODE_LIST, SEQ_WAY_ZIGZAG, 8, 22, {SEQ_PAGE, 0, 0, 1}, {SEQ_PAGE, 4, 0, 1}, 16, SEQ_VIEW_ROLL, 0, {{0}}, {{0}}};
 
 static seq_pulse_t *pulse_of(seq_mode_t *h) { return h->mode == SEQ_MODE_TREE ? &h->beat : &h->euclid; }
 
 // Where a setting is: an int of seq_t, or a byte of its type's.
 static int *int_at(seq_t *s, seq_param_id_t id) {
-    if (id == SQP_HITS && s->how.mode == SEQ_MODE_EUCLID) return &s->steps;
     return id < SQP_MODE ? (int *)((uint8_t *)s + table[id].offset) : NULL;
 }
 static uint8_t *byte_at(seq_t *s, seq_param_id_t id) {
@@ -46,11 +49,14 @@ static uint8_t *byte_at(seq_t *s, seq_param_id_t id) {
         case SQP_PULSE: return &pulse_of(&s->how)->len;
         case SQP_HITS:  return &pulse_of(&s->how)->hits;
         case SQP_ROT:   return &pulse_of(&s->how)->rot;
-        case SQP_BARS:  return &pulse_of(&s->how)->bars;
+        case SQP_BARS:  return s->how.mode == SEQ_MODE_BOUNCE ? &s->how.loop : &pulse_of(&s->how)->bars;
         default:        return (uint8_t *)s + table[id].offset;
     }
 }
+// Before the number of Euclid's notes changes: hits that follow it are fixed where they are.
+static void pin_hits(seq_t *s) { if (s->how.mode == SEQ_MODE_EUCLID && !s->how.euclid.hits) s->how.euclid.hits = (uint8_t)seq_euclid_hits(&s->how, s->steps); }
 static int param_get(const seq_t *s, seq_param_id_t id) {
+    if (id == SQP_HITS && s->how.mode == SEQ_MODE_EUCLID) return seq_euclid_hits(&s->how, s->steps);
     const int *const v = int_at((seq_t *)s, id);                      // (read only)
     return v ? *v : *byte_at((seq_t *)s, id);
 }
@@ -61,6 +67,8 @@ void seq_step_clear(seq_step_t *st) {
     st->vel = SEQ_VEL_DEFAULT;
     st->prob = 100;
     st->ratchet = 1;
+    st->gate = 0;
+    st->every = 0;
 }
 
 bool seq_step_is_rest(const seq_step_t *st) {
@@ -74,18 +82,20 @@ static const uint8_t k_new_note = 48;                                  // the no
 
 static void notes_new(int mode, seq_step_t *step, int *steps) {
     for (int k = 0; k < seq_steps_max(mode); k++) seq_step_clear(&step[k]);
-    *steps = mode == SEQ_MODE_EUCLID ? 5 : mode == SEQ_MODE_TREE ? 1 : SEQ_PAGE;
+    *steps = mode == SEQ_MODE_EUCLID ? 5 : mode == SEQ_MODE_BOUNCE ? 6 : mode == SEQ_MODE_TREE ? 1 : SEQ_PAGE;
+    static const uint8_t walls[6] = {48, 51, 53, 55, 58, 60};           // six walls, a minor pentatonic: every bounce is heard
+    if (mode == SEQ_MODE_BOUNCE) for (int k = 0; k < *steps; k++) step[k].note[0] = walls[k];
     if (mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE) for (int k = 0; k < *steps; k++) step[k].note[0] = k_new_note;   // (a pulse with nothing on it is no pulse)
     // A board: four notes down its diagonal, so that Play is never silent: one in each row and column, all on the bishop's colour.
     static const uint8_t diagonal[4] = {48, 55, 60, 63};
-    if (mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_CHESS) for (int k = 0; k < 4; k++) step[k * 5].note[0] = diagonal[k];
+    if (mode == SEQ_MODE_SNAKE) for (int k = 0; k < 4; k++) step[k * 5].note[0] = diagonal[k];
 }
 
 static seq_step_t *shelf_at(seq_shelf_t *sh, int mode) {
     switch (mode) {
         case SEQ_MODE_EUCLID: return sh->euclid;
         case SEQ_MODE_SNAKE:  return sh->snake;
-        case SEQ_MODE_CHESS:  return sh->chess;
+        case SEQ_MODE_BOUNCE: return sh->bounce;
         case SEQ_MODE_TREE:   return sh->tree;
         default:              return sh->poly;
     }
@@ -115,13 +125,25 @@ static void notes_swap(seq_step_t *step, int *steps, uint8_t *in_use, seq_shelf_
     *in_use = (uint8_t)mode;
 }
 
+void seq_samples_fit(seq_t *s) {
+    if (!s->samples) return;
+    for (int k = 0; k < SEQ_MAX_STEPS; k++)
+        for (int v = 0; v < SEQ_CHORD; v++) {
+            const int n = s->step[k].note[v];
+            if (n) s->step[k].note[v] = (uint8_t)(n < SEQ_NOTE_MIN ? SEQ_NOTE_MIN : SEQ_NOTE_MIN + (n - SEQ_NOTE_MIN) % SEQ_SAMPLES);
+        }
+    if (s->last_note < SEQ_NOTE_MIN || s->last_note >= SEQ_NOTE_MIN + SEQ_SAMPLES) s->last_note = SEQ_NOTE_MIN;
+}
+
 bool seq_mode_set(seq_t *s, int mode) {
     if (mode < 0 || mode >= SEQ_MODES || mode == s->how.mode) return false;
-    if (s->shelf) { notes_swap(s->step, &s->steps, &s->how.mode, s->shelf, mode); return true; }
+    if (s->shelf) { notes_swap(s->step, &s->steps, &s->how.mode, s->shelf, mode); seq_samples_fit(s); return true; }
     s->how.mode = (uint8_t)mode;
     memset(s->how.node, 0, sizeof s->how.node);
+    memset(s->how.wall, 0, sizeof s->how.wall);
     for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&s->step[k]);
     notes_new(mode, s->step, &s->steps);
+    seq_samples_fit(s);
     return true;
 }
 
@@ -147,7 +169,17 @@ void seq_init(seq_t *s) {
     s->running = false;
     s->pos = -1;
     s->nodes = 0;
+    s->id = 0;
+    s->samples = 0;
+    s->off = 0;
     s->last_note = 48;
+}
+
+void seq_init_samples(seq_t *s) {
+    seq_init(s);
+    for (int i = 0; i < SEQ_MAX_STEPS; i++) seq_step_clear(&s->step[i]);
+    s->samples = 1;
+    s->last_note = SEQ_NOTE_MIN;
 }
 
 /* ---------------- several patterns, the chain ---------------- */
@@ -181,12 +213,14 @@ void seq_bank_init(seq_bank_t *b, seq_pattern_t *patterns, seq_t *s) {
     for (int k = 0; k < SEQ_PATTERNS; k++) seq_pattern_clear(&b->pat[k]);
     seq_pattern_get(s, &b->pat[0]);
     s->shelf = &b->pat[0].shelf;
+    s->id = 0;
 }
 
 void seq_bank_take(seq_bank_t *b, seq_t *s) {
     if (!b->pat) return;
     seq_pattern_put(s, &b->pat[b->cur]);
     s->shelf = &b->pat[b->cur].shelf;
+    s->id = b->cur;
 }
 
 void seq_bank_select(seq_bank_t *b, seq_t *s, int k) {
@@ -218,12 +252,12 @@ uint32_t seq_pattern_hash(const seq_pattern_t *p, seq_file_t file) {
         const seq_step_t *const st = notes_of(p, m, &steps);
         h = fnv(fnv(h, st, (size_t)seq_steps_max(m) * sizeof *st), &steps, sizeof steps);
     }
-    if (file == SEQ_FILE_NOTES) return fnv(h, p->how.node, sizeof p->how.node);
+    if (file == SEQ_FILE_NOTES) return fnv(fnv(h, p->how.node, sizeof p->how.node), p->how.wall, sizeof p->how.wall);
     const uint8_t set[5] = {p->rate, p->dir, p->swing, (uint8_t)p->transpose, p->how.mode};
     return fnv(fnv(h, set, sizeof set), &p->how, offsetof(seq_mode_t, node));
 }
 
-static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "chess", "tree"};         // in a pattern's files
+static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "bounce", "tree"};         // in a pattern's files
 
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
@@ -231,7 +265,7 @@ static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "che
 static int steps_to_text(const seq_step_t *step, int count, const char *word, char *buf, int cap, int n) {
     for (int k = 0; k < count && n < cap; k++) {
         const seq_step_t *st = &step[k];
-        const int v[8] = {st->note[0], st->len, st->vel, st->prob, st->ratchet, st->note[1], st->note[2], st->note[3]};
+        const int v[8] = {st->note[0], st->len == 1 && st->gate ? -st->gate : st->len, st->vel, st->prob, st->ratchet + 4 * st->every, st->note[1], st->note[2], st->note[3]};
         static const int def[8] = {0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
         int used = 0;
         for (int i = 0; i < 8; i++) if (v[i] != def[i]) used = i + 1;
@@ -246,15 +280,23 @@ static int steps_to_text(const seq_step_t *step, int count, const char *word, ch
 // Reads what follows the word in such a line. False: no step of `count`.
 static bool step_from_text(const char *s, seq_step_t *step, int count) {
     int v[9] = {0, 0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
-    if (sscanf(s, "%d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) < 2) return false;
+    char own[96];                                       // this line only: a line leaves its defaults out, and %d reads on into the next one
+    size_t len = strcspn(s, "\r\n");
+    if (len >= sizeof own) len = sizeof own - 1;
+    memcpy(own, s, len);
+    own[len] = 0;
+    if (sscanf(own, "%d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) < 2) return false;
     if (v[0] < 0 || v[0] >= count) return false;
     seq_step_t *st = &step[v[0]];
     const int note[SEQ_CHORD] = {v[1], v[6], v[7], v[8]};
     for (int k = 0; k < SEQ_CHORD; k++) st->note[k] = (uint8_t)(note[k] < 1 ? 0 : clampi(note[k], SEQ_NOTE_MIN, SEQ_NOTE_MAX));
     st->len = (uint8_t)clampi(v[2], 1, SEQ_LEN_MAX);
+    st->gate = (uint8_t)(v[2] < 0 && v[2] >= -3 ? -v[2] : 0);
     st->vel = (uint8_t)clampi(v[3], 1, 127);
     st->prob = (uint8_t)clampi(v[4], 0, 100);
-    st->ratchet = (uint8_t)clampi(v[5], 1, SEQ_RATCHET_MAX);
+    const int r = clampi(v[5], 1, SEQ_RATCHET_MAX * SEQ_EVERY_COUNT) - 1;
+    st->ratchet = (uint8_t)(r % SEQ_RATCHET_MAX + 1);
+    st->every = (unsigned)(r / SEQ_RATCHET_MAX) & 63u;
     return true;
 }
 
@@ -264,8 +306,8 @@ int seq_pattern_to_text(const seq_pattern_t *p, char *buf, int cap) {
     int n = snprintf(buf, (size_t)cap, "# Ritual Machine sequencer pattern\npattern %d %d %d %d %d\n", steps, p->transpose, p->swing, p->rate, p->dir);
     const seq_mode_t *const h = &p->how;
     if (memcmp(h, &mode_new, offsetof(seq_mode_t, node)) && n < cap)
-        n += snprintf(buf + n, (size_t)(cap - n), "mode %s %d %d %d %d %d %d %d %d %d %d %d\n", mode_word[h->mode < SEQ_MODES ? h->mode : 0], h->way, h->piece, h->order,
-                      h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life);
+        n += snprintf(buf + n, (size_t)(cap - n), "mode %s %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", mode_word[h->mode < SEQ_MODES ? h->mode : 0], h->way, h->cross, h->angle,
+                      h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life, h->euclid.hits, h->view, h->loop);
     n = steps_to_text(poly, SEQ_MAX_STEPS, "step ", buf, cap, n);
     return n < cap ? n : -1;
 }
@@ -281,25 +323,28 @@ bool seq_pattern_from_text(seq_pattern_t *p, const char *txt) {
     EACH_LINE(line, txt) if (!is && sscanf(line, "pattern %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) is = true;
     if (!is) return false;
     seq_pattern_clear(p);
-    p->steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); p->transpose = (int8_t)clampi(b, -24, 24); p->swing = (uint8_t)clampi(c, 0, 50);
+    p->steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); p->transpose = (int8_t)clampi(b, -24, SEQ_FIRST_PAD_MAX); p->swing = (uint8_t)clampi(c, 0, 50);
     p->rate = (uint8_t)clampi(d, 0, SQR_COUNT - 1); p->dir = (uint8_t)clampi(e, 0, SQD_COUNT - 1);
     EACH_LINE(line, txt) {
         if (!strncmp(line, "step ", 5)) step_from_text(line + 5, p->step, SEQ_MAX_STEPS);
         else if (!strncmp(line, "mode ", 5)) {                  // (a word or a value that is missing or not known: as new)
             char word[12] = "";
             seq_mode_t *const h = &p->how;
-            int v[11] = {h->way, h->piece, h->order, h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life};
-            (void)sscanf(line, "mode %11s %d %d %d %d %d %d %d %d %d %d %d", word, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10]);
+            int v[14] = {h->way, h->cross, h->angle, h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life, h->euclid.hits, h->view, h->loop};
+            const int got = sscanf(line, "mode %11s %d %d %d %d %d %d %d %d %d %d %d %d %d %d", word, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13]);
             for (int k = 0; k < SEQ_MODES; k++) if (!strcmp(word, mode_word[k])) mode = k;
-            h->way = (uint8_t)clampi(v[0], 0, SEQ_WAYS - 1); h->piece = (uint8_t)clampi(v[1], 0, SEQ_PIECES - 1); h->order = (uint8_t)clampi(v[2], 0, SEQ_ORDERS - 1);
+            if (!strcmp(word, "chess")) mode = SEQ_MODE_BOUNCE;       // (Chess, before Bounce took its place: its notes are the walls')
+            if (got < 15) v[1] = mode_new.cross, v[2] = mode_new.angle;   // (a line from before: those two places were a chess piece and its order)
+            h->way = (uint8_t)clampi(v[0], 0, SEQ_WAYS - 1); h->cross = (uint8_t)clampi(v[1], 1, SEQ_CROSS_MAX); h->angle = (uint8_t)clampi(v[2], 0, SEQ_ANGLES - 1);
             h->euclid.len = (uint8_t)clampi(v[3], 1, SEQ_MAX_STEPS); h->euclid.rot = (uint8_t)clampi(v[4], 0, h->euclid.len - 1);
             h->euclid.bars = (uint8_t)clampi(v[5], 0, SEQ_BARS_COUNT - 1);
             h->beat.len = (uint8_t)clampi(v[6], 1, SEQ_MAX_STEPS); h->beat.hits = (uint8_t)clampi(v[7], 1, h->beat.len);
             h->beat.rot = (uint8_t)clampi(v[8], 0, h->beat.len - 1); h->beat.bars = (uint8_t)clampi(v[9], 0, SEQ_BARS_COUNT - 1);
             h->life = (uint8_t)clampi(v[10], 0, SEQ_LIFE_MAX);
+            h->euclid.hits = (uint8_t)clampi(v[11], 0, h->euclid.len); h->view = (uint8_t)clampi(v[12], 0, SEQ_VIEWS - 1);
+            h->loop = (uint8_t)clampi(v[13], 0, SEQ_BARS_COUNT - 1);
         }
     }
-    if (p->shelf.steps[SEQ_MODE_EUCLID] > p->how.euclid.len) p->shelf.steps[SEQ_MODE_EUCLID] = p->how.euclid.len;
     if (mode != SEQ_MODE_LIST) {
         int steps = p->steps;
         notes_swap(p->step, &steps, &p->how.mode, &p->shelf, mode);
@@ -316,12 +361,17 @@ int seq_notes_to_text(const seq_pattern_t *p, char *buf, int cap) {
         const int most = seq_steps_max(m);
         const seq_step_t *const st = notes_of(p, m, &steps);
         notes_new(m, fresh, &fresh_steps);
-        if (steps == fresh_steps && !memcmp(st, fresh, (size_t)most * sizeof *st) && (m != SEQ_MODE_TREE || !memcmp(p->how.node, mode_new.node, sizeof mode_new.node))) continue;
+        if (steps == fresh_steps && !memcmp(st, fresh, (size_t)most * sizeof *st) && (m != SEQ_MODE_TREE || !memcmp(p->how.node, mode_new.node, sizeof mode_new.node)) &&
+            (m != SEQ_MODE_BOUNCE || !memcmp(p->how.wall, mode_new.wall, sizeof mode_new.wall))) continue;
         n += snprintf(buf + n, (size_t)(cap - n), "notes %s %d\n", mode_word[m], steps);
         n = steps_to_text(st, most, "", buf, cap, n);
         for (int k = 0; m == SEQ_MODE_TREE && k < steps && n < cap; k++) {
             const seq_node_t *const t = &p->how.node[k];
             n += snprintf(buf + n, (size_t)(cap - n), "node %d %d %d %d %d\n", k, t->from, t->roll, t->back, t->back_prob);
+        }
+        for (int k = 0; m == SEQ_MODE_BOUNCE && k < steps && n < cap; k++) {
+            const seq_wall_t w = p->how.wall[k];
+            if (w.wide || w.bounce) n += snprintf(buf + n, (size_t)(cap - n), "wall %d %d %d\n", k, w.wide + 1, seq_bounce_rank(w.bounce));
         }
     }
     return n < cap ? n : -1;
@@ -343,16 +393,19 @@ bool seq_notes_from_text(seq_pattern_t *p, const char *txt) {
         if (sscanf(line, "notes %11s %d", word, &a) == 2) {
             step = NULL;
             for (int m = SEQ_MODE_LIST + 1; m < SEQ_MODES; m++) {
-                if (strcmp(word, mode_word[m])) continue;
+                if (strcmp(word, mode_word[m]) && !(m == SEQ_MODE_BOUNCE && !strcmp(word, "chess"))) continue;
                 const bool in_use = p->how.mode == m;
                 count = seq_steps_max(m);
                 step = in_use ? p->step : shelf_at(&p->shelf, m);
                 for (int k = 0; k < count; k++) seq_step_clear(&step[k]);
-                a = clampi(a, 1, m == SEQ_MODE_EUCLID ? p->how.euclid.len : count);
+                a = clampi(a, 1, count);
                 if (in_use) p->steps = (uint8_t)a; else p->shelf.steps[m] = (uint8_t)a;
                 if (m == SEQ_MODE_TREE) memset(p->how.node, 0, sizeof p->how.node);
+                if (m == SEQ_MODE_BOUNCE) memset(p->how.wall, 0, sizeof p->how.wall);
             }
         } else if (step && *line >= '0' && *line <= '9') step_from_text(line, step, count);
+        else if (sscanf(line, "wall %d %d %d", &v[0], &v[1], &v[2]) == 3 && v[0] >= 0 && v[0] < SEQ_WALLS)
+            p->how.wall[v[0]] = (seq_wall_t){(uint8_t)(clampi(v[1], 1, SEQ_WIDTHS) - 1), (uint8_t)seq_bounce_code(clampi(v[2], 0, SEQ_BOUNCES - 1))};
         else if (sscanf(line, "node %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5 && v[0] >= 0 && v[0] < SEQ_NODES) {
             seq_node_t *const t = &p->how.node[v[0]];
             t->from = (uint8_t)(v[0] ? clampi(v[1], 0, v[0] - 1) : 0);
@@ -413,13 +466,32 @@ void seq_set_running(seq_t *s, bool run) {
     if (!run) s->pos = -1;
 }
 
+// May a step's pitch be n? (A scale with the keyboard in key: its notes only.)
+static bool pitch_ok(const seq_t *s, int n) {
+    if (s->samples) return n >= SEQ_NOTE_MIN && n < SEQ_NOTE_MIN + SEQ_SAMPLES;
+    const scl_keys_t *const k = keyboard();
+    return !k->scale || k->chromatic || scl_in_key(k, n);
+}
+// The nearest such pitch to n, within the sequencer's range (of two as near: the lower).
+static int pitch_near(const seq_t *s, int n) {
+    for (int d = 0; d <= SEQ_NOTE_MAX; d++) {
+        if (n - d >= SEQ_NOTE_MIN && n - d <= SEQ_NOTE_MAX && pitch_ok(s, n - d)) return n - d;
+        if (n + d >= SEQ_NOTE_MIN && n + d <= SEQ_NOTE_MAX && pitch_ok(s, n + d)) return n + d;
+    }
+    return n;
+}
+
 bool seq_adjust_note(seq_t *s, int step, int voice, int dir) {
     uint8_t *note = &s->step[step].note[voice];
     int n = *note;
     const int old = n;
     if (n == 0) { if (dir > 0) n = seq_free_pitch(s, step); }
-    else if (n + dir < SEQ_NOTE_MIN) n = 0;
-    else if (n + dir <= SEQ_NOTE_MAX) n += dir;
+    else {
+        int to = n + dir;
+        while (to >= SEQ_NOTE_MIN && to <= SEQ_NOTE_MAX && !pitch_ok(s, to)) to += dir;
+        if (to < SEQ_NOTE_MIN) n = 0;
+        else if (to <= SEQ_NOTE_MAX) n = to;
+    }
     *note = (uint8_t)n;
     if (n) s->last_note = (uint8_t)n;
     return n != old;
@@ -432,12 +504,12 @@ static bool step_has(const seq_step_t *st, int n) {
 
 int seq_free_pitch(const seq_t *s, int step) {
     const seq_step_t *st = &s->step[step];
-    int n = s->last_note >= SEQ_NOTE_MIN && s->last_note <= SEQ_NOTE_MAX ? s->last_note : SEQ_NOTE_MIN;
+    int n = pitch_near(s, s->last_note >= SEQ_NOTE_MIN && s->last_note <= SEQ_NOTE_MAX ? s->last_note : SEQ_NOTE_MIN);
     if (!step_has(st, n)) return n;
     int top = 0;
     for (int k = 0; k < SEQ_CHORD; k++) if (st->note[k] > top) top = st->note[k];
-    if (top < SEQ_NOTE_MAX) return top + 1;
-    for (int m = n - 1; m >= SEQ_NOTE_MIN; m--) if (!step_has(st, m)) return m;
+    for (int m = top + 1; m <= SEQ_NOTE_MAX; m++) if (pitch_ok(s, m)) return m;
+    for (int m = n - 1; m >= SEQ_NOTE_MIN; m--) if (pitch_ok(s, m) && !step_has(st, m)) return m;
     return n;                                                        // (a chord has 4 notes at most: never reached)
 }
 
@@ -488,8 +560,37 @@ static bool set_u8(uint8_t *v, int nv, int lo, int hi) {
 // The next multiple of `unit` above / below v (the ends of the range are not on it).
 static int next_multiple(int v, int dir, int unit) { return dir > 0 ? (v / unit + 1) * unit : (v - 1) / unit * unit; }
 
-bool seq_adjust_len(seq_t *s, int step, int dir)     { return set_u8(&s->step[step].len, s->step[step].len + dir, 1, SEQ_LEN_MAX); }
+bool seq_adjust_len(seq_t *s, int step, int dir) {
+    seq_step_t *const st = &s->step[step];
+    const int old = st->len == 1 && st->gate ? st->gate : st->len + 3;      // 1..3: the quarters, then the steps
+    int to = clampi(old + dir, 1, SEQ_LEN_MAX + 3);
+    st->len = (uint8_t)(to < 4 ? 1 : to - 3);
+    st->gate = (unsigned)(to < 4 ? to : 0) & 3u;
+    return to != old;
+}
+bool seq_adjust_every(seq_t *s, int step, int dir) {
+    const int old = s->step[step].every, to = clampi(old + dir, 0, SEQ_EVERY_COUNT - 1);
+    s->step[step].every = (unsigned)to & 63u;
+    return to != old;
+}
 bool seq_adjust_vel(seq_t *s, int step, int dir)     { return set_u8(&s->step[step].vel, next_multiple(s->step[step].vel, dir, 5), 1, 127); }
+bool seq_adjust_width(seq_t *s, int wall, int dir) {
+    const int to = clampi(s->how.wall[wall].wide + (dir > 0 ? 1 : -1), 0, SEQ_WIDTHS - 1);
+    if (to == s->how.wall[wall].wide) return false;
+    s->how.wall[wall].wide = (unsigned)to & 15u;
+    return true;
+}
+bool seq_adjust_bounce(seq_t *s, int wall, int dir) {
+    const int was = seq_bounce_rank(s->how.wall[wall].bounce), to = clampi(was + (dir > 0 ? 1 : -1), 0, SEQ_BOUNCES - 1);
+    if (to == was) return false;
+    s->how.wall[wall].bounce = (unsigned)seq_bounce_code(to) & 15u;
+    return true;
+}
+const char *seq_bounce_name(seq_wall_t w) {
+    static const char *const name[SEQ_BOUNCES] = {"x.5", "x1", "x1.5", "x2", "x3", "x4"};
+    return name[seq_bounce_rank(w.bounce)];
+}
+
 bool seq_adjust_prob(seq_t *s, int step, int dir)    { return set_u8(&s->step[step].prob, next_multiple(s->step[step].prob, dir, 5), 0, 100); }
 bool seq_adjust_ratchet(seq_t *s, int step, int dir) { return set_u8(&s->step[step].ratchet, s->step[step].ratchet + dir, 1, SEQ_RATCHET_MAX); }
 
@@ -499,14 +600,19 @@ bool seq_set_norm(seq_t *s, int step, int voice, seq_knob_t what, float x) {
     if (x > 1.0f) x = 1.0f;
     switch (what) {
         case SQK_NOTE: {
-            const int k = (int)(x * (float)(SEQ_NOTE_MAX - SEQ_NOTE_MIN + 1) + 0.5f);      // 0 = none, then the notes
-            const int n = k ? SEQ_NOTE_MIN + k - 1 : 0;
+            const int k = s->samples ? (int)(x * (float)SEQ_SAMPLES + 0.5f)                // 0 = none, then the notes (the samples)
+                                     : (int)(x * (float)(SEQ_NOTE_MAX - SEQ_NOTE_MIN + 1) + 0.5f);
+            const int n = k ? pitch_near(s, SEQ_NOTE_MIN + k - 1) : 0;
             const bool changed = n != st->note[voice];
             st->note[voice] = (uint8_t)n;
             if (n) s->last_note = (uint8_t)n;
             return changed;
         }
-        case SQK_LEN:  return set_u8(&st->len, 1 + (int)(x * (float)(SEQ_PAGE - 1) + 0.5f), 1, SEQ_LEN_MAX);
+        case SQK_LEN: {
+            const bool part = st->gate != 0;
+            st->gate = 0;
+            return set_u8(&st->len, 1 + (int)(x * (float)(SEQ_PAGE - 1) + 0.5f), 1, SEQ_LEN_MAX) || part;
+        }
         case SQK_VEL:  return set_u8(&st->vel, 1 + (int)(x * 126.0f + 0.5f), 1, 127);
         case SQK_PROB: return set_u8(&st->prob, 5 * (int)(x * 20.0f + 0.5f), 0, 100);
         default:       return false;
@@ -559,11 +665,12 @@ bool seq_tool_apply(seq_t *s, int tool, int scope, int cursor, char *msg, int n)
     for (int k = 0; k < SEQ_NODES; k++) prob[k] = s->step[k].prob;
     const bool changed = tool_run(s, tool, scope, cursor, msg, n);
     for (int k = 0; k < SEQ_NODES && wires; k++) s->step[k].prob = prob[k];
+    if (s->how.mode == SEQ_MODE_BOUNCE && s->steps < SEQ_WALL_MIN) s->steps = SEQ_WALL_MIN;     // (a box has three walls at least)
     return changed;
 }
 
 static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n) {
-    const int most = s->how.mode == SEQ_MODE_EUCLID ? s->how.euclid.len : s->how.mode == SEQ_MODE_TREE ? s->steps : seq_steps_max(s->how.mode);   // the steps the pattern can have
+    const int most = s->how.mode == SEQ_MODE_TREE ? s->steps : seq_steps_max(s->how.mode);   // the steps the pattern can have
     if (cursor >= s->steps) cursor = s->steps - 1;
     if (cursor < 0) cursor = 0;
     const int page = cursor / SEQ_PAGE * SEQ_PAGE;
@@ -585,6 +692,7 @@ static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n
         case SQT_PASTE:
             if (!g_tools.clip_n) { snprintf(msg, (size_t)n, "Nothing copied"); return false; }
             keep_undo(s);
+            pin_hits(s);
             if (g_tools.clip_scope == SQS_ALL) {
                 const int count = g_tools.clip_n < most ? g_tools.clip_n : most;
                 for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&s->step[k]);
@@ -618,6 +726,7 @@ static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n
             if (s->how.mode == SEQ_MODE_TREE) { snprintf(msg, (size_t)n, "Not a tree"); return false; }
             if (s->steps >= most) { snprintf(msg, (size_t)n, "Already %d steps", s->steps); return false; }
             keep_undo(s);
+            pin_hits(s);
             const int to = 2 * s->steps < most ? 2 * s->steps : most;
             for (int k = s->steps; k < to; k++) s->step[k] = s->step[k - s->steps];
             s->steps = to;
@@ -634,10 +743,15 @@ static bool tool_run(seq_t *s, int tool, int scope, int cursor, char *msg, int n
                     if (x > hi) hi = x;
                 }
             if (!lo) { snprintf(msg, (size_t)n, "No notes"); return false; }
-            if (lo == hi) { lo = lo - 6 < SEQ_NOTE_MIN ? SEQ_NOTE_MIN : lo - 6; hi = hi + 6 > SEQ_NOTE_MAX ? SEQ_NOTE_MAX : hi + 6; }
+            if (s->samples) { lo = SEQ_NOTE_MIN; hi = SEQ_NOTE_MIN + SEQ_SAMPLES - 1; }     // (a sample: any of the 7)
+            else if (lo == hi) { lo = lo - 6 < SEQ_NOTE_MIN ? SEQ_NOTE_MIN : lo - 6; hi = hi + 6 > SEQ_NOTE_MAX ? SEQ_NOTE_MAX : hi + 6; }
+            uint8_t pool[SEQ_NOTE_MAX + 1];
+            int in = 0;
+            for (int x = lo; x <= hi; x++) if (pitch_ok(s, x)) pool[in++] = (uint8_t)x;
+            if (!in) pool[in++] = (uint8_t)pitch_near(s, lo);
             keep_undo(s);
             for (int k = a; k < b; k++)
-                for (int v = 0; v < SEQ_CHORD; v++) if (s->step[k].note[v]) s->step[k].note[v] = (uint8_t)(lo + rnd(hi - lo + 1));
+                for (int v = 0; v < SEQ_CHORD; v++) if (s->step[k].note[v]) s->step[k].note[v] = pool[rnd(in)];
             snprintf(msg, (size_t)n, "Random notes");
             return true;
         }
@@ -719,31 +833,37 @@ bool seq_tree_back_prob(seq_t *s, int at, int dir) {
 /* ---------------- the types' pictures ---------------- */
 
 void seq_places(const seq_t *s, uint8_t col[SEQ_MAX_STEPS], uint8_t row[SEQ_MAX_STEPS], int *cols, int *rows) {
-    const int n = s->steps;
-    if (s->how.mode == SEQ_MODE_TREE) {
-        const seq_node_t *const node = s->how.node;
-        uint8_t wide[SEQ_NODES] = {0}, next[SEQ_NODES];                // the rows a node needs (its leaves), the first free one for what grows from it
-        for (int k = n - 1; k >= 0; k--) { if (!wide[k]) wide[k] = 1; if (k) wide[node[k].from] = (uint8_t)(wide[node[k].from] + wide[k]); }
-        *cols = 1;
-        for (int k = 0; k < n; k++) {
-            const int up = node[k].from, first = k ? next[up] : 0;
-            if (k) next[up] = (uint8_t)(first + wide[k]);
-            next[k] = (uint8_t)first;
-            col[k] = (uint8_t)(k ? col[up] + 1 : 0);
-            row[k] = (uint8_t)(2 * first + wide[k] - 1);
-            if (col[k] >= *cols) *cols = col[k] + 1;
-        }
-        *rows = 2 * wide[0] - 1;
-        return;
+    *cols = 4;
+    *rows = (s->steps + 3) / 4;
+    for (int k = 0; k < s->steps; k++) { col[k] = (uint8_t)(k % 4); row[k] = (uint8_t)(k / 4); }
+}
+
+int seq_tree_order(const seq_t *s, uint8_t order[SEQ_NODES], uint8_t depth[SEQ_NODES]) {
+    const int n = s->steps < SEQ_NODES ? s->steps : SEQ_NODES;
+    uint8_t stack[SEQ_NODES], deep[SEQ_NODES] = {0};
+    int top = 0, out = 0;
+    stack[top++] = 0;
+    while (top && out < n) {
+        const int k = stack[--top];
+        if (depth) depth[out] = deep[k];
+        order[out++] = (uint8_t)k;
+        for (int j = n - 1; j > k; j--)                                // (pushed last first: they come out in their order)
+            if (s->how.node[j].from == k) { deep[j] = (uint8_t)(deep[k] + 1); stack[top++] = (uint8_t)j; }
     }
-    const int across = s->how.mode == SEQ_MODE_EUCLID ? 8 : 4, all = s->how.mode == SEQ_MODE_EUCLID ? s->how.euclid.len : n;
-    *cols = across;
-    *rows = (all + across - 1) / across;
-    for (int k = 0; k < n; k++) {
-        const int at = s->how.mode == SEQ_MODE_EUCLID ? seq_pulse_slot(k, all, n, s->how.euclid.rot) : k;
-        col[k] = (uint8_t)(at % across);
-        row[k] = (uint8_t)(at / across);
-    }
+    return out;
+}
+
+// Where `at` is in the tree's lines (0 when it is in none).
+static int tree_line(const uint8_t *order, int n, int at) {
+    for (int i = 0; i < n; i++) if (order[i] == at) return i;
+    return 0;
+}
+
+int seq_walk(const seq_t *s, int at, int dir) {
+    if (s->how.mode != SEQ_MODE_TREE) return ((at + dir) % s->steps + s->steps) % s->steps;
+    uint8_t order[SEQ_NODES];
+    const int n = seq_tree_order(s, order, NULL);
+    return order[((tree_line(order, n, at) + dir) % n + n) % n];
 }
 
 int seq_neighbour(const seq_t *s, int at, int dx, int dy) {
@@ -754,13 +874,19 @@ int seq_neighbour(const seq_t *s, int at, int dx, int dy) {
         for (int k = at + 1; k < s->steps; k++) if (s->how.node[k].from == at) return k;
         return -1;
     }
+    if (s->how.mode == SEQ_MODE_EUCLID || s->how.mode == SEQ_MODE_BOUNCE) return -1;
+    if (tree) {
+        uint8_t order[SEQ_NODES];
+        const int n = seq_tree_order(s, order, NULL), to = tree_line(order, n, at) + dy;
+        return to >= 0 && to < n ? order[to] : -1;
+    }
     uint8_t col[SEQ_MAX_STEPS], row[SEQ_MAX_STEPS];
     int cols, rows, best = -1, how_far = 0;
     seq_places(s, col, row, &cols, &rows);
     for (int k = 0; k < s->steps; k++) {
         const int x = abs(col[k] - col[at]), y = (row[k] - row[at]) * dy;
         if (y <= 0) continue;
-        const int far = tree ? x * 64 + y : y * 64 + x;                 // (a tree: first the nodes as far from the root)
+        const int far = y * 64 + x;
         if (best < 0 || far < how_far) { best = k; how_far = far; }
     }
     return best;
@@ -768,6 +894,8 @@ int seq_neighbour(const seq_t *s, int at, int dx, int dy) {
 
 int seq_pass_steps(const seq_t *s) {
     static const uint8_t per_beat[SQR_COUNT] = {2, 3, 4, 6, 8};        // at each rate
+    static const uint8_t bar[SQR_COUNT] = {8, 12, 16, 24, 32};
+    if (s->how.mode == SEQ_MODE_BOUNCE) return s->how.loop ? seq_bars(s->how.loop) * bar[s->rate >= 0 && s->rate < SQR_COUNT ? s->rate : SQR_16] : SEQ_BOARD;
     if (s->how.mode != SEQ_MODE_EUCLID && s->how.mode != SEQ_MODE_TREE) return s->steps;
     const seq_pulse_t *const p = s->how.mode == SEQ_MODE_TREE ? &s->how.beat : &s->how.euclid;
     return p->bars ? seq_bars(p->bars) * 4 * per_beat[s->rate >= 0 && s->rate < SQR_COUNT ? s->rate : SQR_16] : p->len;
@@ -777,21 +905,33 @@ int seq_pass_steps(const seq_t *s) {
 
 bool seq_param_adjust(seq_t *s, seq_param_id_t id, int dir) {
     if (!seq_mode_has(s->how.mode, id)) return false;                 // (a setting this type does not use)
+    if (id == SQP_ON) {
+        const uint8_t off = dir > 0 ? 0 : 1;
+        if (!s->samples || s->off == off) return false;
+        s->off = off;
+        return true;
+    }
     const int v = param_get(s, id);
     int nv = (int)pdesc_step(&table[id].d, (float)v, dir, false);     // (the sequencer keeps its steps: no fine steps)
     seq_pulse_t *const p = pulse_of(&s->how);
+    if (s->samples && id == SQP_TRANSPOSE) {                          // the first pad
+        nv = clampi(v + (dir > 0 ? 1 : -1), 0, SEQ_FIRST_PAD_MAX);
+        if (nv == v) return false;
+        s->transpose = nv;
+        return true;
+    }
     if (id == SQP_STEPS && nv > seq_steps_max(s->how.mode)) nv = seq_steps_max(s->how.mode);
+    if (id == SQP_STEPS && s->how.mode == SEQ_MODE_BOUNCE && nv < SEQ_WALL_MIN) nv = SEQ_WALL_MIN;
     if (id == SQP_HITS && nv > p->len) nv = p->len;
     if (id == SQP_ROT && nv >= p->len) nv = p->len - 1;
     if (nv == v) return false;
     if (id == SQP_MODE) return seq_mode_set(s, nv);
+    if (id == SQP_STEPS) pin_hits(s);
     int *const to = int_at(s, id);
     if (to) *to = nv; else *byte_at(s, id) = (uint8_t)nv;
-    if (id == SQP_HITS && to)                                         // a new hit is a note (one that was there before comes back)
+    if (id == SQP_STEPS && (s->how.mode == SEQ_MODE_EUCLID || s->how.mode == SEQ_MODE_BOUNCE))   // a longer color, one wall more: a note (one that was there before comes back)
         for (int k = v; k < nv; k++) if (seq_step_is_rest(&s->step[k])) s->step[k].note[0] = (uint8_t)(s->last_note ? s->last_note : k_new_note);
     if (id == SQP_PULSE) {                                            // a shorter pulse has no room for more
-        int *const hits = s->how.mode == SEQ_MODE_EUCLID ? &s->steps : NULL;
-        if (hits && *hits > nv) *hits = nv;
         if (p->hits > nv) p->hits = (uint8_t)nv;
         if (p->rot >= nv) p->rot = (uint8_t)(nv - 1);
     }
@@ -799,26 +939,45 @@ bool seq_param_adjust(seq_t *s, seq_param_id_t id, int dir) {
 }
 
 const char *seq_param_label(seq_param_id_t id) { return table[id].d.name; }
+const char *seq_param_label_of(const seq_t *s, seq_param_id_t id) {
+    if (id == SQP_STEPS && s->how.mode == SEQ_MODE_EUCLID) return "Color";          // (isorhythm's word for the pitch series)
+    if (id == SQP_STEPS && s->how.mode == SEQ_MODE_BOUNCE) return "Walls";
+    return s->samples && id == SQP_TRANSPOSE ? "1st pad" : table[id].d.name;
+}
+
+int seq_setup_ids(const seq_t *s, uint8_t ids[SQP_COUNT]) {
+    static const uint8_t order[] = {SQP_ON, SQP_MODE, SQP_STEPS, SQP_RATE, SQP_DIR, SQP_VIEW, SQP_SWING, SQP_TRANSPOSE, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS,
+                                    SQP_ROT, SQP_BARS, SQP_LIFE};
+    int n = 0;
+    for (size_t i = s->samples ? 0 : 1; i < sizeof order; i++) if (seq_mode_has(s->how.mode, (seq_param_id_t)order[i])) ids[n++] = order[i];
+    return n;
+}
 
 void seq_param_format(const seq_t *s, seq_param_id_t id, char *out, size_t n) {
     static const char *const rate[SQR_COUNT] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
     static const char *const dir[SQD_COUNT] = {"Fwd", "Rev", "Ping", "Rand"};
-    static const char *const mode[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Chess", "Tree"}, *const way[SEQ_WAYS] = {"Zigzag", "Wander"};
-    static const char *const piece[SEQ_PIECES] = {"Random", "Queen", "Rook", "Bishop", "Knight", "King", "Pawn"}, *const order[SEQ_ORDERS] = {"Free", "Tour"};
+    static const char *const mode[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree"}, *const way[SEQ_WAYS] = {"Zigzag", "Wander"};
     const seq_desc_t *d = &table[id];
     const int v = param_get(s, id);
-    if (!seq_mode_has(s->how.mode, id)) snprintf(out, n, "--");
+    if (!seq_mode_has(s->how.mode, id) || (id == SQP_ON && !s->samples)) snprintf(out, n, "--");
+    else if (id == SQP_ON)    snprintf(out, n, "%s", v ? "Off" : "On");
     else if (id == SQP_MODE)  snprintf(out, n, "%s", mode[v >= 0 && v < SEQ_MODES ? v : 0]);
+    else if (id == SQP_VIEW)  snprintf(out, n, "%s", v == SEQ_VIEW_LANES ? "Lanes" : "Roll");
     else if (id == SQP_WAY)   snprintf(out, n, "%s", way[v >= 0 && v < SEQ_WAYS ? v : 0]);
-    else if (id == SQP_PIECE) snprintf(out, n, "%s", piece[v >= 0 && v < SEQ_PIECES ? v : 0]);
-    else if (id == SQP_ORDER) snprintf(out, n, "%s", order[v >= 0 && v < SEQ_ORDERS ? v : 0]);
+    else if (id == SQP_ANGLE) snprintf(out, n, v == SEQ_ANGLES / 2 ? "%d" : "%+d", (v - SEQ_ANGLES / 2) * 5);
     else if (id == SQP_BARS && !v) snprintf(out, n, "Free");
     else if (id == SQP_LIFE && !v) snprintf(out, n, "Off");
     else if (id == SQP_BARS)  snprintf(out, n, "%d", seq_bars(v));
+    else if (id == SQP_TRANSPOSE && s->samples) pad_label(v, out, (int)n);
     else if (id == SQP_TRANSPOSE)  snprintf(out, n, "%+d%s", v, d->d.unit);
     else if (id == SQP_RATE)  snprintf(out, n, "%s", rate[v >= 0 && v < SQR_COUNT ? v : SQR_16]);
     else if (id == SQP_DIR)   snprintf(out, n, "%s", dir[v >= 0 && v < SQD_COUNT ? v : SQD_FORWARD]);
     else                      pdesc_format(&d->d, (float)v, out, n);
+}
+
+void seq_note_label(const seq_t *s, int note, char *buf, int size) {
+    if (!s->samples || note <= 0) { seq_note_name(note, buf, size); return; }
+    pad_label(clampi(s->transpose + note - SEQ_NOTE_MIN, 0, 63), buf, size);
 }
 
 void seq_note_name(int note, char *buf, int size) {

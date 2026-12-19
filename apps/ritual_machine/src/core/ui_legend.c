@@ -193,10 +193,11 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
 
 /* ---------------- the header's view badge and title (ADR-046 phase 3) ---------------- */
 
-void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on) {
+static void cog_draw(u8g2_t *g, gui_rect_t r, bool on, ui_colour_t under) {
     if (r.w <= 0) return;
     u8g2_SetDrawColor(g, 0);
     u8g2_DrawBox(g, r.x, r.y, r.w, r.h);                       // (zoomed out a node may float under it)
+    if (!on && under != UC_BG) ui_fill(g, r.x, r.y, r.w, r.h, under);
     ui_ink(g, on ? UC_TEXT : UC_DIM);                          // (colour 1: the ink; 0: the background)
     u8g2_SetDrawColor(g, 1);
     if (on) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
@@ -241,6 +242,14 @@ void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on) {
     }
     u8g2_SetDrawColor(g, 1);
     ui_ink(g, UC_TEXT);
+}
+void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on) { cog_draw(g, r, on, UC_BG); }
+
+int ui_header_cog(u8g2_t *g, int x, int y, int h, bool on, ui_colour_t under) {
+    const uint8_t color = g->draw_color;
+    cog_draw(g, gui_rect(x, y, UI_HEAD_COG_W, h), on, under);
+    u8g2_SetDrawColor(g, color);
+    return UI_HEAD_COG_W;
 }
 
 #define BADGE_W 16

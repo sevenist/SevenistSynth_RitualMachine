@@ -213,6 +213,7 @@ static void write_live(app_t *app, const seq_rec_note_t *r) {
     if (at < 0) at = 0;                                     // a full chord: its first note gives way
     st->note[at] = r->note;
     st->len = r->len;
+    st->gate = 0;
     q->last_note = r->note;
     app->dirty = true;
 }

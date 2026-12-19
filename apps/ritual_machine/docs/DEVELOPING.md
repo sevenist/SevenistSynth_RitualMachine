@@ -316,7 +316,7 @@ A note longer than a step rings over the following ones (16 held at most; the sa
   another. Page `PATTERNS` (`handle_seq_pat`, rows `PAT_ROW_*`). While it runs the next pattern is handed to the engine ahead
   (`audio_seq_queue`), which goes on to it at the pattern's end and says so (`audio_seq_taken`, called before `audio_seq_set`).
   Files: `system/config/seq.cfg` + `pattern1.cfg` .. `pattern8.cfg` (`seq_pattern_to_text`: the settings and Poly's notes) and
-  `patternN_types.cfg` (`seq_notes_to_text`: the notes of Euclid, Snake, Chess and Tree, ADR-057), saved and read by
+  `patternN_types.cfg` (`seq_notes_to_text`: the notes of Euclid, Snake, Bounce and Tree, ADR-057), saved and read by
   `app_seq_keep` (an entry of the table in `app_card.c`). The sound's `synth.cfg` and the presets hold no sequencer.
 - **Velocity** reaches a Modular sound through the rack module VL (`MOD_VEL`: Tgt / Prm / Dpth; `rack_graph.cpp`: a cable from the
   note's velocity, no node). FM and Strings use velocity by themselves.
@@ -354,7 +354,7 @@ A note longer than a step rings over the following ones (16 held at most; the sa
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20): a
 pattern is a list of hits (`pseq_hit_t`, a 32-bit bit-field: pad, step, level, chance, ratchet, length; `PSEQ_HITS` 160), edited in
 place in `app->pbank.pat[cur]` (bulk memory, `hal/hal_mem.h`). It plays in the engine's `PadSequencer` while the Pads clock runs and
-the Seq field is On: `app_pseq_step()` (called BEFORE `app_seq_step()`, which sets the clock) hands it over with `audio_pseq_set`;
+the Seq field is On: `app_pseq_step()` (called BEFORE `app_seq_step()`, which sets the clock) hands it over with `audio_pseq_set` (the sample sequencer, `app_sseq_step()`, the same way with `audio_sseq_set`);
 patterns, chain and the queued pattern work as the synth's. **Select + Play** (or Steps in the Pads Rec list, Shift + Play: no Select key in the simulator) = step mode (`ui->pad_steps`: the pad keys are the
 selected pad's steps, `app_pseq_step_key`; `key_leds.c` lights them), **Select + Rec** (or the STEPS screen's Rec field) = live record. Files: `padseq.cfg`,
 `padpat1.cfg` .. Tests: `apps/ritual_machine/tests/ui/test_pseq.c`, `apps/ritual_machine/tests/engine/test_pads.cpp` (the last two).

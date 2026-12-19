@@ -79,6 +79,10 @@ uint32_t audio_sd_read_us(void)                                 { return 0; }
 uint32_t audio_sd_generation(void)                              { return sim_card_generation(); }
 bool audio_sample_prepare(int i)                                { return sim_samples_prepare(i) != 0; }
 void audio_seq_set(const seq_t *seq)                            { engine_synth_seq_set(seq); }
+void audio_sseq_set(const seq_t *seq)                           { engine_synth_sseq_set(seq); }
+int  audio_sseq_pos(void)                                       { return engine_synth_sseq_pos(); }
+uint32_t audio_sseq_nodes(void)                                 { return engine_synth_sseq_nodes(); }
+bool audio_sseq_where(int *step, int *frac, uint32_t *count)    { return engine_synth_sseq_where(step, frac, count) != 0; }
 int  audio_seq_pos(void)                                        { return engine_synth_seq_pos(); }
 uint32_t audio_seq_nodes(void)                                  { return engine_synth_seq_nodes(); }
 bool audio_seq_where(int *step, int *frac, uint32_t *count)     { return engine_synth_seq_where(step, frac, count) != 0; }

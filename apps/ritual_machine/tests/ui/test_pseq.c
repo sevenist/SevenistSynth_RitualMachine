@@ -319,9 +319,12 @@ TEST(the_steps_cog_opens_the_patterns_settings_and_back_comes_back_to_it) {
     pads_section();
     steps_mode();
     CHECK(ui_app.ui.pad_steps);
-    ui_app.ui.pseq_row = 5;
-    ev_turn(CTL_ENC_A, 1);                                               // after Rec: the cog
-    CHECK_EQ(ui_app.ui.pseq_row, 6);
+    ev_tap(CTL_JOY_UP);                                                  // from the first row of steps: the header's cog (ADR-063)
+    CHECK(ui_app.ui.cog_sel && !ui_app.ui.view_sel);
+    ev_tap(CTL_JOY_UP);
+    CHECK(ui_app.ui.view_sel && !ui_app.ui.cog_sel);
+    ev_tap(CTL_JOY_DOWN);
+    CHECK(ui_app.ui.cog_sel);
     ev_tap(CTL_JOY_SW);                                                  // its push: the settings, on Steps
     CHECK(ui_app.ui.pseq_setup && ui_app.ui.pseq_row == 0);
     const int steps = pat()->steps;
@@ -330,7 +333,211 @@ TEST(the_steps_cog_opens_the_patterns_settings_and_back_comes_back_to_it) {
     ev_tap(CTL_JOY_DOWN);                                                // two columns: down = Swing
     CHECK_EQ(ui_app.ui.pseq_row, 2);
     ev_tap(BACK);                                                        // Back: the steps, on the cog
-    CHECK(!ui_app.ui.pseq_setup && ui_app.ui.pseq_row == 6 && ui_app.ui.pad_steps);
+    CHECK(!ui_app.ui.pseq_setup && ui_app.ui.cog_sel && ui_app.ui.pad_steps);
     ev_tap(BACK);                                                        // then out of step mode
     CHECK(!ui_app.ui.pad_steps);
+}
+
+/* ---------------- the sample sequencer (ADR-060 stage 3): the SEQUENCER page on 7 samples, inside STEPS ---------------- */
+
+extern seq_t ui_stub_sseq;
+extern int ui_stub_sseq_sets;
+
+static seq_t *smp(void) { return &ui_app.sseq; }
+static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 6; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
+static void smp_menu(int item) {                                          // the step's menu: that line
+    ev_tap(CTL_JOY_SW);
+    for (int i = 0; i < item; i++) ev_tap(CTL_JOY_DOWN);
+    ev_tap(CTL_JOY_SW);
+}
+
+TEST(the_samples_field_opens_the_sample_sequencer_and_back_comes_back_to_steps) {
+    smp_page();
+    CHECK(ui_app.ui.pad_smp && ui_app.ui.pad_steps);
+    CHECK(smp()->samples == 1);
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.pad_smp && ui_app.ui.pad_steps);
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.pad_steps);
+    steps_mode(); ui_app.ui.pseq_row = 6; ev_tap(CTL_JOY_SW);              // in again; step mode off and on: STEPS first
+    ev_tap(BACK);
+    ev_tap(BACK);
+    steps_mode();
+    CHECK(!ui_app.ui.pad_smp);
+}
+
+TEST(the_sample_sequencers_notes_are_its_seven_samples) {
+    smp_page();
+    seq_t *q = smp();
+    CHECK(seq_step_is_rest(&q->step[0]));                                 // it starts blank
+    smp_menu(1);                                                          // Add sample
+    CHECK(!seq_step_is_rest(&q->step[0]));
+    CHECK_EQ(q->step[0].note[0], SEQ_NOTE_MIN);
+    ev_turn(CTL_ENC_B, 40);                                               // encoder B: up through the samples, no further
+    CHECK_EQ(q->step[0].note[0], SEQ_NOTE_MIN + SEQ_SAMPLES - 1);
+    char t[8];
+    seq_note_label(q, q->step[0].note[0], t, sizeof t);
+    CHECK_STR(t, "A7");                                                   // the first pad is A1: sample 7 is pad 7
+    ev_turn(CTL_ENC_B, -40);
+    CHECK_EQ(q->step[0].note[0], 0);                                      // below the first: none
+    CHECK(!ui_app.ui.pad_edit && ui_app.sseq.pos < 0);
+    // the synth's sequencer is where it was
+    CHECK(!ui_app.seq.samples);
+}
+
+TEST(the_sample_sequencers_setup_is_a_list_and_its_first_pad_moves_the_samples) {
+    smp_page();
+    seq_t *q = smp();
+    ev_tap(CTL_JOY_UP);                                                   // past the top: the header's cog
+    CHECK(ui_app.ui.cog_sel);
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.smp_open, SEQ_SETUP);
+    uint8_t id[SQP_COUNT];
+    const int n = seq_setup_ids(q, id);
+    int at = 0;
+    while (at < n && id[at] != SQP_TRANSPOSE) at++;
+    CHECK(at < n);
+    ui_app.ui.smp_item = (uint8_t)at;
+    ev_turn(CTL_ENC_B, 3);
+    CHECK_EQ(q->transpose, 3);
+    char v[12];
+    seq_param_format(q, SQP_TRANSPOSE, v, sizeof v); CHECK_STR(v, "A4");
+    for (int i = 0; i < 5; i++) ev_turn(CTL_ENC_B, 16);
+    CHECK_EQ(q->transpose, SEQ_FIRST_PAD_MAX);                            // its 7 samples end on the last pad
+    ev_tap(BACK);
+    CHECK_EQ(ui_app.ui.smp_open, SEQ_WALK);
+    CHECK(smp()->how.mode == SEQ_MODE_LIST);
+}
+
+TEST(a_type_other_than_poly_keeps_the_sample_sequencers_notes_among_its_samples) {
+    smp_page();
+    seq_t *q = smp();
+    for (int m = 1; m < SEQ_MODES; m++) {
+        seq_mode_set(q, m);
+        for (int k = 0; k < SEQ_MAX_STEPS; k++)
+            for (int v = 0; v < SEQ_CHORD; v++) {
+                const int n = q->step[k].note[v];
+                if (n) CHECK(n >= SEQ_NOTE_MIN && n < SEQ_NOTE_MIN + SEQ_SAMPLES);
+            }
+    }
+    char msg[32];
+    seq_mode_set(q, SEQ_MODE_LIST);
+    q->step[0].note[0] = SEQ_NOTE_MIN + 3;
+    seq_tool_apply(q, SQT_RND_NOTE, SQS_ALL, 0, msg, sizeof msg);
+    CHECK(q->step[0].note[0] >= SEQ_NOTE_MIN && q->step[0].note[0] < SEQ_NOTE_MIN + SEQ_SAMPLES);
+    q->last_note = 90;
+    seq_step_clear(&q->step[1]);
+    seq_note_toggle(q, 1, 0);                                             // a new note: a sample, whatever was entered last
+    CHECK(q->step[1].note[0] >= SEQ_NOTE_MIN && q->step[1].note[0] < SEQ_NOTE_MIN + SEQ_SAMPLES);
+}
+
+TEST(the_sample_sequencer_plays_with_the_pads_clock_and_only_there) {
+    smp_page();
+    seq_t *q = smp();
+    q->step[0].note[0] = SEQ_NOTE_MIN + 2; q->transpose = 8;
+    ev_idle(2);
+    CHECK(!ui_stub_sseq.running);                                         // the clock is stopped
+    ev_tap(BACK); ev_tap(BACK);
+    ev_tap(PLAY);                                                         // the Pads clock runs
+    ev_idle(2);
+    CHECK(ui_stub_sseq.running && ui_stub_sseq.samples);
+    CHECK_EQ(ui_stub_sseq.transpose, 8);                                  // the first pad goes over as the transpose (the bridge makes it the engine's)
+    CHECK_EQ(ui_stub_sseq.step[0].note[0], SEQ_NOTE_MIN + 2);
+    app_set_section(&ui_app, false);                                      // the synth section: it stops
+    ev_idle(2);
+    CHECK(!ui_stub_sseq.running);
+}
+
+TEST(the_sample_sequencers_pattern_is_kept_on_the_card_and_comes_back) {
+    static char buf[STORAGE_FILE_MAX];
+    ui_stub_ramcard(true);
+    smp_page();
+    seq_t *q = smp();
+    smp_menu(1);
+    ev_turn(CTL_ENC_B, 2);                                                // sample 3 on step 1
+    q->transpose = 16;
+    seq_mode_set(q, SEQ_MODE_EUCLID);
+    q->steps = 3;
+    ev_idle(20);
+    CHECK(storage_read("system/config/smpseq.cfg", buf, sizeof buf) < 0); // not at once
+    ev_idle(900);
+    CHECK(storage_read("system/config/smpseq.cfg", buf, sizeof buf) > 0 && strstr(buf, "mode euclid") != NULL);
+    CHECK(!persist_changed(&ui_app.keep, KEEP_SSEQ));
+    ui_fresh();                                                           // power off, power on
+    q = smp();
+    CHECK(q->samples == 1);
+    CHECK_EQ(q->transpose, 16);
+    CHECK_EQ(q->how.mode, SEQ_MODE_EUCLID);
+    CHECK_EQ(q->steps, 3);
+    CHECK(!persist_changed(&ui_app.keep, KEEP_SSEQ));
+    ui_stub_ramcard(false);
+}
+
+extern int ui_stub_sseq_pos, ui_stub_sseq_frac;
+extern uint32_t ui_stub_sseq_count;
+
+TEST(the_sample_sequencer_is_switched_off_in_its_setup_and_stays_off) {
+    ui_stub_ramcard(true);
+    smp_page();
+    seq_t *q = smp();
+    ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_SW);                               // the header's cog: the setup list, on Seq
+    ev_turn(CTL_ENC_B, -1);
+    CHECK_EQ(q->off, 1);
+    char v[8];
+    seq_param_format(q, SQP_ON, v, sizeof v); CHECK_STR(v, "Off");
+    ev_tap(BACK); ev_tap(BACK); ev_tap(BACK);
+    ev_tap(PLAY); ev_idle(2);
+    CHECK(!ui_stub_sseq.running);                                         // the clock runs, it does not
+    ev_idle(900);
+    ui_fresh();
+    CHECK_EQ(smp()->off, 1);
+    CHECK(!persist_changed(&ui_app.keep, KEEP_SSEQ));
+    CHECK(seq_param_adjust(smp(), SQP_ON, 1));
+    CHECK_EQ(smp()->off, 0);
+    seq_param_format(&ui_app.seq, SQP_ON, v, sizeof v); CHECK_STR(v, "--");   // the synth's sequencer has no such setting
+    CHECK(!seq_param_adjust(&ui_app.seq, SQP_ON, -1));
+    ui_stub_ramcard(false);
+}
+
+TEST(a_pad_played_on_the_samples_page_is_recorded_as_its_sample) {
+    smp_page();
+    seq_t *q = smp();
+    ev_tap(PLAY); ev_idle(2);
+    ev_press(SELECT); ev_tap(REC); ev_release(SELECT);
+    CHECK(ui_app.prec.armed);
+    ui_stub_sseq_pos = 4; ui_stub_sseq_frac = 10; ui_stub_sseq_count = 4; ev_idle(1);
+    ev_press(PADK(2));                                                    // pad 3: sample 3, near step 5
+    ev_release(PADK(2));
+    ev_idle(2);
+    CHECK_EQ(q->step[4].note[0], SEQ_NOTE_MIN + 2);
+    CHECK_EQ(q->step[4].len, 1);
+    CHECK_EQ(pat()->n, 0);                                                // not into the pads' STEPS
+    q->transpose = 4;                                                     // the first pad is 5: pad 1 is not one of the 7
+    ev_press(PADK(0)); ev_release(PADK(0));
+    ev_idle(2);
+    CHECK_EQ(q->step[4].note[1], 0);
+    ui_stub_sseq_pos = 7; ui_stub_sseq_frac = 200; ui_stub_sseq_count = 7; ev_idle(1);
+    ev_press(PADK(5)); ev_release(PADK(5));                               // late in step 8: the next one, written when it comes
+    ev_idle(2);
+    CHECK(seq_step_is_rest(&q->step[8]));
+    ui_stub_sseq_pos = 8; ui_stub_sseq_frac = 0; ui_stub_sseq_count = 8; ev_idle(2);
+    CHECK_EQ(q->step[8].note[0], SEQ_NOTE_MIN + 1);
+    ui_stub_sseq_pos = -1;
+}
+
+TEST(the_column_knobs_set_the_samples_page_step_once_they_have_moved) {
+    smp_page();
+    seq_t *q = smp();
+    app_pads_knob(&ui_app, 3, INPUT_VALUE_MAX / 2);                       // Vel: first seen, nothing written
+    CHECK_EQ(q->step[0].vel, SEQ_VEL_DEFAULT);
+    app_pads_knob(&ui_app, 3, INPUT_VALUE_MAX);
+    CHECK_EQ(q->step[0].vel, 127);
+    app_pads_knob(&ui_app, 1, 0);                                         // Smp
+    app_pads_knob(&ui_app, 1, INPUT_VALUE_MAX);
+    CHECK_EQ(q->step[0].note[0], SEQ_NOTE_MIN + SEQ_SAMPLES - 1);
+    CHECK_EQ(ui_app.seq.step[0].vel, SEQ_VEL_DEFAULT);                    // the synth's pattern is not touched
+    legend_cell_t c;
+    app_pads_knob_cell(&ui_app, 0, &c);
+    CHECK_STR(c.label, "Smp");
+    CHECK_EQ(c.state, 1);
 }

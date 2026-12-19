@@ -42,6 +42,7 @@ int engine_synth_tap_osc(int index);
 uint32_t engine_synth_scope(int rack_id, int16_t *out, int n);
 void engine_synth_heap_stats(size_t *fast_used, size_t *fast_cap, size_t *fast_high, size_t *bulk_used, size_t *spilled);   // dev: how full the two heaps are
 unsigned engine_synth_build_count(void);                                           // how many full graph (re)loads happened (a rebuild is slow: tests and diagnostics watch it)
+int engine_synth_voice_notes(uint8_t *note, int max);                            // the notes of the voices whose gate is open: how many (diagnostics, tests)
 int engine_synth_active_voices(void);                                              // the voices sounding now (diagnostics, tests: a key with copies holds several)
 void engine_synth_build(const rack_t *rack, const synth_params_t *params);        // structure changed: (re)load the voice graph
 // A sound loaded whole (a preset, the card's sound at the start): as engine_synth_build, but with the fast heap apart from the bulk one
@@ -54,6 +55,10 @@ void engine_synth_set_master(const rack_t *rack);                               
 // when both start together). The motion sequencers follow it. seq_pos: the step that plays, -1 while none does.
 void engine_synth_seq_set(const seq_t *seq);
 int  engine_synth_seq_pos(void);
+void engine_synth_sseq_set(const seq_t *seq);               // the sample sequencer (core/seq.h, samples = 1)
+int  engine_synth_sseq_pos(void);
+uint32_t engine_synth_sseq_nodes(void);
+int  engine_synth_sseq_where(int *step, int *frac, uint32_t *count);
 uint32_t engine_synth_seq_nodes(void);
 // Several patterns: seq_queue hands over the pattern the sequencer goes on to when the playing one has played all its steps (NULL:
 // none after all); 0 when the command queue was full (call again). seq_taken answers `id` once, when the audio thread has gone on to

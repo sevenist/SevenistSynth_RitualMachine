@@ -6,7 +6,7 @@ $rm = "../ritual_machine"
 $u8g2 = "../../lib/u8g2"
 $labSrc = @(Get-Item "$lab/src/synth.cpp", "$lab/src/lab_voice.cpp") + @(Get-ChildItem "$lab/src/synths/*.cpp")
 # the Ritual Machine: its data model (the C core files its presets and engine bridge use, not its screens), the bridge, the samples
-$rmCore = @("rack", "patch", "synth_config", "synth_params", "dx7", "dx7_factory", "seq", "pads", "pad_seq", "storage_buf", "card_layout",
+$rmCore = @("rack", "patch", "synth_config", "synth_params", "dx7", "dx7_factory", "seq", "keyboard", "pads", "pad_seq", "storage_buf", "card_layout",
             "curves", "led_palette", "nav_graph") | ForEach-Object { Get-Item "$rm/src/core/$_.c" }
 $rmSrc = @(Get-ChildItem "$rm/src/platform/engine/*.cpp") + @(Get-Item "$rm/src/platform/sim/sample_sim.cpp")
 $cppSrc = @(Get-EngineSources) + $labSrc + @(Get-ChildItem src/*.cpp) + @(Get-ChildItem "$fw/modular/*.cpp") + $rmSrc

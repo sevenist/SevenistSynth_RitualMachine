@@ -201,40 +201,31 @@ VIEW: SETUP
     Storage   // restart as a USB card reader
 
 VIEW: SEQ                                    // pages, not tabs
-  SEQUENCER
-    Type      // Poly, Euclid, Snake, Chess, Tree: each its own notes and picture (later: chords, classic)
-    COG       -> SEQ SETUP   // Back: SEQUENCER, on the cog
-    Note
-    Len
-    Vel
-    Prob      // Tree: the chance of the branch into the node
-    Rtch
-    Tool
-    On
-    Len       // Euclid: the pulse, 1 to 64 steps
-    Hits      // Euclid: how many notes
-    Rot       // Euclid
-    Bars      // Euclid: Free, 1, 2, 4, 8
-    Way       // Snake: Zigzag, Wander
-    Piece     // Chess: Random, Queen, Rook, Bishop, Knight, King, Pawn
-    Order     // Chess: Free, Tour
-    Add       // Tree: a node on the selected one
-    Roll      // Tree: one roll takes one branch (chances = shares) / a roll for each
-    Back      // Tree: a wire back to any node
-    BackProb  // Tree: its chance
-    Del       // Tree: the node and what grows from it
+  SEQUENCER                  // the type's picture (ADR-061: roll or lanes, ring + color, path, box, outline); stick: the steps; encoder B: the selected note
+    push on a step -> MENU
+      Edit      -> STEP: Note, Len (1/4 .. 64), Vel, Prob, Rtch, Play (always, 1 of 2 ..)   // Tree: Roll, Back, Back % too; Bounce: Wall, with Bounce, Width
+      Add note / Remove note
+      Add node                // Tree: a node on the selected one, then its Prob
+      Copy, Paste, Clear      // the step
+      Delete node             // Tree: the node and what grows from it
+      Tools     -> On (Step, Page, All), then the tools: a push runs one
+      <Type>... -> SEQ SETUP
+    COG (header, after 1/2) -> SEQ SETUP    // up from the title; Back: SEQUENCER, on the cog
   SEQ SETUP  (behind SEQUENCER's cog, off the page ring)
     Type
     BPM
     Transpose
     Swing
     Rate
-    Steps     // Poly, Snake, Chess
+    Steps     // Poly, Snake; Bounce: Walls
     Dir       // Poly
-    Len, Hits, Rot, Bars     // Euclid, Tree
+    View      // Poly: Roll, Lanes
+    Color     // Euclid: how many notes; each hit takes the next one
+    Len, Hits, Rot           // Euclid, Tree
+    Bars                     // Euclid, Tree, Bounce
     Life      // Tree: how many times a beat is sent on before it dies (Off, 1 to 64)
     Way       // Snake
-    Piece, Order             // Chess
+    Cross, Angle             // Bounce
   PATTERNS
     Pat
     Chain
@@ -294,7 +285,11 @@ VIEW: EDIT
 VIEW: SEQ
   STEPS (the selected pad's steps)
     Lvl, Prob, Rtch, Len, Pat, Rec
-    COG Setup -> PATTERN n (the pattern's settings)   // Back: STEPS, on the cog
+    Samples -> SAMPLES (the sample sequencer: the SEQUENCER page of the synth, on 7 samples; Back: STEPS, on Samples)
+      push on a step -> MENU: Edit, Add / Remove sample, Copy, Paste, Clear, Tools, <Type>...   // Edit: Note (a pad), Len, Vel, Prob, Rtch, Play
+      COG (header) / <Type>... -> a list over the page: Seq (On / Off), Type, Steps, Rate, Dir, Swing, 1st pad (and the type's own)
+      pad keys play the pads; Select + Rec records them into the steps; knobs 1..4: Smp, Len, Vel, Prob
+    COG (header) -> PATTERN n (the pattern's settings)   // up from the first row of steps; Back: STEPS, on the cog
       Steps, Rate, Swing, Dir, Seq, Chain, CLen, Slot, Is
 
 VIEW: RACK

@@ -8,69 +8,125 @@
 #include <stdio.h>
 #include <string.h>
 
-// Sequencer rows (SEQ_ROW_*), what encoder B changes: the selected note (the chord's voice the roll's cursor is on), its step's Len,
-// Vel, Prob, Rtch; the tool and its scope; the type and its own line.
-static void handle_seq(synth_ui_t *ui, seq_t *seq, int row, int dir) {
-    if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
+// The SEQUENCER page (ADR-060). A value of the selected step, one step up or down: a line of its page, or encoder B while walking (its note).
+static void seq_field_step(synth_ui_t *ui, seq_t *seq, int field, int dir) {
     ui->seq_voice = seq_slot_voice(seq, ui->cursor, ui->seq_voice);
-    if (row >= SEQ_ROW_NOTE && row <= SEQ_ROW_RATCHET) ui->seq_touch++;    // the cursor's step, by hand: the roll stays on it for a moment
-    switch (row) {
-        case SEQ_ROW_NOTE:    seq_adjust_note(seq, ui->cursor, ui->seq_voice, dir); break;
-        case SEQ_ROW_LEN:     seq_adjust_len(seq, ui->cursor, dir); break;
-        case SEQ_ROW_VEL:     seq_adjust_vel(seq, ui->cursor, dir); break;
-        case SEQ_ROW_PROB:    seq_adjust_prob(seq, ui->cursor, dir); break;
-        case SEQ_ROW_RATCHET: seq_adjust_ratchet(seq, ui->cursor, dir); break;
-        case SEQ_ROW_TOOL:    ui->seq_tool = (uint8_t)((ui->seq_tool + dir + SQT_COUNT) % SQT_COUNT); break;
-        case SEQ_ROW_SCOPE:   ui->seq_scope = (uint8_t)((ui->seq_scope + dir + SQS_COUNT) % SQS_COUNT); break;
-        case SEQ_ROW_MODE:    seq_param_adjust(seq, SQP_MODE, dir); break;
-        default: {
-            const int own = row - SEQ_ROW_OWN, id = seq_own_param(seq->how.mode, own);
-            if (id >= 0) seq_param_adjust(seq, (seq_param_id_t)id, dir);
-            else if (seq->how.mode != SEQ_MODE_TREE) break;
-            else if (own == SEQ_TREE_ROLL) seq_tree_roll(seq, ui->cursor);
-            else if (own == SEQ_TREE_BACK) seq_tree_back(seq, ui->cursor, dir);
-            else if (own == SEQ_TREE_BACK_PROB) seq_tree_back_prob(seq, ui->cursor, dir);
+    ui->seq_touch++;                                                       // the step, by hand: the roll stays on it for a moment
+    switch (field) {
+        case SQF_NOTE:      seq_adjust_note(seq, ui->cursor, ui->seq_voice, dir); break;
+        case SQF_LEN:       seq_adjust_len(seq, ui->cursor, dir); break;
+        case SQF_VEL:       seq_adjust_vel(seq, ui->cursor, dir); break;
+        case SQF_PROB:      seq_adjust_prob(seq, ui->cursor, dir); break;
+        case SQF_RATCHET:   seq_adjust_ratchet(seq, ui->cursor, dir); break;
+        case SQF_EVERY:     seq_adjust_every(seq, ui->cursor, dir); break;
+        case SQF_ROLL:      seq_tree_roll(seq, ui->cursor); break;
+        case SQF_WIDTH:     seq_adjust_width(seq, ui->cursor, dir); break;
+        case SQF_BOUNCE:    seq_adjust_bounce(seq, ui->cursor, dir); break;
+        case SQF_BACK:      seq_tree_back(seq, ui->cursor, dir); break;
+        case SQF_BACK_PROB: seq_tree_back_prob(seq, ui->cursor, dir); break;
+    }
+}
+
+int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
+    const bool tree = q->how.mode == SEQ_MODE_TREE;
+    int n = 0;
+    item[n++] = SQM_EDIT;
+    item[n++] = SQM_NOTE;
+    if (tree) item[n++] = SQM_ADD_NODE;
+    item[n++] = SQM_COPY; item[n++] = SQM_PASTE; item[n++] = SQM_CLEAR;
+    if (tree) item[n++] = SQM_DEL_NODE;
+    item[n++] = SQM_TOOLS; item[n++] = SQM_SETUP;
+    return n;
+}
+
+const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item) {
+    static const char *const name[SQM_COUNT] = {"Edit", "", "Add node", "Copy", "Paste", "Clear", "Delete node", "Tools", ""};
+    if (item == SQM_NOTE) {
+        const bool on = q->step[ui->cursor].note[seq_slot_voice(q, ui->cursor, ui->seq_voice)] != 0;
+        return q->samples ? (on ? "Remove sample" : "Add sample") : (on ? "Remove note" : "Add note");
+    }
+    if (item == SQM_SETUP) {
+        static const char *const of[SEQ_MODES] = {"Poly...", "Euclid...", "Snake...", "Bounce...", "Tree..."};
+        return of[q->how.mode];
+    }
+    return name[item];
+}
+
+const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char *val, int n) {
+    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce"};
+    const seq_step_t *s = &q->step[ui->cursor];
+    const seq_node_t *node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
+    switch (field) {
+        case SQF_NOTE:    { const int k = s->note[seq_slot_voice(q, ui->cursor, ui->seq_voice)]; if (k) seq_note_label(q, k, val, n); else snprintf(val, (size_t)n, "---"); break; }
+        case SQF_LEN:
+            if (s->len == 1 && s->gate) snprintf(val, (size_t)n, "%s", s->gate == 1 ? "1/4" : s->gate == 2 ? "1/2" : "3/4");
+            else snprintf(val, (size_t)n, "%d", s->len);
+            break;
+        case SQF_VEL:     snprintf(val, (size_t)n, "%d", s->vel); break;
+        case SQF_PROB:    snprintf(val, (size_t)n, "%d%%", s->prob); break;
+        case SQF_RATCHET: snprintf(val, (size_t)n, "x%d", s->ratchet); break;
+        case SQF_EVERY: {
+            int k, of;
+            seq_every_of(s->every, &k, &of);
+            if (s->every) snprintf(val, (size_t)n, "%d of %d", k, of); else snprintf(val, (size_t)n, "Always");
+            break;
         }
+        case SQF_ROLL:    snprintf(val, (size_t)n, "%s", node->roll ? "Each" : "One"); break;
+        case SQF_WIDTH:   snprintf(val, (size_t)n, "%d", q->how.wall[ui->cursor % SEQ_WALLS].wide + 1); break;
+        case SQF_BOUNCE:  snprintf(val, (size_t)n, "%s", seq_bounce_name(q->how.wall[ui->cursor % SEQ_WALLS])); break;
+        case SQF_BACK:    if (node->back) snprintf(val, (size_t)n, "to %d", node->back); else snprintf(val, (size_t)n, "--"); break;
+        default:          if (node->back) snprintf(val, (size_t)n, "%d%%", node->back_prob); else snprintf(val, (size_t)n, "--"); break;
     }
-    if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;             // (fewer notes, another type)
+    return label[field];
 }
 
-// A push on a row of the type's own line: the Tree's actions, a roll flipped. A new node is selected, on the chance of the wire into it: that is what is
-// set next.
-static void seq_own_push(synth_ui_t *ui, seq_t *seq, int own) {
-    if (seq->how.mode != SEQ_MODE_TREE) return;
-    if (own == SEQ_TREE_ROLL) seq_tree_roll(seq, ui->cursor);
-    if (own == SEQ_TREE_ADD) {
-        const int k = seq_tree_add(seq, ui->cursor);
-        if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "%d nodes at most", SEQ_NODES); return; }
-        ui->cursor = k;
-        ui->row = SEQ_ROW_PROB;
-    }
-    if (own == SEQ_TREE_DEL) {
-        const int k = seq_tree_remove(seq, ui->cursor);
-        if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "The first node stays"); return; }
-        ui->cursor = k;
-    }
-}
-
-// The joystick on the SEQUENCER page (ADR-042 decision 25; e = UI_NAV_*): left / right the step, rests included, on the note of
-// the new step nearest in pitch to the one selected (a rest: its empty slot); up / down the chord's notes and its empty slot by
-// pitch (seq_chord_slots), up past the highest one to the header, down from the header back to the row encoder A had. False when
-// it is not the roll's: on the header left / right change the page as on every page.
-// The other types than Poly: over the hits, the squares, the nodes as they are drawn (seq_neighbour), up past the highest one to the header.
-static bool seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
+static void seq_tool_run(synth_ui_t *ui, seq_t *seq, int tool, int scope) {
+    seq_tool_apply(seq, tool, scope, ui->cursor, ui->seq_msg, (int)sizeof ui->seq_msg);
     if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
-    if (ui->row == 0) {
-        if (e != UI_NAV_DOWN) return e == UI_NAV_UP;                 // (up: nowhere further)
-        ui->row = ui->seq_row_back >= SEQ_ROW_NOTE && ui->seq_row_back < SEQ_ROW_OWN + seq_own_rows(seq->how.mode) ? ui->seq_row_back : SEQ_ROW_NOTE;
-        return true;
+    ui->seq_open = SEQ_WALK;
+}
+
+static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
+    ui->seq_open = SEQ_WALK;
+    switch (item) {
+        case SQM_EDIT:  ui->seq_open = SEQ_EDIT; ui->seq_item = SQF_NOTE; break;
+        case SQM_NOTE:
+            ui->seq_voice = seq_slot_voice(seq, ui->cursor, ui->seq_voice);
+            seq_note_toggle(seq, ui->cursor, ui->seq_voice);
+            ui->seq_touch++;
+            break;
+        case SQM_ADD_NODE: {                                   // the new node is selected, on the chance of the wire into it: that is what is set next
+            const int k = seq_tree_add(seq, ui->cursor);
+            if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "%d nodes at most", SEQ_NODES); break; }
+            ui->cursor = k; ui->seq_open = SEQ_EDIT; ui->seq_item = SQF_PROB; ui->seq_touch++;
+            break;
+        }
+        case SQM_DEL_NODE: {
+            const int k = seq_tree_remove(seq, ui->cursor);
+            if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "The first node stays"); break; }
+            ui->cursor = k; ui->seq_touch++;
+            break;
+        }
+        case SQM_COPY:  seq_tool_run(ui, seq, SQT_COPY, SQS_STEP); break;
+        case SQM_PASTE: seq_tool_run(ui, seq, SQT_PASTE, SQS_STEP); break;
+        case SQM_CLEAR: seq_tool_run(ui, seq, SQT_CLEAR, SQS_STEP); break;
+        case SQM_TOOLS: ui->seq_open = SEQ_TOOLS; ui->seq_item = 0; break;
+        case SQM_SETUP:
+            if (seq->samples) { ui->seq_open = SEQ_SETUP; ui->seq_item = 0; } else synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
+            break;
     }
+}
+
+// The joystick on the picture (e = UI_NAV_*): Poly: left / right the step, rests included, on the note of the new step nearest in pitch to
+// the one selected (a rest: its empty slot); up / down the chord's notes and its empty slot by pitch (seq_chord_slots). The other types:
+// over the hits, the squares, the nodes as they are drawn (seq_neighbour). Up past the top: the header (where the cog is: SEQ SETUP).
+static void seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
     if (seq->how.mode != SEQ_MODE_LIST) {
         const int dx = e == UI_NAV_LEFT ? -1 : e == UI_NAV_RIGHT ? 1 : 0, dy = e == UI_NAV_UP ? -1 : e == UI_NAV_DOWN ? 1 : 0;
         const int k = seq_neighbour(seq, ui->cursor, dx, dy);
         if (k >= 0) { ui->cursor = k; ui->seq_voice = 0; ui->seq_touch++; }
-        else if (dy < 0) { ui->seq_row_back = (uint8_t)ui->row; ui->row = 0; }
-        return true;
+        else if (dy < 0) ui->row = 0;
+        return;
     }
     uint8_t voice[SEQ_CHORD], pitch[SEQ_CHORD];
     int n = seq_chord_slots(seq, ui->cursor, voice, pitch);
@@ -79,14 +135,14 @@ static bool seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
     while (at < n - 1 && voice[at] != v) at++;
     switch (e) {
         case UI_NAV_UP:
-            if (at == 0) { ui->seq_row_back = (uint8_t)ui->row; ui->row = 0; return true; }
+            if (at == 0) { ui->row = 0; return; }
             ui->seq_voice = voice[at - 1];
             break;
         case UI_NAV_DOWN:
-            if (at < n - 1) ui->seq_voice = voice[at + 1];
+            if (at == n - 1) return;
+            ui->seq_voice = voice[at + 1];
             break;
-        case UI_NAV_LEFT:
-        case UI_NAV_RIGHT: {
+        default: {
             const int was = pitch[at];
             ui->cursor = (ui->cursor + (e == UI_NAV_RIGHT ? 1 : -1) + seq->steps) % seq->steps;
             n = seq_chord_slots(seq, ui->cursor, voice, pitch);
@@ -100,11 +156,74 @@ static bool seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
             ui->seq_voice = best >= 0 ? voice[best] : seq_slot_voice(seq, ui->cursor, 0);
             break;
         }
-        default: return false;
     }
     ui->seq_touch++;                                                 // the cursor by hand: the roll stays on it for a moment
+}
+
+// An event on the SEQUENCER page, below its header. False: not the page's (a change of page).
+static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
+    if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
+    const bool push = e == UI_LATCH || e == UI_SELECT;
+    const int line = e == UI_NAV_UP || e == UI_UP ? -1 : e == UI_NAV_DOWN || e == UI_DOWN ? 1 : 0;
+    const int turn = e == UI_NAV_LEFT || e == UI_LEFT || e == UI_VALUE_DEC ? -1 : e == UI_NAV_RIGHT || e == UI_RIGHT || e == UI_VALUE_INC ? 1 : 0;
+    if (!push && !line && !turn && e != UI_BACK) return false;
+    ui->latched = false;
+    switch (ui->seq_open) {
+        case SEQ_MENU: {
+            uint8_t item[SQM_COUNT];
+            const int n = seq_menu_items(seq, item);
+            if (ui->seq_item >= n) ui->seq_item = 0;
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + n) % n);
+            else if (push) seq_menu_run(ui, seq, rack, item[ui->seq_item]);
+            else if (e == UI_BACK) ui->seq_open = SEQ_WALK;
+            return true;
+        }
+        case SEQ_TOOLS: {
+            const int n = SQT_COUNT + 1;
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + n) % n);
+            else if (e == UI_BACK) ui->seq_open = SEQ_MENU, ui->seq_item = 0;
+            else if (ui->seq_item == 0 && (turn || push)) ui->seq_scope = (uint8_t)((ui->seq_scope + (turn ? turn : 1) + SQS_COUNT) % SQS_COUNT);
+            else if (push) { ui->seq_tool = (uint8_t)(ui->seq_item - 1); seq_tool_run(ui, seq, ui->seq_tool, ui->seq_scope); }
+            return true;
+        }
+        case SEQ_SETUP: {
+            uint8_t id[SQP_COUNT];
+            const int n = seq_setup_ids(seq, id);
+            if (ui->seq_item >= n) ui->seq_item = 0;
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + n) % n);
+            else if (turn) { seq_param_adjust(seq, (seq_param_id_t)id[ui->seq_item], turn); ui->seq_touch++; }
+            else ui->seq_open = SEQ_WALK;                                  // Back, or a push: done
+            if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
+            return true;
+        }
+        case SEQ_EDIT: {
+            const int n = seq_fields(seq);
+            if (ui->seq_item >= n) ui->seq_item = 0;
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + n) % n);
+            else if (turn) seq_field_step(ui, seq, seq_field_at(seq, ui->seq_item), turn);
+            else ui->seq_open = SEQ_WALK;                                  // Back, or a push: done
+            if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
+            return true;
+        }
+    }
+    if (e == UI_BACK) return false;
+    if (push) {
+        ui->seq_open = SEQ_MENU; ui->seq_item = 0;
+        return true;
+    }
+    if (e == UI_VALUE_INC || e == UI_VALUE_DEC) { if (ui->row == SEQ_ROW_PIC) seq_field_step(ui, seq, SQF_NOTE, turn); return true; }
+    if (e == UI_UP || e == UI_DOWN || e == UI_LEFT || e == UI_RIGHT) {       // encoder A: from step to step, in their order
+        ui->row = SEQ_ROW_PIC;
+        ui->cursor = seq_walk(seq, ui->cursor, line ? line : turn);
+        ui->seq_voice = seq_slot_voice(seq, ui->cursor, 0);
+        ui->seq_touch++;
+        return true;
+    }
+    seq_nav(ui, seq, e);
     return true;
 }
+
+bool seq_page_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) { return seq_event(ui, seq, rack, e); }
 
 // PATTERNS page rows (PAT_ROW_*). Pat: stopped, the pattern is taken at once; running, it is picked to follow the playing one (the
 // app hands it to the engine, which goes on to it at the pattern's end) -- not while the chain plays, which decides what follows.
@@ -184,6 +303,8 @@ static bool seq_knob(synth_ui_t *ui, seq_t *seq, int k, int value) {
     return true;
 }
 
+bool seq_page_knob(synth_ui_t *ui, seq_t *seq, int k, int value) { return seq_knob(ui, seq, k, value); }
+
 // Motion sequencer rows. Page 1 (MOTION): 1 Lane, 2 Step, 3 Val, 4 On.  Page 2 (LANE): 1 Lane, 2 Tgt, 3 Mode, 4 Pol, 5 Dpth.
 // Returns true when the sound changed (lane data is sent live; a new target or depth rebuilds the graph inside audio_set_params).
 static bool handle_ms(synth_ui_t *ui, rack_t *rack, const seq_t *seq, int slot, graph_t graph, int row, int dir) {
@@ -247,8 +368,7 @@ static bool page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, ra
             return fx == CFG_LIVE;
         }
         return dx7_value_adjust(&rack->cfg.fm, r.op, r.v, dir);
-    } else if (pg->graph == GRAPH_SEQ) {
-        handle_seq(ui, seq, row, dir);
+    } else if (pg->graph == GRAPH_SEQ) {                                  // (its events are seq_event's)
         return false;
     } else if (pg->graph == GRAPH_SEQ_PAT) {
         handle_seq_pat(ui, seq, row, dir);
@@ -927,7 +1047,8 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     const bool changed = handle_event(ui, params, seq, rack, e);
     scr_node_follow(ui, rack);
     if (ui->page != page || ui->in_rack != menu || seq->how.mode != type) ui->seq_knob_key = 0;   // the SEQUENCER page was left or entered, or its notes are others: its knobs must move again before they write
-    if (ui->row != 0) ui->view_sel = false;
+    if (ui->row == 0 || ui->in_rack || !synth_ui_shows_seq(ui)) ui->seq_open = SEQ_WALK;   // (the SEQUENCER page left: nothing stays open on it)
+    if (ui->row != 0) ui->view_sel = ui->cog_sel = false;
     // The rack's structural edits (rack_dirty) are applied at once, the node's menu open or not (the user, 2026-12-04: what a menu changes
     // is heard while it is changed).
     if (ui->in_rack && ui->rack_dirty && !rack->fx) {
@@ -940,26 +1061,29 @@ bool synth_ui_handle(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 
 // The header's view selector (ADR-046 phase 3: focus levels view > page > element > latch): left / right (and Page - / +) step through the
 // views, each shown where it was left; down or Enter go to the page selector, or to the first row when the view has one page; Back goes
-// home (the map). Returns true when it took the event.
+// home (the map). Down from a screen with a cog goes to the cog. Returns true when it took the event.
 static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     int dir = 0;
     switch (e) {
         case UI_NAV_LEFT: case UI_LEFT: case UI_VALUE_DEC: case UI_PAGE_PREV:  dir = -1; break;
         case UI_NAV_RIGHT: case UI_RIGHT: case UI_VALUE_INC: case UI_PAGE_NEXT: dir = 1; break;
         case UI_NAV_UP: return true;                                            // (nowhere further)
-        case UI_NAV_DOWN: case UI_DOWN: case UI_LATCH: case UI_SELECT: {
-            ui->view_sel = false;
+        case UI_NAV_DOWN:
+            if (synth_ui_shows_seq(ui)) { ui->view_sel = false; ui->cog_sel = true; return true; }
+            // fall through
+        case UI_DOWN: case UI_LATCH: case UI_SELECT: {
+            ui->view_sel = ui->cog_sel = false;
             int first;
             if (synth_ui_view_pages(ui, rack, synth_ui_view(ui, rack), &first) <= 1) handle_event(ui, params, seq, rack, UI_NAV_DOWN);
             return true;
         }
         case UI_BACK:
-            ui->view_sel = false;
+            ui->view_sel = ui->cog_sel = false;
             if (!synth_ui_at_home(ui, rack)) synth_ui_go_home(ui, rack);
             return true;
-        default: ui->view_sel = false; return false;                           // anything else: as from the page selector
+        default: ui->view_sel = ui->cog_sel = false; return false;                           // anything else: as from the page selector
     }
-    ui->view_sel = false;
+    ui->view_sel = ui->cog_sel = false;
     view_t v = synth_ui_view(ui, rack);
     do v = (view_t)((v + dir + VIEW_COUNT) % VIEW_COUNT); while (v == VIEW_EDIT || v == VIEW_RACK);   // (no EDIT view; the map has no header to step on from: Menu, Back)
     synth_ui_view_go(ui, rack, v);
@@ -968,13 +1092,23 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
     return true;
 }
 
+ui_cog_t ui_cog_event(synth_ui_t *ui, ui_event_t e) {
+    switch (e) {
+        case UI_LATCH: case UI_SELECT: return UI_COG_OPEN;
+        case UI_NAV_UP: case UI_NAV_LEFT: case UI_UP: case UI_LEFT:         ui->cog_sel = false; ui->view_sel = true; return UI_COG_TAKEN;
+        case UI_NAV_DOWN: case UI_NAV_RIGHT: case UI_DOWN: case UI_RIGHT:   ui->cog_sel = false; return UI_COG_TAKEN;
+        case UI_VALUE_INC: case UI_VALUE_DEC:                               return UI_COG_TAKEN;
+        default:                                                            ui->cog_sel = false; return UI_COG_NOT;
+    }
+}
+
 static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     if (e == UI_PLAY) { seq_set_running(seq, !seq->running); return false; }
     if (ui->in_rack) {                                           // a screen with no header (the RACK tab): the focus is always on it
         const ui_ctx_t ctx = {ui, rack, 0, params, seq};
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
         if (s->no_header) {
-            ui->view_sel = false;
+            ui->view_sel = ui->cog_sel = false;
             if (e == UI_ROW_TOP && !ui->rack_menu) ui->latched = false;
             if (ui->row < 1 || (e == UI_ROW_TOP && !ui->rack_menu)) ui->row = screen_first_row(s, &ctx);
             if (e == UI_ROW_TOP) return false;
@@ -982,11 +1116,22 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     }
     if (e == UI_ROW_TOP) {                                       // to the page selector, then the view selector
         ui->view_sel = ui->row == 0 && !ui->view_sel;
-        ui->row = 0; ui->latched = false;
+        ui->row = 0; ui->latched = false; ui->cog_sel = false;
         return false;
     }
+    if (ui->cog_sel && ui->row == 0 && synth_ui_shows_seq(ui)) {
+        switch (ui_cog_event(ui, e)) {
+            case UI_COG_OPEN:  synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP); return false;
+            case UI_COG_TAKEN: return false;
+            default: break;
+        }
+    }
     if (ui->view_sel && ui->row == 0 && view_sel_event(ui, params, seq, rack, e)) return false;
-    if (ui->row == 0 && e == UI_NAV_UP) { ui->view_sel = true; ui->latched = false; return false; }   // up from the page selector
+    if (ui->row == 0 && e == UI_NAV_UP) {                        // up from the page selector: the cog of a screen that has one, else the badge
+        if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else ui->view_sel = true;
+        ui->latched = false;
+        return false;
+    }
 
     if (e >= UI_JUMP_1 && e <= UI_JUMP_8) {
         const int slot = e - UI_JUMP_1;
@@ -1002,7 +1147,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         }
         if (!j->in_rack) ui_leave_menu(ui, rack);                // a main view page: as leaving the menu (the rack's edits applied)
         ui->latched = false;
-        ui->view_sel = false;
+        ui->view_sel = ui->cog_sel = false;
         ui_view_note(ui, rack);
         ui->in_rack = j->in_rack;
         if (j->in_rack) { ui->menu_tab = tab_index_of(rack, (tab_t)j->tab); ui->map_at = 0; ui->rack_menu = false; }
@@ -1017,29 +1162,9 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     // Enter: it latches a value (filled < >: then up / down step it by four, left / right by one; a push or Back releases it), flips a
     // two-state row. A push never means "right". The SEQUENCER page keeps its push (a note in / out, a tool run).
     if (!ui->in_rack) {
-        const bool seq_page = synth_ui_shows_seq(ui);
-        if (seq_page && (e == UI_NAV_UP || e == UI_NAV_DOWN || e == UI_NAV_LEFT || e == UI_NAV_RIGHT) && seq_nav(ui, seq, e)) return false;
-        if (seq_page && (e == UI_LATCH || e == UI_SELECT) && ui->row > 0) {   // the push: the tool, or the selected note added / removed
-            if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
-            if (ui->row == SEQ_ROW_COG) {                                       // the cog: SEQ SETUP (its Back: here)
-                synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
-                return false;
-            }
-            if (ui->row == SEQ_ROW_MODE) return false;                          // (the type: encoder B's)
-            if (ui->row >= SEQ_ROW_OWN) {
-                seq_own_push(ui, seq, ui->row - SEQ_ROW_OWN);
-                ui->seq_touch++;
-                return false;
-            }
-            if (ui->row == SEQ_ROW_TOOL || ui->row == SEQ_ROW_SCOPE) {
-                seq_tool_apply(seq, ui->seq_tool, ui->seq_scope, ui->cursor, ui->seq_msg, (int)sizeof ui->seq_msg);
-                if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
-            } else {
-                ui->seq_voice = seq_slot_voice(seq, ui->cursor, ui->seq_voice);
-                seq_note_toggle(seq, ui->cursor, ui->seq_voice);
-                ui->seq_touch++;
-            }
-            return false;
+        if (synth_ui_shows_seq(ui)) {
+            if (ui->row == 0) { if (e == UI_NAV_DOWN || e == UI_DOWN) { ui->row = SEQ_ROW_PIC; return false; } }
+            else if (seq_event(ui, seq, rack, e)) return false;
         }
         if (e == UI_LATCH || e == UI_SELECT) return page_enter(ui, params, seq, rack);
         if (ui->latched && ui->row > 0 && (e == UI_NAV_UP || e == UI_NAV_DOWN)) {    // latched: up / down step the value by four
@@ -1052,7 +1177,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         if (ui->latched && e == UI_BACK) { ui->latched = false; return false; }   // Back releases first
         if (e == UI_BACK && ui_page_off_ring(ui, ui->page)) {      // SEQ SETUP: back to the SEQUENCER page, on its cog
             synth_ui_go(ui, rack, SYNTH_GO_SEQ);
-            ui->row = SEQ_ROW_COG;
+            ui->row = 0; ui->cog_sel = true;
             ui_view_note(ui, rack);
             return false;
         }

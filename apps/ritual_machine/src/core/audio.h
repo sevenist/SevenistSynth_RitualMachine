@@ -34,6 +34,12 @@ void audio_set_master(const rack_t *rack);
 // sent), BEFORE audio_set_clock, so that a sequencer started with the clock plays its first step on the first beat. It plays while
 // `seq->running` and the clock runs; the motion sequencers follow it. audio_seq_pos: the step that plays, -1 while none does.
 void audio_seq_set(const seq_t *seq);
+// The Pads section's sample sequencer (seq_t with samples = 1; ADR-060 stage 3): the same pattern model, its notes are pads (the first pad
+// plus the sample) pushed as one shots. audio_sseq_set at every step like audio_seq_set; it plays while `seq->running` and the clock runs.
+void audio_sseq_set(const seq_t *seq);
+int  audio_sseq_pos(void);
+uint32_t audio_sseq_nodes(void);
+bool audio_sseq_where(int *step, int *frac, uint32_t *count);       // as audio_seq_where
 int  audio_seq_pos(void);
 uint32_t audio_seq_nodes(void);                              // the Tree (core/seq.h): the nodes that play, a bit each
 // Several patterns (core/seq.h seq_bank_t): audio_seq_queue hands over the pattern to go on to when the playing one has played all

@@ -66,6 +66,10 @@ bool Engine::init(Memory mem, int nvoices) {
     seq_taken_.store(0, std::memory_order_relaxed);
     seq_halts_.store(0, std::memory_order_relaxed);
     pseq_.clear();
+    sseq_.clear();
+    sseq_step_.store(-1, std::memory_order_relaxed);
+    sseq_nodes_.store(0, std::memory_order_relaxed);
+    sseq_where_.store(0, std::memory_order_relaxed);
     pseq_node_ = -1;
     pseq_routed_ = false;
     hosted_ = false;
@@ -383,6 +387,24 @@ bool Engine::seq_steps(int first, int count, const SeqStep *steps, bool queue) {
     return cmd_.push(c);
 }
 
+bool Engine::sseq_setup(const SeqSetup &s) {
+    Command c;
+    c.type = Cmd::SSeqSetup; c.size = sizeof s;
+    std::memcpy(c.blob, &s, sizeof s);
+    return cmd_.push(c);
+}
+
+bool Engine::sseq_steps(int first, int count, const SeqStep *steps) {
+    if (first < 0 || count < 1 || count > kSeqChunk || first + count > kSeqSteps) return false;
+    SeqChunk k;
+    k.first = static_cast<uint8_t>(first); k.count = static_cast<uint8_t>(count);
+    for (int i = 0; i < count; i++) k.step[i] = steps[i];
+    Command c;
+    c.type = Cmd::SSeqSteps; c.size = sizeof k;
+    std::memcpy(c.blob, &k, sizeof k);
+    return cmd_.push(c);
+}
+
 bool Engine::pseq_setup(const SeqSetup &s, int node) {
     Command c;
     c.type = Cmd::PadSeqSetup; c.node = static_cast<uint8_t>(node); c.size = sizeof s;
@@ -461,7 +483,7 @@ void Engine::set_clock(bool running, int mbpm) {
 void Engine::apply(const Command &c) {
     switch (c.type) {
     case Cmd::Transport:
-        if (c.node && !tr_.running) { tr_.beat_q32 = 0; seq_.rewind(); pseq_.rewind(); }   // a start: bar 1, beat 1 (the sequencers' first step)
+        if (c.node && !tr_.running) { tr_.beat_q32 = 0; seq_.rewind(); pseq_.rewind(); sseq_.rewind(); }   // a start: bar 1, beat 1 (the sequencers' first step)
         set_clock(c.node != 0, c.value * 1000);
         click_on_ = c.idx != 0;
         if (!click_on_) click_env_ = 0;
@@ -478,6 +500,8 @@ void Engine::apply(const Command &c) {
     }
     case Cmd::SeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); seq_.setup(s); break; }
     case Cmd::SeqSteps: { SeqChunk k; std::memcpy(&k, c.blob, sizeof k); seq_.chunk(k); break; }
+    case Cmd::SSeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); sseq_.setup(s); break; }
+    case Cmd::SSeqSteps: { SeqChunk k; std::memcpy(&k, c.blob, sizeof k); sseq_.chunk(k); break; }
     case Cmd::SeqRecord: seq_.record_pass(c.value, c.idx != 0); break;
     case Cmd::PadSeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); pseq_.setup(s); pseq_node_ = c.node; break; }
     case Cmd::PadSeqHits: { PadHitChunk k; std::memcpy(&k, c.blob, sizeof k); pseq_.chunk(k); break; }
@@ -737,6 +761,25 @@ void Engine::play_clock(bool running, int mbpm, uint64_t beat_q32) {
     hosted_ = true;
 }
 
+void Engine::pad_events(const PadSeqEvent *ev, int n) {
+    const Plan *pp = n ? active_.load(std::memory_order_acquire) : nullptr;
+    if (pseq_routed_) {                                                      // a group per module: the hits to Module::hit
+        Module *to[kPadSeqGroups] = {};
+        for (int k = 0; pp && k < pp->n_nodes; k++)
+            for (int g = 0; g < kPadSeqGroups; g++)
+                if (pseq_route_[g] >= 0 && pp->node_id[k] == pseq_route_[g]) to[g] = pp->inst(k, 0);
+        for (int i = 0; pp && i < n; i++) {
+            Module *const m = to[(ev[i].pad / 8) % kPadSeqGroups];
+            if (m) m->hit(ev[i].pad % 8, ev[i].level, ev[i].release != 0);
+        }
+    } else {
+        Module *pads = nullptr;
+        for (int k = 0; pp && k < pp->n_nodes && !pads; k++) if (pp->node_id[k] == pseq_node_) pads = pp->inst(k, 0);
+        if (pads && std::strcmp(pads->info().name, "Pads") != 0) pads = nullptr;     // (another graph was loaded since: that id is not the pads player)
+        for (int i = 0; pads && i < n; i++) pads->set_blob(&ev[i], sizeof ev[i]);
+    }
+}
+
 SC_HOT void Engine::render(q15 *l, q15 *r) {
     take_posted();
     {                                                                            // the step sequencer: its notes of this block, like played ones
@@ -751,25 +794,27 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
                          (static_cast<uint64_t>(seq_.step()) << 8) | (seq_.frac() >> 8), std::memory_order_relaxed);
     }
 
+    {                                                                            // the sample sequencer: its notes are pad pushes
+        SeqEvent ev[kSeqEvents];
+        const int n = sseq_.advance(tr_, kBlock, ev, kSeqEvents);
+        PadSeqEvent pe[kSeqEvents];
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            const int pad = ev[i].note - 1;
+            if (pad < 0 || pad >= kPadSeqGroups * 8) continue;
+            pe[m++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(ev[i].vel >> 3), static_cast<uint8_t>(ev[i].on ? 0 : 1)};
+        }
+        pad_events(pe, m);
+        sseq_step_.store(sseq_.step(), std::memory_order_relaxed);
+        sseq_nodes_.store(sseq_.nodes(), std::memory_order_relaxed);
+        sseq_where_.store(sseq_.step() < 0 ? 0 : (1ull << 63) | (static_cast<uint64_t>(sseq_.count()) << 16) |
+                          (static_cast<uint64_t>(sseq_.step()) << 8) | (sseq_.frac() >> 8), std::memory_order_relaxed);
+    }
+
     {                                                                            // the pads' sequencer: its pushes of this block, to the Pads module
         PadSeqEvent ev[kPadSeqEvents];
         const int n = pseq_.advance(tr_, kBlock, ev, kPadSeqEvents);
-        const Plan *pp = n ? active_.load(std::memory_order_acquire) : nullptr;
-        if (pseq_routed_) {                                                      // a group per module: the hits to Module::hit
-            Module *to[kPadSeqGroups] = {};
-            for (int k = 0; pp && k < pp->n_nodes; k++)
-                for (int g = 0; g < kPadSeqGroups; g++)
-                    if (pseq_route_[g] >= 0 && pp->node_id[k] == pseq_route_[g]) to[g] = pp->inst(k, 0);
-            for (int i = 0; pp && i < n; i++) {
-                Module *const m = to[(ev[i].pad / 8) % kPadSeqGroups];
-                if (m) m->hit(ev[i].pad % 8, ev[i].level, ev[i].release != 0);
-            }
-        } else {
-            Module *pads = nullptr;
-            for (int k = 0; pp && k < pp->n_nodes && !pads; k++) if (pp->node_id[k] == pseq_node_) pads = pp->inst(k, 0);
-            if (pads && std::strcmp(pads->info().name, "Pads") != 0) pads = nullptr;     // (another graph was loaded since: that id is not the pads player)
-            for (int i = 0; pads && i < n; i++) pads->set_blob(&ev[i], sizeof ev[i]);
-        }
+        pad_events(ev, n);
         const int st = pseq_.step();
         pseq_step_.store(st, std::memory_order_relaxed);
         pseq_taken_.store(pseq_.taken(), std::memory_order_relaxed);

@@ -82,6 +82,18 @@ public:
         *frac = static_cast<int>(w & 0xFF); *step = static_cast<int>((w >> 8) & 0xFF); *count = static_cast<uint32_t>(w >> 16);
         return true;
     }
+    // [CONTROL] the sample sequencer (the Pads section's: a Sequencer whose notes push pads): note n is pad n - 1 of the Pads module the pads'
+    // sequencer plays to (pseq_setup gives it), its velocity the push's level, a note's end the pad let go. Same clock and run as the others.
+    bool sseq_setup(const SeqSetup &s);
+    bool sseq_steps(int first, int count, const SeqStep *steps);
+    int sseq_step() const { return sseq_step_.load(std::memory_order_relaxed); }
+    uint32_t sseq_nodes() const { return sseq_nodes_.load(std::memory_order_relaxed); }
+    bool sseq_where(int *step, int *frac, uint32_t *count) const {      // as seq_where
+        const uint64_t w = sseq_where_.load(std::memory_order_relaxed);
+        if (!(w >> 63)) return false;
+        *frac = static_cast<int>(w & 0xFF); *step = static_cast<int>((w >> 8) & 0xFF); *count = static_cast<uint32_t>(w >> 16);
+        return true;
+    }
     int seq_step() const { return seq_step_.load(std::memory_order_relaxed); }             // [any thread] the step that plays, -1 = none
     uint32_t seq_nodes() const { return seq_nodes_.load(std::memory_order_relaxed); }      // [any thread] SEQ_MODE_TREE: the nodes that play, a bit each
     // [any thread] the same with how far into the step it is (0..255) and how many steps played before it; false = none plays
@@ -188,6 +200,11 @@ private:
     std::atomic<uint32_t> seq_nodes_{0};
     std::atomic<uint32_t> seq_taken_{0};
     std::atomic<uint32_t> seq_halts_{0};
+    Sequencer sseq_;                                    // audio thread: the sample sequencer
+    std::atomic<int> sseq_step_{-1};
+    std::atomic<uint32_t> sseq_nodes_{0};
+    std::atomic<uint64_t> sseq_where_{0};
+    void pad_events(const PadSeqEvent *ev, int n);      // [AUDIO] to the Pads module (or the routed ones)
     PadSequencer pseq_;                                 // audio thread
     int pseq_node_ = -1;                                // the Pads module its events go to
     bool pseq_routed_ = false;                          // ... or the modules of pseq_route_, one per group (audio thread)

@@ -18,7 +18,9 @@ TEST(views_the_selector_above_the_page_selector_steps_through_every_view) {
     CHECK(on_tab(TAB_RACK) && ui_app.ui.row >= 1 && !ui_app.ui.view_sel);
     ev_tap(MENU);
     ui_app.ui.row = 0;
-    ev_tap(CTL_JOY_UP);                                                 // up from the page selector: the view selector
+    ev_tap(CTL_JOY_UP);                                                 // up from the page selector: SEQUENCER's cog first (ADR-063)
+    CHECK(ui_app.ui.cog_sel && !ui_app.ui.view_sel);
+    ev_tap(CTL_JOY_UP);                                                 // then the view selector
     CHECK(ui_app.ui.view_sel && ui_app.ui.row == 0);
     ev_tap(CTL_JOY_UP);                                                 // nowhere further
     CHECK(ui_app.ui.view_sel);

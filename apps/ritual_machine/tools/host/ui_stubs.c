@@ -193,6 +193,18 @@ void audio_set_clock(int b, int r) { ui_stub_clock_bpm = b; ui_stub_clock_run = 
 seq_t ui_stub_seq;
 int ui_stub_seq_sets, ui_stub_seq_pos = -1;
 void audio_seq_set(const seq_t *q) { ui_stub_seq = *q; ui_stub_seq_sets++; }
+seq_t ui_stub_sseq;                                    // the sample sequencer as the engine was last given it
+int ui_stub_sseq_sets, ui_stub_sseq_pos = -1;
+void audio_sseq_set(const seq_t *q) { ui_stub_sseq = *q; ui_stub_sseq_sets++; }
+int  audio_sseq_pos(void) { return ui_stub_sseq.running && ui_stub_clock_run ? ui_stub_sseq_pos : -1; }
+uint32_t audio_sseq_nodes(void) { return 0; }
+int ui_stub_sseq_frac;
+uint32_t ui_stub_sseq_count;
+bool audio_sseq_where(int *step, int *frac, uint32_t *count) {
+    if (audio_sseq_pos() < 0) return false;
+    *step = ui_stub_sseq_pos; *frac = ui_stub_sseq_frac; *count = ui_stub_sseq_count;
+    return true;
+}
 int  audio_seq_pos(void) { return ui_stub_seq.running && ui_stub_clock_run ? ui_stub_seq_pos : -1; }
 uint32_t ui_stub_seq_nodes;                  // the Tree's nodes that "play"
 uint32_t audio_seq_nodes(void) { return ui_stub_seq_nodes; }

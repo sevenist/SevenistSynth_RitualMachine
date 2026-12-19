@@ -6,6 +6,7 @@
 //   ui_input.c   what events do: row editing, menu tabs, knobs, macros, synth_ui_handle()
 //   ui_graphs.c  the small pictures of the graph box (waveform, envelope, filter response, effect sketches...): functions of (display, box, values)
 //   ui_draw.c    the screens: header, parameter lists, the hand-drawn screens, synth_ui_draw()
+#include "core/ui_theme.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "u8g2.h"
@@ -44,17 +45,34 @@ typedef struct {
 
 #define GLOBAL_PAGE 255
 
-// The SEQUENCER page's rows (handle_seq, draw_seq; ADR-042 decisions 25-28): the values on its info lines that encoder A picks for
-// encoder B: the selected note and its step's values, then the quick edit tools: Tool picks one, On its scope (core/seq.h). The
-// joystick picks the step and the note of its chord (ui->cursor, ui->seq_voice: seq_nav), its push adds / removes that note or,
-// on Tool / On, runs the tool. Then the bottom line's cog (a push: SEQ SETUP, whose Back comes back to it; the user, 2026-12-05) and
-// the sequencer's type (core/seq.h seq_mode_t). Every type but Poly has a line of its own under that one (SEQ_ROW_OWN ..): its settings
-// (seq_own_param), the Tree's: what is done with the selected node (SEQ_TREE_*).
-enum { SEQ_ROW_NOTE = 1, SEQ_ROW_LEN, SEQ_ROW_VEL, SEQ_ROW_PROB, SEQ_ROW_RATCHET, SEQ_ROW_TOOL, SEQ_ROW_SCOPE, SEQ_ROW_COG, SEQ_ROW_MODE,
-       SEQ_ROWS = SEQ_ROW_MODE, SEQ_ROW_OWN };
-enum { SEQ_TREE_ADD, SEQ_TREE_ROLL, SEQ_TREE_BACK, SEQ_TREE_BACK_PROB, SEQ_TREE_DEL, SEQ_TREE_ROWS };
-int seq_own_rows(int mode);                        // how many the type has on that line
-int seq_own_param(int mode, int i);                // ... the i-th one's seq_param_id_t, -1 in a Tree
+// The SEQUENCER page (seq_event, draw_seq; ADR-060: navigated as the rack map). Its rows: the picture, where the joystick walks the steps and
+// the notes of a chord (ui->cursor, ui->seq_voice: seq_nav), and the cog under it (a push: SEQ SETUP, whose Back comes back to it).
+enum { SEQ_ROW_PIC = 1, SEQ_ROWS = SEQ_ROW_PIC };
+// What is open over the picture (ui->seq_open), ui->seq_item its line: nothing; a push's menu on the step; the edit tools (line 0 their scope,
+// then seq_tool_t + 1); the step's page (seq_field_t).
+enum { SEQ_WALK, SEQ_MENU, SEQ_TOOLS, SEQ_EDIT, SEQ_SETUP };      // (SETUP: the type and its settings as a list, the sample sequencer's: it has no SEQ SETUP page)
+enum { SQM_EDIT, SQM_NOTE, SQM_ADD_NODE, SQM_COPY, SQM_PASTE, SQM_CLEAR, SQM_DEL_NODE, SQM_TOOLS, SQM_SETUP, SQM_COUNT };
+int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]);                       // the menu's lines for the type, and how many
+const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item);
+typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_COUNT } seq_field_t;
+static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
+// The field on line `item` of the step's page (a wall's bounciness and width come after its note).
+static inline int seq_field_at(const seq_t *q, int item) {
+    static const uint8_t wall[SQF_EVERY + 3] = {SQF_NOTE, SQF_BOUNCE, SQF_WIDTH, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY};
+    return q->how.mode == SEQ_MODE_BOUNCE ? wall[item < SQF_EVERY + 3 ? item : 0] : item;
+}
+// The SEQUENCER page for another sequencer than the synth's (the Pads section's samples, scr_pads.c): an event on it (false: not the page's, a
+// Back that closes nothing), and its drawing. ui->cursor, ->row, ->seq_open, ->seq_item, ->seq_voice are its view: the caller lends them.
+bool seq_page_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e);
+bool seq_page_knob(synth_ui_t *ui, seq_t *seq, int k, int value);
+void seq_page_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q);
+ui_colour_t seq_accent(const seq_t *q);                 // the type's colour (ui_seq.c)
+// The header of the SEQUENCER's screens on a colour screen: a panel (begin, before what it holds: returns what end puts back), the view's
+// badge filled in the type's colour (over ui_view_badge).
+uint8_t seq_header_begin(u8g2_t *g, gui_rect_t header);
+void    seq_header_badge(u8g2_t *g, gui_rect_t header, int badge_w, view_t v, ui_colour_t acc);
+void    seq_header_end(u8g2_t *g, uint8_t was);
+const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char *val, int n);   // its label; val: its value
 // SEQ SETUP: a page of the main view behind the SEQUENCER page's cog, not in the SEQ view's ring (left / right, the page list).
 bool ui_page_off_ring(const synth_ui_t *ui, int idx);
 // The PATTERNS page's rows (handle_seq_pat): the pattern that plays (while it runs: the one that follows it), the chain on / off, its
@@ -135,6 +153,14 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack);    // remembers where the
 int  ui_view_badge(u8g2_t *g, int x, int y, int h, view_t v, bool focused);
 // A cog (the map's corner, the SEQUENCER page, a node page: the screen's settings behind it), dim, or filled when `on`.
 void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on);
+/* A screen's settings (ADR-063): behind the rack's cog, in the header after the view's badge and what says where one is. A screen that
+ * gets settings draws ui_header_cog there, gives it the focus going up (before the view's badge) and hands ui_cog_event its events. */
+#define UI_HEAD_COG_W 11
+// The header's cog. `on`: it has the focus, or the header around it is inverted; else it lies on `under`. Returns its width.
+int ui_header_cog(u8g2_t *g, int x, int y, int h, bool on, ui_colour_t under);
+typedef enum { UI_COG_NOT, UI_COG_TAKEN, UI_COG_OPEN } ui_cog_t;
+// An event while the cog has the focus. Left / up: the view's badge; right / down: off it again; a push: UI_COG_OPEN. Not taken: the screen's own.
+ui_cog_t ui_cog_event(synth_ui_t *ui, ui_event_t e);
 void ui_header_title(u8g2_t *g, gui_rect_t room, const char *title, bool arrows);
 
 /* ---- ui_input.c ---- */

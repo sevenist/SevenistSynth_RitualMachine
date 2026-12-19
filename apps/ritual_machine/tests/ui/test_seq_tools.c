@@ -1,6 +1,7 @@
-// The SEQUENCER page's quick edit tools (core/seq.h seq_tool_apply: the Tool row, a push runs it) and its column knobs, which set the
+// The SEQUENCER page's quick edit tools (core/seq.h seq_tool_apply: Tools in the step's menu, a push runs one) and its column knobs, which set the
 // cursor's step once they have moved (SEQ_KNOB_HYST).
 #include "ui_test.h"
+#include "core/keyboard.h"
 
 extern seq_t ui_stub_seq;                    // tools/host/ui_stubs.c: the pattern the app handed to the engine last
 
@@ -14,11 +15,9 @@ static bool open_page(const char *title) {
     return false;
 }
 
-static void row_turn(int row, int detents) { ui_app.ui.row = row; ev_turn(CTL_ENC_B, detents); }
-
-static void tool(int which, int scope) {                                 // the Tool row: pick, then a push
-    ui_app.ui.seq_tool = (uint8_t)which; ui_app.ui.seq_scope = (uint8_t)scope;
-    ui_app.ui.row = SEQ_ROW_TOOL;
+static void tool(int which, int scope) {                                 // the tools, open on that one: a push runs it
+    ui_app.ui.seq_scope = (uint8_t)scope;
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = (uint8_t)(which + 1);
     ev_tap(CTL_JOY_SW);
 }
 
@@ -27,9 +26,8 @@ TEST(seq_tools_copy_paste_clear_and_undo) {
     CHECK(open_page("SEQUENCER"));
     seq_t *q = &ui_app.seq;
     const seq_t demo = *q;
-    row_turn(SEQ_ROW_TOOL, 2);                                           // the row picks the tool, the next one its scope
-    CHECK_EQ(ui_app.ui.seq_tool, SQT_CLEAR);
-    row_turn(SEQ_ROW_SCOPE, -1);
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0;   // their first line: the scope
+    ev_turn(CTL_ENC_B, -1);
     CHECK_EQ(ui_app.ui.seq_scope, SQS_ALL);
     CHECK(!memcmp(q->step, demo.step, sizeof demo.step));                // picking changes nothing
     // a step: copy 0, paste on 1
@@ -170,7 +168,7 @@ TEST(seq_knobs_set_the_step_once_they_have_moved) {
     ev_knob(KNOB(2), 512);
     const int vel = q->step[0].vel;
     // the cursor moves to another step: the knob must move again before it writes there
-    ui_app.ui.row = SEQ_ROW_NOTE;
+    ui_app.ui.row = SEQ_ROW_PIC;
     for (int i = 0; i < 3; i++) ev_tap(CTL_JOY_RIGHT);
     CHECK_EQ(ui_app.ui.cursor, 3);
     const seq_step_t s3 = q->step[3];
@@ -208,4 +206,53 @@ TEST(seq_knobs_set_the_step_once_they_have_moved) {
     ev_knob(KNOB(2), 512 - SEQ_KNOB_HYST - 6);
     CHECK(!memcmp(&q->step[3], &kept, sizeof kept));
     CHECK_EQ(ui_stub_seq.step[3].prob, 50);                              // the engine's sequencer has what the knobs wrote
+}
+
+TEST(seq_step_length_goes_under_a_step_and_a_step_has_a_condition) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    q->step[0].len = 2;
+    CHECK(seq_adjust_len(q, 0, -1)); CHECK_EQ(q->step[0].len, 1); CHECK_EQ(q->step[0].gate, 0);
+    CHECK(seq_adjust_len(q, 0, -1)); CHECK_EQ(q->step[0].gate, 3);
+    CHECK(seq_adjust_len(q, 0, -1)); CHECK(seq_adjust_len(q, 0, -1)); CHECK_EQ(q->step[0].gate, 1);
+    CHECK(!seq_adjust_len(q, 0, -1));
+    seq_set_norm(q, 0, 0, SQK_LEN, 0.0f);                               // the knob: whole steps
+    CHECK_EQ(q->step[0].gate, 0);
+    CHECK(!seq_adjust_every(q, 0, -1));
+    CHECK(seq_adjust_every(q, 0, 1)); CHECK_EQ(q->step[0].every, 1);
+    // both go into the pattern's file and come back
+    static seq_pattern_t p, back;
+    static char text[STORAGE_FILE_MAX];
+    q->step[0].gate = 2; q->step[0].ratchet = 3; q->step[0].every = 9;
+    q->step[2].len = 1; q->step[2].gate = 1;
+    seq_pattern_get(q, &p);
+    CHECK(seq_pattern_to_text(&p, text, sizeof text) > 0);
+    CHECK(seq_pattern_from_text(&back, text));
+    CHECK_EQ(back.step[0].gate, 2); CHECK_EQ(back.step[0].ratchet, 3); CHECK_EQ(back.step[0].every, 9);
+    CHECK_EQ(back.step[2].gate, 1); CHECK_EQ(back.step[2].len, 1);
+}
+
+TEST(seq_pitches_stay_in_the_keyboards_scale) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    const scl_keys_t was = *keyboard();
+    keyboard_set((scl_keys_t){1, 0, 0, 0});                              // C major, in key
+    q->step[0].note[0] = 60;
+    CHECK(seq_adjust_note(q, 0, 0, 1)); CHECK_EQ(q->step[0].note[0], 62);
+    CHECK(seq_adjust_note(q, 0, 0, -1)); CHECK(seq_adjust_note(q, 0, 0, -1)); CHECK_EQ(q->step[0].note[0], 59);
+    q->last_note = 61;                                                  // a new note: the nearest in key
+    seq_step_clear(&q->step[1]);
+    seq_note_toggle(q, 1, 0); CHECK_EQ(q->step[1].note[0], 60);
+    for (int i = 0; i <= 40; i++) {                                     // the knob
+        seq_set_norm(q, 1, 0, SQK_NOTE, (float)i / 40.0f);
+        if (q->step[1].note[0]) CHECK(scl_in_key(keyboard(), q->step[1].note[0]));
+    }
+    char msg[32];
+    seq_tool_apply(q, SQT_RND_NOTE, SQS_ALL, 0, msg, sizeof msg);
+    for (int k = 0; k < q->steps; k++)
+        for (int v = 0; v < SEQ_CHORD; v++) if (q->step[k].note[v]) CHECK(scl_in_key(keyboard(), q->step[k].note[v]));
+    keyboard_set((scl_keys_t){1, 0, 1, 0});                              // the keyboard chromatic: every semitone
+    q->step[0].note[0] = 60;
+    CHECK(seq_adjust_note(q, 0, 0, 1)); CHECK_EQ(q->step[0].note[0], 61);
+    keyboard_set(was);
 }

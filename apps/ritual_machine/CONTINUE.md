@@ -11,7 +11,10 @@ are the ADRs.
 ### Next
 
 - [ ] **Try on the board: Strings at zoom 1** (2026-12-17): the voices' boxes with their values, as in the plugin (from: user)
-- [ ] **The sequencer types' navigation** (ADR-057): the user proposes it for each type; then Chords and Classic (a rework).
+- [ ] **The sequencers** (the user, 2026-12-17; ADR-060, three stages): 1. the navigation as on the rack map, one home for each setting (done); 2. short gates, play every N passes,
+  notes snapped to the scale (done, not heard on the board); 3. a sample sequencer in Pads (7 samples, one type for all, one shot; done, not heard on the board). Then Chords and Classic (ADR-057) (from: user)
+- [ ] **The sequencers' new pictures** (ADR-061, 2026-12-18; done, not seen on the board): Poly roll / lanes, Euclid ring + color (isorhythm), Snake path, Tree outline. (from: user)
+- [ ] **Bounce, in Chess's place** (ADR-062, 2026-12-18; done, not seen or heard on the board): a ball in a box, a wall a note, width and bounciness a wall, every hit on a step. To try: is Cross / Angle enough to steer it, are the labels readable at 16 walls (from: user)
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 

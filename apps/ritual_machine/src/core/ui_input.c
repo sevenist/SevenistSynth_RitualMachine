@@ -1095,7 +1095,7 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
 ui_cog_t ui_cog_event(synth_ui_t *ui, ui_event_t e) {
     switch (e) {
         case UI_LATCH: case UI_SELECT: return UI_COG_OPEN;
-        case UI_NAV_UP: case UI_NAV_LEFT: case UI_UP: case UI_LEFT:         ui->cog_sel = false; ui->view_sel = true; return UI_COG_TAKEN;
+        case UI_NAV_UP: case UI_NAV_LEFT: case UI_UP: case UI_LEFT:         ui->cog_sel = ui->hdr_sec != NULL; ui->view_sel = !ui->hdr_sec; return UI_COG_TAKEN;
         case UI_NAV_DOWN: case UI_NAV_RIGHT: case UI_DOWN: case UI_RIGHT:   ui->cog_sel = false; return UI_COG_TAKEN;
         case UI_VALUE_INC: case UI_VALUE_DEC:                               return UI_COG_TAKEN;
         default:                                                            ui->cog_sel = false; return UI_COG_NOT;
@@ -1127,7 +1127,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         }
     }
     if (e == UI_ROW_TOP) {                                       // to the page selector, then the view selector
-        ui->view_sel = ui->row == 0 && !ui->view_sel;
+        ui->view_sel = !ui->hdr_sec && ui->row == 0 && !ui->view_sel;
         ui->row = 0; ui->latched = false; ui->cog_sel = false;
         return false;
     }
@@ -1140,7 +1140,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     }
     if (ui->view_sel && ui->row == 0 && view_sel_event(ui, params, seq, rack, e)) return false;
     if (ui->row == 0 && e == UI_NAV_UP) {                        // up from the page selector: the cog of a screen that has one, else the badge
-        if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else ui->view_sel = true;
+        if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else if (!ui->hdr_sec) ui->view_sel = true;
         ui->latched = false;
         return false;
     }

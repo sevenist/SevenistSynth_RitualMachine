@@ -35,6 +35,7 @@ typedef struct {
 
 void         sections_default(sec_map_t *m);                                       // the factory map
 sec_target_t sections_resolve(const sec_map_t *m, sec_t s, int key, int layer);    // never TGT_INHERIT
+const char  *sections_tab(sec_target_t t);                                         // its name on a header tab (6 letters at most)
 int          sections_of(sec_target_t t);                                          // the section a target lives in (sec_t), -1: none
 sec_target_t sections_home(sec_t s);                                               // the section's first screen
 const char  *sections_name(sec_t s);                                               // "SYNTH", "PADS", "PERFORM"

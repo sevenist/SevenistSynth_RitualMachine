@@ -210,6 +210,12 @@ typedef struct {
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
+    // The sections' header (HWV2, ADR-064; set by the app, hdr_sec NULL: the header without it): a line of tabs, what F1..F4 open in the
+    // section on show, above the header, whose badge then names the section and takes no focus.
+    const char *hdr_sec;                        // the badge: "SYN", "PAD", "PRF", "SET"
+    const char *hdr_tab[4];                     // F1..F4
+    int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
+    uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
     // MODIFIERS tab (scr_mods.c): the layer and the control shown; learn_req = a Learn button was pressed (the app closes the menu and sets
     // learn_wait: the next push on a page row assigns that row's parameter to learn_layer + learn_ctl, or, with learn_macro >= 0, adds it to
     // that macro as a destination: the MACROS tab's Learn)
@@ -403,6 +409,10 @@ int  ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui);
 int  ui_marks_w(u8g2_t *g, const synth_ui_t *ui);
 void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui);
 #define UI_MARKS_H 11                                         // ... and their height
+// The sections' line of tabs (HWV2), at the top of the screen. ui_tabs_h: its height, 0 without sections.
+#define UI_TABS_H 10
+int  ui_tabs_h(const synth_ui_t *ui);
+void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui);
 bool synth_ui_set_volume(synth_ui_t *ui, rack_t *rack, int value);                                              // master volume
 // Macros. macro: knob `knob` (a slot as for knob_target) plays macro k (every destination, no catch); macro_row: col knob row 1..4 plays it
 // with the catch on its first destination; macro_step: an encoder, n steps of every destination.

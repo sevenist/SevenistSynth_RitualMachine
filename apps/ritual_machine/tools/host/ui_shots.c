@@ -150,6 +150,21 @@ int main(int argc, char **argv) {
     }
     go(SYNTH_GO_SEQ_SETUP); shot("seq_setup_tree");
 
+    // HWV2's sections (app_sections.c): the line of tabs and the section's badge, on the screens the F keys open
+    static const char *const sec_shot[SEC_COUNT][4] = {
+        {"sec_synth_map", "sec_synth_sound", "sec_synth_seq", "sec_synth_patterns"},
+        {"sec_pads_grid", "sec_pads_fx", "sec_pads_steps", "sec_pads_ppat"},
+        {"sec_perform_macros", "sec_perform_joy", NULL, NULL}};
+    seq_mode_set(&app.seq, SEQ_MODE_LIST);
+    seq_init(&app.seq);
+    app.sections = true;
+    for (int s = 0; s < SEC_COUNT; s++) {
+        app.in.shift = true; app_sections_key(&app, s); app.in.shift = false;       // Shift + F: the section
+        for (int k = 0; k < 4 && sec_shot[s][k]; k++) { app_sections_key(&app, k); idle(); shot(sec_shot[s][k]); }
+    }
+    app.in.shift = true; app_sections_key(&app, 0); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_synth_presets");
+    app.in.shift = true; app_sections_key(&app, 1); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_pads_files");
+
     printf("%d screens in %s\n", n_shots, out_dir);
     return 0;
 }

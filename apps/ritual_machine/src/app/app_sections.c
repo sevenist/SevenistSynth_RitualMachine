@@ -126,9 +126,19 @@ void app_sections_settings(app_t *app) {
     app->dirty = true;
 }
 
-// Every step: the screen on show is where its section's Shift + F goes back to.
+// Every step and before a frame: the screen on show is where its section's Shift + F goes back to; the header's tabs and badge.
 void app_sections_note(app_t *app) {
+    static const char *const badge[SEC_COUNT] = {"SYN", "PAD", "PRF"};
+    synth_ui_t *ui = &app->ui;
     const sec_t s = section_now(app);
     const sec_target_t t = screen_now(app);
     if (t != TGT_NONE && sections_of(t) == (int)s) app->sec_screen[s] = (uint8_t)t;
+    ui->hdr_sec = !ui->br_open && ui->in_rack && synth_ui_view(ui, &app->rack) == VIEW_SETUP ? "SET" : badge[s];
+    ui->hdr_colour = (uint8_t)s;
+    ui->hdr_tab_on = -1;
+    for (int k = 0; k < SEC_FKEYS; k++) {
+        const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_PLAIN);
+        ui->hdr_tab[k] = sections_tab(key);
+        if (key == t && t != TGT_NONE) ui->hdr_tab_on = (int8_t)k;
+    }
 }

@@ -18,19 +18,21 @@ are the ADRs.
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### The new navigation on the real HWV2 (handoff 2026-12-19; step 1 of 3 on branch `nav-sections`)
+### The new navigation on the real HWV2 (handoff 2026-12-19; step 1 of 3 done on branch `nav-sections`)
 
-- [x] **Step 1: the sections** (2026-12-19; `core/sections.c`, `app/app_sections.c`, `tests/ui/test_sections.c`; 401 UI tests; not committed,
-  firmware not built, not tried on the board). Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before
-  (`hwv1-final` tags the last commit before). Left of step 1: the two-line header. Step 2: the sound and kit pages (K1-K4). Step 3: the key
-  map editor, the 16-key layouts on encoder A's click, the jump slots removed (the KEYS tab still shows a layout's F row, unused here).
+- [x] **Step 1: the sections and the two-line header** (2026-12-19; ADR-064; `core/sections.c`, `app/app_sections.c`,
+  `tests/ui/test_sections.c`; 403 UI tests; the sections `cfe15a8`, then the header; firmware not built, not tried on the board).
+  Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before (`hwv1-final` tags the last commit before).
+  Step 2: the sound and kit pages (K1-K4). Step 3: the key map editor, the 16-key layouts on encoder A's click, the jump slots removed
+  (the KEYS tab still shows a layout's F row, unused here).
   To confirm: PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern.
+- Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.
 - [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
   - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
   - `docs/nav_demo.html`: the behaviour as tried (`FACTORY`: the key assignments; `SOUNDS` / `KITS`: the pages).
   - Proposed, not confirmed: the factory key assignments (pages on Mod+F1..F3, the kit's in PADS), 8 values a page (the knobs take the
     half under the cursor), Mod+push to add a value.
-  - Open: Mod+Back (settings of the screen, or previous screen), header A or B, what HWV1 gets (it cannot run this layout).
+  - Open: Mod+Back (settings of the screen, built; or previous screen), what HWV1 gets (it cannot run this layout).
   - Cost noted in the proposal: the view badge, title focus, cog focus and view selector go; UI.md 15.1 R4, R7, R9 rewritten, and the
     header navigation's tests.
 - **`apps/usb_keyboard`**: HWV2 as a USB keyboard, its LEDs set over serial, to try the UI in the demo without building the synth

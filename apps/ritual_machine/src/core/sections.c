@@ -42,3 +42,16 @@ int sections_of(sec_target_t t) {
 sec_target_t sections_home(sec_t s) { return s == SEC_PADS ? TGT_GRID : s == SEC_PERFORM ? TGT_MACROS : TGT_MAP; }
 
 const char *sections_name(sec_t s) { return s == SEC_PADS ? "PADS" : s == SEC_PERFORM ? "PERFORM" : "SYNTH"; }
+
+const char *sections_tab(sec_target_t t) {
+    static const char *const s[TGT_COUNT] = {
+        "-", "-", "SYNTH", "PADS", "PERF",
+        "MAP", "SOUND", "SEQ", "PAT",
+        "GRID", "FX", "STEPS", "PPAT",
+        "MACRO", "JOY",
+        "PRE", "FILES",
+        "PG1", "PG2", "PG3", "KP1", "KP2", "KP3",
+        "KB1", "KB2", "KB3", "KB4", "KB>",
+    };
+    return (unsigned)t < TGT_COUNT ? s[t] : "-";
+}

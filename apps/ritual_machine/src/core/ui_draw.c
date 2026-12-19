@@ -223,10 +223,12 @@ static ui_colour_t tab_accent(tab_t t) {
     }
 }
 
-void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
+static void draw_screen(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
     gui_style_t style;
     const int content_h = u8g2_GetDisplayHeight(g) - (ui_legend_shown(ui, rack, false) ? ui_legend_h(g) : 0);   // the knob legend's zone: the app draws it
     gui_style_init(&style, u8g2_GetDisplayWidth(g), content_h);
+    const int tabs = ui_tabs_h(ui);                                         // (the sections' tabs: everything below them)
+    style.graph.y += tabs; style.graph.h -= tabs;
     const gui_style_t *st = &style;
     page_t pg;
     char val[24];
@@ -236,6 +238,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
 
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), content_h), st->margin);
+    gui_take_top(&screen, tabs);
     int row_h = gui_row_h(g, st);
     if (ui->in_rack) {                                                     // a screen with no top bar (the RACK tab): the battery and the marks in the corner
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
@@ -265,8 +268,9 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     ui_ink(g, UC_TEXT);
     if (title_focus) { u8g2_DrawBox(g, header.x, header.y, header.w, header.h); u8g2_SetDrawColor(g, 0); }
     const uint8_t was = panel ? seq_header_begin(g, header) : 0;
-    const int badge = ui_view_badge(g, header.x, header.y, header.h, view, ui->row == 0 && ui->view_sel);
-    if (panel && !ui->view_sel) seq_header_badge(g, header, badge, view, ui_accent());
+    const int badge = ui->hdr_sec ? ui_section_badge(g, header.x, header.y, header.h, ui, title_focus)
+                                  : ui_view_badge(g, header.x, header.y, header.h, view, ui->row == 0 && ui->view_sel);
+    if (panel && !ui->view_sel && !ui->hdr_sec) seq_header_badge(g, header, badge, view, ui_accent());
     int first;
     const int n_pages = synth_ui_view_pages(ui, rack, view, &first);
     int x = header.x + badge + 2;
@@ -314,6 +318,11 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     ui_ink(g, ui_accent());
     ui_page_picture(g, st, box, ui, p, seq, rack, &pg);
     ui_ink(g, UC_TEXT);
+}
+
+void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
+    draw_screen(ui, p, seq, rack, g);
+    ui_tabs_draw(g, ui);                                                   // (last: over whatever a screen drew up there)
 }
 
 void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq,

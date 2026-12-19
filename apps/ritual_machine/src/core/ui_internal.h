@@ -151,6 +151,8 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack);    // remembers where the
 // a painted 16/view_<name> icon replaces it); returns its width. The title centred in `room` ("< TITLE >" with arrows; tighter, then
 // without them, when it does not fit; clipped to the room).
 int  ui_view_badge(u8g2_t *g, int x, int y, int h, view_t v, bool focused);
+// With the sections (ui->hdr_sec) the badge names the section instead. `inverted`: it lies on the focused (filled) header. Returns its width.
+int  ui_section_badge(u8g2_t *g, int x, int y, int h, const synth_ui_t *ui, bool inverted);
 // A cog (the map's corner, the SEQUENCER page, a node page: the screen's settings behind it), dim, or filled when `on`.
 void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on);
 /* A screen's settings (ADR-063): behind the rack's cog, in the header after the view's badge and what says where one is. A screen that

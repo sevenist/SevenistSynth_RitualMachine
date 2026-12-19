@@ -13,7 +13,7 @@
 
 static int br_up(const synth_ui_t *ui) { return ui->br_dir[0] ? 1 : 0; }                  // the ".." row
 static int br_count(const synth_ui_t *ui) { return ui->br_total + br_up(ui); }
-static int br_rows(void) { return clampi((DISPLAY_HEIGHT - GUI_BAR_H - BR_WAVE_H - 4) / BR_ROW_H, 2, BROWSE_PAGE); }   // 10 on 128 px
+static int br_rows(const synth_ui_t *ui) { return clampi((DISPLAY_HEIGHT - ui_tabs_h(ui) - GUI_BAR_H - BR_WAVE_H - 4) / BR_ROW_H, 2, BROWSE_PAGE); }   // 10 on 128 px
 
 static bool br_presets(const synth_ui_t *ui) { return ui->br_open == BROWSE_PRESET; }
 
@@ -43,7 +43,7 @@ static void br_load(synth_ui_t *ui) {                                           
 }
 
 static void br_move(synth_ui_t *ui, int row, uint32_t now) {
-    const int count = br_count(ui), rows = br_rows();
+    const int count = br_count(ui), rows = br_rows(ui);
     if (row >= count) row = count - 1;
     if (row < 0) row = 0;
     int first = ui->br_first;
@@ -124,8 +124,8 @@ void browse_ui_event(synth_ui_t *ui, ui_event_t e, uint32_t now) {
     switch (e) {
         case UI_UP: case UI_NAV_UP: case UI_VALUE_DEC:     br_move(ui, ui->br_cur - 1, now); break;
         case UI_DOWN: case UI_NAV_DOWN: case UI_VALUE_INC: br_move(ui, ui->br_cur + 1, now); break;
-        case UI_PAGE_PREV: br_move(ui, ui->br_cur - br_rows(), now); break;
-        case UI_PAGE_NEXT: br_move(ui, ui->br_cur + br_rows(), now); break;
+        case UI_PAGE_PREV: br_move(ui, ui->br_cur - br_rows(ui), now); break;
+        case UI_PAGE_NEXT: br_move(ui, ui->br_cur + br_rows(ui), now); break;
         case UI_NAV_LEFT: case UI_LEFT: br_parent(ui, now); break;
         case UI_NAV_RIGHT: case UI_RIGHT: br_enter(ui, now); break;                       // (a sample: only a push chooses it)
         case UI_LATCH: case UI_SELECT: {
@@ -146,6 +146,7 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     ui_clear(g);
     gui_begin(g, st);
     gui_rect_t screen = gui_inset(gui_screen(g), st->margin);
+    gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
@@ -188,7 +189,7 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
                                        ui->br_state == BR_SHOWN ? "not converted yet" : "cannot be read");
     }
 
-    const int rows = br_rows(), y0 = box.y + box.h + 2;
+    const int rows = br_rows(ui), y0 = box.y + box.h + 2;
     for (int i = 0; i < rows; i++) {
         const int row = ui->br_first + i;
         const audio_dir_entry_t *en = br_entry(ui, row);
@@ -206,4 +207,5 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
         u8g2_SetMaxClipWindow(g);
         u8g2_SetDrawColor(g, 1);
     }
+    ui_tabs_draw(g, ui);
 }

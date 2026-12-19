@@ -1842,3 +1842,17 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **A new screen with settings** uses `ui_header_cog` and `ui_cog_event` (`core/ui_internal.h`) and adds no field, menu line or row of its own for them. (The step's "<Type>..." menu line stays, a second way.)
 
 **Consequences.** Down past a sequencer's picture now does nothing; the cog is two pushes of the joystick up from the top. On HWV1's one-line strip the type and step show while the focus is in the header. Rule R24 in UI.md 15.1.
+
+### ADR-064: Sections with their own F keys, and a two-line header (user choices of 2026-12-19; HWV2; step 1 of the new navigation)
+
+**Context.** `docs/NAV_PROPOSAL.md`, tried in `docs/nav_demo.html`. What a key opened depended on what had been visited before, Synth or Pads was a hidden state, and there were four ways to move around.
+
+**Decision** (the user: "No key depends on what was visited before"):
+- **Three sections**, SYNTH, PADS, PERFORM. F1-F4 open the current section's screens; Shift+F1..F3 change section, back onto the screen it was left on.
+- **A key map**, global then overridden per section (`core/sections.c`); a screen's section is read from the screen, not from a history (`app/app_sections.c`).
+- **B1 / B2 / B3 = Mod / Shift / Back**; Shift+Back the menu, Mod+Back the screen's settings, Mod+Play stops the latched notes and the pads.
+- **The header has two lines**: the section's F1-F4 as tabs, the one on show filled in the section's colour; then the header as before, its badge naming the section (SET on a setup tab). A screen without a header (the map, a module's page) gets the tabs only.
+- **No view selector** (my choice): the badge takes no focus, the tabs do its work. The title's and the cog's focus stay.
+- **Only on the HWV2 board map** (`app->sections`); HWV1 and the simulator are as before.
+
+**Consequences.** Every screen is 10 px shorter: a map that just fitted now scrolls to follow the cursor, long lists show a row less. PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern. UI.md 15.1 R4, R7, R9 still describe the old navigation, to be rewritten when step 3 is in. Sound and kit pages (step 2) and the key map editor (step 3) are not built: the user's layouts' F row and buttons are ignored meanwhile.

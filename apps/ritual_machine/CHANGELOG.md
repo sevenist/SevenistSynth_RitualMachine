@@ -2,6 +2,14 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-19: sections, and F keys that always open the same screen (HWV2; ADR-064, step 1)
+
+- **Three sections: SYNTH, PADS, PERFORM.** F1-F4 open the section's screens (SYNTH: map, sound, sequencer, patterns; PADS: grid, FX, steps, pattern settings; PERFORM: macros, joystick). Shift+F1..F3 change section, onto the screen you left; Shift+F4: presets, or the sample files.
+- **B1 = Mod, B2 = Shift, B3 = Back** (they were Menu, Back, Shift). Shift+Back: the menu. Mod+Back: the screen's settings. Mod+Play: stop every latched note and pad.
+- **A line of tabs at the top** says what F1-F4 open here, the one on show filled; the badge under it names the section.
+- Not built yet: the sound and kit pages (Mod+F1..F3 say so) and the key map editor. The KEYS tab's F row and buttons are ignored meanwhile.
+- HWV1 and the simulator are as before. Checked by the UI tests and on screenshots, not on the board.
+
 ## 2026-12-18: the types' notes came back wrong from the card
 
 - **Fixed:** after a restart, a note of Euclid, Snake, Chess / Bounce or Tree could come back with extra notes in it (heard, not shown) and another velocity, chance or ratchet, taken from the next saved line. Poly was not affected. It dates from 2026-12-12.

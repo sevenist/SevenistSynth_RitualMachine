@@ -224,6 +224,7 @@ void app_draw_frame(app_t *app) {
         app->ui.layer_held = (int8_t)app_active_layer(app);             // (the layers act in both sections)
         app->ui.now_ms = audio_millis();                                  // (the map's animation)
         app->ui.rec_mark = (uint8_t)rec_mark(app);
+        if (app->sections) app_sections_note(app);                       // (the header's tabs)
         if (app->ui.br_open) browse_ui_draw(&app->ui, g);
         else {
             const bool pads_screen = in_pads(app) && !app->ui.in_rack;   // (a synth tab over the pads: the synth's screen)

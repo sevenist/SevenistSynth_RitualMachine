@@ -925,7 +925,7 @@ bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
         }
     }
     if (e == UI_NAV_UP && at_top(ui)) {                     // up from the top: the cog of a screen that has one, else the view's badge
-        if (pads_ui_has_cog(ui)) ui->cog_sel = true; else ui->view_sel = true;
+        if (pads_ui_has_cog(ui)) ui->cog_sel = true; else if (!ui->hdr_sec) ui->view_sel = true;
         ui->pad_latched = ui->fx_latched = false;
         return false;
     }
@@ -988,7 +988,7 @@ static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool o
     u8g2_SetDrawColor(g, 1);
 }
 
-void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm) {
+static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm) {
     gui_style_t style;
     const int content_h = u8g2_GetDisplayHeight(g) - (ui_legend_shown(ui, rack, true) ? ui_legend_h(g) : 0);    // the knob legend's zone: the app draws it
     gui_style_init(&style, u8g2_GetDisplayWidth(g), content_h);
@@ -997,6 +997,7 @@ void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t 
     gui_begin(g, st);
     if (!ui->pads) return;
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), content_h), st->margin);
+    gui_take_top(&screen, ui_tabs_h(ui));                                   // (the sections' tabs: everything below them)
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
     char t[40], l[8];
@@ -1033,8 +1034,9 @@ void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t 
     // the right of the grid
     const bool panel = samples && ui_colour(g);
     const uint8_t was = panel ? seq_header_begin(g, header) : 0;
-    const int badge = ui_view_badge(g, header.x, header.y, header.h, pads_ui_view(ui), ui->view_sel);
-    if (panel && !ui->view_sel) seq_header_badge(g, header, badge, pads_ui_view(ui), seq_accent(ui->sseq));
+    const int badge = ui->hdr_sec ? ui_section_badge(g, header.x, header.y, header.h, ui, head_focus)
+                                  : ui_view_badge(g, header.x, header.y, header.h, pads_ui_view(ui), ui->view_sel);
+    if (panel && !ui->view_sel && !ui->hdr_sec) seq_header_badge(g, header, badge, pads_ui_view(ui), seq_accent(ui->sseq));
     const int vx = header.x + badge + 2;
     const int ty = gui_text_center(g, header, "B").y;
     char bt[8];
@@ -1095,4 +1097,9 @@ void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t 
         const int pad = ui->pad_bank * PADS_PER_BANK + i;
         draw_cell(g, gui_grid_cell(screen, 4, 4, i, 0), i, &ui->pads->pad[pad], (playing >> pad) & 1, i == ui->pad_cur);
     }
+}
+
+void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm) {
+    draw_pads(ui, rack, g, playing, bpm);
+    if (ui->pads) ui_tabs_draw(g, ui);
 }

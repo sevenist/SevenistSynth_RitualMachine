@@ -269,6 +269,8 @@ static void draw_seq_ring(u8g2_t *g, const gui_style_t *st, gui_rect_t box, cons
     if (r < 10) r = 10;
     int rd = 314 * r / 100 / len - 1;                                     // half a slot's room on the ring
     rd = rd > 5 ? 5 : rd < 1 ? 1 : rd;
+    const int room = ring.h / 2 - rd - font_h - 1;                        // (a low box: the names above and below stay off their dots)
+    if (r > room && room >= 10) r = room;
     const bool playing = q->running && q->pos >= 0;
     const int play = playing && q->nodes < (uint32_t)len ? (int)q->nodes : -1;
     int off = 0;                                                          // which note hit 0 of this round takes

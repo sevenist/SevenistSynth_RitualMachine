@@ -184,7 +184,7 @@ void app_autosave(app_t *app, uint32_t now);                        // every ste
 /* ---------------- app_sections.c (HWV2: app->sections) ---------------- */
 void app_sections_key(app_t *app, int key);          // F1..F4 (key 0..3), with the modifiers held
 void app_sections_settings(app_t *app);              // Mod + Back
-void app_sections_note(app_t *app);                  // every step: the section's screen on show is remembered
+void app_sections_note(app_t *app);                  // every step and frame: the section's screen on show is remembered; the header
 
 /* ---------------- app_preset.c ---------------- */
 

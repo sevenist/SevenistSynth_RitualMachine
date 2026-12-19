@@ -1,5 +1,6 @@
 // The sections on HWV2 (core/sections.h, app/app_sections.c): F1..F4 per section, B1 / B2 / B3 = Mod / Shift / Back.
 #include "ui_test.h"
+#include "app/app_internal.h"
 
 extern int ui_stub_key_cols;
 
@@ -108,4 +109,38 @@ TEST(sections_off_the_layouts_keys_and_buttons_are_as_before) {
     ui_fresh();                                                                // (every control, 8 columns: no sections)
     CHECK(!ui_app.sections);
     ev_press(CTL_BTN_3); CHECK(ui_app.in.shift); ev_release(CTL_BTN_3);        // B3 = Shift in the layout
+}
+
+TEST(sections_header_tabs_say_what_the_f_keys_open) {
+    hwv2();
+    ev_tap(F(1));
+    CHECK(!strcmp(ui_app.ui.hdr_sec, "SYN"));
+    CHECK(!strcmp(ui_app.ui.hdr_tab[0], "MAP"));
+    CHECK_EQ(ui_app.ui.hdr_tab_on, 1);
+    ev_tap(F(3)); CHECK_EQ(ui_app.ui.hdr_tab_on, 3);
+    shift_f(1);
+    CHECK(!strcmp(ui_app.ui.hdr_sec, "PAD"));
+    CHECK(!strcmp(ui_app.ui.hdr_tab[0], "GRID"));
+    CHECK_EQ(ui_app.ui.hdr_tab_on, 0);
+    shift_f(2);
+    CHECK(!strcmp(ui_app.ui.hdr_sec, "PRF"));
+    CHECK(!strcmp(ui_app.ui.hdr_tab[0], "MACRO"));
+    CHECK_EQ(ui_app.ui.hdr_tab_on, 0);
+    shift_f(0); shift_f(3);                                                    // the presets: no F key's screen
+    CHECK_EQ(ui_app.ui.hdr_tab_on, -1);
+    done();
+}
+
+TEST(sections_up_never_reaches_a_view_selector) {
+    hwv2();
+    for (int k = 0; k < 4; k++) {
+        ev_tap(F(k));
+        for (int i = 0; i < 12; i++) { synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_NAV_UP); CHECK(!ui_app.ui.view_sel); }
+    }
+    shift_f(1);
+    for (int k = 0; k < 4; k++) {
+        ev_tap(F(k));
+        for (int i = 0; i < 20; i++) { app_pads_event(&ui_app, UI_NAV_UP); CHECK(!ui_app.ui.view_sel); }
+    }
+    done();
 }

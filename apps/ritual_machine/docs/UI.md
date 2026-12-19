@@ -1049,6 +1049,9 @@ From the repo root unless said otherwise.
   modifier is held (`ui->layer_held`). The synth's pages also show their place ("3/22") at the left. On a screen with
   no header (the RACK tab) the same marks are in the corner (`ui_marks_draw`; `ui_marks_w` their width, left free by the node page's
   title; the map moves its first layer down when a tile would be under the battery: `g_top`).
+- **The sections' header** (HWV2, ADR-064): `ui_tabs_draw`, a `UI_TABS_H` line at the top of every screen (`ui_tabs_h`: 0 without
+  sections), and `ui_section_badge` in the view badge's place. `app_sections_note` fills `ui->hdr_*`; a screen takes the tabs off its
+  area first. Screenshots: the `sec_*` shots of `tools/host/build_ui_shots.ps1`.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 

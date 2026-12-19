@@ -18,6 +18,20 @@ are the ADRs.
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
+### The new navigation on the real HWV2 (handoff, 2026-12-19; no firmware code yet)
+
+- [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
+  - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
+  - `docs/nav_demo.html`: the behaviour as tried (`FACTORY`: the key assignments; `SOUNDS` / `KITS`: the pages).
+  - Proposed, not confirmed: the factory key assignments (pages on Mod+F1..F3, the kit's in PADS), 8 values a page (the knobs take the
+    half under the cursor), Mod+push to add a value.
+  - Open: Mod+Back (settings of the screen, or previous screen), header A or B, what HWV1 gets (it cannot run this layout).
+  - Cost noted in the proposal: the view badge, title focus, cog focus and view selector go; UI.md 15.1 R4, R7, R9 rewritten, and the
+    header navigation's tests.
+- **`apps/usb_keyboard`**: HWV2 as a USB keyboard, its LEDs set over serial, to try the UI in the demo without building the synth
+  (its README). Built 2026-12-19 21:15; not reported yet whether the LEDs work on the board. It takes the synth's slot:
+  `pwsh -File upload.ps1` puts the synth back. The online copy of the demo has the 16 keys and knobs, not the LEDs.
+
 ### The modular routing (the user's priority of 2026-12-01: done, on `main`)
 
 - [x] **The design round** (2026-12-01): **ADR-054, free routing** (docs/DESIGN.md). The user's choices: a free graph (no rows, no MIX

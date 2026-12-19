@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ritual Machine navigation demo</title>
+<meta name="claude:search" content="A clickable mock of a small synth and groovebox with a 128 by 160 screen, two encoders, a joystick, mode keys and three modifier buttons. Try a proposed menu navigation with the mouse or keyboard, remap keys globally or per section, give each sound and pad kit three pages for the knobs, switch between variants and count the presses each task takes. A UI prototype, no sound.">
+<style>
+/* layout: the screen on the left, the board's controls on the right, variants above, tasks below */
+:root{color-scheme:dark;--bg:#0f1115;--case:#181c23;--key:#252b35;--edge:#39414f;--text:#e8ecf2;--dim:#8a93a3;--accent:#ffb020;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:18px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.opts label{display:flex;gap:6px;align-items:center;color:var(--dim)}
+select,button{font:inherit;color:var(--text);background:var(--key);border:1px solid var(--edge);border-radius:6px;padding:5px 10px}
+button{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button:active{background:var(--edge)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent)}
+.device{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;background:var(--case);border:1px solid var(--edge);border-radius:14px;padding:16px}
+canvas{width:min(384px,100%);aspect-ratio:4/5;image-rendering:pixelated;background:#000;border:6px solid #000;border-radius:6px;align-self:flex-start}
+.board{display:flex;flex-direction:column;gap:14px;width:min(320px,100%)}
+.lbl{font:11px var(--mono);color:var(--dim);text-align:center}
+.enc{display:flex;gap:4px;justify-content:center}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.keys button{height:36px;padding:0;font:12px var(--mono)}
+.keys button.f{height:42px;border-bottom:3px solid var(--edge)}
+.keys button.f.on{border-bottom-color:var(--accent);color:var(--accent)}
+.knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.knobs input{width:100%;margin:0;accent-color:var(--accent)}
+.knobs div{font:11px var(--mono);color:var(--dim);text-align:center;white-space:pre;overflow:hidden}
+.knobs div.page{color:var(--accent)}
+.keys button.hit{background:var(--accent);color:#000}
+.joy{display:grid;grid-template-columns:repeat(3,40px);gap:4px}
+.joy button{height:34px;padding:0}
+.mods button{min-width:66px;font:12px var(--mono)}
+.mods button.held{background:var(--accent);color:#000;border-color:var(--accent)}
+.box{border:1px solid var(--edge);border-radius:10px;padding:12px 16px}
+.box h2{font-size:14px;margin:0 0 8px}
+#task{min-height:22px;color:var(--accent)}
+#log{font:12px var(--mono);color:var(--dim);white-space:pre-line;min-height:60px}
+kbd{font:12px var(--mono);border:1px solid var(--edge);border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Ritual Machine navigation demo</h1>
+<div class="row opts">
+<label>Header <select id="oH"><option value="A">A: mode tabs, 2 lines</option><option value="B">B: 1 line</option></select></label>
+<label>Mod+Back <select id="oB"><option value="cog">settings of the screen</option><option value="prev">previous screen</option></select></label>
+<label>A key returns to <select id="oR"><option value="left">where you left</option><option value="top">the screen's top</option></select></label>
+<label>Knobs <select id="oK"><option value="catch">catch the value</option><option value="direct">set it at once</option></select></label>
+<label>Screen <select id="oM"><option value="c">colour</option><option value="m">one colour</option></select></label>
+<button id="bLeds">Connect board LEDs</button><span id="ledState" class="lbl"></span>
+</div>
+
+<div class="device">
+<canvas id="lcd" width="128" height="160" aria-label="device screen"></canvas>
+<div class="board">
+  <div class="row" style="justify-content:space-between">
+    <div><div class="enc"><button data-a="ea-">&#9666;</button><button data-a="eap">push</button><button data-a="ea+">&#9656;</button></div><div class="lbl">ENC A: click = layout</div></div>
+    <div><div class="enc"><button data-a="eb-">&#9666;</button><button data-a="push">push</button><button data-a="eb+">&#9656;</button></div><div class="lbl">ENC B: value</div></div>
+  </div>
+  <div class="row" style="justify-content:center">
+    <div class="joy"><span></span><button data-a="up">&#9650;</button><span></span><button data-a="left">&#9664;</button><button data-a="push">&#9679;</button><button data-a="right">&#9654;</button><span></span><button data-a="down">&#9660;</button><span></span></div>
+  </div>
+  <div class="knobs"><label><input type="range" id="kn0" min="0" max="100" aria-label="knob K1"><div id="kl0"></div></label><label><input type="range" id="kn1" min="0" max="100" aria-label="knob K2"><div id="kl1"></div></label><label><input type="range" id="kn2" min="0" max="100" aria-label="knob K3"><div id="kl2"></div></label><label><input type="range" id="kn3" min="0" max="100" aria-label="knob K4"><div id="kl3"></div></label></div>
+  <div class="keys" id="keys"></div>
+  <div class="row mods" style="justify-content:flex-end">
+    <button data-a="play">PLAY</button><button id="bMod" data-a="mod">B1 Mod</button><button id="bShift" data-a="shift">B2 Shift</button><button data-a="back">B3 Back</button>
+  </div>
+</div>
+</div>
+
+<div class="box">
+<h2>How it works now</h2>
+<div><b>Sections:</b> <kbd>Shift</kbd>+F1 SYNTH, F2 PADS, F3 PERFORM. F1-F4 then show that section's screens.</div>
+<div><b>Pages:</b> <kbd>Mod</kbd>+F1, F2, F3 open the three pages of the current sound; in PADS, of the current kit. A sound or a kit brings its own when loaded (kit: PADS grid, <kbd>Mod</kbd>+Back).</div>
+<div><b>Knobs:</b> K1-K4 are macros 1-4; on a page they drive its values instead (the four in the half where the cursor is). <kbd>&lt;</kbd> <kbd>&gt;</kbd> says which way to turn to catch.</div>
+<div><b>Fill a page:</b> <kbd>Mod</kbd>+push on any value, or "+ add" on the page. <kbd>Mod</kbd>+push on the page moves or removes.</div>
+<div><b>16 keys:</b> click encoder A to cycle notes, pads, steps (those the section has on).</div>
+<div><b>Key map:</b> <kbd>Shift</kbd>+Back, "Key map": F1-F4 and the encoder A click, for ALL or one section.</div>
+<div style="margin-top:8px"><button id="wipe">Reset my keys and pages</button></div>
+</div>
+
+<div class="box">
+<h2>Tasks</h2>
+<div class="row" id="tasks"></div>
+<div id="task">Pick a task, or just walk around.</div>
+<div id="log"></div>
+</div>
+
+<div class="box">
+<h2>Keyboard</h2>
+<div><kbd>&#8593;&#8595;&#8592;&#8594;</kbd> joystick &nbsp; <kbd>Enter</kbd> push &nbsp; <kbd>Q</kbd><kbd>E</kbd> encoder A, <kbd>W</kbd> its click &nbsp; <kbd>A</kbd><kbd>D</kbd> encoder B (or mouse wheel on the screen) &nbsp; <kbd>1</kbd>-<kbd>4</kbd> F1-F4 &nbsp; <kbd>Esc</kbd> back &nbsp; <kbd>Shift</kbd> B2 &nbsp; <kbd>M</kbd> B1 &nbsp; <kbd>Space</kbd> play</div>
+<div>16 keys: <kbd>6</kbd>-<kbd>9</kbd>, <kbd>Y</kbd><kbd>U</kbd><kbd>I</kbd><kbd>O</kbd>, <kbd>H</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>, <kbd>N</kbd><kbd>,</kbd><kbd>.</kbd><kbd>/</kbd> (by position, QWERTY names). The board as a USB keyboard also sends K1-K4, and shows its LEDs after "Connect board LEDs" (open this page from your own computer, not the online copy).</div>
+<div class="lbl" style="text-align:left">With the mouse, click Mod or Shift once: it holds for the next action.</div>
+</div>
+</main>
+
+<script>
+const FONT = {" ":"0000000000","!":"00005F0000","#":"147F147F14","%":"2313086462","+":"08083E0808","-":"0808080808",".":"0060600000","/":"2010080402","0":"3E5149453E","1":"00427F4000","2":"4261514946","3":"2141454B31","4":"1814127F10","5":"2745454539","6":"3C4A494930","7":"0171090503","8":"3649494936","9":"064949291E",":":"0036360000","<":"0814224100",">":"4122140800","=":"1414141414","A":"7E1111117E","B":"7F49494936","C":"3E41414122","D":"7F4141221C","E":"7F49494941","F":"7F09090901","G":"3E4149497A","H":"7F0808087F","I":"00417F4100","J":"2040413F01","K":"7F08142241","L":"7F40404040","M":"7F020C027F","N":"7F0408107F","O":"3E4141413E","P":"7F09090906","Q":"3E4151215E","R":"7F09192946","S":"4649494931","T":"01017F0101","U":"3F4040403F","V":"1F2040201F","W":"3F4038403F","X":"6314081463","Y":"0708700807","Z":"6151494543","a":"2054545478","b":"7F48444438","c":"3844444420","d":"384444487F","e":"3854545418","f":"087E090102","g":"0C5252523E","h":"7F08040478","i":"00447D4000","j":"2040443D00","k":"7F10284400","l":"00417F4000","m":"7C04180478","n":"7C08040478","o":"3844444438","p":"7C14141408","q":"081414187C","r":"7C08040408","s":"4854545420","t":"043F444020","u":"3C4040207C","v":"1C2040201C","w":"3C4030403C","x":"4428102844","y":"0C5050503C","z":"4464544C44"};
+const $ = id => document.getElementById(id);
+const g = $('lcd').getContext('2d');
+const opt = {K:'catch', H:'A', B:'cog', R:'left', M:'c'};
+const SEC = {syn:{name:'SYNTH', tab:'SYN', col:'#3DDC84'}, pad:{name:'PADS', tab:'PAD', col:'#FFB020'}, prf:{name:'PERFORM', tab:'PRF', col:'#FF4FD8'}};
+const C = {bg:'#000000', panel:'#141A24', text:'#E8ECF2', dim:'#5A6272', hi:'#2A2410', play:'#FFC800'};
+let acc = SEC.syn.col;
+const col = c => opt.M === 'm' ? (c === C.bg ? C.bg : c === C.panel || c === C.hi ? C.bg : C.text) : c;
+
+/* ---- drawing ---- */
+function box(x,y,w,h,c){ g.fillStyle = col(c); g.fillRect(x|0,y|0,w|0,h|0); }
+function frame(x,y,w,h,c){ box(x,y,w,1,c); box(x,y+h-1,w,1,c); box(x,y,1,h,c); box(x+w-1,y,1,h,c); }
+function text(x,y,t,c){ g.fillStyle = col(c || C.text); for (const ch of String(t)) { const f = FONT[ch] || FONT[' ']; for (let i=0;i<5;i++){ const v = parseInt(f.substr(i*2,2),16); for (let j=0;j<7;j++) if (v>>j&1) g.fillRect(x+i,y+j,1,1);} x+=6; } }
+const tw = t => String(t).length*6-1;
+const center = (cx,y,t,c) => text(Math.round(cx-tw(t)/2),y,t,c);
+function line(x0,y0,x1,y1,c,dot){ const n = Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1); for(let k=0;k<=n;k++) if(!dot||k%3===0) box(Math.round(x0+(x1-x0)*k/n),Math.round(y0+(y1-y0)*k/n),1,1,c); }
+function disc(x,y,r,c,hollow){ for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++){ const d=Math.hypot(i,j); if(d<=r+.3 && (!hollow||d>r-.8)) box(x+i,y+j,1,1,c);} }
+function cogIcon(x,y,c){ ['....###....','.##.###.##.','.#########.','..##...##..','###.....###','###.....###','###.....###','..##...##..','.#########.','.##.###.##.','....###....'].forEach((r,j)=>[...r].forEach((p,i)=>{ if(p==='#') box(x+i,y+j,1,1,c); })); }
+
+/* ---- the device's data ---- */
+const note = n => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12] + (Math.floor(n/12)-1);
+let D, S;
+function reset(){
+  D = { cut:4000, res:0.7, env:0, preset:'Init', type:'Modular', voices:8, glide:0, vol:80,
+        kit:'Kit A', pads:[...KITS['Kit A'].pads], bank:0, padv:{},
+        steps:[48,0,55,51,60,58,0,63,48,55,0,60,63,62,60,0], psteps:new Set([0,4,8,12]), stype:'Euclid', rate:'1/16', len:16, hits:5, swing:0,
+        macros:[42,42,0,100,50,25,0,0], joy:['Cut','Res'], leds:{idle:20,act:100}, pat:1, chain:'Off', playing:false, rec:false, ph:0, kpage:1, drive:'Soft', ppat:1, pchain:'Off', plen:16, prate:'1/16', pswing:0 };
+  S = { sec:'syn', cur:{syn:'map', pad:'grid', prf:'mac'}, stacks:{}, menu:[], layout:{},
+        prev:null, msg:'', node:1, pad:0, step:2, assign:null };
+}
+
+/* ---- the player's own settings: keys (global, then per section), layouts, pages (on the device: saved on the card) ---- */
+const T = {   // everything a key can hold; sec: the section it belongs to (none: it opens in the section you are in)
+  secS:{name:'Go SYNTH',tab:'SYN',sec:'syn'}, secP:{name:'Go PADS',tab:'PAD',sec:'pad'}, secF:{name:'Go PERFORM',tab:'PRF',sec:'prf'},
+  map:{name:'Map',tab:'MAP',sec:'syn'}, sound:{name:'Sound',tab:'SND',sec:'syn'}, seq:{name:'Sequencer',tab:'SEQ',sec:'syn'}, pat:{name:'Patterns',tab:'PAT',sec:'syn'},
+  grid:{name:'Pads',tab:'GRID',sec:'pad'}, fx:{name:'Pad FX',tab:'FX',sec:'pad'}, steps:{name:'Pad steps',tab:'STEP',sec:'pad'}, ppat:{name:'Pad patterns',tab:'PPAT',sec:'pad'},
+  mac:{name:'Macros',tab:'MAC',sec:'prf'}, joy:{name:'Joystick',tab:'JOY',sec:'prf'},
+  sp1:{name:'Sound page 1',tab:'PG1'}, sp2:{name:'Sound page 2',tab:'PG2'}, sp3:{name:'Sound page 3',tab:'PG3'},
+  kp1:{name:'Kit page 1',tab:'KP1'}, kp2:{name:'Kit page 2',tab:'KP2'}, kp3:{name:'Kit page 3',tab:'KP3'},
+  mod0:{name:'Oscillator',tab:'OSC',sec:'syn',under:'map'}, mod1:{name:'Filter',tab:'FLT',sec:'syn',under:'map'},
+  mod2:{name:'LFO',tab:'LFO',sec:'syn',under:'map'}, mod3:{name:'Delay',tab:'DLY',sec:'syn',under:'map'},
+  setup:{name:'Seq settings',tab:'SET',sec:'syn',under:'seq'}, presets:{name:'Presets',tab:'PRE',sec:'syn',under:'sound'},
+  pad:{name:'Pad edit',tab:'EDIT',sec:'pad',under:'grid'}, files:{name:'Sample files',tab:'SMP',sec:'pad',under:'grid'},
+  leds:{name:'LEDs',tab:'LED'}, learn:{name:'Learn',tab:'LRN'},
+  cycle:{name:'Next layout',tab:'LAY>'}, cycleb:{name:'Prev layout',tab:'<LAY'},
+  kb1:{name:'Keyboard 1',tab:'KB1'}, kb2:{name:'Keyboard 2',tab:'KB2'}, kb3:{name:'Keyboard 3',tab:'KB3'}, kb4:{name:'Keyboard 4',tab:'KB4'},
+  play:{name:'Play / stop',tab:'PLAY'}, none:{name:'(nothing)',tab:'-'} };
+const LAYOUTS = {notes:'NOTES', pads:'PADS', steps:'STEPS'};
+const KEYIDS = [...['','s.','m.'].flatMap(m => [1,2,3,4].map(i => m+'f'+i)), 'eap','s.eap','m.eap'];
+const FACTORY = {
+  global: { 's.f1':'secS','s.f2':'secP','s.f3':'secF','s.f4':'learn', 'm.f1':'sp1','m.f2':'sp2','m.f3':'sp3','m.f4':'kb1', eap:'cycle', 's.eap':'cycleb' },
+  sec: {
+    syn: { keys:{f1:'map',f2:'sound',f3:'seq',f4:'pat','s.f4':'presets'}, on:['notes','steps'] },
+    pad: { keys:{f1:'grid',f2:'fx',f3:'steps',f4:'ppat','s.f4':'files','m.f1':'kp1','m.f2':'kp2','m.f3':'kp3'}, on:['pads','steps'] },
+    prf: { keys:{f1:'mac',f2:'joy',f3:'sp1',f4:'kp1'}, on:['notes','pads'] } } };
+const items = ids => ids.map(id => ({id, as:'bar'}));
+const pagesOf = (a=[], b=[], c=[]) => [a,b,c].map(x => ({layout:'tiles', items:items(x)}));
+const KITS = {
+  'Kit A':{ pads:['kick','snare','hat','clap','tom','rim','bass','vox','fx1','fx2','','','','','',''], pages:[['pad.0.level','pad.1.level','pseq.swing']] },
+  'Kit B':{ pads:['kick 2','snap','ride','clap','conga','clave','sub','chop','','','','','','','',''], pages:[['pad.0.tune','pad.4.level'],['pseq.rate','pseq.swing']] },
+  '808':{ pads:['bd','sd','ch','oh','lt','mt','ht','cb','cy','ma','','','','','',''], pages:[['pad.0.level','pad.0.tune','pad.1.level','pad.2.level']] } };
+const SOUNDS = {   // the pages each factory sound comes with
+  Init:[['flt.cut','flt.res','snd.vol','seq.swing']],
+  Bass:[['flt.cut','flt.res','flt.env','snd.glide'],['seq.rate','seq.hits','seq.swing']],
+  Lead:[['flt.cut','snd.glide','snd.vol']], Pad:[['flt.cut','flt.env','snd.voices']] };
+const copy = o => JSON.parse(JSON.stringify(o));
+const freshUser = () => ({ ...copy(FACTORY), sounds:{}, kits:{} });
+let U = freshUser();
+const STORE = 'rm-nav-demo4';
+// sound pages are saved with the sound, kit pages with the pad kit
+const pages = kind => kind==='kit' ? U.kits[D.kit] ||= pagesOf(...(KITS[D.kit]?.pages || [])) : U.sounds[D.preset] ||= pagesOf(...(SOUNDS[D.preset] || []));
+const pageOf = id => /^[sk]p[123]$/.test(id) ? {kind: id[0]==='k' ? 'kit' : 'sound', n: +id[2]-1} : null;
+const pageId = (kind,n) => (kind==='kit' ? 'kp' : 'sp')+(n+1);
+const pageName = (kind,n) => T[pageId(kind,n)].name;
+const owner = id => /^(pad|pseq)\./.test(id) ? 'kit' : id.startsWith('led.') ? 'any' : 'sound';
+const kindsFor = id => owner(id)==='any' ? ['sound','kit'] : [owner(id)];
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(U)); } catch (e) {} };
+function adopt(u){
+  const map = m => m && Object.entries(m).every(([k,t]) => KEYIDS.includes(k) && T[t]);
+  if (u && map(u.global) && u.sounds && u.kits && [...Object.values(u.sounds), ...Object.values(u.kits)].every(pg => pg.length===3) && Object.keys(SEC).every(k => map(u.sec?.[k]?.keys) && u.sec[k].on?.length && u.sec[k].on.every(l => LAYOUTS[l]))) U = copy(u);
+}
+const resolve = id => U.sec[S.sec].keys[id] ?? U.global[id] ?? 'none';
+
+/* ---- views: each returns {title, cog, tabs, draw, joy, push, a, b} ---- */
+function list(title, rows, extra={}){
+  const v = {title, rows, sel:0, latched:false, top:0, ...extra};
+  v.draw = (y0) => {
+    const h = 11, vis = Math.floor((148-y0)/h);
+    v.sel = Math.min(v.sel, v.rows.length-1);
+    v.top = Math.max(Math.min(v.top, v.sel), v.sel-vis+1);
+    v.rows.slice(v.top, v.top+vis).forEach((r,i) => {
+      const k = v.top+i, y = y0+i*h, on = k===v.sel, inv = on && v.latched, val = r.get ? r.get() : (r.open ? '>' : '');
+      box(0,y,128,h-1, inv ? C.text : on ? C.hi : C.panel);
+      if (on && !inv) frame(0,y,128,h-1,C.text);
+      text(3,y+2,r.label, inv ? C.bg : C.text); text(125-tw(val),y+2,val, inv ? C.bg : C.text);
+    });
+  };
+  v.joy = (dx,dy) => {
+    if (dy) { v.latched = false; const n = v.sel+dy; if (n<0||n>=v.rows.length) return say(dy<0?'top: nothing above':'end of the list'); v.sel = n; }
+    else if (v.latched) v.b(dx);
+  };
+  v.push = () => { const r = v.rows[v.sel]; if (r.open) return open(r.open()); if (r.act) return r.act(); if (r.adj) v.latched = !v.latched; };
+  v.b = d => { const r = v.rows[v.sel]; if (r.adj) r.adj(d); if (v.saves) save(); };
+  v.modPush = () => { const r = v.rows[v.sel]; if (!r.id) return say('this row is no value');
+    open(list('ADD TO', kindsFor(r.id).flatMap(kind => pages(kind).map((pg,n) => ({label:pageName(kind,n), get:() => pg.items.length+'/8', act:() => { addValue(kind, n, r.id); back(); }}))))); };
+  return v;
+}
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
+const num = (label, o, k, step, lo, hi, fmt) => ({label, get:() => fmt ? fmt(o[k]) : o[k], adj:d => o[k] = clamp(+(o[k]+d*step).toFixed(2), lo, hi)});
+const choice = (label, o, k, vals) => ({label, get:() => o[k], adj:d => o[k] = vals[(vals.indexOf(o[k])+Math.sign(d)+vals.length*9)%vals.length]});
+const act = (label, msg) => ({label, act:() => say(msg)});
+const padData = n => D.padv[n] ||= {mode:'One shot', start:0, end:100, level:80, pan:0, tune:0, cut:100, slices:8, op:'Normalize', bus:'Dry'};
+const PADP = { mode:['Mode',['One shot','Gate','Toggle']], start:['Start',1,0,99], end:['End',1,1,100], bus:['Bus',['Dry','FX A','FX B','FX C']],
+  level:['Level',5,0,100], pan:['Pan',1,-50,50], tune:['Tune',1,-24,24], cut:['Cut',5,0,100], slices:['Slices',1,2,32] };
+const VALUES = {   // id: [the label on its own screen, the label on your page, where it lives, step or choices, min, max, format]
+  'flt.cut':['Cut','Flt Cut',()=>D,'cut',100,100,12000,x=>(x/1000).toFixed(1)+'kHz'], 'flt.res':['Res','Flt Res',()=>D,'res',.1,0,1],
+  'flt.env':['Env','Flt Env',()=>D,'env',.1,-1,1], 'flt.drive':['Drive','Flt Drive',()=>D,'drive',['Soft','Hard','Fold']],
+  'snd.engine':['Engine','Engine',()=>D,'type',['Modular','FM','Strings']], 'snd.voices':['Voices','Voices',()=>D,'voices',1,1,8],
+  'snd.glide':['Glide','Glide',()=>D,'glide',5,0,100], 'snd.vol':['Vol','Volume',()=>D,'vol',5,0,100],
+  'seq.type':['Type','Seq type',()=>D,'stype',['Poly','Euclid','Snake','Bounce','Tree']], 'seq.rate':['Rate','Rate',()=>D,'rate',['1/8','1/16','1/32']],
+  'seq.len':['Steps','Steps',()=>D,'len',1,1,32], 'seq.hits':['Hits','Hits',()=>D,'hits',1,0,16], 'seq.swing':['Swing','Swing',()=>D,'swing',5,0,50],
+  'seq.pat':['Pattern','Pattern',()=>D,'pat',1,1,16], 'seq.chain':['Chain','Chain',()=>D,'chain',['Off','On']],
+  'pseq.pat':['Pattern','Pad ptn',()=>D,'ppat',1,1,16], 'pseq.chain':['Chain','Pad chain',()=>D,'pchain',['Off','On']],
+  'pseq.len':['Steps','Pad steps',()=>D,'plen',1,1,32], 'pseq.rate':['Rate','Pad rate',()=>D,'prate',['1/8','1/16','1/32']], 'pseq.swing':['Swing','Pad swing',()=>D,'pswing',5,0,50],
+  'joy.x':['X','Joy X',()=>D.joy,0,['Cut','Res','Pitch','Vol']], 'joy.y':['Y','Joy Y',()=>D.joy,1,['Cut','Res','Pitch','Vol']],
+  'led.idle':['Idle %','LED idle',()=>D.leds,'idle',5,0,100], 'led.act':['Active %','LED act',()=>D.leds,'act',5,0,100] };
+for (let i=0;i<8;i++) VALUES['mac.'+i] = ['M'+(i+1),'Macro '+(i+1),()=>D.macros,i,1,0,100,x=>x+'%'];
+function P(id){
+  let d = VALUES[id];
+  if (!d) { const [,n,k] = id.split('.'), [lab,...r] = PADP[k]; d = [lab, 'P'+(+n+1)+' '+lab, ()=>padData(+n), k, ...r]; }
+  const [label, short, obj, key, step, lo, hi, fmt] = d, list_ = Array.isArray(step);
+  const row = list_ ? choice(label, obj(), key, step) : num(label, obj(), key, step, lo, hi, fmt);
+  const pos = () => list_ ? step.indexOf(obj()[key])/(step.length-1) : (obj()[key]-lo)/(hi-lo);
+  const set = x => obj()[key] = list_ ? step[Math.round(x*(step.length-1))] : clamp(+(lo+Math.round(x*(hi-lo)/step)*step).toFixed(2), lo, hi);
+  return Object.assign(row, {id, short, pos, set, frac: list_ ? null : pos});
+}
+
+const NODES = [['1OC','Oscillator','#3DDC84',34,38],['2FL','Filter','#A87BFF',34,66],['4LF','LFO','#FFB020',88,66],['5DL','Delay','#35C2E8',34,94],['OUT','Output','#FF5A5F',34,122]];
+function moduleView(i){
+  const n = NODES[i], vals = i===1 ? [P('flt.cut'), P('flt.res'), P('flt.env')]
+    : [P('snd.vol'), act('Type','(demo) choose the type')];
+  const v = list(n[0]+' '+n[1], vals, {tabs:['VALUES','PORTS'], tab:0, cog:() => list(n[0]+' settings',[P('flt.drive'), act('Reset all','Reset: asks first')])});
+  const ports = [act('< in 1OC','follow the cable'), act('> out 5DL','follow the cable'), act('+ modulation','pick a source')];
+  v.a = d => { v.tab = (v.tab+d+2)%2; v.rows = v.tab ? ports : vals; v.sel = 0; v.latched = false; };
+  if (i<4) v.target = 'mod'+i;
+  return v;
+}
+function mapView(){
+  return { title:'MAP', draw(){
+      [[0,1],[1,3],[3,4]].forEach(([a,b]) => line(NODES[a][3],NODES[a][4]+8,NODES[b][3],NODES[b][4]-8,C.text));
+      line(NODES[2][3]-12,NODES[2][4],NODES[1][3]+12,NODES[1][4],'#FFB020',true);
+      NODES.forEach(([id,,c,x,y],i) => { box(x-12,y-8,25,16,c); center(x,y-3,id,C.bg); if (i===S.node) { frame(x-14,y-10,29,20,C.text); frame(x-15,y-11,31,22,C.text); } });
+      text(2,138, S.node===1 ? '2FL Cut '+(D.cut/1000).toFixed(1)+'k Res '+D.res : NODES[S.node][1], C.dim);
+    },
+    joy(dx,dy){ const way = dy<0 ? [0,0,0,1,3] : dy>0 ? [1,3,3,4,4] : dx>0 ? [0,2,2,3,4] : [0,1,1,3,4]; if (way[S.node]===S.node) return say(dy<0?'top: nothing above':''); S.node = way[S.node]; },
+    push(){ if (S.node===4) return open(list('OUT',[act('Insert','(demo) pick a module')])); open(moduleView(S.node)); },
+    b(){ say('open a module to change values'); } };
+}
+const soundView = () => list('SOUND', [
+  {label:'Load', get:() => D.preset, open:presetView}, act('Save','saved'), P('snd.engine'),
+  P('snd.voices'), P('snd.glide'), P('snd.vol')]);
+const presetView = () => list('PRESETS', ['Init','Bass','Lead','Pad','Keys','Drone'].map(p => ({label:p, act:() => { D.preset = p; say('loaded '+p); back(); }})), {target:'presets'});
+
+const kitView = () => list('KITS', Object.keys(KITS).map(k => ({label:k, act:() => { D.kit = k; D.pads = [...KITS[k].pads]; D.padv = {}; say('loaded '+k); back(); }})));
+function gridView(){
+  const v = { title:'PADS', draw(y0){
+      text(2,y0+1,'BANK '+'ABCD'[D.bank], acc);
+      for (let i=0;i<16;i++){ const x=1+(i%4)*32, y=y0+11+Math.floor(i/4)*((145-y0-11)/4|0), h=((145-y0-11)/4|0)-2, on=i===S.pad;
+        box(x,y,30,h, on?C.text:C.panel); text(x+2,y+2,D.bank*16+i+1, on?C.bg:C.text); text(x+2,y+h-9,(D.bank?'':D.pads[i]).slice(0,4), on?C.bg:C.dim); } },
+    joy(dx,dy){ const x=clamp(S.pad%4+dx,0,3), y=clamp((S.pad>>2)+dy,0,3); if (y*4+x===S.pad) return say(dy<0?'top: nothing above':''); S.pad=y*4+x; },
+    a(d){ D.bank=(D.bank+d+4)%4; }, push(){ open(padView(S.pad)); }, b(){ say('open the pad to change values'); },
+    cog:() => list('KIT', [{label:'Load', get:() => D.kit, open:kitView}, act('Save','saved')]) };
+  return v;
+}
+function padView(n){
+  const tabs = ['PLAY','TONE','CHOP','EDIT'];
+  const q = k => P('pad.'+n+'.'+k), p = padData(n);
+  const rows = [ [{label:'Sample', get:() => D.pads[n]||'--', open:filesView}, q('mode'), q('start'), q('end'), q('bus')],
+    [q('level'), q('pan'), q('tune'), q('cut')],
+    [q('slices'), act('Chop to pads','chopped')], [choice('Op',p,'op',['Normalize','Reverse','Fade','Trim']), act('Apply','applied'), act('Undo','undone')] ];
+  const v = list('PAD '+(n+1), rows[0], {tabs, tab:0, target:'pad'});
+  v.a = d => { v.tab = (v.tab+d+4)%4; v.rows = rows[v.tab]; v.sel = 0; v.latched = false; };
+  return v;
+}
+const filesView = () => list('SAMPLES', ['kick','snare','hat','clap','vox','loop 1'].map(f => ({label:f, act:() => { D.pads[S.pad]=f; say(f+' on pad '+(S.pad+1)); back(); }})), {target:'files'});
+const fxView = () => list('FX CHAINS', ['Bus A','Bus B','Bus C'].map(b => ({label:b, open:() => list(b,[act('Delay','(demo) its values'), act('Reverb','(demo) its values'), act('+ module','(demo) pick')])})));
+
+const setupView = () => list(D.stype+' settings', ['type','rate','len','hits','swing'].map(k => P('seq.'+k)), {target:'setup'});
+function seqView(){
+  return { title:'SEQUENCE', sub:() => D.stype.toUpperCase(), cog:setupView, draw(y0){
+      const ph = D.playing ? D.ph%16 : -1;
+      if (D.stype==='Euclid') { const cx=64, cy=(y0+134)/2|0, r=40;
+        for (let i=0;i<16;i++){ const a=i/16*2*Math.PI-Math.PI/2, x=Math.round(cx+Math.cos(a)*r), y=Math.round(cy+Math.sin(a)*r), hit=(i*D.hits)%16<D.hits;
+          if (hit) disc(x,y,4,i===ph?C.play:acc); else disc(x,y,1,i===ph?C.play:C.dim); if (i===S.step) disc(x,y,6,C.text,true); }
+        center(cx,cy-3,D.hits+':16'); }
+      else for (let i=0;i<16;i++){ const x=2+i*7.8|0, n=D.steps[i], y=132-(n?(n-48)*4:0);
+        if (i%4===0) box(x-1,y0+2,1,132-y0,C.panel); if (n) box(x,y,6,3,acc); if (i===S.step) frame(x-1,y0+1,8,134-y0,C.text); if (i===ph) box(x+3,y0+2,1,132-y0,C.play); }
+      box(0,137,128,11,C.panel); text(2,139,String(S.step+1).padStart(2,'0')); text(24,139,D.steps[S.step]?note(D.steps[S.step]):'--'); text(56,139,'V100 '+D.rate, C.dim);
+    },
+    joy(dx,dy){ if (dx) S.step=(S.step+dx+16)%16; else say('(demo) left / right walk the steps'); },
+    b(d){ D.steps[S.step]=clamp((D.steps[S.step]||47)+Math.sign(d),48,72); },
+    a(){ say('16 steps: one page'); },
+    push(){ const i=S.step; open(list('STEP '+(i+1), [{label:'Note', get:() => D.steps[i]?note(D.steps[i]):'--', adj:d => D.steps[i]=clamp((D.steps[i]||47)+Math.sign(d),48,72)},
+      act('Velocity','100'), {label:'Clear', act:() => { D.steps[i]=0; back(); }}, {label:D.stype+'...', open:setupView}])); } };
+}
+function stepsView(){
+  let cur = 0;
+  return { title:'STEPS', sub:() => 'PAD '+(S.pad+1), cog:() => list('PATTERN '+D.ppat,['len','rate','swing'].map(k => P('pseq.'+k))),
+    draw(y0){ for (let i=0;i<16;i++){ const x=1+(i%4)*32, y=y0+4+Math.floor(i/4)*24, hit=D.psteps.has(i);
+        box(x,y,30,21, hit?acc:C.panel); text(x+3,y+3,i+1, hit?C.bg:C.dim); if (i===cur) frame(x-1,y-1,32,23,C.text); if (D.playing && D.ph%16===i) box(x+22,y+4,4,13,hit?C.bg:C.play); }
+      text(2,y0+102,'push: step on / off',C.dim); },
+    joy(dx,dy){ const x=clamp(cur%4+dx,0,3), y=clamp((cur>>2)+dy,0,3); if (y*4+x===cur) return say(dy<0?'top: nothing above':''); cur=y*4+x; },
+    push(){ D.psteps.has(cur)?D.psteps.delete(cur):D.psteps.add(cur); }, a(d){ S.pad=(S.pad+d+16)%16; }, b(){ say('(demo) step level'); } };
+}
+const patternsView = () => list('PATTERNS', [P('seq.pat'), P('seq.chain'), act('Copy','copied'), act('Clear','cleared')]);
+const ppatView = () => list('PAD PATTERNS', [P('pseq.pat'), P('pseq.chain'), act('Copy','copied'), act('Clear','cleared')]);
+const ledsView = () => list('LEDS', [P('led.idle'), P('led.act')], {target:'leds'});
+const macroView = () => list('MACROS', D.macros.map((_,i) => P('mac.'+i)));
+const joyView = () => list('JOYSTICK', [P('joy.x'), P('joy.y'), act('Learn','move a knob')]);
+const menuView = () => list('MENU', [
+  {label:'To a '+SEC[S.sec].name+' key', act:() => assignStart(S.sec)}, {label:'To a global key', act:() => assignStart('global')},
+  {label:'Key map', open:keymapView},
+  {label:'All screens', open:() => list('SCREENS', Object.keys(SCREEN).map(id => ({label:T[id].name, act:() => goScreen(id)})))},
+  ...['Keyboard','Modifiers','Global macros','LEDs','Curves','Machine','Card'].map(n => ({label:n, open:() => n==='LEDs'
+    ? ledsView() : list(n.toUpperCase(), [act('(demo) row 1',n), act('(demo) row 2',n)])}))]);
+
+function assignStart(scope){
+  const under = stack().at(-1) || root();
+  S.assign = {scope, t: T[under.target] ? under.target : S.cur[S.sec]};
+  S.menu = []; say('now press the key');
+}
+function assignKey(id){
+  const {scope, t} = S.assign; S.assign = null;
+  (scope==='global' ? U.global : U.sec[scope].keys)[id] = t; save();
+  say(scope==='global' && U.sec[S.sec].keys[id] ? SEC[S.sec].name+' has its own' : keyName(id)+' = '+T[t].name);
+}
+const keyName = id => (id.startsWith('s.')?'Sh ':id.startsWith('m.')?'Mod ':'')+(id.endsWith('eap')?'EncA':id.slice(-2).toUpperCase());
+function toggleLayout(sc, l){
+  const on = U.sec[sc].on;
+  if (on.includes(l)) { if (on.length===1) return say('one must stay on'); on.splice(on.indexOf(l),1); }
+  else U.sec[sc].on = Object.keys(LAYOUTS).filter(x => x===l || on.includes(x));
+  delete S.layout[sc]; save();
+}
+function keymapView(){
+  const scopes = ['global', ...Object.keys(SEC)];
+  const v = list('KEY MAP', [], {isKeymap:true, saves:true, tabs:['ALL','SYN','PAD','PRF'], tab:scopes.indexOf(S.sec)});
+  const build = () => {
+    const sc = scopes[v.tab], all = sc==='global', map = () => all ? U.global : U.sec[sc].keys;
+    const opts = all ? Object.keys(T) : ['', ...Object.keys(T)];
+    v.rows = KEYIDS.map(id => ({label:keyName(id),
+      get:() => map()[id] ? T[map()[id]].name : all ? '-' : '='+(U.global[id] ? T[U.global[id]].name : '-'),
+      adj:d => { const n = opts[(opts.indexOf(map()[id] || (all?'none':''))+Math.sign(d)+opts.length)%opts.length]; if (n) map()[id] = n; else delete map()[id]; }}));
+    if (!all) v.rows.push(...Object.keys(LAYOUTS).map(l => ({label:'Layout '+LAYOUTS[l], get:() => U.sec[sc].on.includes(l)?'on':'off', adj:() => toggleLayout(sc,l)})));
+    v.rows.push({label:'Factory reset', act:() => { if (all) U.global = copy(FACTORY.global); else U.sec[sc] = copy(FACTORY.sec[sc]); save(); say('factory keys'); }});
+  };
+  v.a = d => { v.tab = (v.tab+d+4)%4; v.sel = 0; v.latched = false; build(); };
+  build(); return v;
+}
+
+function addValue(kind, n, id){
+  const pg = pages(kind)[n];
+  if (pg.items.some(it => it.id===id)) return say('already on page '+(n+1));
+  if (pg.items.length>=8) return say('page '+(n+1)+' is full');
+  pg.items.push({id, as: P(id).frac ? 'bar' : 'num'}); save(); say(P(id).short+' > page '+(n+1));
+}
+function pickView(kind, n){
+  const group = (name, ids) => ({label:name, open:() => list(name.toUpperCase(), ids.map(id => ({label:P(id).short, get:() => P(id).get(), act:() => { addValue(kind,n,id); back(); back(); }})))});
+  const of = g => Object.keys(VALUES).filter(id => id.startsWith(g));
+  const pad = {label:'Pad', get:() => (S.pad+1)+' >', open:() => group('Pad '+(S.pad+1), ['level','tune','pan','cut','start','end','mode','bus'].map(k => 'pad.'+S.pad+'.'+k)).open()};
+  return list('ADD VALUE', kind==='kit' ? [pad, group('Pad seq',of('pseq')), group('LEDs',of('led'))]
+    : [group('Filter',of('flt')), group('Sound',of('snd')), group('Sequencer',of('seq')), group('Macros',of('mac')), group('Joystick',of('joy')), group('LEDs',of('led'))]);
+}
+function myView(kind, n){
+  const items = () => pages(kind)[n].items, tiles = () => pages(kind)[n].layout==='tiles';
+  const v = { title:'PAGE '+(n+1), sub:() => kind==='kit' ? D.kit : D.preset, target:pageId(kind,n), sel:0, latched:false,
+    cog:() => list('PAGE '+(n+1)+' LAYOUT', [choice('Layout',pages(kind)[n],'layout',['tiles','list']),
+      {label:'Empty the page', act:() => { pages(kind)[n].items = []; v.sel = 0; save(); back(); }}], {saves:true}),
+    draw(y0){
+      const all = items(), cells = all.length + (all.length<8 ? 1 : 0);
+      v.sel = Math.min(v.sel, cells-1);
+      for (let k=0;k<cells;k++){
+        const on = k===v.sel, inv = on && v.latched, it = all[k], r = it && P(it.id), bar = it && it.as==='bar' && r.frac;
+        const ink = inv ? C.bg : C.text, back_ = inv ? C.text : on ? C.hi : C.panel;
+        if (tiles()) { const x = (k%2)*64, y = y0+(k>>1)*30;
+          box(x,y,63,29,back_); if (on && !inv) frame(x,y,63,29,C.text);
+          if (!it) { center(x+32,y+11,'+ add',C.dim); continue; }
+          text(x+3,y+3,r.short.slice(0,10), inv ? C.bg : C.dim); text(x+3,y+13,r.get(), ink);
+          if (k>>2===v.sel>>2) text(x+43,y+13,'K'+(k%4+1)+catchArrow(k%4), inv ? C.bg : acc);
+          if (bar) { box(x+3,y+23,57,3, inv ? C.bg : C.dim); box(x+3,y+23,Math.round(57*r.frac()),3, inv ? C.dim : acc); }
+        } else { const y = y0+k*13;
+          box(0,y,128,12,back_); if (on && !inv) frame(0,y,128,12,C.text);
+          if (!it) { center(64,y+3,'+ add',C.dim); continue; }
+          if (bar) box(0,y+10,Math.round(128*r.frac()),2, inv ? C.dim : acc);
+          const val = String(r.get()); text(3,y+2,r.short,ink); text(125-tw(val),y+2,val,ink);
+          if (k>>2===v.sel>>2) text(63,y+2,'K'+(k%4+1)+catchArrow(k%4), inv ? C.bg : acc);
+        }
+      }
+    },
+    joy(dx,dy){
+      if (v.latched && dx) return v.b(dx);
+      v.latched = false;
+      const cells = items().length + (items().length<8 ? 1 : 0), w = tiles() ? 2 : 1;
+      const to = v.sel + dy*w + (tiles() ? dx : 0);
+      if (dy<0 && to<0) return say('top: nothing above');
+      v.sel = clamp(to,0,cells-1);
+    },
+    a(d){ S.cur[S.sec] = pageId(kind, (n+d+3)%3); },
+    b(d){ const it = items()[v.sel]; if (it) P(it.id).adj(d); },
+    push(){ if (!items()[v.sel]) return open(pickView(kind,n)); v.latched = !v.latched; },
+    modPush(){
+      const it = items()[v.sel]; if (!it) return open(pickView(kind,n));
+      const move = d => { const k = v.sel+d; if (k<0 || k>=items().length) return say('at the end'); items().splice(v.sel,1); items().splice(k,0,it); v.sel = k; save(); };
+      open(list(P(it.id).short.toUpperCase(), [
+        ...(P(it.id).frac ? [choice('Show as',it,'as',['bar','num'])] : []),
+        {label:'Move earlier', act:() => { move(-1); back(); }}, {label:'Move later', act:() => { move(1); back(); }},
+        {label:'Remove', act:() => { items().splice(v.sel,1); save(); back(); }}], {saves:true}));
+    } };
+  return v;
+}
+
+/* ---- navigation ---- */
+const SCREEN = { map:mapView, sound:soundView, seq:seqView, pat:patternsView, grid:gridView, fx:fxView, steps:stepsView, ppat:ppatView,
+  mac:macroView, joy:joyView, ...Object.fromEntries(['sound','kit'].flatMap(k => [0,1,2].map(n => [pageId(k,n), () => myView(k,n)]))) };
+const HOME = {syn:'map', pad:'grid', prf:'mac'};
+const roots = {};
+const root = () => { const id = S.cur[S.sec]; return roots[id] ||= SCREEN[id](); };
+const stack = () => S.stacks[S.sec+'.'+S.cur[S.sec]] ||= [];
+const view = () => S.menu.at(-1) || stack().at(-1) || root();
+const where = () => ({sec:S.sec, cur:S.cur[S.sec], stack:[...stack()], menu:[...S.menu]});
+const remember = () => S.prev = where();
+function open(v){ remember(); (S.menu.length ? S.menu : stack()).push(v); }
+function back(){ if (S.menu.length) return void S.menu.pop(); if (stack().length) return void stack().pop(); say('already at the top'); }
+function top_(sec){ S.cur[sec] = HOME[sec]; stack().length = 0; }
+function goSection(sec){
+  remember(); const here = S.sec===sec && !S.menu.length;
+  S.menu = []; S.sec = sec;
+  if (here || opt.R==='top') top_(sec);
+}
+function goScreen(id){
+  const sec = T[id].sec || S.sec, here = !S.menu.length && S.sec===sec && S.cur[sec]===id;
+  remember(); S.menu = []; S.sec = sec; S.cur[sec] = id;
+  if (here || opt.R==='top') stack().length = 0;
+}
+function goPlace(id){   // a place inside a screen, or a list on top of one
+  if (view().target===id) return say('already here');
+  if (id==='leds') { remember(); S.menu = [ledsView()]; return; }
+  const {sec, under} = T[id];
+  remember(); S.menu = []; S.sec = sec; S.cur[sec] = under; stack().length = 0;
+  stack().push(id==='setup' ? setupView() : id==='presets' ? presetView() : id==='files' ? filesView() : id==='pad' ? padView(S.pad) : moduleView(+id[3]));
+}
+const active = () => U.sec[S.sec].on;
+const layout = () => S.layout[S.sec] || active()[0];
+function setLayout(l){ S.layout[S.sec] = l; say('16 keys: '+LAYOUTS[l]); }
+function cycleLayout(d){ const a = active(), i = a.indexOf(layout()); setLayout(a[(i+d+a.length)%a.length]); }
+function run(t){   // what a key holds
+  if (t.startsWith('sec')) return goSection(T[t].sec);
+  if (SCREEN[t]) return goScreen(t);
+  if (t==='cycle' || t==='cycleb') return cycleLayout(t==='cycle' ? 1 : -1);
+  if (t.startsWith('kb')) { D.kpage = +t[2]; return say('keyboard page '+t[2]); }
+  if (t==='learn') return say('learn: move a knob');
+  if (t==='play') { D.playing = !D.playing; return; }
+  if (t==='none') return say('nothing on this key');
+  goPlace(t);
+}
+function key16(k){
+  const l = layout();
+  if (l==='pads') { S.pad = k; say('pad '+(k+1)+' '+(D.pads[k]||'')); }
+  else if (l==='steps' && S.sec==='pad') { D.psteps.has(k) ? D.psteps.delete(k) : D.psteps.add(k); say('pad step '+(k+1)); }
+  else if (l==='steps') { D.steps[k] = D.steps[k] ? 0 : 48; say('step '+(k+1)+(D.steps[k]?' on':' off')); }
+  else say('note '+note(48+k+12*(D.kpage-1)));
+  flash(k);
+}
+function onKey(t){   // is this what the screen shows?
+  if (S.menu.length) return false;
+  if (t.startsWith('sec')) return S.sec===T[t].sec;
+  if (SCREEN[t]) return S.cur[S.sec]===t;
+  return view().target===t;
+}
+const hasCog = () => !!view().cog;
+function modBack(){
+  if (opt.B==='prev') {
+    if (!S.prev) return say('no previous screen');
+    const now = where(), p = S.prev; S.sec = p.sec; S.cur[p.sec] = p.cur; stack().splice(0, Infinity, ...p.stack); S.menu = p.menu; S.prev = now; return;
+  }
+  const v = view(); if (v.isCog) return back(); if (!v.cog) return say('no settings here');
+  const s = v.cog(); s.isCog = true; open(s);
+}
+
+/* ---- knobs: macros 1-4, or the values of the page on show ---- */
+const knob = [0,1,2,3].map(() => ({pos:0, id:null, at:null, caught:false}));
+const onPage = () => !S.menu.length && !!pageOf(S.cur[S.sec]);
+function knobTarget(i){
+  if (!onPage()) return P('mac.'+i);
+  const {kind, n} = pageOf(S.cur[S.sec]), bank = (roots[S.cur[S.sec]]?.sel || 0) >> 2, it = pages(kind)[n].items[bank*4+i];
+  return it ? P(it.id) : null;
+}
+function sync(i){   // the knob's job or the value changed under it: is it still on the value?
+  const k = knob[i], t = knobTarget(i), id = t && t.id, at = t && t.pos();
+  if (k.id!==id || k.at!==at) { k.id = id; k.at = at; k.caught = !!t && Math.abs(k.pos-at)<.03; }
+  return t;
+}
+const catchArrow = i => { const t = sync(i); return !t || knob[i].caught || opt.K==='direct' ? '' : knob[i].pos < t.pos() ? '>' : '<'; };
+function turnKnob(i, x){
+  const k = knob[i], t = sync(i), from = k.pos;
+  k.pos = x;
+  if (lastEnc!=='kn'+i) presses++;
+  lastEnc = 'kn'+i; S.msg = '';
+  if (!t) say('K'+(i+1)+': nothing here');
+  else {
+    if (opt.K==='direct' || (from-k.at)*(x-k.at)<=0 || Math.abs(x-k.at)<.03) k.caught = true;
+    if (k.caught) { t.set(x); k.at = t.pos(); say('K'+(i+1)+' '+t.short+' '+t.get()); if (onPage()) save(); }
+    else say('K'+(i+1)+': turn '+(x<k.at?'right':'left')+' to catch');
+  }
+  hist.unshift(('knob K'+(i+1)).padEnd(14)+'-> '+(t ? t.short+' '+t.get() : '-')); hist.length = Math.min(hist.length,4);
+  check(); refresh();
+}
+
+/* ---- input ---- */
+let mods = {shift:false, mod:false}, sticky = {shift:false, mod:false}, presses = 0, lastEnc = '', task = null, hist = [];
+function say(t){ S.msg = t; }
+function input(a, heldShift, heldMod){
+  if (a==='shift' || a==='mod') { sticky[a] = !sticky[a]; return refresh(); }
+  const sh = heldShift || sticky.shift, md = heldMod || sticky.mod;
+  const enc = /^e[ab][+-]$/.test(a) ? a.slice(0,2) : '';
+  if (!enc || enc!==lastEnc) presses++;
+  lastEnc = enc; S.msg = '';
+  const v = view(), dir = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[a];
+  const fk = a[0]==='f' && a.length===2, k = a[0]==='k' ? +a.slice(1) : -1;
+  const id = fk || a==='eap' ? (md?'m.':sh?'s.':'')+a : '';
+  if (id && S.assign) assignKey(id);
+  else if (id && v.isKeymap) { v.sel = KEYIDS.indexOf(id); v.latched = true; say('turn B to change it'); }
+  else if (fk || a==='eap') run(resolve(id));
+  else if (k>=0) key16(k);
+  else if (a==='back' && S.assign) { S.assign = null; say('cancelled'); }
+  else if (dir) { if (sh && v.b && dir[0]) v.b(dir[0]); else v.joy && v.joy(...dir); }
+  else if (a==='push') { if (md) v.modPush ? v.modPush() : say('no value selected'); else v.push && v.push(); }
+  else if (enc==='ea') { const d = a[2]==='+'?1:-1; if (v.a) v.a(d); else say('encoder A: nothing here'); }
+  else if (enc==='eb') { const d = (a[2]==='+'?1:-1)*(sh?10:1); v.b && v.b(d); }
+  else if (a==='back') { if (sh) { if (!S.menu.length) { remember(); S.menu=[menuView()]; } else S.menu=[]; } else if (md) modBack(); else back(); }
+  else if (a==='play') { if (sh) { D.rec=!D.rec; say(D.rec?'record armed':'record off'); } else if (md) { D.playing=false; say('stop all'); } else D.playing=!D.playing; }
+  hist.unshift(((md?'Mod+':'')+(sh?'Shift+':'')+a).padEnd(14)+'-> '+SEC[S.sec].name+' / '+view().title); hist.length = Math.min(hist.length,4);
+  sticky = {shift:false, mod:false};
+  check(); refresh();
+}
+
+/* ---- tasks ---- */
+const TASKS = [
+  ['Filter cut to 2.0 kHz', () => D.cut===2000],
+  ['Sequencer: 7 Euclid hits', () => D.stype==='Euclid' && D.hits===7],
+  ['Open pad 6, TONE tab', () => view().title==='PAD 6' && view().tab===1],
+  ['LEDs idle to 40%', () => D.leds.idle===40],
+  ['Load the preset Bass', () => D.preset==='Bass'],
+  ['Macro 2 to 80%', () => D.macros[1]===80],
+  ['Put Swing on sound page 2', () => pages('sound')[1].items.some(it => it.id==='seq.swing'), () => pages('sound')[1].items = pages('sound')[1].items.filter(it => it.id!=='seq.swing')],
+  ['PADS: pad 1 level to 100% with K1 on a kit page', () => padData(0).level===100, () => { S.sec = 'pad'; }],
+  ['Resonance to 1.0 with knob K2', () => D.res===1],
+  ['The Filter on Shift+F4 in SYNTH', () => U.sec.syn.keys['s.f4']==='mod1', () => { U.sec.syn.keys['s.f4'] = 'presets'; }]];
+TASKS.forEach(([name,,undo], i) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { reset(); clearRoots(); undo?.(); task = i; presses = 0; hist = []; $('task').textContent = name+' ...'; refresh(); b.blur(); }; $('tasks').appendChild(b); });
+function check(){ if (task===null) return; if (TASKS[task][1]()) { $('task').textContent = TASKS[task][0]+': done in '+presses+' presses'; task = null; } else $('task').textContent = TASKS[task][0]+' ... '+presses+' presses'; }
+function clearRoots(){ for (const k in roots) delete roots[k]; }
+
+/* ---- the screen ---- */
+function header(v){
+  const name = v.title + (v.sub ? ' '+v.sub() : ''), tabs = v.tabs;
+  const dots = !S.menu.length && !stack().length && pageOf(S.cur[S.sec]) ? pageOf(S.cur[S.sec]).n : -1;
+  let y = 0;
+  if (opt.H==='A') {   // what F1-F4 hold in this section
+    [1,2,3,4].forEach((n,i) => { const t = resolve('f'+n), on = onKey(t); box(i*32,0,31,10, on?acc:C.panel); center(i*32+16,2,T[t].tab, on?C.bg:C.dim); });
+    y = 11;
+  }
+  box(0,y,128,11,C.panel);
+  const tag = S.menu.length ? 'MN' : SEC[S.sec].tab, x = tw(tag)+7;
+  box(0,y,tw(tag)+4,11,acc); text(2,y+2,tag,C.bg);
+  text(x,y+2,name.slice(0, dots<0 ? 15 : 12), C.text);
+  if (v.cog) cogIcon(116,y,C.dim);
+  if (dots>=0) for (let i=0;i<3;i++) box(99+i*5,y+4,3,3, i===dots?acc:C.dim);
+  box(0,y+11,128,1,acc); y += 12;
+  if (tabs) { const w = 128/tabs.length; tabs.forEach((t,i) => { box(i*w,y,w-1,10, i===v.tab?acc:C.bg); center(i*w+w/2,y+2,t, i===v.tab?C.bg:C.dim); }); y += 11; }
+  return y+1;
+}
+function refresh(){
+  const v = view();
+  acc = S.menu.length ? '#8A93A3' : SEC[S.sec].col;
+  box(0,0,128,160,C.bg);
+  const y0 = header(v);
+  v.draw(y0);
+  box(0,149,128,11,C.bg); box(0,149,128,1,C.panel);
+  const status = S.msg || (S.assign ? 'now press the key' : LAYOUTS[layout()]+'  '+(D.playing?'> ':'')+(D.rec?'REC ':'')+(D.kpage>1?'KB'+D.kpage+' ':'')+D.preset);
+  text(2,152,status.slice(0,21), S.msg?C.text:C.dim);
+  document.querySelectorAll('.f').forEach((b,i) => b.classList.toggle('on', onKey(resolve('f'+(i+1)))));
+  for (let i=0;i<4;i++) { const t = sync(i), el = $('kl'+i);
+    el.textContent = 'K'+(i+1)+' '+catchArrow(i)+'\n'+(!t ? '-' : onPage() ? t.short : 'Macro '+(i+1)); el.classList.toggle('page', onPage()); }
+  $('bShift').classList.toggle('held', sticky.shift || mods.shift); $('bMod').classList.toggle('held', sticky.mod || mods.mod);
+  $('log').textContent = hist.join('\n');
+  ledsSend();
+}
+
+/* ---- the board ---- */
+for (let i=0;i<20;i++){ const b = document.createElement('button'); if (i<4) { b.textContent='F'+(i+1); b.className='f'; b.dataset.a='f'+(i+1); } else { b.textContent=i-3; b.dataset.a='k'+(i-4); } $('keys').appendChild(b); }
+/* ---- the board's LEDs, over its serial port (apps/usb_keyboard: a line of name=rrggbb words, its README) ---- */
+const serial = navigator.serial, ESPRESSIF = 0x303A;
+const noLeds = () => ({port:null, writer:null, sent:'', busy:false});
+let led = noLeds();
+const ledHit = new Set();   // the 16 keys pressed a moment ago
+const shade = (hex, pct) => [1,3,5].map(i => Math.round(parseInt(hex.substr(i,2),16)*pct/100).toString(16).padStart(2,'0')).join('');
+function ledLine(){   // what the board shows for what is on the screen, at the demo's own LED levels
+  const words = ['off'], put = (name, colour, pct) => words.push(name+'='+shade(colour,pct));
+  const low = D.leds.idle, high = D.leds.act, l = layout(), step = D.playing ? D.ph%16 : -1;
+  [1,2,3,4].forEach(n => { const t = resolve('f'+n); if (t!=='none') put('f'+n, acc, onKey(t) ? high : low); });
+  for (let k=0;k<16;k++){
+    if (ledHit.has(k)) put('k'+k, '#FFFFFF', high);
+    else if (l==='pads') { if (k===S.pad) put('k'+k, '#FFFFFF', high); else if (D.pads[k]) put('k'+k, acc, low); }
+    else if (l==='steps') { if (k===step) put('k'+k, C.play, high); else if (S.sec==='pad' ? D.psteps.has(k) : D.steps[k]) put('k'+k, acc, high); }
+    else put('k'+k, acc, (48+k)%12===0 ? high : low);   // notes: the Cs stand out
+  }
+  for (let i=0;i<4;i++){ const t = sync(i); if (!t) continue;   // knobs: the value's level; red = turn to catch it
+    if (knob[i].caught || opt.K==='direct') put('knob'+(i+1), acc, low+(high-low)*t.pos()); else put('knob'+(i+1), '#FF2020', high); }
+  return words.join(' ');
+}
+const ledBytes = line => new TextEncoder().encode(line+'\n');
+function ledsSend(){
+  const to = led; if (!to.writer || to.busy) return;
+  const line = ledLine(); if (line===to.sent) return;
+  to.busy = true;
+  to.writer.write(ledBytes(line)).then(() => { to.sent = line; to.busy = false; ledsSend(); }, () => { if (led===to) ledsDrop(); });
+}
+function ledsShow(msg){ $('ledState').textContent = msg; $('bLeds').textContent = led.port ? 'Disconnect board LEDs' : 'Connect board LEDs'; }
+async function ledsOpen(port){
+  await port.open({baudRate:115200});
+  led = {...noLeds(), port, writer:port.writable.getWriter()};
+  ledsShow(''); ledsSend();
+}
+async function ledsDrop(){
+  const {port, writer} = led; led = noLeds();
+  try { writer?.releaseLock(); await port?.close(); } catch (e) {}
+  ledsShow('');
+}
+async function ledsResume(){   // a port allowed before opens without asking
+  if (led.port || !serial) return;
+  try { const port = (await serial.getPorts()).find(p => p.getInfo().usbVendorId===ESPRESSIF); if (port) await ledsOpen(port); } catch (e) {}
+}
+$('bLeds').addEventListener('click', async e => {
+  e.target.blur();   // Space and Enter are keys of the board: they must not press this button
+  if (led.port) { try { await led.writer.write(ledBytes('off')); } catch (err) {} return ledsDrop(); }
+  if (!serial) return ledsShow('this browser has no Web Serial');
+  try { await ledsOpen(await serial.requestPort({filters:[{usbVendorId:ESPRESSIF}]})); }
+  catch (err) { ledsShow(err.name==='NotFoundError' ? '' : 'LEDs: '+err.message); }
+});
+serial?.addEventListener('connect', ledsResume);
+serial?.addEventListener('disconnect', e => { if (e.target===led.port) ledsDrop(); });
+addEventListener('pagehide', () => { led.writer?.write(ledBytes('off')); });
+ledsResume();
+function flash(k){ const b = $('keys').children[k+4]; b.classList.add('hit'); ledHit.add(k); setTimeout(() => { b.classList.remove('hit'); ledHit.delete(k); ledsSend(); }, 150); }
+document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => input(b.dataset.a, mods.shift, mods.mod)));
+$('lcd').addEventListener('wheel', e => { e.preventDefault(); input(e.deltaY<0?'eb+':'eb-', e.shiftKey, mods.mod); }, {passive:false});
+const KEYMAP = {ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', Enter:'push', NumpadEnter:'push', KeyQ:'ea-', KeyE:'ea+', KeyA:'eb-', KeyD:'eb+', Escape:'back', Backspace:'back', Space:'play', KeyW:'eap', Digit1:'f1', Digit2:'f2', Digit3:'f3', Digit4:'f4'};
+// the 16 keys, top left to bottom right (apps/usb_keyboard: the board as a USB keyboard)
+['Digit6','Digit7','Digit8','Digit9','KeyY','KeyU','KeyI','KeyO','KeyH','KeyJ','KeyK','KeyL','KeyN','Comma','Period','Slash']
+  .forEach((code, k) => KEYMAP[code] = 'k'+k);
+// a knob from that keyboard: NumpadMultiply, its number (0 volume, 1-4 K1-K4, 5-7 R1-R3), its position 00-99
+let knobDigits = null;
+function knobKey(code){   // true: the key was part of a knob's sequence
+  if (code==='NumpadMultiply') { knobDigits = []; return true; }
+  const d = /^Numpad(\d)$/.exec(code);
+  if (!d || !knobDigits) return false;
+  knobDigits.push(+d[1]);
+  if (knobDigits.length===3) {
+    const [n, tens, units] = knobDigits, x = (tens*10+units)/99;
+    knobDigits = null;
+    if (n>=1 && n<=4) { $('kn'+(n-1)).value = x*100; turnKnob(n-1, x); }   // volume, R1-R3: not in this demo
+  }
+  return true;
+}
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName==='SELECT' || e.target.tagName==='INPUT') return;
+  if (knobKey(e.code)) return e.preventDefault();
+  if (e.key==='Shift') { mods.shift = true; return refresh(); }
+  if (e.code==='KeyM') { mods.mod = true; return refresh(); }
+  const a = KEYMAP[e.code]; if (!a) return;
+  e.preventDefault();
+  if (e.repeat && !/^(up|down|left|right|e[ab][+-])$/.test(a)) return;   // a key held down acts once; arrows and encoders repeat
+  input(a, e.shiftKey, mods.mod);
+});
+addEventListener('keyup', e => { if (e.key==='Shift') mods.shift=false; if (e.code==='KeyM') mods.mod=false; refresh(); });
+addEventListener('blur', () => { mods = {shift:false, mod:false}; });
+for (const k in opt) $('o'+k).addEventListener('change', e => { opt[k] = e.target.value; e.target.blur(); clearRoots(); S.menu = []; refresh(); });
+setInterval(() => { if (D.playing) { D.ph++; refresh(); } }, 140);
+[0,1,2,3].forEach(i => { const el = $('kn'+i);
+  el.addEventListener('input', () => turnKnob(i, el.value/100)); el.addEventListener('change', () => el.blur()); });
+function start(saved){
+  try { adopt(JSON.parse(localStorage.getItem(STORE))); } catch (e) {}
+  if (saved) { for (const k in opt) if (saved.opt?.[k]) opt[k] = saved.opt[k]; adopt(saved.U); }
+  for (const k in opt) $('o'+k).value = opt[k]; reset(); D.macros.slice(0,4).forEach((m,i) => { knob[i].pos = m/100; $('kn'+i).value = m; }); refresh(); }
+$('wipe').addEventListener('click', e => { U = freshUser(); save(); reset(); clearRoots(); task = null; $('task').textContent = 'Factory keys and pages.'; e.target.blur(); refresh(); });
+window.claude?.hot?.snapshot(() => ({opt, U}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+</script>
+</body>
+</html>

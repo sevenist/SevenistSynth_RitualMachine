@@ -244,11 +244,11 @@ TEST(each_engine_comes_back_as_it_was_left) {
     const int fl = first_of(MOD_FILTER);
     ui_app.rack.slot[fl].v[MP_FL_CUT] = 500.0f;
     preset_button(3);                                                    // Modular/Preset 1 ...
-    ui_app.rack.slot[fl].v[MP_FL_CUT] = 700.0f;                          // ... edited, with a macro, the joystick and a jump slot of its own
+    ui_app.rack.slot[fl].v[MP_FL_CUT] = 700.0f;                          // ... edited, with a macro, the joystick and a quick page of its own
     synth_ui_macro_add(ui, 5, &(macro_t){MACRO_MODULE, ui_app.rack.slot[fl].id, MP_FL_RES});
     ui->joy[0] = ctl_map_plain((macro_t){MACRO_MODULE, ui_app.rack.slot[fl].id, MP_FL_CUT});
     CHECK(synth_ui_open_node(ui, &ui_app.rack, fl, 0));
-    synth_ui_jump_save(ui, &ui_app.rack, 2);
+    qpage_add(&ui->qp_sound, 0, (ctl_target_t){MACRO_CFG, 0, CFGP_VOLUME});
     ui_app.rack.cfg.volume = 0.5f;
     const uint32_t h = sound();
     const int modules = ui_app.rack.count;
@@ -258,7 +258,7 @@ TEST(each_engine_comes_back_as_it_was_left) {
     CHECK_STR(ui_app.popup.info.text, "new sound");
     CHECK_STR(ui_app.preset, "");
     CHECK(ui_app.rack.count < modules && first_of(MOD_FILTER) < 0);      // (its own modules, not the Modular's)
-    CHECK(!ui->jump[2].valid && ui->macro[5].n == 0 && ui->joy[0].t.kind == MACRO_NONE);
+    CHECK(ui->qp_sound.n[0] == 0 && ui->macro[5].n == 0 && ui->joy[0].t.kind == MACRO_NONE);
     CHECK((int)(ui_app.rack.cfg.volume * 10) == 5);                      // (the machine's settings stay)
     CHECK(synth_ui_where(ui, &ui_app.rack) == SYNTH_GO_SOUND);           // still on the Type row
     ui_app.rack.cfg.fm.algorithm = 9;
@@ -266,7 +266,7 @@ TEST(each_engine_comes_back_as_it_was_left) {
     CHECK_EQ(ui_app.rack.cfg.type, SYNTH_MODULAR);
     CHECK_EQ(sound(), h);
     CHECK_STR(ui_app.preset, "Modular/Preset 1");
-    CHECK(ui->preset_edited && synth_ui_jump_ready(ui, &ui_app.rack, 2) && ui->macro[5].n == 1);
+    CHECK(ui->preset_edited && ui->qp_sound.n[0] == 1 && ui->macro[5].n == 1);
     type_step(1);
     CHECK_EQ(ui_app.rack.cfg.fm.algorithm, 9);
     char buf[64];

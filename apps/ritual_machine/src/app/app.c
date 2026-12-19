@@ -73,6 +73,9 @@ void app_init(app_t *app, u8g2_t *display) {
     app->section = SECTION_SYNTH;
     app->sections = controls_board_name() && !strcmp(controls_board_name(), "hwv2");
     sections_default(&app->secmap);
+    persist_load(&app->keep, KEEP_SECTIONS);   // sections.cfg: what the user changed in it
+    ui_tabs_fkeys(app->sections);
+    if (app->sections) app->ui.secmap = &app->secmap;
     for (int s = 0; s < SEC_COUNT; s++) app->sec_screen[s] = (uint8_t)sections_home((sec_t)s);
     app->sec_tab[0] = (int8_t)app->ui.menu_tab;                       // the synth starts home, on the map (synth_ui_init); Pads on its grid
     app->sec_tab[1] = -1;

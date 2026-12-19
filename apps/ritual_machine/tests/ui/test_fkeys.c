@@ -1,0 +1,176 @@
+// The 16 keys' layouts and the F KEYS tab (ADR-066: core/sections.c, scr_fkeys.c, app/app_sections.c): encoder A's click, the steps on the
+// keys, the sections' key maps edited on the device and kept in sections.cfg.
+#include "ui_test.h"
+#include "app/app_internal.h"
+#include "core/led_roles.h"
+#include "core/ui_screen.h"
+
+extern int ui_stub_key_cols;
+extern led_color_t ui_stub_led[CTL_COUNT];
+
+#define F(k) CTL_KEY(0, (k))
+#define KEY16(k) CTL_KEY(1 + (k) / 4, (k) % 4)
+
+static void hwv2(void) {
+    ui_stub_key_cols = 4;
+    ui_fresh();
+    ui_app.sections = true;
+    ev_idle(1);
+}
+static void done(void) { ui_stub_key_cols = KEY_COLS; }
+
+static void with(control_id_t mod, control_id_t c) { ev_press(mod); ev_tap(c); ev_release(mod); }
+static void shift_f(int k) { with(CTL_BTN_2, F(k)); }
+static void click(void) { ev_tap(CTL_ENC_A_SW); }
+static void to_editor(void) { with(CTL_BTN_2, CTL_BTN_3); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("F keys")); }
+static bool rest(int k) { return seq_step_is_rest(&ui_app.seq.step[k]); }
+
+TEST(layouts_encoder_a_click_cycles_the_ones_the_section_has_on) {
+    hwv2();
+    CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
+    click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_STEPS); CHECK(ui_app.ui.hdr_steps); CHECK_STR(ui_app.popup.info.text, "STEPS");
+    shift_f(1); CHECK(!ui_app.ui.hdr_steps);                                   // each section keeps its own
+    click(); CHECK_EQ(ui_app.layout[SEC_PADS], LAY_STEPS);
+    shift_f(0); CHECK(ui_app.ui.hdr_steps);
+    click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
+    shift_f(2); click(); CHECK_EQ(ui_app.layout[SEC_PERFORM], LAY_PLAY);       // PERFORM: its playing keys only
+    CHECK_STR(ui_app.popup.info.text, "NOTES only");
+    done();
+}
+
+TEST(layouts_the_synths_keys_as_steps_put_notes_in_and_out) {
+    hwv2();
+    click();
+    const bool was = rest(1);
+    ev_tap(KEY16(1));
+    CHECK(rest(1) != was);
+    CHECK_EQ(ui_app.ui.cursor, 1);
+    ev_tap(KEY16(1));
+    CHECK(rest(1) == was);
+    const bool five = rest(5);
+    with(CTL_BTN_2, KEY16(5));                                                 // Shift: the cursor only
+    CHECK_EQ(ui_app.ui.cursor, 5);
+    CHECK(rest(5) == five);
+    ui_app.seq.steps = 8;
+    const bool twelve = rest(12);
+    ev_tap(KEY16(12));                                                         // past the pattern's end
+    CHECK(rest(12) == twelve && ui_app.ui.cursor == 5);
+    for (int c = 0; c < CTL_COUNT; c++) CHECK_EQ(ui_app.in.held[c], 0);         // no note from them
+    click();
+    ev_press(KEY16(1)); CHECK(ui_app.in.held[KEY16(1)] != 0); ev_release(KEY16(1));   // the keyboard again
+    done();
+}
+
+TEST(layouts_a_step_key_lights_when_its_step_has_a_note) {
+    hwv2();
+    click();
+    ui_app.seq.steps = 16;
+    if (!rest(2)) ev_tap(KEY16(2));
+    ev_idle(5);
+    const led_color_t off = led_role_rgb(LR_PAD, false), on = led_role_rgb(LR_PAD, true);
+    CHECK_EQ(ui_stub_led[KEY16(2)].r, off.r);
+    ev_tap(KEY16(2)); ev_idle(5);
+    CHECK_EQ(ui_stub_led[KEY16(2)].r, on.r);
+    CHECK_EQ(ui_stub_led[KEY16(2)].g, on.g);
+    done();
+}
+
+TEST(layouts_the_pads_keys_as_steps_edit_the_selected_pads_hits) {
+    hwv2();
+    shift_f(1);
+    ev_tap(KEY16(2));                                                          // pad 3: played, so selected
+    CHECK_EQ(ui_app.ui.pad_cur, 2);
+    pseq_pattern_t *p = &ui_app.pbank.pat[ui_app.pbank.cur];
+    click();
+    ev_tap(KEY16(6));
+    CHECK(pseq_find(p, 2, 6) >= 0);
+    ev_tap(KEY16(6));
+    CHECK(pseq_find(p, 2, 6) < 0);
+    click();
+    ev_tap(KEY16(6));
+    CHECK_EQ(ui_app.ui.pad_cur, 6);                                            // pads again
+    ev_tap(F(2)); click();                                                     // the STEPS screen: steps already, the layout stays
+    CHECK_EQ(ui_app.layout[SEC_PADS], LAY_PLAY);
+    ev_tap(KEY16(3));
+    CHECK(pseq_find(p, 6, 3) >= 0);
+    done();
+}
+
+TEST(fkeys_the_tab_is_there_only_with_the_sections) {
+    ui_fresh();
+    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_FKEYS), -1);
+    hwv2();
+    to_editor();
+    CHECK(tab_index_of(&ui_app.rack, TAB_FKEYS) >= 0);
+    CHECK(synth_ui_on_fkeys_tab(&ui_app.ui, &ui_app.rack));
+    done();
+}
+
+TEST(fkeys_an_f_key_picks_its_row_and_the_edit_changes_what_it_opens) {
+    hwv2();
+    to_editor();
+    ui_app.ui.fk_scope = 1 + SEC_SYNTH;
+    ev_tap(F(3)); CHECK_EQ(ui_app.ui.row, 2 + 3);                              // F4's row, nothing opened
+    CHECK(synth_ui_on_fkeys_tab(&ui_app.ui, &ui_app.rack));
+    shift_f(3); CHECK_EQ(ui_app.ui.row, 2 + SEC_SLOTS + 3);
+    click();    CHECK_EQ(ui_app.ui.row, 2 + SEC_PUSH);
+    ev_tap(F(3));
+    ev_turn(CTL_ENC_B, TGT_MACROS - TGT_PATTERNS);                              // PATTERNS -> MACROS
+    CHECK_EQ(ui_app.secmap.sec[SEC_SYNTH][3], TGT_MACROS);
+    CHECK_STR(ui_app.ui.hdr_tab[3], "MACRO");                                  // the header's tabs follow
+    ev_tap(CTL_BTN_3);                                                         // Back: off the rows, the keys open again
+    CHECK_EQ(ui_app.ui.row, 0);
+    ev_tap(F(1)); CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), SYNTH_GO_SOUND);
+    ev_tap(F(3)); CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), SYNTH_GO_MACROS);
+    done();
+}
+
+TEST(fkeys_the_last_layout_stays_and_one_gone_off_is_left) {
+    hwv2();
+    click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_STEPS);
+    to_editor();
+    ui_app.ui.fk_scope = 1 + SEC_SYNTH;
+    const screen_def_t *s = screen_for_tab(TAB_FKEYS);
+    const int steps_row = 2 + SEC_LAYERS * SEC_SLOTS + 1;                      // "Keys STEPS" (rows: element + 1)
+    CHECK(s->n > steps_row);
+    ui_app.ui.row = steps_row;
+    ev_turn(CTL_ENC_B, 1);
+    CHECK_EQ(ui_app.secmap.layouts[SEC_SYNTH], 1 << LAY_PLAY);
+    CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
+    ui_app.ui.row = steps_row - 1;
+    ev_turn(CTL_ENC_B, 1);                                                     // the last one: it stays on
+    CHECK_EQ(ui_app.secmap.layouts[SEC_SYNTH], 1 << LAY_PLAY);
+    done();
+}
+
+TEST(fkeys_the_map_is_written_and_read_back) {
+    sec_map_t m, b;
+    sections_default(&m);
+    m.sec[SEC_PADS][SEC_SLOTS * SEC_MOD + 1] = TGT_INHERIT;                     // (the factory had a kit page there)
+    m.global[SEC_SLOTS * SEC_MOD + SEC_PUSH] = TGT_PRESETS;
+    m.layouts[SEC_PERFORM] = 1 << LAY_PLAY | 1 << LAY_STEPS;
+    char t[512];
+    CHECK(sections_to_text(&m, t, sizeof t) > 0);
+    sections_default(&b);
+    b.global[0] = TGT_MAP;                                                     // (what is there goes: the file is the whole difference)
+    CHECK(sections_from_text(&b, t));
+    CHECK_EQ(memcmp(&m, &b, sizeof m), 0);
+    CHECK(!sections_from_text(&b, "pads\n"));
+    CHECK_EQ(memcmp(&m, &b, sizeof m), 0);
+}
+
+TEST(fkeys_an_edit_is_saved_to_the_card) {
+    ui_stub_ramcard(true);
+    hwv2();
+    to_editor();
+    ev_tap(F(1));                                                              // the global F2
+    ev_turn(CTL_ENC_B, 1);
+    const uint8_t set = ui_app.secmap.global[1];
+    CHECK(set != TGT_NONE);
+    ev_idle(400);
+    sections_default(&ui_app.secmap);
+    CHECK(persist_load(&ui_app.keep, KEEP_SECTIONS));
+    CHECK_EQ(ui_app.secmap.global[1], set);
+    ui_stub_ramcard(false);
+    done();
+}

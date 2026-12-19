@@ -2179,34 +2179,6 @@ TEST(the_synth_starts_home_on_the_map) {
     CHECK(synth_ui_view(&ui_app.ui, &ui_app.rack) == VIEW_RACK);
 }
 
-TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too) {
-    map_on_sample_rack();
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 1, 1));                      // the filter's FILT ENV
-    ui_app.ui.row = 6;
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    CHECK(ui_app.ui.jump[0].valid && !ui_app.ui.jump[0].in_rack && ui_app.ui.jump[0].mod_id == ui_app.rack.slot[1].id);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 5, -1));                     // the reverb's first page (the AMP went: ADR-054)
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 1);
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    page_t pg;
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_2);
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 6 && strstr(pg.title, "REVERB"));
-    static char txt[STORAGE_FILE_MAX];                                              // the slots are the sound's (the user, 2026-12-04): its text has them
-    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
-    synth_ui_sound_new(&ui_app.ui, &ui_app.rack);
-    CHECK(!ui_app.ui.jump[0].valid);                                                // (a new sound: none)
-    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
-    synth_ui_sound_loaded(&ui_app.ui, &ui_app.rack);
-    CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 0) && synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 1) && !ui_app.ui.jump[2].valid);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
-}
-
 /* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
 
 // FM's voice (the start patch, now FM: its route the delay, where the per-voice part entered what runs once), at every zoom: a push opens

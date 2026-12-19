@@ -188,6 +188,15 @@ int main(int argc, char **argv) {
     for (int r = 1; r < 20; r++) { macro_t m; app.ui.row = r; if (synth_ui_target_at_cursor(&app.ui, &app.rack, &m) && m.prm == CFGP_VOLUME) break; }
     app_qpage_mod_push(&app); shot("page_add_to");
 
+    // the F KEYS tab (ADR-066) and the steps layout's mark
+    qpage_ui_close(&app.ui);
+    popup_cancel(&app.popup);
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    go(SYNTH_GO_FKEYS); shot("fkeys_all");
+    app.ui.fk_scope = 1 + SEC_SYNTH; app.ui.row = 5; shot("fkeys_synth");
+    app.ui.row = 2 + SEC_LAYERS * SEC_SLOTS + 1; shot("fkeys_layouts");
+    app_sections_push(&app); app.ui.row = 0; app_sections_key(&app, 0); app_sections_push(&app); idle(); shot("steps_layout");
+
     printf("%d screens in %s\n", n_shots, out_dir);
     return 0;
 }

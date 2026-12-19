@@ -2,12 +2,19 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-19: step keys on encoder A's click, the F keys edited on the device (HWV2; ADR-066, step 3)
+
+- **Click encoder A** to turn the 16 keys into the sequencer's steps and back (PADS: the selected pad's steps). Shift+key selects a step without changing it; "ST" in the header says the keys are steps.
+- **Setup > F keys** (Shift+Back for the menu): what F1-F4 and the click do, alone, with Shift and with Mod, everywhere or in one section, and which key layouts a section has. Press an F key on that screen to pick its row.
+- **The jump slots are gone** (the quick pages take their place), on every board.
+- Checked by the UI tests and on screenshots, not on the board.
+
 ## 2026-12-19: quick pages on K1-K4 (HWV2; ADR-065, step 2)
 
 - **Three pages of values a sound, three a pad kit**, up to 8 a page. Mod+F1..F3 opens them (PADS: the kit's); in PERFORM, F3 and F4 are sound page 1 and kit page 1. Encoder A changes page, Back leaves.
 - **K1-K4 play the four values of the half the cursor is in** (they catch them first, unless the knobs are Direct); encoder B steps the value under the cursor.
 - **Mod+push** on a value, anywhere, adds it to a page; on a page it removes or moves the value.
-- Pages are saved with the sound (a kit's in pads.cfg) and start empty. The jump slots are still there.
+- Pages are saved with the sound (a kit's in pads.cfg) and start empty.
 - Checked by the UI tests and on screenshots, not on the board.
 
 ## 2026-12-19: sections, and F keys that always open the same screen (HWV2; ADR-064, step 1)

@@ -107,7 +107,7 @@ typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
 // What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
 // layouts, the user curves (before the sounds and ui.cfg, whose mappings name them), the sound, the two sequencers, the UI settings, the pads.
-enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_COUNT };
+enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
 
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
@@ -149,6 +149,7 @@ typedef struct {
     ctl_target_t   qp_adding;   // the value the "ADD TO" list is about (app_qpage.c)
     sec_map_t      secmap;      // ... what F1..F4 open, global and per section
     uint8_t        sec_screen[SEC_COUNT];   // ... each section's screen as it was left (sec_target_t)
+    uint8_t        layout[SEC_COUNT];                   // each section's 16 keys: LAY_* (ADR-066)
     int8_t         sec_tab[2];  // each section's place among the synth's tabs when it was left (-1: none; Pads: PERFORM / SETUP over the pads) ...
     uint8_t        sec_row[2];  // ... and its row
     uint8_t        pads_view_last;   // the Pads section's last view other than EDIT (view_t): where Menu goes from EDIT (PAD FX at first)

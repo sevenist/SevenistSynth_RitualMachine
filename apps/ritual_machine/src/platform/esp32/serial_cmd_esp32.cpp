@@ -62,7 +62,7 @@ void release_all() { for (int n = 0; n < 128; n++) note_off(n); chord_held = 0; 
 void use_rack() {
     release_all();
     synth_ui_init(&g_app->ui, &g_app->rack);
-    ui_settings_load(&g_app->ui, &g_app->rack);         // the jump slots and Shift targets stay (the autosave would write the reset ones)
+    ui_settings_load(&g_app->ui, &g_app->rack);         // the Shift targets stay (the autosave would write the reset ones)
     audio_build_patch(&g_app->rack, &g_app->params);
     g_app->dirty = true;
 }

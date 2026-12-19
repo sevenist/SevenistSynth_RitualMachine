@@ -55,11 +55,9 @@ TEST(default_1_is_the_users_own_layout_and_f4_cycles_its_two_pages) {
     CHECK_STR(ui_app.popup.info.text, "Page 2");
     CHECK(is_fn(3, ACT_KEY_PAGE, 0));
     CHECK(is_fn(K(1, 0), ACT_ZOOM, 1) && is_fn(K(1, 1), ACT_ZOOM, -1) && is_fn(K(1, 2), ACT_OCTAVE, -1) && is_fn(K(1, 3), ACT_OCTAVE, 1));
-    for (int c = 0; c < 4; c++) CHECK(is_fn(K(2, c), ACT_NONE, 0) && is_fn(K(3, c), ACT_JUMP, c) && is_fn(K(4, c), c ? ACT_NONE : ACT_NOTE, c ? 0 : 12));
-    for (int c = 0; c < 4; c++) CHECK(modifiers_get(MODL_MOD, CTL_KEY(3, c)).act == ACT_JUMP && modifiers_get(MODL_MOD, CTL_KEY(3, c)).arg == 4 + c);
+    for (int c = 0; c < 4; c++) CHECK(is_fn(K(2, c), ACT_NONE, 0) && is_fn(K(3, c), ACT_NONE, 0) && is_fn(K(4, c), c ? ACT_NONE : ACT_NOTE, c ? 0 : 12));
     ev_tap(CTL_KEY(0, 3));                                            // and back: the layers with it
     CHECK_EQ(keymap_page(), 0);
-    CHECK(modifiers_get(MODL_MOD, CTL_KEY(3, 0)).kind == ME_DEFAULT);
     ev_press(CTL_KEY(0, 0)); ev_tap(CTL_KEY(0, 3)); ev_release(CTL_KEY(0, 0));     // Shift + F4: page 3, Mod + F4: page 4 (from page 1)
     CHECK_EQ(keymap_page(), 2);
     CHECK_EQ(keymap_get(K(4, 0)).arg, 12);                            // the keyboard an octave up
@@ -89,8 +87,8 @@ TEST(a_board_with_eight_columns_shows_two_pages) {
     ui_stub_key_cols = KEY_COLS;
     ui_fresh();
     CHECK(keymap_two_pages() && keymap_shows(0) && keymap_shows(1) && !keymap_shows(2));
-    CHECK(is_fn(K(4, 0), ACT_KEYS, 0) && is_fn(K(3, 4), ACT_JUMP, 0));
-    CHECK_EQ(modifiers_get(MODL_MOD, CTL_KEY(3, 5)).arg, 5);          // page 2's layer on the right half
+    CHECK(is_fn(K(4, 0), ACT_KEYS, 0) && is_fn(K(3, 4), ACT_NONE, 0));
+    CHECK_EQ(modifiers_get(MODL_MOD, CTL_KEY(0, 7)).arg, 3);          // page 2's layer on the right half
     CHECK(modifiers_get(MODL_MOD, CTL_KEY(3, 1)).kind == ME_DEFAULT);
     keymap_go_page(3);                                                // page 4: the pair 3 + 4
     CHECK(keymap_page() == 2 && keymap_shows(3));

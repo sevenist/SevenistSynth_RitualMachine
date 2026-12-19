@@ -291,12 +291,13 @@ const screen_def_t *screen_for_tab(tab_t t) {
         case TAB_MODS:    return &scr_mods_screen;
         case TAB_MACROS: case TAB_GMACROS: return &scr_macros_screen;
         case TAB_KEYBOARD: return &scr_keyboard_screen;
+        case TAB_FKEYS:   return &scr_fkeys_screen;
         case TAB_CURVES:  return &scr_curves_screen;
         case TAB_LEDS:    return &scr_leds_screen;
         case TAB_JOY:     return &scr_joy_screen;
         case TAB_PRESET:  return &scr_preset_screen;
         case TAB_MACHINE: return &scr_machine_screen;
-        default:          return &scr_map_screen;          // RACK (and MAP, its name for a while: jump slots may hold it): the rack as a map
+        default:          return &scr_map_screen;          // RACK (and MAP, its name for a while): the rack as a map
     }
 }
 

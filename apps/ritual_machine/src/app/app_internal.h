@@ -184,6 +184,9 @@ void app_autosave(app_t *app, uint32_t now);                        // every ste
 /* ---------------- app_sections.c (HWV2: app->sections) ---------------- */
 void app_sections_key(app_t *app, int key);          // F1..F4 (key 0..3), with the modifiers held
 void app_sections_settings(app_t *app);              // Mod + Back
+bool app_sections_push(app_t *app);                             // encoder A's click; false: nothing on it
+bool app_sections_step_key(app_t *app, control_id_t ctl);       // one of the 16 keys as a step of the synth's sequencer
+bool app_sections_steps(const app_t *app);                      // the 16 keys are steps
 void app_sections_close_page(app_t *app);            // a quick page left: its section's first screen
 
 /* ---------------- app_qpage.c: the quick pages ---------------- */

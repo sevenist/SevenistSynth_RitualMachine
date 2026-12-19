@@ -338,25 +338,6 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
                     app->dirty = true;
             }
             break;
-        case ACT_JUMP: {
-            const int slot = b->arg;
-            if (slot < 0 || slot >= SYNTH_UI_JUMP_SLOTS) break;
-            if (app->in.shift || app->in.mod) {               // Shift / Mod + jump key saves (when its layer entry is Default)
-                synth_ui_jump_save(&app->ui, &app->rack, slot);
-                snprintf(app->status, sizeof app->status, "Saved jump %d", slot + 1);
-                app->dirty = true;
-            } else {
-                app_ui_event(app, (ui_event_t)(UI_JUMP_1 + slot));
-                const bool ready = synth_ui_jump_ready(&app->ui, &app->rack, slot);
-                snprintf(app->status, sizeof app->status, ready ? "Jump %d" : app->ui.jump[slot].valid ? "Jump %d: not in this synth" : "Jump %d (empty)", slot + 1);
-                if (!ready && app->ui.jump[slot].valid) {           // saved, but its page or tab is not shown by this synth type (it comes back with the type)
-                    char t[24];
-                    snprintf(t, sizeof t, "Jump %d", slot + 1);
-                    popup_info(&app->popup, t, "Not in this synth", 0, audio_millis(), POPUP_INFO_MS);
-                }
-            }
-            break;
-        }
         case ACT_MACRO:
             changed = synth_ui_macro(&app->ui, &app->params, &app->seq, &app->rack, SYNTH_UI_KNOB_MACRO + (b->arg % SYNTH_UI_MACROS), b->arg, e.value);
             if (changed) { audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }

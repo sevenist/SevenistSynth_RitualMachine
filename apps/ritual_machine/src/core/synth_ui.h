@@ -13,6 +13,7 @@
 #include "core/audio.h"
 #include "control/macro.h"
 #include "core/pages.h"
+#include "core/sections.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -42,14 +43,6 @@ typedef enum {
     UI_MENU,                    // open / close the menu
     UI_BACK,                    // delete the selected module (RACK tab)
     UI_PLAY,                    // start / stop the sequencer
-    UI_JUMP_1,                  // 8 jump slot so a key can be used to go directly to a location
-    UI_JUMP_2,                  // Shift-jump_key_1 saves the current ui screen as target
-    UI_JUMP_3,
-    UI_JUMP_4,
-    UI_JUMP_5,
-    UI_JUMP_6,
-    UI_JUMP_7,
-    UI_JUMP_8,
 } ui_event_t;
 
 // Knobs. Slots 0..3 drive rows 1..4 of the current page, then one per macro (the right-hand knobs play macros 1..3), then the master volume.
@@ -85,23 +78,6 @@ static inline void mapping_set_max(mapping_t *m, int pct) { m->max = (float)pct 
 #define SYNTH_UI_MACRO_DESTS MAC_DESTS
 typedef mac_t macro_def_t;
 int synth_ui_macro_default_color(int k);    // macro k's colour when nothing chose one (every macro a different one)
-
-// A jump slot remembers WHAT it points at, not where it was: page indexes and tab positions change when the rack or the synth type changes.
-//   a module page:  mod_id (the module's rack id, stable while it exists; never reused) + mod_type (a guard against a replaced rack) + def (which of its pages)
-//   a global page:  mod_id 0 + def (GP_*)
-//   a menu tab:     in_rack + tab (tab_t, the kind of tab)
-// `at` is derived (synth_ui_jump_resolve, after every page rebuild): the page index now, -1 = not shown in this synth type (the slot waits).
-typedef struct {
-    bool    valid;
-    bool    in_rack;
-    uint8_t mod_id, mod_type, def;
-    uint8_t tab;
-    uint8_t row;
-    int16_t at;
-    int8_t  node;       // (resolved) a node page's node (nav_graph.h: a module's slot, the AMP, the voice), -1: a tab or a main view page
-} jump_slot_t;
-
-#define SYNTH_UI_JUMP_SLOTS 8
 
 typedef struct {
     int page;           // index into the generated page list
@@ -217,6 +193,10 @@ typedef struct {
     const char *hdr_tab[4];                     // F1..F4
     int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
     uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
+    bool        hdr_steps;                      // the 16 keys are steps (ADR-066): marked in the header
+    sec_map_t  *secmap;                         // the sections' keys, edited on the F KEYS tab; NULL: no sections
+    uint8_t     fk_scope;                       // ... whose: 0 the global map, 1.. a section's (sec_t + 1)
+    bool        fk_edited;                      // ... changed: the app saves it
     // MODIFIERS tab (scr_mods.c): the layer and the control shown; learn_req = a Learn button was pressed (the app closes the menu and sets
     // learn_wait: the next push on a page row assigns that row's parameter to learn_layer + learn_ctl, or, with learn_macro >= 0, adds it to
     // that macro as a destination: the MACROS tab's Learn)
@@ -231,7 +211,6 @@ typedef struct {
     bool    preset_edited;
     uint8_t preset_req;
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
-    jump_slot_t jump[SYNTH_UI_JUMP_SLOTS]; // rapid-navigation slots: save with Shift+key, recall with key
     // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,
     // 4..6 a kit page; qp_sec: the section it was opened in (sec_t); qp_sel its tile; qp_pad: the pad a QP_PAD flag is about. Each knob's
     // catch: the item it follows, whether it caught it, the value it left.
@@ -520,13 +499,10 @@ void browse_ui_event(synth_ui_t *ui, ui_event_t e, uint32_t now);
 void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g);
 bool browse_ui_file(const synth_ui_t *ui, char *out, int n);
 
-// Jump slots (see jump_slot_t). save: the page / tab on screen goes into slot k. resolve: finds every slot's page again (called by
-// synth_ui_rebuild_pages; a slot whose module was deleted is cleared). ready: the slot can be jumped to now (its LED is bright).
-void synth_ui_jump_save(synth_ui_t *ui, const rack_t *rack, int k);
-void synth_ui_jump_resolve(synth_ui_t *ui, const rack_t *rack);
-bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k);
 
 // True while the KEYS tab of the menu is on screen (a matrix key then selects itself in the list).
+bool synth_ui_on_fkeys_tab(const synth_ui_t *ui, const rack_t *rack);
+void ui_tabs_fkeys(bool on);                  // the F KEYS tab is there (with sections)
 bool synth_ui_on_keys_tab(const synth_ui_t *ui, const rack_t *rack);
 // Closes the menu (as MENU does) and shows the page of `slot` (a rack slot, or GLOBAL_PAGE) with page def `def`, row 1. False when
 // no such page is shown (the main view then stays on its page).
@@ -545,7 +521,7 @@ bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out
 // The synth's screens the page list (Shift + Menu, ADR-044) goes to: the main view as it was left, a menu tab, the SEQUENCER page.
 typedef enum { SYNTH_GO_MAIN, SYNTH_GO_RACK, SYNTH_GO_PRESETS, SYNTH_GO_SOUND, SYNTH_GO_SEQ, SYNTH_GO_MACROS,
                SYNTH_GO_KEYS, SYNTH_GO_LEDS, SYNTH_GO_MODS, SYNTH_GO_JOY, SYNTH_GO_CURVES,
-               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_GMACROS, SYNTH_GO_KEYBOARD, SYNTH_GO_COUNT } synth_go_t;
+               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_GMACROS, SYNTH_GO_KEYBOARD, SYNTH_GO_FKEYS, SYNTH_GO_COUNT } synth_go_t;
 // Shows that screen (leaving the menu as MENU does when it goes to the main view). False when this synth type has no such screen.
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where);
 // The screen on show, as one of those (any EDIT page is the main view).

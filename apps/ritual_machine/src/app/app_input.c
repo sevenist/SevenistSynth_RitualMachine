@@ -29,6 +29,7 @@ static void control_event(app_t *app, input_event_t e) {
         return;
     }
     if (!page && (app_curves_tab_knob(app, e) || app_mods_tab_select(app, e))) return;     // (the screen under a page takes no control)
+    if (app->sections && e.ctl == CTL_ENC_A_SW && e.kind == IN_PRESS && app_sections_push(app)) return;
     if (app_layer_event(app, e) || app_map_knob(app, e)) return;
     app_dispatch(app, e);
 }
@@ -64,6 +65,7 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
         if (!popup_modal(&app->popup)) app_sections_key(app, e.ctl - CTL_KEY(0, 0));
         return;
     }
+    if (app_sections_step_key(app, e.ctl)) return;
     const key_fn_t f = key_function(app, e.ctl, key);
     const bool modifier = f.act == ACT_SHIFT || f.act == ACT_MOD;      // a modifier key is always itself (a layer never takes it)
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack), mods_tab = synth_ui_on_mods_tab(&app->ui, &app->rack);

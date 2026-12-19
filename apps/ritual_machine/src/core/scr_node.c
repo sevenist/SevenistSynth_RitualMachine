@@ -110,7 +110,7 @@ static int page_index(synth_ui_t *ui, const rack_t *rack, int node, int *count, 
     const int ring = n - has_set;
     const uint8_t key = node >= RACK_MAX ? own_key(node) : rack->slot[node].id;
     if (ui->map_mpage_id != key) { ui->map_mpage_id = key; ui->map_mpage = 0; ui->map_set = false; }
-    if (has_set && ui->map_mpage >= ring) { ui->map_set = true; ui->map_mpage = 0; }   // (a jump slot to SET)
+    if (has_set && ui->map_mpage >= ring) { ui->map_set = true; ui->map_mpage = 0; }   // (a page past the ring: SET)
     if (!has_set) ui->map_set = false;
     if (ui->map_mpage >= ring) ui->map_mpage = (uint8_t)(ring > 0 ? ring - 1 : 0);
     if (count) *count = ring;

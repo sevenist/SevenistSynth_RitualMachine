@@ -51,9 +51,15 @@ static int  fx_text(void *ctx, char *buf, int cap) { return pads_fx_to_text(&of(
 static bool fx_parse(void *ctx, const char *txt)   { return pads_fx_from_text(&of(ctx)->pads.fx, txt); }
 static const persist_def_t fx_keep = {.path = PADS_FX_FILE, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
 
+// The sections' key maps (core/sections.h): what differs from the factory's, as the F KEYS tab left it.
+#define SECTIONS_FILE STORAGE_DIR_CONFIG "/sections.cfg"
+static int  sec_text(void *ctx, char *buf, int cap) { return sections_to_text(&of(ctx)->secmap, buf, cap); }
+static bool sec_parse(void *ctx, const char *txt)   { return sections_from_text(&of(ctx)->secmap, txt); }
+static const persist_def_t sec_keep = {.path = SECTIONS_FILE, .to_text = sec_text, .from_text = sec_parse, .delay_ms = SETTINGS_SAVE_MS};
+
 static const persist_def_t *const KEEP[KEEP_COUNT] = {
     [KEEP_KEYS] = &keys_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
-    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep,
+    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep, [KEEP_SECTIONS] = &sec_keep,
 };
 
 void app_keep_init(app_t *app) { persist_init(&app->keep, KEEP, app->keep_item, KEEP_COUNT, app, g_storage_buf, STORAGE_FILE_MAX); }

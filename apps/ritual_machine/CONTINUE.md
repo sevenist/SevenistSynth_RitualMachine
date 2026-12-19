@@ -18,17 +18,18 @@ are the ADRs.
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### The new navigation on the real HWV2 (handoff 2026-12-19; steps 1 and 2 of 3 done on branch `nav-sections`)
+### The new navigation on the real HWV2 (handoff 2026-12-19; the 3 steps done on branch `nav-sections`)
 
 - [x] **Step 1: the sections and the two-line header** (2026-12-19; ADR-064; `core/sections.c`, `app/app_sections.c`,
   `tests/ui/test_sections.c`; 403 UI tests; the sections `cfe15a8`, then the header; firmware not built, not tried on the board).
   Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before (`hwv1-final` tags the last commit before).
 - [x] **Step 2: the sound and kit pages** (2026-12-19; ADR-065; `core/pages.c`, `core/scr_qpage.c`, `app/app_qpage.c`,
   `tests/ui/test_pages.c`; 413 UI tests; firmware not built, not tried on the board). To confirm: the list in ADR-065.
-- [ ] **Try on the board**: the header, and the pages (are the catch marks and the tiles readable, is 8 a page right).
-  Step 3: the key map editor, the 16-key layouts on encoder A's click, the jump slots removed
-  (the KEYS tab still shows a layout's F row, unused here).
-  To confirm: PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern.
+- [x] **Step 3: encoder A's click and the F KEYS tab** (2026-12-19; ADR-066; `core/scr_fkeys.c`, `core/sections.c`,
+  `app/app_sections.c`, `tests/ui/test_fkeys.c`; the jump slots removed everywhere; 418 UI tests; firmware not built, not tried
+  on the board). To confirm: the list in ADR-066, and PERFORM switching to the synth (it stops a running pads pattern).
+- [ ] **Try on the board**: the header, the pages (catch marks and tiles readable? 8 a page?), the step keys and their LEDs,
+  the F KEYS tab (from: user).
 - Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.
 - [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
   - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
@@ -184,7 +185,7 @@ the sample tools (Chop, the EDIT ops Stretch / Pitch / Speed / Fit, Crop and Und
 Tonal / Beat algorithms: by ear), the FX chains and the reload while a pad plays (by ear), the Pads capture (by ear), the joystick swap,
 the sequencers' detail (ratchet, chords, tools, chains, Rate / Dir; the Pads step grid and live record), voice stealing and streamed
 pads, the Play LED on the beat, Shift + note latch, the knob hysteresis (`HWV1_ABS_START` / `_STEP` / `_IDLE_MS`, not tuned), ui.cfg
-and the jump slots after a reboot, the Cab's loudness (a Cab in row M peaks at full scale on the demo patch: the user's call), on
+after a reboot, the Cab's loudness (a Cab in row M peaks at full scale on the demo patch: the user's call), on
 HWV1 the boot animation's loop and bar, the power button's level and the card reader's way back to the synth.
 
 ## Decisions that went against my recommendation (recorded with their risks in docs/DESIGN.md)

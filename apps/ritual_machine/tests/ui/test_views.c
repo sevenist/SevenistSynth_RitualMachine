@@ -161,25 +161,6 @@ TEST(views_machine_tab_holds_out_spk_knob_leds_limit_import_and_storage) {
     for (int row = 1; row <= 7; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
 }
 
-TEST(views_jump_slot_to_machine_and_back_to_a_seq_page) {
-    ui_fresh();
-    CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE));
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_PATTERNS));
-    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_PATTERNS && view() == VIEW_SEQ);
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 1);
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MAIN);
-    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));                 // (MAIN: home, the map)
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    CHECK(on_tab(TAB_MACHINE) && view() == VIEW_SETUP);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_2);
-    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_PATTERNS);
-    ev_tap(MENU);                                                       // from a jump too: Menu goes home, and back to the view left
-    CHECK(synth_ui_at_home(&ui_app.ui, &ui_app.rack));
-    ev_tap(MENU);
-    CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_PATTERNS);
-}
-
 /* ---------------- the Pads section's views ---------------- */
 
 static void to_pads(void) { app_set_section(&ui_app, true); ev_idle(1); }

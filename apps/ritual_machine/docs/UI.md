@@ -450,9 +450,9 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 
 | File | Role |
 | --- | --- |
-| `core/synth_ui.h` | the UI's public interface: `synth_ui_t` (all the cursor state), `ui_event_t`, the handle / draw calls of each screen family, knobs, macros, joystick XY, jump slots |
+| `core/synth_ui.h` | the UI's public interface: `synth_ui_t` (all the cursor state), `ui_event_t`, the handle / draw calls of each screen family, knobs, macros, joystick XY |
 | `core/ui_internal.h` | private: what the UI files share (`graph_t`, `page_t`, `tab_t`, the row numbers of the sequencer pages, the picture functions) |
-| `core/ui_pages.c` | what is on screen: the page tables, the page list generated from the rack, the list of menu tabs, jump slots |
+| `core/ui_pages.c` | what is on screen: the page tables, the page list generated from the rack, the list of menu tabs |
 | `core/ui_input.c` | what events do in the synth section: `synth_ui_handle`, row editing, the hand-written `handle_*`, knobs, macros, joystick XY |
 | `core/ui_draw.c` | the synth section's frame: `synth_ui_draw`, the header, the parameter lists, the hand-drawn pages |
 | `core/ui_graphs.c` | the pictures: waveform, envelope, filter response, effect sketches, the FM algorithm, the sample overview |
@@ -466,7 +466,7 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 | `core/scr_browse.c` | the sample browser: a folder of the card as a full-screen list, over either section; also browses the presets |
 | `core/ui_sprites_gen.c`, `.h` | GENERATED from the PNGs of `assets/UI_Sprites/` (section 10) |
 | `core/sprites.h`, `module_sprites.h` | hand-written small sprites; generated fallback module icons |
-| `core/ui_settings.c`, `.h` | `ui.cfg`: what the UI saves on the card (knob mode, volume, jump slots, layers, LED colours) |
+| `core/ui_settings.c`, `.h` | `ui.cfg`: what the UI saves on the card (knob mode, volume, LED colours, global macros) |
 | `app/app.c` | one frame (`app_draw_frame`) and the step the main loop calls (`app_step`: it owns the redraw policy) |
 | `app/app_actions.c` | `app_run_action`: turns an action into a UI event and gives it to the screen on top |
 | `core/bindings.c`, `keymap.c`, `modifiers.c`, `controls.c` | which control triggers which action (not part of the UI: section 2) |
@@ -533,7 +533,6 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 | Learn | `learn_req`, `learn_wait`, `learn_layer`, `learn_ctl`, `learn_macro` | a Learn button was pushed; the next push on a node page's value assigns it |
 | Knobs and macros | `macro[]`, `knob_key[]`, `knob_pos[]`, `knob_catch_dir[]`, `knob_cur[]`, `knob_val[]`, `knob_norm[]` | the 16 macros; what each knob last drove; the catch state of K1..K4 and R1..R3 (`SYNTH_UI_CATCH_KNOBS`) |
 | Joystick XY | `joy[]`, `joy_prev[]`, `joy_xy`, `joy_fresh`, `joy_next`, `joy_rest[]`, `joy_centre[]`, `joy_wrote[]`, `joy_last[]` | what X and Y drive, XY mode on, and the bookkeeping of a push |
-| Jump slots | `jump[]` | 8 saved locations, stored by what they point at |
 | Pads section | `pads`, `pad_bank`, `pad_cur`, `pad_edit`, `pad_page`, `pad_row`, `pad_latched` | the pads (the app's); the bank and pad selected; grid or editor; the editor's page and its own focus |
 | Pads: chop, edit | `chop`, `chop_pad`, `pad_chop_req`, `edit_op`, `edit_tonal`, `edit_amt[]`, `pad_render_req`, `pad_ver_changed`, `render_pct`, `history` | the CHOP page's cuts; the EDIT page's operation and amounts; requests to the app; the job's progress |
 | Pads: FX, steps, capture | `pad_fx`, `fx_edit_id`, `fx_row`, `fx_latched`, `pbank`, `pad_steps`, `pseq_*`, `cap_state`, `cap_secs`, `clock_bpm` | the FX pages and their focus; step mode and its cursor; what the app reports (it runs, the step that plays, recording) |
@@ -574,7 +573,7 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 The tables are at the top of `ui_pages.c` (`oc_pages[]`, `fl_pages[]`, `lf_pages[]`, `en_pages[]`, `eg_pages[]`,
 `sm_pages[]`, one per effect ...), tied to module types by `mod_pages[]`. Global pages use `gpage_def_t` in `global_pages[]`
 (`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`; `GP_FM_ENV_BASE + k`, their old envelope page, now opens OPn on its envelope). **`GP_*` and `tab_t` values are saved in
-`ui.cfg` by the jump slots: append, never reorder.**
+older files: append, never reorder.**
 
 `get_page(ui, rack, idx, &page_t)` turns a main-view page into a `page_t`; `ui_module_page` / `ui_node_page` do it for a node's. Every
 page's rows go through the same code: `ui_page_row_text` (label and value), `ui_page_row_step` (one step), `ui_page_row_flips` (a
@@ -723,7 +722,7 @@ order:
 
 RACK, SOUND | MACROS, JOY | PRESETS | KEYS, LEDS, MODIFIERS, CURVES, MACHINE
 
-`tab_t` keeps the old values (`TAB_GENERAL`, `TAB_SAMPLES`, `TAB_FM_ALGO`: the jump slots saved them) and `tab_index_of` maps
+`tab_t` keeps the old values (`TAB_GENERAL`, `TAB_SAMPLES`, `TAB_FM_ALGO`: older files saved them) and `tab_index_of` maps
 them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 
 | Tab | File | Elements | Picture / extra |
@@ -767,7 +766,7 @@ heading is skipped by the focus, a long list scrolls).
 
 `app_pads_view`: EDIT = the grid or a pad's editor (`pads_ui_view`), SEQ = STEPS, RACK = PAD FX, PERFORM and SETUP = the synth's
 tabs shown over the pads (`ui->in_rack` in Pads: `app_draw_frame` draws `synth_ui_draw`, `app_pads_event` hands the events to
-`pads_tab_event`, which keeps Back from the header and the jump slots in Pads; the column knobs drive nothing there; Learn goes to
+`pads_tab_event`, which keeps Back from the header in Pads; the column knobs drive nothing there; Learn goes to
 the synth first). PRESETS has nothing in Pads yet: the ring skips it. Up from the top of a Pads screen (`at_top`, `scr_pads.c`)
 sets `view_sel`; `pads_view_sel_event` steps the ring. Menu = EDIT <-> `pads_view_last` (PAD FX at first: Menu's old job). Each
 section keeps its own tab (`sec_tab[]`, `sec_row[]`, `app_set_section`); EDIT keeps the editor open as it was (`pads_edit_keep`).
@@ -987,7 +986,7 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
   renderer show any of them and lets the knobs drive any row.
 - **What is saved**: the machine's settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
   keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
-  choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the jump slots belong to the sound
+  choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the quick pages belong to the sound
   (`core/patch.h`: `synth.cfg`, the presets, and `synth_<engine>.cfg` for the engines that do not play).
 
 ## 12. Typical changes and where to make them
@@ -1054,6 +1053,9 @@ From the repo root unless said otherwise.
   area first. Screenshots: the `sec_*` shots of `tools/host/build_ui_shots.ps1`.
 - **The quick pages** (HWV2, ADR-065): `qpage_ui_draw` takes the whole frame while `ui->qp_open` (1..3 a sound page, 4..6 a kit
   page); `app_qpage.c` gets the events and K1..K4. Screenshots: the `page_*` shots.
+- **The 16 keys' layouts and the F KEYS tab** (HWV2, ADR-066): `sec_map_t` (`core/sections.c`) is what F1..F4 and encoder A's click do,
+  edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
+  sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
@@ -1061,7 +1063,7 @@ From the repo root unless said otherwise.
 
 Observations about the current structure, not decisions.
 
-0. **Phase 3 as built leaves**: the jump slots save the synth's places only (a Pads view is not a slot); the page list is not
+0. **Phase 3 as built leaves**: the page list is not
    offered in Pads; PRESETS is empty in Pads; the 128 x 64 header (badge + counter + title) was not looked at.
 1. **The main view is not declarative.** Its three SEQ pages still have hand-numbered rows and a `handle_*` far from its `draw_*`;
    since ADR-052 nothing else is there (the sound's pages are on the node pages, a declarative screen).
@@ -1079,7 +1081,7 @@ Observations about the current structure, not decisions.
 6. **The pictures are sketches** drawn with u8g2 calls; they scale because they take the box rectangle. There is no shared
    helper for axes, grids or labels.
 7. **Small leftovers**: `in_rack` is the flag of the whole menu (home included), not of the rack; `needs_mod` in `mpage_def_t` is used by no
-   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` because saved jump slots hold the values;
+   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` (append only);
    `gui_style_t` (the library's) still carries this app's page metrics.
 
 ## 15. The rules every screen and board follows
@@ -1096,11 +1098,11 @@ The UI speaks in **verbs**, never in controls; each board maps its controls to v
 new screen or board that breaks a rule needs a written exception.
 
 **A. Structure**
-- **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the jump slots, the header and the tests.
+- **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the header and the tests.
 - **R2 Parallel sections**: Synth and Pads have the same view slots in the same order; a slot may be empty, never moved.
 - **R3 Three ways through one map**: step (rings), list (the map popup), jump (slots), all with the same grouping and names.
 - **R4 Three-action reach**: any screen within 3 actions of the section home, on the smallest board.
-- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, jump slots, parameter numbers are appended, never renumbered (they are saved in `ui.cfg`).
+- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, parameter numbers are appended, never renumbered (they are saved in `ui.cfg`).
 
 **B. Controls and verbs**
 - **R6 Verbs, not controls**: the UI never knows which control was used.

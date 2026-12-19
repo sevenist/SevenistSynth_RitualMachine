@@ -14,7 +14,7 @@
 typedef enum {
     LE_HEAD_MODES, LE_HEAD_EDIT, LE_HEAD_SEQ, LE_HEAD_RACK, LE_HEAD_PERFORM, LE_HEAD_PRESETS, LE_HEAD_SETUP,   // headings
     LE_SYNTH, LE_PADS, LE_EDIT, LE_SEQ, LE_SEQ_SETUP, LE_PATTERNS, LE_RACK, LE_SOUND, LE_MACROS, LE_JOY, LE_PRESETS, LE_SETUP,
-    LE_KEYBOARD, LE_KEYS, LE_MODS, LE_GMACROS, LE_LEDS, LE_CURVES, LE_MACHINE, LE_STORAGE,   // the SETUP submenu
+    LE_KEYBOARD, LE_KEYS, LE_MODS, LE_GMACROS, LE_LEDS, LE_CURVES, LE_MACHINE, LE_STORAGE, LE_FKEYS,   // the SETUP submenu
     LE_COUNT
 } list_entry_t;
 
@@ -26,7 +26,7 @@ static const char *entry_name(const app_t *app, list_entry_t e) {
         [LE_HEAD_PRESETS] = "PRESETS", [LE_HEAD_SETUP] = "SETUP",
         [LE_SYNTH] = "Synth", [LE_PADS] = "Pads", [LE_EDIT] = "Edit", [LE_SEQ] = "Sequencer", [LE_SEQ_SETUP] = "Seq setup", [LE_PATTERNS] = "Patterns",
         [LE_RACK] = "Rack", [LE_SOUND] = "Sound", [LE_MACROS] = "Macros", [LE_JOY] = "Joy", [LE_PRESETS] = "Presets", [LE_SETUP] = "Setup >",
-        [LE_KEYBOARD] = "Keyboard", [LE_KEYS] = "Keys", [LE_GMACROS] = "Global macros", [LE_LEDS] = "LEDs", [LE_MODS] = "Modifiers", [LE_CURVES] = "Curves", [LE_MACHINE] = "Machine", [LE_STORAGE] = "Storage",
+        [LE_KEYBOARD] = "Keyboard", [LE_KEYS] = "Keys", [LE_GMACROS] = "Global macros", [LE_LEDS] = "LEDs", [LE_MODS] = "Modifiers", [LE_CURVES] = "Curves", [LE_MACHINE] = "Machine", [LE_STORAGE] = "Storage", [LE_FKEYS] = "F keys",
     };
     if (in_pads(app) && e == LE_EDIT) return "Grid";
     if (in_pads(app) && e == LE_RACK) return "Pad FX";
@@ -60,6 +60,7 @@ static list_entry_t entry_on_show(const app_t *app) {
         case SYNTH_GO_MODS:      return LE_MODS;
         case SYNTH_GO_CURVES:    return LE_CURVES;
         case SYNTH_GO_MACHINE:   return LE_MACHINE;
+        case SYNTH_GO_FKEYS:     return LE_FKEYS;
         default:                 return LE_RACK;          // (SYNTH_GO_MAIN: home, the map)
     }
 }
@@ -69,7 +70,7 @@ static void open_list(app_t *app, bool setup, list_entry_t want);
 // A synth screen: the PERFORM and SETUP tabs open over the pads in Pads (ADR-046 phase 3); the others go to the synth section first.
 static void go_synth(app_t *app, synth_go_t where) {
     const bool over = where == SYNTH_GO_MACROS || where == SYNTH_GO_JOY || where == SYNTH_GO_KEYS || where == SYNTH_GO_LEDS ||
-                      where == SYNTH_GO_KEYBOARD || where == SYNTH_GO_GMACROS || where == SYNTH_GO_MODS || where == SYNTH_GO_CURVES || where == SYNTH_GO_MACHINE;
+                      where == SYNTH_GO_KEYBOARD || where == SYNTH_GO_GMACROS || where == SYNTH_GO_MODS || where == SYNTH_GO_CURVES || where == SYNTH_GO_MACHINE || where == SYNTH_GO_FKEYS;
     if (in_pads(app) && over) { app_pads_tab(app, where); return; }
     if (in_pads(app)) app_set_section(app, false);
     synth_ui_go(&app->ui, &app->rack, where);
@@ -117,6 +118,7 @@ static void run_entry(app_t *app, list_entry_t e) {
         case LE_MODS:      go_synth(app, SYNTH_GO_MODS); break;
         case LE_CURVES:    go_synth(app, SYNTH_GO_CURVES); break;
         case LE_MACHINE:   go_synth(app, SYNTH_GO_MACHINE); break;
+        case LE_FKEYS:     go_synth(app, SYNTH_GO_FKEYS); break;
         case LE_STORAGE:   app_storage_ask(app); break;
         case LE_SETUP:     open_list(app, true, entry_on_show(app)); return;
         default: return;
@@ -143,13 +145,14 @@ static void open_list(app_t *app, bool setup, list_entry_t want) {
     static const uint8_t main_list[] = {LE_HEAD_MODES, LE_SYNTH, LE_PADS, LE_HEAD_EDIT, LE_EDIT, LE_HEAD_SEQ, LE_SEQ, LE_SEQ_SETUP, LE_PATTERNS,
                                         LE_HEAD_RACK, LE_RACK, LE_SOUND, LE_HEAD_PERFORM, LE_MACROS, LE_JOY, LE_HEAD_PRESETS, LE_PRESETS,
                                         LE_HEAD_SETUP, LE_SETUP};
-    static const uint8_t setup_list[] = {LE_KEYBOARD, LE_KEYS, LE_MODS, LE_GMACROS, LE_LEDS, LE_CURVES, LE_MACHINE, LE_STORAGE};
+    static const uint8_t setup_list[] = {LE_KEYBOARD, LE_KEYS, LE_MODS, LE_GMACROS, LE_LEDS, LE_CURVES, LE_MACHINE, LE_STORAGE, LE_FKEYS};
     const uint8_t *src = setup ? setup_list : main_list;
     const int n = setup ? (int)sizeof setup_list : (int)sizeof main_list;
     if (app->ui.br_open) app_browse_close(app, false);          // (the sample browser goes first, nothing chosen)
     app->list_n = 0;
     for (int k = 0; k < n; k++) {
         const list_entry_t e = (list_entry_t)src[k];
+        if (e == LE_FKEYS && !app->sections) continue;
         if (in_pads(app) && (e == LE_SEQ_SETUP || e == LE_PATTERNS || e == LE_SOUND || e == LE_PRESETS)) continue;   // the synth's own
         if (!in_pads(app) && (e == LE_HEAD_EDIT || e == LE_EDIT)) continue;   // (the synth's EDIT view went: its sound is on the map, Rack)
         if (app->list_n && is_heading(e) && is_heading((list_entry_t)app->list_ent[app->list_n - 1])) app->list_n--;   // (an empty heading)

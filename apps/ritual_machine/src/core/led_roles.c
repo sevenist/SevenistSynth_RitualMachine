@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Off key", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Jump", "Nav", "Pad", "Bank",
+static const char *const role_names[LR_COUNT] = {"Note", "Sharp", "Root", "Off key", "Shift", "Mod", "Menu", "Back", "Play", "Octave", "Nav", "Pad", "Bank",
                                                  "Edit", "Zoom", "Tempo", "Section", "Pad fn", "Rec", "Joy XY",
                                                  "Knob", "Volume", "Enc A", "None"};
 
@@ -23,7 +23,6 @@ static const led_role_def_t defaults[LR_COUNT] = {
     [LR_BACK]   = {SH(LP_RED, 35),    SH(LP_RED, 35)},
     [LR_PLAY]   = {SH(LP_GREEN, 20),  SH(LP_GREEN, 100)},
     [LR_OCTAVE] = {SH(LP_TEAL, 30),   SH(LP_TEAL, 100)},
-    [LR_JUMP]   = {SH(LP_PINK, 16),   SH(LP_PINK, 63)},
     [LR_NAV]    = {SH(LP_WHITE, 12),  SH(LP_WHITE, 12)},
     [LR_PAD]    = {SH(LP_WHITE, 18),  SH(LP_AMBER, 100)},
     [LR_BANK]   = {SH(LP_SKY, 16),    SH(LP_SKY, 100)},
@@ -76,7 +75,6 @@ int led_role_of(key_fn_t f) {
         case ACT_BACK:   return LR_BACK;
         case ACT_PLAY:   return LR_PLAY;
         case ACT_OCTAVE: return LR_OCTAVE;
-        case ACT_JUMP:   return LR_JUMP;
         case ACT_PAD:    return LR_PAD;
         case ACT_PAD_BANK: return LR_BANK;
         case ACT_LATCH: case ACT_SELECT: case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_VALUE_RESET: return LR_EDIT;

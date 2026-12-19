@@ -174,10 +174,9 @@ static bool pads_view_sel_event(app_t *app, ui_event_t ev) {
 }
 
 // A synth tab over the pads (PERFORM, SETUP): the synth's screen gets the event, but what would leave for the synth's own views stays in
-// Pads: Back from the header goes to the Pads' EDIT; the jump slots (the synth's places) do nothing here.
+// Pads: Back from the header goes to the Pads' EDIT.
 static void pads_tab_event(app_t *app, ui_event_t ev) {
     synth_ui_t *ui = &app->ui;
-    if (ev >= UI_JUMP_1 && ev <= UI_JUMP_8) return;
     if (ev == UI_BACK && ui->row == 0 && !ui->latched) { app_pads_view_go(app, VIEW_EDIT); return; }
     if (synth_ui_handle(ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);   // (MACHINE: Out, Spk)
     if (ui->storage_req) { ui->storage_req = false; app_storage_ask(app); }
@@ -256,10 +255,11 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     }
     const int pad = app->ui.pad_bank * PADS_PER_BANK + k;
     const bool pick = app->in.pad_select || (app->in.shift && !app->in.mod);
-    if (app->ui.pad_steps && !in_samples(app) && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
+    const bool steps = (app->ui.pad_steps || app_sections_steps(app)) && !in_samples(app);
+    if (steps && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
     app->ui.pad_cur = (uint8_t)k;
     app->dirty = true;
-    if (app->ui.pad_steps && !in_samples(app) && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
+    if (steps && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
     if (app->in.pad_mute) {
         app->pads.pad[pad].mute = !app->pads.pad[pad].mute;
         app_pad_changed(app, pad);

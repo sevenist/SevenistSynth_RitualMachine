@@ -215,7 +215,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 static ui_colour_t tab_accent(tab_t t) {
     switch (t) {
         case TAB_SOUND: case TAB_GENERAL: case TAB_SAMPLES: case TAB_FM_ALGO: case TAB_FM_OP: case TAB_FM_ENV: return UC_SRC;
-        case TAB_KEYS: case TAB_KEYBOARD: case TAB_MODS: case TAB_MACROS: case TAB_GMACROS: case TAB_JOY:                                      return UC_MOD;
+        case TAB_KEYS: case TAB_FKEYS: case TAB_KEYBOARD: case TAB_MODS: case TAB_MACROS: case TAB_GMACROS: case TAB_JOY:                                      return UC_MOD;
         case TAB_CURVES:                                                                                   return UC_SHP;
         case TAB_LEDS:                                                                                     return UC_FX;
         case TAB_PRESET:                                                                                   return UC_OUT;

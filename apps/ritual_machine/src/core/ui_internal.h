@@ -93,12 +93,12 @@ void synth_ui_seq_view(const synth_ui_t *ui, const seq_t *q, int *first, int *lo
 #define PRM_TPRM 101
 #define PRM_RESET 102      // the cog's last row: Reset (every value of the module back to its default, asked first)
 
-// The values are saved with a sound (jump slots): never reorder. TAB_FM_OP / TAB_FM_ENV are no longer shown (the operators have main-view pages).
-typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX /* removed: row M (ADR-041) */, TAB_SAMPLES, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_MAP /* a tab of its own on 2026-11-17 only: now the RACK tab */, TAB_GMACROS, TAB_KEYBOARD } tab_t;   // append only: jump slots save these values (GENERAL, SAMPLES, ALGORITHM: now SOUND, ADR-044)
+// Append only. TAB_FM_OP / TAB_FM_ENV are no longer shown (the operators have main-view pages).
+typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX /* removed: row M (ADR-041) */, TAB_SAMPLES, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_MAP /* a tab of its own on 2026-11-17 only: now the RACK tab */, TAB_GMACROS, TAB_KEYBOARD, TAB_FKEYS } tab_t;   // (GENERAL, SAMPLES, ALGORITHM: now SOUND, ADR-044)
 
 // FM pages (global pages, ui_pages.c; ADR-058): the FM box's FM SYNTH (Patch, Algo, Vol, Bright, Time, Fb) and OPERATORS (the six in a list),
 // and a page per operator, its node's: its envelope, then Lvl, Ratio, Fine, Vel, Key, Fix. The page def of operator k: GP_FM_OP_BASE + k;
-// GP_FM_ENV_BASE + k was its envelope's page (a jump slot may hold it: the operator's page, on the envelope).
+// GP_FM_ENV_BASE + k was its envelope's page (now the operator's page, on the envelope).
 #define GP_FM_OP_BASE  32
 #define GP_FM_ENV_BASE (GP_FM_OP_BASE + DX7_OPS)
 // What row `row` (1-based) of an FM page edits: a DX7 value (op, v: dx7.h; op = DX7_GLOBAL_OP for Algo / Fb), or a GENERAL setting (cfg >= 0).

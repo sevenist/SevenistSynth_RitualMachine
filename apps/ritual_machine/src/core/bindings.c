@@ -45,7 +45,6 @@ const char *action_name(action_id_t a) {
         [ACT_SELECT] = "Select", [ACT_MENU] = "Menu", [ACT_BACK] = "Back", [ACT_PLAY] = "Play", [ACT_SHIFT] = "Shift", [ACT_JOY_MODE] = "Joy XY", [ACT_VALUE_FINE] = "Fine",
         [ACT_NOTE] = "Note", [ACT_OCTAVE] = "Octave", [ACT_PAGE_KNOB] = "Page knob", [ACT_MACRO] = "Macro",
         [ACT_MACRO_LEARN] = "Learn", [ACT_MASTER_VOLUME] = "Volume", [ACT_VOLUME_STEP] = "Volume",
-        [ACT_JUMP]            = "Jump",
         [ACT_MOD]             = "Mod",
         [ACT_SECTION] = "Section", [ACT_PAD] = "Pad", [ACT_PAD_BANK] = "Bank", [ACT_PAD_STOP] = "Stop all", [ACT_PAD_SELECT] = "Pad select",
         [ACT_PAD_MUTE] = "Pad mute", [ACT_TEMPO] = "Tempo", [ACT_TAP] = "Tap", [ACT_METRONOME] = "Click", [ACT_PAD_REC] = "Record",

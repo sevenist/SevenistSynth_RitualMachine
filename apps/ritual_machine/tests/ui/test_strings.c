@@ -205,22 +205,3 @@ TEST(an_old_strings_sound_opens_with_its_filter_as_a_module) {
     for (int e = 0; e < g.n_edges; e++) first |= g.edge[e].from == NAV_VOICE && g.edge[e].to == fl;
     CHECK(first);                                                           // right after the voice
 }
-
-// A jump slot on a voice's line opens VOICES on it again; an old one on STR TONE opens STRINGS.
-TEST(a_jump_slot_comes_back_to_a_voices_line) {
-    strings(NAV_OP0);
-    ui_app.params.str.voices = 4;
-    ev_tap(CTL_JOY_DOWN); ev_tap(CTL_JOY_DOWN); ev_tap(CTL_JOY_RIGHT);
-    CHECK_EQ(focused_param(), P_STR_C3_DET);
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    synth_ui_go_home(&ui_app.ui, &ui_app.rack);
-    ui_app.ui.map_at = 0;
-    synth_ui_jump_resolve(&ui_app.ui, &ui_app.rack);
-    app_ui_event(&ui_app, UI_JUMP_1);
-    CHECK_EQ(focused_param(), P_STR_C3_DET);
-    CHECK_EQ(ui_app.ui.map_at, NAV_OP0 + 2 + 1);
-    ui_app.ui.jump[0].def = 6;                                              // (GP_STR_TONE's number)
-    synth_ui_jump_resolve(&ui_app.ui, &ui_app.rack);
-    app_ui_event(&ui_app, UI_JUMP_1);
-    CHECK_EQ(ui_app.ui.map_at, NAV_VOICE + 1);
-}

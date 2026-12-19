@@ -1153,30 +1153,6 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         return false;
     }
 
-    if (e >= UI_JUMP_1 && e <= UI_JUMP_8) {
-        const int slot = e - UI_JUMP_1;
-        const jump_slot_t *j = &ui->jump[slot];
-        if (!j->valid) return false;
-        if (!synth_ui_jump_ready(ui, rack, slot)) return false;  // cleared (its module was deleted) or not shown in this synth type: stay
-        if (j->node >= 0) {                                       // a node page: on its page, the row it was left on
-            const uint8_t row = j->row;
-            synth_ui_open_node(ui, rack, j->node, j->def);
-            if (row >= 3 && !(j->node >= NAV_OP0 && j->def >= GP_FM_ENV_BASE)) ui->row = row;   // (an old slot's row 1..2, the pages' first
-                                                                  // rows: the first value row; an operator's old envelope page: its envelope)
-            return false;
-        }
-        if (!j->in_rack) ui_leave_menu(ui, rack);                // a main view page: as leaving the menu (the rack's edits applied)
-        ui->latched = false;
-        ui->view_sel = ui->cog_sel = false;
-        ui_view_note(ui, rack);
-        ui->in_rack = j->in_rack;
-        if (j->in_rack) { ui->menu_tab = tab_index_of(rack, (tab_t)j->tab); ui->map_at = 0; ui->rack_menu = false; }
-        else            ui->page = j->at;
-        const int rows = rows_on_screen(ui, rack);
-        ui->row      = j->row > rows ? rows : j->row;
-        return false;
-    }
-
     // Every tab of the menu is a declarative screen (ui_screen.h) and gets the events as they are. The main view (pages) has its own handling
     // with the same gestures (ADR-046 phase 2): the joystick moves the row and changes the value, encoder B changes the value, and a push is
     // Enter: it latches a value (filled < >: then up / down step it by four, left / right by one; a push or Back releases it), flips a

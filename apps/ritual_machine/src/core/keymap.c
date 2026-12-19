@@ -48,14 +48,6 @@ static const fn_def_t fns[] = {
     {ACT_PAGE_MOVE,    +1,        "Page +", "page+"},
     {ACT_VALUE_ADJUST, -1,        "Val -",  "val-"},
     {ACT_VALUE_ADJUST, +1,        "Val +",  "val+"},
-    {ACT_JUMP,         0,         "Jump 1", "jump1"},
-    {ACT_JUMP,         1,         "Jump 2", "jump2"},
-    {ACT_JUMP,         2,         "Jump 3", "jump3"},
-    {ACT_JUMP,         3,         "Jump 4", "jump4"},
-    {ACT_JUMP,         4,         "Jump 5", "jump5"},
-    {ACT_JUMP,         5,         "Jump 6", "jump6"},
-    {ACT_JUMP,         6,         "Jump 7", "jump7"},
-    {ACT_JUMP,         7,         "Jump 8", "jump8"},
     {ACT_MOD,          0,         "Mod",    "mod"},
     {ACT_JOY_MODE,     0,         "Joy XY", "joyxy"},
     {ACT_VALUE_FINE,   -1,        "Fine -", "fine-"},
@@ -136,7 +128,7 @@ bool keymap_fn_parse(const char *s, key_fn_t *out) {
 /* ---------------- the built-in layouts ---------------- */
 
 #define FN(i)   ((key_fn_t){fns[i].act, fns[i].arg})
-enum { F_NONE, F_SHIFT, F_MENU, F_BACK, F_PLAY, F_SECTION = 32, F_BANK_A, F_BANK_B, F_BANK_C, F_BANK_D, F_PAD_STOP, F_PAD_SEL, F_PAD_MUTE, F_PAD_1,
+enum { F_NONE, F_SHIFT, F_MENU, F_BACK, F_PLAY, F_SECTION = 24, F_BANK_A, F_BANK_B, F_BANK_C, F_BANK_D, F_PAD_STOP, F_PAD_SEL, F_PAD_MUTE, F_PAD_1,
        F_BPM_DN = F_PAD_1 + 16, F_BPM_UP, F_BPM_DN5, F_BPM_UP5, F_TAP, F_CLICK, F_REC };    // (fns[] order)
 
 // A layout's text (layout1.cfg ..; the Default ones are such texts):
@@ -145,7 +137,7 @@ enum { F_NONE, F_SHIFT, F_MENU, F_BACK, F_PLAY, F_SECTION = 32, F_BANK_A, F_BANK
 //   key 0.3 kpage2            others; Play, Menu, Back, Shift on the buttons), row.col (0.0 .. 4.3) and the function word
 //   key 1.* keys+1            a whole row (read only)
 //   key b1 zoom+              a button of the panel: play, b1, b2, b3
-//   mod c1 act jump5          its layers: the entries that differ from the defaults (core/modifiers.h)
+//   mod c1 act kpage3         its layers: the entries that differ from the defaults (core/modifiers.h)
 // Lines that are not understood are skipped.
 
 // Default 1: pages 1 and 2 are the user's own (User 1 and 2 of their card, 2026-12-04), F4 goes from one to the other; Shift + F4 and Mod + F4
@@ -155,8 +147,7 @@ static const char default1[] =
     "page 1\nkey 0.3 kpage2\nshift f4 act kpage3\nmod f4 act kpage4\n"
     "page 2\nkey 0.3 kpage1\nshift f4 act kpage3\nmod f4 act kpage4\n"
     "key 1.0 zoom+\nkey 1.1 zoom-\nkey 1.2 oct-\nkey 1.3 oct+\nkey 2.* none\n"
-    "key 3.0 jump1\nkey 3.1 jump2\nkey 3.2 jump3\nkey 3.3 jump4\nkey 4.* none\nkey 4.0 note 12\n"
-    "mod c1 act jump5\nmod c2 act jump6\nmod c3 act jump7\nmod c4 act jump8\n"
+    "key 3.* none\nkey 4.* none\nkey 4.0 note 12\n"
     "page 3\nkey 0.3 kpage1\nshift f4 act kpage2\nmod f4 act kpage4\n"
     "key 1.* keys+1\nkey 2.* keys+1\nkey 3.* keys+1\nkey 4.* keys+1\n"
     "page 4\nkey 0.3 kpage1\nshift f4 act kpage3\nmod f4 act kpage2\n"

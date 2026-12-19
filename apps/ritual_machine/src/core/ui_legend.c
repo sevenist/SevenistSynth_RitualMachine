@@ -156,6 +156,15 @@ static int marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui, bool 
         }
         x -= 2;
     }
+    if (ui->hdr_steps) {                                                  // the 16 keys are steps (ADR-066)
+        const int w = u8g2_GetStrWidth(g, "ST") + 3;
+        x -= w;
+        if (draw) {
+            u8g2_DrawFrame(g, x, my, w, LEGEND_LINE_H);
+            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, "ST");
+        }
+        x -= 2;
+    }
     if (ui->layer_held >= 0) {                                            // a modifier held: "S", "M" or "SM" inverted (the legend shows its layer)
         const char *m = modifiers_layer_mark(ui->layer_held);
         const int w = u8g2_GetStrWidth(g, m) + 3;

@@ -37,7 +37,6 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_PAD_STOP: return app->pads_shown != 0;     // something to stop
         case ACT_JOY_MODE: return app->ui.joy_xy;
         case ACT_OCTAVE: return f.arg > 0 ? app->in.octave > 0 : app->in.octave < 0;
-        case ACT_JUMP:   return synth_ui_jump_ready(&app->ui, &app->rack, f.arg & 7);     // bright: a jump goes somewhere now
         case ACT_PAD:    return (app->pads_shown >> (app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15))) & 1;    // the pad sounds
         case ACT_PAD_BANK: return app->ui.pad_bank == f.arg;
         default:         return false;
@@ -141,9 +140,18 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                 controls_led(ctl, role == app->ui.led_role ? led_role_rgb(role, !preview_idle) : (led_color_t){0, 0, 0});
                 continue;
             }
+            if (!in_pads(app) && app_sections_steps(app) && r > 0 && c < 4 && app_active_layer(app) < 0) {   // the synth's steps (ADR-066)
+                const seq_t *q = &app->seq;
+                const int cursor = app->ui.cursor < q->steps ? app->ui.cursor : q->steps - 1;
+                const int step = cursor / SEQ_PAGE * SEQ_PAGE + (r - 1) * 4 + c;
+                if (step >= q->steps) controls_led(ctl, (led_color_t){0, 0, 0});
+                else if (q->running && step == q->pos) controls_led(ctl, led_role_rgb(LR_PLAY, true));
+                else controls_led(ctl, led_role_rgb(LR_PAD, !seq_step_is_rest(&q->step[step])));
+                continue;
+            }
             const key_fn_t f = key_fn_now(app, ctl, base);
             const int role = led_role_of(f);
-            if (f.act == ACT_PAD && app->ui.pad_steps && app->pbank.pat) {   // step mode: the selected pad's steps of the page shown
+            if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;
                 const int step = cursor / SEQ_PAGE * SEQ_PAGE + (f.arg & 15);

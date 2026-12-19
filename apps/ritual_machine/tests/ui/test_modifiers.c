@@ -52,11 +52,6 @@ TEST(modifiers_mod_matches_shift) {
     CHECK_STR(ui_app.popup.info.text, "Macro 11: no target");
     ev_release(MOD);
     CHECK(!ui_app.in.mod);
-    // a jump key saves with Mod as with Shift
-    keymap_set(4 * KEY_COLS + 3, (key_fn_t){ACT_JUMP, 2});
-    ui_app.ui.in_rack = false; ui_app.ui.page = 1; ui_app.ui.row = 1;
-    ev_press(MOD); ev_tap(CTL_KEY(4, 3)); ev_release(MOD);
-    CHECK(ui_app.ui.jump[2].valid);
 }
 
 TEST(modifiers_layer_action_overrides_the_table) {
@@ -76,9 +71,10 @@ TEST(modifiers_layer_action_overrides_the_table) {
 
 TEST(modifiers_key_entry_overrides_its_layout_function) {
     ui_fresh();
-    keymap_set(4 * KEY_COLS + 3, (key_fn_t){ACT_JUMP, 2});
+    keymap_set(4 * KEY_COLS + 3, (key_fn_t){ACT_OCTAVE, -1});
+    const int was = ui_app.in.octave;
     ev_press(SHIFT); ev_tap(CTL_KEY(4, 3)); ev_release(SHIFT);
-    CHECK(ui_app.ui.jump[2].valid);                                    // Default: Shift + jump key saves
+    CHECK_EQ(ui_app.in.octave, was - 1);                               // Default: Shift + key keeps the layout's function
     modifiers_set(MODL_SHIFT, CTL_KEY(4, 3), (mod_entry_t){ME_ACTION, ACT_OCTAVE, 1, {0, 0, 0}});
     const int oct = ui_app.in.octave;
     ev_press(SHIFT); ev_tap(CTL_KEY(4, 3)); ev_release(SHIFT);

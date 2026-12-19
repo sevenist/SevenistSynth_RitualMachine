@@ -264,20 +264,3 @@ TEST(fm_row_learned_as_a_shift_target) {
     ui_app.ui.row = 4 + 1;                                                  // Patch: not a knob target
     CHECK(!synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
 }
-
-TEST(fm_jump_slot_to_an_operator_page) {
-    ui_fresh();
-    ui_set_type(SYNTH_FM);
-    op_page(4, 6);                                                          // OP5's Ratio
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);                    // elsewhere
-    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
-    ev_idle(1);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    char t[24];
-    title_now(t, sizeof t);
-    CHECK(ui_app.ui.map_at == NAV_OP0 + 4 + 1 && !strcmp(t, "OP5"));      // its node page, on that row
-    CHECK_EQ(ui_app.ui.row, 6);
-    synth_ui_open_page(&ui_app.ui, &ui_app.rack, GLOBAL_PAGE, GP_FM_ENV_BASE + 2);   // a place saved before ADR-058: "OP3 ENV"
-    CHECK(ui_app.ui.map_at == NAV_OP0 + 2 + 1 && ui_app.ui.row == NODE_ENV_ROW);
-}

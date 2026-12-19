@@ -1,5 +1,6 @@
 // The sections on HWV2 (core/sections.h): F1..F4 open the current section's screens, B1 / B2 / B3 are Mod / Shift / Back, Shift + Back is
-// the menu, Mod + Back the settings of the screen on show. The section is read from the screen on show, not from a history.
+// the menu, Mod + Back the settings of the screen on show. The section is read from the screen on show, not from a history. Encoder A's
+// click changes what the 16 keys are (ADR-066): the section's playing keys, or the steps of its sequencer.
 #include "app/app_internal.h"
 #include "core/keymap.h"
 
@@ -49,8 +50,23 @@ static void map_top(app_t *app) {
     for (int i = 0; i < 4 && (app->ui.map_at || app->ui.rack_menu); i++) app_ui_event(app, UI_BACK);
 }
 
+bool app_sections_steps(const app_t *app) { return app->sections && app->layout[section_now(app)] == LAY_STEPS; }
+
+// The 16 keys' next layout among those the section has on. The Pads' STEPS screen keys are steps whatever the layout.
+static void cycle_layout(app_t *app, int dir) {
+    const sec_t s = section_now(app);
+    if (in_pads(app) && !app->ui.in_rack && app->ui.pad_steps) { notice(app, "KEYS", "Steps on this screen"); app->dirty = true; return; }
+    const int was = app->layout[s];
+    app->layout[s] = (uint8_t)sections_layout_step(&app->secmap, s, was, dir);
+    char t[20];
+    snprintf(t, sizeof t, app->layout[s] == was ? "%s only" : "%s", sections_layout_name(s, app->layout[s]));
+    notice(app, "KEYS", t);
+    app->dirty = true;
+}
+
 static void go(app_t *app, sec_target_t t) {
     synth_ui_t *ui = &app->ui;
+    if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) { cycle_layout(app, t == TGT_LAYOUT_PREV ? -1 : 1); return; }
     const bool again = screen_now(app) == t;                      // the key of the screen on show: its top
     if (ui->br_open) app_browse_close(app, false);
     ui->latched = false;
@@ -114,14 +130,60 @@ static void go_section(app_t *app, sec_t s) {
     if (here && s == SEC_SYNTH) map_top(app);
 }
 
-void app_sections_key(app_t *app, int key) {
-    const int layer = app->in.shift && app->in.mod ? -1 : app->in.shift ? SEC_SHIFT : app->in.mod ? SEC_MOD : SEC_PLAIN;
-    if (layer < 0) return;                                        // (Shift + Mod + F: free)
+static int layer_now(const app_t *app) { return app->in.shift && app->in.mod ? -1 : app->in.shift ? SEC_SHIFT : app->in.mod ? SEC_MOD : SEC_PLAIN; }
+
+// The F KEYS tab (off the header): a key picks its own row. Returns false elsewhere.
+static bool editor_pick(app_t *app, int slot) {
+    synth_ui_t *ui = &app->ui;
+    if (ui->qp_open || ui->br_open || !synth_ui_on_fkeys_tab(ui, &app->rack) || ui->row == 0) return false;
+    const int layer = layer_now(app);
+    if (layer >= 0) { ui->row = 2 + layer * SEC_SLOTS + slot; ui->latched = false; app->dirty = true; }   // (row 1: "Keys of")
+    return true;
+}
+
+// F1..F4 (key 0..3) and encoder A's click (SEC_PUSH): what the map has there. False: nothing.
+static bool run_slot(app_t *app, int key) {
+    const int layer = layer_now(app);
+    if (layer < 0) return false;                                  // (Shift + Mod: free)
     const sec_t s = section_now(app);
     const sec_target_t t = sections_resolve(&app->secmap, s, key, layer);
+    if (t == TGT_NONE) return false;
     if (t >= TGT_GO_SYNTH && t <= TGT_GO_PERFORM) go_section(app, (sec_t)(t - TGT_GO_SYNTH));
     else go(app, t);
     app_sections_note(app);
+    return true;
+}
+
+void app_sections_key(app_t *app, int key) {
+    if (!editor_pick(app, key) && !run_slot(app, key) && layer_now(app) >= 0) notice(app, "KEYS", "Nothing on this key");
+    app->dirty = true;
+}
+
+// False: nothing on it in the map, the click keeps its old job.
+bool app_sections_push(app_t *app) { return !popup_modal(&app->popup) && (editor_pick(app, SEC_PUSH) || run_slot(app, SEC_PUSH)); }
+
+// A key of the 16 while they are the synth's steps: its note out, or in; with Shift only the cursor goes there. The page of 16 is the
+// cursor's. (The Pads' steps go by their pad keys: app_pads.c.) False: not such a key, it does what it always does.
+bool app_sections_step_key(app_t *app, control_id_t ctl) {
+    if (in_pads(app) || !app_sections_steps(app) || app->in.mod || popup_modal(&app->popup) || app->ui.br_open) return false;
+    if (synth_ui_on_keys_tab(&app->ui, &app->rack) || synth_ui_on_mods_tab(&app->ui, &app->rack)) return false;
+    int k = -1;
+    for (int r = 1; r < KEY_ROWS; r++)
+        for (int c = 0; c < 4; c++)
+            if (ctl == CTL_KEY(r, c)) k = (r - 1) * 4 + c;
+    if (k < 0) return false;
+    seq_t *q = &app->seq;
+    const int cursor = app->ui.cursor < q->steps ? app->ui.cursor : q->steps - 1;
+    const int step = cursor / SEQ_PAGE * SEQ_PAGE + k;
+    if (step >= q->steps) return true;                            // past the pattern's end
+    app->ui.cursor = step;
+    app->ui.seq_touch++;
+    if (!app->in.shift) {
+        if (seq_step_is_rest(&q->step[step])) seq_note_toggle(q, step, 0);
+        else { seq_undo_keep(q); seq_step_empty(q, step); }
+    }
+    app->dirty = true;
+    return true;
 }
 
 void app_sections_close_page(app_t *app) {
@@ -156,6 +218,16 @@ void app_sections_note(app_t *app) {
     if (t != TGT_NONE && (is_page(t) || sections_of(t) == (int)s)) app->sec_screen[s] = (uint8_t)t;
     ui->hdr_sec = !ui->br_open && !ui->qp_open && ui->in_rack && synth_ui_view(ui, &app->rack) == VIEW_SETUP ? "SET" : badge[s];
     ui->hdr_colour = (uint8_t)s;
+    ui->secmap = &app->secmap;
+    ui_tabs_fkeys(true);
+    if (ui->fk_edited) {                                          // the F KEYS tab changed the map: saved, and a layout gone off is left
+        ui->fk_edited = false;
+        persist_touch(&app->keep, KEEP_SECTIONS, audio_millis());
+        app->dirty = true;
+    }
+    for (int k = 0; k < SEC_COUNT; k++)
+        if (!(app->secmap.layouts[k] >> app->layout[k] & 1)) app->layout[k] = (uint8_t)sections_layout_step(&app->secmap, (sec_t)k, app->layout[k], 1);
+    ui->hdr_steps = app->layout[s] == LAY_STEPS;
     ui->hdr_tab_on = -1;
     for (int k = 0; k < SEC_FKEYS; k++) {
         const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_PLAIN);

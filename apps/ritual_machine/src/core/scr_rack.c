@@ -127,7 +127,7 @@ static void keep_visible(const ui_ctx_t *c) {
     if (col >= ui->rack_scroll + RACK_VIS) ui->rack_scroll = col - RACK_VIS + 1;
     if (ui->rack_scroll < 0) ui->rack_scroll = 0;
     const cell_t k = sel_cell(c);
-    ui->rack_cur = k.kind == CELL_MODULE ? k.slot : c->rack->count;  // the old cursor (jump slots, other screens): the module, else past the end
+    ui->rack_cur = k.kind == CELL_MODULE ? k.slot : c->rack->count;  // the old cursor (other screens): the module, else past the end
 }
 
 // The menu closes: the focus back on the cell.

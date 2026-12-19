@@ -1871,3 +1871,18 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 **Choices to confirm** (the demo's, or mine): Mod+F1..F3; 8 a page; the "+ add" tile only says how to add (the demo had a list to pick from); tiles only, no list layout; pages start empty (no factory contents); Back goes to the section's first screen.
 
 **Consequences.** Module targets are by module id (as the macros'): deleting a module drops its items. Pad and pattern settings are saved as their enum's number, so `pad_param_t` and `pseq_param_t` may only grow at the end. The jump slots stay until step 3. PERFORM's kit page is edited with the synth loaded: the values are heard when Pads is.
+
+### ADR-066: The 16 keys' layouts on encoder A's click, the F keys edited on the device, no jump slots (user choices of 2026-12-19; HWV2; step 3 of the new navigation)
+
+**Context.** The user: "the upper encoder push should have a use", "clicking the encoder cycles between active layout", "let's have a global and per section keymapping so the user can modify all its environment", and with three pages a sound "we can ditch the jump keys".
+
+**Decision.**
+- **Two layouts a section**: its playing keys (NOTES, the key layout; PADS: the pads) and STEPS (16 steps of the sequencer). Encoder A's click goes to the next one that is on. On by default: SYNTH and PADS both, PERFORM its playing keys only.
+- **STEPS**: a key puts a step's note out or in (PADS: the selected pad's hit), Shift+key only selects it (PADS: selects the pad, as before). The 16 shown are the cursor's page; the LEDs show them; "ST" in the header. Mod+key still does the key layout's Mod action. The PADS STEPS screen's keys are steps whatever the layout.
+- **F KEYS**, a SETUP tab and "Setup > F keys" in the menu: F1..F4 and EncA, alone, with Shift and with Mod, for ALL sections or one ("=" : as in ALL), the section's layouts, Reset. On the tab an F key or the click picks its row; Back leaves the rows, then the keys open screens again.
+- **sections.cfg** holds what differs from the factory map, in words.
+- **The jump slots are removed** (keys, sound files, LED role, tests). `jump` lines in older sound files and `jump1..8` in key layouts are skipped.
+
+**Choices to confirm** (mine): PERFORM has no pads layout (the engine loads one instrument, and PERFORM's is the synth), and STEPS off by default there; a key put out loses the step's length, velocity and chance (the sequencer's Undo brings them back); the demo's "To a key" entry in the menu (assign the screen on show) is not built.
+
+**Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row. UI.md 15.1 R4, R7, R9 still describe the old navigation.

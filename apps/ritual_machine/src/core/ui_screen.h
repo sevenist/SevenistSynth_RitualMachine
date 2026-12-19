@@ -126,7 +126,7 @@ const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t
 extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
                           scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_preset_screen,
                           scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen, scr_op_screen, scr_ops_screen,
-                          scr_voices_screen;
+                          scr_voices_screen, scr_fkeys_screen;
 
 // A box of the Strings voice on the map (nav_graph.h NAV_VOICE, NAV_OP0 + k): its colour; grey: a voice that is free or muted, the lowpass off.
 ui_colour_t scr_str_family(const synth_params_t *p, int node);

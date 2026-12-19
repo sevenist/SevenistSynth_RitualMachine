@@ -253,7 +253,9 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAD_SELECT:   app->in.pad_select = e.kind != IN_RELEASE; break;
         case ACT_PAD_MUTE:     app->in.pad_mute = e.kind != IN_RELEASE; break;
         case ACT_BACK:                                      // Shift + Back (its Shift entry Default): release all latched notes (Pads: stop every pad), Shift only like the latch
-            if (app->in.shift && !app->in.mod && in_pads(app)) {
+            if (app->sections && app->in.shift && !app->in.mod) app_list_open(app, false);       // (sections: the menu)
+            else if (app->sections && app->in.mod && !app->in.shift) app_sections_settings(app); //  ... the screen's settings
+            else if (app->in.shift && !app->in.mod && in_pads(app)) {
                 audio_pads_stop();
                 popup_info(&app->popup, "PADS", "Stop all", 0, audio_millis(), LEARN_INFO_MS);
                 app->dirty = true;
@@ -268,7 +270,12 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PLAY:                                      // Pads: the clock (a start is bar 1); the synth: the sequencer, the clock with it
             // Pads: Select + Play = step mode (user, 2026-10-12); Shift + Play = the Pads Rec list, step mode one of its options (ADR-046
             // decision 7: the capture for a board without the Rec key)
-            if (in_pads(app) && app->in.pad_select) app_pseq_steps_set(app, !app->ui.pad_steps);
+            if (app->sections && app->in.mod && !app->in.shift) {     // sections: Mod + Play stops all (latched notes, pads)
+                release_latched(app);
+                if (in_pads(app)) audio_pads_stop();
+                popup_info(&app->popup, "STOP", "All notes off", 0, audio_millis(), LEARN_INFO_MS);
+                app->dirty = true;
+            } else if (in_pads(app) && app->in.pad_select) app_pseq_steps_set(app, !app->ui.pad_steps);
             else if (in_pads(app) && app->in.shift && !app->in.mod) app_capture_pads_list(app);
             else if (in_pads(app)) { app->pads_run = !app->pads_run; app->dirty = true; }
             else if (app->in.shift && !app->in.mod) app_capture_synth_key(app);   // Shift + Play (its Shift entry Default): Rec (a list: notes or sound)

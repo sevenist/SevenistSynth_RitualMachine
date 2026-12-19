@@ -25,6 +25,7 @@ void ui_fresh(void) {
     ui_stub_library_reset();
     memset(&ui_app, 0, sizeof ui_app);
     app_init(&ui_app, &disp);
+    ui_app.sections = false;                // (the sections are HWV2's: test_sections.c turns them on)
     ev_idle(1);
 }
 

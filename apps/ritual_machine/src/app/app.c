@@ -71,6 +71,9 @@ void app_init(app_t *app, u8g2_t *display) {
     memset(&app->import, 0, sizeof app->import);
     app->import.stage = IMPORT_STAGE_LOOK;  // (the simulator has its card at once; the board's: app_check_sd)
     app->section = SECTION_SYNTH;
+    app->sections = controls_board_name() && !strcmp(controls_board_name(), "hwv2");
+    sections_default(&app->secmap);
+    for (int s = 0; s < SEC_COUNT; s++) app->sec_screen[s] = (uint8_t)sections_home((sec_t)s);
     app->sec_tab[0] = (int8_t)app->ui.menu_tab;                       // the synth starts home, on the map (synth_ui_init); Pads on its grid
     app->sec_tab[1] = -1;
     app->sec_row[0] = app->sec_row[1] = 0;
@@ -267,6 +270,7 @@ bool app_step(app_t *app, input_event_t e) {
 
     if (e.kind != IN_NONE) app_input_event(app, e, now);
     app_input_poll(app, now);
+    if (app->sections && e.kind != IN_NONE) app_sections_note(app);
     app_autosave(app, now);
     app_power_poll(app, now);
     app_preset_poll(app, now);

@@ -667,6 +667,12 @@ static void cog_activate(const ui_ctx_t *c) {
     c->ui->sound_from_cog = true;
 }
 
+bool ui_map_cog_open(const ui_ctx_t *c) {
+    if (!cog_enabled(c)) return false;
+    cog_activate(c);
+    return true;
+}
+
 // A gear: a ring with eight teeth, about its middle; on the cursor white on its box.
 static void cog_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;

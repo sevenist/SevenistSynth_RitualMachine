@@ -1102,6 +1102,18 @@ ui_cog_t ui_cog_event(synth_ui_t *ui, ui_event_t e) {
     }
 }
 
+bool synth_ui_settings(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack) {
+    const synth_go_t where = synth_ui_where(ui, rack);
+    if (!ui->in_rack) {                                           // SEQUENCER <-> SEQ SETUP
+        if (where == SYNTH_GO_SEQ_SETUP) { synth_ui_handle(ui, params, seq, rack, UI_BACK); return true; }
+        return where == SYNTH_GO_SEQ && synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
+    }
+    const ui_ctx_t ctx = {ui, rack, 0, params, seq};
+    if (where == SYNTH_GO_RACK) return ui->map_at ? ui_node_cog_toggle(&ctx) : ui_map_cog_open(&ctx);
+    if (where == SYNTH_GO_SOUND && ui->sound_from_cog) { synth_ui_handle(ui, params, seq, rack, UI_BACK); return true; }
+    return false;
+}
+
 static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
     if (e == UI_PLAY) { seq_set_running(seq, !seq->running); return false; }
     if (ui->in_rack) {                                           // a screen with no header (the RACK tab): the focus is always on it

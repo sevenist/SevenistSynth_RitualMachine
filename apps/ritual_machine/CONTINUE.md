@@ -18,8 +18,13 @@ are the ADRs.
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### The new navigation on the real HWV2 (handoff, 2026-12-19; no firmware code yet)
+### The new navigation on the real HWV2 (handoff 2026-12-19; step 1 of 3 on branch `nav-sections`)
 
+- [x] **Step 1: the sections** (2026-12-19; `core/sections.c`, `app/app_sections.c`, `tests/ui/test_sections.c`; 401 UI tests; not committed,
+  firmware not built, not tried on the board). Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before
+  (`hwv1-final` tags the last commit before). Left of step 1: the two-line header. Step 2: the sound and kit pages (K1-K4). Step 3: the key
+  map editor, the 16-key layouts on encoder A's click, the jump slots removed (the KEYS tab still shows a layout's F row, unused here).
+  To confirm: PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern.
 - [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
   - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
   - `docs/nav_demo.html`: the behaviour as tried (`FACTORY`: the key assignments; `SOUNDS` / `KITS`: the pages).

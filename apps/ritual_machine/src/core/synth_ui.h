@@ -500,6 +500,8 @@ bool synth_ui_open_page(synth_ui_t *ui, const rack_t *rack, int slot, int def);
 // from there to the last other view; Back at a screen's top goes there.
 bool synth_ui_at_home(const synth_ui_t *ui, const rack_t *rack);
 void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack);
+// The settings of the screen on show (its cog), or back out of them. False: it has none.
+bool synth_ui_settings(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack);
 // A node's page (nav_graph.h's node: a module's slot, NAV_VOICE) on its page `def` (a page def of ui_node_page_list; not there:
 // its first), the focus on its first value row. False: no such node on the map.
 bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def);

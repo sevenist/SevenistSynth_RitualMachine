@@ -30,6 +30,8 @@ extern "C" {
 // What every callback receives. `arg` is the `arg` of the element the callback belongs to (so one function can serve a family of rows).
 // params / seq: the synth's values, for a screen that drives them (the MACROS tab's Value); NULL on the Pads FX pages.
 typedef struct { synth_ui_t *ui; rack_t *rack; int arg; synth_params_t *params; seq_t *seq; } ui_ctx_t;
+bool ui_node_cog_toggle(const ui_ctx_t *c);      // scr_node.c: the node page's cog (SET and back), false: none
+bool ui_map_cog_open(const ui_ctx_t *c);         // scr_map.c: the map's cog (SOUND), false: not now
 
 typedef enum {
     EL_VALUE,       // a value: joystick moves the focus, push latches, then the joystick (or encoder B at any time) changes it

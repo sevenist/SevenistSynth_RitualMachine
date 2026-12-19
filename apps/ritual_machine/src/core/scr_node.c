@@ -73,6 +73,7 @@ static void node_name(const ui_ctx_t *c, int node, char *out, int n) {
 /* ---------------- the title and the tabs ---------------- */
 
 static bool cog_enabled(const ui_ctx_t *c);
+static bool node_back(const ui_ctx_t *c);
 #define COG_W 13                                                                   // the cog's room at the title's left
 
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
@@ -231,6 +232,12 @@ static void cog_activate(const ui_ctx_t *c) {
     c->ui->map_set = !c->ui->map_set;
     c->ui->latched = false;
     c->ui->row = c->ui->map_set ? E_V0 + 1 : E_COG + 1;
+}
+bool ui_node_cog_toggle(const ui_ctx_t *c) {
+    if (c->ui->map_set) return node_back(c);
+    if (!cog_enabled(c)) return false;
+    cog_activate(c);
+    return true;
 }
 static void cog_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;

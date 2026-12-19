@@ -29,6 +29,13 @@ static void control_event(app_t *app, input_event_t e) {
 
 /* ---------------- the keys: their function comes from the key layout (core/keymap.h) ---------------- */
 
+// With sections (HWV2) the panel's buttons are fixed, whatever the key layout: B1 = Mod, B2 = Shift, B3 = Back.
+static key_fn_t key_function(const app_t *app, control_id_t ctl, int key) {
+    if (app->sections && ctl >= CTL_BTN_1 && ctl <= CTL_BTN_3)
+        return (key_fn_t){ctl == CTL_BTN_1 ? ACT_MOD : ctl == CTL_BTN_2 ? ACT_SHIFT : ACT_BACK, 0};
+    return keymap_get(key);
+}
+
 static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
     if (e.kind == IN_RELEASE) {
         app_seq_note_up(app, e.ctl);                        // (the key is up, whether its note is latched or not: Rec, app_seq.c)
@@ -47,7 +54,11 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
     }
     if (e.kind != IN_PRESS) return;
     if (e.ctl == KEYMAP_RESET_KEY && now - app->boot_ms < KEYMAP_RESET_WINDOW_MS) gst_down(&app->in.reset, e.ctl, now);
-    const key_fn_t f = keymap_get(key);
+    if (app->sections && e.ctl >= CTL_KEY(0, 0) && e.ctl <= CTL_KEY(0, 3)) {       // F1..F4: the section's screens (the layout's row 0 is not used)
+        if (!popup_modal(&app->popup)) app_sections_key(app, e.ctl - CTL_KEY(0, 0));
+        return;
+    }
+    const key_fn_t f = key_function(app, e.ctl, key);
     const bool modifier = f.act == ACT_SHIFT || f.act == ACT_MOD;      // a modifier key is always itself (a layer never takes it)
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack), mods_tab = synth_ui_on_mods_tab(&app->ui, &app->rack);
     const bool header = app->ui.row == 0;                   // (the focus on the header: no key is being chosen)

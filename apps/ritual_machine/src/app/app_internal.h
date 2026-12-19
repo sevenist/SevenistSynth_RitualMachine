@@ -181,6 +181,11 @@ void app_card_events(app_t *app);                                   // every ste
 void app_keep_init(app_t *app);                                     // app_init, before the first persist_load: the table of what the card keeps
 void app_autosave(app_t *app, uint32_t now);                        // every step: the files that changed are written
 
+/* ---------------- app_sections.c (HWV2: app->sections) ---------------- */
+void app_sections_key(app_t *app, int key);          // F1..F4 (key 0..3), with the modifiers held
+void app_sections_settings(app_t *app);              // Mod + Back
+void app_sections_note(app_t *app);                  // every step: the section's screen on show is remembered
+
 /* ---------------- app_preset.c ---------------- */
 
 void app_state_init(app_t *app);                                    // app_init: no preset, what plays is the reference

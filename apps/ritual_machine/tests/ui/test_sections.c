@@ -1,0 +1,111 @@
+// The sections on HWV2 (core/sections.h, app/app_sections.c): F1..F4 per section, B1 / B2 / B3 = Mod / Shift / Back.
+#include "ui_test.h"
+
+extern int ui_stub_key_cols;
+
+#define F(k) CTL_KEY(0, (k))
+
+static void hwv2(void) {
+    ui_stub_key_cols = 4;
+    ui_fresh();
+    ui_app.sections = true;
+}
+static void done(void) { ui_stub_key_cols = KEY_COLS; }
+
+static void with(control_id_t mod, control_id_t c) { ev_press(mod); ev_tap(c); ev_release(mod); }
+static void shift_f(int k) { with(CTL_BTN_2, F(k)); }
+static void mod_f(int k)   { with(CTL_BTN_1, F(k)); }
+static synth_go_t where(void) { return synth_ui_where(&ui_app.ui, &ui_app.rack); }
+static bool on_grid(void) { return ui_app.section == SECTION_PADS && !ui_app.ui.in_rack && !ui_app.ui.pad_steps && !ui_app.ui.pad_fx; }
+
+TEST(sections_factory_map_overrides_the_global_keys) {
+    sec_map_t m;
+    sections_default(&m);
+    CHECK_EQ(sections_resolve(&m, SEC_SYNTH, 0, SEC_PLAIN), TGT_MAP);
+    CHECK_EQ(sections_resolve(&m, SEC_PADS, 0, SEC_PLAIN), TGT_GRID);
+    CHECK_EQ(sections_resolve(&m, SEC_SYNTH, 0, SEC_SHIFT), TGT_GO_SYNTH);     // (inherited)
+    CHECK_EQ(sections_resolve(&m, SEC_PADS, 3, SEC_SHIFT), TGT_FILES);
+    CHECK_EQ(sections_resolve(&m, SEC_PADS, 0, SEC_MOD), TGT_KIT_PAGE1);
+    CHECK_EQ(sections_resolve(&m, SEC_PERFORM, 0, SEC_MOD), TGT_SOUND_PAGE1);
+    CHECK_EQ(sections_resolve(&m, SEC_SYNTH, 9, SEC_PLAIN), TGT_NONE);
+}
+
+TEST(sections_f_keys_open_the_synths_screens) {
+    hwv2();
+    ev_tap(F(1)); CHECK_EQ(where(), SYNTH_GO_SOUND);
+    ev_tap(F(2)); CHECK_EQ(where(), SYNTH_GO_SEQ);
+    ev_tap(F(3)); CHECK_EQ(where(), SYNTH_GO_PATTERNS);
+    ev_tap(F(0)); CHECK_EQ(where(), SYNTH_GO_RACK);
+    shift_f(3);   CHECK_EQ(where(), SYNTH_GO_PRESETS);
+    done();
+}
+
+TEST(sections_shift_f_changes_section_and_the_keys_follow) {
+    hwv2();
+    ev_tap(F(1));                                                              // SYNTH on SOUND
+    shift_f(1); CHECK(on_grid());
+    ev_tap(F(1)); CHECK_EQ(ui_app.ui.pad_fx != 0, 1);
+    ev_tap(F(2)); CHECK(ui_app.ui.pad_steps); CHECK(!ui_app.ui.pseq_setup);
+    ev_tap(F(3)); CHECK(ui_app.ui.pad_steps); CHECK(ui_app.ui.pseq_setup);
+    ev_tap(F(0)); CHECK(on_grid());
+    ev_tap(F(2));
+    shift_f(0); CHECK_EQ(ui_app.section, SECTION_SYNTH); CHECK_EQ(where(), SYNTH_GO_SOUND);   // as it was left
+    shift_f(1); CHECK(ui_app.ui.pad_steps);                                    // ... and the pads too
+    shift_f(1); CHECK(on_grid());                                              // its own section again: its first screen
+    done();
+}
+
+TEST(sections_a_key_opens_the_same_screen_whatever_came_before) {
+    static const int before[][3] = {{-1, -1, -1}, {1, 0, -1}, {0, 1, 2}, {1, 2, 0}};     // Shift + F's
+    for (int k = 0; k < 4; k++) {
+        synth_go_t syn = SYNTH_GO_COUNT;
+        for (int b = 0; b < 4; b++) {
+            hwv2();
+            for (int i = 0; i < 3 && before[b][i] >= 0; i++) shift_f(before[b][i]);
+            shift_f(0);
+            ev_tap(F(k));
+            if (b == 0) syn = where(); else CHECK_EQ(where(), syn);
+            CHECK_EQ(ui_app.section, SECTION_SYNTH);
+        }
+    }
+    done();
+}
+
+TEST(sections_perform_has_its_own_keys_and_plays_the_synth) {
+    hwv2();
+    shift_f(1);
+    shift_f(2); CHECK_EQ(ui_app.section, SECTION_SYNTH); CHECK_EQ(where(), SYNTH_GO_MACROS);
+    ev_tap(F(1)); CHECK_EQ(where(), SYNTH_GO_JOY);
+    ev_tap(F(0)); CHECK_EQ(where(), SYNTH_GO_MACROS);
+    done();
+}
+
+TEST(sections_shift_back_is_the_menu_and_back_closes_it) {
+    hwv2();
+    with(CTL_BTN_2, CTL_BTN_3);
+    CHECK(popup_modal(&ui_app.popup));
+    ev_tap(F(1));                                                              // (a popup: F keys wait)
+    CHECK_EQ(where(), SYNTH_GO_RACK);
+    ev_tap(CTL_BTN_3);
+    CHECK(!popup_modal(&ui_app.popup));
+    done();
+}
+
+TEST(sections_mod_back_opens_the_screens_settings) {
+    hwv2();
+    with(CTL_BTN_1, CTL_BTN_3); CHECK_EQ(where(), SYNTH_GO_SOUND);             // the map's cog
+    with(CTL_BTN_1, CTL_BTN_3); CHECK_EQ(where(), SYNTH_GO_RACK);
+    ev_tap(F(2));
+    with(CTL_BTN_1, CTL_BTN_3); CHECK_EQ(where(), SYNTH_GO_SEQ_SETUP);
+    with(CTL_BTN_1, CTL_BTN_3); CHECK_EQ(where(), SYNTH_GO_SEQ);
+    shift_f(1); ev_tap(F(2));
+    with(CTL_BTN_1, CTL_BTN_3); CHECK(ui_app.ui.pseq_setup);
+    with(CTL_BTN_1, CTL_BTN_3); CHECK(!ui_app.ui.pseq_setup);
+    done();
+}
+
+TEST(sections_off_the_layouts_keys_and_buttons_are_as_before) {
+    ui_fresh();                                                                // (every control, 8 columns: no sections)
+    CHECK(!ui_app.sections);
+    ev_press(CTL_BTN_3); CHECK(ui_app.in.shift); ev_release(CTL_BTN_3);        // B3 = Shift in the layout
+}

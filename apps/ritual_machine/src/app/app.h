@@ -3,6 +3,7 @@
 // Arduino or the ESP32: everything platform-specific comes through hal/*.h. Its files: app/app_internal.h.
 #include <stdbool.h>
 #include "u8g2.h"
+#include "core/sections.h"
 #include "core/synth_params.h"
 #include "core/history.h"
 #include "core/pad_seq.h"
@@ -143,6 +144,9 @@ typedef struct {
     pad_capture_t  capture;
     app_import_t   import;
     uint8_t        section;     // section_t
+    bool           sections;    // the board navigates by sections (HWV2: core/sections.h, app_sections.c)
+    sec_map_t      secmap;      // ... what F1..F4 open, global and per section
+    uint8_t        sec_screen[SEC_COUNT];   // ... each section's screen as it was left (sec_target_t)
     int8_t         sec_tab[2];  // each section's place among the synth's tabs when it was left (-1: none; Pads: PERFORM / SETUP over the pads) ...
     uint8_t        sec_row[2];  // ... and its row
     uint8_t        pads_view_last;   // the Pads section's last view other than EDIT (view_t): where Menu goes from EDIT (PAD FX at first)

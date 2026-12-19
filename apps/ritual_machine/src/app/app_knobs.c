@@ -143,6 +143,10 @@ void app_knobs_resolve(app_t *app, knob_drive_t pot[APP_POTS]) {
         ui_legend_cell_none(&d->cell);
         const int col = i < SYNTH_UI_COL_KNOBS ? i : -1;
         if (layer >= 0 && entry_drive(app, modifiers_get(layer, d->ctl), col, d)) continue;
+        if (col >= 0 && app->ui.qp_open) {                              // a quick page's values
+            qpage_ui_cell(&app->ui, &app->params, &app->seq, &app->rack, col, &d->cell);
+            continue;
+        }
         if (col >= 0) {                                                 // the screen's (the step, the point, the pad), else macros 1..4
             if (pads_screen) app_pads_knob_cell(app, col, &d->cell);
             else if (page[col].state >= 0 || synth_ui_knobs_on_screen(&app->ui, &app->rack) || in_pads(app)) d->cell = page[col];
@@ -205,6 +209,7 @@ void app_catch_poll(app_t *app) {
     mapping_t tgt[SYNTH_UI_CATCH_KNOBS];
     const bool screen = synth_ui_knobs_on_screen(&app->ui, &app->rack);
     for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
+        if (layer < 0 && app->ui.qp_open) { memset(&tgt[k], 0, sizeof tgt[k]); continue; }     // (a quick page keeps its own catch)
         if (layer < 0 && screen) { memset(&tgt[k], 0, sizeof tgt[k]); tgt[k].t.kind = MACRO_PAGE_ROW; continue; }
         const mod_entry_t me = layer < 0 ? app_plain_knob_entry(k) : modifiers_get(layer, (control_id_t)(CTL_COL_KNOB_0 + k));
         layer_target(app, &me, &tgt[k]);

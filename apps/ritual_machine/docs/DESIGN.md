@@ -1856,3 +1856,18 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **Only on the HWV2 board map** (`app->sections`); HWV1 and the simulator are as before.
 
 **Consequences.** Every screen is 10 px shorter: a map that just fitted now scrolls to follow the cursor, long lists show a row less. PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern. UI.md 15.1 R4, R7, R9 still describe the old navigation, to be rewritten when step 3 is in. Sound and kit pages (step 2) and the key map editor (step 3) are not built: the user's layouts' F row and buttons are ignored meanwhile.
+
+### ADR-065: Quick pages, three a sound and three a kit, played by K1..K4 (user choices of 2026-12-19; HWV2; step 2 of the new navigation)
+
+**Context.** The jump slots are overridden by sounds and reach one place each. The user: a sound has its "easily accessible parameters and deep ones too for complete editability", three pages, K1..K4 taken over while one is open (the macros out of reach meanwhile), and "give pads their own three pages saved with the kit".
+
+**Decision.**
+- **A page is up to 8 values** (`core/pages.h`, `ctl_target_t`): a sound's (module parameter, GENERAL setting, global, sequencer, FM, macro) or a kit's (a pad's setting, the pattern's Steps / Swing / Rate / Dir). A value appears once a page.
+- **Saved with what it belongs to**: `page <1..3> <target>` lines in the sound's file (part of `patch_hash`, so autosaved) and in `pads.cfg`.
+- **A screen over the others** (`core/scr_qpage.c`, `app/app_qpage.c`): Mod+F1..F3 open the section's pages (SYNTH and PERFORM: the sound's; PADS: the kit's), PERFORM's F3 / F4 sound page 1 and kit page 1. Encoder A: next page; Back, or any F key: leave. A section comes back onto the page it was left on.
+- **K1..K4 drive the four tiles of the half the cursor is in**, with a catch of their own (Catch / Direct, as the MACHINE tab says). Encoder B steps the value under the cursor; push latches it for the joystick.
+- **Mod+push adds** the value under the cursor, on any screen, to a page; on a page, its menu: Remove, Move earlier, Move later. On a module's page it also offers what Mod+push did before (Map tile on/off).
+
+**Choices to confirm** (the demo's, or mine): Mod+F1..F3; 8 a page; the "+ add" tile only says how to add (the demo had a list to pick from); tiles only, no list layout; pages start empty (no factory contents); Back goes to the section's first screen.
+
+**Consequences.** Module targets are by module id (as the macros'): deleting a module drops its items. Pad and pattern settings are saved as their enum's number, so `pad_param_t` and `pseq_param_t` may only grow at the end. The jump slots stay until step 3. PERFORM's kit page is edited with the synth loaded: the values are heard when Pads is.

@@ -162,6 +162,7 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
         if (mapping_to_text(&ui->joy[a], t, sizeof t)) add(buf, cap, &n, "joy %s %s\n", a ? "y" : "x", t);
     }
     if (ui->seq_link) add(buf, cap, &n, "pat %d\n", ui->seq_link);
+    n = qpages_to_text(&ui->qp_sound, buf, cap, n);
     for (int i = 0; i < SYNTH_UI_JUMP_SLOTS; i++) {
         const jump_slot_t *j = &ui->jump[i];
         if (!j->valid) continue;
@@ -307,6 +308,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     static macro_def_t macro[SYNTH_UI_SOUND_MACROS];          // (2 KB: not on the UI task's stack; a sound loads on the UI thread only)
     mapping_t joy[2];
     jump_slot_t jump[SYNTH_UI_JUMP_SLOTS] = {{0}};
+    qpages_t pages = {{0}};
     int link = 0;
     memset(macro, 0, sizeof macro);
     for (int k = 0; k < SYNTH_UI_SOUND_MACROS; k++) { macro[k].color = synth_ui_macro_default_color(k); macro[k].pos = ui->macro[k].pos; }   // (where they were set: kept)
@@ -443,6 +445,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         } else if (macros_from_line(macro, 0, SYNTH_UI_SOUND_MACROS, line)) {
         } else if (word(line, "pat")) {
             if (sscanf(line, "pat %d", &a) == 1 && a >= 1 && a <= SEQ_PATTERNS) link = a;
+        } else if (qpages_from_line(&pages, line)) {
         } else if (word(line, "jump")) {
             read_jump(line, jump);
         } else if (word(line, "joy")) {
@@ -486,6 +489,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     memcpy(ui->macro, macro, sizeof macro);
     memcpy(ui->joy, joy, sizeof joy);
     memcpy(ui->jump, jump, sizeof jump);
+    ui->qp_sound = pages;
     ui->seq_link = (uint8_t)link;
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
     ui->joy_fresh = -1;
@@ -547,7 +551,7 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     }
     const uint32_t mh = macros_hash(ui->macro, 0, SYNTH_UI_SOUND_MACROS);
     H(mh);
-    H(ui->joy); H(ui->seq_link);
+    H(ui->joy); H(ui->seq_link); H(ui->qp_sound);
     for (int i = 0; i < SYNTH_UI_JUMP_SLOTS; i++) {            // (what each points at; where that is now is worked out)
         const jump_slot_t *j = &ui->jump[i];
         if (j->valid) { H(i); H(j->in_rack); H(j->mod_id); H(j->mod_type); H(j->def); H(j->tab); H(j->row); }

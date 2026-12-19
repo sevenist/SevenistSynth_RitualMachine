@@ -23,7 +23,13 @@ static void app_dispatch(app_t *app, input_event_t e) {
 // Every control but the keys and the joystick axes.
 static void control_event(app_t *app, input_event_t e) {
     if (e.kind == IN_RELEASE) { app_seq_note_up(app, e.ctl); app_seq_erase_up(app, e.ctl); app_menu_up(app, e.ctl); app_push_up(app, e.ctl); app_note_off(app, e.ctl); app_dispatch(app, e); return; }   // a layer may have started a note on it
-    if (app_curves_tab_knob(app, e) || app_mods_tab_select(app, e) || app_layer_event(app, e) || app_map_knob(app, e)) return;
+    const bool page = app->ui.qp_open != 0;                  // a quick page: K1..K4 are its values (a modifier held: the layer's, as ever)
+    if (page && e.kind == IN_VALUE && e.ctl >= CTL_COL_KNOB_0 && e.ctl <= CTL_COL_KNOB_3 && app_active_layer(app) < 0 && !popup_modal(&app->popup)) {
+        app_qpage_knob(app, e.ctl - CTL_COL_KNOB_0, e.value);
+        return;
+    }
+    if (!page && (app_curves_tab_knob(app, e) || app_mods_tab_select(app, e))) return;     // (the screen under a page takes no control)
+    if (app_layer_event(app, e) || app_map_knob(app, e)) return;
     app_dispatch(app, e);
 }
 

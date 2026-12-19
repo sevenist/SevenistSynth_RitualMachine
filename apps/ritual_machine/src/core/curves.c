@@ -57,6 +57,8 @@ static bool target_parse(void *ctx, const char *s, ctl_target_t *t) {
     return true;
 }
 
+int  target_to_line(const ctl_target_t *t, char *out, int n) { return target_to_text(NULL, t, out, n); }
+bool target_from_line(const char *s, ctl_target_t *t) { return target_parse(NULL, s, t); }
 int  mapping_to_text(const mapping_t *m, char *out, int n) { return ctl_map_to_text(m, target_to_text, NULL, out, n); }
 bool mapping_parse(const char *line, mapping_t *out) { return ctl_map_parse(line, SYNTH_UI_MACROS, target_parse, NULL, out); }
 

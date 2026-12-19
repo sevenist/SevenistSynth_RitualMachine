@@ -145,6 +145,8 @@ typedef struct {
     app_import_t   import;
     uint8_t        section;     // section_t
     bool           sections;    // the board navigates by sections (HWV2: core/sections.h, app_sections.c)
+    uint8_t        qp_last;     // the quick page whose "+" was pushed last (1..6), offered first when a value is added
+    ctl_target_t   qp_adding;   // the value the "ADD TO" list is about (app_qpage.c)
     sec_map_t      secmap;      // ... what F1..F4 open, global and per section
     uint8_t        sec_screen[SEC_COUNT];   // ... each section's screen as it was left (sec_target_t)
     int8_t         sec_tab[2];  // each section's place among the synth's tabs when it was left (-1: none; Pads: PERFORM / SETUP over the pads) ...

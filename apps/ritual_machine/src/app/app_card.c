@@ -33,8 +33,17 @@ static const persist_def_t ui_keep = {.load = ui_load, .save = ui_save, .changed
 
 // The pads (app_pad_changed). Not while the browser tries samples on a pad: that file is not the pad's yet, and each write held the card
 // and the UI for a moment (every two seconds).
-static int  pads_text(void *ctx, char *buf, int cap) { return pads_to_text(&of(ctx)->pads, buf, cap); }
-static bool pads_parse(void *ctx, const char *txt)   { return pads_from_text(&of(ctx)->pads, txt); }
+static int  pads_text(void *ctx, char *buf, int cap) {                 // ... and the kit's quick pages after the pads
+    const int n = qpages_to_text(&of(ctx)->ui.qp_kit, buf, cap, pads_to_text(&of(ctx)->pads, buf, cap));
+    return n < cap ? n : cap - 1;
+}
+static bool pads_parse(void *ctx, const char *txt) {
+    if (!pads_from_text(&of(ctx)->pads, txt)) return false;
+    qpages_t *q = &of(ctx)->ui.qp_kit;
+    memset(q, 0, sizeof *q);
+    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) qpages_from_line(q, line);
+    return true;
+}
 static bool pads_hold(void *ctx)                     { return of(ctx)->ui.br_open == BROWSE_PAD; }
 static const persist_def_t pads_keep = {.path = PADS_FILE, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
 

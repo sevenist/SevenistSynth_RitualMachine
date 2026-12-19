@@ -5,7 +5,10 @@
 
 #define SEC_INFO_MS 1500
 
+static bool is_page(sec_target_t t) { return t >= TGT_SOUND_PAGE1 && t <= TGT_KIT_PAGE3; }
+
 static sec_t section_now(const app_t *app) {
+    if (app->ui.qp_open) return (sec_t)app->ui.qp_sec;            // a quick page lies over its section's screen
     if (in_pads(app)) return SEC_PADS;
     const synth_go_t w = synth_ui_where(&app->ui, &app->rack);
     return app->ui.in_rack && (w == SYNTH_GO_MACROS || w == SYNTH_GO_JOY) ? SEC_PERFORM : SEC_SYNTH;
@@ -15,6 +18,7 @@ static sec_t section_now(const app_t *app) {
 static sec_target_t screen_now(const app_t *app) {
     const synth_ui_t *ui = &app->ui;
     if (ui->br_open) return TGT_NONE;
+    if (ui->qp_open) return (sec_target_t)(TGT_SOUND_PAGE1 + ui->qp_open - 1);
     if (in_pads(app)) {
         if (ui->in_rack) return TGT_NONE;
         if (ui->pad_fx) return TGT_PAD_FX;
@@ -56,7 +60,16 @@ static void go(app_t *app, sec_target_t t) {
         app_run_action(app, &b, (input_event_t){CTL_NONE, IN_PRESS, 0, false});
         return;
     }
-    if (t >= TGT_SOUND_PAGE1 && t <= TGT_KIT_PAGE3) { notice(app, "PAGES", "Not built yet"); app->dirty = true; return; }
+    qpage_ui_close(ui);
+    app_catch_stale = true;
+    if (is_page(t)) {                                             // a quick page: over the screen on show (a sound's: the synth's side)
+        if (t <= TGT_SOUND_PAGE3) side(app, false);
+        const sec_t s = section_now(app);
+        qpage_ui_open(ui, t - TGT_SOUND_PAGE1 + 1);
+        ui->qp_sec = (uint8_t)s;
+        app->dirty = true;
+        return;
+    }
     switch (t) {
         case TGT_MAP:      side(app, false); synth_ui_go(ui, &app->rack, SYNTH_GO_RACK); if (again) map_top(app); break;
         case TGT_SOUND:    side(app, false); synth_ui_go(ui, &app->rack, SYNTH_GO_SOUND); break;
@@ -95,7 +108,8 @@ static void go(app_t *app, sec_target_t t) {
 static void go_section(app_t *app, sec_t s) {
     const bool here = section_now(app) == s;
     sec_target_t t = here ? sections_home(s) : (sec_target_t)app->sec_screen[s];
-    if (sections_of(t) != (int)s) t = sections_home(s);
+    if (!is_page(t) && sections_of(t) != (int)s) t = sections_home(s);
+    if (is_page(t) && !here) go(app, sections_home(s));           // (the section's screen under the page)
     go(app, t);
     if (here && s == SEC_SYNTH) map_top(app);
 }
@@ -110,10 +124,17 @@ void app_sections_key(app_t *app, int key) {
     app_sections_note(app);
 }
 
+void app_sections_close_page(app_t *app) {
+    const sec_t s = section_now(app);
+    go(app, sections_home(s));
+    app_sections_note(app);
+}
+
 // Mod + Back: the settings of the screen on show (its cog), or back out of them.
 void app_sections_settings(app_t *app) {
     synth_ui_t *ui = &app->ui;
     if (ui->br_open) return;
+    if (ui->qp_open) { notice(app, "SETTINGS", "None here"); app->dirty = true; return; }
     if (in_pads(app) && !ui->in_rack) {
         if (ui->pad_steps && ui->pseq_setup) app_ui_event(app, UI_BACK);
         else if (pads_ui_has_cog(ui)) { ui->cog_sel = true; app_ui_event(app, UI_LATCH); }
@@ -132,8 +153,8 @@ void app_sections_note(app_t *app) {
     synth_ui_t *ui = &app->ui;
     const sec_t s = section_now(app);
     const sec_target_t t = screen_now(app);
-    if (t != TGT_NONE && sections_of(t) == (int)s) app->sec_screen[s] = (uint8_t)t;
-    ui->hdr_sec = !ui->br_open && ui->in_rack && synth_ui_view(ui, &app->rack) == VIEW_SETUP ? "SET" : badge[s];
+    if (t != TGT_NONE && (is_page(t) || sections_of(t) == (int)s)) app->sec_screen[s] = (uint8_t)t;
+    ui->hdr_sec = !ui->br_open && !ui->qp_open && ui->in_rack && synth_ui_view(ui, &app->rack) == VIEW_SETUP ? "SET" : badge[s];
     ui->hdr_colour = (uint8_t)s;
     ui->hdr_tab_on = -1;
     for (int k = 0; k < SEC_FKEYS; k++) {

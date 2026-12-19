@@ -20,6 +20,13 @@ static bool file_info(const pad_t *p, audio_sample_info_t *in) {
 
 static bool file_has_loop(const audio_sample_info_t *in) { return in->loop_mode != 0 && in->loop_end > in->loop_start + 1; }
 
+uint32_t pads_ui_frames(const pad_t *p, uint32_t *rate) {
+    audio_sample_info_t in;
+    const bool have = file_info(p, &in) && !in.pending;
+    if (rate) *rate = have ? in.rate : 0;
+    return have ? in.frames : 0;
+}
+
 /* ---------------- the editor ---------------- */
 
 static pad_t *cur_pad(const ui_ctx_t *c) { return &c->ui->pads->pad[pads_ui_pad(c->ui)]; }
@@ -852,6 +859,23 @@ static void smp_lend(synth_ui_t *ui) {
     u = ui->seq_item; ui->seq_item = ui->smp_item; ui->smp_item = u;
 }
 static bool smp_shown(const synth_ui_t *ui) { return ui->pad_smp && ui->pad_steps && !ui->pad_edit && ui->sseq; }
+
+bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out) {
+    if (!ui->pads || ui->pad_fx || ui->in_rack) return false;
+    if (ui->pad_edit) {                                          // the editor's PLAY and TONE: the row's setting (not the sample)
+        const el_def_t *el = ui->pad_page == 0 ? elements : ui->pad_page == 1 ? tone_elements : NULL;
+        const int n = ui->pad_page == 0 ? N_ELEMENTS : N_TONE, i = ui->pad_row - 1;
+        if (!el || i < 0 || i >= n || el[i].kind != EL_VALUE || el[i].arg == PADP_FILE) return false;
+        *out = (ctl_target_t){QP_KIND_PAD, (uint8_t)pads_ui_pad(ui), (uint16_t)el[i].arg};
+        return true;
+    }
+    if (!ui->pad_steps || !ui->pseq_setup || smp_shown(ui) || !steps_pattern(ui)) return false;
+    const int f = steps_field(ui);                               // the pattern's settings
+    const int k = f == PSF_STEPS ? PSP_STEPS : f == PSF_RATE ? PSP_RATE : f == PSF_SWING ? PSP_SWING : f == PSF_DIR ? PSP_DIR : -1;
+    if (k < 0) return false;
+    *out = (ctl_target_t){QP_KIND_PSEQ, 0, (uint16_t)k};
+    return true;
+}
 
 bool pads_ui_has_cog(const synth_ui_t *ui) { return !ui->pad_fx && !ui->pad_edit && ui->pad_steps && (smp_shown(ui) || (!ui->pseq_setup && steps_pattern(ui))); }
 

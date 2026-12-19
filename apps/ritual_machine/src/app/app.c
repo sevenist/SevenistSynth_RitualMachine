@@ -228,10 +228,11 @@ void app_draw_frame(app_t *app) {
         if (app->ui.br_open) browse_ui_draw(&app->ui, g);
         else {
             const bool pads_screen = in_pads(app) && !app->ui.in_rack;   // (a synth tab over the pads: the synth's screen)
-            if (pads_screen) pads_ui_draw(&app->ui, &app->rack, g, app->pads_shown, app->seq.bpm);
+            if (app->ui.qp_open) qpage_ui_draw(&app->ui, &app->params, &app->seq, &app->rack, g);
+            else if (pads_screen) pads_ui_draw(&app->ui, &app->rack, g, app->pads_shown, app->seq.bpm);
             else synth_ui_draw(&app->ui, &app->params, &app->seq, &app->rack, g);
             DRAW_MARK(0);
-            if (ui_legend_shown(&app->ui, &app->rack, pads_screen)) {      // the knob legend (ADR-046): what the column knobs drive now
+            if (app->ui.qp_open || ui_legend_shown(&app->ui, &app->rack, pads_screen)) {      // the knob legend (ADR-046): what the column knobs drive now
                 knob_drive_t pot[APP_POTS];
                 legend_cell_t cell[SYNTH_UI_COL_KNOBS];
                 app_knobs_resolve(app, pot);

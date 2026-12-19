@@ -184,6 +184,12 @@ void app_autosave(app_t *app, uint32_t now);                        // every ste
 /* ---------------- app_sections.c (HWV2: app->sections) ---------------- */
 void app_sections_key(app_t *app, int key);          // F1..F4 (key 0..3), with the modifiers held
 void app_sections_settings(app_t *app);              // Mod + Back
+void app_sections_close_page(app_t *app);            // a quick page left: its section's first screen
+
+/* ---------------- app_qpage.c: the quick pages ---------------- */
+void app_qpage_event(app_t *app, ui_event_t ev);
+void app_qpage_knob(app_t *app, int k, int value);
+bool app_qpage_mod_push(app_t *app);                 // Mod + push: add the value under the cursor, or a tile's menu; false: neither
 void app_sections_note(app_t *app);                  // every step and frame: the section's screen on show is remembered; the header
 
 /* ---------------- app_preset.c ---------------- */

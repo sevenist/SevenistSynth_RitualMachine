@@ -12,6 +12,7 @@
 #include "core/synth_params.h"
 #include "core/audio.h"
 #include "control/macro.h"
+#include "core/pages.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -231,6 +232,15 @@ typedef struct {
     uint8_t preset_req;
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
     jump_slot_t jump[SYNTH_UI_JUMP_SLOTS]; // rapid-navigation slots: save with Shift+key, recall with key
+    // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,
+    // 4..6 a kit page; qp_sec: the section it was opened in (sec_t); qp_sel its tile; qp_pad: the pad a QP_PAD flag is about. Each knob's
+    // catch: the item it follows, whether it caught it, the value it left.
+    qpages_t qp_sound, qp_kit;
+    uint8_t  qp_open, qp_sec, qp_sel, qp_pad;
+    bool     qp_latched;
+    uint32_t qp_key[SYNTH_UI_COL_KNOBS];
+    bool     qp_caught[SYNTH_UI_COL_KNOBS];
+    float    qp_set[SYNTH_UI_COL_KNOBS];
     // The Pads section (core/pads.h, scr_pads.c): the pads (the app's), the bank shown and its selected pad, the grid or that pad's editor,
     // and the editor's focus row (0 = the header: left / right change the pad) and latch, kept apart from the synth screens' row / latch.
     pads_t *pads;
@@ -355,6 +365,8 @@ bool synth_ui_target_step(synth_params_t *params, seq_t *seq, rack_t *rack, cons
 float synth_ui_target_norm(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
 // The target back to its default (ADR-046 phase 5): 1 = changed, 0 = it was, -1 = it has none (the sequencer's, the settings', FM's).
 int   synth_ui_target_reset(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
+// The target set to x (0..1 of its range); false when it is not there.
+bool synth_ui_target_set(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m, float x);
 // The same only when it reads exactly (-1 for a walked value: measuring one moves it); cheap, for what is polled (the pots' LEDs).
 float synth_ui_target_peek(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
 // The target's name ("FL1 Cut", "Vol") and value text (value NULL: the name only, params / seq unused); false when it has none
@@ -411,6 +423,19 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui);
 #define UI_MARKS_H 11                                         // ... and their height
 // The sections' line of tabs (HWV2), at the top of the screen. ui_tabs_h: its height, 0 without sections.
 #define UI_TABS_H 10
+// The quick pages (scr_qpage.c). An event or a knob answers with what changed: QP_SOUND (send the sound), QP_PAD (pad ui->qp_pad),
+// QP_PSEQ (the pattern), QP_ADD (the "+" was pushed), QP_CLOSE (Back: leave the page).
+enum { QP_SOUND = 1, QP_PAD = 2, QP_PSEQ = 4, QP_ADD = 8, QP_CLOSE = 16 };
+void qpage_ui_open(synth_ui_t *ui, int open);
+void qpage_ui_close(synth_ui_t *ui);
+int  qpage_ui_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e);
+int  qpage_ui_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int value);   // column knob k, 0..3
+void qpage_ui_cell(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, int k, legend_cell_t *cell);
+void qpage_ui_draw(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, u8g2_t *g);
+// The pads' screens, for the pages: a sample's length in frames (0: unknown) and the value under the cursor (the editor's PLAY / TONE, the
+// pattern's settings).
+uint32_t pads_ui_frames(const pad_t *p, uint32_t *rate);
+bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out);
 int  ui_tabs_h(const synth_ui_t *ui);
 void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui);
 bool synth_ui_set_volume(synth_ui_t *ui, rack_t *rack, int value);                                              // master volume

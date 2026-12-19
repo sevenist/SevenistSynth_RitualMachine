@@ -33,6 +33,7 @@ void app_ui_event(app_t *app, ui_event_t ev) {
         app->dirty = true;
         return;
     }
+    if (app->ui.qp_open && ev != UI_PLAY) { app_qpage_event(app, ev); return; }                              // a quick page is on top
     if (in_pads(app)) { app_pads_event(app, ev); return; }
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
@@ -50,7 +51,7 @@ static void ui_event_n(app_t *app, int n, ui_event_t down_or_next, ui_event_t up
     const ui_event_t ev = n > 0 ? down_or_next : up_or_prev;
     if (n < 0) n = -n;
     if (n > 16) n = 16;
-    if (app->ui.br_open || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
+    if (app->ui.br_open || app->ui.qp_open || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
     for (int i = 0; i < n && !app->ui.br_req; i++) changed |= synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }
     if (changed) audio_set_params(&app->rack, &app->params);
@@ -192,14 +193,17 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             break;
         }
         case ACT_LATCH:
+            if (app->sections && app->in.mod && !app->in.shift && app_qpage_mod_push(app)) break;
+            if (app->ui.qp_open) { app_ui_event(app, UI_LATCH); break; }
             app_push_down(app, b->ctl, audio_millis());       // Enter; on a page's parameter row at the release, held it binds the row to the joystick
             snprintf(app->status, sizeof app->status, "%s > %s", control_name(b->ctl), app->ui.latched ? "Latched" : "Released");
             break;
         case ACT_JOY_MODE:                                  // Shift + push: XY mode; with a value latched, the action Reset (ADR-046 phase 5)
+            if (app->ui.qp_open) break;                      // (not the screen under the page)
             if (app->ui.latched && (!in_pads(app) || app->ui.in_rack)) app_run_action(app, &(binding_t){b->ctl, b->on, b->mods, ACT_VALUE_RESET, 0}, e);
             else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
             break;
-        case ACT_VALUE_RESET:  if (!in_pads(app) || app->ui.in_rack) value_reset(app); break;
+        case ACT_VALUE_RESET:  if (!app->ui.qp_open && (!in_pads(app) || app->ui.in_rack)) value_reset(app); break;
         case ACT_KEY_PAGE: {                                // another page of the key layout: its keys and its layers
             char t[24];
             keymap_go_page(b->arg);
@@ -225,7 +229,8 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_ROW_TOP:      app_ui_event(app, UI_ROW_TOP); break;
         case ACT_SELECT: {                                  // Mod + Select on a node page's value: on / off the map's wide tile (R1..R3)
             char msg[32];
-            if (app->in.mod && !app->in.shift && synth_ui_node_show_toggle(&app->ui, &app->rack, msg, sizeof msg)) {
+            if (app->sections && app->in.mod && !app->in.shift && app_qpage_mod_push(app)) break;
+            if (!app->ui.qp_open && app->in.mod && !app->in.shift && synth_ui_node_show_toggle(&app->ui, &app->rack, msg, sizeof msg)) {
                 popup_info(&app->popup, "MAP", msg, 0, audio_millis(), POPUP_INFO_MS);
                 app->dirty = true;
             } else app_ui_event(app, UI_SELECT);
@@ -253,7 +258,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAD_SELECT:   app->in.pad_select = e.kind != IN_RELEASE; break;
         case ACT_PAD_MUTE:     app->in.pad_mute = e.kind != IN_RELEASE; break;
         case ACT_BACK:                                      // Shift + Back (its Shift entry Default): release all latched notes (Pads: stop every pad), Shift only like the latch
-            if (app->sections && app->in.shift && !app->in.mod) app_list_open(app, false);       // (sections: the menu)
+            if (app->sections && app->in.shift && !app->in.mod) { qpage_ui_close(&app->ui); app_list_open(app, false); }   // (sections: the menu)
             else if (app->sections && app->in.mod && !app->in.shift) app_sections_settings(app); //  ... the screen's settings
             else if (app->in.shift && !app->in.mod && in_pads(app)) {
                 audio_pads_stop();

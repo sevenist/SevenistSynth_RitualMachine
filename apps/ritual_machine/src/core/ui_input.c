@@ -792,6 +792,11 @@ static bool dest_set(void *env, const ctl_target_t *t, float v) {
 
 static float knob_pos(int value) { return (float)value / INPUT_VALUE_MAX; }
 
+bool synth_ui_target_set(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m, float x) {
+    macro_ctx_t env = {params, seq, rack, {0, 0, 0}, RACK_NONE};
+    return dest_set(&env, m, x);
+}
+
 bool synth_ui_macro(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int knob, int k, int value) {
     if (k < 0 || k >= SYNTH_UI_MACROS || ui->macro[k].n == 0) return false;
     if (knob >= SYNTH_UI_COL_KNOBS && knob < SYNTH_UI_KNOBS && !knob_new_position(ui, knob, 0x200000 | k, value)) return false;
@@ -855,6 +860,9 @@ void synth_ui_macro_describe(const synth_ui_t *ui, const rack_t *rack, int k, ch
 }
 
 void synth_ui_macros_prune(synth_ui_t *ui, const rack_t *rack) {
+    for (int p = 0; p < QPAGES; p++)                             // the quick pages' values of a deleted module go too
+        for (int i = ui->qp_sound.n[p] - 1; i >= 0; i--)
+            if (ui->qp_sound.item[p][i].kind == MACRO_MODULE && rack_find(rack, ui->qp_sound.item[p][i].id) == RACK_NONE) qpage_remove(&ui->qp_sound, p, i);
     for (int k = 0; k < SYNTH_UI_MACROS; k++)
         for (int i = ui->macro[k].n - 1; i >= 0; i--) {
             const macro_t *t = &ui->macro[k].d[i].t;

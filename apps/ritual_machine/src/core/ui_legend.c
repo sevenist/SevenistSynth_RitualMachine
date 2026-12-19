@@ -193,7 +193,7 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
 
 /* ---------------- the sections' tabs and badge (HWV2, ADR-064) ---------------- */
 
-static ui_colour_t section_colour(const synth_ui_t *ui) {
+ui_colour_t ui_section_colour(const synth_ui_t *ui) {
     static const ui_colour_t c[] = {UC_SRC, UC_FX, UC_MOD};                  // SYNTH, PADS, PERFORM
     return c[ui->hdr_colour % 3];
 }
@@ -213,7 +213,7 @@ void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui) {
         const gui_rect_t r = gui_rect(k * w, 0, w - 1, UI_TABS_H - 1);
         u8g2_SetDrawColor(g, 1);
         if (k == ui->hdr_tab_on) {                                           // the screen on show: filled
-            ui_ink(g, section_colour(ui));
+            ui_ink(g, ui_section_colour(ui));
             u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
             u8g2_SetDrawColor(g, 0);
         } else {
@@ -231,10 +231,10 @@ int ui_section_badge(u8g2_t *g, int x, int y, int h, const synth_ui_t *ui, bool 
     const gui_rect_t r = gui_rect(x, y, u8g2_GetStrWidth(g, ui->hdr_sec) + 4, h);
     const uint8_t color = g->draw_color, mode = g->font_decode.is_transparent;
     u8g2_SetFontMode(g, 1);
-    if (!inverted) ui_ink(g, section_colour(ui));
+    if (!inverted) ui_ink(g, ui_section_colour(ui));
     u8g2_SetDrawColor(g, inverted ? 0 : 1);
     u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
-    if (inverted) ui_ink(g, section_colour(ui));
+    if (inverted) ui_ink(g, ui_section_colour(ui));
     u8g2_SetDrawColor(g, inverted ? 1 : 0);
     gui_draw_text_centered(g, r, ui->hdr_sec);
     ui_ink(g, UC_TEXT);

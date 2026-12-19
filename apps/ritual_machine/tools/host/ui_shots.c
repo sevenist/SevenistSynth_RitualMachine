@@ -165,6 +165,29 @@ int main(int argc, char **argv) {
     app.in.shift = true; app_sections_key(&app, 0); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_synth_presets");
     app.in.shift = true; app_sections_key(&app, 1); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_pads_files");
 
+    // the quick pages (ADR-065): a sound page half full, a kit page, and Mod + push's "ADD TO"
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    qpage_add(&app.ui.qp_sound, 0, (ctl_target_t){MACRO_CFG, 0, CFGP_VOLUME});
+    for (int id = 1, n = 1; id < 16 && n < 5; id++) {
+        char name[24], val[24];
+        const ctl_target_t t = {MACRO_MODULE, (uint8_t)id, 0};
+        if (synth_ui_target_describe(&app.params, &app.seq, &app.rack, &t, name, sizeof name, val, sizeof val)) n += qpage_add(&app.ui.qp_sound, 0, t);
+    }
+    app.in.mod = true; app_sections_key(&app, 0); app.in.mod = false; idle(); shot("page_sound");
+    qpage_ui_close(&app.ui);
+    app.in.shift = true; app_sections_key(&app, 1); app.in.shift = false;
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_LEVEL});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_MODE});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 1, PADP_LEVEL});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PSEQ, 0, PSP_SWING});
+    app.in.mod = true; app_sections_key(&app, 0); app.in.mod = false; idle(); shot("page_kit");
+    app.ui.qp_latched = true; shot("page_kit_latched");
+    app.ui.qp_latched = false;
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    app_sections_key(&app, 1); idle();
+    for (int r = 1; r < 20; r++) { macro_t m; app.ui.row = r; if (synth_ui_target_at_cursor(&app.ui, &app.rack, &m) && m.prm == CFGP_VOLUME) break; }
+    app_qpage_mod_push(&app); shot("page_add_to");
+
     printf("%d screens in %s\n", n_shots, out_dir);
     return 0;
 }

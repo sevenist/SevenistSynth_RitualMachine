@@ -6,7 +6,7 @@ AMY / SDL / Arduino includes). Tests: `framework/tests/` (the engine alone) and 
 `tests/engine/` drive the engine through its rack, pads and sequencers), run with `.\test.ps1 [-Matrix]` (the library's alone:
 `.\framework\tools\build_engine_tests.ps1 [-Sr 44100 -Block 64]`).
 
-**ADR numbers are shared by the whole repo** (the next one is ADR-064). An app's decisions are in its own `docs/DESIGN.md`;
+**ADR numbers are shared by the whole repo** (the next one is ADR-066). An app's decisions are in its own `docs/DESIGN.md`;
 this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_DESIGN.md` at the repo's root.
 
 | ADR | Decision | Where |
@@ -72,6 +72,8 @@ this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_D
 | 061 | The sequencers' pictures; Euclid as an isorhythm | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 062 | Bounce, a ball in a box, takes Chess's place | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 063 | A screen's settings are behind the rack's cog, in the header | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 064 | Sections with their own F keys, and a two-line header | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 065 | Quick pages: three a sound, three a kit, on K1..K4 | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 
 ## Goals
 

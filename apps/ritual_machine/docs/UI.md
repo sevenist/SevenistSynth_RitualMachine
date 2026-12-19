@@ -1052,6 +1052,8 @@ From the repo root unless said otherwise.
 - **The sections' header** (HWV2, ADR-064): `ui_tabs_draw`, a `UI_TABS_H` line at the top of every screen (`ui_tabs_h`: 0 without
   sections), and `ui_section_badge` in the view badge's place. `app_sections_note` fills `ui->hdr_*`; a screen takes the tabs off its
   area first. Screenshots: the `sec_*` shots of `tools/host/build_ui_shots.ps1`.
+- **The quick pages** (HWV2, ADR-065): `qpage_ui_draw` takes the whole frame while `ui->qp_open` (1..3 a sound page, 4..6 a kit
+  page); `app_qpage.c` gets the events and K1..K4. Screenshots: the `page_*` shots.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 

@@ -18,12 +18,15 @@ are the ADRs.
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### The new navigation on the real HWV2 (handoff 2026-12-19; step 1 of 3 done on branch `nav-sections`)
+### The new navigation on the real HWV2 (handoff 2026-12-19; steps 1 and 2 of 3 done on branch `nav-sections`)
 
 - [x] **Step 1: the sections and the two-line header** (2026-12-19; ADR-064; `core/sections.c`, `app/app_sections.c`,
   `tests/ui/test_sections.c`; 403 UI tests; the sections `cfe15a8`, then the header; firmware not built, not tried on the board).
   Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before (`hwv1-final` tags the last commit before).
-  Step 2: the sound and kit pages (K1-K4). Step 3: the key map editor, the 16-key layouts on encoder A's click, the jump slots removed
+- [x] **Step 2: the sound and kit pages** (2026-12-19; ADR-065; `core/pages.c`, `core/scr_qpage.c`, `app/app_qpage.c`,
+  `tests/ui/test_pages.c`; 413 UI tests; firmware not built, not tried on the board). To confirm: the list in ADR-065.
+- [ ] **Try on the board**: the header, and the pages (are the catch marks and the tiles readable, is 8 a page right).
+  Step 3: the key map editor, the 16-key layouts on encoder A's click, the jump slots removed
   (the KEYS tab still shows a layout's F row, unused here).
   To confirm: PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern.
 - Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.

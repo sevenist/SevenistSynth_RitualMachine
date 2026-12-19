@@ -2,6 +2,14 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-19: quick pages on K1-K4 (HWV2; ADR-065, step 2)
+
+- **Three pages of values a sound, three a pad kit**, up to 8 a page. Mod+F1..F3 opens them (PADS: the kit's); in PERFORM, F3 and F4 are sound page 1 and kit page 1. Encoder A changes page, Back leaves.
+- **K1-K4 play the four values of the half the cursor is in** (they catch them first, unless the knobs are Direct); encoder B steps the value under the cursor.
+- **Mod+push** on a value, anywhere, adds it to a page; on a page it removes or moves the value.
+- Pages are saved with the sound (a kit's in pads.cfg) and start empty. The jump slots are still there.
+- Checked by the UI tests and on screenshots, not on the board.
+
 ## 2026-12-19: sections, and F keys that always open the same screen (HWV2; ADR-064, step 1)
 
 - **Three sections: SYNTH, PADS, PERFORM.** F1-F4 open the section's screens (SYNTH: map, sound, sequencer, patterns; PADS: grid, FX, steps, pattern settings; PERFORM: macros, joystick). Shift+F1..F3 change section, onto the screen you left; Shift+F4: presets, or the sample files.

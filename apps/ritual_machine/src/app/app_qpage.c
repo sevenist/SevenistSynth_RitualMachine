@@ -72,6 +72,7 @@ static void open_groups(app_t *app, int focus) {
 static void apply(app_t *app, int flags) {
     if (flags & QP_SOUND) { audio_set_params(&app->rack, &app->params); app_catch_stale = true; }
     if (flags & QP_PAD) app_pad_changed(app, app->ui.qp_pad);
+    if (flags & QP_FX) app_fx_changed(app);
     if (flags & QP_ADD) {
         app->qp_last = app->ui.qp_open;                          // (the page offered first when a value is added elsewhere)
         open_groups(app, 0);

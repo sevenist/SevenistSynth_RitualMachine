@@ -163,6 +163,11 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                 else controls_led(ctl, led_role_rgb(led_role_of((key_fn_t){ACT_NOTE, (int8_t)semis}), app->in.pad_note[ctl] != 0));
                 continue;
             }
+            if (f.act == ACT_PAD && app_pads_punch(app) && !app->in.shift && !app->in.mod) {       // punch keys: in, out, or no module
+                const int st = app_punch_led(app, f.arg & 15);
+                controls_led(ctl, st < 0 ? (led_color_t){0, 0, 0} : st ? led_role_rgb(LR_BACK, true) : led_role_rgb(LR_PAD, false));
+                continue;
+            }
             if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat && !pads_ui_song_shown(&app->ui)) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;

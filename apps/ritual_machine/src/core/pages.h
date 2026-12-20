@@ -14,14 +14,15 @@ extern "C" {
 #define QPAGE_ITEMS 8
 
 enum { QP_KIND_PAD = 32,        // id: the pad, prm: pad_param_t
-       QP_KIND_PSEQ = 33 };     // prm: pseq_param_t, of the pattern on show
+       QP_KIND_PSEQ = 33,       // prm: pseq_param_t, of the pattern on show
+       QP_KIND_PFX = 34 };      // id: a module of the pads' FX chains, prm: its value (rack_mparam_*)
 
 typedef struct {
     uint8_t      n[QPAGES];
     ctl_target_t item[QPAGES][QPAGE_ITEMS];
 } qpages_t;
 
-static inline bool qpage_kit_kind(int kind) { return kind == QP_KIND_PAD || kind == QP_KIND_PSEQ; }
+static inline bool qpage_kit_kind(int kind) { return kind >= QP_KIND_PAD && kind <= QP_KIND_PFX; }
 
 bool qpage_add(qpages_t *q, int page, ctl_target_t t);        // false: the page is full, or has it
 void qpage_remove(qpages_t *q, int page, int i);

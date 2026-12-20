@@ -199,6 +199,7 @@ typedef struct {
     int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
     uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
     uint8_t     hdr_keys;                       // what the 16 keys are (LAY_*, core/sections.h): not the playing ones is marked in the header
+    uint16_t    punch;                          // what the punch keys switched out (app_t punch: a bit a module, then a bit a chain)
     sec_map_t  *secmap;                         // the sections' keys, edited on the F KEYS tab; NULL: no sections
     uint8_t     fk_scope;                       // ... whose: 0 the global map, 1.. a section's (sec_t + 1)
     bool        fk_edited;                      // ... changed: the app saves it
@@ -410,9 +411,11 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy);      // dy: below t
 #define UI_MARKS_H 11                                         // ... and their height
 // The sections' line of tabs (HWV2), at the top of the screen. ui_tabs_h: its height, 0 without sections.
 #define UI_TABS_H 10
+// What knob k of the open quick page drives: its name and value; false: nothing.
+bool qpage_ui_knob_text(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, char *name, int nn, char *val, int nv);
 // The quick pages (scr_qpage.c). An event or a knob answers with what changed: QP_SOUND (send the sound), QP_PAD (pad ui->qp_pad),
-// QP_PSEQ (the pattern), QP_ADD (the "+" was pushed), QP_CLOSE (Back: leave the page).
-enum { QP_SOUND = 1, QP_PAD = 2, QP_PSEQ = 4, QP_ADD = 8, QP_CLOSE = 16 };
+// QP_PSEQ (the pattern), QP_FX (the pads' FX chains), QP_ADD (the "+" was pushed), QP_CLOSE (Back: leave the page).
+enum { QP_SOUND = 1, QP_PAD = 2, QP_PSEQ = 4, QP_ADD = 8, QP_CLOSE = 16, QP_FX = 32 };
 void qpage_ui_open(synth_ui_t *ui, int open);
 void qpage_ui_close(synth_ui_t *ui);
 int  qpage_ui_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e);

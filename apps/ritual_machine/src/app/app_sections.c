@@ -296,6 +296,7 @@ void app_sections_note(app_t *app) {
     for (int k = 0; k < SEC_COUNT; k++)
         if (!(app->secmap.layouts[k] >> app->layout[k] & 1)) app->layout[k] = (uint8_t)sections_layout_step(&app->secmap, (sec_t)k, app->layout[k], 1);
     ui->hdr_keys = app->layout[s];
+    if (ui->qp_open > QPAGES) app->punch_page = (uint8_t)(ui->qp_open - QPAGES - 1);   // (the punch layout's knobs: that page)
     ui->hdr_tab_on = -1;
     for (int k = 0; k < SEC_FKEYS; k++) {
         const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_PLAIN);

@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: a switch for the punch keys
+
+- **`T_PUNCH`** (global, `modules/sampler_modules.h`): after an effect, inputs its dry and its wet (stereo each); passes the wet while
+  on, the dry while off, with a 5 ms fade. The effect runs on either way.
+
 ## 2026-12-20: a player that follows the clock, and a recording that waits for it
 
 - **`T_TRACK`** (global, `modules/sampler_modules.h`): one sample looping on the transport (beat 0 is its start), joined at the clock's

@@ -11,7 +11,7 @@ void sections_default(sec_map_t *m) {
     m->global[K(SEC_PLAIN, SEC_PUSH)] = TGT_LAYOUT_NEXT;
     m->global[K(SEC_SHIFT, SEC_PUSH)] = TGT_LAYOUT_PREV;
     m->layouts[SEC_SYNTH] = 1 << LAY_PLAY | 1 << LAY_STEPS;
-    m->layouts[SEC_PADS] = 1 << LAY_PLAY | 1 << LAY_STEPS | 1 << LAY_CHROMA;
+    m->layouts[SEC_PADS] = 1 << LAY_PLAY | 1 << LAY_STEPS | 1 << LAY_CHROMA | 1 << LAY_PUNCH;
     m->layouts[SEC_PERFORM] = 1 << LAY_PLAY;                    // (playing live: no step edited by accident)
     for (int k = 0; k < 3; k++) {
         m->global[K(SEC_SHIFT, k)] = (uint8_t)(TGT_GO_SYNTH + k);
@@ -92,12 +92,14 @@ bool sections_layout_toggle(sec_map_t *m, sec_t s, int lay) {
     return true;
 }
 
-const char *sections_layout_name(sec_t s, int lay) { return lay == LAY_CHROMA ? "CHROMA" : lay == LAY_STEPS ? "STEPS" : s == SEC_PADS ? "PADS" : "NOTES"; }
+const char *sections_layout_name(sec_t s, int lay) {
+    return lay == LAY_PUNCH ? "PUNCH" : lay == LAY_CHROMA ? "CHROMA" : lay == LAY_STEPS ? "STEPS" : s == SEC_PADS ? "PADS" : "NOTES";
+}
 
 /* ---------------- sections.cfg ----------------
  *   sections
  *   key <global|synth|pads|perform> <plain|shift|mod> <f1..f4|enc> <target>
- *   layouts <synth|pads|perform> [play] [steps] [chroma]        (chroma: pads only)                                              */
+ *   layouts <synth|pads|perform> [play] [steps] [chroma] [punch]   (chroma, punch: pads only)                                    */
 
 static const char *const k_scope[SEC_COUNT + 1] = {"global", "synth", "pads", "perform"};
 static const char *const k_layer[SEC_LAYERS] = {"plain", "shift", "mod"};
@@ -124,8 +126,9 @@ int sections_to_text(const sec_map_t *m, char *buf, int cap) {
     }
     for (int s = 0; s < SEC_COUNT && n < cap; s++)
         if (m->layouts[s] != f.layouts[s])
-            n += snprintf(buf + n, (size_t)(cap - n), "layouts %s%s%s%s\n", k_scope[s + 1], m->layouts[s] >> LAY_PLAY & 1 ? " play" : "",
-                          m->layouts[s] >> LAY_STEPS & 1 ? " steps" : "", m->layouts[s] >> LAY_CHROMA & 1 ? " chroma" : "");
+            n += snprintf(buf + n, (size_t)(cap - n), "layouts %s%s%s%s%s\n", k_scope[s + 1], m->layouts[s] >> LAY_PLAY & 1 ? " play" : "",
+                          m->layouts[s] >> LAY_STEPS & 1 ? " steps" : "", m->layouts[s] >> LAY_CHROMA & 1 ? " chroma" : "",
+                          m->layouts[s] >> LAY_PUNCH & 1 ? " punch" : "");
     return n < cap ? n : cap - 1;
 }
 
@@ -133,7 +136,7 @@ bool sections_from_text(sec_map_t *m, const char *txt) {
     if (strncmp(txt, "sections", 8)) return false;
     sections_default(m);
     for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
-        char a[12] = "", b[12] = "", c[12] = "", d[12] = "";
+        char a[12] = "", b[12] = "", c[12] = "", d[12] = "", e[12] = "";
         int len = 0;
         char l[64];
         while (line[len] && line[len] != '\n' && line[len] != '\r' && len < (int)sizeof l - 1) { l[len] = line[len]; len++; }
@@ -143,13 +146,13 @@ bool sections_from_text(sec_map_t *m, const char *txt) {
                       t = word_of(d, k_target, TGT_COUNT);
             if (sc < 0 || layer < 0 || slot < 0 || t < 0 || (!sc && t == TGT_INHERIT)) continue;
             (sc ? m->sec[sc - 1] : m->global)[K(layer, slot)] = (uint8_t)t;
-        } else if (sscanf(l, "layouts %11s %11s %11s %11s", a, b, c, d) >= 2) {
-            static const char *const k_lay[LAY_COUNT] = {"play", "steps", "chroma"};
+        } else if (sscanf(l, "layouts %11s %11s %11s %11s %11s", a, b, c, d, e) >= 2) {
+            static const char *const k_lay[LAY_COUNT] = {"play", "steps", "chroma", "punch"};
             const int sc = word_of(a, k_scope, SEC_COUNT + 1);
-            const char *const word[LAY_COUNT] = {b, c, d};
+            const char *const word[LAY_COUNT] = {b, c, d, e};
             int bits = 0;
             for (int i = 0; i < LAY_COUNT; i++) { const int lay = word_of(word[i], k_lay, LAY_COUNT); if (lay >= 0) bits |= 1 << lay; }
-            if (sc - 1 != SEC_PADS) bits &= ~(1 << LAY_CHROMA);
+            if (sc - 1 != SEC_PADS) bits &= ~(1 << LAY_CHROMA | 1 << LAY_PUNCH);
             if (sc > 0 && bits) m->layouts[sc - 1] = (uint8_t)bits;
         }
     }

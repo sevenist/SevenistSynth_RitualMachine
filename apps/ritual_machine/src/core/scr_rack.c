@@ -6,6 +6,8 @@
 //   [ B: the same ]
 //   [ C: the same ]
 //   one line describing the selection
+// A chain that feeds another (the routing, the header) has no OUT icon: its link runs from there under its row and down the left edge into
+// the chain it feeds (ADR-067).
 // The menu (only the rows that apply to the cell): Edit (the module's values, on the pads' module page), Type, Insert (before the module,
 // or at the chain's end on the + cell), Delete. Back closes it.
 #include "core/ui_screen.h"
@@ -33,6 +35,13 @@ _Static_assert(RACK_ROWS == 3, "one element per chain");
 #define MENU_W      88
 
 static char row_char(int row) { return (char)('A' + row); }
+// The chains this one feeds (a bit each), 0: it goes to the output. As pads_graph_build builds it (platform/engine/rack_graph.cpp).
+static int row_feeds(int route, int row) {
+    if (route == RACK_ROUTE_AB_C) return row == 0 ? 1 << 1 : 0;
+    if (route == RACK_ROUTE_ABC) return row < 2 ? 1 << (row + 1) : 0;
+    if (route == RACK_ROUTE_AC_AB) return row == 0 ? 1 << 1 | 1 << 2 : 0;
+    return 0;
+}
 static bool fx_type_ok(int t) { return rack_is_processor((module_type_t)t) && !rack_type_voice_only((module_type_t)t); }   // what a chain of the pads takes
 
 // A module's icon: assets/UI_Sprites/24/mod_<code>.png when it exists (ui_sprites_gen.h), else the generated one (module_sprites.h).
@@ -210,6 +219,7 @@ static void row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
     for (int col = sc; col < sc + RACK_VIS && col < n; col++) {
         const cell_t k = cell_at(rk, row, col);
         const int x = cell_x(r, sc, col);
+        if (k.kind == CELL_OUT && row_feeds(rk->fx_route, row)) continue;          // (its link goes on: draw_extra)
         if (k.kind != CELL_MODULE) { gui_draw_sprite(g, slot_sprite(k.kind), x, y); continue; }
         gui_draw_sprite(g, module_sprite(rk->slot[k.slot].type), x, y);
     }
@@ -254,6 +264,19 @@ static void audio_link(u8g2_t *g, gui_rect_t r, int sc, int a, int b, bool solid
     line_h(g, x0, x1, yl, solid);
 }
 
+// The routing's link out of a chain (row ra), from its last module at column `last` (-1: it has none, from the + cell) into the chain it
+// feeds (row rb): under its row, down the left edge, into that row's first cell.
+static void route_link(u8g2_t *g, int sc, int last, gui_rect_t ra, gui_rect_t rb) {
+    bool vis;
+    const int xa = link_x(ra, sc, last < 0 ? 0 : last, &vis), from = ra.y + ICON_TOP + (last < 0 ? PIN_MIX_IN_Y : PIN_OUT_Y);
+    const int yl = ra.y + LINE_Y, yb = rb.y + ICON_TOP + PIN_MIX_IN_Y, xd = vis ? xa + COL_OUT : xa;
+    if (vis) line_h(g, xa + MODULE_SPRITE_W - 1, xd, from, true);
+    line_v(g, xd, from, yl, true);
+    line_h(g, ra.x, xd, yl, true);
+    line_v(g, ra.x, yl, yb, true);
+    line_h(g, ra.x, sc == 0 ? cell_x(rb, sc, 0) : ra.x + 2, yb, true);
+}
+
 /* ---------------- layout and what is drawn behind the elements ---------------- */
 
 static bool info_fits(gui_rect_t area) { return RACK_ROWS * ROW_H + GUI_GRID <= area.h; }
@@ -287,7 +310,10 @@ static void describe(const ui_ctx_t *c, char *buf, int n) {
         return;
     }
     if (k.kind == CELL_PLUS) snprintf(what, sizeof what, "+ %s", rack_type_name((module_type_t)c->ui->rack_type));
-    else snprintf(what, sizeof what, "to the next chain / out");
+    else {
+        const int to = row_feeds(r->fx_route, row);
+        snprintf(what, sizeof what, "%s", !to ? "to the output" : to == 6 ? "into chains B and C" : to == 2 ? "into chain B" : "into chain C");
+    }
     snprintf(buf, (size_t)n, "%c %s", row_char(row), what);
 }
 
@@ -305,7 +331,10 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             if (prev_col >= 0) audio_link(g, row, sc, prev_col, col_of_slot(r, i), true);
             prev_col = col_of_slot(r, i);
         }
-        if (prev_col >= 0) audio_link(g, row, sc, prev_col, out_col(r, l), true);
+        const int feeds = row_feeds(r->fx_route, l);
+        if (prev_col >= 0 && !feeds) audio_link(g, row, sc, prev_col, out_col(r, l), true);
+        for (int to = 0; to < RACK_ROWS; to++)
+            if (feeds >> to & 1 && rect[E_ROW0 + to].y <= area.y + area.h) route_link(g, sc, prev_col, row, rect[E_ROW0 + to]);
     }
     // one line describing the selection, under the rows
     if (info_fits(area)) {

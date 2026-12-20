@@ -64,8 +64,10 @@ static_assert(RN_IDS_END <= RN_MODULES && RN_MODULES + 2 * RACK_MAX <= RN_EXTRA 
 // The Pads section's graph (ADR-041 decisions 23, 47-49): the Pads player's four stereo buses (Dry, A, B, C), the three FX chains and
 // the output. `fx` is the pads' FX rack (core/rack.h: rack_t.fx, its rows are the chains FXA / FXB / FXC, its fx_route how they follow
 // each other); `cfg` gives the master's volume and Mono. An empty chain passes its input on.
-enum PadsNode : int { RP_PADS = 1, RP_MASTER = 2, RP_MODULES = 300 };    // module nodes: RP_MODULES + 2 * (rack id % 100) (+1: the right channel of a pair)
-bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out);
+// Module nodes: RP_MODULES + 2 * (rack id % 100) (+1: the right channel of a pair). Behind each of a chain's first RACK_FX_SLOTS modules a
+// punch switch, RP_PUNCH + row * RACK_FX_SLOTS + its place in the row; `punch_off`: bit row * RACK_FX_SLOTS + place = switched out.
+enum PadsNode : int { RP_PADS = 1, RP_MASTER = 2, RP_PUNCH = 100, RP_MODULES = 300 };
+bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out, uint16_t punch_off = 0);
 
 // The backtrack (ADR-067): the song's captured sample, which follows the clock. file: its catalog index (-1 = none); ticks: its loop,
 // 1/96 beats; bpm: its tempo (at another it is silent); on: heard. It plays where a Sampler with Play = Song sits, else straight to OUT.

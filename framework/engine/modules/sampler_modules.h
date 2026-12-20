@@ -32,6 +32,13 @@ enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_MBPM, TRKM_GAIN, TRKM_N };
 constexpr int kTrackTicks = 96;                 // a beat
 constexpr int kTrackSlack = 2400;               // frames (50 ms)
 
+// Punch (global, the Ritual Machine's punch keys, its ADR-067): a switch after an effect. in 0 / 1 the effect's input (dry L / R), in 2 / 3
+// its output (wet L / R); out 0 / 1 = the wet while `on`, the dry while not, with a fade of kPunchRamp samples between them. The effect
+// itself runs on either way, so its tail is there again when it is switched back in.
+constexpr int T_PUNCH = 90;
+enum { PUNCH_ON, PUNCH_N };
+constexpr int kPunchRamp = 256;                 // about 5 ms
+
 // Granular (voice or global): in 0 pitch CV, out 0. Reads the RAM head of a sample (load it with head_ms = 0 to make
 // it fully resident). position q15 = place in the sample, speed Q8 (256 = real time, 0 = frozen, negative = backwards),
 // size ms, density grains/s, pitch in pitch units, jitter q15 = random position spread, level q15.

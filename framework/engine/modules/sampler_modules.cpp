@@ -821,6 +821,39 @@ private:
     q15 silence_[kBlock] = {};
 };
 
+/* ------------------------------------------------------------------ Punch */
+
+class Punch : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Punch", Scope::Global, 4, 2, PUNCH_N, false, {"dryL", "dryR", "wetL", "wetR"}, {"L", "R"},
+            {{"on", 1, 0, 1}}};
+        return i;
+    }
+    void reset() override { started_ = false; }
+    void set_param(int idx, int32_t v) override { if (idx == PUNCH_ON) on_ = v != 0; }
+    void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames, to = on_ ? kPunchRamp : 0;
+        if (!started_) { wet_ = to; started_ = true; }                        // built as it is switched: no fade
+        if (wet_ == to) {
+            const int from = on_ ? 2 : 0;
+            for (int c = 0; c < 2; c++)
+                if (p.out[c] != p.in[from + c]) std::memcpy(p.out[c], p.in[from + c], static_cast<size_t>(n) * sizeof(q15));
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            if (wet_ != to) wet_ += to ? 1 : -1;
+            const int32_t l = p.in[0][i], r = p.in[1][i];
+            const int32_t wl = p.in[2][i], wr = p.in[3][i];
+            p.out[0][i] = static_cast<q15>(l + (wl - l) * wet_ / kPunchRamp);
+            p.out[1][i] = static_cast<q15>(r + (wr - r) * wet_ / kPunchRamp);
+        }
+    }
+private:
+    int wet_ = kPunchRamp;                      // 0 = the dry .. kPunchRamp = the wet
+    bool on_ = true, started_ = false;
+};
+
 template <typename T>
 ModuleType type_of() { return module_type_of<T>(); }
 
@@ -835,6 +868,7 @@ void register_sampler_modules(Registry &r) {
     r.add(T_GRANULAR_G, type_of<Granular<Scope::Global>>());
     r.add(T_PADS, type_of<Pads>());
     r.add(T_TRACK, type_of<Track>());
+    r.add(T_PUNCH, type_of<Punch>());
 }
 
 }  // namespace sc

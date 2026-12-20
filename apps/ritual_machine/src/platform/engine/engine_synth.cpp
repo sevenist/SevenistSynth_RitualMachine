@@ -78,6 +78,7 @@ struct Synth {
     bool last_mono = false;
     int last_copies = 1;
     bool pads_mode = false;                   // the pads player is loaded instead of the synth (engine_synth_pads_build)
+    uint16_t pads_punch = 0;                  // the FX modules switched out (engine_synth_pads_punch)
     int32_t pad_events = 0;                   // the counter of the pad events (sampler_modules.h: (n << 8) | pad)
     RackTrack track{};                        // the backtrack (engine_synth_track)
     size_t resident_bytes = 0;                // pad samples kept whole in memory (kPadResidentBudget)
@@ -324,6 +325,7 @@ int engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_byt
     s.pseq_sent = false; s.pseq_taken_seen = 0;
     s.eng.set_transport(s.clk_bpm, false, false);          // the machine clock: stopped, at the default tempo
     s.track = RackTrack{};
+    s.pads_punch = 0;
     return 0;
 }
 
@@ -765,7 +767,7 @@ void engine_synth_pads_build(const pads_t *pads, const rack_t *rack) {
     std::snprintf(s_reason, sizeof s_reason, "pads");
     for (int i = 0; i < PAD_COUNT; i++) pad_prepare(pads->pad[i]);
     std::lock_guard<std::mutex> lk(s.mx);
-    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur)) return;   // the player, its FX chains, the output
+    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur, s.pads_punch)) return;   // the player, its FX chains, the output
     if (!s.pads_mode) free_old_graph(s);
     if (!load_graph(s, s.cur->g, 1, "pads")) return;
     s.gc_due = true;
@@ -790,7 +792,7 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack) {
     if (!ready() || !s_synth.pads_mode) return;
     Synth &s = s_synth;
     std::lock_guard<std::mutex> lk(s.mx);
-    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur)) return;
+    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur, s.pads_punch)) return;
     if (!s.pads_have_last || !same_structure(s.last->g, s.cur->g)) {
         s_builds++;
         std::snprintf(s_reason, sizeof s_reason, "pads fx n%d/%d e%d/%d", s.last->g.n_nodes, s.cur->g.n_nodes, s.last->g.n_edges, s.cur->g.n_edges);
@@ -811,6 +813,21 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack) {
     for (int k = 0; k < s.cur->conv_count; k++)
         if (s.cur->conv_ir[k] != s.last->conv_ir[k] || s.cur->conv_len[k] != s.last->conv_len[k]) send_conv(*s.cur, k);
     *s.last = *s.cur;
+}
+
+// The punch keys: modules switched out and in. The graph has a switch behind every module (RP_PUNCH), so nothing is loaded again.
+void engine_synth_pads_punch(uint16_t off) {
+    if (!ready()) return;
+    Synth &s = s_synth;
+    std::lock_guard<std::mutex> lk(s.mx);
+    s.pads_punch = off;
+    if (!s.pads_mode || !s.pads_have_last) return;                       // (the next build takes it)
+    for (int i = 0; i < s.last->g.n_nodes; i++) {
+        NodeDesc &n = s.last->g.node[i];
+        if (n.id < RP_PUNCH || n.id >= RP_MODULES) continue;
+        const int on = off >> (n.id - RP_PUNCH) & 1 ? 0 : 1;
+        if (n.param[PUNCH_ON] != on) { s.eng.set_param(n.id, PUNCH_ON, on); n.param[PUNCH_ON] = on; }
+    }
 }
 
 void engine_synth_pad_set(int pad, const pad_t *p) {

@@ -62,7 +62,45 @@ static void pattern_range(int k, int *lo, int *hi) {
 
 static uint8_t *pattern_field(pseq_pattern_t *p, int k) { return k == PSP_STEPS ? &p->steps : k == PSP_SWING ? &p->swing : k == PSP_RATE ? &p->rate : &p->dir; }
 
+// The module of the pads' FX chains a value is of, NULL: gone, or it has no such value.
+static rack_slot_t *pfx_slot(const synth_ui_t *ui, const ctl_target_t *t) {
+    if (!ui->pads) return NULL;
+    const int i = rack_find(&ui->pads->fx, t->id);
+    if (i == RACK_NONE) return NULL;
+    rack_slot_t *s = &ui->pads->fx.slot[i];
+    return t->prm < rack_fx_param_count((module_type_t)s->type) ? s : NULL;
+}
+static void pfx_place(const rack_t *fx, const rack_slot_t *s, char *out, int n) {      // "B2": chain B's second
+    int pos = 1;
+    for (const rack_slot_t *q = fx->slot; q < s; q++) pos += q->row == s->row;
+    snprintf(out, (size_t)n, "%c%d", 'A' + s->row, pos);
+}
+// A value with steps: 0..1 of its range.
+static float pfx_norm(const rack_slot_t *s, int i) {
+    if (rack_mparam_is_continuous((module_type_t)s->type, i)) return rack_mparam_norm(s, i);
+    const param_desc_t *d = rack_mparam_desc((module_type_t)s->type, i);
+    return d && d->max > d->min ? (s->v[i] - d->min) / (d->max - d->min) : 0.0f;
+}
+static bool pfx_set_norm(rack_slot_t *s, int i, float x) {
+    if (rack_mparam_is_continuous((module_type_t)s->type, i)) return rack_mparam_set_norm(s, i, x);
+    const param_desc_t *d = rack_mparam_desc((module_type_t)s->type, i);
+    if (!d) return false;
+    const float v = d->min + (float)(int)(x * (d->max - d->min) + 0.5f);
+    if (v == s->v[i]) return false;
+    s->v[i] = v;
+    return true;
+}
+
 static bool qp_name(qp_ctx_t *c, const ctl_target_t *t, char *name, int nn, char *val, int nv) {
+    if (t->kind == QP_KIND_PFX) {
+        const rack_slot_t *s = pfx_slot(c->ui, t);
+        if (!s) return false;
+        char at[8];
+        pfx_place(&c->ui->pads->fx, s, at, sizeof at);
+        snprintf(name, (size_t)nn, "%s %s", at, rack_mparam_label((module_type_t)s->type, t->prm));
+        rack_mparam_format(s, t->prm, val, nv);
+        return true;
+    }
     if (t->kind == QP_KIND_PAD) {
         if (!c->ui->pads || t->id >= PAD_COUNT || t->prm >= PADP_COUNT) return false;
         const pad_t *p = &c->ui->pads->pad[t->id];
@@ -87,6 +125,7 @@ static bool qp_name(qp_ctx_t *c, const ctl_target_t *t, char *name, int nn, char
 
 // 0..1 of the value's range; -1: none.
 static float qp_norm(qp_ctx_t *c, const ctl_target_t *t) {
+    if (t->kind == QP_KIND_PFX) { const rack_slot_t *s = pfx_slot(c->ui, t); return s ? pfx_norm(s, t->prm) : -1.0f; }
     if (t->kind == QP_KIND_PAD) {
         if (!c->ui->pads || t->id >= PAD_COUNT || t->prm >= PADP_COUNT) return -1.0f;
         const pad_t *p = &c->ui->pads->pad[t->id];
@@ -114,6 +153,7 @@ static int pad_flags(synth_ui_t *ui, int pad, bool changed) { if (changed) ui->q
 
 static int qp_set(qp_ctx_t *c, const ctl_target_t *t, float x) {
     x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
+    if (t->kind == QP_KIND_PFX) { rack_slot_t *s = pfx_slot(c->ui, t); return s && pfx_set_norm(s, t->prm, x) ? QP_FX : 0; }
     if (t->kind == QP_KIND_PAD) {
         if (!c->ui->pads || t->id >= PAD_COUNT || t->prm >= PADP_COUNT) return 0;
         pad_t *p = &c->ui->pads->pad[t->id];
@@ -136,6 +176,7 @@ static int qp_set(qp_ctx_t *c, const ctl_target_t *t, float x) {
 }
 
 static int qp_step(qp_ctx_t *c, const ctl_target_t *t, int dir) {
+    if (t->kind == QP_KIND_PFX) { rack_slot_t *s = pfx_slot(c->ui, t); return s && rack_mparam_adjust(s, t->prm, dir) ? QP_FX : 0; }
     if (t->kind == QP_KIND_PAD) {
         if (!c->ui->pads || t->id >= PAD_COUNT || t->prm >= PADP_COUNT) return 0;
         pad_t *p = &c->ui->pads->pad[t->id];
@@ -184,6 +225,12 @@ int qpage_ui_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *ra
     ui->qp_caught[k] = true;
     ui->qp_set[k] = qp_norm(&c, t);                                       // (a stepped value lands where it can)
     return flags;
+}
+
+bool qpage_ui_knob_text(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, char *name, int nn, char *val, int nv) {
+    qp_ctx_t c = {ui, params, seq, rack};
+    const ctl_target_t *t = ui->qp_open && k >= 0 && k < SYNTH_UI_COL_KNOBS ? item_at(ui, knob_item(ui, k)) : NULL;
+    return t && qp_name(&c, t, name, nn, val, nv);
 }
 
 void qpage_ui_cell(const synth_ui_t *ui_, const synth_params_t *params, const seq_t *seq, const rack_t *rack, int k, legend_cell_t *cell) {
@@ -322,7 +369,7 @@ void qpage_ui_draw(const synth_ui_t *ui_, const synth_params_t *params, const se
 
 /* ---------------- "+ add": what a page can take ---------------- */
 
-enum { QG_GENERAL = 200, QG_SEQ, QG_MACROS, QG_PAD, QG_TONE, QG_PATTERN };     // below them: a node of the map
+enum { QG_GENERAL = 200, QG_SEQ, QG_MACROS, QG_PAD, QG_TONE, QG_PATTERN, QG_FX = 220 };     // below them: a node of the map; QG_FX + i: the pads' FX module i
 
 typedef struct { ctl_target_t *out; int n, max; qp_ctx_t *c; } qp_list_t;
 
@@ -367,6 +414,13 @@ int qpage_ui_values(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *
     const bool kit = ui->qp_open > QPAGES;
     if (kit != (group >= QG_PAD)) return 0;
     ctl_target_t pads[QP_LIST];
+    if (group >= QG_FX) {
+        const int i = group - QG_FX;
+        if (!ui->pads || i >= ui->pads->fx.count) return 0;
+        const rack_slot_t *s = &ui->pads->fx.slot[i];
+        for (int p = 0; p < rack_fx_param_count((module_type_t)s->type); p++) offer(&l, (ctl_target_t){QP_KIND_PFX, (uint8_t)s->id, (uint16_t)p});
+        return l.n;
+    }
     switch (group) {
         case QG_GENERAL:
             for (int r = 1; r < 32; r++) {
@@ -416,12 +470,21 @@ int qpage_ui_groups(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *
         const int g = i < 7 ? order[i] : i < 7 + rack->count ? i - 7 : QG_GENERAL + i - 7 - rack->count;
         if (n < max && qpage_ui_values(ui, params, seq, rack, g, tmp, QP_LIST)) group[n++] = (uint8_t)g;
     }
+    for (int i = 0; ui->pads && i < ui->pads->fx.count; i++)
+        if (n < max && qpage_ui_values(ui, params, seq, rack, QG_FX + i, tmp, QP_LIST)) group[n++] = (uint8_t)(QG_FX + i);
     return n;
 }
 
 void qpage_ui_group_name(const synth_ui_t *ui, const rack_t *rack, int group, char *out, int n) {
     char l[8];
     pad_label(pads_ui_pad(ui), l, sizeof l);
+    if (group >= QG_FX) {
+        if (!ui->pads || group - QG_FX >= ui->pads->fx.count) { snprintf(out, (size_t)n, "?"); return; }
+        const rack_slot_t *s = &ui->pads->fx.slot[group - QG_FX];
+        pfx_place(&ui->pads->fx, s, l, sizeof l);
+        snprintf(out, (size_t)n, "%s %s", l, rack_type_name((module_type_t)s->type));
+        return;
+    }
     switch (group) {
         case QG_GENERAL: snprintf(out, (size_t)n, "General"); return;
         case QG_SEQ:     snprintf(out, (size_t)n, "Sequencer"); return;
@@ -452,7 +515,7 @@ void qpage_ui_value_label(synth_ui_t *ui, synth_params_t *params, seq_t *seq, ra
         rack_slot_name(rack, slot, nm, sizeof nm);
         const size_t len = strlen(nm);
         if (!strncmp(name, nm, len) && name[len] == ' ') own = name + len + 1;
-    } else if (t->kind == QP_KIND_PAD && strchr(name, ' ')) own = strchr(name, ' ') + 1;
+    } else if ((t->kind == QP_KIND_PAD || t->kind == QP_KIND_PFX) && strchr(name, ' ')) own = strchr(name, ' ') + 1;
     const bool on = on_page(ui, t) >= 0;
     snprintf(out, (size_t)(on ? n - 2 : n), "%s  %s", own, val);
     if (on) strcat(out, "\tx");

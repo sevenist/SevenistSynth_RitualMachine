@@ -28,6 +28,12 @@ static void control_event(app_t *app, input_event_t e) {
         app_qpage_knob(app, e.ctl - CTL_COL_KNOB_0, e.value);
         return;
     }
+    // the punch screen: K1..K4 play a kit's quick page. Before the layers, which note where a knob stands: its catch looks at where it stood.
+    if (!page && app_punch_knobs(app) && e.kind == IN_VALUE && e.ctl >= CTL_COL_KNOB_0 && e.ctl <= CTL_COL_KNOB_3 && app_active_layer(app) < 0
+        && !popup_modal(&app->popup)) {
+        app_punch_knob(app, e.ctl - CTL_COL_KNOB_0, e.value);
+        return;
+    }
     if (!page && (app_curves_tab_knob(app, e) || app_mods_tab_select(app, e))) return;     // (the screen under a page takes no control)
     if (app->sections && e.ctl == CTL_ENC_A_SW && e.kind == IN_PRESS && app_sections_push(app)) return;
     if (app_layer_event(app, e) || app_map_knob(app, e)) return;

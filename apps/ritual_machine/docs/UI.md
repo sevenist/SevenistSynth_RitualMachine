@@ -885,8 +885,10 @@ them the nodes an FM sound has for its operators (`NAV_OP0` + 0..3 the voices, +
 
 What is left of the old row screen: the Pads' `rack_t` (`pads->fx`, its `fx` flag set) as three rows FXA / FXB / FXC of
 `EL_DIRECT` cells (left / right the cell, up / down the row, `rack_scroll` shared so the columns line up, a cell `RACK_PITCH` = 32
-px). A push opens the cell's menu, which starts with **Edit** (its values); no Para and no modulators. The chains are not a graph
-yet (how their routing shows is the user's to decide: the app's CONTINUE.md).
+px). A push opens the cell's menu, which starts with **Edit** (its values); no Para and no modulators. The routing (left / right on
+the header's focus) is shown on a line of its own under the header (`ROUTE_H`, `scr_pads.c`; in the header on a screen too low for
+it). A chain that feeds another has no OUT icon: `route_link` runs from it under its row and down the left edge into the chain it
+feeds (`row_feeds`, which must match `pads_graph_build`).
 
 ## 8. The Pads section (`core/scr_pads.c`)
 
@@ -1059,6 +1061,9 @@ From the repo root unless said otherwise.
   F1..F4's LEDs are `app_sections_led` (role Section: active for what is on show, dark for nothing), not the key layout's.
   A Sampler's **Edit** (`PRM_EDIT`, its SLICE page) opens the pad editor's EDIT page over the synth (`synth_ui_t.smp_ed`, drawn by
   `pads_ui_smp_edit_draw`, Back closes); its "pad" is `smp_pad`.
+  Layout PUNCH (Pads only, ADR-067): the keys switch the FX chains' modules out and in (`app_pads_punch`, `punch_down` / `punch_up` in
+  `app_pads.c`; `audio_pads_punch`), "PU" in the header's marks, the grid drawn by `draw_punch` (`scr_pads.c`), K1..K4 a kit's quick
+  page (`app_punch_knobs`, handled in `app_input.c` before the layers).
   Layout CHROMA (Pads only, ADR-072): a plain pad key plays the selected pad as a note (`app_pads_chroma`, `app_pads_chroma_semis`:
   the keyboard's scale and orientation), "CH" in the header's marks; the keys light as the synth's notes (Root, Note, Off key).
   The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.

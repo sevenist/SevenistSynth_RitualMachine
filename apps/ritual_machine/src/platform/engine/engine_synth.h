@@ -94,6 +94,7 @@ void engine_synth_note_off(int midi_note);
 void engine_synth_pads_build(const pads_t *pads, const rack_t *rack);
 void engine_synth_pad_set(int pad, const pad_t *p);
 void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack);   // the pads' FX chains changed (pads->fx): values live, a new shape reloads the graph
+void engine_synth_pads_punch(uint16_t off);                          // the FX modules switched out (audio_pads_punch)
 void engine_synth_pad_push(int pad);
 void engine_synth_pad_release(int pad);
 void engine_synth_pads_stop(void);

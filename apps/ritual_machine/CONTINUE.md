@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 to 7 are built.** Next for Claude: **step 8**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 8 are built.** Next for Claude: **step 9**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -54,8 +54,10 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
   plays it on its clock; Backtrack On / Off in the synth's Rec list; a Sampler's Play: Song places it. On HWV2: a one-bar song
   captured and played under the synth, switched off and on. **Not heard.** To try by hand (from: user): the loop's seam, a long song,
   is its level right against the synth, the choices in ADR-067.
-- [ ] **8. M: performing** (ADR-067): FX values on the kit's quick pages; the punch screen (a third Pads layout); the three FX rows with
-  links drawn for the routing.
+- [x] **8. M: performing** (ADR-067; 2026-12-20; 466 UI, 210 engine, 246 library tests): the PUNCH layout of the Pads keys, FX values on
+  the kit's quick pages (K1..K4 on the punch screen), the routing under the FX screen's header with links between the chains. On HWV2:
+  screenshots, a reverb's tail measured gone and back, a value turned from the punch screen. **Not heard.** To try by ear and hand
+  (from: user): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
 - [ ] **9. M: MIDI** (ADR-070): the wired IN and OUT, clock in and out, notes in and out. Rev A needs the 220 Ohm resistor on MIDI IN.
   It can move earlier.
 - [ ] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069).

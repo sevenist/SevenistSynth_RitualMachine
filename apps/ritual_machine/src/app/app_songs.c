@@ -110,6 +110,7 @@ static void empty(app_t *app) {
     app_sseq_init(app);
     memset(&app->track, 0, sizeof app->track);
     app->track_missing = false;
+    app_punch_clear(app);
     for (int i = 0; i < SONG_ITEM_N; i++) persist_mark(&app->keep, SONG_ITEMS[i]);
 }
 

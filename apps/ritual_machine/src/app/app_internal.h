@@ -235,6 +235,14 @@ int  app_sections_layout(const app_t *app);                     // what they are
 bool app_pads_chroma(const app_t *app);                          // the keys are notes now
 int  app_pads_chroma_semis(const app_t *app, int key);           // pad key 0..15: semitones over the pad's tune
 void app_pads_chroma_octave(app_t *app, int dir);
+bool app_pads_punch(const app_t *app);                           // the keys are punch keys now (ADR-067)
+int  app_punch_led(const app_t *app, int key);                   // punch key 0..15: -1 nothing there, 0 in, 1 out
+uint16_t app_punch_off(const app_t *app);                        // the FX modules switched out: bit row * 4 + place
+void app_punch_clear(app_t *app);                                // all back in (another song)
+bool app_punch_knobs(const app_t *app);                          // the punch screen: K1..K4 are a kit's quick page
+void app_punch_knob(app_t *app, int k, int value);
+void app_punch_knob_cell(app_t *app, int k, legend_cell_t *c);
+void app_fx_changed(app_t *app);                                 // the pads' FX chains: to the engine, saved
 void app_sections_close_page(app_t *app);            // a quick page left: its section's first screen
 
 /* ---------------- app_qpage.c: the quick pages ---------------- */

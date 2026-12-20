@@ -819,6 +819,34 @@ TEST(pads_fx_the_four_routings) {
     CHECK(level_3k(a) > 0.8 * lv[0]);
 }
 
+// The punch keys (ADR-067): a module switched out passes its input on, live; switched back it works again; a new graph keeps the switches.
+TEST(pads_fx_a_module_switched_out_passes_its_input_on) {
+    PadsApp a;
+    a.add("hi", sine(3000.0, 0.5));
+    tone_pad(a, 0, 1);
+    CHECK(rack_insert_row(&a.pads.fx, 0, 0, MOD_FILTER));                    // chain A: a low-pass at 200 Hz, then an EQ
+    a.pads.fx.slot[0].v[MP_FL_CUT] = 200; a.pads.fx.slot[0].v[MP_FL_RES] = 0.7f;
+    CHECK(rack_insert_row(&a.pads.fx, 1, 0, MOD_EQ));
+    a.build();
+    engine_synth_pad_push(0);
+    const double in = level_3k(a);
+    const int builds = engine_synth_build_count();
+    engine_synth_pads_punch(1 << 0);                                         // A1, the filter, out
+    const double out = level_3k(a);
+    engine_synth_pads_punch(1 << 1);                                         // A1 back, A2 out instead
+    const double eq_out = level_3k(a);
+    engine_synth_pads_punch(0);
+    const double back = level_3k(a);
+    std::printf("    a 3 kHz pad into a 200 Hz low-pass: %.0f, filter out %.0f, EQ out %.0f, all in %.0f\n", in, out, eq_out, back);
+    CHECK_EQ(engine_synth_build_count(), builds);
+    CHECK(out > 4000.0 && in < out / 20.0);
+    CHECK(eq_out < out / 20.0 && back < out / 20.0);
+    engine_synth_pads_punch(1 << 0);
+    CHECK(rack_insert_row(&a.pads.fx, a.pads.fx.count, 2, MOD_DELAY));       // another graph
+    engine_synth_pads_fx(&a.pads, &a.rack);
+    CHECK(level_3k(a) > 4000.0);
+}
+
 TEST(pads_fx_a_value_moves_without_a_reload_and_twelve_modules_fit) {
     PadsApp a;
     a.add("hi", sine(3000.0, 0.5));

@@ -258,7 +258,7 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
 
 // The Pads section: Pads (buses Dry / A / B / C) -> the chains in the routing's order -> MasterOut. A chain is the rack's shared
 // builder without its envelopes: a filter or a saturator is a node per channel, an effect its stereo node.
-bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out) {
+bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out, uint16_t punch_off) {
     out.g = GraphDesc{};
     out.fm = false;
     out.ms_count = 0;
@@ -276,11 +276,27 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
     auto add = [](Sig &to, const Sig &from) { for (int k = 0; k < from.n && to.n < kMaxFanIn; k++) { to.L[to.n] = from.L[k]; to.R[to.n] = from.R[k]; to.n++; } };
     auto bus = [](int k) { Sig s; s.L[0] = Src{RP_PADS, 2 * k, kUnity}; s.R[0] = Src{RP_PADS, 2 * k + 1, kUnity}; s.n = 1; return s; };
     auto take = [&](const Src *src, int n, int dst, int port) { for (int k = 0; k < n; k++) b.cable(src[k].node, src[k].port, dst, Dst::In, port, src[k].g); };
+    auto punch = [&](int row, int place, const Sig &dry, Sig &wet) {         // a module's punch switch: `wet` becomes its output
+        if (place >= RACK_FX_SLOTS) return;
+        const int bit = row * RACK_FX_SLOTS + place, id = RP_PUNCH + bit;
+        NodeDesc *n = b.add(id, T_PUNCH);
+        if (!n) return;
+        n->param[PUNCH_ON] = punch_off >> bit & 1 ? 0 : 1;
+        take(dry.L, dry.n, id, 0);
+        take(dry.R, dry.n, id, 1);
+        take(wet.L, wet.n, id, 2);
+        take(wet.R, wet.n, id, 3);
+        wet.L[0] = Src{id, 0, kUnity}; wet.R[0] = Src{id, 1, kUnity}; wet.n = 1;
+    };
     auto chain = [&](int row, Sig in) {                                      // the chain's modules on `in`: what comes out
+        int next = 0;                                                        // the module's place in the row
         for (int i = 0; i < fx.count; i++) {
             const rack_slot_t &s = fx.slot[i];
-            if (s.row != row || !in.n) continue;
+            if (s.row != row) continue;
+            const int place = next++;
+            if (!in.n) continue;
             const int id = RP_MODULES + 2 * (s.id % 100);
+            const Sig dry = in;
             if (s.type == MOD_FILTER || s.type == MOD_SAT) {
                 const bool flt = s.type == MOD_FILTER;
                 const int type = flt ? static_cast<int>(s.v[MP_FL_TYPE]) : 0;
@@ -295,6 +311,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
                 take(in.L, in.n, id, 0);
                 take(in.R, in.n, id + 1, 0);
                 in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id + 1, 0, kUnity}; in.n = 1;
+                punch(row, place, dry, in);
                 continue;
             }
             const int t = fx_type(s.type, false);
@@ -308,6 +325,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
             take(in.L, in.n, id, 0);
             take(in.R, in.n, id, 1);
             in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id, 1, kUnity}; in.n = 1;
+            punch(row, place, dry, in);
         }
         return in;
     };

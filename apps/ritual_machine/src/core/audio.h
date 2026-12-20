@@ -84,6 +84,9 @@ void audio_note_off(int midi_note);
 void     audio_pads_build(const pads_t *pads, const rack_t *rack);
 void     audio_pad_set(int pad, const pad_t *p);
 void     audio_pads_fx(const pads_t *pads, const rack_t *rack);   // the FX chains (pads->fx) changed: a value, a module, the routing
+// The punch keys (ADR-067): bit row * RACK_FX_SLOTS + place = that module of the FX chains is switched out (its input passes on); it stays
+// so over changes of the chains until the next call. Live: no reload.
+void     audio_pads_punch(uint16_t off);
 void     audio_pad_push(int pad);
 void     audio_pad_release(int pad);
 // The pad played as a note (chromatic mode): `semitones` over its tune; on false lets that note go (a one-shot plays on).

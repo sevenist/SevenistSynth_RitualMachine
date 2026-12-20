@@ -39,6 +39,8 @@ typedef struct {
     gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
     uint8_t      pad_note[CTL_COUNT];   // chromatic mode: the note a key holds, semitones + CHROMA_BIAS (0 = it holds the pad itself)
+    uint16_t     punch_key[CTL_COUNT];  // the punch layout: what a held key turned over in app->punch (0 = none) ...
+    uint32_t     punch_ms[CTL_COUNT];   // ... and when it was pushed: held PUNCH_HOLD_MS, its release turns it back
     bool         pad_select, pad_mute;  // the Pads section's Select / Mute keys are held
 } input_state_t;
 
@@ -195,6 +197,8 @@ typedef struct {
     uint32_t       lib_stamp[AUDIO_SAMPLES_MAX];   // for (0 = not by this application): the unused entry with the oldest stamp leaves first
     uint64_t       pads_shown;  // the pads that sounded at the last draw (a change redraws the grid)
     int8_t         chroma_oct;  // chromatic mode's octave (ADR-072: Shift + joystick up / down), -4..3; not saved
+    uint16_t       punch;       // the punch keys (ADR-067): bit row * 4 + place = that FX module out, bit 12 + row = the whole chain; not saved
+    uint8_t        punch_page;  // the kit's quick page K1..K4 drive on the punch layout: the last one opened, 0..2
     bool           pads_run;    // the machine clock runs in the Pads section (Play; in the synth it runs with the sequencer)
     bool           metronome;   // the click on the beat (key function Click)
     seq_tap_t      tap;         // tap tempo

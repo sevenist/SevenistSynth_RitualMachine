@@ -1987,6 +1987,24 @@ tests. **Not listened to**, so the loop's seam is unjudged.
 - **Play: Song** is for Modular sounds. FM, Strings and Input sounds take no Sampler, so theirs goes straight to OUT, past their effects.
 - It goes to OUT at full level (after the sound's effects, under the master volume and its limiter).
 
+**Built** (2026-12-20): performing (build order step 8). The punch keys are a fourth layout of the Pads keys (after chroma): rows A,
+B, C with their four places, then FXA, FXB, FXC and all. A module switched out passes its input on: every module of the pads graph has a
+switch behind it (`T_PUNCH`, 5 ms fade), so nothing is loaded again. K1..K4 there play the kit's quick page, and a module's values can
+be put on a kit's page (`pfx` lines). The routing is on a line of its own under the FX screen's header (the user's wish of 2026-12-20),
+with links down the left edge. On HWV2: the screens from screenshots, a reverb's tail measured gone and back, a value turned from the
+punch screen. **Not listened to.**
+
+**Chosen by me, to confirm:**
+- PUNCH is on in the factory layouts, after CHROMA (pads, steps, chroma, punch).
+- The fourth row is A, B, C and all.
+- A press switches at once; let go after 350 ms or more, it switches back.
+- A chain switched out keeps its modules' own switches; they show again when the chain is back.
+- A switched-out effect runs on, so its tail is there when it comes back; switching it out cuts the tail.
+- What is out is kept until switched back or another song, over a change of screen or layout; it is not saved. Shift or Mod + a key
+  still picks or mutes a pad.
+- K1..K4 take the kit page opened last (page 1 at a start).
+- The FX screen's header keeps the CPU load; on a screen too low for the line (HWV1) the routing stays in the header.
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 

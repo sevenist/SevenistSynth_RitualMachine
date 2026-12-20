@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: performing with the effects
+
+- **Punch keys.** In Pads, click encoder A past CHROMA to **PUNCH** (`PU` in the header). The first three rows are the chains FXA, FXB,
+  FXC and their four places; the fourth row is FXA, FXB, FXC and **all**. A tap switches an effect out or back in, a hold lasts until
+  you let go. What is out stays out until you switch it back or change song.
+- **The kit's quick page on K1..K4** there: the page you opened last. Effect values can now go on a kit page: on an effect's screen,
+  **Mod + push** on a value.
+- **The routing on the FX screen.** It has its own line under the header, and links down the left edge show which chain feeds which.
+- Checked by the UI and engine tests and on HWV2 (a reverb's tail measured gone and back), not heard.
+- **For developers**: `LAY_PUNCH`, `app_t.punch`, `audio_pads_punch`, `T_PUNCH` behind each module of the pads graph (`RP_PUNCH`),
+  `QP_KIND_PFX`, `QP_FX`, `route_link` (`scr_rack.c`).
+
 ## 2026-12-20: the backtrack
 
 - **Capture the song.** In Pads, Shift + Play > **Capture song**: the chain plays once from its first entry and is recorded; the take

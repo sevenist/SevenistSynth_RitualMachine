@@ -602,9 +602,11 @@ static const el_def_t fxmod_elements[] = {FXP(0), FXP(1), FXP(2), FXP(3), FXP(4)
 #define N_FXMOD ((int)(sizeof fxmod_elements / sizeof fxmod_elements[0]))
 static void fxmod_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) { (void)c; ui_layout_column(g, st, area, N_FXMOD, rect); }
 static void fxmod_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
-    (void)area; (void)rect;
+    (void)rect;
     const rack_slot_t *s = fx_slot(c->ui);
-    if (s) draw_fx_module(g, ui_picture_box(st), s);
+    gui_rect_t box = ui_picture_box(st);
+    if (box.y < area.y) { box.h -= area.y - box.y; box.y = area.y; }       // (under the header, not over it)
+    if (s) draw_fx_module(g, box, s);
 }
 static const screen_def_t fxmod_screen = {fxmod_elements, N_FXMOD, false, true, fxmod_layout, NULL, NULL, fxmod_extra};
 
@@ -935,7 +937,14 @@ static void smp_lend(synth_ui_t *ui) {
 static bool smp_shown(const synth_ui_t *ui) { return ui->pad_smp && ui->pad_steps && !ui->pad_edit && ui->sseq; }
 
 bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out) {
-    if (!ui->pads || ui->pad_fx || ui->in_rack) return false;
+    if (!ui->pads || ui->in_rack) return false;
+    if (ui->pad_fx) {                                            // an FX module's values page: the row's value
+        const rack_slot_t *s = ui->pad_fx == 2 ? fx_slot(ui) : NULL;
+        const int k = ui->fx_row - 1;
+        if (!s || k < 0 || k >= rack_fx_param_count((module_type_t)s->type)) return false;
+        *out = (ctl_target_t){QP_KIND_PFX, (uint8_t)s->id, (uint16_t)k};
+        return true;
+    }
     if (ui->pad_edit) {                                          // the editor's PLAY and TONE: the row's setting (not the sample)
         const el_def_t *el = ui->pad_page == 0 ? elements : ui->pad_page == 1 ? tone_elements : NULL;
         const int n = ui->pad_page == 0 ? N_ELEMENTS : N_TONE, i = ui->pad_row - 1;
@@ -1095,6 +1104,54 @@ static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool m
     u8g2_SetDrawColor(g, 1);
 }
 
+// The punch layout (ADR-067): the 16 keys as they lie. A row a chain, its four places; the fourth row the chains and all of them.
+// Filled: in; framed with "off": switched out; a place or a chain with no module: its name alone.
+static void draw_punch(u8g2_t *g, gui_rect_t area, const synth_ui_t *ui) {
+    const rack_t *fx = &ui->pads->fx;
+    const rack_slot_t *at[RACK_ROWS][RACK_FX_SLOTS] = {{NULL}};
+    int n[RACK_ROWS] = {0};
+    for (int i = 0; i < fx->count; i++) {
+        const int row = fx->slot[i].row;
+        if (row < RACK_ROWS && n[row] < RACK_FX_SLOTS) at[row][n[row]++] = &fx->slot[i];
+    }
+    for (int i = 0; i < 16; i++) {
+        const int row = i / 4, col = i % 4;
+        const gui_rect_t r = gui_inset(gui_grid_cell(area, 4, 4, i, 0), 1);
+        char name[8], word[8] = "";
+        bool there, out;
+        if (row < RACK_ROWS) {
+            const rack_slot_t *s = at[row][col];
+            there = s != NULL;
+            out = (ui->punch >> (row * RACK_FX_SLOTS + col) | ui->punch >> (RACK_ROWS * RACK_FX_SLOTS + row)) & 1;
+            snprintf(name, sizeof name, "%c%d", 'A' + row, col + 1);
+            if (s) snprintf(word, sizeof word, "%s", rack_type_code((module_type_t)s->type));
+        } else if (col < RACK_ROWS) {
+            there = n[col] > 0;
+            out = (ui->punch >> (RACK_ROWS * RACK_FX_SLOTS + col)) & 1;
+            snprintf(name, sizeof name, "FX%c", 'A' + col);
+        } else {
+            there = out = false;
+            for (int c = 0; c < RACK_ROWS; c++) there |= n[c] > 0;
+            out = there;
+            for (int c = 0; c < RACK_ROWS; c++) if (n[c]) out &= (ui->punch >> (RACK_ROWS * RACK_FX_SLOTS + c)) & 1;
+            snprintf(name, sizeof name, "ALL");
+        }
+        if (!there) {
+            ui_ink(g, UC_DIM);
+            u8g2_DrawStr(g, r.x + 2, r.y + 8, name);
+            ui_ink(g, UC_TEXT);
+            continue;
+        }
+        if (out) u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); else u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
+        u8g2_SetDrawColor(g, out ? 1 : 0);
+        u8g2_DrawStr(g, r.x + 2, r.y + 8, name);
+        u8g2_DrawStr(g, r.x + 2, r.y + 17, word);
+        if (out) u8g2_DrawStr(g, r.x + 2, r.y + 25, "off");
+        u8g2_SetDrawColor(g, 1);
+    }
+}
+
+#define ROUTE_H 11                                       // the routing's line on the FX screen
 static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm) {
     gui_style_t style;
     const int content_h = u8g2_GetDisplayHeight(g) - (ui_legend_shown(ui, rack, true) ? ui_legend_h(g) : 0);    // the knob legend's zone: the app draws it
@@ -1110,13 +1167,16 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     char t[40], l[8];
     const int sel = pads_ui_pad(ui);
     const rack_slot_t *fxs = ui->pad_fx == 2 ? fx_slot(ui) : NULL;
+    // the chains' routing: a line of its own under the header where a chain still fits below it, else in the header
+    const bool route_line = ui->pad_fx && !fxs && screen.h >= ROUTE_H + RACK_PITCH;
     if (fxs) {                                               // a chain's module: "B2 Delay"
         int pos = 1;
         for (const rack_slot_t *q = ui->pads->fx.slot; q < fxs; q++) pos += q->row == fxs->row;
         snprintf(t, sizeof t, "%c%d %s", 'A' + fxs->row, pos, rack_type_name((module_type_t)fxs->type));
     } else if (ui->pad_fx) {
         const int load = rack_fx_load_pct(&ui->pads->fx);      // (with all 8 pads sounding; over 100 % the audio drops out)
-        snprintf(t, sizeof t, ui->fx_row == 0 ? "< %s > %d%%%s" : "FX %s %d%%%s", rack_route_name(ui->pads->fx.fx_route), load, load >= 90 ? "!" : "");
+        if (route_line) snprintf(t, sizeof t, "FX %d%%%s", load, load >= 90 ? "!" : "");
+        else snprintf(t, sizeof t, ui->fx_row == 0 ? "< %s > %d%%%s" : "FX %s %d%%%s", rack_route_name(ui->pads->fx.fx_route), load, load >= 90 ? "!" : "");
     } else if (smp_shown(ui)) {
         snprintf(t, sizeof t, ui->pseq_rec ? "SAMPLES REC" : "SAMPLES");
     } else if (ui->pad_steps && !ui->pad_edit && steps_pattern(ui)) {    // "A1 STEPS 2/4", "REC" while the live record is armed
@@ -1136,7 +1196,7 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     if (samples) ui_ink(g, ui_dim(seq_accent(ui->sseq)));
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
     ui_ink(g, UC_TEXT);
-    const bool head_focus = !ui->view_sel && (ui->pad_fx ? ui->fx_row == 0 : ui->pad_edit && ui->pad_row == 0);
+    const bool head_focus = !ui->view_sel && (ui->pad_fx ? ui->fx_row == 0 && !route_line : ui->pad_edit && ui->pad_row == 0);
     if (head_focus) { u8g2_DrawBox(g, header.x, header.y, header.w, header.h); u8g2_SetDrawColor(g, 0); }
     // the view's badge (ADR-046 phase 3), then the tempo on every Pads screen (user, 2026-10-10: to see the BPM keys act), the bar.beat at
     // the right of the grid
@@ -1158,6 +1218,7 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     else {                                                   // the grid: "BANK A", then the position at the right
         if (ui->cap_state == CAPTURE_ST_ARMED) snprintf(t, sizeof t, "REC ready");            // a recording (capture): waiting for a sound / the bar
         else if (ui->cap_state == CAPTURE_ST_RECORDING || ui->cap_state == CAPTURE_ST_FINISHING) snprintf(t, sizeof t, "REC %d:%02d", ui->cap_secs / 60, ui->cap_secs % 60);
+        else if (ui->hdr_keys == LAY_PUNCH) snprintf(t, sizeof t, "PUNCH");
         else snprintf(t, sizeof t, "BANK %c", 'A' + ui->pad_bank);
         u8g2_DrawStr(g, header.x + bw + 2, ty, t);
         int bar_n = 0, beat = 0, frac = 0;
@@ -1173,6 +1234,13 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     if (playing & (1ull << sel)) u8g2_DrawStr(g, header.x + header.w - marks - 6, gui_text_center(g, header, ">").y, ">");   // the selected pad sounds
     u8g2_SetDrawColor(g, 1);
 
+    if (route_line) {                                        // "< A+B/C >", inverted while left / right change it
+        const gui_rect_t line = gui_take_top(&screen, ROUTE_H);
+        snprintf(t, sizeof t, "< %s >", rack_route_name(ui->pads->fx.fx_route));
+        if (!ui->view_sel && ui->fx_row == 0) { u8g2_DrawBox(g, line.x, line.y, line.w, line.h - 1); u8g2_SetDrawColor(g, 0); }
+        gui_draw_text_centered(g, gui_rect(line.x, line.y, line.w, line.h - 1), t);
+        u8g2_SetDrawColor(g, 1);
+    }
     if (ui->pad_fx) {                                        // the FX chains, or one module's values
         synth_ui_t *w = (synth_ui_t *)ui;
         const int row = w->row;
@@ -1201,6 +1269,7 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
         return;
     }
     if (ui->pad_steps) { draw_steps(g, st, ui, screen); return; }
+    if (ui->hdr_keys == LAY_PUNCH) { draw_punch(g, screen, ui); return; }
     for (int i = 0; i < PADS_PER_BANK; i++) {
         const int pad = ui->pad_bank * PADS_PER_BANK + i;
         draw_cell(g, gui_grid_cell(screen, 4, 4, i, 0), i, &ui->pads->pad[pad],

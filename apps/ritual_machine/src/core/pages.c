@@ -34,6 +34,7 @@ int qpages_to_text(const qpages_t *q, char *buf, int cap, int n) {
             char s[48];
             if (t->kind == QP_KIND_PAD) snprintf(s, sizeof s, "pad %d %d", t->id, t->prm);
             else if (t->kind == QP_KIND_PSEQ) snprintf(s, sizeof s, "pseq %d", t->prm);
+            else if (t->kind == QP_KIND_PFX) snprintf(s, sizeof s, "pfx %d %d", t->id, t->prm);
             else if (t->kind == MACRO_MACRO) snprintf(s, sizeof s, "macro %d", t->prm);
             else if (!target_to_line(t, s, sizeof s)) continue;
             n += snprintf(buf + n, (size_t)(cap - n), "page %d %s\n", p + 1, s);
@@ -56,6 +57,9 @@ bool qpages_from_line(qpages_t *q, const char *line) {
     } else if (sscanf(s, "pseq %d", &a) == 1) {
         if (a < 0 || a > 255) return true;
         t = (ctl_target_t){QP_KIND_PSEQ, 0, (uint16_t)a};
+    } else if (sscanf(s, "pfx %d %d", &a, &b) == 2) {
+        if (a < 0 || a > 255 || b < 0 || b > 255) return true;
+        t = (ctl_target_t){QP_KIND_PFX, (uint8_t)a, (uint16_t)b};
     } else if (sscanf(s, "macro %d", &a) == 1) {
         if (a < 0 || a >= SYNTH_UI_MACROS) return true;
         t = (ctl_target_t){MACRO_MACRO, 0, (uint16_t)a};

@@ -89,7 +89,7 @@ TEST(layouts_the_pads_keys_as_steps_edit_the_selected_pads_hits) {
     CHECK(pseq_find(p, 2, 6) >= 0);
     ev_tap(KEY16(6));
     CHECK(pseq_find(p, 2, 6) < 0);
-    click(); click();                                                          // past chromatic mode: the pads
+    click(); click(); click();                                                 // past chromatic mode and the punch keys: the pads
     ev_tap(KEY16(6));
     CHECK_EQ(ui_app.ui.pad_cur, 6);                                            // pads again
     ev_tap(F(2)); click();                                                     // the STEPS screen: steps already, the layout stays
@@ -286,7 +286,7 @@ TEST(chroma_is_a_layout_of_the_pads_alone) {
     CHECK_EQ(ui_app.layout[SEC_PADS], LAY_CHROMA);
     CHECK_EQ(ui_app.ui.hdr_keys, LAY_CHROMA);
     CHECK_STR(ui_app.popup.info.text, "CHROMA");
-    click();
+    click(); click();                                                          // past the punch keys
     CHECK_EQ(ui_app.layout[SEC_PADS], LAY_PLAY);
     shift_f(0); click(); click();                                              // the synth: notes, steps, notes
     CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);

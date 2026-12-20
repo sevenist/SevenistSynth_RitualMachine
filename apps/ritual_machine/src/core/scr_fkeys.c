@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define N_SLOTS (SEC_LAYERS * SEC_SLOTS)
-enum { E_SCOPE, E_SLOT, E_PLAY = E_SLOT + N_SLOTS, E_STEPS, E_CHROMA, E_RESET, E_COUNT };
+enum { E_SCOPE, E_SLOT, E_PLAY = E_SLOT + N_SLOTS, E_STEPS, E_CHROMA, E_PUNCH, E_RESET, E_COUNT };
 
 static uint8_t *map_of(const ui_ctx_t *c) { return c->ui->fk_scope ? c->ui->secmap->sec[c->ui->fk_scope - 1] : c->ui->secmap->global; }
 
@@ -72,6 +72,7 @@ static const el_def_t elements[E_COUNT] = {
     [E_PLAY]  = {"", EL_VALUE, E_PLAY, 0, 1, layout_value, layout_adjust, NULL, NULL, in_section, layout_label, LAY_PLAY, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
     [E_STEPS] = {"", EL_VALUE, E_STEPS, 0, 1, layout_value, layout_adjust, NULL, NULL, in_section, layout_label, LAY_STEPS, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
     [E_CHROMA] = {"", EL_VALUE, E_CHROMA, 0, 1, layout_value, layout_adjust, NULL, NULL, in_pads_scope, layout_label, LAY_CHROMA, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
+    [E_PUNCH] = {"", EL_VALUE, E_PUNCH, 0, 1, layout_value, layout_adjust, NULL, NULL, in_pads_scope, layout_label, LAY_PUNCH, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
     [E_RESET] = {"Reset", EL_BUTTON, E_RESET, 0, 1, NULL, NULL, reset_activate, NULL, NULL, NULL, 0, EF_SCROLL},
 };
 
@@ -81,7 +82,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     for (int i = 0; i < E_COUNT; i++) {
         rect[i] = row;
         if ((i == E_PLAY || i == E_STEPS) && !in_section(c)) continue;     // (hidden: the next row takes its place)
-        if (i == E_CHROMA && !in_pads_scope(c)) continue;
+        if ((i == E_CHROMA || i == E_PUNCH) && !in_pads_scope(c)) continue;
         row = gui_below(row, st->gap, rh);
     }
 }

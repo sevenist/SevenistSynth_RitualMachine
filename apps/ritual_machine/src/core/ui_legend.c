@@ -156,8 +156,8 @@ static int marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui, bool 
         }
         x -= 2;
     }
-    if (ui->hdr_keys != LAY_PLAY) {                                       // the 16 keys are steps (ADR-066) or notes of a pad (ADR-072)
-        const char *m = ui->hdr_keys == LAY_CHROMA ? "CH" : "ST";
+    if (ui->hdr_keys != LAY_PLAY) {                                       // the 16 keys are steps (ADR-066), notes of a pad (ADR-072), punch keys (067)
+        const char *m = ui->hdr_keys == LAY_PUNCH ? "PU" : ui->hdr_keys == LAY_CHROMA ? "CH" : "ST";
         const int w = u8g2_GetStrWidth(g, m) + 3;
         x -= w;
         if (draw) {

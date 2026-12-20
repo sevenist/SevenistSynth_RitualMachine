@@ -110,8 +110,9 @@ typedef struct {
 typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
 // What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
-// layouts, the user curves (before the sounds and ui.cfg, whose mappings name them), the sound, the two sequencers, the UI settings, the pads.
-enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
+// layouts, which song is loaded (before anything of a song), the user curves (before the sounds and ui.cfg, whose mappings name them),
+// the sound, the sequencer, the song's tempo (after the sequencer's, which it wins over), the Pads' sequencers, the UI settings, the pads.
+enum { KEEP_KEYS, KEEP_SONG, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_TEMPO, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
 
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
@@ -201,6 +202,7 @@ typedef struct {
     persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
     persist_item_t keep_item[KEEP_COUNT];
     // The sound's working state and the presets (app_preset.c, core/patch.h)
+    char           song[PAD_NAME_MAX];     // the loaded song's folder below system/songs, "" = the first (app_songs.c)
     char           preset[PAD_NAME_MAX];   // the preset the sound was loaded from or saved to last (its path below presets/), "" = none
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since
     bool           preset_tried; // the preset browser has put a preset in place of the working state (Back reads the state again)

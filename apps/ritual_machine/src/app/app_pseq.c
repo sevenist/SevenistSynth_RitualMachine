@@ -18,7 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PSEQ_CFG_FILE STORAGE_DIR_CONFIG "/padseq.cfg"
+#define PSEQ_CFG_NAME "padseq.cfg"          // in the loaded song's place (app_song_path)
 #define PSEQ_SAVE_MS  2000
 #define PSEQ_LOOK_MS  250
 
@@ -95,7 +95,11 @@ void app_pseq_step(app_t *app) {
 
 /* ---------------- on the card ---------------- */
 
-static void pattern_file(int k, char *out, int n) { snprintf(out, (size_t)n, STORAGE_DIR_CONFIG "/padpat%d.cfg", k + 1); }
+static void pattern_file(const app_t *app, int k, char *out, int n) {
+    char name[16];
+    snprintf(name, sizeof name, "padpat%d.cfg", k + 1);
+    app_song_path(app, name, out, n);
+}
 
 static uint32_t cfg_hash(const app_t *app) {
     const pseq_bank_t *b = &app->pbank;
@@ -127,6 +131,11 @@ void app_pseq_init(app_t *app) {
     if (!s_song) s_song = (pseq_entry_t *)mem_bulk_alloc(PSEQ_SONG * sizeof(pseq_entry_t));
     if (!s_undo) s_undo = (pseq_undo_t *)mem_bulk_alloc(sizeof(pseq_undo_t));
     if (!s_clip) s_clip = (pseq_clip_t *)mem_bulk_alloc(sizeof(pseq_clip_t));
+    if (s_clip) s_clip->kind = PSC_NONE;
+    app_pseq_reset(app);
+}
+
+void app_pseq_reset(app_t *app) {
     memset(&app->pbank, 0, sizeof app->pbank);
     memset(&app->prec, 0, sizeof app->prec);
     app->pseq_queued = -1;
@@ -136,9 +145,16 @@ void app_pseq_init(app_t *app) {
     if (!s_patterns || !s_song) return;                     // no memory: the Pads section has no sequencer
     pseq_bank_init(&app->pbank, s_patterns, s_song);
     app->pbank.undo = s_undo;                               // (no memory for it: no Undo, the rest works)
-    pseq_undo_clear(&app->pbank);
-    if (s_clip) s_clip->kind = PSC_NONE;
+    pseq_undo_clear(&app->pbank);                           // (the clipboard stays: a track goes from one song to another)
     mark_saved(app);
+}
+
+void app_pseq_unwritten(app_t *app) {
+    if (!app->pbank.pat) return;
+    pseq_pattern_t p;
+    pseq_clear(&p);
+    for (int k = 0; k < PSEQ_PATTERNS; k++) app->ppat_saved[k] = pseq_hash(&p);     // (an empty pattern needs no file)
+    app->pseq_cfg_saved = ~cfg_hash(app);
 }
 
 static bool unsaved(void *ctx) {
@@ -152,11 +168,11 @@ static bool unsaved(void *ctx) {
 static bool load(void *ctx) {
     app_t *app = (app_t *)ctx;
     bool any = false;
-    char file[48];
+    char file[SONG_PATH_MAX];
     if (!app->pbank.pat) return false;
-    if (storage_read(PSEQ_CFG_FILE, g_storage_buf, STORAGE_FILE_MAX) >= 0 && pseq_bank_from_text(&app->pbank, g_storage_buf)) any = true;
+    if ((app_song_path(app, PSEQ_CFG_NAME, file, sizeof file), storage_read(file, g_storage_buf, STORAGE_FILE_MAX)) >= 0 && pseq_bank_from_text(&app->pbank, g_storage_buf)) any = true;
     for (int k = 0; k < PSEQ_PATTERNS; k++) {
-        pattern_file(k, file, sizeof file);
+        pattern_file(app, k, file, sizeof file);
         if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && pseq_from_text(&app->pbank.pat[k], g_storage_buf)) any = true;
     }
     if (!any) return false;
@@ -169,11 +185,11 @@ static bool load(void *ctx) {
 // Writes the first file that differs from the card.
 static int save_one(void *ctx) {
     app_t *app = (app_t *)ctx;
-    char file[48];
+    char file[SONG_PATH_MAX];
     for (int k = 0; k < PSEQ_PATTERNS; k++) {
         const uint32_t h = pseq_hash(&app->pbank.pat[k]);
         if (h == app->ppat_saved[k]) continue;
-        pattern_file(k, file, sizeof file);
+        pattern_file(app, k, file, sizeof file);
         const int n = pseq_to_text(&app->pbank.pat[k], g_storage_buf, STORAGE_FILE_MAX);
         if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
         app->ppat_saved[k] = h;
@@ -182,7 +198,8 @@ static int save_one(void *ctx) {
     const uint32_t h = cfg_hash(app);
     if (h == app->pseq_cfg_saved) return PERSIST_DONE;
     const int n = pseq_bank_to_text(&app->pbank, g_storage_buf, STORAGE_FILE_MAX);
-    if (n < 0 || !storage_write(PSEQ_CFG_FILE, g_storage_buf, n)) return PERSIST_FAILED;
+    app_song_path(app, PSEQ_CFG_NAME, file, sizeof file);
+    if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
     app->pseq_cfg_saved = h;
     return PERSIST_MORE;
 }

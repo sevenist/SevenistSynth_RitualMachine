@@ -45,11 +45,11 @@ static bool pads_parse(void *ctx, const char *txt) {
     return true;
 }
 static bool pads_hold(void *ctx)                     { return of(ctx)->ui.br_open == BROWSE_PAD; }
-static const persist_def_t pads_keep = {.path = PADS_FILE, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
+static const persist_def_t pads_keep = {.path = app_pads_path, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
 
 static int  fx_text(void *ctx, char *buf, int cap) { return pads_fx_to_text(&of(ctx)->pads.fx, buf, cap); }
 static bool fx_parse(void *ctx, const char *txt)   { return pads_fx_from_text(&of(ctx)->pads.fx, txt); }
-static const persist_def_t fx_keep = {.path = PADS_FX_FILE, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
+static const persist_def_t fx_keep = {.path = app_fx_path, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
 
 // The sections' key maps (core/sections.h): what differs from the factory's, as the F KEYS tab left it.
 #define SECTIONS_FILE STORAGE_DIR_CONFIG "/sections.cfg"
@@ -58,7 +58,7 @@ static bool sec_parse(void *ctx, const char *txt)   { return sections_from_text(
 static const persist_def_t sec_keep = {.path = SECTIONS_FILE, .to_text = sec_text, .from_text = sec_parse, .delay_ms = SETTINGS_SAVE_MS};
 
 static const persist_def_t *const KEEP[KEEP_COUNT] = {
-    [KEEP_KEYS] = &keys_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
+    [KEEP_KEYS] = &keys_keep, [KEEP_SONG] = &app_song_keep, [KEEP_TEMPO] = &app_tempo_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
     [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep, [KEEP_SECTIONS] = &sec_keep,
 };
 

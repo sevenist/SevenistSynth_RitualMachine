@@ -675,9 +675,9 @@ static void fx_event(synth_ui_t *ui, ui_event_t e) {
  * encoder B: the pattern or the times; the push: in the loop or not, a copy after it, away with it. Mute + pad: the entry's mutes (the
  * app, app_pads.c). Play starts at the entry selected here. Back: the settings. */
 
-enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_REC, PSF_SMP, PSF_COUNT };
+enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_SONGS, PSF_REC, PSF_SMP, PSF_COUNT };
 static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_REC, PSF_SMP};
-static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS};
+static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_SONGS};
 enum { SONG_PAT, SONG_REP, SONG_LOOP, SONG_ADD, SONG_DEL, SONG_COLS };     // the song list's columns that take the cursor
 #define STEPS_MAIN  ((int)sizeof steps_main)
 #define STEPS_SETUP ((int)sizeof steps_setup)
@@ -697,7 +697,7 @@ bool pads_ui_song_shown(const synth_ui_t *ui) {
 static int song_sel(const synth_ui_t *ui) { return ui->pbank->sel < ui->pbank->len ? ui->pbank->sel : ui->pbank->len - 1; }
 
 static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int n) {
-    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pit", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Song", "List", "Tools", "Rec", "Samples"};
+    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pit", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Song", "List", "Tools", "Songs", "Rec", "Samples"};
     const pseq_bank_t *b = ui->pbank;
     const pseq_pattern_t *p = steps_pattern(ui);
     val[0] = 0;
@@ -718,7 +718,7 @@ static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int 
         case PSF_DIR:   pseq_param_format(p, PSP_DIR, val, n); break;
         case PSF_ON:    snprintf(val, (size_t)n, "%s", b->on ? "On" : "Off"); break;
         case PSF_SONG:  snprintf(val, (size_t)n, "%s", b->song_on ? "On" : "Off"); break;
-        case PSF_LIST:  case PSF_TOOLS: snprintf(val, (size_t)n, ">"); break;
+        case PSF_LIST:  case PSF_TOOLS: case PSF_SONGS: snprintf(val, (size_t)n, ">"); break;
         case PSF_REC:   snprintf(val, (size_t)n, "%s", ui->pseq_rec ? "On" : "Off"); break;     // the live record (also Select + Rec)
         case PSF_SMP: snprintf(val, (size_t)n, ">"); break;
         default: break;
@@ -847,6 +847,7 @@ static void steps_event(synth_ui_t *ui, ui_event_t e) {
             case UI_LATCH: case UI_SELECT:
                 if (fl[r] == PSF_LIST) { ui->pseq_song = true; ui->pseq_col = SONG_PAT; song_pick(ui, ui->pbank->sel); }
                 if (fl[r] == PSF_TOOLS) ui->pseq_tools_req = true;
+                if (fl[r] == PSF_SONGS) ui->songs_req = true;
                 break;
             case UI_BACK:      ui->pseq_setup = false; r = 0; ui->cog_sel = true; break;    // the steps, on the cog
             default: break;

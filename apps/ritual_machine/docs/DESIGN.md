@@ -1954,6 +1954,11 @@ erase while recording; the whole pattern's tools are a Tools field behind STEPS'
 level a pattern it wrote into; turns of one value in a row are one level; no Redo; a track can be pasted from a copied pattern (that
 pad's own hits), a pattern only from a copied pattern.
 
+**Built** (2026-12-20): songs by name (build order step 4, without Clean up): STEPS' cog > Songs. **Chosen by me, to confirm:** the first
+song stays the files in `system/config`, so nothing moves on a card and it cannot be renamed; the others are folders of `system/songs`
+named "Song N", renamed on a computer (the machine has no text entry); a new song is empty and keeps the tempo; loading one stops what
+plays; there is no delete on the machine; the clipboard stays from one song to another, Undo does not.
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 

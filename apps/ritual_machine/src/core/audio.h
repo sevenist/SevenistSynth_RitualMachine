@@ -197,7 +197,7 @@ int  audio_sample_request(const char *name);
 // read (a folder of several hundred files takes most of a second on the board). close gives the list's memory back (the board:
 // 34 KB of PSRAM, which the sample jobs want) and must follow anything that adds a listed sample (a recording).
 // A `dir` that starts with ':' is a folder of the PRESETS instead (":" = the presets folder itself, ":Bass" = presets/Bass): its
-// sub-folders and its *.preset files (core/patch.h), listed the same way.
+// sub-folders and its *.preset files (core/patch.h), listed the same way. "+" is the songs' folder (system/songs, app/app_songs.c).
 typedef struct { char name[AUDIO_NAME_MAX]; uint8_t dir; } audio_dir_entry_t;
 int  audio_dir_open(const char *dir);
 int  audio_dir_read(int first, audio_dir_entry_t *out, int max);

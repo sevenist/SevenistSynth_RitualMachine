@@ -195,6 +195,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
     if (app->ui.pad_clear_req) { app->ui.pad_clear_req = false; clear_ask(app); }
     if (app->ui.pseq_rec_req) { app->ui.pseq_rec_req = false; app_pseq_rec_set(app, !app->prec.armed); }   // the STEPS screen's Rec field
     if (app->ui.pseq_tools_req) { app->ui.pseq_tools_req = false; app_pseq_tools_open(app, -1); }           // ... its Tools field
+    if (app->ui.songs_req) { app->ui.songs_req = false; app_songs_open(app); }
     if (app->ui.pad_render_req) {
         app->ui.pad_render_req = false;
         app_render_start(app, pads_ui_pad(&app->ui), app->ui.edit_op, app->ui.edit_amt[app->ui.edit_op % PAD_EDIT_OPS], false);

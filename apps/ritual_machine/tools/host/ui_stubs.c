@@ -81,9 +81,11 @@ static void stub_dir_add(const char *name, int dir) {
     stub_dir[stub_dir_n++].dir = (uint8_t)dir;
 }
 static int stub_presets_open(const char *dir);                         // (below, with the RAM card)
+static int stub_songs_open(void);
 int audio_dir_open(const char *dir) {
     stub_dir_n = 0;
     if (dir && dir[0] == ':') return stub_presets_open(dir + 1);
+    if (dir && dir[0] == '+') return stub_songs_open();
     if (dir && !strcmp(dir, "kit")) { stub_dir_add("hat", 0); stub_dir_add("snare", 0); stub_dir_add("tom", 0); return stub_dir_n; }
     if (dir && dir[0]) return -1;
     stub_dir_add("kit", 1); stub_dir_add("demo0", 0); stub_dir_add("demo1", 0); stub_dir_add("demo2", 0);
@@ -294,10 +296,25 @@ int power_battery_percent(void) { return ui_stub_battery; }
 int power_battery_mv(void) { return ui_stub_battery < 0 ? 0 : 6000 + 24 * ui_stub_battery; }
 // No card by default (the dump starts from the built-in layout). ui_stub_ramcard(true): a card in RAM that keeps what is written (the UI
 // tests save and load ui.cfg / keys.cfg with it); false empties it and takes it out.
-#define RAMCARD_FILES 32
+#define RAMCARD_FILES 96
 static struct { char name[64]; char data[STORAGE_FILE_MAX]; int len; } ramcard[RAMCARD_FILES];
 static bool ramcard_on;
 void ui_stub_ramcard(bool on) { ramcard_on = on; if (!on) memset(ramcard, 0, sizeof ramcard); }
+// The songs' folder ('+'): the folders the RAM card holds below system/songs, in the order they were written.
+static int stub_songs_open(void) {
+    static const char pre[] = "system/songs/";
+    if (!ramcard_on) return -1;
+    for (int i = 0; i < RAMCARD_FILES && stub_dir_n < (int)(sizeof stub_dir / sizeof stub_dir[0]); i++) {
+        const char *rest = ramcard[i].name + sizeof pre - 1, *slash;
+        char e[AUDIO_NAME_MAX];
+        if (!ramcard[i].name[0] || strncmp(ramcard[i].name, pre, sizeof pre - 1) || !(slash = strchr(rest, '/'))) continue;
+        snprintf(e, sizeof e, "%.*s", (int)(slash - rest), rest);
+        bool seen = false;
+        for (int k = 0; k < stub_dir_n; k++) seen |= !strcmp(stub_dir[k].name, e);
+        if (!seen) stub_dir_add(e, 1);
+    }
+    return stub_dir_n ? stub_dir_n : -1;
+}
 // A folder of the presets (audio_dir_open with a ':'): the sub-folders and *.preset files the RAM card holds below presets/<dir>,
 // folders first, in the order they were written.
 static int stub_presets_open(const char *dir) {

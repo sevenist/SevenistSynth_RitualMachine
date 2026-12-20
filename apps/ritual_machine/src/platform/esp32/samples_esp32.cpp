@@ -130,7 +130,9 @@ int list_folder(const char *dir) {
     }
     char path[sizeof SD_SAMPLE_DIR + AUDIO_NAME_MAX + 2];
     const bool presets = dir[0] == ':';                                     // (core/audio.h: a folder of the presets, its *.preset files)
-    const char *const sub = presets ? dir + 1 : dir, *const root = presets ? SD_MOUNT_POINT "/presets" : SD_SAMPLE_DIR;
+    const bool songs = dir[0] == '+';                                       // ... the songs' folder
+    const char *const sub = presets || songs ? dir + 1 : dir;
+    const char *const root = presets ? SD_MOUNT_POINT "/presets" : songs ? SD_MOUNT_POINT "/system/songs" : SD_SAMPLE_DIR;
     const char *const ext = presets ? ".preset" : ".smp";
     const size_t ext_len = strlen(ext);
     if (sub[0]) snprintf(path, sizeof path, "%s/%s", root, sub); else snprintf(path, sizeof path, "%s", root);

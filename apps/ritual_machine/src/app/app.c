@@ -39,6 +39,8 @@ void app_init(app_t *app, u8g2_t *display) {
     led_roles_init();
     app_keep_init(app);
     persist_load(&app->keep, KEEP_KEYS);    // the simulator has its card at once; the board's card shows up later (app_check_sd)
+    app_songs_init(app);
+    persist_load(&app->keep, KEEP_SONG);    // song.cfg: whose Pads files are read below
     app->keys_notice_ms = 0;
     app->display = display;
     synth_params_default(&app->params);
@@ -91,6 +93,7 @@ void app_init(app_t *app, u8g2_t *display) {
     app_state_init(app);
     persist_load(&app->keep, KEEP_STATE);   // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
     persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
+    persist_load(&app->keep, KEEP_TEMPO);   // the song's tempo
     persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
     persist_load(&app->keep, KEEP_SSEQ);    // ... and its samples'
     persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)

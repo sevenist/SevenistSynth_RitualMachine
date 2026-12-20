@@ -174,6 +174,7 @@ bool storage_write(const char *name, const char *data, int len) {
     start();
     if (!g_in) return false;
     char p[512];
+    make_parents(name);                                 // (as the board: the folders the card lacks)
     sim_card_path(name, p, sizeof p);
     FILE *f = fopen(p, "wb");
     if (!f) return false;

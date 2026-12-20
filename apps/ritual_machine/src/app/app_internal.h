@@ -160,6 +160,19 @@ static inline bool in_samples(const app_t *app) { return app->section == SECTION
 void app_sseq_step(app_t *app);                                     // every step: it to the engine (it plays with the Pads clock), the step that plays back
 extern const persist_def_t app_sseq_keep;                           // KEEP_SSEQ: smpseq.cfg and smpseq_types.cfg
 extern const persist_def_t app_pseq_keep;                           // KEEP_PSEQ: padseq.cfg and the pattern files
+void app_pseq_reset(app_t *app);                                    // an empty sequencer, as the card's: nothing to write
+void app_pseq_unwritten(app_t *app);                                // the card has none of it: the next save writes what there is
+void app_sseq_unwritten(app_t *app);
+
+// app_songs.c: the songs (ADR-067). The Pads' files are the loaded song's: app_song_path names them.
+#define SONG_PATH_MAX 80
+void app_songs_init(app_t *app);                                    // app_init, before anything of a song is read: the first
+void app_songs_open(app_t *app);                                    // the SONGS list: load one, a new one, the loaded one under a new name
+const char *app_song_name(const app_t *app);
+void app_song_path(const app_t *app, const char *file, char *out, int n);
+extern char app_pads_path[], app_fx_path[], app_tempo_path[];       // the loaded song's pads.cfg, padsfx.cfg, tempo.cfg
+extern const persist_def_t app_song_keep;                           // KEEP_SONG: song.cfg, which one is loaded
+extern const persist_def_t app_tempo_keep;                          // KEEP_TEMPO
 void app_pseq_steps_set(app_t *app, bool on);                       // step mode (Select + Play): the pad keys are the selected pad's steps
 void app_pseq_step_key(app_t *app, int k);                          // ... one of them was pushed
 void app_pseq_rec_set(app_t *app, bool on);                         // live record armed / off (Select + Rec)

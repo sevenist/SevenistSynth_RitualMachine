@@ -27,7 +27,7 @@ cd D:\DEV\SevenSynthCore\ui\oled_sim
 **Samples:** put `.wav` / `.mp3` files in `samples_src/` and run `.\build.ps1`: every new or changed file is converted to `samples/<name>.smp` (the cooked format; stereo is mixed to mono,
 the loop and root note come from the WAV `smpl` chunk, or a note at the end of the name: `pad_c4.wav`, `bass_fs2.wav`). They are copied to the simulator's card, the folder `sdcard/`
 (`sdcard/system/samples`; the folders of the card layout are made too; **F12** pulls the simulated card out and puts it back). `.\build.ps1 -Sd E:` also sets up the real
-TF card (its folders and `E:\system\samples`). **Card layout** (`hal_storage.h`, `STORAGE_FOLDERS`): `system/samples` (the library), `system/config` (keys.cfg, ui.cfg, synth.cfg ...), `import` (`.wav` / `.mp3` files the machine itself converts; they stay, listed in `import/converted.txt`: ADR-056), `presets` (the presets, `*.preset`, sub-folders allowed). `-NoSamples` skips the step. See `samples_src/README.txt`.
+TF card (its folders and `E:\system\samples`). **Card layout** (`hal_storage.h`, `STORAGE_FOLDERS`): `system/samples` (the library), `system/config` (keys.cfg, ui.cfg, synth.cfg ...), `import` (`.wav` / `.mp3` files the machine itself converts; they stay, listed in `import/converted.txt`: ADR-056), `presets` (the presets, `*.preset`, sub-folders allowed); `system/songs` (a folder a song after the first, made with it: below). `-NoSamples` skips the step. See `samples_src/README.txt`.
 
 If `oled_sim_hwv2.exe` is running, `build.ps1` cannot overwrite it and builds `build\oled_sim_hwv2_new.exe` instead (close the
 window to get the normal name back; `run.ps1` starts the newer of the two). `.\build.ps1 -Clean` rebuilds everything.
@@ -350,6 +350,12 @@ A note longer than a step rings over the following ones (16 held at most; the sa
   `cfg.limit_db`: Off, +3 .. +12 dB, default +6, saved in ui.cfg as `limit N`). The sound is raised by that much and held under -0.5 dBFS,
   with one block of look-ahead (no overshoot). It was added because HWV2's line out sat about 18 dB under other synths. The engine
   tests build with `RM_TESTS_LIMIT_OFF` (they measure levels and timing to the sample).
+
+**The songs** (`app/app_songs.c`, ADR-067): the Pads side saved by name. The first song, "Song 1", is the files in `system/config`
+(where they were before there were songs); every other one is a folder `system/songs/<name>/` with the same files: `pads.cfg`,
+`padsfx.cfg`, `padseq.cfg`, `padpatN.cfg`, `smpseq.cfg`, `smpseq_types.cfg`, `tempo.cfg`. `system/config/song.cfg` names the loaded
+one and is read before them. **A new file of the Pads side must be a song's**: name it with `app_song_path`, give it a persist item in
+`SONG_ITEMS`, empty it in `empty()`. Tests: `apps/ritual_machine/tests/ui/test_songs.c`.
 
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20,
 ADR-067, 072): 16 patterns. A pattern is a list of hits (`pseq_hit_t`, 6 bytes of bit-fields: pad, step, level, chance, ratchet,

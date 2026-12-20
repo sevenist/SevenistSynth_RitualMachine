@@ -259,6 +259,7 @@ typedef struct {
     bool    pseq_song;      // ... the song's list over them (its List field; ADR-067); pseq_col: its column
     bool    pseq_rec_req;          // ... its Rec field was turned: the app arms / disarms the live record
     bool    pseq_tools_req;        // ... its Tools field was pushed: the app opens the pattern's tools
+    bool    songs_req;             // ... its Songs field: the app opens its SONGS list
     bool    pseq_run, pseq_rec;
     int8_t  pseq_pos;
     uint8_t cap_state;         // capture (the app sets them): core/audio.h CAPTURE_ST_*, and the seconds recorded

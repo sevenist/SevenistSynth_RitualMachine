@@ -139,7 +139,10 @@ int dir_open(const char *dir) {
     std::error_code ec;
     const bool presets = dir && dir[0] == ':';                                     // (core/audio.h: a folder of the presets, next to system/)
     if (presets) dir++;
-    const fs::path root = presets ? fs::path(g_dir).parent_path().parent_path() / "presets" : fs::path(g_dir);
+    const bool songs = dir && dir[0] == '+';                                       // ... the songs' folder, next to the library
+    if (songs) dir++;
+    const fs::path root = presets ? fs::path(g_dir).parent_path().parent_path() / "presets"
+                        : songs ? fs::path(g_dir).parent_path() / "songs" : fs::path(g_dir);
     const fs::path p = dir && dir[0] ? root / fs::path(dir) : root;
     if (!fs::is_directory(p, ec)) return -1;
     for (const auto &e : fs::directory_iterator(p, ec)) {

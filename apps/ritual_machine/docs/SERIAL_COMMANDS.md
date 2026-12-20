@@ -98,7 +98,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `ev turn N NAME`, `ev set N NAME` | N detents of an encoder; a knob or a joystick axis at position N (0..1023) |
 | `screen` | the frame on the display as `[SCREEN]` lines (palette mode): `tools/board/drive.py` writes it as a PNG |
 | `cat PATH` | a file of the card (`system/config/pads.cfg`, up to 4 KB) as `[CAT]` lines |
-| `rm PATH` | deletes a test's scratch file: `system/samples/zz*` only |
+| `rm PATH` | deletes what a test made: `system/samples/zz*`, anything of `system/songs` (a song's files, then its folder), `song.cfg`, `tempo.cfg` |
 
 `apps/ritual_machine/tools/board/drive.py` runs a list of steps (commands, `sleep S`, `screen FILE.png`) on one open port:
 

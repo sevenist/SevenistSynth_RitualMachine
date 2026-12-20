@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: songs saved by name
+
+- **More than one song.** STEPS' cog > **Songs**: the songs on the card (the loaded one marked `*`), **New song**, **Save as new**. A
+  song is the pads, the kit's quick pages, the FX chains, the patterns and the song chain, the sample sequencer and the tempo. The
+  samples are shared.
+- **What you had is Song 1.** Its files stay where they were; the others are folders in `system/songs/`, named `Song 2`, `Song 3` ...
+  (rename them on a computer). The loaded song saves itself, and it is the one you find after a restart.
+- Loading a song stops what plays.
+- Checked by the UI tests and on HWV2 (a test song made, kept over a restart, removed).
+- **For developers**: `app/app_songs.c`; `song.cfg` names the loaded song, `tempo.cfg` is a song's. The Pads' files are named by
+  `app_song_path`. `audio_dir_open("+")` lists the songs. The simulator's `storage_write` makes missing folders, as the board's.
+
 ## 2026-12-20: tools for the pads' patterns, and Undo
 
 - **Hold Back and press a pad** for that pad's track: Copy, Paste, Clear, Shift earlier or later, Undo. Back alone does what it did, now

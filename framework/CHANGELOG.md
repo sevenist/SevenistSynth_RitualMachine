@@ -2,6 +2,10 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: the simulator's card makes missing folders at a write
+
+- **`storage_write`** (`boards/desktop/storage_sim.c`) makes the folders that lead to the file, as the ESP32's does.
+
 ## 2026-12-20: the pads' sequencer: a pitch on a hit, muted pads (from the Ritual Machine, its ADR-067 and 072)
 
 - **`PadHit`** is 6 bytes and has a `pitch` (semitones over the pad's tune); `kPadSeqChunk` 40 (was 60). `PadSeqEvent` has the pitch

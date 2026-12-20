@@ -6,7 +6,7 @@ AMY / SDL / Arduino includes). Tests: `framework/tests/` (the engine alone) and 
 `tests/engine/` drive the engine through its rack, pads and sequencers), run with `.\test.ps1 [-Matrix]` (the library's alone:
 `.\framework\tools\build_engine_tests.ps1 [-Sr 44100 -Block 64]`).
 
-**ADR numbers are shared by the whole repo** (the next one is ADR-067). An app's decisions are in its own `docs/DESIGN.md`;
+**ADR numbers are shared by the whole repo** (the next one is ADR-073). An app's decisions are in its own `docs/DESIGN.md`;
 this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_DESIGN.md` at the repo's root.
 
 | ADR | Decision | Where |
@@ -75,6 +75,12 @@ this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_D
 | 064 | Sections with their own F keys, and a two-line header | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 065 | Quick pages: three a sound, three a kit, on K1..K4 | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 066 | Key layouts on encoder A's click, the F keys edited on the device, no jump slots | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 067 | The synth section makes samples, the Pads section arranges the song | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 068 | Old sample versions are cleaned up by hand, never automatically | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 069 | Chords are a step entry, Classic is a sequencer type of its own | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 070 | MIDI over the wired IN and OUT first, USB later | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 071 | Action menus are pie menus | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 072 | Pads play chromatically, and a pattern's hit keeps its pitch | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 
 ## Goals
 

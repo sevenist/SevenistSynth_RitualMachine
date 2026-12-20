@@ -6,7 +6,11 @@ in the root [CONTINUE.md](../../CONTINUE.md). The session-by-session notes this 
 made while building, the board measurements) are in git history: `git log -p apps/ritual_machine/CONTINUE.md`; the decisions themselves
 are the ADRs.
 
-## Session todo (updated 2026-12-13)
+## Session todo (updated 2026-12-20)
+
+**Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Nothing of
+it is built.** Next for Claude: **step 1**. Step 0 is the user's (build, flash, try the new navigation; the last commits' firmware was
+not built). Work is on branch `nav-sections`, not merged into `main`: ask where new work goes.
 
 ### Next
 
@@ -17,6 +21,40 @@ are the ADRs.
 - [ ] **Bounce, in Chess's place** (ADR-062, 2026-12-18; done, not seen or heard on the board): a ball in a box, a wall a note, width and bounciness a wall, every hit on a step. To try: is Cross / Angle enough to steer it, are the labels readable at 16 walls (from: user)
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
+
+### Build order (design round of 2026-12-20; accepted by the user; nothing built)
+
+The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure.
+
+- [ ] **0. S: the new navigation tried on the board**, and the free PSRAM noted (from: user).
+- [ ] **1. M: no more automatic deletion of sample versions** (ADR-068). Until then an edit can delete a version a saved sound uses.
+  Where: `render_adopt` (`app/app_render.c`: `history_trim`, then `storage_remove`), `core/history.[ch]`, `tests/ui/test_pads.c` (expects
+  the last 8). Needs more history room too: 32 versions max, `history.cfg` whole in 4 KB, a full history refused without a word.
+  Clean up itself is step 4.
+- [ ] **2. M: the new pads pattern format**, changed once: 16 patterns, a chain of 64 entries with repeats and muted pads, a pitch on each
+  hit (ADR-067, 072). Play from the selected entry, stop at the end, loop an entry or a range; a mute by hand lasts until the next entry.
+- [ ] **3. M: pads pattern tools** (from: user): Copy, Paste, Clear, Shift, Double, Undo, on one pad's track or the whole pattern; a Tools
+  list behind STEPS' cog and a held key + a pad; while recording, a held Erase + a pad removes its hits as the playhead passes; Undo 8
+  levels deep (takes, tools, hit edits).
+- [ ] **4. M: songs saved by name** (pads, kit pages, FX chains, patterns, the sample sequencer's too, chain, tempo; today's pads become
+  the first), and **Clean up** (ADR-067, 068).
+- [ ] **5. M: chromatic mode** (ADR-072): a fourth Pads layout, mono or poly a pad, recorded with its pitch.
+- [ ] **6. M: the synth as the sample maker** (ADR-067): record what is played by hand (now, at a sound, 1 to 8 bars); the pad editor's
+  EDIT page from the Sampler's file row.
+- [ ] **7. L: the backtrack** (ADR-067): capture the song (one pass of the chain); a Sampler play mode that follows the clock, tied to
+  OUT by default and placeable anywhere in the rack.
+- [ ] **8. M: performing** (ADR-067): FX values on the kit's quick pages; the punch screen (a third Pads layout); the three FX rows with
+  links drawn for the routing.
+- [ ] **9. M: MIDI** (ADR-070): the wired IN and OUT, clock in and out, notes in and out. Rev A needs the 220 Ohm resistor on MIDI IN.
+  It can move earlier.
+- [ ] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069).
+- [ ] **11. M: pie menus** (ADR-071): action menus only, 8 directions; try the joystick's diagonals on the board.
+
+**Later** (from: user):
+
+- [ ] Notes entered into the sequencers to fill their steps and note pools.
+- [ ] A small synth as a pad voice (its own design round).
+- [ ] USB MIDI, after a RAM cleanup. MIDI learn.
 
 ### The new navigation on the real HWV2 (handoff 2026-12-19; the 3 steps done on branch `nav-sections`)
 
@@ -142,7 +180,7 @@ are the ADRs.
 
 ### Wanted, not started
 
-- [ ] **The menus as pie menus** (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
+- [ ] **The menus as pie menus** (designed 2026-12-20: ADR-071) (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
   pies, an item per joystick direction. The user groups pages together if that keeps them consistent and quick to reach (from: user)
 - [ ] **A guitar on the input needs a preamp** (the user, 2026-11-30, after trying the Input type: "all working"): the codec's inputs
   are a mic level, low impedance load; a pickup wants about 1 MOhm. Hardware (a buffer before CN3 / CN4, or an outboard preamp), not
@@ -156,7 +194,7 @@ are the ADRs.
   user explains it first** (from: user)
 - [ ] **Inserting a module on the cable between two others**: after more work on the Studio, once the modular model is "perfect"; and
   moving a module up / down its chain in place (from: user)
-- [ ] **The map for the Pads section's FX chains**: the user decides how the routing shows (FXA / FXB / FXC in series or in parallel,
+- [x] **The map for the Pads section's FX chains** (decided 2026-12-20, ADR-067: rows with links, no map): the user decides how the routing shows (FXA / FXB / FXC in series or in parallel,
   `fx_route`); `nav_build` shows row M only for an FX rack today, and the map's Edit opens the synth's node page, not `fxmod_screen`
   (from: user)
 - [ ] **Docs: `docs/UI.md` rewritten whole** (the base of the user manual; its rework log folds into it; the rules of the two old
@@ -164,7 +202,7 @@ are the ADRs.
 - [ ] **Design round "ui ux and editing tools", the rest** (2026-10-14): the erase under the playhead works but confuses (ask what);
   no edit tools for a pads pattern (copy, clear a track, shift); no LED for the armed record or for step mode; the Pads key layout's
   free bottom row; the quick macro button (from: user)
-- [ ] **The production workflow, what is left** (ADR-041): a live synth in the Pads section and song mode + backtrack (each a design
+- [ ] **The production workflow, what is left** (ADR-041; song mode, backtrack and MIDI designed 2026-12-20: ADR-067, 070): a live synth in the Pads section and song mode + backtrack (each a design
   round first); MIDI clock in / out and MIDI input recorded into the sequencer (HWV2). Open questions: the voice budget synth vs pads
   (measure), hearing the other section while working, keyboard Switch / Split / Layer (from: user)
 - Small loose ends, listed by the user when there is more to test: the map in the Shift + Menu popup, modulation cables overlapping,
@@ -210,6 +248,10 @@ The user decides and I record the reasoning and move on, without re-litigating:
 - **Where a recorded pattern goes is asked each time** (2026-10-14, ADR-042 decision 24; I recommended straight onto a pad, as the
   Pads capture does): risk = a list after every take.
 - **No Relative knob mode** (2026-10-29, ADR-046 Q8; I recommended it): Catch / Direct stay as they are.
+- **FX punch on its own screen** (2026-12-20, ADR-067; I recommended Mod + three keys over the pads): risk = the pads cannot be played by
+  hand while punching.
+- **Classic is a sequencer type of its own** (2026-12-20, ADR-069; I recommended accent and slide on Poly's steps): risk = another screen,
+  no notes shared with Poly.
 
 ## Known debt / small issues
 

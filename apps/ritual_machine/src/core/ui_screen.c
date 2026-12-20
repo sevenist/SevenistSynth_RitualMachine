@@ -195,7 +195,7 @@ void screen_draw(const screen_def_t *s, u8g2_t *g, const gui_style_t *st0, const
     if (s->layout) s->layout(g, st, c, area, rect);
     else memset(rect, 0, sizeof rect);
     if (c->ui->row < 1 && s->no_header) c->ui->row = screen_first_row(s, c);
-    ui_layout_boxes(g, st, area, s->el, s->n, rect);                // the elements placed by data (their `box`)
+    ui_layout_boxes(g, st, area, s->el, s->n, rect, c->ui->hdr_sec ? GUI_BAR_H - 1 : 0);   // the elements placed by data (their `box`)
     // a list (EF_SCROLL rows): moved up together until the focused row is in view; rows moved above the list's top are not drawn
     int list_top = 1 << 20;
     for (int i = 0; i < s->n; i++) if ((s->el[i].flags & EF_SCROLL) && el_enabled(s, c, i) && rect[i].y < list_top) list_top = rect[i].y;
@@ -243,7 +243,7 @@ static int len_px(ui_len_t l, int parent, int rest, int same, int row_h, int gap
     return v + l.adj;
 }
 
-void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect) {
+void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect, int head_h) {
     const int row_h = gui_row_h(g, st), gap = st->gap;
     for (int i = 0; i < n; i++) {
         const ui_box_t *b = &el[i].box;
@@ -269,6 +269,7 @@ void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el
             w = len_px(b->w, parent.w, parent.x + parent.w - x, ref.w, row_h, gap);
             h = len_px(b->h, parent.h, parent.y + parent.h - y, ref.h, row_h, gap);
         }
+        if ((el[i].flags & EF_HEAD) && h < head_h) h = head_h;
         rect[i] = gui_rect(x, y, w < 0 ? 0 : w, h < 0 ? 0 : h);
     }
 }

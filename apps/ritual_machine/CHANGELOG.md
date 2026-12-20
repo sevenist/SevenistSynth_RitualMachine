@@ -2,6 +2,12 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: the module pages and the browser wear the sections' header (HWV2)
+
+- **A module's page, the FM and Strings pages and the source picker** have the header the other screens have: the section's badge, the cog, the module's name on its colour, what it is, a line under it. It replaces their own thinner coloured band.
+- **The sample and preset browser** has the section's badge and the battery in its header, the folder's name in the middle.
+- Checked by the UI tests and on screenshots; firmware not built.
+
 ## 2026-12-20: old code removed
 
 - **For developers**: `scr_rack.c` is the Pads' FX chains alone (the synth's rack has been the map since ADR-054); gone: `uw_tile`, `uw_line`, `uw_wire`, `rack_move`, `fine_log_step`, `synth_ui_t.rack_cur`, the `tab_t` and `GP_*` values no screen showed (the others are renumbered: nothing saves them), the old `keys.cfg` in the app's folder. The map's tab is now found by its kind, not by comparing its place with a `tab_t`. Nothing changes on screen (the screenshots are pixel for pixel the same).

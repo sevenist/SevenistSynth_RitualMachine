@@ -47,6 +47,8 @@ enum {
                                          // up / down step it by four (the node page's values, as the main view's pages did)
     EF_SCROLL = 4,                       // one of the rows of a list: those move up together so the focused one is in view (no scroll state:
                                          // it is worked out from the focus), and a row moved above where the list starts is not drawn
+    EF_HEAD = 16,                        // the title of a screen with no top bar: with the sections (HWV2) its box is as high as the other
+                                         // screens' header, and what is placed under it moves down
 };
 
 // Widget geometry: where an element sits and how big it is, as plain data. All zero = not placed by data: the screen's layout() gives it
@@ -110,7 +112,8 @@ int screen_grid_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir
 int screen_first_row(const screen_def_t *s, const ui_ctx_t *c);
 
 // Resolves the `box` of every element of `el` (n of them) into rect[i], inside `area`; the elements without a box keep their rect.
-void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect);
+// head_h: the least height of an EF_HEAD element's box.
+void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el_def_t *el, int n, gui_rect_t *rect, int head_h);
 
 // Layout of the "list on the left, picture on the right" screens: the elements in one column of rows, in table order, in the list
 // column of the style. The picture box is `ui_picture_box(st)`.

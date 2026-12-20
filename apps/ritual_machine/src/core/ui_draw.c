@@ -246,7 +246,7 @@ static void draw_screen(const synth_ui_t *ui, const synth_params_t *p, const seq
             const ui_ctx_t ctx = {(synth_ui_t *)ui, (rack_t *)rack, 0, (synth_params_t *)p, (seq_t *)seq};   // drawing only reads
             ui_accent_set(tab_accent(tab_kind(rack, ui->menu_tab)));
             screen_draw(s, g, st, &ctx, screen);
-            ui_marks_draw(g, ui);
+            ui_marks_draw(g, ui, tabs && s != &scr_map_screen ? (GUI_BAR_H - 1 - UI_MARKS_H) / 2 : 0);   // (a title: mid-way in it)
             return;
         }
     }

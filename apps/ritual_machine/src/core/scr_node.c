@@ -76,14 +76,45 @@ static bool cog_enabled(const ui_ctx_t *c);
 static bool node_back(const ui_ctx_t *c);
 #define COG_W 13                                                                   // the cog's room at the title's left
 
+// With the sections (HWV2) these pages wear the header the other screens wear: GUI_BAR_H high, the section's badge at its left, the page's
+// name after it (and the cog), a rule in the page's colour under it. head_h: its height without the rule, 0 without sections. head_name: the
+// name on its colour, what it is at the right.
+static int head_h(const ui_ctx_t *c) { return c->ui->hdr_sec ? GUI_BAR_H - 1 : 0; }
+static int badge_w(u8g2_t *g, const ui_ctx_t *c) { return head_h(c) ? u8g2_GetStrWidth(g, c->ui->hdr_sec) + 6 : 0; }   // (the badge and a gap)
+static void head_name(u8g2_t *g, const ui_ctx_t *c, gui_rect_t r, int cog, const char *name, const char *what, ui_colour_t family) {
+    const int asc = u8g2_GetAscent(g), base = r.y + (r.h + asc) / 2;
+    int x = r.x + ui_section_badge(g, r.x, r.y, r.h, c->ui, false) + 2 + cog;
+    const int nw = u8g2_GetStrWidth(g, name) + 6, ww = u8g2_GetStrWidth(g, what), right = r.x + r.w - 2;
+    if (ui_colour(g)) {
+        ui_fill(g, x, r.y + 1, nw, r.h - 2, family);
+        uw_text(g, x + 3, base, name, UC_BG);
+    } else {
+        const uint8_t mode = g->font_decode.is_transparent;
+        u8g2_DrawBox(g, x, r.y + 1, nw, r.h - 2);
+        u8g2_SetDrawColor(g, 0);
+        u8g2_SetFontMode(g, 1);
+        u8g2_DrawStr(g, x + 3, base, name);
+        u8g2_SetFontMode(g, mode);
+        u8g2_SetDrawColor(g, 1);
+    }
+    x += nw + 4;
+    ui_ink(g, family);
+    if (right - ww >= x) u8g2_DrawStr(g, right - ww, base, what);                   // (no room: the name is enough)
+    u8g2_DrawHLine(g, r.x, r.y + r.h, u8g2_GetDisplayWidth(g) - r.x);             // (under the corner's marks too)
+    ui_ink(g, UC_TEXT);
+}
+
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
     r.w -= ui_marks_w(g, c->ui);                                                   // (the corner: the battery, the modifier held)
-    if (cog_enabled(c)) { r.x += COG_W; r.w -= COG_W; }
-    if (is_own(c)) { uw_title(g, r, is_fm(c) ? "FM" : "IN", is_fm(c) ? "FM synth" : "input", UC_SRC); return; }
     char name[8];
-    rack_slot_name(c->rack, node_of(c), name, sizeof name);
-    uw_title(g, r, name, rack_type_name(type_of(c)), ui_family(type_of(c)));
+    const char *what;
+    ui_colour_t family = UC_SRC;
+    if (is_own(c)) { snprintf(name, sizeof name, "%s", is_fm(c) ? "FM" : "IN"); what = is_fm(c) ? "FM synth" : "input"; }
+    else { rack_slot_name(c->rack, node_of(c), name, sizeof name); what = rack_type_name(type_of(c)); family = ui_family(type_of(c)); }
+    if (head_h(c)) { head_name(g, c, r, cog_enabled(c) ? COG_W : 0, name, what, family); return; }
+    if (cog_enabled(c)) { r.x += COG_W; r.w -= COG_W; }
+    uw_title(g, r, name, what, family);
 }
 
 static const char *const tab_names[2] = {"VALUES", "PORTS"};
@@ -241,6 +272,7 @@ bool ui_node_cog_toggle(const ui_ctx_t *c) {
 }
 static void cog_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
+    r.x += badge_w(g, c);                                                           // (after the section's badge)
     ui_cog_draw(g, r, focused || c->ui->map_set);
 }
 
@@ -613,7 +645,7 @@ static bool node_back(const ui_ctx_t *c) {
 #define PRT(i, box) [E_P0 + i] = {"", EL_DIRECT, (uint8_t)(2 + i), 0, 1, NULL, port_adjust, port_activate, port_draw, port_enabled, NULL, i, LIST, box}
 
 static const el_def_t node_el[E_COUNT] = {
-    [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
+    [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC | EF_HEAD, TITLE_BOX},
     [E_TABS]  = {"", EL_DIRECT, 1, 0, 1, NULL, tabs_adjust, NULL, tabs_draw, NULL, NULL, 0, 0, TABS_BOX},
     [E_PAGE]  = {"", EL_DIRECT, 2, 0, 1, NULL, page_adjust, NULL, page_draw, on_values, NULL, 0, EF_HIDE_WHEN_DISABLED, PAGE_BOX},
     [E_PIC]   = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pic_draw, on_values, NULL, 0, EF_STATIC | EF_HIDE_WHEN_DISABLED, PIC_BOX},
@@ -663,7 +695,12 @@ static void op_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, g
         for (int k = 0; k < op; k++) if (dx7_modulates(p, op, k)) n += snprintf(to + n, sizeof to - (size_t)n, " OP%d", k + 1);
     }
     r.w -= ui_marks_w(g, c->ui);
-    uw_title(g, r, name, to, !str ? op_family(c, op) : str_page(node_of(c)) == 1 ? UC_SRC : family_of(c));
+    const ui_colour_t family = !str ? op_family(c, op) : str_page(node_of(c)) == 1 ? UC_SRC : family_of(c);
+    if (head_h(c)) {                                                               // (the frame: round the name's side, not the badge)
+        head_name(g, c, r, 0, name, to, family);
+        r.x += badge_w(g, c);
+        r.w -= badge_w(g, c);
+    } else uw_title(g, r, name, to, family);
     if (!focused) return;
     if (ui_colour(g)) ui_ink(g, UC_CURSOR); else u8g2_SetDrawColor(g, 0);
     u8g2_DrawFrame(g, r.x + (ui_colour(g) ? 0 : 1), r.y + (ui_colour(g) ? 0 : 1), r.w - (ui_colour(g) ? 0 : 2), r.h - (ui_colour(g) ? 0 : 2));
@@ -749,7 +786,7 @@ static bool never(const ui_ctx_t *c) { (void)c; return false; }
 static void op_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
     page_t pg;
     page_of(c, &pg);
-    const int row_h = gui_row_h(g, st), top = row_h + 4, h = area.h - top - 80 + (VALUES - pg.count) * (row_h + 4);
+    const int row_h = gui_row_h(g, st), top = head_h(c) ? GUI_BAR_H + 1 : row_h + 4, h = area.h - top - 80 + (VALUES - pg.count) * (row_h + 4);
     memset(rect, 0, E_P0 * sizeof *rect);
     rect[E_PIC] = gui_rect(area.x, area.y + top, area.w, h < 0 ? 0 : h);
 }
@@ -757,14 +794,14 @@ static void op_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
 // (the same elements at the same places as node_el's, so what reads a page's row reads theirs: the title, the envelope, the rows)
 static const el_def_t op_el[E_P0] = {
     NO_EL(E_TITLE), NO_EL(E_PAGE),
-    [E_TABS] = {"", EL_DIRECT, 1, 0, 1, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, 0, TITLE_BOX},
+    [E_TABS] = {"", EL_DIRECT, 1, 0, 1, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, EF_HEAD, TITLE_BOX},
     [E_PIC]  = {"", EL_DIRECT, 2, 0, 1, NULL, env_adjust, NULL, env_draw, env_enabled, NULL, 0, EF_PUSH, {0}},
     VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
 };
 const screen_def_t scr_op_screen = {op_el, E_P0, true, true, op_layout, node_back, NULL, NULL, NULL, true};
 
 static const el_def_t ops_el[E_P0] = {
-    [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
+    [E_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, title_draw, NULL, NULL, 0, EF_STATIC | EF_HEAD, TITLE_BOX},
     NO_EL(E_TABS), NO_EL(E_PIC),
     [E_PAGE]  = {"", EL_DIRECT, 2, 0, 1, NULL, page_adjust, NULL, page_draw, NULL, NULL, 0, 0, OPS_PAGE_BOX},
     OPR(0, OPS_FIRST), OPR(1, ROW_NEXT), OPR(2, ROW_NEXT), OPR(3, ROW_NEXT), OPR(4, ROW_NEXT), OPR(5, ROW_NEXT),
@@ -897,8 +934,7 @@ static int vox_move(const ui_ctx_t *c, int cur, char dir) {
 }
 
 static void vox_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
-    (void)c;
-    const int top = gui_row_h(g, st) + 5, gap = 2, h = (area.h - top - (STR_VOX - 1) * gap) / STR_VOX;
+    const int top = head_h(c) ? GUI_BAR_H + 2 : gui_row_h(g, st) + 5, gap = 2, h = (area.h - top - (STR_VOX - 1) * gap) / STR_VOX;
     rect[W_NONE] = gui_rect(0, 0, 0, 0);
     for (int k = 0; k < STR_VOX; k++) {
         const gui_rect_t r = gui_rect(area.x, area.y + top + k * (h + gap), area.w, h);
@@ -918,7 +954,7 @@ static void vox_layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
                                EF_PUSH | EF_HIDE_WHEN_DISABLED, {0}}
 static const el_def_t vox_table[W_COUNT] = {
     NO_EL(W_NONE),
-    [W_TITLE] = {"", EL_DIRECT, 1, 0, STV_COUNT, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, 0, TITLE_BOX},
+    [W_TITLE] = {"", EL_DIRECT, 1, 0, STV_COUNT, NULL, op_title_adjust, NULL, op_title_draw, NULL, NULL, 0, EF_HEAD, TITLE_BOX},
     VLINE(0), VLINE(1), VLINE(2), VLINE(3),
     VCELLS(0), VCELLS(1), VCELLS(2), VCELLS(3),
     VADD(0), VADD(1), VADD(2), VADD(3),
@@ -941,7 +977,8 @@ static void pick_title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c,
     char t[24], name[8];
     rack_slot_name(c->rack, node_of(c), name, sizeof name);
     snprintf(t, sizeof t, "PATCH %s", name);
-    uw_title(g, r, t, "<- source", UC_MOD);
+    if (head_h(c)) head_name(g, c, r, 0, t, "<- source", UC_MOD);
+    else uw_title(g, r, t, "<- source", UC_MOD);
 }
 
 static void to_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_t)n, "%s", rack_param_long(type_of(c), c->ui->pick_param)); }
@@ -1019,7 +1056,7 @@ static bool pick_back(const ui_ctx_t *c) {
 #define SRC4(i) SRC(i, ROW_NEXT), SRC(i + 1, ROW_NEXT), SRC(i + 2, ROW_NEXT), SRC(i + 3, ROW_NEXT)
 
 static const el_def_t pick_el[K_COUNT] = {
-    [K_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pick_title_draw, NULL, NULL, 0, EF_STATIC, TITLE_BOX},
+    [K_TITLE] = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, pick_title_draw, NULL, NULL, 0, EF_STATIC | EF_HEAD, TITLE_BOX},
     [K_TO]    = {"", EL_VALUE, 1, 0, 1, to_value, to_adjust, NULL, to_draw, NULL, NULL, 0, 0, TO_BOX},
     [K_INFO]  = {"", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, info_draw, NULL, NULL, 0, EF_STATIC, INFO_BOX},
     SRC(0, SRC_FIRST), SRC(1, ROW_NEXT), SRC(2, ROW_NEXT), SRC(3, ROW_NEXT), SRC4(4), SRC4(8), SRC4(12),

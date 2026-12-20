@@ -397,7 +397,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 int  ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui);
 // The same on a screen with no header (the RACK tab): in the top right corner, over whatever is there. ui_marks_w: the room they take.
 int  ui_marks_w(u8g2_t *g, const synth_ui_t *ui);
-void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui);
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy);      // dy: below the corner (to sit mid-way in a title)
 #define UI_MARKS_H 11                                         // ... and their height
 // The sections' line of tabs (HWV2), at the top of the screen. ui_tabs_h: its height, 0 without sections.
 #define UI_TABS_H 10

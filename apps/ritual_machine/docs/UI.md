@@ -1136,7 +1136,7 @@ new screen or board that breaks a rule needs a written exception.
 
 **C. Screen**
 - **R14 Fixed zones**: header, content, knob legend, toast. With the sections the header starts with a line of tabs (what F1..F4 open,
-  the one on show filled), then the header with the section's badge; a screen without a header gets the tabs only.
+  the one on show filled), then the header with the section's badge. A screen with a title of its own (a module's, FM's and Strings' pages, the source picker) draws that title as the same header, the same height; the browser puts the badge before the folder's name; the map gets the tabs only.
 - **R15 The legend mirrors the hardware**: laid out like the board's knobs, from the board table's `px` / `py`.
 - **R16 One visible focus**; focus (frame) and latch (filled, `< >`) always look different.
 - **R17 The picture follows the focus.**

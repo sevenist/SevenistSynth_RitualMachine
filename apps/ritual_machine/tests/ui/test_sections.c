@@ -1,6 +1,7 @@
 // The sections on HWV2 (core/sections.h, app/app_sections.c): F1..F4 per section, B1 / B2 / B3 = Mod / Shift / Back.
 #include "ui_test.h"
 #include "app/app_internal.h"
+#include "core/ui_screen.h"
 
 extern int ui_stub_key_cols;
 
@@ -142,5 +143,35 @@ TEST(sections_up_never_reaches_a_view_selector) {
         ev_tap(F(k));
         for (int i = 0; i < 20; i++) { app_pads_event(&ui_app, UI_NAV_UP); CHECK(!ui_app.ui.view_sel); }
     }
+    done();
+}
+
+// A module's page has no top bar of its own: with the sections its title is as high as the other screens' header, VALUES / PORTS under it.
+TEST(sections_module_page_title_is_as_high_as_the_header) {
+    hwv2();
+    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 0, -1));
+    app_draw_frame(&ui_app);                                                // (hdr_sec: the app sets it as it draws)
+    const screen_def_t *s = screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK);
+    u8g2_t *g = ui_app.display;
+    gui_style_t st;
+    gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
+    const gui_rect_t area = gui_rect(0, UI_TABS_H, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g) - UI_TABS_H);
+    gui_rect_t r[80] = {0}, plain[80] = {0};
+    ui_layout_boxes(g, &st, area, s->el, s->n, r, ui_app.ui.hdr_sec ? GUI_BAR_H - 1 : 0);
+    ui_layout_boxes(g, &st, area, s->el, s->n, plain, 0);
+    CHECK_EQ(r[0].h, GUI_BAR_H - 1);
+    CHECK_EQ(r[1].y, area.y + GUI_BAR_H);                                   // the tabs, under the rule
+    CHECK(plain[0].h < r[0].h);                                             // (without sections: as before)
+    done();
+}
+
+// The sample browser wears it too: the section's badge at the header's left.
+TEST(sections_sample_browser_wears_the_section_badge) {
+    hwv2();
+    shift_f(1); shift_f(3);                                                 // PADS, the files
+    CHECK(ui_app.ui.br_open);
+    app_draw_frame(&ui_app);
+    CHECK(ui_app.ui.hdr_sec);
+    CHECK_STR(ui_app.ui.hdr_sec, "PAD");
     done();
 }

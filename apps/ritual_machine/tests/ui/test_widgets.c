@@ -30,7 +30,7 @@ TEST(a_box_places_an_element_in_pixels_percent_cells_and_rows) {
         {"d", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, {PL_IN, 0, PX(100), PX(90), LEN(1, UN_FILL, 0), LEN(1, UN_FILL, 0)}},   // to the area's edge
     };
     gui_rect_t r[4] = {{0}};
-    ui_layout_boxes(g, &st, area, el, 4, r);
+    ui_layout_boxes(g, &st, area, el, 4, r, 0);
     CHECK(same(r[0], gui_rect(4, 18, 30, 10)));
     CHECK(same(r[1], gui_rect(64, 16 + 25, 32, rh)));
     CHECK(same(r[2], gui_rect(16, 16, 24, 2 * rh + 1)));
@@ -50,7 +50,7 @@ TEST(a_relative_box_follows_the_element_it_refers_to) {
         {"left", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, {PL_LEFT_OF, UI_REF(0), PX(2), NO, PX(5), PX(12)}},
     };
     gui_rect_t r[5] = {{0}};
-    ui_layout_boxes(g, &st, area, el, 5, r);
+    ui_layout_boxes(g, &st, area, el, 5, r, 0);
     CHECK(same(r[0], gui_rect(10, 26, 40, 12)));                          // (the area starts at y 16)
     CHECK(same(r[1], gui_rect(10, 38 + 2 * st.gap, 40, 8)));
     CHECK(same(r[2], gui_rect(53, 26, 20, 12)));
@@ -67,7 +67,7 @@ TEST(an_element_without_a_box_keeps_the_rectangle_the_layout_gave_it) {
         {"b", EL_VALUE, 0, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, {PL_IN, 0, PX(1), PX(2), PX(-5), PX(3)}},              // a negative size is 0
     };
     gui_rect_t r[2] = {gui_rect(7, 8, 9, 10), {0}};
-    ui_layout_boxes(g, &st, gui_rect(0, 0, 128, 64), el, 2, r);
+    ui_layout_boxes(g, &st, gui_rect(0, 0, 128, 64), el, 2, r, 0);
     CHECK(same(r[0], gui_rect(7, 8, 9, 10)));
     CHECK(same(r[1], gui_rect(1, 2, 0, 3)));
 }
@@ -79,7 +79,7 @@ static void preset_matches_the_old_layout(u8g2_t *g) {
     const screen_def_t *s = &scr_preset_screen;
     CHECK(s->layout == NULL);
     gui_rect_t r[8] = {{0}}, col[8];
-    ui_layout_boxes(g, &st, area, s->el, s->n, r);
+    ui_layout_boxes(g, &st, area, s->el, s->n, r, 0);
     ui_layout_column(g, &st, area, 5, col);
     for (int i = 0; i < 5; i++) CHECK(same(r[i], col[i]));
     CHECK(same(r[5], ui_picture_box(&st)));

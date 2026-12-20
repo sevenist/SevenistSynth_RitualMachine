@@ -70,6 +70,11 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
   built and flashed by the user (2026-12-20), with steps 1-3; what they found on the board not reported yet.
 - [ ] **Try on the board**: the header, the pages (catch marks and tiles readable? 8 a page?), the step keys and their LEDs,
   the F KEYS tab (from: user).
+- [x] **The old headers under the sections** (2026-12-20): the module pages, FM's and Strings' pages, the source picker and the sample /
+  preset browser wear the two-line header (429 UI tests; screenshots; firmware not built, not tried on the board).
+- [ ] **Screens still tight under the header** (seen on screenshots, 2026-12-20): the rack map half-hides OUT behind its bottom strip
+  in some positions (from the header's height); older: the KEYS and MODIFIERS tabs' hint runs into the right column, the map's cog
+  covers a module's title when zoomed in.
 - Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.
 - [x] **The navigation tried in the web demo, built into the app** (done 2026-12-19; ADR-064 to 066; UI.md 15 has the rules). It was
   built from `docs/NAV_PROPOSAL.md` (the "Decided by the user" block) and `docs/nav_demo.html`. HWV1 keeps the old navigation,

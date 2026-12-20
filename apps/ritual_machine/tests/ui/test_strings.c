@@ -147,7 +147,7 @@ TEST(the_strings_pages_fit_the_screen) {
         const screen_def_t *sc = on_screen();
         const ui_ctx_t c = {&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq};
         sc->layout(g, &st, &c, area, rect);
-        ui_layout_boxes(g, &st, area, sc->el, sc->n, rect);
+        ui_layout_boxes(g, &st, area, sc->el, sc->n, rect, 0);
         page_t pg;
         ui_node_page_now(&pg);
         const int last = sc == &scr_voices_screen ? sc->n - 1 : 4 + pg.count - 1;

@@ -191,8 +191,8 @@ int ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui) { 
 
 int ui_marks_w(u8g2_t *g, const synth_ui_t *ui) { return marks(g, 0, 0, UI_MARKS_H, ui, false); }
 
-void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
-    const int w = ui_marks_w(g, ui), W = u8g2_GetDisplayWidth(g), y = ui_tabs_h(ui);
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy) {
+    const int w = ui_marks_w(g, ui), W = u8g2_GetDisplayWidth(g), y = ui_tabs_h(ui) + dy;
     if (!w) return;
     u8g2_SetDrawColor(g, 0);
     u8g2_DrawBox(g, W - w, y, w, UI_MARKS_H);

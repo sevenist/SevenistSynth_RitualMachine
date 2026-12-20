@@ -2178,3 +2178,47 @@ drew 16, there are 8) and the chain under the rows; swing drawn at half its size
 cells in reading order (left / right change the value, as before).
 
 **Consequences.** The stick on SOUND and PRESETS moves in two columns over the buttons when tall (`screen_list_move` when short).
+
+### ADR-074: Four sections, and the same F key again turns the pages of its tab (user choices of 2026-12-20; HWV2; not built)
+
+**Context.** Shift + F1..F3 changed section and Shift + F4 opened a list (Presets, or the sample files), so one of the four keys did another
+kind of thing and nothing on screen said what Shift did to the keys. PERFORM was a section of its own that loaded the synth, so going to it
+from Pads stopped a running pads pattern. Several tabs hold more than one screen (SOUND and PRESETS, STEPS' pages of 16) that were
+reached by other routes. Revises ADR-064 (the three sections) and ADR-065 (any F key leaves a quick page). The user: "no perform tab but 2:
+synth / synth 2 (perform section) / pads / pads 2 (perform section), and make repeated F key be used to cycle the pages of a tab".
+
+**Decision** (the user's, unless marked):
+- **Four sections** on Shift + F1..F4: SYNTH, SYNTH 2, PADS, PADS 2. SYNTH 2 and PADS 2 are the performing sections. Shift + F4 is a
+  section key like the others; Presets and Files no longer need it. Shift + F, pressed again, still goes to the section's first screen
+  (ADR-064); each of the four sections remembers the screen it was left on.
+- **Plain F1..F4 are the section's tabs. The same F key again goes to the next page of that tab, and wraps to page 1 after the last.**
+  A tab with one page does nothing on the second press. The header's tab shows the place ("SEQ 2/3") when it has several pages.
+- **A quick page** (ADR-065): its own F key (or Mod + F) again goes to the next page, 1 to 2 to 3; another F key opens that key's tab;
+  Back leaves. (This replaces "any F key leaves".)
+- **STEPS** (Pads, and the 16 keys' steps layout): pressed again it goes to the next page of 16 steps, for patterns of more than 16;
+  with 16 or fewer there is one page.
+- **Presets** are the second page of SOUND (SYNTH F2); **Sample files** the second page of GRID (PADS F1). Both stay one key away.
+- **SYNTH 2:** F1 MACROS then GLOBAL (the sound's macros, then M13..M16), F2 JOY, F3 the sound's quick pages 1, 2, 3, **F4 empty for now**.
+- **PADS 2 holds** the kit's quick pages 1 to 3, the punch FX keys, the global macros M13..M16 and the joystick as an XY pad on FX values
+  (the user chose all four contents).
+- **PADS 2 stays on the pads engine.** It no longer loads the synth, so a pads pattern keeps running while the user performs on the kit.
+
+**Chosen by me, to confirm:**
+- PADS 2's keys: F1 kit pages 1..3, F2 PUNCH, F3 GLOBAL macros, F4 JOY.
+- SYNTH's F3 (SEQ) turns SEQUENCER, then SEQ SETUP; F4 stays PATTERNS. Today SEQ SETUP is reached with Mod + Back, which stays.
+- The "N/M" place in the header tab, and the wrap after the last page.
+- The tab names: SYN2 and PAD2 in the header's section badge (SYNTH 2 and PADS 2 in the menu).
+
+**To check before building:**
+- **The joystick as an XY pad on the pads engine.** XY targets are the synth's parameters (`target_ctx`, `ui->joy`); whether they reach a pad's
+  or an FX chain's values is not known. If they do not, PADS 2's JOY is engine work and comes last.
+- **Global macros on the pads engine:** M13..M16 keep their destinations across sounds; whether they can drive FX values while Pads
+  is loaded is not known either.
+- **The punch keys** are a key layout today (`LAY_PUNCH`, ADR-067); PADS 2's PUNCH screen shows their state, and the layout stays.
+
+**Consequences.** `sec_t` grows to four: `SEC_PERFORM` becomes SYNTH 2 (`SEC_SYNTH2`) and `SEC_PADS2` is new; `TGT_GO_*` gets a fourth
+entry and the PADS 2 screens new targets, appended after the saved ones (addresses are append-only, R5). `sections.cfg` is text, by
+name and only the keys that differ from the factory map, so a user's map survives: the scope `perform` is read as `synth2`, and `pads2`
+starts at the factory map. UI.md 15.1 and 15.2 (the F keys' table) and the manual's navigation chapter change with it. PERFORM no longer
+switches the engine, which removes the manual's note that going to it from Pads stops a running pattern. A tab's pages need a page
+counter per tab in `app_sections.c` (what "again" does is today only `again` in `go()`, for GRID).

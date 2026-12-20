@@ -10,6 +10,11 @@ compile_commands.json
 .claude/*
 !.claude/skills/
 !.claude/skills/**
+# installed skills: copies made by the skills tool, and its lock file
+.claude/skills/grill-groovebox/
+.claude/skills/grill-with-docs
+.agents/
+skills-lock.json
 *.local.json
 *.local.md
 aseprite

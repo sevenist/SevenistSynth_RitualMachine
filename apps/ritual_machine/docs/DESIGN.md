@@ -1890,7 +1890,7 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 
 **Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row.
 
-### ADR-067: The synth section makes samples, the Pads section arranges the song (user choices of 2026-12-20; in progress)
+### ADR-067: The synth section makes samples, the Pads section arranges the song (user choices of 2026-12-20; in progress: the song mode is built)
 
 **Context.** ADR-041 decision 26 left "song mode + backtrack" open. The engine loads one instrument, so going between Synth and Pads stops
 what plays.
@@ -1937,6 +1937,16 @@ the card task into a new version of the sample (decisions 36-38).
 **Consequences.** The backtrack is frozen (no pattern changes or mutes under the synth). Captures are mono, as the sample library is. A
 loop longer than a pattern can only start where an entry starts. A capture stops at 5 minutes today. Loading a song loads its pads'
 samples (8 to 15 s seen on a first visit). Nothing of this is built. The synth's own patterns stay 8 and 16.
+
+**Built** (2026-12-20): the song mode. 16 patterns; the song is a list behind the pattern settings' List field (a row an entry: pattern,
+times, muted pads, loop, a copy, remove), Song On / Off beside it; Play starts at the selected entry and stops after the last one. The
+engine is handed each pass ahead with its muted pads, so they change on the pattern's first step; after the last pass it is handed an
+empty pattern, and the run stops when that is taken. Heard on the board: nothing yet.
+
+**Chosen by me, to confirm:** HWV2's Pads keys have no Mute key, so **Mod + pad mutes** (on the song's list: the entry's mute); on the
+list the pad keys play the pads; a hand mute during the song turns that pad round (a muted one is heard) and is not saved; a pad's own
+mute holds in every entry; one entry plays at most 64 times; turning Song on while it runs starts at the selected entry after the
+playing pattern.
 
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
@@ -2005,7 +2015,7 @@ actions with values turned left and right (a node's menu: cable depth).
 
 **Consequences.** The diagonals have not been tried on the board's joystick. The node menu's value rows need a home on the node page.
 
-### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; not built)
+### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; the pitch is built, the layout not)
 
 **Context.** The user: "samples in pad mode can be played in chromatic mode (like in the 404 workflow)". A pads hit is 32 bits with 4
 spare (`core/pad_seq.h`), too few for a pitch; each pad is mono today (ADR-041 decision 21).
@@ -2016,6 +2026,10 @@ spare (`core/pad_seq.h`), too few for a pitch; each pad is mono today (ADR-041 d
 - **Recorded into patterns:** a hit keeps its pitch.
 
 **Choice to confirm** (mine): the octave is Shift + joystick up / down, as for the keyboard.
+
+**Built** (2026-12-20): a hit's pitch, -48 to +48 semitones over the pad's tune (STEPS' Pit field; a seventh number on the file's `hit`
+line). A hit is 6 bytes; the 16 patterns and the song take 16.5 KB of PSRAM (5 KB before), and the engine's headroom grew from 192 to
+204 KB so that what is free after the start stays the same (measured on HWV2, synth section: 68 564 bytes, largest block 65 524).
 
 **Consequences.** The hit and the pattern files change: build it with the 16 patterns and 64 entries, so that the format changes once. If
 a hit doubles in size, 16 patterns and 8 levels of undo take about 25 KB more PSRAM than today (estimate; 86 788 bytes were free after

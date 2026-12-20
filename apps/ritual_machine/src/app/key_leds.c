@@ -157,7 +157,7 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
             }
             const key_fn_t f = key_fn_now(app, ctl, base);
             const int role = led_role_of(f);
-            if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat) {   // step mode: the selected pad's steps of the page shown
+            if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat && !pads_ui_song_shown(&app->ui)) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;
                 const int step = cursor / SEQ_PAGE * SEQ_PAGE + (f.arg & 15);
@@ -169,10 +169,15 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                 continue;
             }
             if (f.act == ACT_PAD) {                          // an empty pad is dark, a muted one shows Back's idle colour (unless it sounds)
-                const pad_t *p = &app->pads.pad[app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15)];
+                const int pad = app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15);
+                const pad_t *p = &app->pads.pad[pad];
+                const pseq_bank_t *b = &app->pbank;
+                // muted as it sounds: the pad's, or the song's; on the song list, the entry under the cursor
+                const bool muted = !b->pat ? p->mute : pads_ui_song_shown(&app->ui) ? p->mute || (b->song[b->sel < b->len ? b->sel : 0].mutes >> pad & 1)
+                                                                                    : pseq_pad_muted(b, pad, p->mute);
                 if (pad_empty(p)) { controls_led(ctl, (led_color_t){0, 0, 0}); continue; }
-                if (p->mute && !key_active(app, ctl, f)) { controls_led(ctl, led_role_rgb(LR_BACK, false)); continue; }
-                if (p->mute) {                               // muted but sounding (user, 2026-10-10): a smooth pulse red <-> the pad colour
+                if (muted && !key_active(app, ctl, f)) { controls_led(ctl, led_role_rgb(LR_BACK, false)); continue; }
+                if (muted) {                                 // muted but sounding (user, 2026-10-10): a smooth pulse red <-> the pad colour
                     const int ph = (int)(now_ms % MUTE_PULSE_MS) * 512 / MUTE_PULSE_MS;     // 0..511: up, then down
                     controls_led(ctl, mix(led_role_rgb(LR_BACK, true), led_role_rgb(LR_PAD, true), ph < 256 ? ph : 511 - ph));
                     continue;

@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: the pads' sequencer: a pitch on a hit, muted pads (from the Ritual Machine, its ADR-067 and 072)
+
+- **`PadHit`** is 6 bytes and has a `pitch` (semitones over the pad's tune); `kPadSeqChunk` 40 (was 60). `PadSeqEvent` has the pitch
+  too, and two more kinds: `PADSEQ_MUTES` and `PADSEQ_FLIPS`, 8 pads of a mask each.
+- **`Engine::pseq_hits`** takes the pads muted while that pattern plays (default none): the sequencer tells the `Pads` module as it
+  takes the pattern, before its first hits. A routed pattern (`pseq_route`) sends no mutes.
+- **`Pads`**: a pad is silent when its own mute or the pattern's is on, turned round by a flip.
+
 ## 2026-12-20: a mark at the end of a list's line (`ui/popup`)
 
 - **A CHOOSE option may carry a mark**: what follows a `\t` in its text is drawn at the row's right end. The Ritual Machine puts a cross on the values a quick page already has.

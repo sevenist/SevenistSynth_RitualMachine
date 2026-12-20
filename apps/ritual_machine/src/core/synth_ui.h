@@ -254,8 +254,9 @@ typedef struct {
     bool    pad_smp;
     int     smp_cursor, smp_row, smp_voice;
     uint8_t smp_open, smp_item;
-    uint8_t pseq_step, pseq_row, pseq_chain_cur;
+    uint8_t pseq_step, pseq_row, pseq_col;
     bool    pseq_setup;     // STEPS: the pattern's settings on show (its cog; the user, 2026-12-05); pseq_row: a field of the list on show
+    bool    pseq_song;      // ... the song's list over them (its List field; ADR-067); pseq_col: its column
     bool    pseq_rec_req;          // ... its Rec field was turned: the app arms / disarms the live record
     bool    pseq_run, pseq_rec;
     int8_t  pseq_pos;
@@ -473,6 +474,7 @@ void pads_ui_fx_open(synth_ui_t *ui, bool on);   // the FX chains page (the Menu
 // PERFORM and SETUP views in Pads are the synth's tabs shown over the pads: the app's, app_pads.c.) Up from the top of any of them focuses
 // the header's view selector (ui->view_sel; the app steps the views).
 view_t pads_ui_view(const synth_ui_t *ui);
+bool pads_ui_song_shown(const synth_ui_t *ui);   // STEPS' song list is on show
 bool pads_ui_has_cog(const synth_ui_t *ui);      // the Pads screen on show has settings behind the header's cog (STEPS, SAMPLES)
 // Knob k (0..3) on a module's values page: its k-th value from 0..1; false when that page is not shown or the value is a list.
 bool pads_ui_fx_knob(synth_ui_t *ui, int k, float x, char *label, int ln, char *val, int vn);

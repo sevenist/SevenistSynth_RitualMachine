@@ -2,9 +2,10 @@
 // 2026-10-12: a step grid with live record, one pattern over all 64 pads, patterns as on the synth, step mode by Select + Play).
 //
 // It plays while the Pads clock runs (Play) and it is on. The pattern that plays is edited in place (app->pbank.pat[cur], in bulk
-// memory). What follows it (the chain's next entry, or the pattern picked while it runs) is handed to the engine ahead, which goes on
-// to it at the pattern's end and says so, as for the synth's sequencer (app_seq.c). On the card: system/config/padseq.cfg and
-// padpat1.cfg .. padpat8.cfg, written a moment after the last change, one file per pass.
+// memory). What follows it (the song's next pass, or the pattern picked while it runs) is handed to the engine ahead, with the pads
+// muted in it, which goes on to it at the pattern's end and says so, as for the synth's sequencer (app_seq.c); after the song's last
+// pass it is handed nothing (PSEQ_END) and the run stops as that is taken. On the card: system/config/padseq.cfg and
+// padpat1.cfg .. padpat16.cfg, written a moment after the last change, one file per pass.
 //
 // Step mode (Select + Play): the 16 pad keys are the selected pad's steps of the page shown (app_pads.c, scr_pads.c).
 // Live record (Select + Rec, while it runs): a pad pushed goes to the step nearest to the push, a Gate / Toggle pad with the length
@@ -19,34 +20,70 @@
 #define PSEQ_SAVE_MS  2000
 #define PSEQ_LOOK_MS  250
 
-static pseq_pattern_t *s_patterns;              // the patterns: bulk memory, taken once
+static pseq_pattern_t *s_patterns;              // the patterns and the song: bulk memory, taken once
+static pseq_entry_t   *s_song;
 
 static bool running(const app_t *app) { return in_pads(app) && app->pads_run && app->pbank.on; }
 
 /* ---------------- to the engine ---------------- */
 
+// What the engine holds of the queued pattern, to tell when it has to be sent again: its content and the pads muted in it.
+static uint32_t queued_hash(const pseq_bank_t *b, int want, uint64_t mutes) {
+    if (want < 0 || want >= PSEQ_PATTERNS) return 0;
+    return (pseq_hash(&b->pat[want]) ^ (uint32_t)mutes) * 16777619u ^ (uint32_t)(mutes >> 32);
+}
+
 void app_pseq_step(app_t *app) {
     pseq_bank_t *b = &app->pbank;
     if (!b->pat) return;
-    const bool run = running(app);
     const int took = audio_pseq_taken();
-    if (took >= 0 && took < PSEQ_PATTERNS) {                // the engine went on to the queued pattern
+    if (took == PSEQ_END && b->song_on && running(app)) {   // the song's last pass is over
+        app->pads_run = false;
+        app->pseq_queued = -1;
+        app->dirty = true;
+    } else if (took >= 0 && took < PSEQ_PATTERNS) {         // the engine went on to the queued pattern
         b->cur = (uint8_t)took;
-        if (b->chain_on) b->chain_pos = (uint8_t)((b->chain_pos + 1) % b->chain_len);
+        if (b->song_on) {
+            if (app->pseq_next_pos != b->pos) b->flip = 0;  // (a hand mute lasts until the next entry)
+            b->pos = app->pseq_next_pos;
+            b->pass = app->pseq_next_pass;
+        }
         b->next = -1;
         app->pseq_queued = -1;
         app->dirty = true;
     }
-    if (run && !app->pseq_was_running && b->chain_on) { b->chain_pos = 0; b->cur = b->chain[0]; }   // a run starts with the chain on
+    const bool run = running(app);
+    if (run && b->song_on) {
+        if (!app->pseq_was_running) {                       // a run of the song starts at the selected entry
+            b->pos = b->sel < b->len ? b->sel : 0;
+            b->pass = 0;
+            b->cur = b->song[b->pos].pat;
+            b->flip = 0;
+        }
+    } else {
+        if (b->pos < PSEQ_SONG && !run) b->cur = b->song[b->sel < b->len ? b->sel : 0].pat;   // (stopped: ready to play from there again)
+        b->pos = PSEQ_NONE; b->pass = 0; b->flip = 0;
+    }
     if (!run && b->next >= 0) { b->cur = (uint8_t)b->next; b->next = -1; }                            // picked, then stopped: taken now
     app->pseq_was_running = run;
-    audio_pseq_set(&b->pat[b->cur], run);                   // (before the clock is set: app_seq_step follows)
+    audio_pseq_set(&b->pat[b->cur], pseq_song_mutes(b), run);        // (before the clock is set: app_seq_step follows)
+    audio_pads_flip(b->flip);
 
     int want = -1;
-    if (run) want = b->chain_on ? b->chain[(b->chain_pos + 1) % b->chain_len] : b->next;
-    if (want != app->pseq_queued) {
-        if (want < 0) { if (audio_pseq_queue(NULL, 0)) app->pseq_queued = -1; }
-        else if (audio_pseq_queue(&b->pat[want], want)) app->pseq_queued = (int8_t)want;
+    uint64_t mutes = 0;
+    if (run && b->song_on) {
+        int pos = 0, pass = 0;
+        if (pseq_song_next(b, &pos, &pass)) {
+            want = b->song[pos].pat;
+            mutes = b->song[pos].mutes;
+            app->pseq_next_pos = (uint8_t)pos;
+            app->pseq_next_pass = (uint8_t)pass;
+        } else want = PSEQ_END;
+    } else if (run) want = b->next;
+    const uint32_t hash = queued_hash(b, want, mutes);
+    if (want != app->pseq_queued || hash != app->pseq_queued_hash) {
+        const bool sent = want < 0 ? audio_pseq_queue(NULL, 0, -1) : audio_pseq_queue(want == PSEQ_END ? NULL : &b->pat[want], mutes, want);
+        if (sent) { app->pseq_queued = (int8_t)want; app->pseq_queued_hash = hash; }
     }
     const int pos = run ? audio_pseq_pos() : -1;
     if (pos != app->ui.pseq_pos || run != app->ui.pseq_run) { app->ui.pseq_pos = (int8_t)pos; app->ui.pseq_run = run; if (in_pads(app)) app->dirty = true; }
@@ -59,9 +96,13 @@ static void pattern_file(int k, char *out, int n) { snprintf(out, (size_t)n, STO
 static uint32_t cfg_hash(const app_t *app) {
     const pseq_bank_t *b = &app->pbank;
     uint32_t h = 2166136261u ^ b->on;
-    h = (h * 16777619u) ^ b->cur;
-    h = (h * 16777619u) ^ b->chain_on;
-    for (int i = 0; i < b->chain_len && i < SEQ_CHAIN_MAX; i++) h = (h * 16777619u) ^ (uint32_t)(b->chain[i] + 1);
+    h = (h * 16777619u) ^ (b->song_on ? 0 : b->cur);        // (the song moves the pattern at every entry: not a change to write)
+    h = (h * 16777619u) ^ (uint32_t)(b->song_on | b->loop_on << 1 | b->loop_a << 8 | b->loop_b << 16);
+    for (int i = 0; i < b->len && i < PSEQ_SONG; i++) {
+        h = (h * 16777619u) ^ (uint32_t)(b->song[i].pat + 1 + (b->song[i].rep << 8));
+        h = (h * 16777619u) ^ (uint32_t)b->song[i].mutes;
+        h = (h * 16777619u) ^ (uint32_t)(b->song[i].mutes >> 32);
+    }
     return h * 16777619u;
 }
 
@@ -79,12 +120,15 @@ static void mark_saved(app_t *app) {
 
 void app_pseq_init(app_t *app) {
     if (!s_patterns) s_patterns = (pseq_pattern_t *)mem_bulk_alloc(PSEQ_PATTERNS * sizeof(pseq_pattern_t));
+    if (!s_song) s_song = (pseq_entry_t *)mem_bulk_alloc(PSEQ_SONG * sizeof(pseq_entry_t));
     memset(&app->pbank, 0, sizeof app->pbank);
     memset(&app->prec, 0, sizeof app->prec);
     app->pseq_queued = -1;
+    app->pseq_queued_hash = 0;
+    app->pseq_next_pos = PSEQ_NONE; app->pseq_next_pass = 0;
     app->pseq_was_running = false;
-    if (!s_patterns) return;                                // no memory: the Pads section has no sequencer
-    pseq_bank_init(&app->pbank, s_patterns);
+    if (!s_patterns || !s_song) return;                     // no memory: the Pads section has no sequencer
+    pseq_bank_init(&app->pbank, s_patterns, s_song);
     mark_saved(app);
 }
 

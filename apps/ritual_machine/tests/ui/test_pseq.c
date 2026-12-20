@@ -10,6 +10,7 @@
 extern pseq_pattern_t ui_stub_pseq, ui_stub_pseq_next;      // tools/host/ui_stubs.c: what the app handed to the "engine"
 extern int ui_stub_pseq_run, ui_stub_pseq_pos, ui_stub_pseq_frac, ui_stub_pseq_queued, ui_stub_pad_pushes, ui_stub_cap_state, ui_stub_clock_run;
 extern uint32_t ui_stub_pseq_count;
+extern uint64_t ui_stub_pseq_mutes, ui_stub_pseq_next_mutes, ui_stub_pads_flip;
 extern led_color_t ui_stub_led[CTL_COUNT];
 void ui_stub_pseq_take(void);
 
@@ -19,15 +20,21 @@ void ui_stub_pseq_take(void);
 #define PLAY     ((control_id_t)CTL_KEY(0, 3))
 #define BACK     ((control_id_t)CTL_KEY(0, 2))
 #define BANK_B   ((control_id_t)CTL_KEY(1, 5))
+#define MUTE     ((control_id_t)CTL_KEY(2, 5))
 
 static void pads_section(void) { ui_fresh(); app_set_section(&ui_app, true); ev_idle(1); }
 static void steps_mode(void) { ev_press(SELECT); ev_tap(PLAY); ev_release(SELECT); }
 static pseq_pattern_t *pat(void) { return &ui_app.pbank.pat[ui_app.pbank.cur]; }
-// A field by its old number (0 Lvl .. 14 Rec): Lvl, Prob, Rtch, Len, Pat, Rec on the steps, Steps .. Is (5 .. 13) behind the cog.
+// STEPS' song list, as its cog's List field opens it; and the engine going on to the queued pattern.
+static void song_list(void) { ui_app.ui.pseq_setup = true; ui_app.ui.pseq_song = false; ui_app.ui.pseq_row = 6; ev_tap(CTL_JOY_SW); }
+static void song_col(int col) { while (ui_app.ui.pseq_col != col) ev_tap(CTL_JOY_RIGHT); }
+enum { C_PAT, C_REP, C_LOOP, C_ADD, C_DEL };
+static void took(void) { ui_stub_pseq_take(); ev_idle(1); }
+// A field: Lvl, Prob, Rtch, Len, Pit, Pat, Rec on the steps; Steps, Rate, Swing, Dir, Seq, Song behind the cog.
+enum { F_LVL, F_PROB, F_RTCH, F_LEN, F_PIT, F_PAT, F_REC, F_STEPS, F_RATE, F_SWING, F_DIR, F_SEQ, F_SONG };
 static void field_turn(int field, int detents) {
-    static const int8_t on_steps[15] = {0, 1, 2, 3, 4, -1, -1, -1, -1, -1, -1, -1, -1, -1, 5};
-    ui_app.ui.pseq_setup = on_steps[field] < 0;
-    ui_app.ui.pseq_row = (uint8_t)(ui_app.ui.pseq_setup ? field - 5 : on_steps[field]);
+    ui_app.ui.pseq_setup = field >= F_STEPS;
+    ui_app.ui.pseq_row = (uint8_t)(ui_app.ui.pseq_setup ? field - F_STEPS : field);
     ev_turn(CTL_ENC_B, detents);
     ui_app.ui.pseq_setup = false; ui_app.ui.pseq_row = 0;
 }
@@ -35,8 +42,8 @@ static bool same(led_color_t a, led_color_t b) { return a.r == b.r && a.g == b.g
 
 TEST(pseq_pattern_is_a_compact_list_of_hits) {
     pseq_pattern_t p;
-    CHECK_EQ(sizeof(pseq_hit_t), 4);                                     // one 32-bit bit-field a hit
-    CHECK(sizeof p <= 648);
+    CHECK_EQ(sizeof(pseq_hit_t), 6);                                     // bit-fields and the pitch
+    CHECK(sizeof p <= 966);
     pseq_clear(&p);
     CHECK_EQ(p.n, 0); CHECK_EQ(p.steps, 16);
     CHECK(pseq_toggle(&p, 3, 0) && pseq_toggle(&p, 3, 4) && pseq_toggle(&p, 63, 63));
@@ -124,9 +131,9 @@ TEST(pseq_select_play_turns_the_pad_keys_into_steps) {
     CHECK(ui_app.ui.pad_steps && !ui_app.pads_run);
     ev_press(CTL_BTN_3); ev_tap(PADK(7)); ev_release(CTL_BTN_3);
     CHECK_EQ(ui_app.ui.pad_cur, 7);
-    field_turn(14, 1);                                                   // the Rec field arms the live record (no Rec key needed)
+    field_turn(F_REC, 1);                                                   // the Rec field arms the live record (no Rec key needed)
     CHECK(ui_app.prec.armed && ui_app.ui.pseq_rec);
-    field_turn(14, 1);
+    field_turn(F_REC, 1);
     CHECK(!ui_app.prec.armed);
     ev_press(CTL_BTN_3); ev_tap(PLAY); ev_release(CTL_BTN_3);
     CHECK(ui_list_pick("Steps off"));
@@ -142,18 +149,18 @@ TEST(pseq_steps_screen_edits_a_hit_and_the_pattern) {
     steps_mode();
     ev_tap(PADK(2));                                                     // a hit on step 3: the cursor is there
     const pseq_hit_t *h = &pat()->hit[pseq_find(pat(), 0, 2)];
-    field_turn(0, -3);                                                   // Lvl
+    field_turn(F_LVL, -3);                                                   // Lvl
     CHECK_EQ(h->level, PSEQ_LEVEL_MAX - 3);
-    field_turn(1, -4);                                                   // Prob
+    field_turn(F_PROB, -4);                                                   // Prob
     CHECK_EQ(h->prob, 6);
-    field_turn(2, 2);                                                    // Rtch
+    field_turn(F_RTCH, 2);                                                    // Rtch
     CHECK_EQ(h->ratchet, 2);
-    field_turn(3, 5);                                                    // Len
+    field_turn(F_LEN, 5);                                                    // Len
     CHECK_EQ(h->len, 5);
     ev_tap(CTL_JOY_RIGHT);                                               // the cursor on step 4: no hit there, the values have nothing to move
     CHECK_EQ(ui_app.ui.pseq_step, 3);
     const int n = pat()->n;
-    field_turn(0, -3);
+    field_turn(F_LVL, -3);
     CHECK_EQ(pat()->n, n);
     ev_tap(CTL_JOY_SW);                                                  // the joystick's push: a hit there
     CHECK(pseq_find(pat(), 0, 3) >= 0);
@@ -164,13 +171,13 @@ TEST(pseq_steps_screen_edits_a_hit_and_the_pattern) {
     ev_tap(CTL_JOY_LEFT); ev_tap(CTL_JOY_UP);
     CHECK_EQ(ui_app.ui.pseq_step, 2);
     // the pattern's settings: 40 steps, three pages; the keys follow the page of the cursor
-    field_turn(5, 16); field_turn(5, 8);                                 // Steps 16 -> 40
+    field_turn(F_STEPS, 16); field_turn(F_STEPS, 8);                                 // Steps 16 -> 40
     CHECK_EQ(pat()->steps, 40);
-    field_turn(6, 1);                                                    // Rate
+    field_turn(F_RATE, 1);                                                    // Rate
     CHECK_EQ(pat()->rate, SQR_16T);
-    field_turn(7, 2);                                                    // Swing
+    field_turn(F_SWING, 2);                                                    // Swing
     CHECK_EQ(pat()->swing, 10);
-    field_turn(8, 1);                                                    // Dir
+    field_turn(F_DIR, 1);                                                    // Dir
     CHECK_EQ(pat()->dir, SQD_REVERSE);
     ev_press(CTL_BTN_3); ev_turn(CTL_ENC_A, 1); ev_release(CTL_BTN_3);   // Page + (Shift + encoder A): steps 17..32
     CHECK_EQ(ui_app.ui.pseq_step, 18);
@@ -185,56 +192,204 @@ TEST(pseq_steps_screen_edits_a_hit_and_the_pattern) {
     CHECK_EQ(ui_stub_pseq.steps, 40);
     CHECK_EQ(ui_stub_pseq.dir, SQD_REVERSE);
     // the sequencer switched off: the clock runs without it
-    field_turn(9, 1);
+    field_turn(F_SEQ, 1);
     CHECK(!ui_app.pbank.on);
     ev_tap(PLAY);
     CHECK(ui_app.pads_run && !ui_stub_pseq_run && ui_stub_clock_run);
     ev_tap(PLAY);
 }
 
-TEST(pseq_patterns_and_chain_as_on_the_synth) {
+TEST(pseq_patterns_stopped_at_once_running_at_the_patterns_end) {
     pads_section();
     steps_mode();
     pseq_bank_t *b = &ui_app.pbank;
     ev_tap(PADK(0));                                                     // pattern 1: a hit
-    field_turn(4, 1);                                                    // Pat: stopped, taken at once
+    field_turn(F_PAT, 1);                                                // Pat: stopped, taken at once
     CHECK_EQ(b->cur, 1);
     CHECK_EQ(pat()->n, 0);
     ev_tap(PADK(3));                                                     // pattern 2: its own hit
     CHECK_EQ(b->pat[0].n, 1); CHECK_EQ(b->pat[1].n, 1);
     CHECK_EQ(ui_stub_pseq.hit[0].step, 3);
-    field_turn(4, -1);
+    field_turn(F_PAT, -1);
     CHECK_EQ(b->cur, 0);
+    field_turn(F_PAT, -1);                                               // 16 patterns: before the first is the last
+    CHECK_EQ(b->cur, PSEQ_PATTERNS - 1);
+    field_turn(F_PAT, 1);
     // running: the picked pattern is handed over as the next one and taken when the engine went on to it
     ev_tap(PLAY);
-    field_turn(4, 1);
+    field_turn(F_PAT, 1);
     CHECK_EQ(b->cur, 0); CHECK_EQ(b->next, 1);
     CHECK_EQ(ui_stub_pseq_queued, 1);
     CHECK_EQ(ui_stub_pseq_next.hit[0].step, 3);
-    ui_stub_pseq_take(); ev_idle(1);
+    took();
     CHECK_EQ(b->cur, 1); CHECK_EQ(b->next, -1);
     CHECK_EQ(ui_stub_pseq.hit[0].step, 3);
     CHECK_EQ(ui_stub_pseq_queued, -1);
     ev_tap(PLAY);
-    // the chain 2 2 1: started by Play at its first entry, each entry queued when the one before starts
-    field_turn(11, 2);                                                   // CLen 3 (new entries: the pattern shown, 2)
-    field_turn(12, 2); field_turn(13, -1);                               // Slot 3: Is 1
-    CHECK_EQ(b->chain[0], 0); CHECK_EQ(b->chain[1], 1); CHECK_EQ(b->chain[2], 0);
-    field_turn(12, 1); field_turn(13, 1);                                // Slot 1: Is 2
-    CHECK_EQ(b->chain[0], 1);
-    field_turn(10, 1);                                                   // Chain On
-    field_turn(4, -1);                                                   // (stopped on pattern 1)
+}
+
+TEST(pseq_the_song_list_edits_entries) {
+    pads_section();
+    steps_mode();
+    pseq_bank_t *b = &ui_app.pbank;
+    song_list();
+    CHECK(pads_ui_song_shown(&ui_app.ui));
+    CHECK_EQ(b->len, 1); CHECK_EQ(b->sel, 0);
+    song_col(C_ADD);
+    ev_tap(CTL_JOY_SW); ev_tap(CTL_JOY_SW);                              // two copies after it: the cursor follows
+    CHECK_EQ(b->len, 3); CHECK_EQ(b->sel, 2);
+    song_col(C_PAT); ev_turn(CTL_ENC_B, 2);
+    CHECK_EQ(b->song[2].pat, 2); CHECK_EQ(b->cur, 2);                    // stopped: STEPS shows the entry's pattern
+    ev_tap(CTL_JOY_UP);
+    CHECK_EQ(b->sel, 1); CHECK_EQ(b->cur, 0);
+    song_col(C_REP); ev_turn(CTL_ENC_B, 3);
+    CHECK_EQ(b->song[1].rep, 4);
+    ev_turn(CTL_ENC_B, -10);
+    CHECK_EQ(b->song[1].rep, 1);
+    ev_turn(CTL_ENC_B, 1);
+    // Mute + pad: the entry's mutes, not the pad's own
+    ev_press(MUTE); ev_tap(PADK(2)); ev_release(MUTE);
+    CHECK(b->song[1].mutes == (1ull << 2)); CHECK(!ui_app.pads.pad[2].mute);
+    // the loop: on this entry, grown to another, off
+    song_col(C_LOOP); ev_tap(CTL_JOY_SW);
+    CHECK(b->loop_on && b->loop_a == 1 && b->loop_b == 1);
+    ev_tap(CTL_JOY_DOWN); ev_tap(CTL_JOY_SW);
+    CHECK(b->loop_on && b->loop_a == 1 && b->loop_b == 2);
+    ev_tap(CTL_JOY_SW);
+    CHECK(!b->loop_on);
+    ev_tap(CTL_JOY_SW);                                                  // on entry 3 again ...
+    song_col(C_DEL); ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_UP); ev_tap(CTL_JOY_SW);   // ... and entry 1 goes: it moves down with it
+    CHECK_EQ(b->len, 2); CHECK(b->loop_on && b->loop_a == 1 && b->loop_b == 1);
+    CHECK_EQ(b->song[0].rep, 2); CHECK_EQ(b->song[1].pat, 2);
+    ev_tap(CTL_JOY_SW); ev_tap(CTL_JOY_SW);
+    CHECK_EQ(b->len, 1);                                                 // the only entry stays
+    for (int i = 0; i < 70; i++) { song_col(C_ADD); ev_tap(CTL_JOY_SW); }
+    CHECK_EQ(b->len, PSEQ_SONG);
+    CHECK_EQ(b->sel, PSEQ_SONG - 1);
+    ev_tap(BACK);                                                        // the settings, on List
+    CHECK(ui_app.ui.pseq_setup && !ui_app.ui.pseq_song && ui_app.ui.pseq_row == 6);
+}
+
+TEST(pseq_the_song_plays_from_the_selected_entry_and_stops_at_the_end) {
+    pads_section();
+    steps_mode();
+    pseq_bank_t *b = &ui_app.pbank;
+    ev_tap(PADK(0));                                                     // pattern 1: step 1
+    field_turn(F_PAT, 1);
+    ev_tap(PADK(3));                                                     // pattern 2: step 4
+    b->len = 3;
+    b->song[0] = (pseq_entry_t){0, 0, 1};
+    b->song[1] = (pseq_entry_t){1ull << 5, 1, 2};                        // pattern 2 twice, pad A6 silent
+    b->song[2] = (pseq_entry_t){0, 0, 1};
+    b->sel = 1;
+    field_turn(F_SONG, 1);                                               // Song On
+    CHECK(b->song_on);
     ev_tap(PLAY);
-    CHECK_EQ(b->cur, 1); CHECK_EQ(b->chain_pos, 0);
-    CHECK_EQ(ui_stub_pseq_queued, 1);
-    ui_stub_pseq_take(); ev_idle(1);
-    CHECK_EQ(b->cur, 1); CHECK_EQ(b->chain_pos, 1);
-    CHECK_EQ(ui_stub_pseq_queued, 0);
-    ui_stub_pseq_take(); ev_idle(1);
-    CHECK_EQ(b->cur, 0); CHECK_EQ(b->chain_pos, 2);
-    CHECK_EQ(ui_stub_pseq.hit[0].step, 0);
-    ev_tap(PLAY);
+    CHECK_EQ(b->pos, 1); CHECK_EQ(b->pass, 0); CHECK_EQ(b->cur, 1);
+    CHECK(ui_stub_pseq_mutes == (1ull << 5));
+    CHECK_EQ(ui_stub_pseq_queued, 1);                                    // its second time
+    // a hand mute while it plays: that pad turned round until the next entry, the pad's own setting untouched
+    ev_press(MUTE); ev_tap(PADK(0)); ev_tap(PADK(5)); ev_release(MUTE);
+    ev_idle(1);
+    CHECK(b->flip == ((1ull << 0) | (1ull << 5)));
+    CHECK(ui_stub_pads_flip == b->flip);
+    CHECK(!ui_app.pads.pad[0].mute);
+    CHECK(pseq_pad_muted(b, 0, false) && !pseq_pad_muted(b, 5, false));
+    took();
+    CHECK_EQ(b->pos, 1); CHECK_EQ(b->pass, 1);
+    CHECK(b->flip != 0);                                                 // the same entry: it stays
+    CHECK_EQ(ui_stub_pseq_queued, 0);                                    // then entry 3, pattern 1
+    CHECK(ui_stub_pseq_next_mutes == 0);
+    took();
+    CHECK_EQ(b->pos, 2); CHECK_EQ(b->cur, 0);
+    CHECK(b->flip == 0 && ui_stub_pads_flip == 0 && ui_stub_pseq_mutes == 0);
+    CHECK_EQ(ui_stub_pseq_queued, PSEQ_END);                             // after the last: nothing
+    took();
+    CHECK(!ui_app.pads_run && !ui_stub_pseq_run && !ui_stub_clock_run);
+    CHECK_EQ(b->pos, PSEQ_NONE); CHECK_EQ(b->cur, 1);                    // ready to play from the selected entry again
     CHECK_EQ(ui_stub_pseq_queued, -1);
+    // the loop: entry 3 round and round
+    b->sel = 2; b->loop_on = 1; b->loop_a = b->loop_b = 2;
+    ev_tap(PLAY);
+    CHECK_EQ(b->pos, 2);
+    for (int i = 0; i < 3; i++) { CHECK_EQ(ui_stub_pseq_queued, 0); took(); CHECK_EQ(b->pos, 2); CHECK(ui_app.pads_run); }
+    // Song off while it runs: the playing pattern loops, nothing follows; on again: the selected entry after this pass
+    field_turn(F_SONG, -1);
+    ev_idle(1);
+    CHECK_EQ(ui_stub_pseq_queued, -1); CHECK_EQ(b->pos, PSEQ_NONE);
+    b->sel = 1;
+    field_turn(F_SONG, 1);
+    ev_idle(1);
+    CHECK_EQ(ui_stub_pseq_queued, 1);
+    took();
+    CHECK_EQ(b->pos, 1); CHECK_EQ(b->pass, 0);
+    // an entry changed while its pattern is the queued one: handed over again
+    b->song[1].mutes = 1ull << 9;
+    ev_idle(1);
+    CHECK(ui_stub_pseq_next_mutes == (1ull << 9) && ui_stub_pseq_mutes == (1ull << 9));
+    ev_tap(PLAY);
+    // stopped: Mute + pad is the pad's own setting again
+    ev_press(MUTE); ev_tap(PADK(1)); ev_release(MUTE);
+    CHECK(ui_app.pads.pad[1].mute);
+}
+
+TEST(pseq_a_hit_has_a_pitch_and_the_song_has_a_text) {
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(2));
+    const pseq_hit_t *h = &pat()->hit[pseq_find(pat(), 0, 2)];
+    field_turn(F_PIT, 7);
+    CHECK_EQ(h->pitch, 7);
+    ev_idle(1);
+    CHECK_EQ(ui_stub_pseq.hit[0].pitch, 7);
+    for (int i = 0; i < 6; i++) field_turn(F_PIT, -16);                  // (a turn gives 16 steps at most)
+    CHECK_EQ(h->pitch, -PSEQ_PITCH_MAX);
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(pseq_to_text(pat(), txt, sizeof txt) > 0 && strstr(txt, "hit 0 2 16 100 1 1 -48\n") != NULL);
+    pseq_pattern_t back;
+    CHECK(pseq_from_text(&back, txt));
+    CHECK_EQ(pseq_hash(&back), pseq_hash(pat()));
+    CHECK(pseq_from_text(&back, "padpattern 16 0 2 0\nhit 1 2\nhit 3 4 8\nh 5 6 16 100 1 1 12\n"));   // no pitch: 0; "h" is "hit"
+    CHECK_EQ(back.n, 3);
+    CHECK_EQ(back.hit[pseq_find(&back, 1, 2)].pitch, 0);
+    CHECK_EQ(back.hit[pseq_find(&back, 3, 4)].level, 7);
+    CHECK_EQ(back.hit[pseq_find(&back, 5, 6)].pitch, 12);
+    // a pattern with every value of every hit set still fits its file
+    pseq_clear(&back);
+    back.steps = 64; back.swing = 50; back.rate = SQR_COUNT - 1; back.dir = SQD_COUNT - 1;
+    for (int i = 0; i < PSEQ_HITS; i++) {
+        CHECK(pseq_put(&back, 63 - i / 50, 10 + i % 50, 16, 100, 4, 64));   // (two figures each: the longest lines)
+        back.hit[i].pitch = -PSEQ_PITCH_MAX;
+    }
+    const int n = pseq_to_text(&back, txt, sizeof txt);
+    printf("    %d hits with every value: %d characters of %d\n", PSEQ_HITS, n, STORAGE_FILE_MAX);
+    CHECK(n > 0 && strstr(txt, "\nh 63 10 ") != NULL);
+    pseq_pattern_t again;
+    CHECK(pseq_from_text(&again, txt));
+    CHECK_EQ(pseq_hash(&again), pseq_hash(&back));
+    // the song: entries, times, mutes and the loop; the files of before read as they are
+    static pseq_pattern_t pats[PSEQ_PATTERNS];
+    static pseq_entry_t song[PSEQ_SONG], song2[PSEQ_SONG];
+    pseq_bank_t a, c;
+    pseq_bank_init(&a, pats, song);
+    a.len = 3; a.song_on = 1; a.loop_on = 1; a.loop_a = 1; a.loop_b = 2;
+    a.song[0] = (pseq_entry_t){0, 15, 1};
+    a.song[1] = (pseq_entry_t){0x8000000000000001ull, 3, 64};
+    a.song[2] = (pseq_entry_t){0xFF00ull, 0, 2};
+    CHECK(pseq_bank_to_text(&a, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, "padseq 1 1 1 1 2 3\nchain 16 4x64:8000000000000001 1x2:ff00\n") != NULL);
+    pseq_bank_init(&c, pats, song2);
+    CHECK(pseq_bank_from_text(&c, txt));
+    CHECK_EQ(c.len, 3); CHECK(c.song_on && c.loop_on && c.loop_a == 1 && c.loop_b == 2);
+    CHECK(c.song[1].mutes == 0x8000000000000001ull && c.song[1].rep == 64 && c.song[1].pat == 3);
+    CHECK(c.song[0].pat == 15 && c.song[2].mutes == 0xFF00ull);
+    CHECK(pseq_bank_from_text(&c, "padseq 1 3 1\nchain 2 2 1\n"));
+    CHECK_EQ(c.len, 3); CHECK(!c.loop_on);
+    CHECK(c.song[0].pat == 1 && c.song[0].rep == 1 && c.song[0].mutes == 0 && c.song[2].pat == 0);
+    // every entry at its longest
+    a.len = PSEQ_SONG; a.loop_b = PSEQ_SONG - 1;
+    for (int i = 0; i < PSEQ_SONG; i++) a.song[i] = (pseq_entry_t){0xFFFFFFFFFFFFFFFFull, 15, 64};
+    CHECK(pseq_bank_to_text(&a, txt, sizeof txt) > 0);
 }
 
 TEST(pseq_live_record_writes_the_pads_played_to_the_nearest_step) {
@@ -291,14 +446,14 @@ TEST(pseq_patterns_are_saved_by_themselves_and_come_back) {
     CHECK(storage_read("system/config/padseq.cfg", buf, sizeof buf) < 0);
     steps_mode();
     ev_tap(PADK(0)); ev_tap(PADK(6));
-    field_turn(2, 1);                                                    // step 7: a ratchet of 2
-    field_turn(4, 2);                                                    // pattern 3
+    field_turn(F_RTCH, 1);                                                    // step 7: a ratchet of 2
+    field_turn(F_PAT, 2);                                                    // pattern 3
     ev_tap(PADK(9));
-    field_turn(5, -4);
+    field_turn(F_STEPS, -4);
     ev_idle(20);
     CHECK(storage_read("system/config/padpat1.cfg", buf, sizeof buf) < 0);    // not at once
     ev_idle(900);
-    CHECK(storage_read("system/config/padseq.cfg", buf, sizeof buf) > 0 && strstr(buf, "padseq 1 3 0\n") != NULL);
+    CHECK(storage_read("system/config/padseq.cfg", buf, sizeof buf) > 0 && strstr(buf, "padseq 1 3 0 0 1 1\nchain 1\n") != NULL);
     CHECK(storage_read("system/config/padpat1.cfg", buf, sizeof buf) > 0);
     CHECK(strstr(buf, "hit 0 0\n") != NULL && strstr(buf, "hit 0 6 16 100 2\n") != NULL);
     CHECK(storage_read("system/config/padpat3.cfg", buf, sizeof buf) > 0 && strstr(buf, "padpattern 12 0 2 0\n") != NULL);
@@ -344,7 +499,7 @@ extern seq_t ui_stub_sseq;
 extern int ui_stub_sseq_sets;
 
 static seq_t *smp(void) { return &ui_app.sseq; }
-static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 6; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
+static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
 static void smp_menu(int item) {                                          // the step's menu: that line
     ev_tap(CTL_JOY_SW);
     for (int i = 0; i < item; i++) ev_tap(CTL_JOY_DOWN);
@@ -359,7 +514,7 @@ TEST(the_samples_field_opens_the_sample_sequencer_and_back_comes_back_to_steps) 
     CHECK(!ui_app.ui.pad_smp && ui_app.ui.pad_steps);
     ev_tap(BACK);
     CHECK(!ui_app.ui.pad_steps);
-    steps_mode(); ui_app.ui.pseq_row = 6; ev_tap(CTL_JOY_SW);              // in again; step mode off and on: STEPS first
+    steps_mode(); ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW);              // in again; step mode off and on: STEPS first
     ev_tap(BACK);
     ev_tap(BACK);
     steps_mode();

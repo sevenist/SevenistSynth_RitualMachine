@@ -69,7 +69,7 @@ public:
     // [CONTROL] the pads' sequencer, the same way: its hits push the pads of the Pads module `node` (set_blob with a PadSeqEvent: a
     // push at a level, or the pad let go). pseq_hits sends hits first .. first + count - 1 of a pattern of `total` hits.
     bool pseq_setup(const SeqSetup &s, int node);
-    bool pseq_hits(int first, int count, const PadHit *hits, int total, bool queue = false);
+    bool pseq_hits(int first, int count, const PadHit *hits, int total, bool queue = false, uint64_t mutes = 0);
     // [CONTROL] the pads' sequencer plays to several modules instead of one Pads module: pad p of a hit goes to node nodes[p / 8] as its
     // lane p % 8 (Module::hit; kPadSeqGroups groups, a node < 0 drops its group). TechnoGen's tracks: a track is a group, its lanes are
     // its pads. The node of pseq_setup is then not used; nodes == nullptr goes back to it.
@@ -209,6 +209,7 @@ private:
     int pseq_node_ = -1;                                // the Pads module its events go to
     bool pseq_routed_ = false;                          // ... or the modules of pseq_route_, one per group (audio thread)
     int8_t pseq_route_[kPadSeqGroups] = {};
+    const Plan *pseq_plan_ = nullptr;                    // the plan the pads player was last told the mutes under
     std::atomic<int> pseq_step_{-1};
     std::atomic<uint32_t> pseq_taken_{0};
     std::atomic<uint64_t> pseq_where_{0};

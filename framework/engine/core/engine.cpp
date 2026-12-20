@@ -420,9 +420,10 @@ bool Engine::pseq_route(const int8_t *nodes) {
     return cmd_.push(c);
 }
 
-bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool queue) {
+bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool queue, uint64_t mutes) {
     if (first < 0 || count < 0 || count > kPadSeqChunk || first + count > kPadSeqHits || total > kPadSeqHits) return false;
     PadHitChunk k;
+    k.mutes = mutes;
     k.first = static_cast<uint8_t>(first); k.count = static_cast<uint8_t>(count); k.total = static_cast<uint8_t>(total); k.queue = queue ? 1 : 0;
     for (int i = 0; i < count; i++) k.hit[i] = hits[i];
     Command c;
@@ -769,6 +770,7 @@ void Engine::pad_events(const PadSeqEvent *ev, int n) {
             for (int g = 0; g < kPadSeqGroups; g++)
                 if (pseq_route_[g] >= 0 && pp->node_id[k] == pseq_route_[g]) to[g] = pp->inst(k, 0);
         for (int i = 0; pp && i < n; i++) {
+            if (ev[i].release > PADSEQ_RELEASE) continue;                    // (mutes are the Pads module's alone)
             Module *const m = to[(ev[i].pad / 8) % kPadSeqGroups];
             if (m) m->hit(ev[i].pad % 8, ev[i].level, ev[i].release != 0);
         }
@@ -802,7 +804,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         for (int i = 0; i < n; i++) {
             const int pad = ev[i].note - 1;
             if (pad < 0 || pad >= kPadSeqGroups * 8) continue;
-            pe[m++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(ev[i].vel >> 3), static_cast<uint8_t>(ev[i].on ? 0 : 1)};
+            pe[m++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(ev[i].vel >> 3), static_cast<uint8_t>(ev[i].on ? 0 : 1), 0};
         }
         pad_events(pe, m);
         sseq_step_.store(sseq_.step(), std::memory_order_relaxed);
@@ -813,6 +815,8 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
 
     {                                                                            // the pads' sequencer: its pushes of this block, to the Pads module
         PadSeqEvent ev[kPadSeqEvents];
+        const Plan *plan = active_.load(std::memory_order_acquire);
+        if (plan != pseq_plan_) { pseq_plan_ = plan; pseq_.say_mutes_again(); }
         const int n = pseq_.advance(tr_, kBlock, ev, kPadSeqEvents);
         pad_events(ev, n);
         const int st = pseq_.step();

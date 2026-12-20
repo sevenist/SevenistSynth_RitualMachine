@@ -218,14 +218,21 @@ int  audio_seq_taken(void) { const int t = ui_stub_seq_taken; ui_stub_seq_taken 
 pseq_pattern_t ui_stub_pseq, ui_stub_pseq_next;
 int ui_stub_pseq_run, ui_stub_pseq_pos = -1, ui_stub_pseq_frac, ui_stub_pseq_queued = -1, ui_stub_pseq_taken = -1;
 uint32_t ui_stub_pseq_count;
-void audio_pseq_set(const pseq_pattern_t *p, bool run) { ui_stub_pseq = *p; ui_stub_pseq_run = run; }
+uint64_t ui_stub_pseq_mutes, ui_stub_pseq_next_mutes, ui_stub_pads_flip;
+void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run) { ui_stub_pseq = *p; ui_stub_pseq_mutes = mutes; ui_stub_pseq_run = run; }
+void audio_pads_flip(uint64_t flips) { ui_stub_pads_flip = flips; }
 int  audio_pseq_pos(void) { return ui_stub_pseq_run && ui_stub_clock_run ? ui_stub_pseq_pos : -1; }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count) {
     if (audio_pseq_pos() < 0) return false;
     *step = ui_stub_pseq_pos; *frac = ui_stub_pseq_frac; *count = ui_stub_pseq_count;
     return true;
 }
-bool audio_pseq_queue(const pseq_pattern_t *p, int id) { ui_stub_pseq_queued = p ? id : -1; if (p) ui_stub_pseq_next = *p; return true; }
+bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
+    ui_stub_pseq_queued = id;
+    ui_stub_pseq_next_mutes = mutes;
+    if (p) ui_stub_pseq_next = *p; else memset(&ui_stub_pseq_next, 0, sizeof ui_stub_pseq_next);
+    return true;
+}
 void ui_stub_pseq_take(void) { ui_stub_pseq_taken = ui_stub_pseq_queued; ui_stub_pseq_queued = -1; }
 int  audio_pseq_taken(void) { const int t = ui_stub_pseq_taken; ui_stub_pseq_taken = -1; return t; }
 void *mem_bulk_alloc(size_t bytes) { return calloc(1, bytes); }

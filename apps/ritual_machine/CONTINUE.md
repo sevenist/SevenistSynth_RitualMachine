@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-only step 1 is built.** Next for Claude: **step 2**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 and 2 are built.** Next for Claude: **step 3**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -22,7 +22,7 @@ only step 1 is built.** Next for Claude: **step 2**. Step 0 is the user's (try t
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### Build order (design round of 2026-12-20; accepted by the user; nothing built)
+### Build order (design round of 2026-12-20; accepted by the user)
 
 The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure.
 
@@ -32,8 +32,10 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
   scratch sample, all kept, Undo after a restart). One `<name>.hist` a sample, 32 versions (my choice, to confirm). Found and fixed on
   the way: Undo / Redo / Ver only reached loaded samples; a `pads.cfg` line without a sample took the next pad's at a start. Clean up
   itself is step 4.
-- [ ] **2. M: the new pads pattern format**, changed once: 16 patterns, a chain of 64 entries with repeats and muted pads, a pitch on each
-  hit (ADR-067, 072). Play from the selected entry, stop at the end, loop an entry or a range; a mute by hand lasts until the next entry.
+- [x] **2. M: the new pads pattern format** (ADR-067, 072; 2026-12-20; 438 UI, 206 engine tests): 16 patterns, the song (64 entries: a
+  pattern, times, muted pads), a pitch on each hit (STEPS' Pit). Play from the selected entry, stop at the end, loop an entry or a
+  range; a mute by hand lasts until the next entry. On HWV2: built a three-entry song over serial, it played in order and stopped by
+  itself (empty patterns, **not heard**). To try by ear (from: user): a song with sounding patterns, a muted pad at an entry change.
 - [ ] **3. M: pads pattern tools** (from: user): Copy, Paste, Clear, Shift, Double, Undo, on one pad's track or the whole pattern; a Tools
   list behind STEPS' cog and a held key + a pad; while recording, a held Erase + a pad removes its hits as the playhead passes; Undo 8
   levels deep (takes, tools, hit edits).

@@ -96,25 +96,30 @@ struct SeqEvent { uint8_t on, note, vel; };
 // The pads' pattern: its hits, in any order.
 constexpr int kPadSeqHits = ENGINE_PADSEQ_HITS;   // hits of one pattern (dsp/config.h; 160 by default)
 constexpr int kPadSeqGroups = 8;        // a routed pattern (Engine::pseq_route): pad p is lane p % 8 of group p / 8, one module a group
-constexpr int kPadSeqChunk = 60;        // hits per PadHitChunk
+constexpr int kPadSeqChunk = 40;        // hits per PadHitChunk
 constexpr int kPadSeqHeld = 16;         // pads waiting to be let go
 constexpr int kPadSeqRatchets = 8;      // pads ratcheting at once
 constexpr int kPadSeqEvents = 160;      // pad events of one block
-struct PadHit {
-    uint32_t pad     : 6;               // 0..63
-    uint32_t step    : 6;               // 0..63
-    uint32_t level   : 4;               // 0..15: (level + 1) / 16 of the pad's level
-    uint32_t prob    : 4;               // 0..10: the chance in tens of %
-    uint32_t ratchet : 2;               // 0..3: 1..4 hits
-    uint32_t len     : 6;               // 0..63: let go after 1..64 steps
+struct PadHit {                          // 6 bytes
+    uint16_t pad     : 6;               // 0..63
+    uint16_t step    : 6;               // 0..63
+    uint16_t level   : 4;               // 0..15: (level + 1) / 16 of the pad's level
+    uint16_t prob    : 4;               // 0..10: the chance in tens of %
+    uint16_t ratchet : 2;               // 0..3: 1..4 hits
+    uint16_t len     : 6;               // 0..63: let go after 1..64 steps
+    int8_t   pitch;                     // semitones over the pad's own tune
 };
 struct PadHitChunk {                    // hits first .. first + count - 1 of a pattern of `total` hits (one command)
+    uint64_t mutes = 0;                 // the pads silent while this pattern plays (a song's entry), bit p = pad p
     uint8_t first = 0, count = 0, total = 0;
     uint8_t queue = 0;                  // 1: of the queued pattern
     PadHit hit[kPadSeqChunk];
 };
 static_assert(sizeof(PadHitChunk) <= kCmdBlobMax, "a chunk of hits must fit in one command");
-struct PadSeqEvent { uint8_t pad, level, release; };    // a push at a level 0..15, or the pad let go
+// A push at a level 0..15 (release 0) or the pad let go (1). Or 8 pads' bits of a mask (ADR-067; pad = the byte 0..7, level = its bits):
+// the song's mutes (PADSEQ_MUTES, sent by the sequencer as a pattern is taken) or the hand's flips of them (PADSEQ_FLIPS, the application's).
+enum { PADSEQ_PUSH, PADSEQ_RELEASE, PADSEQ_MUTES, PADSEQ_FLIPS };
+struct PadSeqEvent { uint8_t pad, level, release; int8_t pitch; };
 
 // The time of step slot k of a run that started at `base` (beats Q32): k steps later, the odd ones late by the swing.
 uint64_t seq_slot_time(uint64_t base, uint32_t k, int steps_per_beat, int swing);
@@ -246,24 +251,27 @@ class PadSequencer : public StepSeq {
 public:
     void clear();                                       // [INIT] an empty pattern, stopped
     void chunk(const PadHitChunk &c);                   // [AUDIO]
+    void say_mutes_again() { said_ = ~0ull; }           // [AUDIO] the pads player may be another one: it is told the mutes again
     // [AUDIO] one block: the pad events due in it, in order (`max` at least kPadSeqEvents: a step may push every pad).
     int advance(const Transport &tr, int frames, PadSeqEvent *out, int max);
 
 private:
     struct Held { uint8_t on = 0, pad = 0; uint64_t off_at = 0; };                           // a pad to let go
-    struct Ratchet { uint8_t left = 0, pad = 0, level = 0; uint64_t at = 0, sub = 0; };       // hits still to come inside the step
+    struct Ratchet { uint8_t left = 0, pad = 0, level = 0; int8_t pitch = 0; uint64_t at = 0, sub = 0; };       // hits still to come inside the step
     bool room() const override { return n_ + 128 <= max_; }       // (a step: a push per pad, and as many pads let go early)
     bool pending(uint64_t *at) const override;
     void fire() override;
     void play(uint64_t t, uint32_t slot) override;
     void stop_all() override;
     void take() override;
-    void emit(int pad, int level, bool release);
+    void emit(int pad, int level, bool release, int pitch = 0);
+    void say_mutes(uint64_t mask);      // the mask's 8 events, when it is not the one said last
     void hold(int pad, uint64_t off_at);
 
     PadHit hit_[kPadSeqHits];
     PadHit next_hit_[kPadSeqHits];      // the queued pattern
     int n_hits_ = 0, n_next_ = 0;
+    uint64_t mutes_ = 0, next_mutes_ = 0, said_ = 0;
     Held held_[kPadSeqHeld];
     Ratchet rt_[kPadSeqRatchets];
     PadSeqEvent *out_ = nullptr;

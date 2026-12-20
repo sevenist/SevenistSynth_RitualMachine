@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: a song in the Pads section, and a pitch on each hit
+
+- **16 pads patterns** instead of 8, and **the song**: a list of up to 64 entries, each a pattern, how many times it plays and the pads
+  muted in it. STEPS' cog (or the patterns' F key) > **List**. With **Song** On, Play starts at the selected entry and stops after the
+  last; an entry or a range can be looped.
+- **Each step's hit has a pitch** (STEPS, **Pit**), -48 to +48 semitones over the pad's tune.
+- **On HWV2, Mod + pad mutes** (there is no Mute key there). While the song plays it lasts until the next entry.
+- Your patterns and the chain are read as they are.
+- Checked by the UI and engine tests and on HWV2 with empty patterns; **not heard on the board**.
+- **For developers**: `pseq_hit_t` and `PadHit` are 6 bytes (40 hits a command); `audio_pseq_set` / `audio_pseq_queue` take the muted
+  pads, `audio_pads_flip` is new; `kBulkHeadroomBytes` 204 KB (was 192). The library's sequencer: see its changelog.
+
 ## 2026-12-20: sample versions are no longer deleted by themselves
 
 - **Editing a pad's sample keeps every version** (ADR-068). Until now an edit could delete a version that a saved sound used. A sample holds 32; after that Apply says "Version history is full" (Clean up, not built yet, will free room).

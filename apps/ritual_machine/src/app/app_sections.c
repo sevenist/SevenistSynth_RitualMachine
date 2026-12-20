@@ -108,7 +108,7 @@ static void go(app_t *app, sec_target_t t) {
         case TGT_PAD_PATTERNS:
             side(app, true);
             app_pads_view_go(app, VIEW_SEQ);
-            if (ui->pad_steps) { ui->pseq_setup = t == TGT_PAD_PATTERNS; ui->pseq_row = 0; ui->pad_smp = false; }
+            if (ui->pad_steps) { ui->pseq_setup = t == TGT_PAD_PATTERNS; ui->pseq_song = false; ui->pseq_row = 0; ui->pad_smp = false; }
             break;
         case TGT_FILES:
             side(app, true);

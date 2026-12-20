@@ -175,3 +175,28 @@ TEST(sections_sample_browser_wears_the_section_badge) {
     CHECK_STR(ui_app.ui.hdr_sec, "PAD");
     done();
 }
+
+// HWV2 has no Mute key in Pads: Mod + pad mutes. On the song's list it is the entry's mute (ADR-067).
+TEST(sections_mod_and_a_pad_mutes_it_and_on_the_song_list_in_the_entry) {
+    hwv2();
+    shift_f(1);
+    CHECK(on_grid());
+    const control_id_t pad2 = CTL_KEY(1, 1);                                   // the 4 x 4 block: the second pad
+    with(CTL_BTN_1, pad2);
+    CHECK(ui_app.pads.pad[1].mute);
+    with(CTL_BTN_1, pad2);
+    CHECK(!ui_app.pads.pad[1].mute);
+    ev_tap(F(3));                                                              // the pattern's settings ...
+    CHECK(ui_app.ui.pseq_setup);
+    ui_app.ui.pseq_row = 6;                                                    // ... List
+    ev_tap(CTL_JOY_SW);
+    CHECK(pads_ui_song_shown(&ui_app.ui));
+    with(CTL_BTN_1, pad2);
+    CHECK(ui_app.pbank.song[0].mutes == (1ull << 1) && !ui_app.pads.pad[1].mute);
+    CHECK_EQ(ui_app.pbank.pat[0].n, 0);                                        // no step was set by the keys
+    with(CTL_BTN_1, pad2);
+    CHECK(ui_app.pbank.song[0].mutes == 0);
+    ev_tap(F(3));                                                              // the screen's own key: its top, the settings
+    CHECK(!pads_ui_song_shown(&ui_app.ui) && ui_app.ui.pseq_setup);
+    done();
+}

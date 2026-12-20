@@ -71,6 +71,7 @@ struct Synth {
     bool sseq_sent = false;
     bool pseq_sent = false;                   // the pads' sequencer: the pattern (its hash) and the run state the engine has
     uint32_t pseq_hash = 0, pseq_taken_seen = 0;
+    uint64_t pads_flip = 0;                   // ... and the hand's turns of the song's mutes the pads player has
     int pseq_run = 0;
     bool click = false;                       // the metronome (the transport's click)
     int last_nv = 0, last_glide = 0, last_legato = 0;      // voice count / note handling of the loaded graph (a different count is a rebuild)
@@ -652,7 +653,7 @@ int engine_synth_seq_taken(void) {
 /* ---- the Pads section's sequencer ---- */
 
 namespace {
-bool send_pad_pattern(const pseq_pattern_t *p, bool queue) {                 // its hits, kPadSeqChunk per command
+bool send_pad_pattern(const pseq_pattern_t *p, uint64_t mutes, bool queue) {   // its hits, kPadSeqChunk per command
     const int n = p->n > kPadSeqHits ? kPadSeqHits : p->n;
     int first = 0;
     do {
@@ -661,35 +662,50 @@ bool send_pad_pattern(const pseq_pattern_t *p, bool queue) {                 // 
         for (int i = 0; i < count; i++) {
             const pseq_hit_t &u = p->hit[first + i];
             h[i].pad = u.pad; h[i].step = u.step; h[i].level = u.level; h[i].prob = u.prob; h[i].ratchet = u.ratchet; h[i].len = u.len;
+            h[i].pitch = u.pitch;
         }
-        if (!s_synth.eng.pseq_hits(first, count, h, n, queue)) return false;
+        if (!s_synth.eng.pseq_hits(first, count, h, n, queue, mutes)) return false;
         first += count;
     } while (first < n);
     return true;
 }
 }  // namespace
 
-void engine_synth_pseq_set(const pseq_pattern_t *p, int run) {
+void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run) {
     if (!ready()) return;
     Synth &s = s_synth;
-    const uint32_t h = pseq_hash(p);
+    const uint32_t h = (pseq_hash(p) ^ static_cast<uint32_t>(mutes)) * 16777619u ^ static_cast<uint32_t>(mutes >> 32);
     run = run ? 1 : 0;
     if (s.pseq_sent && h == s.pseq_hash && run == s.pseq_run) return;         // called every UI step
-    if ((!s.pseq_sent || h != s.pseq_hash) && !send_pad_pattern(p, false)) { s.pseq_sent = false; return; }
+    if ((!s.pseq_sent || h != s.pseq_hash) && !send_pad_pattern(p, mutes, false)) { s.pseq_sent = false; return; }
     if (!s.eng.pseq_setup(seq_setup_of(run, p->steps, p->rate, p->dir, p->swing, 0), RP_PADS)) { s.pseq_sent = false; return; }
     s.pseq_sent = true; s.pseq_hash = h; s.pseq_run = run;
 }
 
-int engine_synth_pseq_queue(const pseq_pattern_t *p, int id) {
+int engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
     if (!ready()) return 0;
     Synth &s = s_synth;
     SeqSetup su;
-    if (!p) { su.queue = SEQ_UNQUEUE; return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0; }
-    if (!send_pad_pattern(p, true)) return 0;
-    su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, 0);
+    if (!p && id < 0) { su.queue = SEQ_UNQUEUE; return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0; }
+    if (p) {
+        if (!send_pad_pattern(p, mutes, true)) return 0;
+        su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, 0);
+    } else {                                                                  // the song's end: an empty pattern
+        if (!s.eng.pseq_hits(0, 0, nullptr, 0, true, 0)) return 0;
+        su = seq_setup_of(1, 16, SEQ_RATE_16, 0, 0, 0);
+    }
     su.queue = SEQ_QUEUE;
     su.id = static_cast<uint8_t>(id);
     return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0;
+}
+
+void engine_synth_pads_flip(uint64_t flips) {
+    if (!ready() || !s_synth.pads_mode || flips == s_synth.pads_flip) return;
+    for (int b = 0; b < 8; b++) {
+        const PadSeqEvent e{static_cast<uint8_t>(b), static_cast<uint8_t>(flips >> (8 * b)), PADSEQ_FLIPS, 0};
+        if (!s_synth.eng.set_blob(RP_PADS, &e, sizeof e)) return;              // (the queue is full: the next call sends them all)
+    }
+    s_synth.pads_flip = flips;
 }
 
 int engine_synth_pseq_taken(void) {
@@ -739,6 +755,7 @@ void engine_synth_pads_build(const pads_t *pads, const rack_t *rack) {
     if (!load_graph(s, s.cur->g, 1, "pads")) return;
     s.gc_due = true;
     s.pads_mode = true;
+    s.pads_flip = ~0ull;                                    // (the next engine_synth_pads_flip sends them)
     s.have_last = false;                                    // the synth's graph is gone: the next set_params is a build
     s.last_nv = 1;
     for (int k = 0; k < s.cur->conv_count; k++) send_conv(*s.cur, k);

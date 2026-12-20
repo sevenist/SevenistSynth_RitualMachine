@@ -427,7 +427,7 @@ void pads_ui_init(synth_ui_t *ui) {
     ui->chop_pad = -1;
     ui->render_pct = -1;
     ui->pad_smp = false; ui->smp_row = SEQ_ROW_PIC;
-    ui->pad_steps = false; ui->pseq_step = ui->pseq_row = ui->pseq_chain_cur = 0; ui->pseq_setup = false;
+    ui->pad_steps = false; ui->pseq_step = ui->pseq_row = ui->pseq_col = 0; ui->pseq_setup = ui->pseq_song = false;
     ui->pseq_run = ui->pseq_rec = ui->pseq_rec_req = false; ui->pseq_pos = -1;
     for (int i = 0; i < PAD_EDIT_OPS; i++) ui->edit_amt[i] = op_default[i];
 }
@@ -665,16 +665,20 @@ static void fx_event(synth_ui_t *ui, ui_event_t e) {
 }
 
 /* ---------------- the sequencer's STEPS screen (ADR-042 stage 3; step mode: Select + Play) ----------------
- * The selected pad's steps, 16 a page; under them the fields: the hit of the step under the cursor (Lvl, Prob, Rtch, Len), the pattern
- * edited (Pat), the live record (Rec), then a cog: the pattern's settings (Steps, Rate, Swing, Dir), the sequencer On / Off and the chain
- * (Chain, CLen, Slot, Is) on a page of their own (the user, 2026-12-05: as SEQ SETUP behind the SEQUENCER page's cog).
+ * The selected pad's steps, 16 a page; under them the fields: the hit of the step under the cursor (Lvl, Prob, Rtch, Len, Pit: its pitch),
+ * the pattern edited (Pat), the live record (Rec), then a cog: the pattern's settings (Steps, Rate, Swing, Dir), the sequencer On / Off,
+ * Song On / Off and the song's List on a page of their own (the user, 2026-12-05: as SEQ SETUP behind the SEQUENCER page's cog).
  * Joystick: the cursor over the steps (left / right through the whole pattern, up / down a row); its push: the hit on / off, on the cog:
  * the settings. Encoder A: the field; encoder B: its value. Page - / +: 16 steps. Back: out of step mode.
- * The settings: the joystick and encoder A move over the fields, encoder B changes the value; Back: the steps, on the cog. */
+ * The settings: the joystick and encoder A move over the fields, encoder B changes the value; Back: the steps, on the cog.
+ * The song (ADR-067): a row an entry (pattern, times, muted pads, the loop). Joystick / encoder A: the entry (up, down) and the column;
+ * encoder B: the pattern or the times; the push: in the loop or not, a copy after it, away with it. Mute + pad: the entry's mutes (the
+ * app, app_pads.c). Play starts at the entry selected here. Back: the settings. */
 
-enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_CHAIN, PSF_CLEN, PSF_SLOT, PSF_IS, PSF_REC, PSF_SMP, PSF_COUNT };
-static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PAT, PSF_REC, PSF_SMP};
-static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_CHAIN, PSF_CLEN, PSF_SLOT, PSF_IS};
+enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_REC, PSF_SMP, PSF_COUNT };
+static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_REC, PSF_SMP};
+static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST};
+enum { SONG_PAT, SONG_REP, SONG_LOOP, SONG_ADD, SONG_DEL, SONG_COLS };     // the song list's columns that take the cursor
 #define STEPS_MAIN  ((int)sizeof steps_main)
 #define STEPS_SETUP ((int)sizeof steps_setup)
 static int steps_list(const synth_ui_t *ui, const uint8_t **f) { *f = ui->pseq_setup ? steps_setup : steps_main; return ui->pseq_setup ? STEPS_SETUP : STEPS_MAIN; }
@@ -687,21 +691,25 @@ static int steps_field(const synth_ui_t *ui) {                       // the fiel
 static pseq_pattern_t *steps_pattern(const synth_ui_t *ui) { return ui->pbank && ui->pbank->pat ? &ui->pbank->pat[ui->pbank->cur] : NULL; }
 static int steps_cursor(const synth_ui_t *ui, const pseq_pattern_t *p) { return ui->pseq_step < p->steps ? ui->pseq_step : p->steps - 1; }
 
+bool pads_ui_song_shown(const synth_ui_t *ui) {
+    return ui->pads && !ui->pad_fx && ui->pad_steps && !ui->pad_edit && !ui->pad_smp && ui->pseq_setup && ui->pseq_song && steps_pattern(ui);
+}
+static int song_sel(const synth_ui_t *ui) { return ui->pbank->sel < ui->pbank->len ? ui->pbank->sel : ui->pbank->len - 1; }
+
 static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int n) {
-    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Chain", "CLen", "Slot", "Is", "Rec", "Samples"};
+    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pit", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Song", "List", "Rec", "Samples"};
     const pseq_bank_t *b = ui->pbank;
     const pseq_pattern_t *p = steps_pattern(ui);
     val[0] = 0;
     if (!p || f < 0 || f >= PSF_COUNT) return "?";
-    const int slot = ui->pseq_chain_cur < b->chain_len ? ui->pseq_chain_cur : b->chain_len - 1;
-    if (f <= PSF_LEN) {
+    if (f <= PSF_PITCH) {
         const int at = pseq_find(p, pads_ui_pad(ui), steps_cursor(ui, p));
         if (at < 0) snprintf(val, (size_t)n, "--"); else pseq_hit_format(&p->hit[at], (pseq_value_t)f, val, n);
         return label[f];
     }
     switch (f) {
         case PSF_PAT:
-            if (ui->pseq_run && !b->chain_on && b->next >= 0) snprintf(val, (size_t)n, "%d >%d", b->cur + 1, b->next + 1);
+            if (ui->pseq_run && !b->song_on && b->next >= 0) snprintf(val, (size_t)n, "%d >%d", b->cur + 1, b->next + 1);
             else snprintf(val, (size_t)n, "%d", b->cur + 1);
             break;
         case PSF_STEPS: pseq_param_format(p, PSP_STEPS, val, n); break;
@@ -709,12 +717,11 @@ static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int 
         case PSF_SWING: pseq_param_format(p, PSP_SWING, val, n); break;
         case PSF_DIR:   pseq_param_format(p, PSP_DIR, val, n); break;
         case PSF_ON:    snprintf(val, (size_t)n, "%s", b->on ? "On" : "Off"); break;
-        case PSF_CHAIN: snprintf(val, (size_t)n, "%s", b->chain_on ? "On" : "Off"); break;
-        case PSF_CLEN:  snprintf(val, (size_t)n, "%d", b->chain_len); break;
-        case PSF_SLOT:  snprintf(val, (size_t)n, "%d/%d", slot + 1, b->chain_len); break;
+        case PSF_SONG:  snprintf(val, (size_t)n, "%s", b->song_on ? "On" : "Off"); break;
+        case PSF_LIST:  snprintf(val, (size_t)n, ">"); break;
         case PSF_REC:   snprintf(val, (size_t)n, "%s", ui->pseq_rec ? "On" : "Off"); break;     // the live record (also Select + Rec)
         case PSF_SMP: snprintf(val, (size_t)n, ">"); break;
-        default:        snprintf(val, (size_t)n, "%d", b->chain[slot] + 1); break;
+        default: break;
     }
     return label[f];
 }
@@ -723,16 +730,15 @@ static void steps_field_adjust(synth_ui_t *ui, int f, int dir) {
     pseq_bank_t *b = ui->pbank;
     pseq_pattern_t *p = steps_pattern(ui);
     if (!p) return;
-    if (ui->pseq_chain_cur >= b->chain_len) ui->pseq_chain_cur = (uint8_t)(b->chain_len - 1);
-    if (f <= PSF_LEN) {
+    if (f <= PSF_PITCH) {
         const int at = pseq_find(p, pads_ui_pad(ui), steps_cursor(ui, p));
         if (at >= 0) pseq_hit_adjust(&p->hit[at], (pseq_value_t)f, dir);
         return;
     }
     switch (f) {
-        case PSF_PAT:                                        // stopped: taken at once; running: it follows the playing one (not under the chain)
+        case PSF_PAT:                                        // stopped: taken at once; running: it follows the playing one (not under the song)
             if (!ui->pseq_run) b->cur = (uint8_t)((b->cur + dir + PSEQ_PATTERNS) % PSEQ_PATTERNS);
-            else if (!b->chain_on) {
+            else if (!b->song_on) {
                 const int k = ((b->next >= 0 ? b->next : b->cur) + dir + PSEQ_PATTERNS) % PSEQ_PATTERNS;
                 b->next = (int8_t)(k == b->cur ? -1 : k);
             }
@@ -742,30 +748,86 @@ static void steps_field_adjust(synth_ui_t *ui, int f, int dir) {
         case PSF_SWING: pseq_param_adjust(p, PSP_SWING, dir); break;
         case PSF_DIR:   pseq_param_adjust(p, PSP_DIR, dir); break;
         case PSF_ON:    b->on ^= 1; break;
-        case PSF_CHAIN:
-            b->chain_on ^= 1;
-            b->chain_pos = (uint8_t)(b->chain_len - 1);      // (running: its first entry follows the playing pattern)
-            b->next = -1;
-            break;
-        case PSF_CLEN: {
-            const int len = b->chain_len + dir;
-            if (len < 1 || len > SEQ_CHAIN_MAX) break;
-            if (dir > 0) b->chain[len - 1] = b->cur;
-            b->chain_len = (uint8_t)len;
-            if (b->chain_pos >= len) b->chain_pos = 0;
-            if (ui->pseq_chain_cur >= len) ui->pseq_chain_cur = (uint8_t)(len - 1);
-            break;
-        }
-        case PSF_SLOT: ui->pseq_chain_cur = (uint8_t)((ui->pseq_chain_cur + dir + b->chain_len) % b->chain_len); break;
+        case PSF_SONG: b->song_on ^= 1; b->next = -1; break; // (running: the song starts at the selected entry, after the playing pattern)
         case PSF_REC:  ui->pseq_rec_req = true; break;
-        case PSF_SMP: break;
-        default:       b->chain[ui->pseq_chain_cur] = (uint8_t)((b->chain[ui->pseq_chain_cur] + dir + PSEQ_PATTERNS) % PSEQ_PATTERNS); break;
+        default: break;
+    }
+}
+
+// The entry the cursor is on: where Play starts, and (stopped) the pattern STEPS shows.
+static void song_pick(synth_ui_t *ui, int at) {
+    pseq_bank_t *b = ui->pbank;
+    b->sel = (uint8_t)(at < 0 ? 0 : at >= b->len ? b->len - 1 : at);
+    if (!ui->pseq_run) b->cur = b->song[b->sel].pat;
+}
+
+static void song_value(synth_ui_t *ui, int dir) {
+    pseq_bank_t *b = ui->pbank;
+    pseq_entry_t *e = &b->song[song_sel(ui)];
+    if (ui->pseq_col == SONG_PAT) e->pat = (uint8_t)((e->pat + dir + PSEQ_PATTERNS) % PSEQ_PATTERNS);
+    else if (ui->pseq_col == SONG_REP) { const int r = e->rep + dir; e->rep = (uint8_t)(r < 1 ? 1 : r > PSEQ_REPEATS ? PSEQ_REPEATS : r); }
+    song_pick(ui, song_sel(ui));
+}
+
+static void song_event(synth_ui_t *ui, ui_event_t e) {
+    pseq_bank_t *b = ui->pbank;
+    const int at = song_sel(ui);
+    switch (e) {
+        case UI_NAV_UP:    case UI_UP:   song_pick(ui, at - 1); break;
+        case UI_NAV_DOWN:  case UI_DOWN: song_pick(ui, at + 1); break;
+        case UI_NAV_LEFT:  ui->pseq_col = (uint8_t)((ui->pseq_col + SONG_COLS - 1) % SONG_COLS); break;
+        case UI_NAV_RIGHT: ui->pseq_col = (uint8_t)((ui->pseq_col + 1) % SONG_COLS); break;
+        case UI_VALUE_INC: case UI_RIGHT: song_value(ui, 1); break;
+        case UI_VALUE_DEC: case UI_LEFT:  song_value(ui, -1); break;
+        case UI_LATCH: case UI_SELECT:
+            if (ui->pseq_col == SONG_LOOP) pseq_song_loop(b, at);
+            else if (ui->pseq_col == SONG_ADD) { if (pseq_song_insert(b, at)) song_pick(ui, at + 1); }
+            else if (ui->pseq_col == SONG_DEL && pseq_song_remove(b, at)) song_pick(ui, at < b->len ? at : b->len - 1);
+            break;
+        case UI_BACK:                                        // the pattern's settings, on List
+            ui->pseq_song = false;
+            for (int i = 0; i < STEPS_SETUP; i++) if (steps_setup[i] == PSF_LIST) ui->pseq_row = (uint8_t)i;
+            break;
+        default: break;
+    }
+}
+
+static void draw_song(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t area) {
+    const pseq_bank_t *b = ui->pbank;
+    const int rh = gui_row_h(g, st), rows = area.h / rh > 0 ? area.h / rh : 1, sel = song_sel(ui);
+    const int top = sel >= rows ? sel - rows + 1 : 0;
+    const int w = area.w / 7;                                // entry, pattern, times, mutes, loop, +, x
+    for (int i = 0; i < rows && top + i < b->len; i++) {
+        const int k = top + i;
+        const pseq_entry_t *e = &b->song[k];
+        const bool playing = ui->pseq_run && k == b->pos;
+        const gui_rect_t row = gui_rect(area.x, area.y + i * rh, 7 * w, rh);
+        int muted = 0;
+        for (int p = 0; p < 64; p++) muted += (int)(e->mutes >> p & 1);
+        char t[7][8];
+        snprintf(t[0], sizeof t[0], "%s%d", playing ? ">" : "", k + 1);
+        snprintf(t[1], sizeof t[1], "P%d", e->pat + 1);
+        if (playing) snprintf(t[2], sizeof t[2], "%d/%d", b->pass + 1, e->rep); else snprintf(t[2], sizeof t[2], "x%d", e->rep);
+        if (muted) snprintf(t[3], sizeof t[3], "M%d", muted); else t[3][0] = 0;
+        snprintf(t[4], sizeof t[4], "%s", b->loop_on && k >= b->loop_a && k <= b->loop_b ? "Lp" : "-");
+        snprintf(t[5], sizeof t[5], "+");
+        snprintf(t[6], sizeof t[6], "x");
+        static const int8_t cell[SONG_COLS] = {1, 2, 4, 5, 6};
+        for (int c = 0; c < 7; c++) {
+            const bool on = k == sel && c == cell[ui->pseq_col % SONG_COLS];
+            const int x = row.x + c * w;
+            if (on) { u8g2_DrawBox(g, x, row.y, w - 1, rh - 1); u8g2_SetDrawColor(g, 0); }
+            u8g2_DrawStr(g, x + (w - 1 - (int)u8g2_GetStrWidth(g, t[c])) / 2, row.y + rh - 3, t[c]);
+            u8g2_SetDrawColor(g, 1);
+        }
+        if (k == sel) u8g2_DrawHLine(g, row.x, row.y + rh - 1, row.w);
     }
 }
 
 static void steps_event(synth_ui_t *ui, ui_event_t e) {
     pseq_pattern_t *p = steps_pattern(ui);
     if (!p) { ui->pad_steps = false; return; }
+    if (ui->pseq_setup && ui->pseq_song) { song_event(ui, e); return; }
     int cur = steps_cursor(ui, p);
     const uint8_t *fl;
     const int nf = steps_list(ui, &fl);
@@ -779,6 +841,9 @@ static void steps_event(synth_ui_t *ui, ui_event_t e) {
             case UI_NAV_DOWN:  if (r + 2 < nf) r += 2; break;
             case UI_VALUE_INC: case UI_RIGHT: steps_field_adjust(ui, fl[r], 1); break;
             case UI_VALUE_DEC: case UI_LEFT:  steps_field_adjust(ui, fl[r], -1); break;
+            case UI_LATCH: case UI_SELECT:
+                if (fl[r] == PSF_LIST) { ui->pseq_song = true; ui->pseq_col = SONG_PAT; song_pick(ui, ui->pbank->sel); }
+                break;
             case UI_BACK:      ui->pseq_setup = false; r = 0; ui->cog_sel = true; break;    // the steps, on the cog
             default: break;
         }
@@ -812,6 +877,7 @@ static void steps_event(synth_ui_t *ui, ui_event_t e) {
 static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t area) {
     const pseq_pattern_t *p = steps_pattern(ui);
     if (!p) return;
+    if (ui->pseq_setup && ui->pseq_song) { draw_song(g, st, ui, area); return; }
     const int pad = pads_ui_pad(ui), cursor = steps_cursor(ui, p), first = cursor / SEQ_PAGE * SEQ_PAGE;
     const uint64_t track = pseq_track(p, pad);
     const int ch = area.h >= 100 ? 14 : 8;                   // the cells' height: four rows of them, the fields under
@@ -869,7 +935,7 @@ bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out) {
         *out = (ctl_target_t){QP_KIND_PAD, (uint8_t)pads_ui_pad(ui), (uint16_t)el[i].arg};
         return true;
     }
-    if (!ui->pad_steps || !ui->pseq_setup || smp_shown(ui) || !steps_pattern(ui)) return false;
+    if (!ui->pad_steps || !ui->pseq_setup || ui->pseq_song || smp_shown(ui) || !steps_pattern(ui)) return false;
     const int f = steps_field(ui);                               // the pattern's settings
     const int k = f == PSF_STEPS ? PSP_STEPS : f == PSF_RATE ? PSP_RATE : f == PSF_SWING ? PSP_SWING : f == PSF_DIR ? PSP_DIR : -1;
     if (k < 0) return false;
@@ -939,7 +1005,7 @@ view_t pads_ui_view(const synth_ui_t *ui) {
 static bool at_top(const synth_ui_t *ui) {
     if (ui->pad_fx) return ui->fx_row == 0 && !ui->rack_menu;
     if (smp_shown(ui)) return false;                                       // (its own: smp_event takes the way up)
-    if (ui->pad_steps && !ui->pad_edit && ui->pseq_setup) return ui->pseq_row < 2;
+    if (ui->pad_steps && !ui->pad_edit && ui->pseq_setup) return ui->pseq_song ? ui->pbank->sel == 0 : ui->pseq_row < 2;
     if (ui->pad_steps && !ui->pad_edit) { const pseq_pattern_t *p = steps_pattern(ui); return p && steps_cursor(ui, p) < 4; }
     return ui->pad_edit ? ui->pad_row == 0 : ui->pad_cur < 4;
 }
@@ -951,7 +1017,7 @@ bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
         switch (ui_cog_event(ui, e)) {
             case UI_COG_OPEN:
                 if (smp_shown(ui)) { smp_lend(ui); ui->seq_open = SEQ_SETUP; ui->seq_item = 0; smp_lend(ui); }
-                else { ui->pseq_setup = true; ui->pseq_row = 0; ui->cog_sel = false; }
+                else { ui->pseq_setup = true; ui->pseq_song = false; ui->pseq_row = 0; ui->cog_sel = false; }
                 return false;
             case UI_COG_TAKEN: return false;
             default: break;
@@ -1001,7 +1067,7 @@ bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
 
 /* ---------------- drawing ---------------- */
 
-static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool on, bool sel) {
+static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool muted, bool on, bool sel) {
     const gui_rect_t in = gui_inset(r, 1);
     if (on) u8g2_DrawBox(g, in.x, in.y, in.w, in.h); else u8g2_DrawFrame(g, in.x, in.y, in.w, in.h);
     if (sel) { u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); if (!on) u8g2_DrawFrame(g, in.x + 1, in.y + 1, in.w - 2, in.h - 2); }
@@ -1015,7 +1081,7 @@ static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool o
         snprintf(t, sizeof t, "%.5s", pad_file_base(p->file));
         u8g2_DrawStr(g, in.x + 2, in.y + 17, t);
         int x = in.x + 2;
-        if (p->mute) { u8g2_DrawStr(g, x, in.y + 25, "M"); x += 7; }
+        if (muted) { u8g2_DrawStr(g, x, in.y + 25, "M"); x += 7; }
         if (p->choke) { snprintf(t, sizeof t, "c%d", p->choke); u8g2_DrawStr(g, x, in.y + 25, t); }
     }
     u8g2_SetDrawColor(g, 1);
@@ -1048,7 +1114,8 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     } else if (ui->pad_steps && !ui->pad_edit && steps_pattern(ui)) {    // "A1 STEPS 2/4", "REC" while the live record is armed
         const pseq_pattern_t *sp = steps_pattern(ui);
         pad_label(sel, l, sizeof l);
-        if (ui->pseq_setup) snprintf(t, sizeof t, "PATTERN %d", ui->pbank->cur + 1);   // its cog's page: the pattern's settings
+        if (ui->pseq_setup && ui->pseq_song) snprintf(t, sizeof t, "SONG %d/%d", song_sel(ui) + 1, ui->pbank->len);
+        else if (ui->pseq_setup) snprintf(t, sizeof t, "PATTERN %d", ui->pbank->cur + 1);   // its cog's page: the pattern's settings
         else snprintf(t, sizeof t, "%s %s %d/%d", l, ui->pseq_rec ? "REC" : "STEPS", steps_cursor(ui, sp) / SEQ_PAGE + 1, (sp->steps + SEQ_PAGE - 1) / SEQ_PAGE);
     } else if (ui->pad_edit) {
         pad_label(sel, l, sizeof l);
@@ -1128,7 +1195,8 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     if (ui->pad_steps) { draw_steps(g, st, ui, screen); return; }
     for (int i = 0; i < PADS_PER_BANK; i++) {
         const int pad = ui->pad_bank * PADS_PER_BANK + i;
-        draw_cell(g, gui_grid_cell(screen, 4, 4, i, 0), i, &ui->pads->pad[pad], (playing >> pad) & 1, i == ui->pad_cur);
+        draw_cell(g, gui_grid_cell(screen, 4, 4, i, 0), i, &ui->pads->pad[pad],
+                  ui->pbank && ui->pbank->pat ? pseq_pad_muted(ui->pbank, pad, ui->pads->pad[pad].mute) : ui->pads->pad[pad].mute, (playing >> pad) & 1, i == ui->pad_cur);
     }
 }
 

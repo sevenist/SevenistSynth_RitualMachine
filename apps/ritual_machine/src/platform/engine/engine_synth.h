@@ -73,10 +73,11 @@ int  engine_synth_seq_record(int skip, int stop);
 uint32_t engine_synth_seq_halts(void);
 // The Pads section's sequencer (core/pad_seq.h), the same five: pseq_set hands over the pattern that plays and whether it runs (it is
 // sent whole when it changed), its hits push the pads of the loaded pads player.
-void engine_synth_pseq_set(const pseq_pattern_t *p, int run);
+void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run);
 int  engine_synth_pseq_pos(void);
 int  engine_synth_pseq_where(int *step, int *frac, uint32_t *count);
-int  engine_synth_pseq_queue(const pseq_pattern_t *p, int id);
+int  engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);
+void engine_synth_pads_flip(uint64_t flips);   // pads whose mute the hand turned round while the song plays
 int  engine_synth_pseq_taken(void);   // 1 while a step plays: it, how far into it (0..255), the steps before it
 // The machine clock (ADR-041 decision 24): its tempo, and whether it runs (a start is bar 1 beat 1). The metronome click on / off, and
 // where the clock is: returns 1 while it runs; bar from 1, beat 1..4, frac = 0..255 of the beat.

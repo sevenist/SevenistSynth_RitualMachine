@@ -1002,7 +1002,7 @@ TEST(pads_sequencer_pushes_its_hits_on_the_clock_with_their_level) {
     CHECK(pseq_put(&p, 0, 0, 16, 100, 1, 1));                                  // pad 1 on steps 1 and 5, pad 2 on step 3 at a quarter of its level
     CHECK(pseq_put(&p, 0, 4, 16, 100, 1, 1));
     CHECK(pseq_put(&p, 1, 2, 4, 100, 1, 1));
-    engine_synth_pseq_set(&p, 1);                                              // the sequencer first, then the clock: step 1 on beat 1
+    engine_synth_pseq_set(&p, 0, 1);                                              // the sequencer first, then the clock: step 1 on beat 1
     engine_synth_set_clock(120, 1);
     const Stereo s = a.run(0.99);                                              // one pass of 8 steps = 1 s
     const std::vector<double> on = onsets_of(s.l);
@@ -1018,10 +1018,10 @@ TEST(pads_sequencer_pushes_its_hits_on_the_clock_with_their_level) {
     CHECK_EQ(engine_synth_pseq_pos(), 7);
     // a hit added while it plays is heard at its turn; the sequencer switched off (the clock goes on): silence
     CHECK(pseq_put(&p, 1, 1, 16, 100, 1, 1));
-    engine_synth_pseq_set(&p, 1);
+    engine_synth_pseq_set(&p, 0, 1);
     const std::vector<double> on2 = onsets_of(a.run(1.0).l);
     CHECK_EQ(on2.size(), 4u);
-    engine_synth_pseq_set(&p, 0);
+    engine_synth_pseq_set(&p, 0, 0);
     a.run(0.2);
     CHECK(rms(a.run(1.0).l) < 1.0);
     CHECK_EQ(engine_synth_pseq_pos(), -1);
@@ -1040,7 +1040,7 @@ TEST(sample_sequencer_pushes_the_pads_its_samples_name_on_the_clock) {
     a.build();
     pseq_pattern_t none;
     pseq_clear(&none);
-    engine_synth_pseq_set(&none, 0);                                           // (the Pads module is named by the pads' sequencer's setup)
+    engine_synth_pseq_set(&none, 0, 0);                                           // (the Pads module is named by the pads' sequencer's setup)
     seq_t q;
     seq_init_samples(&q);
     q.steps = 8; q.transpose = 4; q.running = true;
@@ -1086,7 +1086,7 @@ TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued
     p.steps = 16;                                                              // 2 s a pass at 120 BPM
     CHECK(pseq_put(&p, 0, 0, 16, 100, 4, 1));                                  // a ratchet of 4 in step 1: every 31 ms
     CHECK(pseq_put(&p, 1, 4, 16, 100, 1, 2));                                  // the gate pad from step 5, two steps long: 0.5 s .. 0.75 s
-    engine_synth_pseq_set(&p, 1);
+    engine_synth_pseq_set(&p, 0, 1);
     engine_synth_set_clock(120, 1);
     const Stereo s = a.run(1.0);
     const std::vector<double> on = onsets_of(s.l, 2000.0, 0.01);
@@ -1103,7 +1103,7 @@ TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued
     pseq_clear(&q);
     q.steps = 4;
     CHECK(pseq_put(&q, 2, 0, 16, 100, 1, 1));
-    CHECK(engine_synth_pseq_queue(&q, 5) != 0);
+    CHECK(engine_synth_pseq_queue(&q, 0, 5) != 0);
     CHECK_EQ(engine_synth_pseq_taken(), -1);
     const Stereo s2 = a.run(1.5);                                              // 1.0 .. 2.5 s: the first pattern ends at 2.0 s
     CHECK(level(s2.l, 0.1, 0.95) < 5.0);
@@ -1111,7 +1111,7 @@ TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued
     CHECK_EQ(engine_synth_pseq_taken(), -1);
     CHECK(level(s2.l, 1.02, 1.11) > 3000.0);                                   // its hit at 2.0 s: the toggle pad sounds for one step (125 ms)
     CHECK(level(s2.l, 1.20, 1.45) < 5.0);
-    engine_synth_pseq_set(&q, 1);                                              // (the application hands it over from now on)
+    engine_synth_pseq_set(&q, 0, 1);                                              // (the application hands it over from now on)
     const Stereo s3 = a.run(0.5);                                              // 2.5 .. 3.0: the next pass starts it again (it was not left on)
     CHECK(level(s3.l, 0.02, 0.11) > 3000.0);
     CHECK(level(s3.l, 0.20, 0.45) < 5.0);
@@ -1119,9 +1119,53 @@ TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued
     pseq_clear(&q);
     q.steps = 16;
     CHECK(pseq_put(&q, 1, 0, 16, 100, 1, 16));
-    engine_synth_pseq_set(&q, 1);
+    engine_synth_pseq_set(&q, 0, 1);
     a.run(2.3);                                                                // into the pass that plays it (passes of the 4-step pattern end every 0.5 s)
     engine_synth_set_clock(120, 0);
     a.run(0.1);
     CHECK(rms(a.run(0.3).l) < 5.0);
+}
+
+// ADR-067 / 072: a hit's pitch, the muted pads of a queued entry from its first step, the hand's turns of them, and the song's end.
+TEST(pads_sequencer_hits_have_a_pitch_and_a_queued_entry_brings_its_mutes) {
+    PadsApp a;
+    a.add("blip", sine(880.0, 0.05));
+    a.add("low", sine(440.0, 0.05));
+    a.pad(0, "blip");
+    a.pad(1, "low");
+    a.build();
+    pseq_pattern_t p;
+    pseq_clear(&p);
+    p.steps = 4;                                                               // 0.5 s a pass at 120 BPM
+    CHECK(pseq_put(&p, 0, 0, 16, 100, 1, 1));                                  // pad 1 an octave up on step 1, pad 2 on step 3
+    p.hit[pseq_find(&p, 0, 0)].pitch = 12;
+    CHECK(pseq_put(&p, 1, 2, 16, 100, 1, 1));
+    engine_synth_pseq_set(&p, 0, 1);
+    engine_synth_set_clock(120, 1);
+    CHECK(engine_synth_pseq_queue(&p, 1ull << 0, 1) != 0);                     // the next entry: the same pattern, pad 1 silent
+    const Stereo s = a.run(0.99);
+    auto window = [](const Stereo &x, double t) { return std::vector<double>(x.l.begin() + static_cast<long>(t * kSampleRate), x.l.begin() + static_cast<long>((t + 0.04) * kSampleRate)); };
+    std::printf("    a hit 12 semitones up: 1760 Hz %.0f, 880 Hz %.0f; the entry that mutes it: rms %.1f\n",
+                power_at(window(s, 0.005), 1760.0), power_at(window(s, 0.005), 880.0), rms(window(s, 0.505)));
+    CHECK(power_at(window(s, 0.005), 1760.0) > 1e5 && power_at(window(s, 0.005), 880.0) * 100.0 < power_at(window(s, 0.005), 1760.0));
+    CHECK(power_at(window(s, 0.255), 440.0) > 1e5);
+    CHECK(rms(window(s, 0.505)) < 5.0);                                        // silent from the very first step of the entry
+    CHECK(power_at(window(s, 0.755), 440.0) > 1e5);
+    CHECK_EQ(engine_synth_pseq_taken(), 1);
+    engine_synth_pseq_set(&p, 1ull << 0, 1);                                   // (the application hands it over from now on)
+    engine_synth_pads_flip((1ull << 0) | (1ull << 1));                         // the hand: pad 1 heard again, pad 2 silent
+    const Stereo s2 = a.run(0.49);
+    CHECK(power_at(window(s2, 0.015), 1760.0) > 1e5);
+    CHECK(rms(window(s2, 0.265)) < 5.0);
+    // the song's end: nothing is queued after this pass, and it is told apart
+    engine_synth_pads_flip(0);
+    CHECK(engine_synth_pseq_queue(nullptr, 0, PSEQ_END) != 0);
+    const Stereo s3 = a.run(0.7);
+    CHECK_EQ(engine_synth_pseq_taken(), PSEQ_END);
+    CHECK(rms(std::vector<double>(s3.l.begin() + static_cast<long>(0.1 * kSampleRate), s3.l.end())) < 5.0);
+    // stopped: the entry's mutes are gone, a pad pushed by hand is heard
+    engine_synth_pseq_set(&p, 0, 0);
+    a.run(0.1);
+    engine_synth_pad_push(0);
+    CHECK(power_at(window(a.run(0.05), 0.005), 880.0) > 1e5);
 }

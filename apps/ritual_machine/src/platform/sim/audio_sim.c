@@ -90,11 +90,12 @@ bool audio_seq_queue(const seq_pattern_t *p, int id)            { return engine_
 int  audio_seq_taken(void)                                      { return engine_synth_seq_taken(); }
 bool audio_seq_record(int skip, bool stop)                      { return engine_synth_seq_record(skip, stop) != 0; }
 uint32_t audio_seq_halts(void)                                  { return engine_synth_seq_halts(); }
-void audio_pseq_set(const pseq_pattern_t *p, bool run)          { engine_synth_pseq_set(p, run); }
+void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run)          { engine_synth_pseq_set(p, mutes, run); }
 int  audio_pseq_pos(void)                                       { return engine_synth_pseq_pos(); }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count)    { return engine_synth_pseq_where(step, frac, count) != 0; }
-bool audio_pseq_queue(const pseq_pattern_t *p, int id)          { return engine_synth_pseq_queue(p, id) != 0; }
+bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id)          { return engine_synth_pseq_queue(p, mutes, id) != 0; }
 int  audio_pseq_taken(void)                                     { return engine_synth_pseq_taken(); }
+void audio_pads_flip(uint64_t flips)                                       { engine_synth_pads_flip(flips); }
 void audio_set_clock(int bpm, int running)                      { engine_synth_set_clock(bpm, running); }
 void audio_set_metronome(bool on)                                { engine_synth_set_metronome(on); }
 bool audio_transport(int *bar, int *beat, int *frac)             { return engine_synth_transport(bar, beat, frac) != 0; }

@@ -129,6 +129,8 @@ typedef struct {
     pseq_bank_t    pbank;
     pseq_rec_t     prec;
     int8_t         pseq_queued;
+    uint8_t        pseq_next_pos, pseq_next_pass;      // Song on: the entry and the pass of the queued pattern
+    uint32_t       pseq_queued_hash;
     bool           pseq_was_running;
     uint32_t       ppat_saved[PSEQ_PATTERNS], pseq_cfg_saved;
     // The Pads section's sample sequencer (app_sseq.c; smpseq.cfg and smpseq_types.cfg on the card): a seq_t with samples = 1, the hashes of what

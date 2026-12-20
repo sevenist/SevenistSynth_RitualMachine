@@ -33,8 +33,9 @@ constexpr size_t kFastMinBytes = 16 * 1024;
 constexpr size_t kFastSpiramBytes = 400 * 1024;    // the fast heap when it has to live in PSRAM
 // PSRAM left for the rest of the firmware (sample cache, SD buffers, display, the browser's folder list 34 KB and the recording ring 32 KB,
 // each one block). 128 KB until 2026-12-01: HWV2 then had 21 KB free after the start (largest block 18 KB) and could neither list a folder
-// nor record (the user's choice: a bigger headroom, the engine's bulk heap 1.87 -> 1.80 MB).
-constexpr size_t kBulkHeadroomBytes = 192 * 1024;
+// nor record (the user's choice: a bigger headroom, the engine's bulk heap 1.87 -> 1.80 MB). 204 KB from 2026-12-20: the Pads patterns
+// (16 of 1 KB) and the song took 11 KB more of it, and what is free after the start stays as it was.
+constexpr size_t kBulkHeadroomBytes = 204 * 1024;
 constexpr size_t kBulkMaxBytes = 1600 * 1024;      // PSRAM: delay lines, the pre-delay, the spill of the fast heap
 
 // The built-in loudspeaker's level (GENERAL "Spk"): the board applies it to the speaker's channel (board_speaker_level).
@@ -277,11 +278,12 @@ extern "C" bool audio_seq_queue(const seq_pattern_t *p, int id)            { ret
 extern "C" int  audio_seq_taken(void)                                      { return engine_synth_seq_taken(); }
 extern "C" bool audio_seq_record(int skip, bool stop)                      { return engine_synth_seq_record(skip, stop) != 0; }
 extern "C" uint32_t audio_seq_halts(void)                                  { return engine_synth_seq_halts(); }
-extern "C" void audio_pseq_set(const pseq_pattern_t *p, bool run)          { engine_synth_pseq_set(p, run); }
+extern "C" void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run)          { engine_synth_pseq_set(p, mutes, run); }
 extern "C" int  audio_pseq_pos(void)                                       { return engine_synth_pseq_pos(); }
 extern "C" bool audio_pseq_where(int *step, int *frac, uint32_t *count)    { return engine_synth_pseq_where(step, frac, count) != 0; }
-extern "C" bool audio_pseq_queue(const pseq_pattern_t *p, int id)          { return engine_synth_pseq_queue(p, id) != 0; }
+extern "C" bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id)          { return engine_synth_pseq_queue(p, mutes, id) != 0; }
 extern "C" int  audio_pseq_taken(void)                                     { return engine_synth_pseq_taken(); }
+extern "C" void audio_pads_flip(uint64_t flips)                                       { engine_synth_pads_flip(flips); }
 extern "C" void audio_set_clock(int bpm, int running)                      { engine_synth_set_clock(bpm, running); }
 extern "C" void audio_set_metronome(bool on)                                { engine_synth_set_metronome(on); }
 extern "C" bool audio_transport(int *bar, int *beat, int *frac)             { return engine_synth_transport(bar, beat, frac) != 0; }

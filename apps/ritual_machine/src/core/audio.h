@@ -64,10 +64,10 @@ bool audio_transport(int *bar, int *beat, int *frac);
 // it is now (only what changed is sent; BEFORE audio_set_clock) and whether it runs (with the clock); a hit pushes its pad whatever
 // the pad's own grid setting says, at the hit's level, and lets a Gate / Toggle pad go after the hit's length. pos / where / queue /
 // taken: as the synth sequencer's.
-void audio_pseq_set(const pseq_pattern_t *p, bool run);
+void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run);
 int  audio_pseq_pos(void);
 bool audio_pseq_where(int *step, int *frac, uint32_t *count);
-bool audio_pseq_queue(const pseq_pattern_t *p, int id);
+bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);   // p NULL: id PSEQ_END an empty one, -1 none
 int  audio_pseq_taken(void);
 
 // Polyphonic notes: every audio_note_on() must be followed by an audio_note_off().
@@ -83,6 +83,7 @@ void     audio_pads_fx(const pads_t *pads, const rack_t *rack);   // the FX chai
 void     audio_pad_push(int pad);
 void     audio_pad_release(int pad);
 void     audio_pads_stop(void);
+void     audio_pads_flip(uint64_t flips); // pads whose mute the hand turned round while the song plays (bit i = pad i)
 uint64_t audio_pads_playing(void);       // bit i = pad i sounds now
 int32_t  audio_pad_position(int pad);    // where a pad's sound is in its file (frames), -1 when it does not sound
 // The attacks of a library file (frame, strength = log10 of the energy rise x 1000) for the transient chop: the first call starts a scan

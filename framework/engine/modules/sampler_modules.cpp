@@ -490,7 +490,7 @@ public:
         for (Voice &v : voice_) if (v.smp) destroy_module(*mem_.fast, v.smp);
         g_pads_playing.store(0, std::memory_order_relaxed);
     }
-    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; }
+    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; song_mutes_ = flips_ = 0; }
     void set_param(int idx, int32_t v) override {
         if (v <= 0) return;                                                      // 0: no event (what a rebuild re-applies)
         const int pad = v & 0xFF;
@@ -510,8 +510,14 @@ public:
         if (bytes == sizeof(PadSeqEvent)) {                                      // the sequencer: a push, or the pad let go
             PadSeqEvent e;
             std::memcpy(&e, data, sizeof e);
+            if (e.release >= PADSEQ_MUTES) {                                     // 8 pads of a mask (ADR-067)
+                if (e.pad >= 8) return;
+                uint64_t &mask = e.release == PADSEQ_MUTES ? song_mutes_ : flips_;
+                mask = (mask & ~(0xFFull << (8 * e.pad))) | static_cast<uint64_t>(e.level) << (8 * e.pad);
+                return;
+            }
             if (e.pad >= kPadCount) return;
-            if (!e.release) { want_[e.pad] = 0; start(e.pad, false, true, e.level); return; }
+            if (!e.release) { want_[e.pad] = 0; start(e.pad, false, true, e.level, e.pitch); return; }
             if (pads_[e.pad].mode == PADM_ONESHOT) return;
             if (Voice *x = sounding(e.pad)) stop(*x, pads_[e.pad].tail);
             return;
@@ -556,7 +562,8 @@ public:
             const int bus = b.bus < kPadBuses ? b.bus : 0;
             int32_t *acc_l = acc[2 * bus], *acc_r = acc[2 * bus + 1];
             if (!used[bus]) { used[bus] = true; std::memset(acc_l, 0, sizeof(int32_t) * n); std::memset(acc_r, 0, sizeof(int32_t) * n); }
-            const int32_t tl = b.mute ? 0 : (b.gain_l * v.lvl) >> 15, tr = b.mute ? 0 : (b.gain_r * v.lvl) >> 15;
+            const bool quiet = muted(v.pad);
+            const int32_t tl = quiet ? 0 : (b.gain_l * v.lvl) >> 15, tr = quiet ? 0 : (b.gain_r * v.lvl) >> 15;
             const int32_t dl = (tl - v.gl) / n, dr = (tr - v.gr) / n;
             int32_t gl = v.gl, gr = v.gr, env = v.env;
 #ifndef SC_PADS_NO_FAST                                                          // (the general loop alone: for the checksum comparison)
@@ -615,6 +622,9 @@ private:
         VoiceState vs;
     };
 
+    // The pad's own mute or the song entry's; a hand mute made while the song plays turns that round (until the next entry).
+    bool muted(int pad) const { return (pads_[pad].mute || (song_mutes_ >> pad & 1)) != ((flips_ >> pad & 1) != 0); }
+
     Voice *sounding(int pad) {
         for (Voice &v : voice_) if (v.pad == pad && !v.stopping) return &v;
         return nullptr;
@@ -669,7 +679,7 @@ private:
         if (tr->sample_at(at_[pad], n) <= n / 2) { want_[pad] = 0; start(pad, pads_[pad].from && pads_[pad].loop); }
     }
 
-    void start(int pad, bool at_loop = false, bool seq = false, int level = 15) {
+    void start(int pad, bool at_loop = false, bool seq = false, int level = 15, int pitch = 0) {
         const PadBlob &b = pads_[pad];
         if (b.slot < 0) return;
         if (Voice *cur = sounding(pad)) {
@@ -695,15 +705,15 @@ private:
         v->smp->set_param(SMPR_FEND, b.end);
         v->smp->set_param(SMPR_LOOP, b.loop == 2 ? -1 : 0);                     // the file's loop points, or none (then maybe the region)
         v->smp->set_param(SMPR_REGION, b.loop == 1 ? 1 : 0);
-        v->smp->set_param(SMPR_TUNE, b.tune);
+        v->smp->set_param(SMPR_TUNE, b.tune + pitch * kSemi);
         v->smp->reset();                                                         // starts at its next process()
         v->svf = SvfStateF{};
         const bool mid = (at_loop ? b.lstart : b.start) > 0;
         v->env = mid ? 0 : 32767;                                                // a trimmed start may be mid-wave: 1 ms fade-in
         v->env_step = mid ? 32767 / (kSampleRate / 1000) + 1 : 0;
         v->lvl = (level < 0 ? 1 : (level > 15 ? 16 : level + 1)) * 2048;
-        v->gl = b.mute ? 0 : (b.gain_l * v->lvl) >> 15;
-        v->gr = b.mute ? 0 : (b.gain_r * v->lvl) >> 15;
+        v->gl = muted(pad) ? 0 : (b.gain_l * v->lvl) >> 15;
+        v->gr = muted(pad) ? 0 : (b.gain_r * v->lvl) >> 15;
         v->vs.note = 60; v->vs.velocity = 32767; v->vs.gate = true; v->vs.active = true;
     }
 
@@ -715,6 +725,7 @@ private:
     uint64_t pos_live_ = ~0ull;                                                  // bit i: g_pads_pos[i] may be non-zero (all at first: a stale value of an earlier instance)
     uint64_t at_[kPadCount] = {};                                                // ... the beat (Q32) it starts on
     uint32_t order_ = 0;
+    uint64_t song_mutes_ = 0, flips_ = 0;                                        // the song entry's mutes, the hand's turns of them
     q15 silence_[kBlock] = {};
 };
 

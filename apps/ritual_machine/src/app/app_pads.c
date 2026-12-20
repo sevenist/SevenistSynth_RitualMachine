@@ -123,7 +123,7 @@ void app_pads_view_go(app_t *app, view_t v) {
     if (app_pads_view(app) == v) return;
     pads_leave(app);
     switch (v) {
-        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; ui->pseq_setup = false; } break;   // (as Select + Play: the pad keys are steps)
+        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; ui->pseq_setup = ui->pseq_song = false; } break;   // (as Select + Play: the pad keys are steps)
         case VIEW_RACK: pads_ui_fx_open(ui, true); break;
         case VIEW_PERFORM: case VIEW_SETUP: synth_ui_view_go(ui, &app->rack, v); ui->row = 1; break;
         default: ui->pad_edit = app->pads_edit_keep; break;
@@ -255,14 +255,19 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     }
     const int pad = app->ui.pad_bank * PADS_PER_BANK + k;
     const bool pick = app->in.pad_select || (app->in.shift && !app->in.mod);
-    const bool steps = (app->ui.pad_steps || app_sections_steps(app)) && !in_samples(app);
-    if (steps && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
+    const bool song = pads_ui_song_shown(&app->ui);          // (the song list: the keys play the pads, Mute + pad is the entry's)
+    const bool steps = (app->ui.pad_steps || app_sections_steps(app)) && !in_samples(app) && !song;
+    // Mute: the layout's key held, or (HWV2, whose Pads keys have none) Mod
+    const bool mute = app->in.pad_mute || (app->sections && app->in.mod && !app->in.shift);
+    if (steps && !pick && !mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
     app->ui.pad_cur = (uint8_t)k;
     app->dirty = true;
     if (steps && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
-    if (app->in.pad_mute) {
-        app->pads.pad[pad].mute = !app->pads.pad[pad].mute;
-        app_pad_changed(app, pad);
+    if (mute) {
+        pseq_bank_t *b = &app->pbank;
+        if (song) b->song[b->sel < b->len ? b->sel : b->len - 1].mutes ^= 1ull << pad;      // the entry's mutes (ADR-067)
+        else if (b->pat && b->pos < b->len) b->flip ^= 1ull << pad;                         // the song plays: until its next entry
+        else { app->pads.pad[pad].mute = !app->pads.pad[pad].mute; app_pad_changed(app, pad); }
         return;
     }
     if (app->in.pad_select) {                                // Select + pad: its editor (decision 25), no sound

@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: slide steps
+
+- **`SEQ_MODE_CLASSIC`** (`core/seq_paths.h`), played as a forward list.
+- **`SeqStep.slide`**, `SeqEvent.slide`: a slide step is held into the next one, which ties a note of the same pitch.
+- **Engine**: a slid note on a one-voice sound is played legato and glides, over 60 ms when the sound's Glide is off.
+
 ## 2026-12-20: MIDI
 
 - **`control/midi.h`** (header only): a byte parser (running status, real-time bytes inside a message) and a follower of a received

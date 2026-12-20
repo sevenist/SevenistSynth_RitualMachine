@@ -50,15 +50,17 @@ typedef struct {
 enum { SEQ_ROW_PIC = 1, SEQ_ROWS = SEQ_ROW_PIC };
 // What is open over the picture (ui->seq_open), ui->seq_item its line: nothing; a push's menu on the step; the edit tools (line 0 their scope,
 // then seq_tool_t + 1); the step's page (seq_field_t).
-enum { SEQ_WALK, SEQ_MENU, SEQ_TOOLS, SEQ_EDIT, SEQ_SETUP };      // (SETUP: the type and its settings as a list, the sample sequencer's: it has no SEQ SETUP page)
-enum { SQM_EDIT, SQM_NOTE, SQM_ADD_NODE, SQM_COPY, SQM_PASTE, SQM_CLEAR, SQM_DEL_NODE, SQM_TOOLS, SQM_SETUP, SQM_COUNT };
+enum { SEQ_WALK, SEQ_MENU, SEQ_TOOLS, SEQ_EDIT, SEQ_SETUP, SEQ_CHORDS };   // (SETUP: the type and its settings as a list, the sample sequencer's: it has no SEQ SETUP page)
+enum { SQM_EDIT, SQM_NOTE, SQM_CHORD, SQM_ADD_NODE, SQM_COPY, SQM_PASTE, SQM_CLEAR, SQM_DEL_NODE, SQM_TOOLS, SQM_SETUP, SQM_COUNT };
 int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]);                       // the menu's lines for the type, and how many
 const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item);
-typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_COUNT } seq_field_t;
-static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
+typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_ACCENT, SQF_SLIDE, SQF_COUNT } seq_field_t;
+static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_CLASSIC ? 5 : q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
 // The field on line `item` of the step's page (a wall's bounciness and width come after its note).
 static inline int seq_field_at(const seq_t *q, int item) {
     static const uint8_t wall[SQF_EVERY + 3] = {SQF_NOTE, SQF_BOUNCE, SQF_WIDTH, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY};
+    static const uint8_t line[5] = {SQF_NOTE, SQF_ACCENT, SQF_SLIDE, SQF_PROB, SQF_EVERY};
+    if (q->how.mode == SEQ_MODE_CLASSIC) return line[item < 5 ? item : 0];
     return q->how.mode == SEQ_MODE_BOUNCE ? wall[item < SQF_EVERY + 3 ? item : 0] : item;
 }
 // The SEQUENCER page for another sequencer than the synth's (the Pads section's samples, scr_pads.c): an event on it (false: not the page's, a

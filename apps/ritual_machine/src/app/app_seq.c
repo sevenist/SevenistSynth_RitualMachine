@@ -207,6 +207,14 @@ static void write_live(app_t *app, const seq_rec_note_t *r) {
     seq_t *q = &app->seq;
     if (r->step >= q->steps) return;
     seq_step_t *st = &q->step[r->step];
+    if (q->how.mode == SEQ_MODE_CLASSIC) {                  // one note a step, plain (its accent and slide are set by hand)
+        memset(st->note, 0, sizeof st->note);
+        st->note[0] = r->note;
+        st->flags = 0;
+        q->last_note = r->note;
+        app->dirty = true;
+        return;
+    }
     int at = -1;
     for (int k = 0; k < SEQ_CHORD && at < 0; k++) if (st->note[k] == r->note) at = k;
     for (int k = 0; k < SEQ_CHORD && at < 0; k++) if (!st->note[k]) at = k;
@@ -244,7 +252,8 @@ void app_seq_note_down(app_t *app, control_id_t ctl, int note) {
         memset(st->note, 0, sizeof st->note);
         rc->entry_n = 0;
     }
-    if (rc->entry_n < SEQ_CHORD) st->note[rc->entry_n++] = (uint8_t)note;
+    if (q->how.mode == SEQ_MODE_CLASSIC) { st->note[0] = (uint8_t)note; st->flags = 0; rc->entry_n = 1; }
+    else if (rc->entry_n < SEQ_CHORD) st->note[rc->entry_n++] = (uint8_t)note;
     q->last_note = (uint8_t)note;
     rc->entry_held++;
     r->state = SEQ_REC_ENTRY;

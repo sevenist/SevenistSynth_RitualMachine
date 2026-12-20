@@ -9,14 +9,14 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 to 9 are built.** Next for Claude: **step 10**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 10 are built.** Next for Claude: **step 11**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
 
 - [ ] **Try on the board: Strings at zoom 1** (2026-12-17): the voices' boxes with their values, as in the plugin (from: user)
 - [ ] **The sequencers** (the user, 2026-12-17; ADR-060, three stages): 1. the navigation as on the rack map, one home for each setting (done); 2. short gates, play every N passes,
-  notes snapped to the scale (done, not heard on the board); 3. a sample sequencer in Pads (7 samples, one type for all, one shot; done, not heard on the board). Then Chords and Classic (ADR-057) (from: user)
+  notes snapped to the scale (done, not heard on the board); 3. a sample sequencer in Pads (7 samples, one type for all, one shot; done, not heard on the board). Chords and Classic: built (ADR-069) (from: user)
 - [ ] **The sequencers' new pictures** (ADR-061, 2026-12-18; done, not seen on the board): Poly roll / lanes, Euclid ring + color (isorhythm), Snake path, Tree outline. (from: user)
 - [ ] **Bounce, in Chess's place** (ADR-062, 2026-12-18; done, not seen or heard on the board): a ball in a box, a wall a note, width and bounciness a wall, every hit on a step. To try: is Cross / Angle enough to steer it, are the labels readable at 16 walls (from: user)
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
@@ -61,7 +61,9 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 - [x] **9. M: MIDI** (ADR-070; 2026-12-20; 471 UI, 215 engine, 249 library tests): wired notes and clock in and out, SETUP > Machine >
   Clock. On HWV2 with bytes injected on the board only. **Nothing sent through the sockets, not heard.** To try (from: user): the 220 Ohm
   resistor on MIDI IN first (rev A), then a keyboard in, a drum machine or DAW on the clock both ways, the choices in ADR-070.
-- [ ] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069).
+- [x] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069; 2026-12-20; 474 UI, 218 engine, 249 library, 33 technogen
+  tests): Chord... in a step's menu, the Classic type with its screen. Screens seen on HWV2, **not heard**. To try (from: user): a
+  slide on a mono bass sound, accent against a filter, step entry with rest and tie, the choices in ADR-069.
 - [ ] **11. M: pie menus** (ADR-071): action menus only, 8 directions; try the joystick's diagonals on the board.
 
 **Later** (from: user):

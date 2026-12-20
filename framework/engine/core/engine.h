@@ -165,9 +165,9 @@ private:
     void apply(const Command &c);                       // [AUDIO]
     void take_posted();                                 // [AUDIO] the plan that waits, then the commands
     void set_clock(bool running, int mbpm);             // [AUDIO]
-    void do_note_on(int note, int velocity127);
+    void do_note_on(int note, int velocity127, bool slide = false);   // slide: a sequencer's note slid into (SeqStep::slide)
     void do_note_off(int note);
-    void mono_play(int note, q15 velocity);             // [AUDIO] start / retrigger / retarget the single voice
+    void mono_play(int note, q15 velocity, bool slide = false);   // [AUDIO] start / retrigger / retarget the single voice
     void mono_remove(int note);
     void free_retired();
 
@@ -177,6 +177,7 @@ private:
     int default_nv_ = 0;                                // the count load() uses when it is not given one
     VoiceMode mode_ = VoiceMode::Poly;                  // audio thread
     bool legato_ = false;
+    bool slide_on_ = false;                             // a slide is under way on a sound without glide
     int32_t glide_k_ = 0;                               // q15 fraction of the distance covered per block (0 = jump)
     int voice_cap_ = 0;                                 // audio thread: Poly plays on the first voice_cap_ voices (0: all)
     int copies_ = 1;                                    // audio thread: the voices a key starts (Poly)

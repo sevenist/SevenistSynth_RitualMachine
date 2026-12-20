@@ -57,7 +57,8 @@ struct SeqStep {
     uint8_t ratchet = 1;                // 1..kSeqRatchet
     uint8_t gate = 0;                   // with len 1: 1..3 = it is let go after that many quarters of the step (0: after the step)
     uint8_t every = 0;                  // the condition (seq_paths.h: seq_every_plays; 0: every pass)
-};
+    uint8_t slide = 0;                  // 1: it is held into the next step, whose notes are slid into (one voice: no new attack, the pitch
+};                                      // glides; several voices: the two overlap; the same pitch: one long note). No ratchet then.
 
 enum SeqRate : uint8_t { SEQ_RATE_8, SEQ_RATE_8T, SEQ_RATE_16, SEQ_RATE_16T, SEQ_RATE_32, SEQ_RATES };   // 2, 3, 4, 6, 8 steps per beat
 enum SeqDir : uint8_t { SEQ_FORWARD, SEQ_REVERSE, SEQ_PINGPONG, SEQ_RANDOM, SEQ_DIRS };
@@ -91,7 +92,7 @@ struct SeqChunk {                       // steps first .. first + count - 1 (one
 };
 static_assert(sizeof(SeqChunk) <= kCmdBlobMax, "a chunk of steps must fit in one command");
 
-struct SeqEvent { uint8_t on, note, vel; };
+struct SeqEvent { uint8_t on, note, vel, slide; };   // slide: a note on that is slid into
 
 // The pads' pattern: its hits, in any order.
 constexpr int kPadSeqHits = ENGINE_PADSEQ_HITS;   // hits of one pattern (dsp/config.h; 160 by default)
@@ -236,8 +237,9 @@ private:
     void stop_all() override;
     void take() override;
     int chance(int step) const override { return step_[step].prob; }
-    void emit(bool on, int note, int vel);
-    void hit(const SeqStep &s, uint64_t off_at);
+    void emit(bool on, int note, int vel, bool slid = false);
+    void hit(const SeqStep &s, uint64_t off_at, bool slid = false);
+    bool slid_ = false;                                 // the step before slides into the next one
 
     SeqStep step_[kSeqSteps];
     SeqStep next_step_[kSeqSteps];      // the queued pattern

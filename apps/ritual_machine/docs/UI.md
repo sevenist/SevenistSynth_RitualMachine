@@ -636,6 +636,11 @@ Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_pa
 | FM SYNTH, OPERATORS (the voice node), OPn (an operator's) | `GRAPH_FM`, `GRAPH_FM_OPS`, `GRAPH_FM_OP` | rows (`fm_row_text`; the list: `oprow_draw`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits; on the envelope (`ui_on_env`) rows 1 and 2 are the point's level and time |
 | STRINGS, LOWPASS, ENVELOPE, VOICES (Strings' boxes) | `GRAPH_STR_OSC`, `GRAPH_STR_LP`, `GRAPH_AMP_ENV`, `GRAPH_STR_VOICES` | rows + `draw_str_osc`, `draw_str_lp`, `draw_env_editor`; VOICES: `vox_line_draw`, `vox_cell_draw` | `param_adjust`; R1..R3: `page_knobs`, `vox_r_target` |
 
+**Classic and the chord popup** (ADR-069). Classic draws the SEQUENCER page its own way (`draw_seq_classic`: the notes by pitch, the
+slide lines, a row of accents and one of slides); its step page is Note, Accent, Slide, Prob, Play, and its knobs Note, Acc, Sld, Prob.
+With Rec armed and the sequencer stopped, joystick up ties and down rests (`classic_skip`). **Chord...** in a Poly step's menu opens a
+popup (`SEQ_CHORDS`): Root, Type, Inv, written to the step as they turn.
+
 The rows of the sequencer pages are numbered by hand (`SEQ_ROW_*`, `PAT_ROW_*` in `ui_internal.h`), and the numbers in the
 handler and in the drawing must agree. That is what the declarative model replaces.
 

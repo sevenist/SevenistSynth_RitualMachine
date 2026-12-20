@@ -208,7 +208,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     if (pg.graph == GRAPH_SEQ) {                                          // the step under the cursor: each knob must move before it writes
         static const char *const name[SYNTH_UI_COL_KNOBS] = {"Note", "Len", "Vel", "Prob"};
         for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
-            snprintf(cell[k].label, sizeof cell[k].label, "%s", name[k]);
+            snprintf(cell[k].label, sizeof cell[k].label, "%s", ui->seq_classic && k == 1 ? "Acc" : ui->seq_classic && k == 2 ? "Sld" : name[k]);
             cell[k].state = (int8_t)(ui->seq_knob_live >> k & 1);
         }
         return;

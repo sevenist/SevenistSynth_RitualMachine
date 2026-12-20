@@ -74,6 +74,7 @@ bool Engine::init(Memory mem, int nvoices) {
     pseq_routed_ = false;
     hosted_ = false;
     bend_ = 0;
+    slide_on_ = false;
     tr_ = Transport{};                          // the clock stopped at beat 0: an engine started again starts its run on the one
     click_on_ = false;
     click_env_ = 0;
@@ -261,15 +262,17 @@ int Engine::alloc_voice(int note, int copy) {
 
 // Mono: the single voice plays the key on top of the stack. With legato (and a key already held) only the pitch changes: the envelopes and the
 // other module state keep running. Otherwise the voice restarts, and with a glide it slides from the pitch it has now (also during the release tail).
-void Engine::mono_play(int note, q15 velocity) {
+void Engine::mono_play(int note, q15 velocity, bool slide) {
     VoiceState &s = voices_[0];
-    if (s.active && s.gate && legato_) {
+    slide_on_ = slide && glide_k_ == 0;                             // (a slide glides also with Glide off: kSlideMs)
+    if (s.active && s.gate && (legato_ || slide)) {
         s.note = note;
         s.target_pitch = note * 256;
         s.velocity = velocity;
-        if (glide_k_ == 0) s.pitch = s.target_pitch;
+        if (glide_k_ == 0 && !slide) s.pitch = s.target_pitch;
         return;
     }
+    slide_on_ = false;                                              // (nothing to slide from)
     const int32_t from = s.active && glide_k_ > 0 ? s.pitch : note * 256;
     s = VoiceState{};
     s.note = note;
@@ -287,13 +290,13 @@ void Engine::mono_remove(int note) {
     stack_n_ = k;
 }
 
-void Engine::do_note_on(int note, int velocity127) {
+void Engine::do_note_on(int note, int velocity127, bool slide) {
     const q15 vel = static_cast<q15>(clamp_i32(velocity127, 1, 127) * 32767 / 127);
     if (mode_ == VoiceMode::Mono) {
         mono_remove(note);                                              // a key pressed again moves to the top
         if (stack_n_ == kMonoStack) { for (int i = 1; i < kMonoStack; i++) stack_[i - 1] = stack_[i]; stack_n_--; }
         stack_[stack_n_++] = static_cast<uint8_t>(note);
-        mono_play(note, vel);
+        mono_play(note, vel, slide);
         return;
     }
     const int n = voice_cap_ > 0 && voice_cap_ < nvoices_ ? voice_cap_ : nvoices_;
@@ -801,7 +804,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         SeqEvent ev[kSeqEvents];
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);
         for (int i = 0; i < n; i++) {
-            if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note);
+            if (ev[i].on) do_note_on(ev[i].note, ev[i].vel, ev[i].slide != 0); else do_note_off(ev[i].note);
             if (sink_) sink_(sink_ctx_, ev[i].note, ev[i].vel, ev[i].on);
         }
         seq_step_.store(seq_.step(), std::memory_order_relaxed);
@@ -876,11 +879,14 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         }
     }
 
-    if (mode_ == VoiceMode::Mono && glide_k_ > 0) {                              // the glide: a fraction of the remaining distance per block
+    if (mode_ == VoiceMode::Mono && (glide_k_ > 0 || slide_on_)) {                              // the glide: a fraction of the remaining distance per block
+        constexpr float kSlideMs = 60.0f;
+        static const int32_t slide_k = static_cast<int32_t>(std::lroundf(-32767.0f * std::expm1f(-1000.0f * kBlock / kSampleRate / kSlideMs)));
+        const int32_t glide = glide_k_ > 0 ? glide_k_ : slide_k;
         VoiceState &g = voices_[0];
         if (g.active && g.pitch != g.target_pitch) {
             const int32_t d = g.target_pitch - g.pitch;
-            int32_t step = static_cast<int32_t>((static_cast<int64_t>(d) * glide_k_) >> 15);
+            int32_t step = static_cast<int32_t>((static_cast<int64_t>(d) * glide) >> 15);
             if (step == 0) step = d > 0 ? 1 : -1;
             g.pitch += step;
         }

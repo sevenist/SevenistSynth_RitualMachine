@@ -552,7 +552,7 @@ void engine_synth_set_clock(int bpm, int running) {
 namespace {
 uint8_t seq_clamp(int v, int lo, int hi) { return static_cast<uint8_t>(v < lo ? lo : (v > hi ? hi : v)); }
 
-void seq_steps_of(const seq_step_t *from, SeqStep *to, int n) {              // the application's steps as the engine's
+void seq_steps_of(const seq_step_t *from, SeqStep *to, int n, bool classic) {   // the application's steps as the engine's
     for (int i = 0; i < n; i++) {
         const seq_step_t &u = from[i];
         for (int k = 0; k < kSeqChord; k++) to[i].note[k] = u.note[k] > 127 ? 0 : u.note[k];
@@ -562,6 +562,14 @@ void seq_steps_of(const seq_step_t *from, SeqStep *to, int n) {              // 
         to[i].ratchet = seq_clamp(u.ratchet, 1, kSeqRatchet);
         to[i].gate = u.gate;
         to[i].every = seq_clamp(u.every, 0, SEQ_EVERY_COUNT - 1);
+        to[i].slide = 0;
+        if (!classic) continue;                             // Classic (ADR-069): one note, half a step, the accent's velocity, the slide
+        for (int k = 1; k < kSeqChord; k++) to[i].note[k] = 0;
+        to[i].len = 1;
+        to[i].gate = 2;
+        to[i].ratchet = 1;
+        to[i].vel = u.flags & SEQ_ACCENT ? SEQ_VEL_ACCENT : SEQ_VEL_DEFAULT;
+        to[i].slide = u.flags & SEQ_SLIDE ? 1 : 0;
     }
 }
 
@@ -597,7 +605,7 @@ void engine_synth_seq_set(const seq_t *q) {
     bool all = true;
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&q->step[first], st, kSeqChunk);
+        seq_steps_of(&q->step[first], st, kSeqChunk, q->how.mode == SEQ_MODE_CLASSIC);
         if (s.seq_sent && !std::memcmp(st, &s.seq_step[first], sizeof st)) continue;
         if (s.eng.seq_steps(first, kSeqChunk, st)) std::memcpy(&s.seq_step[first], st, sizeof st); else all = false;
     }
@@ -618,7 +626,7 @@ void engine_synth_sseq_set(const seq_t *q) {
     bool all = true;
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&q->step[first], st, kSeqChunk);
+        seq_steps_of(&q->step[first], st, kSeqChunk, false);
         if (s.sseq_sent && !std::memcmp(st, &s.sseq_step[first], sizeof st)) continue;
         if (s.eng.sseq_steps(first, kSeqChunk, st)) std::memcpy(&s.sseq_step[first], st, sizeof st); else all = false;
     }
@@ -643,7 +651,7 @@ int engine_synth_seq_queue(const seq_pattern_t *p, int id) {
     if (!p) { su.queue = SEQ_UNQUEUE; return s.eng.seq_setup(su) ? 1 : 0; }
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&p->step[first], st, kSeqChunk);
+        seq_steps_of(&p->step[first], st, kSeqChunk, p->how.mode == SEQ_MODE_CLASSIC);
         if (!s.eng.seq_steps(first, kSeqChunk, st, true)) return 0;
     }
     su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, p->transpose);

@@ -2,6 +2,20 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: chords on a step, and the Classic sequencer
+
+- **Chord...** in a Poly step's menu fills the step with a chord: Root, Type (14 of them) and Inversion. A turn writes it, a push or
+  Back closes. Not on a one-voice sound.
+- **A new sequencer type, Classic** (SEQ SETUP > Type): one note a step with accent and slide, up to 64 steps, with a screen of its own.
+  Knobs: Note, Acc, Sld, Prob. A new pattern holds a bass line.
+- **Notes go in two ways:** on the step keys, or with Rec armed and the sequencer stopped, one note a step from the playing keys;
+  joystick up ties the step, down leaves a rest.
+- **Slide** glides on a one-voice sound (60 ms when the sound's Glide is off). On the other sounds it only ties, and the screen says
+  "Ties".
+- Checked by the UI and engine tests; the screens seen on HWV2. **Not heard.**
+- **For developers**: `SEQ_MODE_CLASSIC`, `SeqStep.slide`, `seq_step_t.flags`, `seq_chord_*`, `draw_seq_classic`,
+  `tests/engine/test_classic.cpp`.
+
 ## 2026-12-20: MIDI
 
 - **The wired MIDI IN and OUT work** (HWV2). Before plugging a 3.3 V sender into a rev A board, its MIDI IN needs the 220 Ohm resistor.

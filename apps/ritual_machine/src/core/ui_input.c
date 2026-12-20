@@ -24,6 +24,8 @@ static void seq_field_step(synth_ui_t *ui, seq_t *seq, int field, int dir) {
         case SQF_BOUNCE:    seq_adjust_bounce(seq, ui->cursor, dir); break;
         case SQF_BACK:      seq_tree_back(seq, ui->cursor, dir); break;
         case SQF_BACK_PROB: seq_tree_back_prob(seq, ui->cursor, dir); break;
+        case SQF_ACCENT:    seq_adjust_flag(seq, ui->cursor, SEQ_ACCENT, dir); break;
+        case SQF_SLIDE:     seq_adjust_flag(seq, ui->cursor, SEQ_SLIDE, dir); break;
     }
 }
 
@@ -32,6 +34,7 @@ int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
     int n = 0;
     item[n++] = SQM_EDIT;
     item[n++] = SQM_NOTE;
+    if (q->how.mode == SEQ_MODE_LIST && !q->samples) item[n++] = SQM_CHORD;
     if (tree) item[n++] = SQM_ADD_NODE;
     item[n++] = SQM_COPY; item[n++] = SQM_PASTE; item[n++] = SQM_CLEAR;
     if (tree) item[n++] = SQM_DEL_NODE;
@@ -40,20 +43,20 @@ int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
 }
 
 const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item) {
-    static const char *const name[SQM_COUNT] = {"Edit", "", "Add node", "Copy", "Paste", "Clear", "Delete node", "Tools", ""};
+    static const char *const name[SQM_COUNT] = {"Edit", "", "Chord...", "Add node", "Copy", "Paste", "Clear", "Delete node", "Tools", ""};
     if (item == SQM_NOTE) {
         const bool on = q->step[ui->cursor].note[seq_slot_voice(q, ui->cursor, ui->seq_voice)] != 0;
         return q->samples ? (on ? "Remove sample" : "Add sample") : (on ? "Remove note" : "Add note");
     }
     if (item == SQM_SETUP) {
-        static const char *const of[SEQ_MODES] = {"Poly...", "Euclid...", "Snake...", "Bounce...", "Tree..."};
+        static const char *const of[SEQ_MODES] = {"Poly...", "Euclid...", "Snake...", "Bounce...", "Tree...", "Classic..."};
         return of[q->how.mode];
     }
     return name[item];
 }
 
 const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char *val, int n) {
-    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce"};
+    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce", "Accent", "Slide"};
     const seq_step_t *s = &q->step[ui->cursor];
     const seq_node_t *node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
     switch (field) {
@@ -74,6 +77,8 @@ const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char
         case SQF_ROLL:    snprintf(val, (size_t)n, "%s", node->roll ? "Each" : "One"); break;
         case SQF_WIDTH:   snprintf(val, (size_t)n, "%d", q->how.wall[ui->cursor % SEQ_WALLS].wide + 1); break;
         case SQF_BOUNCE:  snprintf(val, (size_t)n, "%s", seq_bounce_name(q->how.wall[ui->cursor % SEQ_WALLS])); break;
+        case SQF_ACCENT:  snprintf(val, (size_t)n, "%s", s->flags & SEQ_ACCENT ? "On" : "Off"); break;
+        case SQF_SLIDE:   snprintf(val, (size_t)n, "%s", !(s->flags & SEQ_SLIDE) ? "Off" : ui->seq_poly ? "Ties" : "On"); break;
         case SQF_BACK:    if (node->back) snprintf(val, (size_t)n, "to %d", node->back); else snprintf(val, (size_t)n, "--"); break;
         default:          if (node->back) snprintf(val, (size_t)n, "%d%%", node->back_prob); else snprintf(val, (size_t)n, "--"); break;
     }
@@ -95,6 +100,18 @@ static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
             seq_note_toggle(seq, ui->cursor, ui->seq_voice);
             ui->seq_touch++;
             break;
+        case SQM_CHORD: {                                      // the step's chord as it is, else one on its lowest note (nothing written yet)
+            const seq_step_t *st = &seq->step[ui->cursor];
+            int root = 0, type = 0, inv = 0;
+            if (!seq_chord_find(st, &root, &type, &inv)) {
+                for (int k = 0; k < SEQ_CHORD; k++) if (st->note[k] && (!root || st->note[k] < root)) root = st->note[k];
+                if (!root) root = seq->last_note;
+            }
+            ui->chord_root = (uint8_t)root; ui->chord_type = (uint8_t)type; ui->chord_inv = (uint8_t)inv;
+            seq_undo_keep(seq);
+            ui->seq_open = SEQ_CHORDS; ui->seq_item = 0;
+            break;
+        }
         case SQM_ADD_NODE: {                                   // the new node is selected, on the chance of the wire into it: that is what is set next
             const int k = seq_tree_add(seq, ui->cursor);
             if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "%d nodes at most", SEQ_NODES); break; }
@@ -115,6 +132,19 @@ static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
             if (seq->samples) { ui->seq_open = SEQ_SETUP; ui->seq_item = 0; } else synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
             break;
     }
+}
+
+// Classic's step entry with the stick (ADR-069): a tie (the note before goes on over this step) or a rest, and on to the next step.
+static void classic_skip(synth_ui_t *ui, seq_t *seq, bool tie) {
+    const int at = ui->cursor, before = (at + seq->steps - 1) % seq->steps;
+    seq_undo_keep(seq);
+    seq_step_clear(&seq->step[at]);
+    if (tie && seq->step[before].note[0]) {
+        seq->step[at].note[0] = seq->step[before].note[0];
+        seq->step[before].flags |= SEQ_SLIDE;
+    }
+    ui->cursor = (at + 1) % seq->steps;
+    ui->seq_touch++;
 }
 
 // The joystick on the picture (e = UI_NAV_*): Poly: left / right the step, rests included, on the note of the new step nearest in pitch to
@@ -196,6 +226,28 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
             if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
             return true;
         }
+        case SEQ_CHORDS: {                                  // Root, Type, Inv: a turn writes the chord; a push writes it and closes
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + 3) % 3);
+            else if (turn) {
+                if (ui->seq_item == 0) {
+                    const int r = ui->chord_root + turn;
+                    if (r >= SEQ_NOTE_MIN && r <= SEQ_NOTE_MAX) ui->chord_root = (uint8_t)r;
+                } else if (ui->seq_item == 1) {
+                    ui->chord_type = (uint8_t)((ui->chord_type + turn + SEQ_CHORD_TYPES) % SEQ_CHORD_TYPES);
+                    if (ui->chord_inv >= seq_chord_tones(ui->chord_type)) ui->chord_inv = 0;
+                } else {
+                    const int tones = seq_chord_tones(ui->chord_type);
+                    ui->chord_inv = (uint8_t)((ui->chord_inv + turn + tones) % tones);
+                }
+                seq_chord_set(seq, ui->cursor, ui->chord_root, ui->chord_type, ui->chord_inv);
+                ui->seq_voice = seq_slot_voice(seq, ui->cursor, 0);
+                ui->seq_touch++;
+            } else {
+                if (push) { seq_chord_set(seq, ui->cursor, ui->chord_root, ui->chord_type, ui->chord_inv); ui->seq_touch++; }
+                ui->seq_open = SEQ_WALK;
+            }
+            return true;
+        }
         case SEQ_EDIT: {
             const int n = seq_fields(seq);
             if (ui->seq_item >= n) ui->seq_item = 0;
@@ -217,6 +269,10 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
         ui->cursor = seq_walk(seq, ui->cursor, line ? line : turn);
         ui->seq_voice = seq_slot_voice(seq, ui->cursor, 0);
         ui->seq_touch++;
+        return true;
+    }
+    if (seq->how.mode == SEQ_MODE_CLASSIC && ui->seq_rec && !seq->running && (e == UI_NAV_UP || e == UI_NAV_DOWN)) {
+        classic_skip(ui, seq, e == UI_NAV_UP);
         return true;
     }
     seq_nav(ui, seq, e);

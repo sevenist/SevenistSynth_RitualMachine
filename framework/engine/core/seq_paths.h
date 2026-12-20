@@ -4,6 +4,7 @@
 // the square, the heading and the random number (`r`: any 32-bit one, a new one per call; the tree: a generator's state, seq_rnd).
 //
 //   SEQ_MODE_LIST    the steps in order (the direction: SeqDir)
+//   SEQ_MODE_CLASSIC a line of one note a step with slides (SeqStep::slide): the steps in order, forward (the engine plays it as a list)
 //   SEQ_MODE_EUCLID  a pulse: `hits` spread as evenly as they go over `len` slots, `rot` slots late; the hits take the steps (the color) in turn
 //   SEQ_MODE_SNAKE   the steps are a board of 4 x 4 squares (16 at most), 0 at the top left, read like a text: row by row and back
 //                    (SEQ_WAY_ZIGZAG), or a walk to a neighbour, ahead or to a side, never straight back (SEQ_WAY_WANDER)
@@ -21,7 +22,7 @@
 extern "C" {
 #endif
 
-enum { SEQ_MODE_LIST, SEQ_MODE_EUCLID, SEQ_MODE_SNAKE, SEQ_MODE_BOUNCE, SEQ_MODE_TREE, SEQ_MODES };
+enum { SEQ_MODE_LIST, SEQ_MODE_EUCLID, SEQ_MODE_SNAKE, SEQ_MODE_BOUNCE, SEQ_MODE_TREE, SEQ_MODE_CLASSIC, SEQ_MODES };
 enum { SEQ_WAY_ZIGZAG, SEQ_WAY_WANDER, SEQ_WAYS };
 enum { SEQ_HEAD_RIGHT, SEQ_HEAD_DOWN, SEQ_HEAD_LEFT, SEQ_HEAD_UP };
 enum { SEQ_ROLL_ONE, SEQ_ROLL_EACH, SEQ_ROLLS };

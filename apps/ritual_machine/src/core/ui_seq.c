@@ -15,7 +15,7 @@
 /* ---------------- colour ---------------- */
 
 ui_colour_t seq_accent(const seq_t *q) {
-    static const ui_colour_t of[SEQ_MODES] = {UC_SRC, UC_MOD, UC_FX, UC_SHP, UC_OUT};
+    static const ui_colour_t of[SEQ_MODES] = {UC_SRC, UC_MOD, UC_FX, UC_SHP, UC_OUT, UC_R2};
     return of[q->how.mode < SEQ_MODES ? q->how.mode : 0];
 }
 
@@ -201,6 +201,18 @@ static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int cou
             ui_ink(g, UC_OUT);
             if (state) gui_draw_text_right(g, st, gui_rect(rest.x, rest.y, rest.w - spr_play.w - 2, rest.h), state);
             ui_ink(g, UC_TEXT);
+        } else if (q->how.mode == SEQ_MODE_CLASSIC) {
+            const seq_step_t *sp = &q->step[cursor];
+            if (ui->seq_rec && !q->running) {                            // step entry: what the stick does
+                ctext(g, line, "^ Tie   v Rest", UC_OUT, false);
+                continue;
+            }
+            char v[12], p[8];
+            seq_field_text(ui, q, SQF_NOTE, v, sizeof v);
+            snprintf(p, sizeof p, "%d%%", sp->prob);
+            const char *cell[4] = {v, sp->flags & SEQ_ACCENT ? "Acc" : "-", !(sp->flags & SEQ_SLIDE) ? "-" : ui->seq_poly ? "Tie" : "Sld", p};
+            static const ui_colour_t colour_of[4] = {UC_TEXT, UC_R1, UC_R2, UC_DIM};
+            for (int i = 0; i < 4; i++) ctext(g, gui_grid_cell(line, 4, 1, i, 0), cell[i], colour_of[i], false);
         } else {
             char v[12];
             for (int i = SQF_NOTE; i <= SQF_RATCHET; i++) {
@@ -221,7 +233,7 @@ static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
     uint8_t item[SQM_COUNT];
     uint8_t sid[SQP_COUNT];
     const int n = ui->seq_open == SEQ_MENU ? seq_menu_items(q, item) : ui->seq_open == SEQ_TOOLS ? SQT_COUNT + 1 :
-                  ui->seq_open == SEQ_SETUP ? seq_setup_ids(q, sid) : seq_fields(q);
+                  ui->seq_open == SEQ_SETUP ? seq_setup_ids(q, sid) : ui->seq_open == SEQ_CHORDS ? 3 : seq_fields(q);
     int fit = (area.h - row_h - 6) / row_h;
     if (fit > n) fit = n;
     if (fit < 1) fit = 1;
@@ -231,8 +243,9 @@ static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
     u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, box.x, box.y, box.w, box.h); u8g2_SetDrawColor(g, 1);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     char title[24];
-    static const char *const what[SEQ_MODES] = {"Step", "Note", "Square", "Wall", "Node"};
+    static const char *const what[SEQ_MODES] = {"Step", "Note", "Square", "Wall", "Node", "Step"};
     if (ui->seq_open == SEQ_TOOLS) snprintf(title, sizeof title, "TOOLS");
+    else if (ui->seq_open == SEQ_CHORDS) snprintf(title, sizeof title, "CHORD %d", cursor + 1);
     else if (ui->seq_open == SEQ_SETUP) snprintf(title, sizeof title, "SAMPLES"); else snprintf(title, sizeof title, "%s %d", what[q->how.mode], cursor + 1);
     gui_draw_text_centered(g, gui_rect(box.x, box.y + 1, box.w, row_h), title);
     u8g2_DrawHLine(g, box.x + 2, box.y + row_h + 1, box.w - 4);
@@ -246,6 +259,13 @@ static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
         if (ui->seq_open == SEQ_SETUP) { snprintf(left, sizeof left, "%s", seq_param_label_of(q, (seq_param_id_t)sid[k])); seq_param_format(q, (seq_param_id_t)sid[k], val, sizeof val); }
         else if (edit) snprintf(left, sizeof left, "%s", seq_field_text(ui, q, seq_field_at(q, k), val, sizeof val));
         else if (ui->seq_open == SEQ_MENU) snprintf(left, sizeof left, "%s", seq_menu_text(ui, q, item[k]));
+        else if (ui->seq_open == SEQ_CHORDS) {
+            static const char *const name[3] = {"Root", "Type", "Inv"};
+            static const char *const inv[SEQ_CHORD] = {"Root", "1st", "2nd", "3rd"};
+            snprintf(left, sizeof left, "%s", name[k]);
+            if (k == 0) seq_note_name(ui->chord_root, val, (int)sizeof val);
+            else snprintf(val, sizeof val, "%s", k == 1 ? seq_chord_name(ui->chord_type) : inv[ui->chord_inv % SEQ_CHORD]);
+        }
         else if (k == 0) { snprintf(left, sizeof left, "On"); snprintf(val, sizeof val, "< %s >", seq_scope_name(ui->seq_scope)); }
         else snprintf(left, sizeof left, "%s", seq_tool_name(k - 1));
         if (k == ui->seq_item) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
@@ -541,6 +561,55 @@ static void draw_seq_outline(u8g2_t *g, gui_rect_t box, const seq_t *q, int curs
     #undef ROW_Y
 }
 
+/* ---------------- Classic: the line, its accents and slides ---------------- */
+
+// A page of 16: the notes by pitch, a slide drawn on to the next note; under them a row of accents and a row of slides.
+static void draw_seq_classic(u8g2_t *g, gui_rect_t box, const synth_ui_t *ui, const seq_t *q, int cursor) {
+    int first, low;
+    synth_ui_seq_view(ui, q, &first, &low);
+    const int cols = q->steps < SEQ_PAGE ? q->steps : SEQ_PAGE, shown = q->steps - first < cols ? q->steps - first : cols;
+    const int cell = box.w / cols, x0 = box.x + (box.w - cell * cols) / 2, font_h = u8g2_GetAscent(g);
+    const int row = font_h + 4, mel_h = box.h - 2 * row - 3;
+    int lo = 127, hi = 0;
+    for (int i = 0; i < shown; i++) {
+        const int v = q->step[first + i].note[0];
+        if (!v) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    if (hi < lo) lo = hi = q->last_note;
+    if (hi - lo < 12) { lo -= (12 - (hi - lo)) / 2; hi = lo + 12; }
+    #define NOTE_Y(v) (box.y + 1 + (hi - (v)) * (mel_h - 6) / (hi - lo))
+    for (int i = 0; i <= cols; i += 4) for (int y = box.y; y < box.y + mel_h; y += 3) cbox(g, x0 + i * cell - (i == cols), y, 1, 1, UC_DIM);
+    for (int i = 0; i < shown; i++) {
+        const seq_step_t *sp = &q->step[first + i];
+        const int k = first + i, x = x0 + i * cell, n = sp->note[0];
+        if (!n) { cbox(g, x + cell / 2 - 1, box.y + mel_h - 2, 2, 1, k == cursor ? UC_CURSOR : UC_DIM); continue; }
+        const bool slide = sp->flags & SEQ_SLIDE, accent = sp->flags & SEQ_ACCENT;
+        const int y = NOTE_Y(n), w = slide ? cell : cell / 2 + 1;                // (half a step's gate; a slide: all of it)
+        cbox(g, x + 1, y, w - 1, accent ? 5 : 3, k == cursor ? UC_CURSOR : accent ? UC_R1 : seq_accent(q));
+        if (slide && i + 1 < shown && q->step[k + 1].note[0]) cline(g, x + cell - 1, y + 1, x + cell + 1, NOTE_Y(q->step[k + 1].note[0]) + 1, UC_R2);
+    }
+    #undef NOTE_Y
+    const int top = box.y + mel_h + 3;
+    ctext(g, gui_rect(box.x, top, u8g2_GetStrWidth(g, "A"), font_h), "A", UC_R1, false);
+    ctext(g, gui_rect(box.x, top + row, u8g2_GetStrWidth(g, "S"), font_h), "S", UC_R2, false);
+    const int left = u8g2_GetStrWidth(g, "S") + 2, fc = (box.w - left) / cols;
+    for (int i = 0; i < shown; i++) {
+        const seq_step_t *sp = &q->step[first + i];
+        const int x = box.x + left + i * fc, side = fc - 3 < font_h ? fc - 3 : font_h;
+        for (int f = 0; f < 2; f++) {
+            const bool on = sp->note[0] && sp->flags & (f ? SEQ_SLIDE : SEQ_ACCENT);
+            const int y = top + f * row;
+            if (on) cbox(g, x + 1, y, side, side, f ? UC_R2 : UC_R1);
+            else cbox(g, x + 1 + side / 2 - 1, y + side / 2, 2, 1, UC_DIM);
+            if (first + i == cursor) cframe(g, x, y - 1, side + 2, side + 2, UC_CURSOR);
+        }
+    }
+    if (cursor >= first && cursor < first + shown) cframe(g, x0 + (cursor - first) * cell, box.y, cell, mel_h, UC_CURSOR);
+    if (q->running && q->pos >= first && q->pos < first + shown) ui_fill(g, x0 + (q->pos - first) * cell + cell / 2, box.y, 1, mel_h, UC_R1);
+}
+
 /* ---------------- Poly: the lanes ---------------- */
 
 // The notes of the page over three lanes of bars: length, velocity, chance, a column a step; the selected step's column is framed through them all.
@@ -611,6 +680,7 @@ static void draw_seq_type(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
         case SEQ_MODE_SNAKE:  draw_seq_path(g, box, q, cursor); break;
         case SEQ_MODE_BOUNCE: draw_seq_box(g, box, q, cursor); break;
         case SEQ_MODE_TREE:   draw_seq_outline(g, box, q, cursor); break;
+        case SEQ_MODE_CLASSIC: draw_seq_classic(g, box, ui, q, cursor); break;
         default:              draw_seq_lanes(g, box, ui, q, cursor); break;
     }
     seq_info(g, st, gui_rect(area.x, gui_bottom(area) - lines_h, area.w, lines_h), count, ui, q, cursor);

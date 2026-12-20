@@ -2031,7 +2031,7 @@ there is no limit across samples. `history.cfg` is still read for a sample that 
 versions a sample (64 would have taken 4.5 KB more internal RAM; the same in PSRAM left the sample browser 12 bytes short of its block);
 a full sample's Apply says "Version history is full" until Clean up frees room.
 
-### ADR-069: Chords are a step entry, Classic is a sequencer type of its own (user choices of 2026-12-20; not built)
+### ADR-069: Chords are a step entry, Classic is a sequencer type of its own (user choices of 2026-12-20; built)
 
 **Context.** ADR-057 left two types to come: Chords (a root, a type, an inversion) and Classic (one note a step with accent and slide).
 
@@ -2045,6 +2045,19 @@ a full sample's Apply says "Version history is full" until Clean up frees room.
 - **Slide needs a one-voice sound**: on the others it ties the notes, and the screen says so. With the sound's Glide off, slide uses 60 ms.
 
 **Consequences.** Glide exists only on a one-voice sound (ADR-041 decision 10). No engine work for a mono line on a poly sound.
+
+**Built** (2026-12-20, build order step 10). The chords are in `core/seq.c` (`seq_chord_*`) and write the step's notes, so the pattern
+file has nothing new. Classic notes are a shelf of their own in the pattern file (`classic`, `cl` lines); the engine side plays them as
+one-note steps with a slide flag (`framework/engine/core/sequencer.cpp`). Glide, rest and tie are checked by the engine and UI tests;
+the screens were seen on HWV2. **Not heard.**
+
+**Chosen by me, to confirm:**
+- 14 chord types: Maj, Min, Dim, Aug, Sus2, Sus4, 5, 6, Min6, 7, Maj7, Min7, m7b5, Dim7.
+- The chord is written as the values turn; push writes, Back closes (neither undoes).
+- A Classic note lasts half its step; an accent is velocity 127 against 100; a slide step is held into the next one.
+- Rest and tie are joystick down and up with Rec armed and stopped, instead of keys of their own.
+- Knob 2 is accent, knob 3 slide. Forward only (no Dir), up to 64 steps, none in the sample sequencer.
+- A recorded note is plain: its velocity gives no accent. A new Classic pattern holds a bass line.
 
 ### ADR-070: MIDI over the wired IN and OUT first, USB later (user choices of 2026-12-20; built)
 

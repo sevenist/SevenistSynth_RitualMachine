@@ -93,6 +93,9 @@ typedef struct {
     bool    seq_follow;            // the roll shows the page and the pitch of the step that plays, not the cursor's (the app's: it runs and nothing was edited by hand lately)
     uint8_t seq_touch;             // counts the cursor's moves and the step edits made by hand: the app holds the roll on the cursor after one
     uint8_t seq_open, seq_item;    // SEQUENCER page: what is open over the picture and its line (core/ui_internal.h SEQ_WALK ...)
+    uint8_t chord_root, chord_type, chord_inv;   // ... the Chord entry's values while it is open (ADR-069)
+    bool    seq_poly;              // the sound plays more than one voice (the app's): a Classic slide only ties there
+    bool    seq_classic;           // the synth's pattern is a Classic one (the app's: the knobs' legend)
     uint8_t seq_tool, seq_scope;   // SEQUENCER page: the quick edit tool and its scope (core/seq.h seq_tool_t / seq_scope_t)
     char    seq_msg[28];           // ... what a tool just did, for the app to show (a popup); "" = nothing
     // ... its column knobs (SEQ_KNOB_HYST): the step + voice + 1 they were referenced on (0 = none: every knob must move first),

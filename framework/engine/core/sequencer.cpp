@@ -56,7 +56,9 @@ void StepSeq::pass_start(uint64_t t) {
     rec_to_ = slot_time(slot_ + static_cast<uint32_t>(pass_slots()));
 }
 
-void StepSeq::setup(const SeqSetup &s) {
+void StepSeq::setup(const SeqSetup &from) {
+    SeqSetup s = from;
+    if (s.mode == SEQ_MODE_CLASSIC) { s.mode = SEQ_MODE_LIST; s.dir = SEQ_FORWARD; }     // (its slides are the steps' own)
     if (s.queue == SEQ_UNQUEUE) { queued_ = false; return; }
     if (s.queue == SEQ_QUEUE) { next_set_ = s; queued_ = true; return; }
     if (!s.run) halt_ = false;                          // (the application saw the run end)
@@ -290,9 +292,9 @@ void Sequencer::chunk(const SeqChunk &c) {
 
 void Sequencer::take() { for (int i = 0; i < kSeqSteps; i++) step_[i] = next_step_[i]; }
 
-void Sequencer::emit(bool on, int note, int vel) {
+void Sequencer::emit(bool on, int note, int vel, bool slid) {
     if (n_ >= max_) return;
-    out_[n_++] = SeqEvent{static_cast<uint8_t>(on ? 1 : 0), static_cast<uint8_t>(note), static_cast<uint8_t>(vel)};
+    out_[n_++] = SeqEvent{static_cast<uint8_t>(on ? 1 : 0), static_cast<uint8_t>(note), static_cast<uint8_t>(vel), static_cast<uint8_t>(slid ? 1 : 0)};
 }
 
 void Sequencer::stop_all() {
@@ -301,10 +303,11 @@ void Sequencer::stop_all() {
         h = Held{};
     }
     for (Ratchet &r : rt_) r = Ratchet{};
+    slid_ = false;
 }
 
 // One hit of a step: its notes start, each held until off_at.
-void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
+void Sequencer::hit(const SeqStep &s, uint64_t off_at, bool slid) {
     for (int k = 0; k < kSeqChord; k++) {
         if (!s.note[k]) continue;
         bool twice = false;
@@ -312,6 +315,12 @@ void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
         if (twice) continue;
         int note = s.note[k] + set_.transpose;
         note = note < 1 ? 1 : (note > 127 ? 127 : note);
+        if (slid) {                                                     // the same pitch slid into: it goes on, one long note
+            bool tied = false;
+            for (int i = 0; i < kSeqHeld && !tied; i++)
+                if (held_[i].note == note) { held_[i].off_at = off_at; tied = true; }
+            if (tied) continue;
+        }
         int slot = -1, first_off = 0;
         for (int i = 0; i < kSeqHeld; i++) {
             if (held_[i].note == note) { emit(false, note, 0); held_[i].note = 0; }      // the same pitch is retriggered
@@ -322,12 +331,14 @@ void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
         held_[slot].note = static_cast<uint8_t>(note);
         held_[slot].off_at = off_at;
         const int vel = s.vel < 1 ? 1 : (s.vel > 127 ? 127 : s.vel);
-        emit(true, note, vel);
+        emit(true, note, vel, slid);
     }
 }
 
 void Sequencer::play(uint64_t t, uint32_t slot) {
     const SeqStep &s = step_[cur_];
+    const bool from = slid_;                                             // the step before slid: true only if this one plays
+    slid_ = false;
     bool any = false;
     for (int k = 0; k < kSeqChord; k++) any |= s.note[k] != 0;
     if (!any) return;
@@ -336,10 +347,15 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     const int len = s.len < 1 ? 1 : (s.len > kSeqSteps ? kSeqSteps : s.len);
     const uint64_t gate = len == 1 && s.gate < 4 ? s.gate : 0;
     const uint64_t end = gate ? t + (next_at_ - t) * gate / 4 : slot_time(slot + static_cast<uint32_t>(len));
-    const int r = s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
+    if (s.slide) {                                                       // held until just after the next step starts
+        slid_ = true;
+        hit(s, slot_time(slot + 1) + 1, from);
+        return;
+    }
+    const int r = from || s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
     Ratchet *rt = nullptr;
     for (Ratchet &x : rt_) if (!x.left) { rt = &x; break; }
-    if (r == 1 || !rt) { hit(s, end); return; }
+    if (r == 1 || !rt) { hit(s, end, from); return; }
     rt->sub = (next_at_ - t) / static_cast<uint64_t>(r);
     rt->left = r - 1;
     rt->step = cur_;

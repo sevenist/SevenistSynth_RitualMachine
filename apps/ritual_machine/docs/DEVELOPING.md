@@ -13,7 +13,7 @@ builds in [DEVELOPING.md](../../../DEVELOPING.md) at the root.
 ## Quick start (desktop simulator)
 
 ```powershell
-cd D:\DEV\SevenSynthCore\ui\oled_sim
+cd <the repo's root>
 .\build.ps1                      # the Ritual Machine's simulator: clean build ~10 s, one changed file ~1.5 s (per-file objects in apps\ritual_machine\build\obj, parallel)
 .\run.ps1                        # runs apps\ritual_machine\build\oled_sim_hwv2.exe in its folder (HWV2: its 128 x 160 colour screen; its card is sdcard\ there; SDL2.dll from C:\msys64\ucrt64\bin)
 .\build.ps1 -Board panel         # the desktop's panel: the same controls, a 128 x 128 one-colour screen, build\oled_sim.exe, objects in build\obj
@@ -44,6 +44,9 @@ as the keyboard in use labels them (AZERTY or QWERTY); the mouse over a part nam
 
 **The simulated board (`-Board`)** is the library's: [framework/docs/BOARDS.md](../../../framework/docs/BOARDS.md), "The desktop
 board". The table below is the `panel` board.
+**HWV2 has its own navigation** (three sections, F1..F4, quick pages; ADR-064 to 066, [UI.md](UI.md) 15.2): where this
+table and the paragraphs under it speak of Menu, views and jump keys, they mean the other boards. What the player does is in the
+[user manual](manual/index.html).
 
 | Control | Default role (table in `core/bindings.c`) | Keyboard (physical key, QWERTY names) |
 | --- | --- | --- |
@@ -81,10 +84,6 @@ for 2 s within 4 s of start: the layout is *Default 1* (the User ones stay on th
 *Scale* (Off = every semitone from C, or one of 13), *Root*, *Mode* (In key: the scale's notes only, the first key the root; Chrom: every semitone, the LEDs show the scale) and *Dir* (Straight: from the bottom left, to the
 right, then up; From top: from the top left, like reading; Vertical: up each column). *Keys +1 .. +3, -1, -2* are the same octaves away; a note ("C5") is always that note. The machine's, in `ui.cfg` (`keyboard minor 9 inkey straight`).
 The picture shows the page's keys with their notes.
-
-**Jump keys.** *Func* also offers `Jump 1..8` (`ACT_JUMP`, arg = slot). Pressing a jump key goes to the location saved in its slot (a node page and its page, a menu tab, a sequencer page; the row; `synth_ui_t.jump[]`,
-`ui_input.c`); **Shift + the key saves the current location** in the slot. A saved row is clamped to what exists now. The slots belong to the sound: a preset has them (`core/patch.c`, `jump` lines). A slot stores WHAT it points at (`jump_slot_t`: module id + type + which of its pages, a global page (the AMP's, the voice's, the sequencer's), or a menu tab's kind), resolved once per page rebuild (`synth_ui_jump_resolve`, `jump_slot_t.node`): inserting modules does not move it; deleting its module clears it (LED dim); a page the synth type does not show (the AMP on FM) makes it wait. A slot saved on the old EDIT pages opens the module's node page. The key's LED is dim teal when the slot is empty, bright when saved.
-On the KEYS tab a jump key only selects itself. Saving a location is only Shift (or Mod) + the jump key (user, 2026-10-07: keep it simple; the "Save 1..8" key function was removed).
 
 **Shift / Mod layers (MODIFIERS tab, `core/modifiers.h`, `scr_mods.c`).** Every control, keys included, has an entry per layer (Shift, Mod): *Default*, an action, or
 (knobs and encoders) a parameter. **Shift and Mod work the same**: Default = the control as without a modifier, except a column knob (drives nothing, popup
@@ -232,7 +231,7 @@ That is what lets one generic list renderer show any of them.
 
 ### Screens
 
-- **Home: the RACK map** (ADR-052; UI.md's rework log). A module's node page holds its pages (a picker row, the picture, the rows, then SET:
+- **Home: the RACK map** (ADR-052; docs/archive/UI_REWORK_LOG.md). A module's node page holds its pages (a picker row, the picture, the rows, then SET:
   the hidden settings and Reset); FM's, Strings' or the Input's voice node their pages (since ADR-054 the amp is a Gain and an envelope, modules like any). The **main view** holds the SEQ
   view's pages only (SEQUENCER, SEQ SETUP, PATTERNS). The module pages (`ui_module_page_list`): every rack module has its own (OC: `OSC n` + `OSC n TUNE` + `OSC n DEST`; every modulator (OC, LFO, ENV, EG) has a `... DEST` page with Tgt / Prm / Dpth, set from the map's menu too (Mod to); FL: `FILTER n` + `FILT n ENV`; SA: `SAT n`; LFO: `LFO n`; ENV: `ENV n` + `ENV n CRV` (curves, hold, start); EG: `EG n` (the selected point) + `EG n REL`; RS: `RES n`; FL also has `FILT n CRV`;
   MS: `MOTION n` + `MS n LANE`; SM: `SMP n`, `SMP n LOOP`, `SMP n SLICE`; VL (the note's velocity as a source): `VEL n`; EF (the envelope follower): `FOLLOW n`
@@ -569,15 +568,12 @@ do not appear on the UI. If two runs give identical per-engine numbers after you
 
 ## Not implemented yet (next steps)
 
-- **Sampler in the application: done for one sample per module** (ADR-030). Left: zones (multisample keyboards, velocity layers) in the UI,
-  the granular module in the rack, a sampler synth type, saving racks with file *names*. The TF card driver and I/O task exist (untuned: see CONTINUE.md for what to measure).
-- **Motion sequencer: done** (ADR-029). Left for later: more targets (needs mapper support: resonance, modulator rates; the Mix since 2026-11-29), a
-  lane copy / clear / randomise helper. (`seq.pos` is the engine's report since ADR-042.)
+- **Sampler:** one sample per module. Left: zones (multisample keyboards, velocity layers) in the UI, the granular module in the
+  rack, a sampler synth type.
+- **Motion sequencer:** more targets (needs mapper support: resonance, modulator rates), a lane copy / clear / randomise helper.
 - Modulation of resonance and of other modulators in the mapper (the engine can do both: they are cables).
 - LFO sync to the sequencer tempo, key tracking, per-voice phase retrigger options.
-- Saving / loading racks and FM patches (flash / NVS) and a patch list.
-- "Learn" a parameter by moving a control; the TF card driver and the LED driver on the ESP32.
-- CPU headroom for the voice counts the UI allows: measured for the startup patch (CONTINUE.md has the numbers and the next steps).
+- USB MIDI and MIDI learn (ADR-070). A pad list for presets in the Pads section.
 
 ## Gotchas
 

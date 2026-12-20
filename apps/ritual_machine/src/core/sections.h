@@ -1,5 +1,5 @@
 #pragma once
-// The sections of the machine and what F1..F4 and encoder A's click do in each (docs/NAV_PROPOSAL.md, the user's decisions of 2026-12-19): HWV2 only.
+// The sections of the machine and what F1..F4 and encoder A's click do in each (docs/archive/NAV_PROPOSAL.md, the user's decisions of 2026-12-19): HWV2 only.
 // A key holds a target. The global map says what a key does everywhere; a section's map overrides it. No key depends on what was visited
 // before: the same key in the same section always opens the same screen. Plain data: what a target does is app/app_sections.c.
 // A section also has the layouts its 16 keys can take (ADR-066): its playing one (the key layout; PADS: the pads) and the sequencer's steps.

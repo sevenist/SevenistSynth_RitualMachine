@@ -32,7 +32,7 @@ named after it or a word gets sharpened. Decisions live in each part's `DESIGN.m
 - **Song**: a full piece, saved by name: its pads, patterns and chain. Arranged in the Pads section (**song mode**); the synth section
   makes its material.
 - **Arrangement**: the order of a song's parts.
-- **Backtrack**: a capture of one pass of the song, played by a Sampler under the synth, in time with the clock (not built).
-- **Chromatic mode**: one pad's sample played across the keys, a pitch a key (not built).
+- **Backtrack**: a capture of one pass of the song, played by a Sampler under the synth, in time with the clock.
+- **Chromatic mode**: one pad's sample played across the keys, a pitch a key.
 - **FX chain**: one of the Pads section's three chains of effects, FXA, FXB and FXC.
 - **Punch**: switching an FX chain in or out while the music plays.

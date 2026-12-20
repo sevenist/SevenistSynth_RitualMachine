@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 250" width="900" height="250" role="img" aria-label="Catch mode">
+<title>Catch mode</title>
+<rect width="900" height="250" rx="10" fill="#10141b"/>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a93a3"/></marker></defs>
+<text x="20.0" y="26.0" font-size="13" fill="#e8ecf2" text-anchor="start" font-weight="bold" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">Catch mode: a knob does not write a value until it has reached it</text>
+<text x="20.0" y="64.0" font-size="12" fill="#e8ecf2" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">1  you open</text>
+<rect x="120.0" y="54.0" width="380.0" height="14.0" rx="4" fill="#1a2230" stroke="#3a465a" stroke-width="1.5"/>
+<rect x="120.0" y="54.0" width="235.6" height="14.0" rx="4" fill="#2a3447" stroke="none" stroke-width="0"/>
+<path d="M177.0,52 l-6,-10 l12,0 z" fill="#ffb020"/>
+<line x1="177.0" y1="54.0" x2="177.0" y2="68.0" stroke="#ffb020" stroke-width="2"/>
+<text x="516.0" y="65.0" font-size="11" fill="#8a93a3" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">value 62 %, knob at 15 %: the LED is dim</text>
+<text x="20.0" y="114.0" font-size="12" fill="#e8ecf2" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">2  you turn</text>
+<rect x="120.0" y="104.0" width="380.0" height="14.0" rx="4" fill="#1a2230" stroke="#3a465a" stroke-width="1.5"/>
+<rect x="120.0" y="104.0" width="235.6" height="14.0" rx="4" fill="#2a3447" stroke="none" stroke-width="0"/>
+<path d="M291.0,102 l-6,-10 l12,0 z" fill="#ffb020"/>
+<line x1="291.0" y1="104.0" x2="291.0" y2="118.0" stroke="#ffb020" stroke-width="2"/>
+<text x="516.0" y="115.0" font-size="11" fill="#8a93a3" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">nothing changes yet; a small arrow shows the way</text>
+<text x="20.0" y="164.0" font-size="12" fill="#e8ecf2" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">3  it meets</text>
+<rect x="120.0" y="154.0" width="380.0" height="14.0" rx="4" fill="#1a2230" stroke="#3a465a" stroke-width="1.5"/>
+<rect x="120.0" y="154.0" width="235.6" height="14.0" rx="4" fill="#2a6a4a" stroke="none" stroke-width="0"/>
+<path d="M355.6,152 l-6,-10 l12,0 z" fill="#38d27a"/>
+<text x="516.0" y="165.0" font-size="11" fill="#8a93a3" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">caught: the LED lights up</text>
+<text x="20.0" y="214.0" font-size="12" fill="#e8ecf2" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">4  from here</text>
+<rect x="120.0" y="204.0" width="380.0" height="14.0" rx="4" fill="#1a2230" stroke="#3a465a" stroke-width="1.5"/>
+<rect x="120.0" y="204.0" width="304.0" height="14.0" rx="4" fill="#2a6a4a" stroke="none" stroke-width="0"/>
+<path d="M424.0,202 l-6,-10 l12,0 z" fill="#38d27a"/>
+<text x="516.0" y="215.0" font-size="11" fill="#8a93a3" text-anchor="start" font-weight="normal" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">the knob drives the value</text>
+<path d="M0,0" /></svg>

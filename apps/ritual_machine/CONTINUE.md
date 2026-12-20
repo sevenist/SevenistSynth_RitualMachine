@@ -31,14 +31,9 @@ are the ADRs.
 - [ ] **Try on the board**: the header, the pages (catch marks and tiles readable? 8 a page?), the step keys and their LEDs,
   the F KEYS tab (from: user).
 - Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.
-- [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
-  - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
-  - `docs/nav_demo.html`: the behaviour as tried (`FACTORY`: the key assignments; `SOUNDS` / `KITS`: the pages).
-  - Proposed, not confirmed: the factory key assignments (pages on Mod+F1..F3, the kit's in PADS), 8 values a page (the knobs take the
-    half under the cursor), Mod+push to add a value.
-  - Open: Mod+Back (settings of the screen, built; or previous screen), what HWV1 gets (it cannot run this layout).
-  - Cost noted in the proposal: the view badge, title focus, cog focus and view selector go; UI.md 15.1 R4, R7, R9 rewritten, and the
-    header navigation's tests.
+- [x] **The navigation tried in the web demo, built into the app** (done 2026-12-19; ADR-064 to 066; UI.md 15 has the rules). It was
+  built from `docs/NAV_PROPOSAL.md` (the "Decided by the user" block) and `docs/nav_demo.html`. HWV1 keeps the old navigation,
+  without the jump slots.
 - **`apps/usb_keyboard`**: HWV2 as a USB keyboard, its LEDs set over serial, to try the UI in the demo without building the synth
   (its README). Built 2026-12-19 21:15; not reported yet whether the LEDs work on the board. It takes the synth's slot:
   `pwsh -File upload.ps1` puts the synth back. The online copy of the demo has the 16 keys and knobs, not the LEDs.

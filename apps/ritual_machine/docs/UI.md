@@ -1091,6 +1091,10 @@ Folded in on 2026-11-30 from the two plans that set them (`UX_REORGANIZATION.md`
 (home is the map, the sound is edited on the node pages), put the macros on K1..K4 (16 in 4 layers) and R1..R3 on the focused module:
 where a rule or a table below and ADR-052 differ, ADR-052 wins, and `tests/ui/test_fallbacks.c` is the reference for the fallbacks.
 
+**Two navigations since 2026-12-19.** HWV2 has the **sections** (`app->sections`; DESIGN.md ADR-064 to 066): SYNTH, PADS, PERFORM,
+with F1..F4 opening the section's screens. HWV1 and the simulator's panel board keep the view selector. A rule that differs says so
+("with the sections" / "without them"); the others hold for both.
+
 ### 15.1 The ruleset (hardware-agnostic)
 
 The UI speaks in **verbs**, never in controls; each board maps its controls to verbs (board table -> roles `controls.c` /
@@ -1099,17 +1103,29 @@ new screen or board that breaks a rule needs a written exception.
 
 **A. Structure**
 - **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the header and the tests.
-- **R2 Parallel sections**: Synth and Pads have the same view slots in the same order; a slot may be empty, never moved.
-- **R3 Three ways through one map**: step (rings), list (the map popup), jump (slots), all with the same grouping and names.
-- **R4 Three-action reach**: any screen within 3 actions of the section home, on the smallest board.
-- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, parameter numbers are appended, never renumbered (they are saved in `ui.cfg`).
+- **R2 Parallel sections**: Synth and Pads have the same slots in the same order; a slot may be empty, never moved. With the sections
+  the slots are F1..F4: map / grid, sound / FX, sequencer / steps, patterns / pattern settings. PERFORM has its own: macros,
+  joystick, sound page 1, kit page 1.
+- **R3 Ways through one map**: step (rings: the title's left / right), list (the menu's map popup), and with the sections direct
+  (F1..F4, Shift + F for the section, Mod + F for a quick page), all with the same grouping and names. (The jump slots went: ADR-066.)
+- **R4 Short reach**: without the sections, any screen within 3 actions of the section's home, on the smallest board. With them
+  (the factory map): a section's screen or a quick page is one gesture, another section's screen two, a SETUP screen goes through the
+  menu (Shift + Back, Setup >, the entry). **What F1..F4 open depends on the section alone**, never on what was visited before;
+  Shift + F returns to the screen that section was left on.
+- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, `pad_param_t`, `pseq_param_t`, parameter numbers are appended, never
+  renumbered (they are saved on the card).
 
 **B. Controls and verbs**
 - **R6 Verbs, not controls**: the UI never knows which control was used.
-- **R7 Smallest-board rule**: every verb reachable on Tier 0 (joystick + push + 4 function keys); higher tiers add speed, never features.
-- **R8 Stable vs contextual**: stable controls (Volume, macros, Play, notes, Shift, Mod, Menu, Back) never change meaning with the page;
-  contextual ones (Enc A, Enc B, joystick) always have their meaning shown on screen.
-- **R9 One meaning for push**: push = Enter (open, activate, latch), never a direction.
+- **R7 Smallest-board rule**: without the sections, every verb is reachable on Tier 0 (joystick + push + 4 function keys); higher
+  tiers add speed, never features. **The sections are the written exception**: they need F1..F4, B1..B3 and both encoders, and the
+  quick pages, the step layout and the F KEYS tab exist only there (the user's choice, 2026-12-19).
+- **R8 Stable vs contextual**: stable controls (Volume, Play, notes, Shift, Mod, Menu, Back) never change meaning with the page;
+  contextual ones (Enc A, Enc B, joystick) always have their meaning shown on screen. K1..K4 are the macros, except on a quick page,
+  where they play its values and the legend names them (ADR-065).
+- **R9 One meaning for push**: the joystick's and encoder B's push = Enter (open, activate, latch), never a direction; Mod + push
+  adds the value under the cursor to a quick page (sections). Encoder A's click is not an Enter: without the sections it goes to the
+  top; with them it is a key of the map, by default the 16 keys' layout (notes or pads / steps, ADR-066).
 - **R10 Back goes up, never destroys**: one level up per press; deleting is an explicit item or a hold with on-screen feedback.
 - **R11 Shift = same control, other job; Mod = user layer**: holding either previews its layer on the legend and the pot LEDs.
 - **R12 Catch only for absolute knobs.** (The plan's Relative mode for endless pots was not built: the user's answer Q8, Catch /
@@ -1117,13 +1133,14 @@ new screen or board that breaks a rule needs a written exception.
 - **R13 Declared fallbacks**: an absent control's verb falls back to one table of chords / key functions (15.2), not a workaround per feature.
 
 **C. Screen**
-- **R14 Fixed zones**: header, content, knob legend, toast.
+- **R14 Fixed zones**: header, content, knob legend, toast. With the sections the header starts with a line of tabs (what F1..F4 open,
+  the one on show filled), then the header with the section's badge; a screen without a header gets the tabs only.
 - **R15 The legend mirrors the hardware**: laid out like the board's knobs, from the board table's `px` / `py`.
 - **R16 One visible focus**; focus (frame) and latch (filled, `< >`) always look different.
 - **R17 The picture follows the focus.**
 - **R18 One monochrome vocabulary**: frame = focus, invert = latched / playing, dotted = modulation / probability, wedge = catch, "n/a" = disabled, "*" = pending.
 
-- **R24 One cog, in the header**: a screen's settings are behind the map's cog, after the view's badge and the page's number (a screen with no header: top left); going up reaches it before the badge (DESIGN.md ADR-063).
+- **R24 One cog, in the header**: a screen's settings are behind the map's cog, after the view's badge and the page's number (a screen with no header: top left); going up reaches it before the badge (DESIGN.md ADR-063). With the sections the badge takes no focus, and Mod + Back opens the cog.
 
 **D. Feedback**
 - **R19 LEDs speak roles**: one meaning per colour; red only for record and destructive; a hue per section (Enc A).
@@ -1147,7 +1164,23 @@ new screen or board that breaks a rule needs a written exception.
 first (Volume, Enc A / B, K1..K4, R1..R3; leftover pots become macro knobs); check every verb has a gesture or its fallback (15.2); a
 control with an LED takes its role colour.
 
-### 15.2 Verbs and their Tier 0 fallbacks
+### 15.2 The sections' controls (HWV2)
+
+| Control | Alone | With Shift (B2) | With Mod (B1) |
+| --- | --- | --- | --- |
+| F1..F4 | the section's screens | F1..F3: the section; F4: presets / sample files | F1..F3: quick pages (PADS: the kit's); F4: the key layout's next page |
+| B3 (Back) | up one level | the menu | the screen's settings |
+| Play | play / stop | Rec (the record list) | stop every latched note and pad |
+| Encoder A | step the focus; a quick page: the next page | (the Shift layer) | (the Mod layer) |
+| Encoder A click | the 16 keys' next layout | the previous one | (nothing) |
+| Encoder B | the value under the cursor | (the Shift layer) | (the Mod layer) |
+| Push (joystick, encoder B) | Enter | joystick: XY mode, or Reset on a latched value | add the value to a quick page |
+| K1..K4 | macros 1..4; a quick page: its four values | (the Shift layer) | (the Mod layer) |
+
+The F keys and encoder A's click are the factory map: the user changes it, for all sections or one (SETUP > F KEYS, `sections.cfg`).
+Shift + Back is not part of that map, so the menu and that screen stay reachable.
+
+### 15.2b Verbs and their Tier 0 fallbacks (without the sections)
 
 Every verb has its HWV1 gesture and a Tier 0 one; `tests/ui/test_fallbacks.c` walks them all with only the joystick, its push and the
 4 function keys (plus two note keys for a mapped Tap / BPM). As built 2026-10-30 (ADR-046 phase 5); the macro and learn rows predate

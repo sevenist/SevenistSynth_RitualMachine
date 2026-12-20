@@ -1855,7 +1855,7 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **No view selector** (my choice): the badge takes no focus, the tabs do its work. The title's and the cog's focus stay.
 - **Only on the HWV2 board map** (`app->sections`); HWV1 and the simulator are as before.
 
-**Consequences.** Every screen is 10 px shorter: a map that just fitted now scrolls to follow the cursor, long lists show a row less. PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern. UI.md 15.1 R4, R7, R9 still describe the old navigation, to be rewritten when step 3 is in. Sound and kit pages (step 2) and the key map editor (step 3) are not built: the user's layouts' F row and buttons are ignored meanwhile.
+**Consequences.** Every screen is 10 px shorter: a map that just fitted now scrolls to follow the cursor, long lists show a row less. PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern. UI.md 15.1 and 15.2 were rewritten for it on 2026-12-20. Sound and kit pages (step 2) and the key map editor (step 3) are not built: the user's layouts' F row and buttons are ignored meanwhile.
 
 ### ADR-065: Quick pages, three a sound and three a kit, played by K1..K4 (user choices of 2026-12-19; HWV2; step 2 of the new navigation)
 
@@ -1885,4 +1885,4 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 
 **Choices to confirm** (mine): PERFORM has no pads layout (the engine loads one instrument, and PERFORM's is the synth), and STEPS off by default there; a key put out loses the step's length, velocity and chance (the sequencer's Undo brings them back); the demo's "To a key" entry in the menu (assign the screen on show) is not built.
 
-**Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row. UI.md 15.1 R4, R7, R9 still describe the old navigation.
+**Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row.

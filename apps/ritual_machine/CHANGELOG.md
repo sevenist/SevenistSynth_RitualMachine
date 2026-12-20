@@ -2,6 +2,19 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: MIDI
+
+- **The wired MIDI IN and OUT work** (HWV2). Before plugging a 3.3 V sender into a rev A board, its MIDI IN needs the 220 Ohm resistor.
+- **In:** notes play the section on show and are recorded like the keys, with their velocity; pitch bend is 2 semitones each way; the mod
+  wheel plays macro 1. In Pads, notes 36 (C2) upwards are the pads from A1.
+- **Out:** the keys and the synth's sequencer on channel 1; every pad that starts on channel 10, note 36 upwards; the clock, with Start and
+  Stop, while the machine runs.
+- **SETUP > Machine > Clock: Int / Ext.** On Ext the tempo and the place come from MIDI IN, and its Start, Stop and Continue work Play.
+- Checked by the UI and engine tests and on HWV2 with bytes and a clock made on the board itself. **Nothing has been sent over the MIDI
+  sockets yet.**
+- **For developers**: `control/midi.h`, `hal/hal_midi.h`, `engine_synth_midi_*`, `audio_midi_*`, `app/app_midi.c`, the dev serial
+  command `midi`.
+
 ## 2026-12-20: performing with the effects
 
 - **Punch keys.** In Pads, click encoder A past CHROMA to **PUNCH** (`PU` in the header). The first three rows are the chains FXA, FXB,

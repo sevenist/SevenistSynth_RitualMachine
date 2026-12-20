@@ -225,7 +225,7 @@ void app_set_section(app_t *app, bool pads) {
     app->ui.latched = false; app->ui.view_sel = false;
     app->ui.seq_knob_key = 0;                               // (the sequencers' column knobs start over: another section's step is under them)
     for (int c = 0; c < CTL_COUNT; c++) {
-        if (app->in.held[c]) audio_note_off(app->in.held[c] - 1);
+        if (app->in.held[c]) { audio_note_off(app->in.held[c] - 1); audio_midi_send(MIDI_NOTE_OFF, app->in.held[c] - 1, 0); }
         app->in.held[c] = 0;
         app->in.latched[c] = false;
         app->in.pad_held[c] = 0;

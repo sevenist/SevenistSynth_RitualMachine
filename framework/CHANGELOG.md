@@ -2,6 +2,16 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: MIDI
+
+- **`control/midi.h`** (header only): a byte parser (running status, real-time bytes inside a message) and a follower of a received
+  clock (tempo, and the place in beats since Start).
+- **`hal/hal_midi.h`**, `boards/esp32/midi_esp32.cpp`: the wired port on UART1; nothing on a board without `PIN_MIDI_RX` (HWV2: 12 in,
+  11 out).
+- **Engine**: `sync_clock` (a tempo in thousandths of a BPM with a trim), `set_bend` (all sounding voices), `set_seq_note_sink` (the
+  synth sequencer's notes as they are played), `pads_take_started` (which pads started since asked last).
+- `T_TRACK` plays when the clock is within 0.5 % of its sample's tempo (it asked for the same number before).
+
 ## 2026-12-20: a switch for the punch keys
 
 - **`T_PUNCH`** (global, `modules/sampler_modules.h`): after an effect, inputs its dry and its wet (stereo each); passes the wet while

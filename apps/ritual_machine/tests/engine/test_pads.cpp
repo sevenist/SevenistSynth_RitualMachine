@@ -1233,3 +1233,32 @@ TEST(pads_sequencer_hits_have_a_pitch_and_a_queued_entry_brings_its_mutes) {
     engine_synth_pad_push(0);
     CHECK(power_at(window(a.run(0.05), 0.005), 880.0) > 1e5);
 }
+
+namespace {
+std::vector<uint8_t> g_pad_midi;
+void pad_midi_write(const uint8_t *b, int n) { g_pad_midi.insert(g_pad_midi.end(), b, b + n); }
+}  // namespace
+
+// MIDI out (ADR-070): a pad that starts goes out as a short note on channel 10 from note 36; one that came in by MIDI does not go back.
+TEST(pads_that_start_go_out_as_midi_notes_but_not_the_ones_that_came_in) {
+    PadsApp a;
+    a.add("tone", sine(440.0, 0.3));
+    a.pad(0, "tone").level = 100;
+    a.pad(2, "tone").level = 100;
+    a.build();
+    engine_synth_midi_port(pad_midi_write);
+    g_pad_midi.clear();
+    engine_synth_pad_push(2);
+    a.run(0.1);
+    CHECK_EQ(g_pad_midi.size(), 6u);
+    if (g_pad_midi.size() == 6u) {
+        CHECK(g_pad_midi[0] == 0x99 && g_pad_midi[1] == 38 && g_pad_midi[2] == 100);
+        CHECK(g_pad_midi[3] == 0x89 && g_pad_midi[4] == 38);
+    }
+    g_pad_midi.clear();
+    engine_synth_pad_hit(0, 15, true);
+    CHECK(rms(a.run(0.1).l) > 1000.0);                                        // it plays ...
+    CHECK(g_pad_midi.empty());                                                // ... and is not sent back
+    engine_synth_pad_hit(0, 0, false);
+    engine_synth_midi_port(nullptr);
+}

@@ -281,6 +281,7 @@ bool app_step(app_t *app, input_event_t e) {
 
     if (e.kind != IN_NONE) app_input_event(app, e, now);
     app_input_poll(app, now);
+    app_midi_poll(app);
     if (app->sections && e.kind != IN_NONE) app_sections_note(app);
     app_autosave(app, now);
     app_power_poll(app, now);

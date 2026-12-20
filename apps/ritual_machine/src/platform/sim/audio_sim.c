@@ -106,6 +106,14 @@ void audio_pads_build(const pads_t *p, const rack_t *r)          { audio_in_set(
 void audio_pad_set(int pad, const pad_t *p)                      { engine_synth_pad_set(pad, p); }
 void audio_pads_fx(const pads_t *p, const rack_t *r)             { engine_synth_pads_fx(p, r); }
 void audio_pads_punch(uint16_t off)                              { engine_synth_pads_punch(off); }
+void audio_midi_send(int status, int d1, int d2)  { engine_synth_midi_send(status, d1, d2); }
+bool audio_midi_take(midi_msg_t *m)               { return engine_synth_midi_take(m); }
+void audio_midi_clock_ext(bool on)                { engine_synth_midi_clock_ext(on); }
+int  audio_midi_mbpm(void)                        { return engine_synth_midi_mbpm(); }
+void audio_note_on_vel(int note, int velocity)    { engine_synth_note_vel(note, velocity); }
+void audio_bend(int pitch)                        { engine_synth_bend(pitch); }
+void audio_pad_hit(int pad, int level, bool on)   { engine_synth_pad_hit(pad, level, on); }
+void audio_midi_quiet(int pad)                    { engine_synth_midi_quiet(pad); }
 bool audio_capture_start(const char *n, int th, int bar, uint32_t lim) { return engine_synth_capture_start(n, th, bar, lim); }
 void audio_capture_stop(void)                                    { engine_synth_capture_stop(); }
 int  audio_capture_poll(uint32_t *f, uint32_t *d)                { return (int)engine_synth_capture_poll(f, d); }

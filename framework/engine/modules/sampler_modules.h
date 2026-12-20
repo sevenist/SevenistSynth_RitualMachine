@@ -23,7 +23,7 @@ enum { SMPR_SAMPLE, SMPR_INSTRUMENT, SMPR_TUNE, SMPR_ROOT, SMPR_LOOP, SMPR_REVER
 // Track (global, the Ritual Machine's backtrack, its ADR-067): no input, out 0. One sample that follows the clock instead of keys: a
 // run's beat 0 is the sample's start and it loops there again every `ticks`; built while the clock runs, it joins at the clock's place.
 //   sample   bank slot id (-1 = none)        ticks  the loop's length in 1/96 beats (0 = silent)
-//   mbpm     the sample's tempo in thousandths of a BPM: at another tempo it is silent
+//   mbpm     the sample's tempo in thousandths of a BPM: at another tempo (over half a percent off) it is silent
 //   gain     q15, live (0 = muted: it stays in place)
 // Its place is set from the clock at the start and again whenever the two are kTrackSlack frames apart (a file of another length, a
 // clock that was set); a change of the start is heard at the block's first sample.
@@ -60,6 +60,8 @@ constexpr int kPadVoices = 8;
 constexpr int kPadBuses = 4;                    // Dry, A, B, C
 constexpr int kPadCutMs = 5;                    // the fade of a restarted, choked or stolen pad
 enum PadMode : uint8_t { PADM_ONESHOT, PADM_GATE, PADM_TOGGLE };
+// The pads that started a voice since the last call (bit i = pad i), for MIDI OUT. [any thread]
+uint64_t pads_take_started();
 struct PadBlob {
     uint8_t pad = 0;                            // 0..kPadCount-1
     uint8_t bus = 0;                            // where it sounds: 0 Dry, 1 FXA, 2 FXB, 3 FXC

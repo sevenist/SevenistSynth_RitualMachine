@@ -31,7 +31,7 @@ static void set_preset(app_t *app, const char *name, bool clean) {
 // The sound was replaced as a whole: no note of the old one stays, the pages are made again, the engine gets the new one.
 static void sound_replaced(app_t *app, bool fresh) {
     for (int c = 0; c < CTL_COUNT; c++) {
-        if (app->in.held[c] && !in_pads(app)) audio_note_off(app->in.held[c] - 1);
+        if (app->in.held[c] && !in_pads(app)) { audio_note_off(app->in.held[c] - 1); audio_midi_send(MIDI_NOTE_OFF, app->in.held[c] - 1, 0); }
         app->in.held[c] = 0;
         app->in.latched[c] = false;
     }

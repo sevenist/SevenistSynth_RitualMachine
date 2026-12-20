@@ -292,6 +292,8 @@ void free_old_graph(Synth &s) {
 }
 
 void build(const rack_t *rack, const synth_params_t *params, bool patch);
+void midi_reset();                                        // (the MIDI section, further down)
+void midi_seq_note(void *, int note, int velocity127, bool on);
 
 }  // namespace
 
@@ -316,6 +318,8 @@ int engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_byt
     register_motion_module(s.eng.registry());
     register_osc_engines(s.eng.registry());
     register_mi_osc(s.eng.registry());
+    midi_reset();
+    s.eng.set_seq_note_sink(&midi_seq_note, nullptr);
     s.have_last = false;
     s.click = false;
     s.resident_bytes = 0;
@@ -906,7 +910,168 @@ int engine_synth_sample_onsets(int index, uint32_t *frames, uint16_t *strength, 
     return n;
 }
 
-void engine_synth_render(int16_t *stereo, int frames) { s_synth.host.render(stereo, frames); }
+/* ---------------- MIDI (ADR-070) ---------------- */
+
+}  // extern "C"
+namespace {
+
+constexpr int kMidiPadNote = 36;               // pad A1; the pads go up from it, on channel 10
+constexpr int kMidiPadCh = 9;
+constexpr int kMidiOffs = 16;
+
+// One writer, one reader (the audio thread and the control thread): full: the message is dropped.
+struct MidiRing {
+    static constexpr uint32_t N = 64;
+    midi_msg_t m[N];
+    std::atomic<uint32_t> head{0}, tail{0};
+    void push(const midi_msg_t &x) {
+        const uint32_t h = head.load(std::memory_order_relaxed);
+        if (h - tail.load(std::memory_order_acquire) >= N) return;
+        m[h % N] = x;
+        head.store(h + 1, std::memory_order_release);
+    }
+    bool pop(midi_msg_t &x) {
+        const uint32_t t = tail.load(std::memory_order_relaxed);
+        if (t == head.load(std::memory_order_acquire)) return false;
+        x = m[t % N];
+        tail.store(t + 1, std::memory_order_release);
+        return true;
+    }
+};
+
+struct Midi {
+    void (*write)(const uint8_t *, int) = nullptr;
+    midi_parser_t parser = {};                  // audio thread, as the follower and the clock's state
+    midi_follow_t follow = {};
+    uint32_t frames = 0;                        // rendered: the received clock's time
+    bool clock_run = false;                     // Start was sent
+    uint64_t ticks_sent = 0;
+    struct { uint8_t note; uint32_t at; bool on; } off[kMidiOffs] = {};      // the pads' notes to end
+    std::atomic<bool> ext{false};
+    std::atomic<int> mbpm{0};
+    std::atomic<uint64_t> quiet{0};
+    MidiRing in, out;
+};
+Midi s_midi;
+
+void midi_reset() {
+    Midi &m = s_midi;
+    m.parser = {}; m.follow = {}; m.frames = 0; m.clock_run = false; m.ticks_sent = 0;
+    for (auto &o : m.off) o.on = false;
+    m.ext.store(false); m.mbpm.store(0); m.quiet.store(0);
+    m.in.tail.store(m.in.head.load()); m.out.tail.store(m.out.head.load());
+}
+
+void midi_write3(uint8_t status, uint8_t d1, uint8_t d2) {
+    const uint8_t b[3] = {status, d1, d2};
+    if (s_midi.write) s_midi.write(b, status >= 0xF8 ? 1 : 3);
+}
+
+void midi_seq_note(void *, int note, int velocity127, bool on) {
+    if (note >= 0 && note <= 127) midi_write3(on ? MIDI_NOTE_ON : MIDI_NOTE_OFF, static_cast<uint8_t>(note), static_cast<uint8_t>(on ? velocity127 : 0));
+}
+
+// Before a block: the outside clock's tempo to the engine, and a little faster or slower until the positions meet.
+void midi_before() {
+    Midi &m = s_midi;
+    if (!m.ext.load(std::memory_order_relaxed)) return;
+    const uint32_t rate = static_cast<uint32_t>(engine_synth_sample_rate());
+    const int mbpm = midi_follow_mbpm(&m.follow, rate);
+    m.mbpm.store(mbpm, std::memory_order_relaxed);
+    if (!mbpm) return;
+    int32_t trim = 0;
+    uint64_t want = 0;
+    Engine &eng = s_synth.eng;
+    if (eng.transport_running() && midi_follow_beat(&m.follow, m.frames, rate, &want)) {
+        const int64_t apart = static_cast<int64_t>(want - eng.transport_beat());        // beats Q32; more than a beat: not the same start
+        if (apart > -(1ll << 32) && apart < (1ll << 32)) {
+            const int64_t ppm = (apart >> 16) * 500000 >> 16;                           // half a percent per hundredth of a beat ...
+            trim = static_cast<int32_t>(ppm > 100000 ? 100000 : ppm < -100000 ? -100000 : ppm);   // ... at most 10 %
+        }
+    }
+    eng.sync_clock(mbpm, trim);
+}
+
+// After a block: the clock out (24 ticks a beat while running, Start and Stop around it), what the app sends, the pads' notes.
+void midi_after(int frames) {
+    Midi &m = s_midi;
+    m.frames += static_cast<uint32_t>(frames);
+    Engine &eng = s_synth.eng;
+    const bool run = eng.transport_running();
+    if (run) {
+        const uint64_t want = ((eng.transport_beat() >> 8) * MIDI_PPQN >> 24) + 1;
+        if (!m.clock_run || want + 4 < m.ticks_sent) { midi_write3(MIDI_START, 0, 0); m.ticks_sent = 0; m.clock_run = true; }   // (a new start)
+        if (want > m.ticks_sent + 4) m.ticks_sent = want - 1;
+        while (m.ticks_sent < want) { midi_write3(MIDI_CLOCK, 0, 0); m.ticks_sent++; }
+    } else if (m.clock_run) {
+        midi_write3(MIDI_STOP, 0, 0);
+        m.clock_run = false;
+    }
+    midi_msg_t x;
+    while (m.out.pop(x)) midi_write3(static_cast<uint8_t>(x.status | x.ch), x.d1, x.d2);
+    for (auto &o : m.off)
+        if (o.on && static_cast<int32_t>(m.frames - o.at) >= 0) { midi_write3(MIDI_NOTE_OFF | kMidiPadCh, o.note, 0); o.on = false; }
+    const uint64_t started = pads_take_started();
+    if (!started) return;
+    const uint64_t send = started & ~m.quiet.fetch_and(~started);
+    for (int pad = 0; pad < PAD_COUNT && kMidiPadNote + pad <= 127; pad++) {
+        if (!(send >> pad & 1)) continue;
+        const uint8_t note = static_cast<uint8_t>(kMidiPadNote + pad);
+        int k = 0;
+        while (k < kMidiOffs - 1 && m.off[k].on && m.off[k].note != note) k++;
+        if (m.off[k].on) midi_write3(MIDI_NOTE_OFF | kMidiPadCh, m.off[k].note, 0);
+        midi_write3(MIDI_NOTE_ON | kMidiPadCh, note, 100);
+        m.off[k] = {note, m.frames + static_cast<uint32_t>(engine_synth_sample_rate() / 50), true};      // a trigger: 20 ms
+    }
+}
+
+}  // namespace
+extern "C" {
+
+void engine_synth_midi_port(void (*write)(const uint8_t *, int)) { s_midi.write = write; }
+
+void engine_synth_midi_byte(uint8_t byte) {
+    Midi &m = s_midi;
+    midi_msg_t x;
+    if (!midi_parse(&m.parser, byte, &x)) return;
+    const bool ext = m.ext.load(std::memory_order_relaxed);
+    switch (x.status) {
+        case MIDI_CLOCK:    if (ext) midi_follow_tick(&m.follow, m.frames, static_cast<uint32_t>(engine_synth_sample_rate())); return;
+        case MIDI_START:    if (!ext) return; midi_follow_start(&m.follow); break;
+        case MIDI_CONTINUE: if (!ext) return; midi_follow_continue(&m.follow); break;
+        case MIDI_STOP:     if (!ext) return; midi_follow_stop(&m.follow); break;
+        case MIDI_NOTE_ON: case MIDI_NOTE_OFF: case MIDI_CC: case MIDI_BEND: break;
+        default: return;
+    }
+    m.in.push(x);
+}
+
+void engine_synth_midi_send(uint8_t status, uint8_t d1, uint8_t d2) {
+    s_midi.out.push({static_cast<uint8_t>(status & 0xF0), static_cast<uint8_t>(status & 0x0F), d1, d2});
+}
+bool engine_synth_midi_take(midi_msg_t *m) { return s_midi.in.pop(*m); }
+void engine_synth_midi_clock_ext(bool on) {
+    s_midi.ext.store(on);
+    if (!on) s_midi.mbpm.store(0);
+}
+int  engine_synth_midi_mbpm(void) { return s_midi.mbpm.load(std::memory_order_relaxed); }
+void engine_synth_midi_quiet(int pad) { if (pad >= 0 && pad < PAD_COUNT) s_midi.quiet.fetch_or(1ull << pad); }
+void engine_synth_note_vel(int note, int velocity127) { if (ready()) s_synth.eng.note_on(note, velocity127); }
+void engine_synth_bend(int pitch) { if (ready()) s_synth.eng.set_bend(pitch); }
+void engine_synth_pad_hit(int pad, int level, bool on) {
+    if (!ready() || !s_synth.pads_mode || pad < 0 || pad >= PAD_COUNT) return;
+    const PadSeqEvent e{static_cast<uint8_t>(pad), static_cast<uint8_t>(level < 0 ? 0 : level > 15 ? 15 : level),
+                        static_cast<uint8_t>(on ? PADSEQ_PUSH : PADSEQ_RELEASE), 0};
+    if (on) engine_synth_midi_quiet(pad);
+    std::lock_guard<std::mutex> lk(s_synth.mx);
+    s_synth.eng.set_blob(RP_PADS, &e, sizeof e);
+}
+
+void engine_synth_render(int16_t *stereo, int frames) {
+    if (ready()) midi_before();
+    s_synth.host.render(stereo, frames);
+    if (ready()) midi_after(frames);
+}
 void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }
 int engine_synth_input_peak(void) { return sc::audio_in_peak(); }
 

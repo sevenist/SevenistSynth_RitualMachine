@@ -115,6 +115,10 @@
 #define PIN_I2S_DIN   34   // the codec's ASDOUT: the audio input (hal/hal_audio_in.h)
 #define HW_I2S_PHILIPS 1   // the codec is set to Philips I2S
 #define PIN_SPK_SD    35   // LM4871 shutdown (HIGH = shut down, LOW = on), through 10 k
+// The wired MIDI (midi.kicad_sch): IN through the 6N137, OUT through 33 / 10 ohm. Rev A needs a 220 ohm resistor on MIDI IN (REV-B-NOTES.md,
+// bodge 2) before a 3.3 V sender is plugged in.
+#define PIN_MIDI_RX   12
+#define PIN_MIDI_TX   11
 #define HW_SPK_OWN_CHANNEL 0   // the speaker plays LOUT1, the headphones' left channel too: no level of its own, only on / off
 
 // The screen on CN7 (GMT177-10, 1.77" 128 x 160 TFT, ST7735S family) on SPI. CS and reset have no GPIO on rev A: solder jumpers tie CS to

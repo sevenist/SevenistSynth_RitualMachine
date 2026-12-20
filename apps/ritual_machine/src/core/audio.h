@@ -1,6 +1,7 @@
 #pragma once
 // HAL: audio output + synth engine. Implemented once per platform.
 
+#include "control/midi.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "core/pad_seq.h"
@@ -88,6 +89,17 @@ void     audio_pads_fx(const pads_t *pads, const rack_t *rack);   // the FX chai
 // so over changes of the chains until the next call. Live: no reload.
 void     audio_pads_punch(uint16_t off);
 void     audio_pad_push(int pad);
+
+// MIDI, the wired IN and OUT (ADR-070; control/midi.h). The engine sends the clock and what the sequencers and the pads play; the app
+// sends the keys' notes and takes what comes in.
+void audio_midi_send(int status, int d1, int d2);       // a message out (status with its channel)
+bool audio_midi_take(midi_msg_t *m);                    // one received: notes, controllers, bend; Start / Continue / Stop on the outside clock
+void audio_midi_clock_ext(bool on);                     // the tempo and the place come from the received clock
+int  audio_midi_mbpm(void);                             // that clock's tempo in thousandths of a BPM, 0: none
+void audio_note_on_vel(int note, int velocity);         // as audio_note_on, at a velocity 1..127
+void audio_bend(int pitch);                             // the synth's pitch bend, 1/256 semitone
+void audio_pad_hit(int pad, int level, bool on);        // a pad from MIDI: its level 0..15, on false lets it go; not sent back out
+void audio_midi_quiet(int pad);                         // the next start of this pad came in by MIDI: not sent back out
 void     audio_pad_release(int pad);
 // The pad played as a note (chromatic mode): `semitones` over its tune; on false lets that note go (a one-shot plays on).
 void     audio_pad_note(int pad, int semitones, bool on);

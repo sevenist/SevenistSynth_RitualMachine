@@ -256,8 +256,9 @@ bool audio_seq_where(int *step, int *frac, uint32_t *count) {
 }
 void audio_set_metronome(bool on) { ui_stub_metronome = on; }
 bool audio_transport(int *bar, int *beat, int *frac) { *bar = 1; *beat = 1; *frac = 0; return ui_stub_clock_run != 0; }
-void audio_note_on(int n) { (void)n; }
-void audio_note_off(int n) { (void)n; }
+int ui_stub_note = -1, ui_stub_note_ons, ui_stub_note_off_last = -1;
+void audio_note_on(int n) { ui_stub_note = n; ui_stub_note_ons++; }
+void audio_note_off(int n) { ui_stub_note_off_last = n; }
 // The Pads section: what the app asked for, for the UI tests (pushes / releases / stops counted; a pushed pad "plays" until released or
 // stopped, so the grid and the LEDs have something to show).
 int ui_stub_pads_builds, ui_stub_pad_sets, ui_stub_pad_pushes, ui_stub_pad_releases, ui_stub_pads_stops, ui_stub_last_pad = -1;
@@ -265,6 +266,29 @@ static uint64_t stub_playing;
 void audio_pads_build(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub_pads_builds++; stub_playing = 0; }
 void audio_pad_set(int pad, const pad_t *p) { (void)pad; (void)p; ui_stub_pad_sets++; }
 int ui_stub_pads_fx, ui_stub_punch;
+// MIDI: what a test puts in the queue comes to the app; what the app sends is kept.
+static midi_msg_t stub_midi_in[64];
+static int stub_midi_n, stub_midi_at;
+void ui_stub_midi_in(int status, int d1, int d2) {
+    if (stub_midi_n < 64) stub_midi_in[stub_midi_n++] = (midi_msg_t){(uint8_t)(status >= 0xF0 ? status : status & 0xF0), (uint8_t)(status & 0x0F), (uint8_t)d1, (uint8_t)d2};
+}
+uint8_t ui_stub_midi_out[64][3];
+int ui_stub_midi_outs, ui_stub_midi_ext, ui_stub_midi_mbpm, ui_stub_bend, ui_stub_vel, ui_stub_hit_pad = -1, ui_stub_hit_level, ui_stub_hits, ui_stub_quiet = -1;
+void audio_midi_send(int status, int d1, int d2) {
+    uint8_t *m = ui_stub_midi_out[ui_stub_midi_outs++ % 64];
+    m[0] = (uint8_t)status; m[1] = (uint8_t)d1; m[2] = (uint8_t)d2;
+}
+bool audio_midi_take(midi_msg_t *m) {
+    if (stub_midi_at >= stub_midi_n) { stub_midi_at = stub_midi_n = 0; return false; }
+    *m = stub_midi_in[stub_midi_at++];
+    return true;
+}
+void audio_midi_clock_ext(bool on) { ui_stub_midi_ext = on; }
+int  audio_midi_mbpm(void) { return ui_stub_midi_ext ? ui_stub_midi_mbpm : 0; }
+void audio_note_on_vel(int note, int velocity) { audio_note_on(note); ui_stub_vel = velocity; }
+void audio_bend(int pitch) { ui_stub_bend = pitch; }
+void audio_pad_hit(int pad, int level, bool on) { if (on) { ui_stub_hit_pad = pad; ui_stub_hit_level = level; ui_stub_hits++; } }
+void audio_midi_quiet(int pad) { ui_stub_quiet = pad; }
 void audio_pads_punch(uint16_t off) { ui_stub_punch = off; }
 void audio_pads_fx(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub_pads_fx++; }
 void audio_pad_push(int pad) { ui_stub_pad_pushes++; ui_stub_last_pad = pad; if (pad >= 0 && pad < 64) stub_playing |= 1ull << pad; }

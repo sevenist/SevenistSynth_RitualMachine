@@ -185,6 +185,7 @@ bool app_song_leave_ready(app_t *app);                              // the Pads 
 // app_clean.c: Clean up (ADR-068), the old sample versions nothing uses.
 void app_clean_start(app_t *app);                                   // looks (at the next steps), then asks
 void app_clean_poll(app_t *app);
+void app_midi_poll(app_t *app);                                      // every step: what came in on MIDI IN, the outside clock (app_midi.c)
 void app_song_path(const app_t *app, const char *file, char *out, int n);
 extern char app_pads_path[], app_fx_path[], app_tempo_path[];       // the loaded song's pads.cfg, padsfx.cfg, tempo.cfg
 extern const persist_def_t app_song_keep;                           // KEEP_SONG: song.cfg, which one is loaded

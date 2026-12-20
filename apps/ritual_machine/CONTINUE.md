@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 to 8 are built.** Next for Claude: **step 9**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 9 are built.** Next for Claude: **step 10**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -58,8 +58,9 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
   the kit's quick pages (K1..K4 on the punch screen), the routing under the FX screen's header with links between the chains. On HWV2:
   screenshots, a reverb's tail measured gone and back, a value turned from the punch screen. **Not heard.** To try by ear and hand
   (from: user): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
-- [ ] **9. M: MIDI** (ADR-070): the wired IN and OUT, clock in and out, notes in and out. Rev A needs the 220 Ohm resistor on MIDI IN.
-  It can move earlier.
+- [x] **9. M: MIDI** (ADR-070; 2026-12-20; 471 UI, 215 engine, 249 library tests): wired notes and clock in and out, SETUP > Machine >
+  Clock. On HWV2 with bytes injected on the board only. **Nothing sent through the sockets, not heard.** To try (from: user): the 220 Ohm
+  resistor on MIDI IN first (rev A), then a keyboard in, a drum machine or DAW on the clock both ways, the choices in ADR-070.
 - [ ] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069).
 - [ ] **11. M: pie menus** (ADR-071): action menus only, 8 directions; try the joystick's diagonals on the board.
 

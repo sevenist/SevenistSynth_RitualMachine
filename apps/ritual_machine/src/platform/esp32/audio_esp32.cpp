@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include "core/audio.h"
+#include "hal/hal_midi.h"
 #include "hal/hal_audio_in.h"
 #include "hal/hal_audio_out.h"
 #include "hal/hal_mem.h"
@@ -57,10 +58,46 @@ void capture(const int16_t *stereo, int frames) {
     g_cap_n.store(n, std::memory_order_release);
     if (n >= want) g_cap_want.store(0, std::memory_order_release);
 }
+
+// Dev MIDI (serial "midi"): bytes as if they had come in on MIDI IN, a clock of the board's own at a given tempo, and what went out
+// (the clock's ticks counted, the last other messages kept), with or without anything wired to the port.
+uint8_t g_midi_in[64];
+std::atomic<int> g_midi_in_n{0}, g_midi_clock_bpm{0};
+uint32_t g_midi_clock_acc = 0;
+uint8_t g_midi_out[16][3];
+std::atomic<uint32_t> g_midi_outs{0}, g_midi_ticks{0};
+void midi_write(const uint8_t *b, int n) {
+    if (b[0] == MIDI_CLOCK) g_midi_ticks.fetch_add(1, std::memory_order_relaxed);
+    else {
+        uint8_t *m = g_midi_out[g_midi_outs.load(std::memory_order_relaxed) % 16];
+        for (int i = 0; i < 3; i++) m[i] = i < n ? b[i] : 0;
+        g_midi_outs.fetch_add(1, std::memory_order_release);
+    }
+    midi_port_write(b, n);
+}
+void midi_dev_in(int frames) {
+    if (const int n = g_midi_in_n.load(std::memory_order_acquire)) {
+        for (int i = 0; i < n; i++) engine_synth_midi_byte(g_midi_in[i]);
+        g_midi_in_n.store(0, std::memory_order_release);
+    }
+    if (const int bpm = g_midi_clock_bpm.load(std::memory_order_relaxed)) {       // 24 ticks a beat
+        const uint32_t per = static_cast<uint32_t>(engine_synth_sample_rate()) * 60u;
+        g_midi_clock_acc += static_cast<uint32_t>(frames) * static_cast<uint32_t>(bpm) * 24u;
+        while (g_midi_clock_acc >= per) { g_midi_clock_acc -= per; engine_synth_midi_byte(MIDI_CLOCK); }
+    }
+}
 #endif
 
 // What the board's audio task calls for every buffer.
 void render(int16_t *buf, int frames) {
+    uint8_t midi[32];                                        // what came in since the last block (ADR-070)
+    for (int n; (n = midi_port_read(midi, sizeof midi)) > 0;) {
+        for (int i = 0; i < n; i++) engine_synth_midi_byte(midi[i]);
+        if (n < static_cast<int>(sizeof midi)) break;
+    }
+#ifdef DEV_SERIAL_CMD
+    midi_dev_in(frames);
+#endif
 #ifdef DEV_PERF_STREAM
     perf_render_begin();
     engine_synth_render(buf, frames);
@@ -185,6 +222,12 @@ extern "C" void audio_init(void) {
 #ifdef HWV1_DEBUG_AUDIO
     audio_out_set_report(report);
 #endif
+#ifdef DEV_SERIAL_CMD
+    midi_port_open();
+    engine_synth_midi_port(midi_write);
+#else
+    if (midi_port_open()) engine_synth_midi_port(midi_port_write);
+#endif
     if (!audio_out_start(render, engine_synth_sample_rate())) { Serial.println("[AUDIO] the output did not start"); return; }
 #ifdef DEV_PERF_STREAM
     PerfSource perf;
@@ -197,6 +240,23 @@ extern "C" void audio_init(void) {
 }
 
 #ifdef DEV_SERIAL_CMD
+// Serial "midi" (UI loop, core 0).
+extern "C" void audio_dev_midi_in(const uint8_t *b, int n) {
+    const uint32_t t0 = millis();
+    while (g_midi_in_n.load(std::memory_order_acquire) && millis() - t0 < 100) delay(1);      // (the last ones not taken yet)
+    if (n > static_cast<int>(sizeof g_midi_in)) n = sizeof g_midi_in;
+    memcpy(g_midi_in, b, n);
+    g_midi_in_n.store(n, std::memory_order_release);
+}
+extern "C" void audio_dev_midi_clock(int bpm) { g_midi_clock_bpm.store(bpm < 0 ? 0 : bpm > 400 ? 400 : bpm); }
+extern "C" void audio_dev_midi_report(void) {
+    const uint32_t outs = g_midi_outs.load(std::memory_order_acquire);
+    Serial.printf("[CMD] midi: clock out %u ticks, %u messages, received clock %.1f BPM, last:", (unsigned)g_midi_ticks.load(), (unsigned)outs,
+                  engine_synth_midi_mbpm() / 1000.0);
+    for (uint32_t i = outs > 12 ? outs - 12 : 0; i < outs; i++) Serial.printf(" %02X %02X %02X,", g_midi_out[i % 16][0], g_midi_out[i % 16][1], g_midi_out[i % 16][2]);
+    Serial.println();
+}
+
 // Serial "dump N" (UI loop, core 0): waits for the audio task to capture N samples (at most 16384, PSRAM) and prints them, 32 per "[DUMP]" line.
 extern "C" void audio_dev_dump(int n) {
     if (n < 1) n = 1;
@@ -298,6 +358,14 @@ extern "C" void audio_pads_build(const pads_t *p, const rack_t *r)          { ap
 extern "C" void audio_pad_set(int pad, const pad_t *p)                      { engine_synth_pad_set(pad, p); }
 extern "C" void audio_pads_fx(const pads_t *p, const rack_t *r)             { engine_synth_pads_fx(p, r); }
 extern "C" void audio_pads_punch(uint16_t off)                              { engine_synth_pads_punch(off); }
+extern "C" void audio_midi_send(int status, int d1, int d2)  { engine_synth_midi_send(status, d1, d2); }
+extern "C" bool audio_midi_take(midi_msg_t *m)               { return engine_synth_midi_take(m); }
+extern "C" void audio_midi_clock_ext(bool on)                { engine_synth_midi_clock_ext(on); }
+extern "C" int  audio_midi_mbpm(void)                        { return engine_synth_midi_mbpm(); }
+extern "C" void audio_note_on_vel(int note, int velocity)    { engine_synth_note_vel(note, velocity); }
+extern "C" void audio_bend(int pitch)                        { engine_synth_bend(pitch); }
+extern "C" void audio_pad_hit(int pad, int level, bool on)   { engine_synth_pad_hit(pad, level, on); }
+extern "C" void audio_midi_quiet(int pad)                    { engine_synth_midi_quiet(pad); }
 extern "C" bool audio_capture_start(const char *n, int th, int bar, uint32_t lim) { return engine_synth_capture_start(n, th, bar, lim); }
 extern "C" void audio_capture_stop(void)                                    { engine_synth_capture_stop(); }
 extern "C" int  audio_capture_poll(uint32_t *f, uint32_t *d)                { return (int)engine_synth_capture_poll(f, d); }

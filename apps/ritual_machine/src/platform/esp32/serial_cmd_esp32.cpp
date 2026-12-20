@@ -43,6 +43,9 @@ void display_esp32_setup_again(bool reset);
 #endif
 
 extern "C" void audio_dev_dump(int n);
+extern "C" void audio_dev_midi_in(const uint8_t *b, int n);
+extern "C" void audio_dev_midi_clock(int bpm);
+extern "C" void audio_dev_midi_report(void);
 #ifdef DEV_PERF_STREAM
 extern "C" uint64_t g_draw_cycles[4];                              // app.c: the parts of the frames drawn since the last report
 extern "C" uint32_t g_draw_frames;
@@ -302,6 +305,22 @@ void run(char *line) {
     if (!strcmp(line, "nosave")) {                        // nosave 1|0: the settings files are not written to the card (a test's pads and sounds stay in RAM; a restart reads the card's back)
         if (arg) card_task_dev_readonly(v != 0);
         Serial.printf("[CMD] nosave %d\n", card_task_dev_is_readonly() ? 1 : 0);
+        return;
+    }
+    if (!strcmp(line, "midi")) {                          // midi HH HH ..: bytes as from MIDI IN; midi clock N: a received clock at N BPM (0 stops); alone: what went out
+        if (arg && !strncmp(arg, "clock ", 6)) audio_dev_midi_clock(atoi(arg + 6));
+        else if (arg) {
+            uint8_t b[64];
+            int n = 0;
+            for (char *p = arg, *end; n < 64; p = end) {
+                const long x = strtol(p, &end, 16);
+                if (end == p) break;
+                b[n++] = static_cast<uint8_t>(x);
+            }
+            audio_dev_midi_in(b, n);
+        }
+        delay(30);
+        audio_dev_midi_report();
         return;
     }
     if (!strcmp(line, "on")) { note_on(v); Serial.printf("[CMD] on %d\n", v); return; }

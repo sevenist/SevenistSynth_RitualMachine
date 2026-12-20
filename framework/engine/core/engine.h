@@ -53,6 +53,13 @@ public:
     bool set_blob(int node_id, const void *data, size_t bytes);   // structured settings, at most kCmdBlobMax bytes
     // [CONTROL] the machine clock: tempo (20..400 BPM), running (stopped -> running starts at beat 0), the metronome click (beat 1 higher).
     bool set_transport(int bpm, bool running, bool click);
+    // [AUDIO] the tempo of an outside clock (MIDI), before a render(): `mbpm` in thousandths of a BPM as modules see it, `trim_ppm` how much
+    // faster the position really moves (to catch up with the clock's place; negative: slower). Running and the place stay.
+    void sync_clock(int mbpm, int32_t trim_ppm);
+    // [CONTROL] a bend of the voices' pitch, in 1/256 semitone (MIDI pitch bend); a voice that reads its pitch once, at its start, keeps it.
+    bool set_bend(int32_t pitch);
+    // [INIT] the step sequencer's notes as it plays them (on the audio thread): for MIDI OUT.
+    void set_seq_note_sink(void (*fn)(void *ctx, int note, int velocity127, bool on), void *ctx) { sink_ = fn; sink_ctx_ = ctx; }
     uint64_t transport_beat() const { return tr_beat_.load(std::memory_order_relaxed); }    // [any thread] the position, beats Q32
     bool transport_running() const { return tr_run_.load(std::memory_order_relaxed); }
     // [CONTROL] the step sequencer (sequencer.h): it plays its pattern on the machine clock and its notes go to the voices like played
@@ -189,6 +196,9 @@ private:
     uint64_t dyn_fast_ = ~0ull;                         // ADR-050: the Rate::Dynamic nodes (bit = node index) whose last block was fast
     std::atomic<uint64_t> time_{0};
     Transport tr_;                                      // audio thread
+    int32_t bend_ = 0;                                  // audio thread: set_bend
+    void (*sink_)(void *, int, int, bool) = nullptr;
+    void *sink_ctx_ = nullptr;
     bool hosted_ = false;                               // play_clock() was called
     bool click_on_ = false;
     uint32_t click_ph_ = 0, click_inc_ = 0;             // the metronome click: a sine burst ...

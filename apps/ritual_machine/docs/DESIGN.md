@@ -2046,7 +2046,7 @@ a full sample's Apply says "Version history is full" until Clean up frees room.
 
 **Consequences.** Glide exists only on a one-voice sound (ADR-041 decision 10). No engine work for a mono line on a poly sound.
 
-### ADR-070: MIDI over the wired IN and OUT first, USB later (user choices of 2026-12-20; not built)
+### ADR-070: MIDI over the wired IN and OUT first, USB later (user choices of 2026-12-20; built)
 
 **Context.** HWV2 has MIDI IN on GP12 (through a 6N137) and MIDI OUT on GP11; the firmware drives neither. The USB device stack takes
 23 KB of static internal RAM (measured for the card reader: the synth's link failed by 10 KB).
@@ -2059,6 +2059,23 @@ a full sample's Apply says "Version history is full" until Clean up frees room.
   sequencer. MIDI learn onto the knobs comes later.
 
 **Consequences.** Rev A boards need the 220 Ω resistor on MIDI IN (REV-B-NOTES.md, bodge 2) before a 3.3 V sender is plugged in.
+
+**Built** (2026-12-20, build order step 9). The port is UART1 (`boards/esp32/midi_esp32.cpp`, HWV2's pins 12 and 11), read on the audio
+thread once a block. The engine side (`engine_synth.cpp`, "MIDI") makes the clock out, the sequencer's and the pads' notes, and follows
+the received clock (`control/midi.h`: its tempo over two beats, its place counted from Start; the engine's tempo is pulled by at most
+10 % until the two meet). Incoming notes and controllers go to the app (`app/app_midi.c`), which plays and records them as it does the
+keys'. Checked on the desktop and on HWV2 with bytes and a clock injected on the board (95 and 140 BPM followed; 140.3 measured out over
+30 s). **Not checked through the sockets**: no MIDI gear has been connected.
+
+**Chosen by me, to confirm:**
+- The keys and the synth sequencer go out on channel 1; in the synth, notes on any channel come in.
+- The pads go out on channel 10, pad A1 = note 36, as 20 ms triggers at velocity 100. In Pads, notes 36 upwards on any channel are the pads.
+- A pad played by MIDI sounds as long as the note is held (a toggle pad too), at 16 levels of velocity, and is not sent back out.
+- The mod wheel plays macro 1; bend is 2 semitones each way.
+- Clock out only while the machine runs, with Start before and Stop after.
+- On the outside clock the machine takes up its place only within a beat of it (after Start it is); a Start missed leaves the tempo
+  right and the bar wherever it was.
+- The tempo shown and saved is the received one rounded to a whole BPM. A backtrack within 0.5 % of it still plays.
 
 ### ADR-071: Action menus are pie menus (user choices of 2026-12-20; not built)
 

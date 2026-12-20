@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include "engine/dsp/block.h"
 #include "engine/dsp/interp.h"
@@ -402,7 +403,7 @@ public:
         const int n = ctx.frames;
         const Transport *t = ctx.transport;
         const SampleSlot *sl = bank_ && slot_ >= 0 ? bank_->slot(slot_) : nullptr;
-        if (!smp_ || !t || !t->running || !t->inc_q32 || ticks_ <= 0 || mbpm_ != t->mbpm || !sl || sl->state != SLOT_READY) {
+        if (!smp_ || !t || !t->running || !t->inc_q32 || ticks_ <= 0 || std::abs(mbpm_ - t->mbpm) > mbpm_ / 200 || !sl || sl->state != SLOT_READY) {
             if (smp_ && smp_->playing()) smp_->halt();
             block_clear(p.out[0], n);
             return;
@@ -536,6 +537,7 @@ private:
 /* ------------------------------------------------------------------ Pads */
 
 std::atomic<uint64_t> g_pads_playing{0};
+std::atomic<uint64_t> g_pads_started{0};      // bits set as voices start, taken by pads_take_started
 std::atomic<int32_t> g_pads_pos[kPadCount];                                  // frame + 1 of each pad's sound, 0 = none
 
 class Pads : public Module {
@@ -806,6 +808,7 @@ private:
         v->lvl = (level < 0 ? 1 : (level > 15 ? 16 : level + 1)) * 2048;
         v->gl = muted(pad) ? 0 : (b.gain_l * v->lvl) >> 15;
         v->gr = muted(pad) ? 0 : (b.gain_r * v->lvl) >> 15;
+        if (!muted(pad)) g_pads_started.fetch_or(1ull << pad, std::memory_order_relaxed);
         v->vs.note = 60; v->vs.velocity = 32767; v->vs.gate = true; v->vs.active = true;
     }
 
@@ -860,6 +863,9 @@ ModuleType type_of() { return module_type_of<T>(); }
 }  // namespace
 
 uint64_t pads_playing() { return g_pads_playing.load(std::memory_order_relaxed); }
+uint64_t pads_take_started() {
+    return g_pads_started.load(std::memory_order_relaxed) ? g_pads_started.exchange(0, std::memory_order_relaxed) : 0;
+}
 int32_t pads_position(int pad) { return pad >= 0 && pad < kPadCount ? g_pads_pos[pad].load(std::memory_order_relaxed) - 1 : -1; }
 
 void register_sampler_modules(Registry &r) {

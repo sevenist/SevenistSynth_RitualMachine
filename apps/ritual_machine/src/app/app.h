@@ -42,6 +42,8 @@ typedef struct {
     uint16_t     punch_key[CTL_COUNT];  // the punch layout: what a held key turned over in app->punch (0 = none) ...
     uint32_t     punch_ms[CTL_COUNT];   // ... and when it was pushed: held PUNCH_HOLD_MS, its release turns it back
     bool         pad_select, pad_mute;  // the Pads section's Select / Mute keys are held
+    uint64_t     midi_note[2];          // the synth notes MIDI IN holds (a bit a note): their note off goes to the synth, whatever section is on show by then
+    uint64_t     midi_pad;              // ... and the pads it holds
 } input_state_t;
 
 // A processing of a pad's sample in progress (the EDIT page, a Grid chop that pads): rendered by the card thread, then found in the

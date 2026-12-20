@@ -73,6 +73,7 @@ bool Engine::init(Memory mem, int nvoices) {
     pseq_node_ = -1;
     pseq_routed_ = false;
     hosted_ = false;
+    bend_ = 0;
     tr_ = Transport{};                          // the clock stopped at beat 0: an engine started again starts its run on the one
     click_on_ = false;
     click_env_ = 0;
@@ -337,6 +338,12 @@ bool Engine::set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_v
     return cmd_.push(c);
 }
 
+bool Engine::set_bend(int32_t pitch) {
+    Command c;
+    c.type = Cmd::Bend; c.value = pitch;
+    return cmd_.push(c);
+}
+
 bool Engine::preview(int slot) {
     if (!preview_.load(std::memory_order_acquire)) {
         if (slot < 0 || !mem_.bank || !mem_.fast) return false;
@@ -481,6 +488,11 @@ void Engine::set_clock(bool running, int mbpm) {
     tr_.inc_q32 = (static_cast<uint64_t>(mbpm) << 32) / (60000ull * static_cast<uint64_t>(kSampleRate));
 }
 
+void Engine::sync_clock(int mbpm, int32_t trim_ppm) {
+    set_clock(tr_.running, mbpm < 1000 ? 1000 : mbpm > 1000000 ? 1000000 : mbpm);
+    tr_.inc_q32 = static_cast<uint64_t>(static_cast<int64_t>(tr_.inc_q32) + static_cast<int64_t>(tr_.inc_q32) * trim_ppm / 1000000);
+}
+
 void Engine::apply(const Command &c) {
     switch (c.type) {
     case Cmd::Transport:
@@ -489,6 +501,7 @@ void Engine::apply(const Command &c) {
         click_on_ = c.idx != 0;
         if (!click_on_) click_env_ = 0;
         break;
+    case Cmd::Bend: bend_ = c.value; break;
     case Cmd::Preview: {
         Module *m = preview_.load(std::memory_order_acquire);
         if (!m) break;
@@ -787,7 +800,10 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     {                                                                            // the step sequencer: its notes of this block, like played ones
         SeqEvent ev[kSeqEvents];
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);
-        for (int i = 0; i < n; i++) { if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note); }
+        for (int i = 0; i < n; i++) {
+            if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note);
+            if (sink_) sink_(sink_ctx_, ev[i].note, ev[i].vel, ev[i].on);
+        }
         seq_step_.store(seq_.step(), std::memory_order_relaxed);
         seq_nodes_.store(seq_.nodes(), std::memory_order_relaxed);
         seq_taken_.store(seq_.taken(), std::memory_order_relaxed);
@@ -890,7 +906,10 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
                 if (pl->node_scope[n] == Scope::Voice && pl->inst(n, v)) pl->inst(n, v)->reset();
         }
         ctx.voice = &vs;
+        const int32_t bend = bend_;                                      // (the voice's own pitch is kept without it)
+        vs.pitch += bend;
         run_tap(pl, pl->n_pre, pl->n_voice, v, ctx);
+        vs.pitch -= bend;
         vs.started = false;
         vs.age++;
         if (!vs.gate) vs.release_age++;

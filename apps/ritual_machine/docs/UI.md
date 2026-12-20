@@ -469,6 +469,7 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 | `core/ui_settings.c`, `.h` | `ui.cfg`: what the UI saves on the card (knob mode, volume, LED colours, global macros) |
 | `app/app.c` | one frame (`app_draw_frame`) and the step the main loop calls (`app_step`: it owns the redraw policy) |
 | `app/app_actions.c` | `app_run_action`: turns an action into a UI event and gives it to the screen on top |
+| `app/app_midi.c` | what comes in on MIDI IN: played and recorded like the keys; the outside clock's Start / Stop and tempo (ADR-070) |
 | `core/bindings.c`, `keymap.c`, `modifiers.c`, `controls.c` | which control triggers which action (not part of the UI: section 2) |
 | `ui/gui.c`, `ui/popup.c` | the library's drawing kit and popups |
 
@@ -737,7 +738,7 @@ GENERAL, SAMPLES and ALGORITHM, tabs of their own before SOUND, are gone from `t
 | GLOBAL | `scr_macros.c` (the same screen) | the machine's macros M13..M16; Add lists the machine's values and M1..M12 (`synth_ui_macro_takes`) | the same |
 | JOY | `scr_joy.c` | Axis, Tgt, Min, Max, Curve, Clear | the axis' response, XY mode on or off |
 | CURVES | `scr_curves.c` | Curve, New, Point, X, Y, Seg, Add, Del pt, Delete | the curve and its points |
-| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Limit (the output limiter: Off, +3 .. +12 dB, default +6), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
+| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Limit (the output limiter: Off, +3 .. +12 dB, default +6), Clock (Int, or Ext: the tempo and Play from MIDI IN, ADR-070), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
 
 All but RACK use `ui_layout_column` (a list on the left, the picture on the right) and no latch. Edits that change the
 structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` (applied at the end
@@ -986,7 +987,7 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 - **Parameters are generic**: every parameter set has `*_adjust(dir)`, `*_label`, `*_format`. That is what lets one list
   renderer show any of them and lets the knobs drive any row.
 - **What is saved**: the machine's settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
-  keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
+  clock's source, the keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
   choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the quick pages belong to the sound
   (`core/patch.h`: `synth.cfg`, the presets, and `synth_<engine>.cfg` for the engines that do not play).
 

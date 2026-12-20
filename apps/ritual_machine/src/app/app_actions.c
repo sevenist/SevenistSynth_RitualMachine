@@ -69,12 +69,14 @@ static void note_on(app_t *app, control_id_t ctl, int semitones) {
     if (note < 0 || note > 127 || app->in.held[ctl]) return;
     app->in.held[ctl] = (uint8_t)(note + 1);
     audio_note_on(note);
+    audio_midi_send(MIDI_NOTE_ON, note, 100);                // the keys go out too (ADR-070), on channel 1
     app_seq_note_down(app, ctl, note);
 }
 
 void app_note_off(app_t *app, control_id_t ctl) {
     if (!app->in.held[ctl] || app->in.latched[ctl]) return;     // a latched note keeps sounding after its key is released
     audio_note_off(app->in.held[ctl] - 1);
+    audio_midi_send(MIDI_NOTE_OFF, app->in.held[ctl] - 1, 0);
     app->in.held[ctl] = 0;
 }
 

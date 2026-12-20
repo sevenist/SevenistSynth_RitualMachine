@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: a player that follows the clock, and a recording that waits for it
+
+- **`T_TRACK`** (global, `modules/sampler_modules.h`): one sample looping on the transport (beat 0 is its start), joined at the clock's
+  place when built mid-run, silent with the clock stopped or at another tempo than the sample's; its gain is live.
+- **`CaptureTap::arm(..., wait_clock)`**: armed before a run is started, it records from that run's first bar.
+
 ## 2026-12-20: Pads: live notes with a pitch, and poly pads
 
 - **`PADSEQ_NOTE` / `PADSEQ_NOTE_OFF`** (`PadSeqEvent`, to the `Pads` module by `set_blob`): a pad started `pitch` semitones over its

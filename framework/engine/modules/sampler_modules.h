@@ -20,6 +20,18 @@ enum SamplerType : int { T_SAMPLER = 54, T_GRANULAR_V, T_GRANULAR_G };
 enum { SMPR_SAMPLE, SMPR_INSTRUMENT, SMPR_TUNE, SMPR_ROOT, SMPR_LOOP, SMPR_REVERSE, SMPR_START, SMPR_SLICE, SMPR_SLICE_MODE,
        SMPR_GAIN, SMPR_INTERP, SMPR_TRACK, SMPR_FSTART, SMPR_FEND, SMPR_REGION, SMPR_N };
 
+// Track (global, the Ritual Machine's backtrack, its ADR-067): no input, out 0. One sample that follows the clock instead of keys: a
+// run's beat 0 is the sample's start and it loops there again every `ticks`; built while the clock runs, it joins at the clock's place.
+//   sample   bank slot id (-1 = none)        ticks  the loop's length in 1/96 beats (0 = silent)
+//   mbpm     the sample's tempo in thousandths of a BPM: at another tempo it is silent
+//   gain     q15, live (0 = muted: it stays in place)
+// Its place is set from the clock at the start and again whenever the two are kTrackSlack frames apart (a file of another length, a
+// clock that was set); a change of the start is heard at the block's first sample.
+constexpr int T_TRACK = 89;
+enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_MBPM, TRKM_GAIN, TRKM_N };
+constexpr int kTrackTicks = 96;                 // a beat
+constexpr int kTrackSlack = 2400;               // frames (50 ms)
+
 // Granular (voice or global): in 0 pitch CV, out 0. Reads the RAM head of a sample (load it with head_ms = 0 to make
 // it fully resident). position q15 = place in the sample, speed Q8 (256 = real time, 0 = frozen, negative = backwards),
 // size ms, density grains/s, pitch in pitch units, jitter q15 = random position spread, level q15.

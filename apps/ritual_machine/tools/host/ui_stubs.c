@@ -230,6 +230,8 @@ uint32_t ui_stub_pseq_count;
 uint64_t ui_stub_pseq_mutes, ui_stub_pseq_next_mutes, ui_stub_pads_flip;
 void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run) { ui_stub_pseq = *p; ui_stub_pseq_mutes = mutes; ui_stub_pseq_run = run; }
 void audio_pads_flip(uint64_t flips) { ui_stub_pads_flip = flips; }
+int ui_stub_track_index = -1, ui_stub_track_ticks, ui_stub_track_bpm, ui_stub_track_on;
+void audio_track(int index, int ticks, int bpm, int on) { ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_bpm = bpm; ui_stub_track_on = on; }
 int  audio_pseq_pos(void) { return ui_stub_pseq_run && ui_stub_clock_run ? ui_stub_pseq_pos : -1; }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count) {
     if (audio_pseq_pos() < 0) return false;

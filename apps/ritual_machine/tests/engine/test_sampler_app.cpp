@@ -227,3 +227,83 @@ TEST(a_pending_file_is_converted_when_a_sampler_uses_it) {
     engine_synth_set_importer(nullptr);
     g_lazy_app = nullptr;
 }
+
+/* ---------------- the backtrack (ADR-067) ---------------- */
+
+namespace {
+// One beat at 120 BPM: its first half 440 Hz, its second 880 Hz.
+std::vector<int16_t> two_tone_beat() {
+    const size_t beat = static_cast<size_t>(kSampleRate) / 2;
+    std::vector<int16_t> x = sine_pcm(440.0, beat);
+    const std::vector<int16_t> hi = sine_pcm(880.0, beat);
+    std::copy(hi.begin() + static_cast<long>(beat / 2), hi.end(), x.begin() + static_cast<long>(beat / 2));
+    return x;
+}
+// What sounds in [from, to) seconds of `y`: 0 nothing, 440 or 880.
+int heard(const std::vector<double> &y, double from, double to) {
+    const size_t a = static_cast<size_t>(from * kSampleRate), b = static_cast<size_t>(to * kSampleRate);
+    const std::vector<double> w(y.begin() + static_cast<long>(a), y.begin() + static_cast<long>(b));
+    if (rms(w) < 100.0) return 0;
+    return tone(y, a, b, 440.0) > tone(y, a, b, 880.0) ? 440 : 880;
+}
+}  // namespace
+
+TEST(the_backtrack_follows_the_clock_and_goes_to_out_without_a_sampler_for_it) {
+    SamplerApp a;
+    a.add(0, "bt", two_tone_beat(), 60);
+    rack_t rack;
+    synth_params_t params;
+    synth_params_default(&params);
+    rack_clear(&rack);
+    engine_synth_track(0, 96, 120, 1);
+    engine_synth_build(&rack, &params);
+    CHECK_EQ(heard(a.run(0.2), 0.0, 0.2), 0);                               // the clock stands
+    engine_synth_set_clock(120, 1);
+    const std::vector<double> y = a.run(1.0);
+    CHECK_EQ(heard(y, 0.05, 0.2), 440);                                     // beat 0 is the sample's start
+    CHECK_EQ(heard(y, 0.3, 0.45), 880);
+    CHECK_EQ(heard(y, 0.55, 0.7), 440);                                     // and it loops on the clock
+    CHECK_EQ(heard(y, 0.8, 0.95), 880);
+    engine_synth_track(0, 96, 120, 0);                                      // muted (a recording), its place going on
+    engine_synth_set_params(&rack, &params);
+    CHECK_EQ(heard(a.run(0.25), 0.05, 0.25), 0);
+    engine_synth_track(0, 96, 120, 1);
+    engine_synth_set_params(&rack, &params);
+    CHECK_EQ(heard(a.run(0.25), 0.05, 0.2), 880);                           // 1.25 s in: the second half of the third beat
+    engine_synth_set_clock(130, 1);                                          // another tempo: silent
+    CHECK_EQ(heard(a.run(0.3), 0.05, 0.3), 0);
+    engine_synth_set_clock(120, 0);
+    engine_synth_track(-1, 0, 0, 1);
+    engine_synth_set_params(&rack, &params);
+    engine_synth_set_clock(120, 1);
+    CHECK_EQ(heard(a.run(0.3), 0.05, 0.3), 0);                              // no backtrack
+}
+
+TEST(the_backtrack_plays_where_a_sampler_for_it_sits) {
+    SamplerApp a;
+    a.add(0, "bt", two_tone_beat(), 60);
+    synth_params_t params;
+    synth_params_default(&params);
+    double level[2] = {};
+    for (int placed = 0; placed < 2; placed++) {
+        rack_t rack;
+        rack_clear(&rack);
+        if (placed) {
+            CHECK(rack_insert(&rack, 0, MOD_SAMPLER));
+            rack.slot[0].v[MP_SM_PLAY] = 1;                                 // Play: Song
+            rack.slot[0].v[MP_SM_LEVEL] = 0.5f;
+            rack_cables_from_rows(&rack);
+            CHECK(rack_slot_is_shared(&rack, 0));                           // once, not one per voice
+        }
+        engine_synth_set_clock(120, 0);
+        engine_synth_track(0, 96, 120, 1);
+        engine_synth_build(&rack, &params);
+        a.run(0.1);
+        engine_synth_set_clock(120, 1);
+        const std::vector<double> y = a.run(0.25);
+        CHECK_EQ(heard(y, 0.05, 0.2), 440);
+        level[placed] = rms(std::vector<double>(y.begin() + static_cast<long>(0.05 * kSampleRate), y.begin() + static_cast<long>(0.2 * kSampleRate)));
+    }
+    CHECK(level[1] > 0.4 * level[0]);                                       // at the module's level, and not a second time straight to OUT
+    CHECK(level[1] < 0.6 * level[0]);
+}

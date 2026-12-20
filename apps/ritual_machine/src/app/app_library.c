@@ -14,6 +14,7 @@ static bool sample_in_use(const app_t *app, int index, const char *name) {
     for (int i = 0; i < app->rack.count; i++)
         if (app->rack.slot[i].type == MOD_SAMPLER && (int)app->rack.slot[i].v[MP_SM_FILE] - 1 == index) return true;
     if (app->ui.smp_cur == index && !in_pads(app)) return true;
+    if (app->track.file[0] && !strcmp(app->track.file, name)) return true;
     if (app->ui.br_open == BROWSE_PAD && !strcmp(app->ui.br_pad.file, name)) return true;     // (Back puts that pad back)
     if (app->ui.br_open == BROWSE_SAMPLER && (int)app->ui.br_was[0] - 1 == index) return true;  // (... that sampler's File)
     if (app->render.stage && (!strcmp(app->render.name, name) || !strcmp(app->render.parent, name))) return true;

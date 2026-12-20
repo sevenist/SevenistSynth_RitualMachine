@@ -1,6 +1,6 @@
 // The songs (ADR-067): a song is the Pads side, saved by name: the pads and the kit's quick pages (pads.cfg), the FX chains
 // (padsfx.cfg), the patterns and the song chain (padseq.cfg, padpatN.cfg), the sample sequencer (smpseq*.cfg) and the tempo
-// (tempo.cfg). The samples stay in the shared library. The loaded song saves itself, each file a moment after it changes.
+// (tempo.cfg) and the backtrack's record (track.cfg). The samples stay in the shared library. The loaded song saves itself, each file a moment after it changes.
 //
 // On the card: the first song ("Song 1") is the files in system/config, where the machine kept them before there were songs, so
 // nothing has to be moved; every other song is a folder of system/songs with the same files. system/config/song.cfg names the one
@@ -34,6 +34,7 @@ static void name_set(app_t *app, const char *name) {
     app_song_path(app, "pads.cfg", app_pads_path, SONG_PATH_MAX);
     app_song_path(app, "padsfx.cfg", app_fx_path, SONG_PATH_MAX);
     app_song_path(app, "tempo.cfg", app_tempo_path, SONG_PATH_MAX);
+    app_song_path(app, "track.cfg", app_track_path, SONG_PATH_MAX);
 }
 
 void app_songs_init(app_t *app) { name_set(app, ""); }
@@ -79,7 +80,7 @@ const persist_def_t app_tempo_keep = {.path = app_tempo_path, .to_text = tempo_t
 
 /* ---------------- loading, saving ---------------- */
 
-static const uint8_t SONG_ITEMS[] = {KEEP_PADS, KEEP_PADS_FX, KEEP_PSEQ, KEEP_SSEQ, KEEP_TEMPO};
+static const uint8_t SONG_ITEMS[] = {KEEP_PADS, KEEP_PADS_FX, KEEP_PSEQ, KEEP_SSEQ, KEEP_TEMPO, KEEP_TRACK};
 #define SONG_ITEM_N (int)(sizeof SONG_ITEMS)
 
 // The loaded song is on the card as it is now (the tempo even unchanged: a song without its file would keep the next one's).
@@ -107,6 +108,8 @@ static void empty(app_t *app) {
     memset(&app->ui.qp_kit, 0, sizeof app->ui.qp_kit);
     app_pseq_reset(app);
     app_sseq_init(app);
+    memset(&app->track, 0, sizeof app->track);
+    app->track_missing = false;
     for (int i = 0; i < SONG_ITEM_N; i++) persist_mark(&app->keep, SONG_ITEMS[i]);
 }
 

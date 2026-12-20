@@ -53,7 +53,8 @@ enum RackNode : int {
     RN_AUDIO_IN,                            // the Input type: the live input, its voice (ADR-053)
     RN_BUSIN0, RN_FADE_ENV = RN_BUSIN0 + RACK_VOICE_BUSES,   // the voice buses' BusIn; the release fade's envelope (per voice)
     RN_FADE_VCA0, RN_PGATE0 = RN_FADE_VCA0 + RACK_VOICE_BUSES,   // per voice bus: its release fade's VCA, its Para gate
-    RN_IDS_END = RN_PGATE0 + RACK_VOICE_BUSES,
+    RN_TRACK = RN_PGATE0 + RACK_VOICE_BUSES,   // the backtrack of a sound that has no Sampler for it (tied to OUT)
+    RN_IDS_END,
     RN_MODULES = 32,         // module nodes: RN_MODULES + 2 * (rack id % 100) (+1 for the helper node of the same module, or the right channel of a pair)
     RN_EXTRA = 232           // RN_EXTRA + slot: a third node of a module (the envelope of a filter that is a pair), up to 255
 };
@@ -66,9 +67,13 @@ static_assert(RN_IDS_END <= RN_MODULES && RN_MODULES + 2 * RACK_MAX <= RN_EXTRA 
 enum PadsNode : int { RP_PADS = 1, RP_MASTER = 2, RP_MODULES = 300 };    // module nodes: RP_MODULES + 2 * (rack id % 100) (+1: the right channel of a pair)
 bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out);
 
+// The backtrack (ADR-067): the song's captured sample, which follows the clock. file: its catalog index (-1 = none); ticks: its loop,
+// 1/96 beats; bpm: its tempo (at another it is silent); on: heard. It plays where a Sampler with Play = Song sits, else straight to OUT.
+struct RackTrack { int file = -1; int ticks = 0; int bpm = 0; bool on = false; };
+
 // `reg` supplies the default parameters of each module type. Returns false if the graph does not fit the limits.
 // `slot_of_file[i]` is the sample-bank slot of catalog file i (-1 = not loaded), `n_files` its length (may be null / 0).
 bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Registry &reg, RackGraph &out,
-                      const int16_t *slot_of_file = nullptr, int n_files = 0);
+                      const int16_t *slot_of_file = nullptr, int n_files = 0, const RackTrack *track = nullptr);
 
 }  // namespace sc

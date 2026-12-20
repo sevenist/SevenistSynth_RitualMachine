@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 to 6 are built.** Next for Claude: **step 7**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 7 are built.** Next for Claude: **step 8**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -50,8 +50,10 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 - [x] **6. M: the synth as the sample maker** (ADR-067; 2026-12-20; 457 UI tests): REC > Playing > (now, at a sound, 1 to 8 bars); the
   Sampler's Edit (slice page) opens the EDIT page on its file. On HWV2: Edit, Apply and Undo on a scratch sample; the REC lists. To try
   by hand (from: user): record some playing onto a pad; is Edit in the right place.
-- [ ] **7. L: the backtrack** (ADR-067): capture the song (one pass of the chain); a Sampler play mode that follows the clock, tied to
-  OUT by default and placeable anywhere in the rack.
+- [x] **7. L: the backtrack** (ADR-067; 2026-12-20; 460 UI, 209 engine, 245 library tests): Pads Rec list > Capture song; the synth
+  plays it on its clock; Backtrack On / Off in the synth's Rec list; a Sampler's Play: Song places it. On HWV2: a one-bar song
+  captured and played under the synth, switched off and on. **Not heard.** To try by hand (from: user): the loop's seam, a long song,
+  is its level right against the synth, the choices in ADR-067.
 - [ ] **8. M: performing** (ADR-067): FX values on the kit's quick pages; the punch screen (a third Pads layout); the three FX rows with
   links drawn for the routing.
 - [ ] **9. M: MIDI** (ADR-070): the wired IN and OUT, clock in and out, notes in and out. Rev A needs the 220 Ohm resistor on MIDI IN.

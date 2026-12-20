@@ -394,10 +394,11 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
         }
         if (pg.slot != GLOBAL_PAGE && pg.params[c->arg] == PRM_EDIT) {               // the app opens the EDIT page on the file
             c->ui->latched = false;
+            if (rack_slot_is_track(slot_of(c))) return false;                         // (the backtrack has no file of its own)
             c->ui->smp_edit_req = (uint8_t)(slot_of(c)->id + 1);
             return false;
         }
-        if (pg.slot != GLOBAL_PAGE && slot_of(c)->type == MOD_SAMPLER && pg.params[c->arg] == MP_SM_FILE) {   // the app opens the browser
+        if (pg.slot != GLOBAL_PAGE && slot_of(c)->type == MOD_SAMPLER && pg.params[c->arg] == MP_SM_FILE && !rack_slot_is_track(slot_of(c))) {   // the app opens the browser
             c->ui->latched = false;
             c->ui->br_req = BROWSE_SAMPLER;
             c->ui->br_mod = slot_of(c)->id;

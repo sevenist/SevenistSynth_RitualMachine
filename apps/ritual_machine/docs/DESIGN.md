@@ -1970,6 +1970,23 @@ undone from screenshots, a wait for a sound stopped with nothing recorded; **no 
 **Chosen by me, to confirm:** Edit is a row of the Sampler's SLICE page (the File row's push stays the browser); with a length and the
 sequencer stopped the recording starts at the first sound, running at the next bar line; a new version sets the Sampler's Slc to All.
 
+**Built** (2026-12-20): the backtrack (build order step 7). **Capture song** in the Pads Rec list plays the chain once from its first
+entry (Song on, no loop, both put back afterwards) with the recording armed before the run, so the take is the chain's length to the
+sample; it is the file `track<N>` and the song's `track.cfg` (name, tempo, length in 1/96 beats, on or off). The synth plays it with a
+module of its own on the clock (`T_TRACK`): beat 0 is its start, a graph built while it runs joins at the clock's place. A Sampler's
+**Play: Song** puts it in the rack; a sound without one gets it tied to OUT. On HWV2: a one-bar song captured, heard in the output
+level with the synth's pattern empty, gone with Backtrack Off and with the run stopped; the Sampler placement only in the engine
+tests. **Not listened to**, so the loop's seam is unjudged.
+
+**Chosen by me, to confirm:**
+- It is switched in the synth's Rec list (**Backtrack: On / Off**), per song.
+- A recording of the synth mutes it, so samples made over it do not carry it.
+- At another tempo than the captured one it is silent and says so (no stretch).
+- The take is cut at the chain's end: what rings past it is lost, and is not wrapped to the start.
+- A capture stopped early is thrown away. A new capture leaves the older `track<N>` in the library.
+- **Play: Song** is for Modular sounds. FM, Strings and Input sounds take no Sampler, so theirs goes straight to OUT, past their effects.
+- It goes to OUT at full level (after the sound's effects, under the master volume and its limiter).
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 

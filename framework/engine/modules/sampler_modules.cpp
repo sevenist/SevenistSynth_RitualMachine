@@ -367,6 +367,77 @@ private:
     bool reverse_ = false, hermite_ = true, track_ = true, region_ = false;
 };
 
+/* ------------------------------------------------------------------ Track */
+
+// The backtrack (sampler_modules.h): a Sampler looping its whole file, started where the clock is.
+class Track : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Track", Scope::Global, 0, 1, TRKM_N, false, {}, {"out"},
+            {{"sample", -1, -1, 31}, {"ticks", 0, 0, 0x7FFFFFFF}, {"mbpm", 0, 0, 1000000}, {"gain", kUnity, 0, kUnity}}};
+        return i;
+    }
+    bool init(Memory &m) override {
+        mem_ = m;
+        bank_ = m.bank;
+        Module *s = create_module<Sampler>(m);
+        if (!s) return false;
+        smp_ = static_cast<Sampler *>(s);
+        smp_->set_param(SMPR_TRACK, 0);                                      // fixed pitch
+        smp_->set_param(SMPR_LOOP, 1);                                       // forward, the whole file
+        smp_->halt();
+        return true;
+    }
+    ~Track() override { if (smp_) destroy_module(*mem_.fast, smp_); }
+    void reset() override { if (smp_) smp_->halt(); }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case TRKM_SAMPLE: if (v != slot_ && smp_) smp_->halt(); slot_ = v; break;
+            case TRKM_TICKS: ticks_ = v; break;
+            case TRKM_MBPM: mbpm_ = v; break;
+            case TRKM_GAIN: gain_ = static_cast<q15>(v); break;
+        }
+    }
+    void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        const Transport *t = ctx.transport;
+        const SampleSlot *sl = bank_ && slot_ >= 0 ? bank_->slot(slot_) : nullptr;
+        if (!smp_ || !t || !t->running || !t->inc_q32 || ticks_ <= 0 || mbpm_ != t->mbpm || !sl || sl->state != SLOT_READY) {
+            if (smp_ && smp_->playing()) smp_->halt();
+            block_clear(p.out[0], n);
+            return;
+        }
+        const uint64_t len = (static_cast<uint64_t>(ticks_) << 32) / kTrackTicks;
+        const uint64_t out = t->beat_q32 % len / t->inc_q32;                  // samples into the loop
+        const uint32_t at = static_cast<uint32_t>(out * sl->h.sample_rate / kSampleRate), frames = sl->h.frames;
+        if (at >= frames) {                                                   // a file shorter than the loop: silent to its end
+            if (smp_->playing()) smp_->halt();
+            block_clear(p.out[0], n);
+            return;
+        }
+        uint32_t apart = smp_->playing() ? (smp_->position() > at ? smp_->position() - at : at - smp_->position()) : frames;
+        if (smp_->playing() && apart > frames / 2) apart = frames - apart;    // (either side of the loop's seam is close)
+        if (!smp_->playing() || apart > kTrackSlack) {
+            smp_->set_param(SMPR_SAMPLE, slot_);
+            smp_->set_param(SMPR_START, static_cast<int32_t>(static_cast<uint64_t>(at) * 16000 / sl->h.sample_rate));
+            smp_->reset();
+        }
+        Ports q{};
+        q.in[0] = silence_;
+        q.out[0] = p.out[0];
+        smp_->process(ctx, q);
+        if (gain_ != kUnity) for (int i = 0; i < n; i++) p.out[0][i] = mul15(p.out[0][i], gain_);
+    }
+
+private:
+    Memory mem_;
+    SampleBank *bank_ = nullptr;
+    Sampler *smp_ = nullptr;
+    int32_t slot_ = -1, ticks_ = 0, mbpm_ = 0;
+    q15 gain_ = kUnity;
+    q15 silence_[kBlock] = {};
+};
+
 /* ------------------------------------------------------------------ Granular */
 
 template <Scope S>
@@ -763,6 +834,7 @@ void register_sampler_modules(Registry &r) {
     r.add(T_GRANULAR_V, type_of<Granular<Scope::Voice>>());
     r.add(T_GRANULAR_G, type_of<Granular<Scope::Global>>());
     r.add(T_PADS, type_of<Pads>());
+    r.add(T_TRACK, type_of<Track>());
 }
 
 }  // namespace sc

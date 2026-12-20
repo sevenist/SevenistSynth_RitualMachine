@@ -1065,6 +1065,10 @@ From the repo root unless said otherwise.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
+**The backtrack** (ADR-067; `app/app_track.c`). Pads Rec list > **Capture song** (`app_capture.c` `song_rec_*`); the synth's Rec list
+has **Backtrack: On / Off** when the song has one. A Sampler's **Play** (`MP_SM_PLAY`, the SLICE page): **Song** shows its File as
+`(song)`, its Edit as `--`, and makes it one player on the clock (`rack_slot_is_track`).
+
 ## 14. What is still open
 
 Observations about the current structure, not decisions.

@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: the backtrack
+
+- **Capture the song.** In Pads, Shift + Play > **Capture song**: the chain plays once from its first entry and is recorded; the take
+  is the song's backtrack. Stopped early, nothing is kept. 5 minutes at most.
+- **The synth plays over it.** Play in the synth starts it on bar 1; it loops. Shift + Play > **Backtrack: On / Off** switches it, and a
+  recording of the synth leaves it out. It is silent at another tempo than the one it was captured at.
+- **Put it in the rack.** A Sampler with **Play: Song** (its third page) plays the backtrack where it sits, at its Lvl, through what
+  you cable after it. A sound without one sends it straight to OUT.
+- Checked by the UI and engine tests; on HWV2 captured and measured with the switch, not heard.
+- **For developers**: `app/app_track.c` (`backtrack_t`, `track.cfg`), `T_TRACK`, `RackTrack`, `audio_track`, `MP_SM_PLAY`,
+  `CAPTURE_AT_CLOCK`. The dev command `rm` also takes `system/samples/track<N>.smp` and `track.cfg`.
+
 ## 2026-12-20: the synth makes samples
 
 - **Record what you play.** Synth REC list > **Playing >**: now, at a sound, or 1 to 8 bars; then the pad or the library.

@@ -255,11 +255,14 @@ void dev_cat(const char *path) {
     Serial.printf("[CMD] cat %s: %d bytes\n", path, n);
 }
 
-void dev_rm(const char *path) {                          // what a test made: a scratch sample, a song (its files, then its folder)
-    static const char dir[] = STORAGE_DIR_SAMPLES "/zz";
+void dev_rm(const char *path) {                          // what a test made: a scratch sample, a captured backtrack, a song (its files, then its folder)
+    static const char dir[] = STORAGE_DIR_SAMPLES "/zz", track[] = STORAGE_DIR_SAMPLES "/track";
+    bool take = !strncmp(path, track, sizeof track - 1);                  // track<N>.smp, as "Capture song" names it
+    if (take) { const char *c = path + sizeof track - 1; const char *d = c; while (*d >= '0' && *d <= '9') d++; take = d > c && !strcmp(d, ".smp"); }
     const bool ok = !strncmp(path, dir, sizeof dir - 1) || !strncmp(path, STORAGE_DIR_SONGS, sizeof STORAGE_DIR_SONGS - 1)
-                    || !strcmp(path, STORAGE_DIR_CONFIG "/song.cfg") || !strcmp(path, STORAGE_DIR_CONFIG "/tempo.cfg");
-    if (!ok || strstr(path, "..")) { Serial.printf("[CMD] rm: only %s*, %s..., song.cfg, tempo.cfg\n", dir, STORAGE_DIR_SONGS); return; }
+                    || !strcmp(path, STORAGE_DIR_CONFIG "/song.cfg") || !strcmp(path, STORAGE_DIR_CONFIG "/tempo.cfg")
+                    || !strcmp(path, STORAGE_DIR_CONFIG "/track.cfg") || take;
+    if (!ok || strstr(path, "..")) { Serial.printf("[CMD] rm: only %s*, %sN.smp, %s..., song.cfg, tempo.cfg, track.cfg\n", dir, track, STORAGE_DIR_SONGS); return; }
     Serial.printf("[CMD] rm %s: %s\n", path, storage_remove(path) ? "removed" : "not removed");
 }
 

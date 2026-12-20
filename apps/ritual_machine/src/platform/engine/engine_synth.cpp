@@ -79,6 +79,7 @@ struct Synth {
     int last_copies = 1;
     bool pads_mode = false;                   // the pads player is loaded instead of the synth (engine_synth_pads_build)
     int32_t pad_events = 0;                   // the counter of the pad events (sampler_modules.h: (n << 8) | pad)
+    RackTrack track{};                        // the backtrack (engine_synth_track)
     size_t resident_bytes = 0;                // pad samples kept whole in memory (kPadResidentBudget)
     bool retire[AUDIO_SAMPLES_MAX] = {};      // the entry was removed while its sample was loaded: retire_samples unloads it
     uint32_t retire_blk[AUDIO_SAMPLES_MAX] = {};   // ... the engine block it was removed in
@@ -109,6 +110,12 @@ void prepare_samples(const rack_t &rack) {
 void resolve_samples(const rack_t &rack) {
     Synth &s = s_synth;
     if (!s.bank_on) return;
+    const int tf = s.track.file;                          // the backtrack's sample too
+    if (tf >= 0 && tf < s.cat_n && s.slot_of[tf] < 0 && !s.cat()[tf].pending) {
+        char path[AUDIO_NAME_MAX + 8];
+        std::snprintf(path, sizeof path, "%s.smp", s.cat()[tf].name);
+        s.slot_of[tf] = static_cast<int16_t>(s.bank().load(path, 150));
+    }
     for (int i = 0; i < rack.count; i++) {
         if (rack.slot[i].type != MOD_SAMPLER) continue;
         const int f = static_cast<int>(rack.slot[i].v[MP_SM_FILE]) - 1;
@@ -316,6 +323,7 @@ int engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_byt
     s.seq_taken_seen = 0;
     s.pseq_sent = false; s.pseq_taken_seen = 0;
     s.eng.set_transport(s.clk_bpm, false, false);          // the machine clock: stopped, at the default tempo
+    s.track = RackTrack{};
     return 0;
 }
 
@@ -446,7 +454,7 @@ void build(const rack_t *rack, const synth_params_t *params, bool patch) {
     prepare_samples(*rack);
     std::lock_guard<std::mutex> lk(s.mx);
     resolve_samples(*rack);
-    if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n)) return;
+    if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n, &s.track)) return;
     const int nv = synth_config_voices(&rack->cfg);
     if (from_pads || fresh) free_old_graph(s);
     if (!load_graph(s, s.cur->g, nv, "synth")) return;
@@ -471,7 +479,7 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
     {
         std::lock_guard<std::mutex> lk(s.mx);
         resolve_samples(*rack);
-        if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n)) return;
+        if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n, &s.track)) return;
     }
     if (synth_config_voices(&rack->cfg) != s.last_nv) {                  // another voice count: the voice modules are created anew
         std::snprintf(s_reason, sizeof s_reason, "voices %d -> %d", s.last_nv, synth_config_voices(&rack->cfg));
@@ -698,6 +706,12 @@ int engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
     su.queue = SEQ_QUEUE;
     su.id = static_cast<uint8_t>(id);
     return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0;
+}
+
+// What the backtrack is (rack_graph.h RackTrack): kept for the builds that follow; the graph takes it at the next set_params.
+void engine_synth_track(int file, int ticks, int bpm, int on) {
+    Synth &s = s_synth;
+    s.track = RackTrack{file, ticks, bpm, on != 0};
 }
 
 void engine_synth_pads_flip(uint64_t flips) {

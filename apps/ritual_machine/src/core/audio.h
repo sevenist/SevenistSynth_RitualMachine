@@ -25,6 +25,10 @@ void audio_build_patch(const rack_t *rack, const synth_params_t *params);
 
 // Applies the full sound definition (oscillator, envelopes, filter) to the synth.
 void audio_set_params(const rack_t *rack, const synth_params_t *params);
+// The backtrack (ADR-067): the song's captured sample (catalog index, -1 = none), its loop in 1/96 beats and its tempo; on: heard.
+// The synth plays it on its clock, where a Sampler with Play = Song sits, else straight to OUT. It takes effect at the next
+// audio_set_params / audio_build.
+void audio_track(int index, int ticks, int bpm, int on);
 // Only rack->cfg's master volume changed (the volume knob): the master output's values alone, the rack's graph not built again
 // (measured on HWV2, 2026-11-19: a volume step through audio_set_params cost the audio core +5.3k cycles a block, this one +0.7k).
 void audio_set_master(const rack_t *rack);
@@ -124,10 +128,12 @@ void audio_import_cancel(void);
 int  audio_import_poll(audio_import_t *out);
 void audio_import_done(void);
 // Capture / resampling (engine_synth.h capture_*): what plays, before the volume, mono, into a new library file `name`. It begins at the
-// next bar line (`at_bar`, the clock running) or at the first sound over `threshold` (q15; 0 = at once), ends at stop or after
+// next bar line (`at_bar`, the clock running) or at the first sound over `threshold` (q15; 0 = at once; `at_bar` CAPTURE_AT_CLOCK:
+// armed before a run is started, it begins with the run's first bar), ends at stop or after
 // `limit_frames` (0 = none). poll: 0 idle, 1 armed, 2 recording, 3 finishing, 4 done, 5 failed, 6 empty (no sound came: no file), with
 // the frames recorded and those lost to a slow card; after done / failed / empty call audio_capture_done (done: rescan the library first).
 enum { CAPTURE_ST_IDLE, CAPTURE_ST_ARMED, CAPTURE_ST_RECORDING, CAPTURE_ST_FINISHING, CAPTURE_ST_DONE, CAPTURE_ST_FAILED, CAPTURE_ST_EMPTY };
+#define CAPTURE_AT_CLOCK 2
 bool audio_capture_start(const char *name, int threshold, int at_bar, uint32_t limit_frames);
 // ... or of the synth's step sequencer: one pass of the pattern from its first step (audio_seq_record), then with `tail` until the
 // sound has died away. listening: it waits for that pass (ask for the pass only then).

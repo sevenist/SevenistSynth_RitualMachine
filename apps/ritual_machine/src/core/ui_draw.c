@@ -161,7 +161,7 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
         snprintf(val, (size_t)n, "All");
     } else if (ms && pg->params[i] == PRM_EDIT) {
         label = "Edit";
-        snprintf(val, (size_t)n, "%s", ms->v[MP_SM_FILE] > 0.5f ? ">>" : "--");
+        snprintf(val, (size_t)n, "%s", ms->v[MP_SM_FILE] > 0.5f && !rack_slot_is_track(ms) ? ">>" : "--");
     } else if (ms && (pg->params[i] == PRM_TGT || pg->params[i] == PRM_TPRM)) {
         const int ti = ms->tgt_id ? rack_target(rack, ms->tgt_id) : RACK_NONE;
         if (pg->params[i] == PRM_TGT) {
@@ -176,7 +176,10 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
         label = rack_slot_mparam_label(ms, pg->params[i]);
         rack_mparam_format(ms, pg->params[i], val, n);
         if (pg->params[i] == rack_depth_index((module_type_t)ms->type)) rack_depth_format(rack, pg->slot, val, n);
-        if (ms->type == MOD_SAMPLER && pg->params[i] == MP_SM_FILE) file_label((int)ms->v[MP_SM_FILE] - 1, val, n);
+        if (ms->type == MOD_SAMPLER && pg->params[i] == MP_SM_FILE) {
+            if (rack_slot_is_track(ms)) snprintf(val, (size_t)n, "(song)");   // (the song says what it plays)
+            else file_label((int)ms->v[MP_SM_FILE] - 1, val, n);
+        }
     } else if (graph_is_fm(pg->graph)) {
         label = fm_row_text(ui, rack, pg, row, val, n);
     } else if (pg->graph == GRAPH_SEQ_PAT) {

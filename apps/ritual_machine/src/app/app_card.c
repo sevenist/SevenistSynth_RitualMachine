@@ -58,7 +58,7 @@ static bool sec_parse(void *ctx, const char *txt)   { return sections_from_text(
 static const persist_def_t sec_keep = {.path = SECTIONS_FILE, .to_text = sec_text, .from_text = sec_parse, .delay_ms = SETTINGS_SAVE_MS};
 
 static const persist_def_t *const KEEP[KEEP_COUNT] = {
-    [KEEP_KEYS] = &keys_keep, [KEEP_SONG] = &app_song_keep, [KEEP_TEMPO] = &app_tempo_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
+    [KEEP_KEYS] = &keys_keep, [KEEP_SONG] = &app_song_keep, [KEEP_TEMPO] = &app_tempo_keep, [KEEP_TRACK] = &app_track_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
     [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep, [KEEP_SECTIONS] = &sec_keep,
 };
 
@@ -80,6 +80,7 @@ void app_check_sd(app_t *app) {
     app->sd_gen = gen;
     if (app->ui.br_open) app_browse_close(app, false);                      // (the folder it shows may be gone)
     app->lib_missing = 0;                                               // the pads' files are looked for again (app_pads_resolve)
+    app->track_missing = false;
     app->lib_dirty = true;
     app->rec_next = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);

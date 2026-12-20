@@ -11,6 +11,7 @@
 //   app_render.c    a pad's sample processed into a new version (the EDIT page)
 //   app_import.c    the card's import folder: .wav / .mp3 files into the library
 //   app_capture.c   the Rec key: what plays, recorded onto a pad
+//   app_track.c     the backtrack: the song's captured sample, which the synth plays on its clock
 //   app_pseq.c      the Pads section's sequencer: its patterns to the engine, their files, step mode, live record
 //   app_seq.c       the step sequencer: its patterns and chain handed to the engine, their files, recording from the keys
 //   app_card.c      the card: the settings files read and saved, the card's events as popups
@@ -130,6 +131,12 @@ bool app_sampler_take(app_t *app, int mod_id, const char *name);    // that samp
 void app_import_card(app_t *app);                                   // the card changed: its import folder is looked at
 void app_import_key(app_t *app);                                    // SETUP > MACHINE > Import: look and convert, or stop
 void app_import_poll(app_t *app);                                   // every step
+
+/* ---------------- app_track.c ---------------- */
+
+extern char app_track_path[];                                       // the loaded song's track.cfg
+extern const persist_def_t app_track_keep;                          // KEEP_TRACK
+void app_track_step(app_t *app);                                    // every step, before the clock is set
 
 /* ---------------- app_capture.c ---------------- */
 

@@ -344,7 +344,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
 // runs once is built, fed by their voice where rack_voice_into says. Then the followers, the modulators (each where its target runs) and
 // the motion sequencers.
 bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Registry &reg, RackGraph &out,
-                      const int16_t *slot_of_file, int n_files) {
+                      const int16_t *slot_of_file, int n_files, const RackTrack *track) {
     out.g = GraphDesc{};
     out.fm = synth_type_is_fm(rack.cfg.type);
     out.ms_count = 0;
@@ -614,6 +614,18 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         return n;
     };
 
+    // ---- the backtrack's player: the song's sample on the clock (a Sampler with Play = Song, or one of its own tied to OUT)
+    const bool tracked = track && track->file >= 0 && track->file < n_files && slot_of_file && slot_of_file[track->file] >= 0 && track->ticks > 0;
+    auto add_track = [&](int id, double level) {
+        NodeDesc *t = b.add(id, T_TRACK);
+        if (!t) return false;
+        t->param[TRKM_SAMPLE] = slot_of_file[track->file];
+        t->param[TRKM_TICKS] = track->ticks;
+        t->param[TRKM_MBPM] = track->bpm * 1000;
+        t->param[TRKM_GAIN] = track->on ? q(level) : 0;
+        return true;
+    };
+
     // ---- the audio modules, each after what feeds it (a depth-first walk up the audio cables)
     int order[RACK_MAX], n_order = 0;
     uint8_t visit[RACK_MAX] = {};
@@ -691,6 +703,11 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             } else {
                 o->param[lvl_idx] = muted ? 0 : q(s.v[MP_OC_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0));
             }
+            outp[i] = mono(id, 0);
+        } else if (rack_slot_is_track(&s)) {
+            if (!tracked) continue;                                  // (no backtrack in the song: silent)
+            if (!add_track(id, s.v[MP_SM_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0))) break;
+            tgt[i] = Target{id, 0, false};
             outp[i] = mono(id, 0);
         } else if (s.type == MOD_SAMPLER) {
             // a sample player: a source like an oscillator. No file (or a file the bank could not take) = not built.
@@ -801,6 +818,9 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         In in[kMaxFanIn];
         const int n = inputs(-1, 0, true, in);
         for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, RN_MASTER, 0, RN_MASTER, 1);
+        bool placed = false;                                         // the sound says where the backtrack sits ...
+        for (int i = 0; i < count; i++) placed |= rack_slot_is_track(&rack.slot[i]);
+        if (tracked && !placed && n < kMaxFanIn && add_track(RN_TRACK, 1.0)) feed(mono(RN_TRACK, 0), kUnity, RN_MASTER, 0, RN_MASTER, 1);   // ... or OUT does
     }
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)

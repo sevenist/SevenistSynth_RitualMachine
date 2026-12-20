@@ -26,6 +26,7 @@ static const char *const dir_names[]    = {"Fwd", "Rev"};
 static const char *const track_names[]  = {"Key", "Drum"};
 static const char *const trig_names[]   = {"Gate", "Shot"};
 static const char *const smode_names[]  = {"On", "Stop"};
+static const char *const splay_names[]  = {"Keys", "Song"};
 static const char *const out_names[]    = {"On", "Mute"};
 static const char *const lfo_names[]    = {"Sine", "Tri", "SawDn", "Pulse"};
 static const char *const hml_names[]    = {"Hi", "Mid", "Lo"};
@@ -121,6 +122,7 @@ static const mp_t sm_mp[] = {
     [MP_SM_TRACK]  = {"Trk", 0, 1, 0, "", PARAM_ENUM, track_names, 1, 0, PARAM_TEXT_FIXED},
     [MP_SM_SLICE]  = {"Slc", 0, 16, 0, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},                  // 0 = all
     [MP_SM_SMODE]  = {"Mode", 0, 1, 0, "", PARAM_ENUM, smode_names, 1, 0, PARAM_TEXT_FIXED},
+    [MP_SM_PLAY]   = {"Play", 0, 1, 0, "", PARAM_ENUM, splay_names, 1, 0, PARAM_TEXT_FIXED},   // Song: the backtrack (ADR-067)
 };
 
 // FX modules (ADR-040 / 041): the ranges of the former FX rack, in the rack's units (0..1 for %, Hz, ms, dB).
@@ -264,7 +266,7 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_LFO]    = {"LF", "LFO",        false, true,  2, {"Rate", "Dpth"},       {"Rate", "Depth"}, lfo_mp, 3},
     [MOD_MSEQ]   = {"MS", "Motion Seq", false, true,  1, {"Dpth"},              {"Depth"}, NULL, 0},
     [MOD_ENV]    = {"EN", "Envelope",   false, true,  1, {"Dpth"},              {"Depth"}, env_mp, 10},
-    [MOD_SAMPLER]= {"SM", "Sampler",    true,  false, 1, {"Pit"},               {"Pitch"}, sm_mp, 10},
+    [MOD_SAMPLER]= {"SM", "Sampler",    true,  false, 1, {"Pit"},               {"Pitch"}, sm_mp, 11},
     [MOD_COMB]   = {"RS", "Resonator",  true,  false, 1, {"Mix"},               {"Mix"}, rs_mp, 5},
     [MOD_EG]     = {"EG", "Multi Env",  false, true,  1, {"Dpth"},              {"Depth"}, eg_mp, 17},
     // ADR-040 / 041. Codes differ from the old FX rack's where those mean another rack module (FL, RS, EN): FG, RG, ES.
@@ -544,6 +546,8 @@ bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && inf
 bool rack_takes_audio(module_type_t t)        { return rack_is_processor(t) || t == MOD_FOLLOW; }
 int  rack_audio_inputs(module_type_t t)       { return t == MOD_MIXER ? MX_INPUTS : rack_takes_audio(t) ? 1 : 0; }
 
+bool rack_slot_is_track(const rack_slot_t *s) { return s->type == MOD_SAMPLER && s->v[MP_SM_PLAY] > 0.5f; }
+
 // Where each module runs (ADR-054). An audio module (not the follower) runs once when its type always does, when its Para is on, or
 // when audio comes into it from one that runs once or from the voice (FM, Strings, Input: their voices summed); a per-voice-only
 // module never does (an input that runs once into it is against the rules: graph_ok). A depth-first walk up the audio cables, each
@@ -552,6 +556,7 @@ static bool scope_of(const rack_t *r, int i, uint8_t *memo) {
     if (memo[i]) return memo[i] == 2;
     const rack_slot_t *s = &r->slot[i];
     const module_type_t t = (module_type_t)s->type;
+    if (rack_slot_is_track(s)) { memo[i] = 2; return true; }                 // the backtrack: one player, on the clock
     if (rack_type_voice_only(t)) { memo[i] = 1; return false; }
     if (rack_type_shared_only(t) || (s->para && rack_is_processor(t))) { memo[i] = 2; return true; }
     memo[i] = 3;

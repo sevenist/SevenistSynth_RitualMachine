@@ -94,6 +94,8 @@ void app_init(app_t *app, u8g2_t *display) {
     persist_load(&app->keep, KEEP_STATE);   // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
     persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
     persist_load(&app->keep, KEEP_TEMPO);   // the song's tempo
+    persist_load(&app->keep, KEEP_TRACK);   // ... and its backtrack
+    app->track_sent.index = -1;
     persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
     persist_load(&app->keep, KEEP_SSEQ);    // ... and its samples'
     persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)
@@ -337,6 +339,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_capture_synth_poll(app, now);   // (before the sequencer's step: a pass to record may start it)
     app_pseq_step(app);
     app_sseq_step(app);
+    app_track_step(app);
     app_seq_step(app, clock_running(app));
     app_seq_poll(app);
     app_pseq_poll(app);

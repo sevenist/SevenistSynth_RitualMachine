@@ -44,7 +44,7 @@ static const mpage_def_t rs_pages[] = {{"%d RES", GRAPH_COMB, 5, {MP_RS_TUNE, MP
 static const mpage_def_t sm_pages[] = {
     {"%d SMP",       GRAPH_SAMPLE, 4, {MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE}},
     {"%d SMP LOOP",  GRAPH_SAMPLE, 4, {MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK}},
-    {"%d SMP SLICE", GRAPH_SAMPLE, 3, {MP_SM_SLICE, MP_SM_SMODE, PRM_EDIT}},   // Edit: the EDIT page on the file
+    {"%d SMP SLICE", GRAPH_SAMPLE, 4, {MP_SM_SLICE, MP_SM_SMODE, PRM_EDIT, MP_SM_PLAY}},   // Edit: the EDIT page on the file
 };
 // Sum and FX modules (ADR-040): one page each; Spectral's last three rows sit behind its cog (mod_hidden)
 static const mpage_def_t tr_pages[] = {{"%d TREM",     GRAPH_FX, 4, {MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE}}};

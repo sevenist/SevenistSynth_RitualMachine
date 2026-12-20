@@ -79,6 +79,12 @@ typedef struct {
     uint8_t  seq_mode, seq_phase, grid;
     bool     halted;
     uint32_t halts;
+    // "Capture song" (the backtrack, ADR-067): the take's length in frames and in 1/96 beats, its tempo, and the song settings it
+    // changed for the run, put back after
+    uint32_t limit;
+    int32_t  ticks;
+    uint16_t bpm;
+    uint8_t  was_song_on, was_loop_on, was_sel;
 } pad_capture_t;
 
 // Recording into the step sequencer from the keys (app_seq.c): armed, the chord being entered step by step, and the notes of a live
@@ -111,10 +117,14 @@ typedef struct {
 // The two workflows (ADR-041 decision 5): the synth, or the Pads section (an SP-404-style sampler). Shift + Menu switches.
 typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
+// The backtrack (ADR-067, app_track.c): the song's captured sample ("" = none), the tempo it was captured at, its loop in 1/96 beats;
+// off: not heard. In the song's track.cfg.
+typedef struct { char file[PAD_NAME_MAX]; int32_t ticks; uint16_t bpm; uint8_t off; } backtrack_t;
+
 // What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
 // layouts, which song is loaded (before anything of a song), the user curves (before the sounds and ui.cfg, whose mappings name them),
 // the sound, the sequencer, the song's tempo (after the sequencer's, which it wins over), the Pads' sequencers, the UI settings, the pads.
-enum { KEEP_KEYS, KEEP_SONG, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_TEMPO, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
+enum { KEEP_KEYS, KEEP_SONG, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_TEMPO, KEEP_TRACK, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
 
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
@@ -207,6 +217,9 @@ typedef struct {
     // The sound's working state and the presets (app_preset.c, core/patch.h)
     uint8_t        clean_pending;           // Clean up looks in so many steps (app_clean.c)
     char           song[PAD_NAME_MAX];     // the loaded song's folder below system/songs, "" = the first (app_songs.c)
+    backtrack_t    track;        // the loaded song's backtrack (app_track.c)
+    struct { int16_t index; int32_t ticks; uint16_t bpm; bool on; } track_sent;   // ... as the engine was last told it
+    bool           track_missing, track_ran;     // its sample could not be had; the synth ran at the last step
     char           preset[PAD_NAME_MAX];   // the preset the sound was loaded from or saved to last (its path below presets/), "" = none
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since
     bool           preset_tried; // the preset browser has put a preset in place of the working state (Back reads the state again)

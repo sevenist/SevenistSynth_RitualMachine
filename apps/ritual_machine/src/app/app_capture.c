@@ -1,6 +1,7 @@
 // Capture / resampling (ADR-041 decision 50): what the Pads section plays, recorded onto a pad. And the synth's pattern recorded as a
 // sample (apps/ritual_machine/docs/DESIGN.md ADR-042 decision 24), at the end of this file.
 #include "app/app_internal.h"
+#include "core/card_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,16 +92,126 @@ void app_capture_key(app_t *app) {
 // What the Rec key, Shift + Rec and Select + Rec / Play do, in a list, for a board without the right block (the panel's 4 columns):
 //   Capture             what plays, until Shift + Play (or Rec) again
 //   Capture 1 .. 8 bars that length at the tempo (the same as Shift + Rec's length, which it sets)
+//   Capture song        one pass of the song's chain, from its first step to its last: the song's backtrack (ADR-067)
 //   Pattern rec         the pads' pattern recorded live (Select + Rec)
 //   Steps on / off      step mode (Select + Play)
 //   Click: Off / On     the metronome (the key function Click)
 // The list opens on the option chosen last (Click excepted). While a capture or the pattern's record runs, Shift + Play stops it at once.
-enum { PREC_CAPTURE, PREC_BAR1, PREC_BAR2, PREC_BAR4, PREC_BAR8, PREC_PATTERN, PREC_STEPS, PREC_CLICK, PREC_CHOICES };
+enum { PREC_CAPTURE, PREC_BAR1, PREC_BAR2, PREC_BAR4, PREC_BAR8, PREC_SONG, PREC_PATTERN, PREC_STEPS, PREC_CLICK, PREC_CHOICES };
+
+/* ---------------- the song captured: the backtrack (ADR-067) ---------------- */
+
+// The chain played once from its first entry (Song on, no loop, whatever is set; put back when it is over) and recorded from its first
+// sample to its length. The take becomes the song's backtrack; one that is stopped early is thrown away.
+enum { REC_SONG = 101 };                                     // pad_capture_t.seq_mode
+enum { SONG_PH_STOP, SONG_PH_ARMED, SONG_PH_RUN };           // ... seq_phase: the engine hears the stop; the tap waits; the song runs
+
+static void song_restore(app_t *app) {
+    pad_capture_t *c = &app->capture;
+    app->pbank.song_on = c->was_song_on;
+    app->pbank.loop_on = c->was_loop_on;
+    app->pbank.sel = c->was_sel < app->pbank.len ? c->was_sel : 0;
+    app->pads_run = false;
+}
+
+static void song_end(app_t *app) {
+    pad_capture_t *c = &app->capture;
+    c->stage = 0; c->seq_mode = 0; c->seq_phase = 0;
+    app->ui.cap_state = CAPTURE_ST_IDLE;
+    app->dirty = true;
+}
+
+static void song_rec_start(app_t *app) {
+    static const uint8_t ticks_per_step[SQR_COUNT] = {48, 32, 24, 16, 12};       // a beat is 96 (core/seq.h seq_rate_t)
+    pad_capture_t *c = &app->capture;
+    pseq_bank_t *b = &app->pbank;
+    if (c->stage || app->render.stage) { rec_info(app, "Busy"); return; }
+    if (audio_sd_state() != SD_OK) { rec_info(app, "No card"); return; }
+    if (!b->pat) { rec_info(app, "No pattern"); return; }
+    uint32_t ticks = 0;
+    bool any = false;
+    for (int i = 0; i < b->len; i++) {
+        const pseq_pattern_t *p = &b->pat[b->song[i].pat];
+        ticks += (uint32_t)b->song[i].rep * p->steps * ticks_per_step[p->rate < SQR_COUNT ? p->rate : SQR_16];
+        any |= p->n > 0;
+    }
+    if (!any) { rec_info(app, "The song is empty"); return; }
+    const int bpm = app->seq.bpm > 0 ? app->seq.bpm : 120;
+    const uint32_t rate = (uint32_t)audio_rate();
+    const uint64_t frames = ((uint64_t)ticks * 60u * rate + 48u * (uint32_t)bpm) / (96u * (uint32_t)bpm);
+    if (frames > (uint64_t)CAPTURE_MAX_S * rate) { rec_info(app, "Song over 5 minutes"); return; }
+    lib_new_name("track", c->name, sizeof c->name);
+    audio_dir_close();
+    app->pads_run = false;
+    if (!audio_capture_start(c->name, 0, CAPTURE_AT_CLOCK, (uint32_t)frames)) { rec_info(app, "Busy, no card or no memory"); return; }
+    c->was_song_on = b->song_on; c->was_loop_on = b->loop_on; c->was_sel = b->sel;
+    b->song_on = 1; b->loop_on = 0; b->sel = 0;
+    c->stage = 1; c->seq_mode = REC_SONG; c->seq_phase = SONG_PH_STOP;
+    c->ticks = (int32_t)ticks; c->bpm = (uint16_t)bpm; c->frames = 0; c->limit = (uint32_t)frames;
+    rec_info(app, "Capturing the song");
+}
+
+static void song_rec_poll(app_t *app, uint32_t now) {
+    pad_capture_t *c = &app->capture;
+    if (c->stage == 1) {
+        if (c->seq_phase == SONG_PH_STOP) c->seq_phase = SONG_PH_ARMED;          // (one step with the clock stopped)
+        else if (c->seq_phase == SONG_PH_ARMED && audio_capture_listening()) {
+            app->pads_run = true;
+            c->seq_phase = SONG_PH_RUN;
+            app->dirty = true;
+        }
+        uint32_t frames = 0, dropped = 0;
+        const int st = audio_capture_poll(&frames, &dropped);
+        const uint16_t secs = (uint16_t)(frames / (uint32_t)(audio_rate() > 0 ? audio_rate() : 48000));
+        if (st != app->ui.cap_state || secs != app->ui.cap_secs) { app->ui.cap_state = (uint8_t)st; app->ui.cap_secs = secs; app->dirty = true; }
+        // stopped by hand, or the section left: the run ends a moment before the take does when the song is simply over
+        if (c->seq_phase == SONG_PH_RUN && !app->pads_run && frames + (uint32_t)audio_rate() / 4 < c->limit &&
+            (st == CAPTURE_ST_ARMED || st == CAPTURE_ST_RECORDING)) audio_capture_stop();
+        if (st == CAPTURE_ST_DONE) {
+            song_restore(app);
+            if (frames < c->limit) {                                             // cut short: no backtrack, and no file of it
+                char path[sizeof STORAGE_DIR_SAMPLES + PAD_NAME_MAX + 8];
+                snprintf(path, sizeof path, STORAGE_DIR_SAMPLES "/%s.smp", c->name);
+                audio_capture_done();
+                storage_remove(path);
+                song_end(app);
+                rec_info(app, "Stopped: no backtrack");
+                return;
+            }
+            c->frames = frames; c->dropped = dropped; c->stage = 2; c->since = now;
+        } else if (st == CAPTURE_ST_EMPTY || st == CAPTURE_ST_FAILED || st == CAPTURE_ST_IDLE) {
+            song_restore(app);
+            audio_capture_done();
+            song_end(app);
+            if (st == CAPTURE_ST_FAILED) popup_error(&app->popup, "REC", "The recording could not be written to the card.", NULL, NULL);
+            else rec_info(app, "Nothing recorded");
+        }
+    }
+    if (c->stage == 2) {
+        if (app_sample_use(app, c->name, true) >= 0) {
+            audio_capture_done();
+            backtrack_t *t = &app->track;
+            memset(t, 0, sizeof *t);
+            snprintf(t->file, sizeof t->file, "%s", c->name);
+            t->ticks = c->ticks; t->bpm = c->bpm;
+            app->track_missing = false;
+            char text[40];
+            const uint32_t ds = c->frames * 10u / (uint32_t)(audio_rate() > 0 ? audio_rate() : 48000);
+            snprintf(text, sizeof text, "Backtrack %u.%u s%s", (unsigned)(ds / 10), (unsigned)(ds % 10), c->dropped ? ", with gaps" : "");
+            song_end(app);
+            rec_info(app, text);
+        } else if (now - c->since > 15000) {
+            audio_capture_done();
+            song_end(app);
+            popup_error(&app->popup, "REC", "The recording did not show up in the library.", NULL, NULL);
+        }
+    }
+}
 
 static bool pads_rec_label(void *ctx, int i, char *out, int n) {
     const app_t *app = ctx;
     static const char *const names[PREC_CHOICES] = {"Capture", "Capture 1 bar", "Capture 2 bars", "Capture 4 bars", "Capture 8 bars",
-                                                    "Pattern rec", "Steps on", "Click: Off"};
+                                                    "Capture song", "Pattern rec", "Steps on", "Click: Off"};
     if (i == PREC_STEPS && app->ui.pad_steps) snprintf(out, (size_t)n, "Steps off");
     else if (i == PREC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
     else snprintf(out, (size_t)n, "%s", i >= 0 && i < PREC_CHOICES ? names[i] : "");
@@ -113,6 +224,7 @@ static void on_pads_rec(void *ctx, int choice) {
     if (choice < 0 || choice >= PREC_CHOICES || !in_pads(app)) return;
     if (choice != PREC_CLICK) app->pads_rec_choice = (uint8_t)choice;
     switch (choice) {
+        case PREC_SONG: song_rec_start(app); break;
         case PREC_PATTERN:
             if (!app->pbank.pat) rec_info(app, "No pattern");
             else app_pseq_rec_set(app, true);
@@ -126,7 +238,7 @@ static void on_pads_rec(void *ctx, int choice) {
 
 void app_capture_pads_list(app_t *app) {
     if (!in_pads(app)) return;
-    if (app->capture.stage == 1 && !app->capture.seq_mode) { audio_capture_stop(); rec_info(app, "Stopped"); return; }
+    if (app->capture.stage == 1 && (!app->capture.seq_mode || app->capture.seq_mode == REC_SONG)) { audio_capture_stop(); rec_info(app, "Stopped"); return; }
     if (app->prec.armed) { app_pseq_rec_set(app, false); return; }
     popup_choose_labels(&app->popup, "REC", PREC_CHOICES, app->pads_rec_choice, pads_rec_label, on_pads_rec, app);
     app->dirty = true;
@@ -134,6 +246,7 @@ void app_capture_pads_list(app_t *app) {
 
 void app_capture_poll(app_t *app, uint32_t now) {
     pad_capture_t *c = &app->capture;
+    if (c->seq_mode == REC_SONG) { song_rec_poll(app, now); return; }
     if (c->seq_mode) return;                                // (the synth's pattern: app_capture_synth_poll)
     if (c->stage == 1) {
         uint32_t frames = 0, dropped = 0;
@@ -190,8 +303,9 @@ void app_capture_poll(app_t *app, uint32_t now) {
 // stopped. When the file is in the library a second list asks where it goes: the selected pad, the next empty one, or the library only.
 // Playing: what is played by hand as audio (ADR-067), in a second list, the Input type's ways (below); no pattern is needed, and a
 // recording with a length waits for the next bar line when the sequencer runs, else for the first sound.
-// The last option, Click: Off / On, is the metronome (ADR-046 phase 5: for a board without the key function Click; not remembered).
-enum { REC_NOTES, REC_PLAY, REC_AUDIO_STOP, REC_AUDIO_ON, REC_AUDIO_TAIL, REC_LOOP_STOP, REC_LOOP_ON, REC_CLICK, REC_CHOICES };
+// Click: Off / On is the metronome (ADR-046 phase 5: for a board without the key function Click; not remembered), and with a
+// backtrack in the song (ADR-067) a last row, Backtrack: On / Off, says whether the synth's run plays it.
+enum { REC_NOTES, REC_PLAY, REC_AUDIO_STOP, REC_AUDIO_ON, REC_AUDIO_TAIL, REC_LOOP_STOP, REC_LOOP_ON, REC_CLICK, REC_TRACK, REC_CHOICES };
 enum { REC_PH_OPENING = 1, REC_PH_PASS };
 enum { REC_HAND = 100 };                      // pad_capture_t.seq_mode of a recording by hand or of the input (no pass of the pattern)
 
@@ -201,14 +315,19 @@ enum { REC_HAND = 100 };                      // pad_capture_t.seq_mode of a rec
 //   Record 1 .. 8 bars  that length at the tempo, from the next bar line when the sequencer runs (else at once); the pad then loops it
 //   Click: Off / On     the metronome
 // then, as for the pattern, where it goes: a pad or the library.
-enum { INREC_NOW, INREC_SOUND, INREC_BAR1, INREC_BAR2, INREC_BAR4, INREC_BAR8, INREC_CLICK, INREC_CHOICES };
+enum { INREC_NOW, INREC_SOUND, INREC_BAR1, INREC_BAR2, INREC_BAR4, INREC_BAR8, INREC_CLICK, INREC_TRACK, INREC_CHOICES };
 static const char *const in_rec_options[INREC_CLICK] = {"Record", "Record at a sound", "Record 1 bar", "Record 2 bars", "Record 4 bars", "Record 8 bars"};
 static uint8_t in_rec_choice;
 static const char *const rec_options[REC_CLICK] = {"Notes", "Playing >", "Audio, stop", "Audio, play on", "Audio + tail", "Loop, stop", "Loop, play on"};
 
+// A list's rows: the backtrack's is there when the song has one.
+static int rec_rows(const app_t *app, int choices) { return app->track.file[0] ? choices : choices - 1; }
+static void track_label(const app_t *app, char *out, int n) { snprintf(out, (size_t)n, "Backtrack: %s", app->track.off ? "Off" : "On"); }
+
 static bool rec_label(void *ctx, int i, char *out, int n) {
     const app_t *app = ctx;
-    if (i == REC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
+    if (i == REC_TRACK) track_label(app, out, n);
+    else if (i == REC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
     else snprintf(out, (size_t)n, "%s", i >= 0 && i < REC_CLICK ? rec_options[i] : "");
     return false;
 }
@@ -259,7 +378,8 @@ static void synth_rec_start(app_t *app, int mode) {
 
 static bool in_rec_label(void *ctx, int i, char *out, int n) {
     const app_t *app = ctx;
-    if (i == INREC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
+    if (i == INREC_TRACK) track_label(app, out, n);
+    else if (i == INREC_CLICK) snprintf(out, (size_t)n, "Click: %s", app->metronome ? "On" : "Off");
     else snprintf(out, (size_t)n, "%s", i >= 0 && i < INREC_CLICK ? in_rec_options[i] : "");
     return false;
 }
@@ -302,6 +422,7 @@ static void on_in_rec_choice(void *ctx, int choice) {
     app_t *app = (app_t *)ctx;
     if (choice < 0 || choice >= INREC_CHOICES) return;
     if (choice == INREC_CLICK) { app_click_toggle(app); return; }
+    if (choice == INREC_TRACK) { app->track.off ^= 1; app->dirty = true; return; }
     in_rec_choice = (uint8_t)choice;
     hand_rec_start(app, choice);
     app->dirty = true;
@@ -311,6 +432,7 @@ static void on_rec_choice(void *ctx, int choice) {
     app_t *app = (app_t *)ctx;
     if (choice < 0 || choice >= REC_CHOICES) return;
     if (choice == REC_CLICK) { app_click_toggle(app); return; }
+    if (choice == REC_TRACK) { app->track.off ^= 1; app->dirty = true; return; }
     app->rec_choice = (uint8_t)choice;
     if (choice == REC_NOTES) app_seq_rec_set(app, true);
     else if (choice == REC_PLAY) popup_choose_labels(&app->popup, "REC PLAYING", INREC_CLICK, in_rec_choice < INREC_CLICK ? in_rec_choice : 0,
@@ -330,11 +452,11 @@ void app_capture_synth_key(app_t *app) {
         return;
     }
     if (synth_type_is_input(app->rack.cfg.type)) {
-        popup_choose_labels(&app->popup, "REC INPUT", INREC_CHOICES, in_rec_choice, in_rec_label, on_in_rec_choice, app);
+        popup_choose_labels(&app->popup, "REC INPUT", rec_rows(app, INREC_CHOICES), in_rec_choice, in_rec_label, on_in_rec_choice, app);
         app->dirty = true;
         return;
     }
-    popup_choose_labels(&app->popup, "REC", REC_CHOICES, app->rec_choice, rec_label, on_rec_choice, app);
+    popup_choose_labels(&app->popup, "REC", rec_rows(app, REC_CHOICES), app->rec_choice, rec_label, on_rec_choice, app);
     app->dirty = true;
 }
 
@@ -404,7 +526,7 @@ static void ask_destination(app_t *app) {
 
 void app_capture_synth_poll(app_t *app, uint32_t now) {
     pad_capture_t *c = &app->capture;
-    if (!c->seq_mode) return;
+    if (!c->seq_mode || c->seq_mode == REC_SONG) return;
     if (c->stage == 1) {
         if (c->seq_phase == REC_PH_OPENING && audio_capture_listening()) {   // the file is open, the tap waits: the pass now
             if (!audio_seq_record(rec_loop(c->seq_mode) ? 1 : 0, rec_stops(c->seq_mode))) return;

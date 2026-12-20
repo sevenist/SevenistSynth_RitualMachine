@@ -21,8 +21,9 @@ public:
     // [control thread, Idle] the ring: `frames` a power of two.
     void set_buffer(q15 *buf, uint32_t frames) { buf_ = buf; mask_ = frames - 1; }
     // [control thread, Idle] threshold: q15 peak that starts the recording (0 = at once); at_bar: with the clock running, the next
-    // bar line starts it instead; limit: frames to record (0 = until stop()).
-    void arm(q15 threshold, bool at_bar, uint32_t limit);
+    // bar line starts it instead; limit: frames to record (0 = until stop()); wait_clock: nothing until the clock runs (armed before a
+    // run is started, so the recording begins with its first bar).
+    void arm(q15 threshold, bool at_bar, uint32_t limit, bool wait_clock = false);
     // [control thread, Idle] the sequencer's marked pass: its frames, then (tail_max > 0) on until `tail_quiet` frames in a row stayed
     // under `tail_threshold`, `tail_max` frames after the pass at most.
     void arm_seq(q15 tail_threshold, uint32_t tail_quiet, uint32_t tail_max);
@@ -43,7 +44,7 @@ private:
     std::atomic<int> state_{Idle};
     std::atomic<uint32_t> time_{0}, dropped_{0};
     q15 threshold_ = 0;
-    bool at_bar_ = false;
+    bool at_bar_ = false, wait_clock_ = false;
     uint32_t limit_ = 0;
     bool at_seq_ = false;
     q15 tail_threshold_ = 0;

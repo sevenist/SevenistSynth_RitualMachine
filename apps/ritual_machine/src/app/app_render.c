@@ -8,7 +8,7 @@
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
     pad_render_t *r = &app->render;
-    const pad_t *p = &app->pads.pad[pad];
+    const pad_t *p = pad < 0 ? &app->ui.smp_pad : &app->pads.pad[pad];       // (pad < 0: the EDIT page on a Sampler's file)
     audio_sample_info_t in;
     const int idx = app_lib_index(p->file);
     if (r->stage || idx < 0 || !audio_sample_info(idx, &in)) return;
@@ -81,6 +81,7 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
     snprintf(r->what, sizeof r->what, "%s%s%s", name, amt[0] ? " " : "", amt);
     snprintf(r->parent, sizeof r->parent, "%s", p->file);
     r->pad = pad; r->op = proc; r->chop = chop; r->frames_in = in.frames;
+    r->mod = app->ui.smp_ed ? (uint8_t)(app->ui.smp_ed - 1) : 0;
     audio_dir_close();                                                      // (the browser's folder list: the job wants its memory)
     if (!audio_render_start(p->file, r->name, proc, arg, arg2)) {
         popup_info(&app->popup, "EDIT", "Busy, no card or no memory", 0, audio_millis(), POPUP_INFO_MS);
@@ -93,15 +94,54 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
 
 // The history the EDIT page shows is the pad's sample's: one sample's is held at a time (core/history.h).
 void app_history_sync(app_t *app) {
-    if (!in_pads(app) || !app->ui.pad_edit || app->ui.pad_page != 3) return;
-    const char *file = app->pads.pad[pads_ui_pad(&app->ui)].file;
+    const char *file = app->ui.smp_ed ? app->ui.smp_pad.file
+                     : in_pads(app) && app->ui.pad_edit && app->ui.pad_page == 3 ? app->pads.pad[pads_ui_pad(&app->ui)].file : "";
     if (file[0]) history_open(&app->history, file);
+}
+
+/* ---------------- the EDIT page on a Sampler's file (ADR-067) ---------------- */
+
+void app_smp_edit_open(app_t *app, int mod_id) {
+    const int slot = rack_find(&app->rack, mod_id);
+    if (slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) return;
+    audio_sample_info_t in;
+    if (!audio_sample_info((int)app->rack.slot[slot].v[MP_SM_FILE] - 1, &in)) {
+        popup_info(&app->popup, "EDIT", "No sample on this Sampler", 0, audio_millis(), POPUP_INFO_MS);
+        app->dirty = true;
+        return;
+    }
+    pad_default(&app->ui.smp_pad);
+    snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", in.name);
+    app->ui.smp_ed = (uint8_t)(mod_id + 1);
+    app->ui.smp_ed_row = 1;
+    app->ui.smp_ed_latched = app->ui.latched = false;
+    app_history_sync(app);
+    app->dirty = true;
+}
+
+void app_smp_edit_event(app_t *app, ui_event_t ev) {
+    const int id = app->ui.smp_ed - 1;
+    const int slot = rack_find(&app->rack, id);
+    app->dirty = true;
+    if (slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) { app->ui.smp_ed = 0; return; }   // (another sound was loaded)
+    pads_ui_smp_edit_handle(&app->ui, &app->rack, ev);
+    if (app->ui.pad_render_req) {
+        app->ui.pad_render_req = false;
+        app_render_start(app, -1, app->ui.edit_op, app->ui.edit_amt[app->ui.edit_op % PAD_EDIT_OPS], false);
+    }
+    if (app->ui.pad_ver_changed) {                          // Ver / Undo / Redo: that version onto the Sampler
+        app->ui.pad_ver_changed = false;
+        app_sampler_take(app, id, app->ui.smp_pad.file);
+    }
 }
 
 // The new file is in the library: the pad takes it and the history records it.
 static void render_adopt(app_t *app) {
     pad_render_t *r = &app->render;
-    pad_t *p = &app->pads.pad[r->pad];
+    const bool sampler = r->pad < 0;                                     // for a Sampler module: it has no trim of a pad's
+    pad_t own;
+    if (sampler) { pad_default(&own); snprintf(own.file, PAD_NAME_MAX, "%s", r->parent); }
+    pad_t *p = sampler ? &own : &app->pads.pad[r->pad];
     const uint32_t before[3] = {p->start, p->end, p->lstart};             // the trim points on the parent: Undo puts them back
     snprintf(p->file, PAD_NAME_MAX, "%s", r->name);
     if (r->op == PROC_TRIM || r->op == PROC_REVERSE) { p->start = p->end = p->lstart = 0; }   // the audio moved: the old points mean nothing
@@ -127,7 +167,8 @@ static void render_adopt(app_t *app) {
     audio_render_done();
     r->stage = 0;
     app->ui.render_pct = -1;
-    app_pad_changed(app, r->pad);
+    if (!sampler) app_pad_changed(app, r->pad);
+    else if (app_sampler_take(app, r->mod, r->name) && app->ui.smp_ed == r->mod + 1) snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", r->name);
     char t[48];
     snprintf(t, sizeof t, "%s: %s", r->what, r->name);
     popup_info(&app->popup, "EDIT", t, 0, audio_millis(), POPUP_INFO_MS);

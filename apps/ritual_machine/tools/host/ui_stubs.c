@@ -133,7 +133,7 @@ void audio_sample_hide(int index) { if (index >= 3 && index < 3 + stub_listed) s
 // (audio_seq_record: its skip, -2 = never asked, and stop) and the sequencer's halts (ui_stub_seq_halts) are the test's too.
 int ui_stub_cap_seq, ui_stub_cap_tail, ui_stub_cap_listening = 1, ui_stub_seq_rec_skip = -2, ui_stub_seq_rec_stop;
 uint32_t ui_stub_seq_halts;
-int ui_stub_cap_state, ui_stub_cap_bar;
+int ui_stub_cap_state, ui_stub_cap_bar, ui_stub_cap_threshold;
 uint32_t ui_stub_cap_limit, ui_stub_cap_frames;
 char ui_stub_cap_name[AUDIO_NAME_MAX];
 static void stub_cap_finish(void) {
@@ -143,8 +143,8 @@ static void stub_cap_finish(void) {
     ui_stub_cap_state = CAPTURE_ST_DONE;
 }
 bool audio_capture_start(const char *name, int threshold, int at_bar, uint32_t limit_frames) {
-    (void)threshold;
     if (ui_stub_cap_state != CAPTURE_ST_IDLE) return false;
+    ui_stub_cap_threshold = threshold;
     snprintf(ui_stub_cap_name, sizeof ui_stub_cap_name, "%s", name);
     ui_stub_cap_bar = at_bar; ui_stub_cap_limit = limit_frames; ui_stub_cap_frames = 0;
     ui_stub_cap_state = CAPTURE_ST_ARMED;

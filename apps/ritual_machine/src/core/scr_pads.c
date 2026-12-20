@@ -29,7 +29,8 @@ uint32_t pads_ui_frames(const pad_t *p, uint32_t *rate) {
 
 /* ---------------- the editor ---------------- */
 
-static pad_t *cur_pad(const ui_ctx_t *c) { return &c->ui->pads->pad[pads_ui_pad(c->ui)]; }
+// The pad the editor is on; the EDIT page over a Sampler's file works on that file as a pad of its own (synth_ui.h smp_pad).
+static pad_t *cur_pad(const ui_ctx_t *c) { return c->ui->smp_ed ? &c->ui->smp_pad : &c->ui->pads->pad[pads_ui_pad(c->ui)]; }
 
 static void pad_value(const ui_ctx_t *c, char *out, int n) {
     const pad_t *p = cur_pad(c);
@@ -1210,4 +1211,42 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
 void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm) {
     draw_pads(ui, rack, g, playing, bpm);
     if (ui->pads) ui_tabs_draw(g, ui);
+}
+
+void pads_ui_smp_edit_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
+    if (e == UI_BACK) { ui->smp_ed = 0; return; }
+    if (e == UI_ROW_TOP) { ui->smp_ed_row = 1; ui->smp_ed_latched = false; return; }
+    const int row = ui->row;                             // the screen helpers use the synth UI's focus: lend them this page's
+    const bool latched = ui->latched;
+    ui->row = ui->smp_ed_row; ui->latched = ui->smp_ed_latched;
+    const ui_ctx_t ctx = {ui, rack, 0};
+    screen_event(&edit_screen, &ctx, e);
+    ui->smp_ed_row = (uint8_t)(ui->row < 1 ? 1 : ui->row);        // (no header row to go to: there is one page)
+    ui->smp_ed_latched = ui->latched;
+    ui->row = row; ui->latched = latched;
+}
+
+void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g) {
+    gui_style_t st;
+    gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
+    ui_clear(g);
+    gui_begin(g, &st);
+    gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g)), st.margin);
+    gui_take_top(&screen, ui_tabs_h(ui));
+    const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
+    const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
+    ui_ink(g, UC_TEXT);
+    u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
+    const int marks = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);
+    char t[32];
+    snprintf(t, sizeof t, "SMP %d EDIT", ui->smp_ed - 1);
+    ui_header_title(g, gui_rect(header.x, header.y, header.w - marks, header.h), t, false);
+    synth_ui_t *w = (synth_ui_t *)ui;                    // (drawing reads the focus the way the event handler lends it)
+    const int row = w->row;
+    const bool latched = w->latched;
+    w->row = ui->smp_ed_row; w->latched = ui->smp_ed_latched;
+    const ui_ctx_t ctx = {w, (rack_t *)rack, 0};
+    screen_draw(&edit_screen, g, &st, &ctx, screen);
+    w->row = row; w->latched = latched;
+    ui_tabs_draw(g, ui);
 }

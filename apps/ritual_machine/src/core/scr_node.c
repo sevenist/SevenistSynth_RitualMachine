@@ -392,6 +392,11 @@ static bool value_adjust(const ui_ctx_t *c, int dir) {
             c->ui->reset_id = slot_of(c)->id;
             return false;
         }
+        if (pg.slot != GLOBAL_PAGE && pg.params[c->arg] == PRM_EDIT) {               // the app opens the EDIT page on the file
+            c->ui->latched = false;
+            c->ui->smp_edit_req = (uint8_t)(slot_of(c)->id + 1);
+            return false;
+        }
         if (pg.slot != GLOBAL_PAGE && slot_of(c)->type == MOD_SAMPLER && pg.params[c->arg] == MP_SM_FILE) {   // the app opens the browser
             c->ui->latched = false;
             c->ui->br_req = BROWSE_SAMPLER;

@@ -345,7 +345,7 @@ static bool page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, ra
     } else if (pg->slot != GLOBAL_PAGE) {
         rack_slot_t *sl = &rack->slot[pg->slot];
         const int prm = pg->params[row - 1];
-        if (prm == PRM_RESET) return false;                                                 // (a button: Enter)
+        if (prm == PRM_RESET || prm == PRM_EDIT) return false;                              // (buttons: Enter)
         if (prm == PRM_TGT)  { rack_cycle_target(rack, pg->slot, dir); return true; }       // audio_set_params rebuilds the graph
         if (prm == PRM_TPRM) { rack_cycle_param(rack, pg->slot, dir);  return true; }
         if (prm == rack_depth_index((module_type_t)sl->type)) return rack_depth_adjust(rack, pg->slot, dir);     // Dpth: in the target's unit
@@ -464,7 +464,7 @@ static bool row_is_knobbable(const rack_t *rack, const page_t *pg, int row) {
     if (pg->graph == GRAPH_EG && row == 1) return false;
     if (pg->slot == GLOBAL_PAGE) return true;
     const int prm = pg->params[row - 1];
-    return prm != PRM_TGT && prm != PRM_TPRM && prm != PRM_RESET && !(rack->slot[pg->slot].type == MOD_SAMPLER && prm == MP_SM_FILE);
+    return prm != PRM_TGT && prm != PRM_TPRM && prm != PRM_RESET && prm != PRM_EDIT && !(rack->slot[pg->slot].type == MOD_SAMPLER && prm == MP_SM_FILE);
 }
 
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack) {

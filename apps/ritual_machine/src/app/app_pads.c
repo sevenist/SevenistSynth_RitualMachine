@@ -210,6 +210,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
 void app_set_section(app_t *app, bool pads) {
     if (pads == in_pads(app)) return;
     if (app->ui.br_open) app_browse_close(app, false);
+    app->ui.smp_ed = 0;
     // each section keeps its own place among the synth's tabs (the synth: any; Pads: PERFORM / SETUP over the pads) and its row
     const int was = in_pads(app) ? 1 : 0;
     app->sec_tab[was] = (int8_t)(app->ui.in_rack ? app->ui.menu_tab : -1);
@@ -426,10 +427,10 @@ void app_pads_knob_cell(app_t *app, int k, legend_cell_t *c) {
 // Every step in the Pads section: its jobs go on; the grid shows which pads sound and the header the clock, so a change of either
 // redraws.
 void app_pads_poll(app_t *app, uint32_t now) {
-    if (!in_pads(app)) return;
     app->ui.clock_bpm = app->seq.bpm;
+    app_render_poll(app, now);                                           // (a Sampler's EDIT page runs it in the synth section too)
+    if (!in_pads(app)) return;
     if (pads_ui_tick(&app->ui)) app->dirty = true;                       // a transient scan finished
-    app_render_poll(app, now);
     app_capture_poll(app, now);
     const uint64_t pm = audio_pads_playing();
     if (pm != app->pads_shown) { app->pads_shown = pm; app->dirty = true; }

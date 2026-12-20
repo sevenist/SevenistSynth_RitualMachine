@@ -188,10 +188,12 @@ void app_capture_poll(app_t *app, uint32_t now) {
 //   Loop, stop / play on    the pattern plays twice and the second pass is kept: the first one's tail is under its start, it loops
 // The capture opens its file first; once it listens the sequencer is asked for the pass (audio_seq_record) and started if it was
 // stopped. When the file is in the library a second list asks where it goes: the selected pad, the next empty one, or the library only.
+// Playing: what is played by hand as audio (ADR-067), in a second list, the Input type's ways (below); no pattern is needed, and a
+// recording with a length waits for the next bar line when the sequencer runs, else for the first sound.
 // The last option, Click: Off / On, is the metronome (ADR-046 phase 5: for a board without the key function Click; not remembered).
-enum { REC_NOTES, REC_AUDIO_STOP, REC_AUDIO_ON, REC_AUDIO_TAIL, REC_LOOP_STOP, REC_LOOP_ON, REC_CLICK, REC_CHOICES };
+enum { REC_NOTES, REC_PLAY, REC_AUDIO_STOP, REC_AUDIO_ON, REC_AUDIO_TAIL, REC_LOOP_STOP, REC_LOOP_ON, REC_CLICK, REC_CHOICES };
 enum { REC_PH_OPENING = 1, REC_PH_PASS };
-enum { REC_INPUT = 100 };                     // pad_capture_t.seq_mode of the Input type's recording (no pass of the pattern)
+enum { REC_HAND = 100 };                      // pad_capture_t.seq_mode of a recording by hand or of the input (no pass of the pattern)
 
 // The Input type (ADR-053) has no notes to record: Shift + Play asks how to record the input instead (Wet or Dry: its page's Rec),
 //   Record              at once, until Shift + Play again
@@ -202,7 +204,7 @@ enum { REC_INPUT = 100 };                     // pad_capture_t.seq_mode of the I
 enum { INREC_NOW, INREC_SOUND, INREC_BAR1, INREC_BAR2, INREC_BAR4, INREC_BAR8, INREC_CLICK, INREC_CHOICES };
 static const char *const in_rec_options[INREC_CLICK] = {"Record", "Record at a sound", "Record 1 bar", "Record 2 bars", "Record 4 bars", "Record 8 bars"};
 static uint8_t in_rec_choice;
-static const char *const rec_options[REC_CLICK] = {"Notes", "Audio, stop", "Audio, play on", "Audio + tail", "Loop, stop", "Loop, play on"};
+static const char *const rec_options[REC_CLICK] = {"Notes", "Playing >", "Audio, stop", "Audio, play on", "Audio + tail", "Loop, stop", "Loop, play on"};
 
 static bool rec_label(void *ctx, int i, char *out, int n) {
     const app_t *app = ctx;
@@ -262,7 +264,8 @@ static bool in_rec_label(void *ctx, int i, char *out, int n) {
     return false;
 }
 
-static void input_rec_start(app_t *app, int choice) {
+// A recording of what plays, not of a pass of the pattern: the input (Input type) or the playing by hand.
+static void hand_rec_start(app_t *app, int choice) {
     static const uint8_t bars[INREC_CLICK] = {0, 0, 1, 2, 4, 8};
     pad_capture_t *c = &app->capture;
     if (c->stage || app->render.stage) { rec_info(app, "Busy"); return; }
@@ -277,17 +280,21 @@ static void input_rec_start(app_t *app, int choice) {
     const uint32_t rate = (uint32_t)audio_rate();
     const int bpm = app->seq.bpm > 0 ? app->seq.bpm : 120;
     const uint32_t limit = nb ? (uint32_t)(((uint64_t)nb * 4u * 60u * rate + (uint32_t)bpm / 2) / (uint32_t)bpm) : CAPTURE_MAX_S * rate;
-    const int threshold = choice == INREC_SOUND ? CAPTURE_THRESHOLD : 0;
+    const bool input = synth_type_is_input(app->rack.cfg.type);
     const bool at_bar = nb && app->seq.running;
+    // (by hand with a length and the sequencer stopped: from the first note, not from the menu's push)
+    const int threshold = choice == INREC_SOUND || (!input && nb && !at_bar) ? CAPTURE_THRESHOLD : 0;
     if (!audio_capture_start(c->name, threshold, at_bar, limit)) { rec_info(app, "Busy, no card or no memory"); return; }
     app->rec_next++;
-    c->stage = 1; c->seq_mode = REC_INPUT; c->seq_phase = 0;
+    c->stage = 1; c->seq_mode = REC_HAND; c->seq_phase = 0;
     c->halted = false;
     c->loop = nb != 0;
     c->grid = PAD_GRID_BAR;
     app->ui.seq_audio = true;
     char t[32];
-    snprintf(t, sizeof t, "%s, %s", at_bar ? "From the next bar" : threshold ? "At a sound" : "Recording", app->params.in.rec == IN_REC_DRY ? "dry" : "wet");
+    const char *const when = at_bar ? "From the next bar" : threshold ? "At a sound" : "Recording";
+    if (input) snprintf(t, sizeof t, "%s, %s", when, app->params.in.rec == IN_REC_DRY ? "dry" : "wet");
+    else snprintf(t, sizeof t, "%s", when);
     rec_info(app, t);
 }
 
@@ -296,7 +303,7 @@ static void on_in_rec_choice(void *ctx, int choice) {
     if (choice < 0 || choice >= INREC_CHOICES) return;
     if (choice == INREC_CLICK) { app_click_toggle(app); return; }
     in_rec_choice = (uint8_t)choice;
-    input_rec_start(app, choice);
+    hand_rec_start(app, choice);
     app->dirty = true;
 }
 
@@ -306,6 +313,8 @@ static void on_rec_choice(void *ctx, int choice) {
     if (choice == REC_CLICK) { app_click_toggle(app); return; }
     app->rec_choice = (uint8_t)choice;
     if (choice == REC_NOTES) app_seq_rec_set(app, true);
+    else if (choice == REC_PLAY) popup_choose_labels(&app->popup, "REC PLAYING", INREC_CLICK, in_rec_choice < INREC_CLICK ? in_rec_choice : 0,
+                                                     in_rec_label, on_in_rec_choice, app);
     else synth_rec_start(app, choice);
     app->dirty = true;
 }

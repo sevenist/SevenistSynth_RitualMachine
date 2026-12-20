@@ -45,6 +45,7 @@ typedef struct {
 // A processing of a pad's sample in progress (the EDIT page, a Grid chop that pads): rendered by the card thread, then found in the
 // library, then the pad takes it and the history records it.
 typedef struct {
+    uint8_t  mod;               // pad < 0: the Sampler module the new version goes to (its id)
     uint8_t  stage;                     // 0 none, 1 rendering, 2 waiting for the library to list the new file
     int      pad, op;                   // op: engine/offline/process.h ProcOp (pads.h PROC_*)
     uint32_t frames_in;                 // the source's length (Stretch / Resample: the pad's trim points scale with the result's)

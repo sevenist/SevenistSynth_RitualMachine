@@ -152,6 +152,12 @@ typedef struct {
     int  import_new;       // the files of the card's import folder that wait ...
     int  import_at, import_n;   // ... and while they are converted: how many are through, of how many (import_n 0: nothing runs)
     uint8_t reset_id;      // a cog's Reset was pushed: that module's id (0: none); the app asks, then puts its values back to their defaults
+    // The pad editor's EDIT page on a Sampler's file (ADR-067): the module's Edit button asks for it, the app opens it.
+    uint8_t     smp_edit_req;                   // the Edit pushed: that module's id + 1 (0: none)
+    uint8_t     smp_ed;                         // open on that module (its id + 1; 0: closed) ...
+    uint8_t     smp_ed_row;                     // ... its focus ...
+    bool        smp_ed_latched;
+    pad_t       smp_pad;                        // ... and the file as a pad of its own (what the page shows and changes)
     bool latched;          // the focused element is latched: the joystick changes its value (declarative screens, see ui_screen.h)
     bool in_rack;          // the rack editor (special page, opened with MENU) is showing
     bool rack_dirty;       // rack edited since the synth was last built
@@ -464,6 +470,9 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
 // shows the bank, the tempo and, while the clock runs, bar.beat (the beat inverted for its first quarter: audio_transport()).
 bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e);
 void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm);
+// The EDIT page on a Sampler's file (ui->smp_ed, smp_pad): its events (Back closes it) and its drawing, in the synth section.
+void pads_ui_smp_edit_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e);
+void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g);
 // Call every step in the Pads section: true when the CHOP page got new cuts (a transient scan finished): redraw.
 bool pads_ui_tick(synth_ui_t *ui);
 // The Pads screens' starting state (no chop yet, the EDIT page's default amounts). The app calls it once.

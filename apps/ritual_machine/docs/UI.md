@@ -1057,6 +1057,8 @@ From the repo root unless said otherwise.
   edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
   sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
   F1..F4's LEDs are `app_sections_led` (role Section: active for what is on show, dark for nothing), not the key layout's.
+  A Sampler's **Edit** (`PRM_EDIT`, its SLICE page) opens the pad editor's EDIT page over the synth (`synth_ui_t.smp_ed`, drawn by
+  `pads_ui_smp_edit_draw`, Back closes); its "pad" is `smp_pad`.
   Layout CHROMA (Pads only, ADR-072): a plain pad key plays the selected pad as a note (`app_pads_chroma`, `app_pads_chroma_semis`:
   the keyboard's scale and orientation), "CH" in the header's marks; the keys light as the synth's notes (Root, Note, Off key).
   The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.

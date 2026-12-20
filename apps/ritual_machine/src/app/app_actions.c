@@ -34,9 +34,11 @@ void app_ui_event(app_t *app, ui_event_t ev) {
         return;
     }
     if (app->ui.qp_open && ev != UI_PLAY) { app_qpage_event(app, ev); return; }                              // a quick page is on top
+    if (app->ui.smp_ed && ev != UI_PLAY) { app_smp_edit_event(app, ev); return; }                            // ... a Sampler's EDIT page
     if (in_pads(app)) { app_pads_event(app, ev); return; }
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
+    if (app->ui.smp_edit_req) { const int id = app->ui.smp_edit_req - 1; app->ui.smp_edit_req = 0; app_smp_edit_open(app, id); }   // ... its Edit
     if (app->ui.storage_req) { app->ui.storage_req = false; app_storage_ask(app); }                            // the MACHINE tab's Storage
     if (app->ui.import_req) { app->ui.import_req = false; app_import_key(app); }                               // ... its Import
     if (app->ui.reset_id) { const uint8_t id = app->ui.reset_id; app->ui.reset_id = 0; app_module_reset_ask(app, id); }   // a cog's Reset
@@ -51,7 +53,7 @@ static void ui_event_n(app_t *app, int n, ui_event_t down_or_next, ui_event_t up
     const ui_event_t ev = n > 0 ? down_or_next : up_or_prev;
     if (n < 0) n = -n;
     if (n > 16) n = 16;
-    if (app->ui.br_open || app->ui.qp_open || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
+    if (app->ui.br_open || app->ui.qp_open || app->ui.smp_ed || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
     for (int i = 0; i < n && !app->ui.br_req; i++) changed |= synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }
     if (changed) audio_set_params(&app->rack, &app->params);
@@ -199,11 +201,11 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             snprintf(app->status, sizeof app->status, "%s > %s", control_name(b->ctl), app->ui.latched ? "Latched" : "Released");
             break;
         case ACT_JOY_MODE:                                  // Shift + push: XY mode; with a value latched, the action Reset (ADR-046 phase 5)
-            if (app->ui.qp_open) break;                      // (not the screen under the page)
+            if (app->ui.qp_open || app->ui.smp_ed) break;    // (not the screen under the page)
             if (app->ui.latched && (!in_pads(app) || app->ui.in_rack)) app_run_action(app, &(binding_t){b->ctl, b->on, b->mods, ACT_VALUE_RESET, 0}, e);
             else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
             break;
-        case ACT_VALUE_RESET:  if (!app->ui.qp_open && (!in_pads(app) || app->ui.in_rack)) value_reset(app); break;
+        case ACT_VALUE_RESET:  if (!app->ui.qp_open && !app->ui.smp_ed && (!in_pads(app) || app->ui.in_rack)) value_reset(app); break;
         case ACT_KEY_PAGE: {                                // another page of the key layout: its keys and its layers
             char t[24];
             keymap_go_page(b->arg);
@@ -238,6 +240,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         }
         case ACT_MENU:                                      // Shift + Menu (its Shift entry Default): the page list (app_lists.c, ADR-044)
             if (app->ui.br_open) app_browse_close(app, false);  // (the sample browser goes first, nothing chosen)
+            app->ui.smp_ed = 0;
             if (app->in.shift && !app->in.mod) app_list_open(app, false);
             else app_menu_down(app, b->ctl, audio_millis());    // a short press acts at the release, a long one is the page list
             break;
@@ -327,6 +330,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAGE_KNOB:
             if (in_pads(app) && !app->ui.in_rack) { app_pads_knob(app, b->arg, e.value); break; }   // (a tab over the pads: as in the synth)
             if (in_pads(app)) break;                                            // a synth tab over the pads: the column knobs stay idle
+            if (app->ui.smp_ed) break;                                          // (not the page under the EDIT page)
             if (!synth_ui_knobs_on_screen(&app->ui, &app->rack)) {              // K1..K4: macros 1..4 (2026-11-27)
                 app->ui.knob_val[b->arg - 1] = e.value;
                 app_play_macro(app, -1, e.ctl, b->arg - 1, e);

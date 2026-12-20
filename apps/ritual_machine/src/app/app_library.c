@@ -120,6 +120,16 @@ static void sampler_set(app_t *app, rack_slot_t *s, float file, float slice) {
     audio_set_params(&app->rack, &app->params);
 }
 
+bool app_sampler_take(app_t *app, int mod_id, const char *name) {
+    const int slot = rack_find(&app->rack, mod_id);
+    if (slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) return false;
+    const int index = app_sample_use(app, name, true);
+    if (index < 0 || !audio_sample_prepare(index)) { lib_full_popup(app); return false; }
+    sampler_set(app, &app->rack.slot[slot], (float)(index + 1), 0.0f);
+    app->dirty = true;
+    return true;
+}
+
 // A new file on a pad: the whole file, with its own loop points when it has some (user, 2026-10-10), the pad's other settings kept.
 static void pad_take_file(app_t *app, int pad, const audio_sample_info_t *in) {
     pad_t *p = &app->pads.pad[pad];

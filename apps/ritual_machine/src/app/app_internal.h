@@ -120,6 +120,10 @@ void app_browse_poll(app_t *app, uint32_t now);                     // every ste
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop);
 void app_render_poll(app_t *app, uint32_t now);
 void app_history_sync(app_t *app);                                  // the history of the sample on the EDIT page
+// The EDIT page on a Sampler's file (ADR-067), in the synth section: opened by its Edit button, closed by Back or leaving the section.
+void app_smp_edit_open(app_t *app, int mod_id);
+void app_smp_edit_event(app_t *app, ui_event_t ev);
+bool app_sampler_take(app_t *app, int mod_id, const char *name);    // that sample onto the Sampler module; false: it could not be
 
 /* ---------------- app_import.c ---------------- */
 

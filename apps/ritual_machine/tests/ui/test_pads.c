@@ -621,6 +621,47 @@ TEST(history_is_full_before_its_file_is) {
     CHECK(history_to_text(&h, txt, sizeof txt) < STORAGE_FILE_MAX - 1);  // ... and it is never cut
 }
 
+// ADR-067: the Sampler's Edit button opens the same page on the Sampler's file; the new version and Undo go to the Sampler.
+TEST(a_samplers_edit_button_opens_the_edit_page_on_its_file) {
+    ui_stub_ramcard(false);
+    ui_stub_ramcard(true);
+    ui_fresh();
+    synth_ui_t *ui = &ui_app.ui;
+    rack_t *r = &ui_app.rack;
+    CHECK(rack_insert(r, r->count, MOD_SAMPLER));
+    const int sm = r->count - 1;
+    r->slot[sm].v[MP_SM_FILE] = 1;                                       // demo0
+    synth_ui_rebuild_pages(ui, r);
+    CHECK(ui_open_node_row(sm, PRM_EDIT) > 0);
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui->smp_ed, r->slot[sm].id + 1);
+    CHECK_STR(ui->smp_pad.file, "demo0");
+    const int renders = ui_stub_renders, pads_before = ui_stub_pad_sets;
+    ui->smp_ed_row = 4;                                                  // Apply (Normalize)
+    ev_tap(CTL_JOY_SW);
+    ev_idle(3);
+    CHECK_EQ(ui_stub_renders, renders + 1);
+    CHECK_STR(ui_stub_render_src, "demo0");
+    CHECK_STR(ui->smp_pad.file, "demo0~1");
+    audio_sample_info_t in;
+    CHECK(audio_sample_info((int)r->slot[sm].v[MP_SM_FILE] - 1, &in));
+    CHECK_STR(in.name, "demo0~1");                                       // the Sampler plays the new version
+    CHECK_EQ(ui_stub_pad_sets, pads_before);                             // no pad was touched
+    CHECK(pad_empty(&ui_app.pads.pad[0]));
+    ui->smp_ed_row = 6; ev_tap(CTL_JOY_SW);                              // Undo
+    CHECK(audio_sample_info((int)r->slot[sm].v[MP_SM_FILE] - 1, &in));
+    CHECK_STR(in.name, "demo0");
+    ev_tap(CTL_BTN_2);                                                   // Back: the node page again
+    CHECK(!ui->smp_ed);
+    CHECK_EQ(ui->map_at, sm + 1);
+    // no file: it says so
+    r->slot[sm].v[MP_SM_FILE] = 0;
+    ev_tap(CTL_JOY_SW);
+    CHECK(!ui->smp_ed);
+    CHECK_STR(ui_app.popup.info.text, "No sample on this Sampler");
+    ui_stub_ramcard(false);
+}
+
 TEST(pads_edit_page_renders_a_version_and_undo_goes_back) {
     ui_stub_ramcard(true);
     ui_fresh();

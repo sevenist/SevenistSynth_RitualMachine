@@ -1963,6 +1963,13 @@ plays; there is no delete on the machine; the clipboard stays from one song to a
 Setup menu's storage is the other place); a version counts as used when any file or the memory names it, ignoring case; if anything
 cannot be read in full, nothing is deleted; a deleted version's children hang on its parent in the history; 256 versions a run.
 
+**Built** (2026-12-20): the synth as the sample maker (build order step 6). The synth's REC list has **Playing >**: record now, at a
+sound, or 1, 2, 4 or 8 bars, then it asks where the file goes, as for a pattern's pass. The Sampler's third page has **Edit**: the pad
+editor's EDIT page on its file; Apply, Ver, Undo and Redo put that version on the Sampler. On HWV2: a scratch sample normalized and
+undone from screenshots, a wait for a sound stopped with nothing recorded; **no recording by hand was made or heard on the board**.
+**Chosen by me, to confirm:** Edit is a row of the Sampler's SLICE page (the File row's push stays the browser); with a length and the
+sequencer stopped the recording starts at the first sound, running at the next bar line; a new version sets the Sampler's Slc to All.
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 

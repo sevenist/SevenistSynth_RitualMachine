@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: the synth makes samples
+
+- **Record what you play.** Synth REC list > **Playing >**: now, at a sound, or 1 to 8 bars; then the pad or the library.
+- **Edit a Sampler's sample.** The Sampler's third page > **Edit**: Normalize, Stretch, Pitch and the rest, with Undo; the new version
+  plays on the Sampler.
+- Checked by the UI tests and on HWV2 (not heard).
+- **For developers**: `app_smp_edit_*` (`app/app_render.c`), `pads_ui_smp_edit_*`, `synth_ui_t.smp_ed` / `smp_pad`, `PRM_EDIT`. A
+  render job with `pad` -1 is a Sampler's; it is polled in both sections.
+
 ## 2026-12-20: chromatic mode in Pads
 
 - **Play a pad across the 16 keys.** In Pads, click encoder A past STEPS to **CHROMA** (`CH` in the header): the selected pad plays in

@@ -232,6 +232,7 @@ void app_draw_frame(app_t *app) {
         app->ui.rec_mark = (uint8_t)rec_mark(app);
         if (app->sections) app_sections_note(app);                       // (the header's tabs)
         if (app->ui.br_open) browse_ui_draw(&app->ui, g);
+        else if (app->ui.smp_ed && !app->ui.qp_open) pads_ui_smp_edit_draw(&app->ui, &app->rack, g);
         else {
             const bool pads_screen = in_pads(app) && !app->ui.in_rack;   // (a synth tab over the pads: the synth's screen)
             if (app->ui.qp_open) qpage_ui_draw(&app->ui, &app->params, &app->seq, &app->rack, g);

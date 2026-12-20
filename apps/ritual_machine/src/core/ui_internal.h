@@ -91,6 +91,7 @@ void synth_ui_seq_view(const synth_ui_t *ui, const seq_t *q, int *first, int *lo
 // Pseudo parameter indexes on a modulator's DEST page: the target module and its parameter live in the slot, not in slot.v[].
 #define PRM_TGT  100
 #define PRM_TPRM 101
+#define PRM_EDIT  103      // a Sampler's Edit: the pad editor's EDIT page on its file (ADR-067)
 #define PRM_RESET 102      // the cog's last row: Reset (every value of the module back to its default, asked first)
 
 // The menu's tabs. Not saved: tab_order (ui_pages.c) says what is shown, and where.

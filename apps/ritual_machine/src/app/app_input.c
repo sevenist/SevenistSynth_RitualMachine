@@ -107,7 +107,7 @@ static void key_reset_check(app_t *app, uint32_t now) {
 // binds at once (the stick plays: there is nothing to latch).
 void app_push_down(app_t *app, control_id_t ctl, uint32_t now) {
     macro_t m;
-    const bool pages = !in_pads(app) && (app->ui.in_rack ? synth_ui_node_target(&app->ui, &app->rack, &m) : !synth_ui_shows_seq(&app->ui));   // (a node page's value row)
+    const bool pages = !in_pads(app) && !app->ui.smp_ed && (app->ui.in_rack ? synth_ui_node_target(&app->ui, &app->rack, &m) : !synth_ui_shows_seq(&app->ui));   // (a node page's value row)
     if (pages && app->ui.joy_xy && app_joy_bind(app)) return;
     if (pages && !app->ui.joy_xy && synth_ui_target_at_cursor(&app->ui, &app->rack, &m)) {
         gst_down(&app->in.push, ctl, now);

@@ -19,7 +19,7 @@ static sec_t section_now(const app_t *app) {
 // The screen on show as a target; TGT_NONE: none of them (a setup tab, a browser).
 static sec_target_t screen_now(const app_t *app) {
     const synth_ui_t *ui = &app->ui;
-    if (ui->br_open) return TGT_NONE;
+    if (ui->br_open || ui->smp_ed) return TGT_NONE;
     if (ui->qp_open) return (sec_target_t)(TGT_SOUND_PAGE1 + ui->qp_open - 1);
     if (in_pads(app)) {
         if (ui->in_rack) return TGT_NONE;
@@ -71,6 +71,7 @@ static void go(app_t *app, sec_target_t t) {
     if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) { cycle_layout(app, t == TGT_LAYOUT_PREV ? -1 : 1); return; }
     const bool again = screen_now(app) == t;                      // the key of the screen on show: its top
     if (ui->br_open) app_browse_close(app, false);
+    ui->smp_ed = 0;
     ui->latched = false;
     ui->view_sel = ui->cog_sel = false;
     if (t >= TGT_KEYS1 && t <= TGT_KEYS_NEXT) {
@@ -262,7 +263,7 @@ void app_sections_close_page(app_t *app) {
 // Mod + Back: the settings of the screen on show (its cog), or back out of them.
 void app_sections_settings(app_t *app) {
     synth_ui_t *ui = &app->ui;
-    if (ui->br_open) return;
+    if (ui->br_open || ui->smp_ed) return;
     if (ui->qp_open) { notice(app, "SETTINGS", "None here"); app->dirty = true; return; }
     if (in_pads(app) && !ui->in_rack) {
         if (ui->pad_steps && ui->pseq_setup) app_ui_event(app, UI_BACK);

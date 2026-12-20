@@ -258,7 +258,8 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAD_SELECT:   app->in.pad_select = e.kind != IN_RELEASE; break;
         case ACT_PAD_MUTE:     app->in.pad_mute = e.kind != IN_RELEASE; break;
         case ACT_BACK:                                      // Shift + Back (its Shift entry Default): release all latched notes (Pads: stop every pad), Shift only like the latch
-            if (app->sections && app->in.shift && !app->in.mod) { qpage_ui_close(&app->ui); app_list_open(app, false); }   // (sections: the menu)
+            if (app_sections_assign_cancel(app)) break;         // ("To a key" was waiting)
+            if (app->sections && app->in.shift && !app->in.mod) app_list_open(app, false);   // (sections: the menu)
             else if (app->sections && app->in.mod && !app->in.shift) app_sections_settings(app); //  ... the screen's settings
             else if (app->in.shift && !app->in.mod && in_pads(app)) {
                 audio_pads_stop();

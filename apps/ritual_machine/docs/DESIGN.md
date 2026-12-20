@@ -1867,8 +1867,9 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **A screen over the others** (`core/scr_qpage.c`, `app/app_qpage.c`): Mod+F1..F3 open the section's pages (SYNTH and PERFORM: the sound's; PADS: the kit's), PERFORM's F3 / F4 sound page 1 and kit page 1. Encoder A: next page; Back, or any F key: leave. A section comes back onto the page it was left on.
 - **K1..K4 drive the four tiles of the half the cursor is in**, with a catch of their own (Catch / Direct, as the MACHINE tab says). Encoder B steps the value under the cursor; push latches it for the joystick.
 - **Mod+push adds** the value under the cursor, on any screen, to a page; on a page, its menu: Remove, Move earlier, Move later. On a module's page it also offers what Mod+push did before (Map tile on/off).
+- **The "+ add" tile lists the values** (2026-12-20): a group (a module or a box of the voice, General, Sequencer, Macros; a kit's page: the selected pad, its tone, the pattern), then one of its values with what it is now; a value the page has carries a cross at the end of its line, and picking it moves the cursor to its tile. It offers what the screens' rows offer (`qpage_ui_groups` / `qpage_ui_values`, `core/scr_qpage.c`), so an engine's values are the loaded one's. The MACHINE tab's settings are not listed (Mod+push still adds them).
 
-**Choices to confirm** (the demo's, or mine): Mod+F1..F3; 8 a page; the "+ add" tile only says how to add (the demo had a list to pick from); tiles only, no list layout; pages start empty (no factory contents); Back goes to the section's first screen.
+**Choices to confirm** (the demo's, or mine): Mod+F1..F3; 8 a page; tiles only, no list layout; pages start empty (no factory contents); Back goes to the section's first screen.
 
 **Consequences.** Module targets are by module id (as the macros'): deleting a module drops its items. Pad and pattern settings are saved as their enum's number, so `pad_param_t` and `pseq_param_t` may only grow at the end. The jump slots stay until step 3. PERFORM's kit page is edited with the synth loaded: the values are heard when Pads is.
 
@@ -1883,6 +1884,7 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **sections.cfg** holds what differs from the factory map, in words.
 - **The jump slots are removed** (keys, sound files, LED role, tests). `jump` lines in older sound files and `jump1..8` in key layouts are skipped.
 
-**Choices to confirm** (mine): PERFORM has no pads layout (the engine loads one instrument, and PERFORM's is the synth), and STEPS off by default there; a key put out loses the step's length, velocity and chance (the sequencer's Undo brings them back); the demo's "To a key" entry in the menu (assign the screen on show) is not built.
+**Choices to confirm** (mine): PERFORM has no pads layout (the engine loads one instrument, and PERFORM's is the synth), and STEPS off by default there; a key put out loses the step's length, velocity and chance (the sequencer's Undo brings them back).
+- **"To a key"** (2026-12-20, the demo's): the menu's "THIS SCREEN" gives the screen on show to the next F key (with its Shift / Mod) or encoder A click, in the section's map or the global one. Back cancels; it gives up after 8 s. A global entry the section overrides says so. Setup tabs and browsers have no such entries (they are not targets).
 
 **Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row.

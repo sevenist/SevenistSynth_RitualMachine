@@ -1052,10 +1052,12 @@ From the repo root unless said otherwise.
   sections), and `ui_section_badge` in the view badge's place. `app_sections_note` fills `ui->hdr_*`; a screen takes the tabs off its
   area first. Screenshots: the `sec_*` shots of `tools/host/build_ui_shots.ps1`.
 - **The quick pages** (HWV2, ADR-065): `qpage_ui_draw` takes the whole frame while `ui->qp_open` (1..3 a sound page, 4..6 a kit
-  page); `app_qpage.c` gets the events and K1..K4. Screenshots: the `page_*` shots.
+  page); `app_qpage.c` gets the events and K1..K4. "+ add" opens two lists (`qpage_ui_groups` / `qpage_ui_values`: what the screens'
+  rows offer; a value the page has is marked with a cross). Screenshots: the `page_*` shots.
 - **The 16 keys' layouts and the F KEYS tab** (HWV2, ADR-066): `sec_map_t` (`core/sections.c`) is what F1..F4 and encoder A's click do,
   edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
   sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
+  The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
@@ -1177,7 +1179,8 @@ control with an LED takes its role colour.
 | Push (joystick, encoder B) | Enter | joystick: XY mode, or Reset on a latched value | add the value to a quick page |
 | K1..K4 | macros 1..4; a quick page: its four values | (the Shift layer) | (the Mod layer) |
 
-The F keys and encoder A's click are the factory map: the user changes it, for all sections or one (SETUP > F KEYS, `sections.cfg`).
+The F keys and encoder A's click are the factory map: the user changes it, for all sections or one (SETUP > F KEYS, `sections.cfg`;
+or from the screen itself: the menu, THIS SCREEN, then the key).
 Shift + Back is not part of that map, so the menu and that screen stay reachable.
 
 ### 15.2b Verbs and their Tier 0 fallbacks (without the sections)

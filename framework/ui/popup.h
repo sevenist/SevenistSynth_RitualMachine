@@ -9,6 +9,8 @@
 //          list longer than the screen scrolls around the focus. Its options are the caller's strings, or are asked from a label
 //          callback as they are drawn (no copy: a list of 69 names costs nothing); a label may be a heading, which the focus skips.
 //
+// A CHOOSE option may carry a mark: what follows a '\t' in its text is drawn at the row's right end ("Cutoff  1.2k\tx").
+//
 // Modal popups wait in a short queue and are shown one at a time, oldest first; one on screen hides the INFO. While a modal popup is up the
 // app hands it the ACTIONS of the binding table and of the key layout (not the raw controls), so the user's key layout works as everywhere
 // else: Nav left / right (a list: up / down too), Value and Row change the focused button, Latch / Select press it, Back answers No

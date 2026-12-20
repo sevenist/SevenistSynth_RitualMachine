@@ -877,6 +877,15 @@ bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out) {
     return true;
 }
 
+// The settings of a pad page (0 PLAY, 1 TONE) that are values: what pads_ui_target_at_cursor takes there, for "+ add" (scr_qpage.c).
+int pads_ui_values(int page, int pad, ctl_target_t *out, int max) {
+    const el_def_t *el = page == 0 ? elements : tone_elements;
+    int n = 0;
+    for (int i = 0; i < (page == 0 ? N_ELEMENTS : N_TONE) && n < max; i++)
+        if (el[i].kind == EL_VALUE && el[i].arg != PADP_FILE) out[n++] = (ctl_target_t){QP_KIND_PAD, (uint8_t)pad, (uint16_t)el[i].arg};
+    return n;
+}
+
 bool pads_ui_has_cog(const synth_ui_t *ui) { return !ui->pad_fx && !ui->pad_edit && ui->pad_steps && (smp_shown(ui) || (!ui->pseq_setup && steps_pattern(ui))); }
 
 static void smp_event(synth_ui_t *ui, ui_event_t e) {

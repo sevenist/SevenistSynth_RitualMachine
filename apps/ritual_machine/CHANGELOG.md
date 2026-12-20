@@ -2,6 +2,12 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: a list on "+ add", and "To a key" in the menu (HWV2)
+
+- **The "+ add" tile** of a quick page now lists what can go there: a module (or General, Sequencer, Macros; a kit's page: the selected pad, its tone, the pattern), then the value. A value already on the page has a small cross at the end of its line.
+- **Shift+Back > To a SYNTH key / To a global key**: then press the F key (with Shift or Mod if you like), or click encoder A, to put the screen you were on there. Back cancels.
+- Checked by the UI tests and on screenshots; built and flashed.
+
 ## 2026-12-19: step keys on encoder A's click, the F keys edited on the device (HWV2; ADR-066, step 3)
 
 - **Click encoder A** to turn the 16 keys into the sequencer's steps and back (PADS: the selected pad's steps). Shift+key selects a step without changing it; "ST" in the header says the keys are steps.

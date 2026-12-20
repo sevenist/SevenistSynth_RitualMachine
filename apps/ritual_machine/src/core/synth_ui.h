@@ -410,11 +410,19 @@ void qpage_ui_close(synth_ui_t *ui);
 int  qpage_ui_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e);
 int  qpage_ui_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int value);   // column knob k, 0..3
 void qpage_ui_cell(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, int k, legend_cell_t *cell);
+// "+ add"'s lists, for the page on show: the groups with a value to give, a group's values, a group's name and a value's line (a value
+// the page has: marked at its end). A group is an id of its own; lists are at most QP_LIST long.
+#define QP_LIST 64
+int  qpage_ui_groups(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, uint8_t *group, int max);
+int  qpage_ui_values(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int group, ctl_target_t *out, int max);
+void qpage_ui_group_name(const synth_ui_t *ui, const rack_t *rack, int group, char *out, int n);
+void qpage_ui_value_label(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, char *out, int n);
 void qpage_ui_draw(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, u8g2_t *g);
 // The pads' screens, for the pages: a sample's length in frames (0: unknown) and the value under the cursor (the editor's PLAY / TONE, the
 // pattern's settings).
 uint32_t pads_ui_frames(const pad_t *p, uint32_t *rate);
 bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out);
+int  pads_ui_values(int page, int pad, ctl_target_t *out, int max);   // a pad page's values (0 PLAY, 1 TONE)
 int  ui_tabs_h(const synth_ui_t *ui);
 void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui);
 bool synth_ui_set_volume(synth_ui_t *ui, rack_t *rack, int value);                                              // master volume

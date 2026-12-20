@@ -188,6 +188,18 @@ int main(int argc, char **argv) {
     for (int r = 1; r < 20; r++) { macro_t m; app.ui.row = r; if (synth_ui_target_at_cursor(&app.ui, &app.rack, &m) && m.prm == CFGP_VOLUME) break; }
     app_qpage_mod_push(&app); shot("page_add_to");
 
+    // "+ add"'s two lists, and the map's "To a key"
+    popup_cancel(&app.popup);
+    app.in.mod = true; app_sections_key(&app, 1); app.in.mod = false; idle();
+    app_qpage_event(&app, UI_LATCH); shot("page_add_groups");
+    popup_confirm(&app.popup); popup_confirm(&app.popup);                 // the group's first value onto the page, then again: marked
+    app.ui.qp_sel = app.ui.qp_sound.n[1]; app_qpage_event(&app, UI_LATCH); popup_confirm(&app.popup); shot("page_add_values");
+    popup_cancel(&app.popup); popup_cancel(&app.popup);
+    qpage_ui_close(&app.ui);
+    app_list_open(&app, false);
+    for (int k = 0; k < 30 && popup_modal(&app.popup); k++) popup_move(&app.popup, 1);
+    shot("menu_to_key");
+
     // the F KEYS tab (ADR-066) and the steps layout's mark
     qpage_ui_close(&app.ui);
     popup_cancel(&app.popup);

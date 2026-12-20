@@ -17,12 +17,64 @@ static void list_changed(app_t *app, bool kit) {
     app->dirty = true;
 }
 
+/* ---------------- "+ add": a group, then one of its values ---------------- */
+
+static void open_groups(app_t *app, int focus);
+
+static bool group_label(void *ctx, int i, char *out, int n) {
+    app_t *app = ctx;
+    if (i < app->qp_group_n) qpage_ui_group_name(&app->ui, &app->rack, app->qp_group[i], out, n);
+    return false;
+}
+
+static bool value_label(void *ctx, int i, char *out, int n) {
+    app_t *app = ctx;
+    if (i < app->qp_val_n) qpage_ui_value_label(&app->ui, &app->params, &app->seq, &app->rack, &app->qp_val[i], out, n);
+    return false;
+}
+
+static void on_value(void *ctx, int i) {
+    app_t *app = ctx;
+    synth_ui_t *ui = &app->ui;
+    app->dirty = true;
+    if (!ui->qp_open) return;
+    if (i < 0) { open_groups(app, app->qp_group_at); return; }     // Back: the groups again
+    if (i >= app->qp_val_n) return;
+    const bool kit = ui->qp_open > QPAGES;
+    qpages_t *q = kit ? &ui->qp_kit : &ui->qp_sound;
+    const int page = (ui->qp_open - 1) % QPAGES;
+    ui->qp_latched = false;
+    for (int k = 0; k < q->n[page]; k++)                          // one the page has (the cross): the cursor on its tile
+        if (ctl_target_same(&q->item[page][k], &app->qp_val[i])) { ui->qp_sel = (uint8_t)k; return; }
+    if (!qpage_add(q, page, app->qp_val[i])) return;
+    ui->qp_sel = (uint8_t)(q->n[page] - 1);                       // the cursor on the new tile
+    list_changed(app, kit);
+}
+
+static void on_group(void *ctx, int i) {
+    app_t *app = ctx;
+    app->dirty = true;
+    if (i < 0 || i >= app->qp_group_n || !app->ui.qp_open) return;
+    app->qp_group_at = (uint8_t)i;
+    app->qp_val_n = (uint8_t)qpage_ui_values(&app->ui, &app->params, &app->seq, &app->rack, app->qp_group[i], app->qp_val, QP_LIST);
+    char title[16];
+    qpage_ui_group_name(&app->ui, &app->rack, app->qp_group[i], title, sizeof title);
+    popup_choose_labels(&app->popup, title, app->qp_val_n, 0, value_label, on_value, app);
+}
+
+static void open_groups(app_t *app, int focus) {
+    app->qp_group_n = (uint8_t)qpage_ui_groups(&app->ui, &app->params, &app->seq, &app->rack, app->qp_group, QP_LIST);
+    if (!app->qp_group_n) { note(app, "ADD A VALUE", "Nothing to add"); return; }
+    popup_choose_labels(&app->popup, "ADD A VALUE", app->qp_group_n, focus, group_label, on_group, app);
+    app->dirty = true;
+}
+
 static void apply(app_t *app, int flags) {
     if (flags & QP_SOUND) { audio_set_params(&app->rack, &app->params); app_catch_stale = true; }
     if (flags & QP_PAD) app_pad_changed(app, app->ui.qp_pad);
     if (flags & QP_ADD) {
-        app->qp_last = app->ui.qp_open;                          // (the page offered first when a value is added)
-        note(app, "ADD A VALUE", "Go to it, then Mod + push");
+        app->qp_last = app->ui.qp_open;                          // (the page offered first when a value is added elsewhere)
+        open_groups(app, 0);
     }
     if (flags & QP_CLOSE) app_sections_close_page(app);
     app->dirty = true;

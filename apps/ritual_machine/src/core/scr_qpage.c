@@ -3,6 +3,8 @@
 // ui->qp_kit (saved in pads.cfg). ui->qp_open: 0 closed, 1..3 a sound page, 4..6 a kit page. No HAL: what changed goes back as QP_* flags.
 #include "core/synth_ui.h"
 #include "core/ui_internal.h"
+#include "core/nav_graph.h"
+#include "core/ui_screen.h"
 #include "core/ui_theme.h"
 #include "core/audio.h"
 #include "hal/hal_input.h"
@@ -315,4 +317,142 @@ void qpage_ui_draw(const synth_ui_t *ui_, const synth_params_t *params, const se
     for (int i = 0; i < cells; i++) draw_tile(g, &c, gui_rect(screen.x + (i % 2) * w, screen.y + (i / 2) * h, w - 1, h - 1), i);
     u8g2_SetFontMode(g, mode);
     ui_tabs_draw(g, ui);
+}
+
+/* ---------------- "+ add": what a page can take ---------------- */
+
+enum { QG_GENERAL = 200, QG_SEQ, QG_MACROS, QG_PAD, QG_TONE, QG_PATTERN };     // below them: a node of the map
+
+typedef struct { ctl_target_t *out; int n, max; qp_ctx_t *c; } qp_list_t;
+
+// Where the open page has a value, -1: it has not.
+static int on_page(synth_ui_t *ui, const ctl_target_t *t) {
+    for (int i = 0; i < count_of(ui); i++) if (ctl_target_same(item_at(ui, i), t)) return i;
+    return -1;
+}
+
+// A value into the list: once, one that reads.
+static void offer(qp_list_t *l, ctl_target_t t) {
+    char name[24], val[24];
+    if (l->n >= l->max || !qp_name(l->c, &t, name, sizeof name, val, sizeof val)) return;
+    for (int i = 0; i < l->n; i++) if (ctl_target_same(&l->out[i], &t)) return;
+    l->out[l->n++] = t;
+}
+
+static void offer_page(qp_list_t *l, const page_t *pg) {
+    synth_ui_t *ui = l->c->ui;
+    if (pg->graph == GRAPH_STR_VOICES) {                        // VOICES: its table's cells
+        for (int cell = 0; cell < STR_VOX * STV_COUNT; cell++)
+            offer(l, (ctl_target_t){MACRO_GLOBAL, 0, (uint16_t)str_voice_param(cell / STV_COUNT, (str_vox_t)(cell % STV_COUNT))});
+        return;
+    }
+    const int row = ui->row, pt = ui->eg_pt;
+    ui->row = 0;                                                // (an operator's page: its values, not its envelope's point)
+    for (int p = 0; p < (pg->graph == GRAPH_EG ? 4 : 1); p++) { // an EG: each of its four points
+        if (pg->graph == GRAPH_EG) ui->eg_pt = (uint8_t)p;
+        for (int i = 1; i <= pg->count; i++) {
+            ctl_target_t t;
+            if (ui_page_row_knobbable(l->c->rack, pg, i) && ui_page_row_target(ui, l->c->rack, pg, i, &t)) offer(l, t);
+        }
+    }
+    ui->row = row;
+    ui->eg_pt = (uint8_t)pt;
+}
+
+int qpage_ui_values(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int group, ctl_target_t *out, int max) {
+    if (!ui->qp_open) return 0;
+    qp_ctx_t c = {ui, params, seq, rack};
+    qp_list_t l = {out, 0, max, &c};
+    const bool kit = ui->qp_open > QPAGES;
+    if (kit != (group >= QG_PAD)) return 0;
+    ctl_target_t pads[QP_LIST];
+    switch (group) {
+        case QG_GENERAL:
+            for (int r = 1; r < 32; r++) {
+                const int id = scr_general_setting(r);
+                if (id >= 0 && id != CFGP_TYPE && id != CFGP_VOICES && id != CFGP_PATCH) offer(&l, (ctl_target_t){MACRO_CFG, 0, (uint8_t)id});
+            }
+            break;
+        case QG_SEQ:
+            for (int i = 0; i < ui->page_count; i++) {
+                page_t pg;
+                get_page(ui, rack, i, &pg);
+                if (pg.graph == GRAPH_SEQ_CFG) offer_page(&l, &pg);
+            }
+            break;
+        case QG_MACROS:
+            for (int k = 0; k < SYNTH_UI_MACROS; k++) if (ui->macro[k].n) offer(&l, (ctl_target_t){MACRO_MACRO, 0, (uint16_t)k});
+            break;
+        case QG_PAD:
+        case QG_TONE: {
+            const int n = pads_ui_values(group == QG_TONE, pads_ui_pad(ui), pads, QP_LIST);
+            for (int i = 0; i < n; i++) offer(&l, pads[i]);
+            break;
+        }
+        case QG_PATTERN:
+            for (int k = 0; k < PSP_COUNT; k++) offer(&l, (ctl_target_t){QP_KIND_PSEQ, 0, (uint16_t)k});
+            break;
+        default: {                                              // a node of the map: all its pages
+            if (!synth_ui_node_has_page(rack, group)) break;
+            int defs[UI_NODE_PAGES];
+            const int n = ui_node_page_list(rack, group, defs);
+            for (int i = 0; i < n; i++) {
+                page_t pg;
+                ui_node_page(rack, group, defs[i], &pg);
+                offer_page(&l, &pg);
+            }
+            break;
+        }
+    }
+    return l.n;
+}
+
+int qpage_ui_groups(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, uint8_t *group, int max) {
+    ctl_target_t tmp[QP_LIST];
+    int n = 0;
+    const int order[] = {NAV_VOICE, NAV_OP0, NAV_OP0 + 1, NAV_OP0 + 2, NAV_OP0 + 3, NAV_OP0 + 4, NAV_OP0 + 5};   // the voice, its boxes
+    for (int i = 0; i < 7 + rack->count + 6; i++) {
+        const int g = i < 7 ? order[i] : i < 7 + rack->count ? i - 7 : QG_GENERAL + i - 7 - rack->count;
+        if (n < max && qpage_ui_values(ui, params, seq, rack, g, tmp, QP_LIST)) group[n++] = (uint8_t)g;
+    }
+    return n;
+}
+
+void qpage_ui_group_name(const synth_ui_t *ui, const rack_t *rack, int group, char *out, int n) {
+    char l[8];
+    pad_label(pads_ui_pad(ui), l, sizeof l);
+    switch (group) {
+        case QG_GENERAL: snprintf(out, (size_t)n, "General"); return;
+        case QG_SEQ:     snprintf(out, (size_t)n, "Sequencer"); return;
+        case QG_MACROS:  snprintf(out, (size_t)n, "Macros"); return;
+        case QG_PAD:     snprintf(out, (size_t)n, "Pad %s", l); return;
+        case QG_TONE:    snprintf(out, (size_t)n, "%s tone", l); return;
+        case QG_PATTERN: snprintf(out, (size_t)n, "Pattern"); return;
+        default: break;
+    }
+    if (group >= 0 && group < rack->count) { rack_slot_name(rack, group, out, n); return; }
+    int defs[UI_NODE_PAGES];
+    page_t pg;
+    if (synth_ui_node_has_page(rack, group) && ui_node_page_list(rack, group, defs)) {
+        ui_node_page(rack, group, defs[0], &pg);
+        snprintf(out, (size_t)n, "%s", pg.title);
+    } else snprintf(out, (size_t)n, "?");
+}
+
+// "<the value's own words>  <what it is now>": the group already says whose it is. One the open page has: a cross at the line's end.
+void qpage_ui_value_label(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, char *out, int n) {
+    qp_ctx_t c = {ui, params, seq, rack};
+    char name[24], val[24];
+    if (!qp_name(&c, t, name, sizeof name, val, sizeof val)) { snprintf(out, (size_t)n, "gone"); return; }
+    const char *own = name;
+    const int slot = t->kind == MACRO_MODULE ? rack_find(rack, t->id) : RACK_NONE;
+    if (slot != RACK_NONE) {                                     // (a module's name may have a space: "1 OC")
+        char nm[8];
+        rack_slot_name(rack, slot, nm, sizeof nm);
+        const size_t len = strlen(nm);
+        if (!strncmp(name, nm, len) && name[len] == ' ') own = name + len + 1;
+    } else if (t->kind == QP_KIND_PAD && strchr(name, ' ')) own = strchr(name, ' ') + 1;
+    const bool on = on_page(ui, t) >= 0;
+    snprintf(out, (size_t)(on ? n - 2 : n), "%s  %s", own, val);
+    if (on) strcat(out, "\tx");
 }

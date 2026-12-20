@@ -145,8 +145,13 @@ typedef struct {
     app_import_t   import;
     uint8_t        section;     // section_t
     bool           sections;    // the board navigates by sections (HWV2: core/sections.h, app_sections.c)
+    uint8_t        menu_screen, menu_sec;              // the screen the map was opened over (sec_target_t) and its section ("To a ... key")
+    uint8_t        assign_to;                          // "To a key" waiting: 0 no, 1 the section's map, 2 the global one
+    uint32_t       assign_until;                       // ... and when it gives up
     uint8_t        qp_last;     // the quick page whose "+" was pushed last (1..6), offered first when a value is added
     ctl_target_t   qp_adding;   // the value the "ADD TO" list is about (app_qpage.c)
+    uint8_t        qp_group[QP_LIST], qp_group_n, qp_group_at;   // "+ add": the groups on show, the one opened ...
+    ctl_target_t   qp_val[QP_LIST];  uint8_t qp_val_n;           // ... and its values
     sec_map_t      secmap;      // ... what F1..F4 open, global and per section
     uint8_t        sec_screen[SEC_COUNT];   // ... each section's screen as it was left (sec_target_t)
     uint8_t        layout[SEC_COUNT];                   // each section's 16 keys: LAY_* (ADR-066)

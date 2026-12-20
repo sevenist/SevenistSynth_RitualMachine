@@ -149,8 +149,83 @@ TEST(pages_a_tiles_menu_removes_it) {
     CHECK(popup_modal(&ui_app.popup));
     confirm();
     CHECK_EQ(ui_app.ui.qp_sound.n[0], 0);
-    ev_tap(CTL_JOY_SW);                                                        // the "+": it says how to add
-    CHECK(popup_info_showing(&ui_app.popup));
+    done();
+}
+
+TEST(pages_the_plus_tile_lists_values_by_group_and_adds_one) {
+    hwv2();
+    mod_f(0);
+    ev_tap(CTL_JOY_SW);                                                        // the "+" of an empty page: the groups
+    CHECK(popup_modal(&ui_app.popup));
+    CHECK(ui_list_pick("General"));
+    CHECK(popup_modal(&ui_app.popup));
+    CHECK(ui_app.qp_val_n > 0);
+    const ctl_target_t first = ui_app.qp_val[0];
+    const int offered = ui_app.qp_val_n;
+    confirm();
+    CHECK(!popup_modal(&ui_app.popup));
+    CHECK_EQ(ui_app.ui.qp_sound.n[0], 1);
+    CHECK(ctl_target_same(&ui_app.ui.qp_sound.item[0][0], &first));
+    CHECK_EQ(ui_app.ui.qp_sel, 0);                                             // on the new tile
+    ui_app.ui.qp_sel = 1;                                                      // the "+" again: what the page has is marked
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_list_pick("General"));
+    CHECK_EQ(ui_app.qp_val_n, offered);
+    char line[24];
+    for (int i = 0; i < 2; i++) {
+        qpage_ui_value_label(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, &ui_app.qp_val[i], line, sizeof line);
+        CHECK_EQ(strstr(line, "\tx") != NULL, i == 0);
+    }
+    confirm();                                                                 // picking it: not twice, the cursor on its tile
+    CHECK_EQ(ui_app.ui.qp_sound.n[0], 1);
+    CHECK_EQ(ui_app.ui.qp_sel, 0);
+    ui_app.ui.qp_sel = 1;
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_list_pick("General"));
+    ev_tap(CTL_BTN_3);                                                         // Back: the groups, Back: closed
+    CHECK(popup_modal(&ui_app.popup));
+    ev_tap(CTL_BTN_3);
+    CHECK(!popup_modal(&ui_app.popup));
+    CHECK_EQ(ui_app.ui.qp_open, 1);
+    CHECK_EQ(ui_app.ui.qp_sound.n[0], 1);
+    done();
+}
+
+TEST(pages_the_plus_tile_offers_every_group_and_their_values_read) {
+    hwv2();
+    mod_f(0);
+    uint8_t g[QP_LIST];
+    ctl_target_t v[QP_LIST];
+    const int n = qpage_ui_groups(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g, QP_LIST);
+    CHECK(n > 3);                                                              // modules, General, Sequencer ...
+    int mod = 0, seq = 0;
+    for (int i = 0; i < n; i++) {
+        const int nv = qpage_ui_values(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g[i], v, QP_LIST);
+        char name[16], line[24];
+        qpage_ui_group_name(&ui_app.ui, &ui_app.rack, g[i], name, sizeof name);
+        CHECK(nv > 0 && name[0] && name[0] != '?');
+        for (int k = 0; k < nv; k++) {
+            qpage_ui_value_label(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, &v[k], line, sizeof line);
+            CHECK(strcmp(line, "gone") != 0 && !qpage_kit_kind(v[k].kind));
+            mod += v[k].kind == MACRO_MODULE;
+            if (v[k].kind == MACRO_MODULE) CHECK(strncmp(line, name + 2, 2) != 0);   // (the module's name is the list's title)
+            seq += v[k].kind == MACRO_SEQ;
+        }
+    }
+    CHECK(mod > 0 && seq > 0);
+    done();
+}
+
+TEST(pages_the_plus_tile_of_a_kits_page_offers_the_selected_pads_values) {
+    hwv2();
+    shift_f(1); mod_f(0);
+    CHECK_EQ(ui_app.ui.qp_open, 4);
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_list_pick("Pad A1"));
+    confirm();
+    CHECK_EQ(ui_app.ui.qp_kit.n[0], 1);
+    CHECK_EQ(ui_app.ui.qp_kit.item[0][0].kind, QP_KIND_PAD);
+    CHECK_EQ(ui_app.ui.qp_kit.item[0][0].id, 0);
     done();
 }
 
@@ -176,4 +251,27 @@ TEST(pages_a_pads_level_goes_on_the_kits_page_and_is_saved_with_the_pads) {
     CHECK_EQ(ui_app.ui.qp_kit.n[0], 1);
     ui_stub_ramcard(false);
     done();
+}
+
+TEST(pages_the_plus_tile_offers_the_fm_and_strings_values_of_their_engine) {
+    static const int type[2] = {SYNTH_FM, SYNTH_STRINGS};
+    for (int k = 0; k < 2; k++) {
+        hwv2();
+        ui_set_type(type[k]);
+        ui_app.ui.qp_open = 1;                                                 // (sound page 1)
+        uint8_t g[QP_LIST];
+        ctl_target_t v[QP_LIST];
+        const int n = qpage_ui_groups(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g, QP_LIST);
+        int own = 0;
+        for (int i = 0; i < n; i++) {
+            const int nv = qpage_ui_values(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, g[i], v, QP_LIST);
+            char name[16];
+            qpage_ui_group_name(&ui_app.ui, &ui_app.rack, g[i], name, sizeof name);
+            CHECK(name[0] && name[0] != '?');
+            for (int j = 0; j < nv; j++) own += type[k] == SYNTH_FM ? v[j].kind == MACRO_FM : v[j].kind == MACRO_GLOBAL;
+        }
+        CHECK(own > 5);
+        ui_app.ui.qp_open = 0;
+        done();
+    }
 }

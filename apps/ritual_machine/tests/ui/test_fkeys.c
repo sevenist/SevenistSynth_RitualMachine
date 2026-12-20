@@ -174,3 +174,62 @@ TEST(fkeys_an_edit_is_saved_to_the_card) {
     ui_stub_ramcard(false);
     done();
 }
+
+/* ---------------- "To a key": the screen on show onto a key, from the menu ---------------- */
+
+static void menu(void) { with(CTL_BTN_2, CTL_BTN_3); }
+
+TEST(fkeys_to_a_section_key_takes_the_screen_under_the_menu) {
+    hwv2();
+    ev_tap(F(1));                                                              // SOUND
+    const synth_go_t where = synth_ui_where(&ui_app.ui, &ui_app.rack);
+    menu();
+    CHECK(ui_list_pick("To a SYNTH key"));
+    CHECK(popup_info_showing(&ui_app.popup));
+    shift_f(3);                                                                // the next F key, with its layer
+    CHECK_EQ(ui_app.secmap.sec[SEC_SYNTH][SEC_SHIFT * SEC_SLOTS + 3], TGT_SOUND);
+    CHECK_EQ(ui_app.secmap.global[SEC_SHIFT * SEC_SLOTS + 3], TGT_NONE);
+    ev_tap(F(0)); shift_f(3);                                                  // and the key opens it
+    CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), where);
+    done();
+}
+
+TEST(fkeys_to_a_global_key_says_when_the_section_has_its_own) {
+    hwv2();
+    ev_tap(F(1));
+    menu();
+    CHECK(ui_list_pick("To a global key"));
+    ev_tap(F(0));                                                              // the section has its own F1
+    CHECK_EQ(ui_app.secmap.global[0], TGT_SOUND);
+    CHECK_EQ(sections_resolve(&ui_app.secmap, SEC_SYNTH, 0, SEC_PLAIN), TGT_MAP);
+    CHECK(popup_info_showing(&ui_app.popup));
+    done();
+}
+
+TEST(fkeys_to_a_key_takes_encoder_as_click_and_a_quick_page) {
+    hwv2();
+    with(CTL_BTN_1, F(1));                                                     // sound page 2
+    menu();
+    CHECK(ui_list_pick("To a SYNTH key"));
+    CHECK_EQ(ui_app.ui.qp_open, 2);                                            // the page is back on show
+    click();
+    CHECK_EQ(ui_app.secmap.sec[SEC_SYNTH][SEC_PUSH], TGT_SOUND_PAGE2);
+    done();
+}
+
+TEST(fkeys_to_a_key_is_cancelled_by_back_and_gives_up_after_a_while) {
+    hwv2();
+    sec_map_t was = ui_app.secmap;
+    ev_tap(F(1));
+    menu(); CHECK(ui_list_pick("To a SYNTH key"));
+    ev_tap(CTL_BTN_3);
+    CHECK_EQ(ui_app.assign_to, 0);
+    ev_tap(F(0));                                                              // only opens the map again
+    CHECK_EQ(memcmp(&was, &ui_app.secmap, sizeof was), 0);
+    ev_tap(F(1));
+    menu(); CHECK(ui_list_pick("To a SYNTH key"));
+    ev_idle(9000);
+    ev_tap(F(0));
+    CHECK_EQ(memcmp(&was, &ui_app.secmap, sizeof was), 0);
+    done();
+}

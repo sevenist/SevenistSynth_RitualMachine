@@ -28,6 +28,8 @@ are the ADRs.
 - [x] **Step 3: encoder A's click and the F KEYS tab** (2026-12-19; ADR-066; `core/scr_fkeys.c`, `core/sections.c`,
   `app/app_sections.c`, `tests/ui/test_fkeys.c`; the jump slots removed everywhere; 418 UI tests; firmware not built, not tried
   on the board). To confirm: the list in ADR-066, and PERFORM switching to the synth (it stops a running pads pattern).
+- [x] **The demo's two missing pieces** (2026-12-20): the "+ add" list and "To a key" in the menu (ADR-065, 066); 426 UI tests;
+  built and flashed by the user (2026-12-20), with steps 1-3; what they found on the board not reported yet.
 - [ ] **Try on the board**: the header, the pages (catch marks and tiles readable? 8 a page?), the step keys and their LEDs,
   the F KEYS tab (from: user).
 - Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.

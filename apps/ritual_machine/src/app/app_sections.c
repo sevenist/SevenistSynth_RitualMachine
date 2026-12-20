@@ -5,6 +5,7 @@
 #include "core/keymap.h"
 
 #define SEC_INFO_MS 1500
+#define ASSIGN_MS   8000         // "To a key": how long the next key is waited for
 
 static bool is_page(sec_target_t t) { return t >= TGT_SOUND_PAGE1 && t <= TGT_KIT_PAGE3; }
 
@@ -141,6 +142,57 @@ static bool editor_pick(app_t *app, int slot) {
     return true;
 }
 
+/* ---------------- "To a key" (the map's entries): the screen under the menu onto the next key ---------------- */
+
+void app_sections_menu_open(app_t *app) {
+    app->assign_to = 0;
+    app->menu_screen = (uint8_t)(app->sections ? screen_now(app) : TGT_NONE);
+    app->menu_sec = (uint8_t)section_now(app);
+    qpage_ui_close(&app->ui);
+}
+
+void app_sections_assign_start(app_t *app, bool global) {
+    app->assign_to = global ? 2 : 1;
+    app->assign_until = audio_millis() + ASSIGN_MS;
+    if (is_page((sec_target_t)app->menu_screen)) go(app, (sec_target_t)app->menu_screen);  // (the page the menu closed)
+    popup_info(&app->popup, "TO A KEY", "Now press the key", 0, audio_millis(), ASSIGN_MS);
+    app->dirty = true;
+}
+
+static bool assign_waiting(app_t *app) {
+    if (app->assign_to && (int32_t)(audio_millis() - app->assign_until) >= 0) app->assign_to = 0;
+    return app->assign_to != 0;
+}
+
+bool app_sections_assign_cancel(app_t *app) {
+    if (!assign_waiting(app)) return false;
+    app->assign_to = 0;
+    notice(app, "TO A KEY", "Cancelled");
+    app->dirty = true;
+    return true;
+}
+
+// The key pressed while it waits (with its layer): it takes the screen. False: not waiting.
+static bool assign_key(app_t *app, int slot) {
+    if (!assign_waiting(app)) return false;
+    const int layer = layer_now(app);
+    if (layer < 0) return true;                                   // (Shift + Mod: free; it still waits)
+    const int i = layer * SEC_SLOTS + slot;
+    const sec_t s = (sec_t)app->menu_sec;
+    const bool global = app->assign_to == 2;
+    app->assign_to = 0;
+    static const char *const lay[SEC_LAYERS] = {"", "Sh ", "Mod "}, *const key[SEC_SLOTS] = {"F1", "F2", "F3", "F4", "Enc A"};
+    char t[40];
+    (global ? app->secmap.global : app->secmap.sec[s])[i] = app->menu_screen;
+    if (global && app->secmap.sec[section_now(app)][i] != TGT_INHERIT) snprintf(t, sizeof t, "%s has its own", sections_name(section_now(app)));
+    else snprintf(t, sizeof t, "%s%s: %s", lay[layer], key[slot], sections_target_name((sec_target_t)app->menu_screen));
+    persist_touch(&app->keep, KEEP_SECTIONS, audio_millis());
+    app_sections_note(app);
+    notice(app, global ? "GLOBAL KEY" : sections_name(s), t);
+    app->dirty = true;
+    return true;
+}
+
 // F1..F4 (key 0..3) and encoder A's click (SEC_PUSH): what the map has there. False: nothing.
 static bool run_slot(app_t *app, int key) {
     const int layer = layer_now(app);
@@ -155,12 +207,12 @@ static bool run_slot(app_t *app, int key) {
 }
 
 void app_sections_key(app_t *app, int key) {
-    if (!editor_pick(app, key) && !run_slot(app, key) && layer_now(app) >= 0) notice(app, "KEYS", "Nothing on this key");
+    if (!assign_key(app, key) && !editor_pick(app, key) && !run_slot(app, key) && layer_now(app) >= 0) notice(app, "KEYS", "Nothing on this key");
     app->dirty = true;
 }
 
 // False: nothing on it in the map, the click keeps its old job.
-bool app_sections_push(app_t *app) { return !popup_modal(&app->popup) && (editor_pick(app, SEC_PUSH) || run_slot(app, SEC_PUSH)); }
+bool app_sections_push(app_t *app) { return !popup_modal(&app->popup) && (assign_key(app, SEC_PUSH) || editor_pick(app, SEC_PUSH) || run_slot(app, SEC_PUSH)); }
 
 // A key of the 16 while they are the synth's steps: its note out, or in; with Shift only the cursor goes there. The page of 16 is the
 // cursor's. (The Pads' steps go by their pad keys: app_pads.c.) False: not such a key, it does what it always does.

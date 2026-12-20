@@ -2,6 +2,10 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: a mark at the end of a list's line (`ui/popup`)
+
+- **A CHOOSE option may carry a mark**: what follows a `\t` in its text is drawn at the row's right end. The Ritual Machine puts a cross on the values a quick page already has.
+
 ## 2026-12-13: the Strings voice's copies and its modulation (from the Ritual Machine, its ADR-059)
 
 - **`Strings`**: `StrCopies` has a level for each copy of a key; `STR_LP_VEL`, how much the velocity opens the lowpass; parameters that cables move, read once a block: `STR_PITCH`, the detune, the pulse

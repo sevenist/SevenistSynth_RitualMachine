@@ -189,7 +189,17 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
             continue;
         }
         if (i == m->focus) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
-        u8g2_DrawStr(g, r.x + st->padding + 2, r.y + (r.h - gui_text_h(g)) / 2 + u8g2_GetAscent(g), t);
+        const int base = r.y + (r.h - gui_text_h(g)) / 2 + u8g2_GetAscent(g);
+        char *mark = strchr(t, '\t');
+        if (mark) *mark++ = 0;
+        u8g2_DrawStr(g, r.x + st->padding + 2, base, t);
+        if (mark) {                                         // at the row's end, over a label too long for both
+            const int mw = gui_text_w(g, mark), mx = gui_right(r) - st->padding - 2 - mw;
+            u8g2_SetDrawColor(g, i == m->focus ? 1 : 0);
+            u8g2_DrawBox(g, mx - 2, r.y, mw + 3, r.h);
+            u8g2_SetDrawColor(g, i == m->focus ? 0 : 1);
+            u8g2_DrawStr(g, mx, base, mark);
+        }
         u8g2_SetDrawColor(g, 1);
     }
     if (first > 0) gui_draw_arrow(g, gui_right(box) - 5, box.y + fixed - 1, 'u', 2);                    // more above / below

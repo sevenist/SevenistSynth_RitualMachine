@@ -2155,3 +2155,26 @@ is recorded as one note. A pattern's Gate pad lets all its notes go at the last 
 **Consequences.** The hit and the pattern files change: build it with the 16 patterns and 64 entries, so that the format changes once. If
 a hit doubles in size, 16 patterns and 8 levels of undo take about 25 KB more PSRAM than today (estimate; 86 788 bytes were free after
 the start on 2026-12-01). A sample played higher is read faster from the card when it streams.
+
+### ADR-073: A tall screen's lists take the full width (user choices of 2026-12-20; built)
+
+**Context.** On HWV2's 128 x 160 the screens split "list on the left, picture on the right" left each side 60 px: values were cut, and
+several pictures said little (an info box, a timing preview, the battery alone). The user chose replacements from mockups.
+
+**Decision** (screens 128 px high or more: `ui_tall`; HWV1's 64 px keeps the column and the box):
+- **SOUND:** a name card, Load / Save / Save as / Init two by two, rows of the full width that scroll. On the sample rows and on Algo,
+  Fb, Op their picture takes the place of the card and the buttons.
+- **PRESETS:** the card, a line with the voices and macros, the buttons two by two, Seq.
+- **PATTERNS:** the patterns as a grid, the rows, the chain.
+- **SEQ SETUP:** Type, the settings two by two, the steps as blocks (swing shows as a late start).
+- **JOY:** rows, then an XY pad with the stick's dot and each axis' target and value. **The axis' response curve is no longer drawn.**
+- **KEYBOARD:** rows, then the keys as wide as the screen, with their octaves.
+- **GLOBAL MACROS:** rows, the knob and curve in a strip. The sound's MACROS tab is unchanged.
+- **MACHINE:** rows, a card that says what the focused row does, the battery.
+- MACROS, KEYS, MODIFIERS, LEDS, CURVES and the FX module pages keep their pictures on the right.
+
+**Chosen by me, to confirm:** the MACHINE card's texts; the pictures on SOUND taking the card's place; 8 pattern boxes (the mockup
+drew 16, there are 8) and the chain under the rows; swing drawn at half its size; on SEQ SETUP the stick's up / down goes through the
+cells in reading order (left / right change the value, as before).
+
+**Consequences.** The stick on SOUND and PRESETS moves in two columns over the buttons when tall (`screen_list_move` when short).

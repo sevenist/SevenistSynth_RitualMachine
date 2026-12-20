@@ -120,6 +120,18 @@ void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el
 void ui_layout_column(u8g2_t *g, const gui_style_t *st, gui_rect_t area, int n, gui_rect_t *rect);
 gui_rect_t ui_picture_box(const gui_style_t *st);
 
+// A tall screen (HWV2's 128 x 160; the tests' 128 x 128) has room for rows of the full width with the picture above or below them; a
+// short one (HWV1's 64 px) keeps the list on the left and the picture on the right (ADR-073).
+#define UI_TALL_H 128
+#define UI_ROW_H  10
+bool ui_tall(u8g2_t *g);
+// n rows of the area's full width, one under the other, from y down.
+void ui_layout_rows(gui_rect_t area, int y, int n, gui_rect_t *rect);
+// The name card: a panel with a stripe in the screen's colour, a title and a line under it (20 px high; long ones slide).
+void ui_card(u8g2_t *g, gui_rect_t r, const char *title, const char *info);
+// The joystick's move for a screen whose buttons are side by side only when tall: up / down through the elements in table order.
+int screen_list_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir);
+
 
 // The screen of a menu tab.
 const screen_def_t *screen_for_tab(tab_t t);
@@ -145,6 +157,7 @@ void scr_preset_request(const ui_ctx_t *c);
 void scr_preset_seq_value(const ui_ctx_t *c, char *out, int n);
 bool scr_preset_seq_adjust(const ui_ctx_t *c, int dir);
 void scr_preset_info(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gui_rect_t box);
+void scr_preset_card(u8g2_t *g, const ui_ctx_t *c, gui_rect_t r);   // a tall screen's: the preset's name, what kind of sound it is
 // The focus a node's page opens on (ui->row): its first value row; Strings' VOICES (a table): the voice's first cell.
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node);
 // Strings' VOICES, one page for four nodes: the node on show (ui->map_at) is the voice the cursor is on. After every event.

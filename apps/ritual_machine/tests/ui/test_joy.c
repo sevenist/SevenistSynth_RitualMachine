@@ -155,8 +155,7 @@ static int until_moved(int max_ms) {
 
 TEST(joy_is_four_buttons_past_its_threshold) {
     ui_fresh();
-    ui_app.ui.in_rack = true;
-    ui_app.ui.menu_tab = 1;                                              // a tab with a list of rows
+    CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE));      // a tab with a plain list of rows
     ui_app.ui.row = 2;
     ev_knob(CTL_JOY_Y, 724); CHECK_EQ(ui_app.ui.row, 2);                 // (not past it yet)
     ev_knob(CTL_JOY_Y, 725); CHECK_EQ(ui_app.ui.row, 3);                 // down: at once
@@ -172,8 +171,7 @@ TEST(joy_is_four_buttons_past_its_threshold) {
 
 TEST(joy_held_repeats_after_a_longer_first_wait) {
     ui_fresh();
-    ui_app.ui.in_rack = true;
-    ui_app.ui.menu_tab = 1;
+    CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE));      // a tab with a plain list of rows
     ui_app.ui.row = 1;
     ev_knob(CTL_JOY_Y, 1000);
     CHECK_EQ(ui_app.ui.row, 2);

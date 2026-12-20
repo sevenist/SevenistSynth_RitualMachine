@@ -2,6 +2,18 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: full-width screens on HWV2
+
+- **SOUND and PRESETS:** the sound's name on a card (* = not saved as it is), Load / Save / Save as / Init two by two, then full-width
+  rows. On SOUND the sample's waveform and the FM operator tree appear at the top while you are on their rows.
+- **PATTERNS:** the eight patterns as a grid (filled = the one in hand, dim = has notes), the chain under the rows.
+- **SEQ SETUP:** settings two by two, the steps as blocks under them.
+- **JOY:** an XY pad with the stick's position and what X and Y drive. The curve picture is gone from this screen.
+- **KEYBOARD:** big keys with note and octave. **GLOBAL MACROS:** the knob and curve at the bottom. **MACHINE:** a line that says what
+  the selected setting does, and the battery.
+- HWV1 looks as before. Decision record: DESIGN.md ADR-073.
+- **For developers**: `ui_tall`, `ui_layout_rows`, `ui_card`, `screen_list_move`, `scr_preset_card`.
+
 ## 2026-12-20: colour on the pads and the older screens
 
 - **Pads:** the grid follows the keys' LEDs (amber while a pad sounds, red when muted; empty pads dim). Steps: amber hits, green

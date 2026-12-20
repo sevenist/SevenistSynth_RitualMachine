@@ -156,24 +156,16 @@ static const el_def_t elements[] = {
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 
+// The global macros on a tall screen (ADR-073): rows of the full width, the macro's knob and curve in a strip at the bottom.
+static bool wide(u8g2_t *g, const ui_ctx_t *c, gui_rect_t area) { return ui_tall(g) && on_global(c) && area.h >= N_ELEMENTS * UI_ROW_H; }
+
 static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
-    (void)c;
-    ui_layout_column(g, st, area, N_ELEMENTS, rect);
+    if (wide(g, c, area)) ui_layout_rows(area, area.y, N_ELEMENTS, rect);
+    else ui_layout_column(g, st, area, N_ELEMENTS, rect);
 }
 
 // The response of the selected destination: knob position left to right, the parameter's value bottom to top (Min / Max dotted).
-static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
-    (void)area; (void)rect;
-    const gui_rect_t box = ui_picture_box(st);
-    uw_box(g, box);                                         // (the picture's frame: dim in colour)
-    char line[32];
-    static const char *const layer[4] = {"", "Sh+", "Mod+", "SM+"};             // who plays it: the layer, the column knob
-    snprintf(line, sizeof line, "M%d %sK%d", cur(c) + 1, layer[cur(c) / SYNTH_UI_COL_KNOBS % 4], cur(c) % SYNTH_UI_COL_KNOBS + 1);
-    const int lh = gui_text_h(g) + 1;
-    u8g2_DrawStr(g, box.x + 3, box.y + lh, line);
-    const mapping_t *d = dest(c);
-    if (!d) return;
-    const int x0 = box.x + 3, x1 = box.x + box.w - 4, y0 = box.y + lh + 4, y1 = box.y + box.h - 4;
+static void draw_curve(u8g2_t *g, const mapping_t *d, int x0, int x1, int y0, int y1) {
     if (x1 <= x0 + 4 || y1 <= y0 + 4) return;
     ui_ink(g, UC_DIM);
     for (int x = x0; x <= x1; x += 3) {                                   // Min and Max levels, dotted
@@ -189,6 +181,32 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         px = x; py = yy;
     }
     ui_ink(g, UC_TEXT);
+}
+
+static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
+    static const char *const layer[4] = {"", "Sh+", "Mod+", "SM+"};             // who plays it: the layer, the column knob
+    const int l = cur(c) / SYNTH_UI_COL_KNOBS % 4, k = cur(c) % SYNTH_UI_COL_KNOBS + 1;
+    const mapping_t *d = dest(c);
+    char line[32];
+    if (wide(g, c, area)) {
+        const int end = rect[N_ELEMENTS - 1].y + rect[N_ELEMENTS - 1].h, room = area.y + area.h - end - 1;
+        if (room < 22) return;                                                  // (the rows say which macro it is)
+        const gui_rect_t strip = gui_rect(area.x, area.y + area.h - (room > 25 ? 25 : room), area.w, room > 25 ? 25 : room);
+        ui_fill(g, strip.x, strip.y, strip.w, strip.h, UC_PANEL);
+        snprintf(line, sizeof line, "M%d", cur(c) + 1);
+        uw_text(g, strip.x + 3, strip.y + 9, line, ui_accent());
+        static const char *const long_layer[4] = {"", "Sh+", "Mod+", "Sh+Mod+"};
+        snprintf(line, sizeof line, "%sK%d", long_layer[l], k);
+        uw_text(g, strip.x + 3, strip.y + 20, line, UC_UTL);
+        if (d) draw_curve(g, d, strip.x + 58, strip.x + strip.w - 4, strip.y + 3, strip.y + strip.h - 3);
+        return;
+    }
+    const gui_rect_t box = ui_picture_box(st);
+    uw_box(g, box);                                         // (the picture's frame: dim in colour)
+    snprintf(line, sizeof line, "M%d %sK%d", cur(c) + 1, layer[l], k);
+    const int lh = gui_text_h(g) + 1;
+    u8g2_DrawStr(g, box.x + 3, box.y + lh, line);
+    if (d) draw_curve(g, d, box.x + 3, box.x + box.w - 4, box.y + lh + 4, box.y + box.h - 4);
 }
 
 const screen_def_t scr_macros_screen = {elements, N_ELEMENTS, false, false, layout, NULL, NULL, draw_extra};

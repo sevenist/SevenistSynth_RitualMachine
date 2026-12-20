@@ -5,9 +5,12 @@
 // the sampler it goes to, New = a new sampler at the end of the rack, Assign does it); then, FM only, the DX7 patch's Algo and Fb and
 // the Op row (left / right pick an operator in the tree, a push opens its page in the main view: OPn, then OPn ENV; ui_pages.c,
 // fm_page_row). The picture on the right follows the part the focus is in: the preset's box, the info box, the file's overview, the operator tree.
-// A declarative screen (see ui_screen.h): list on the left, picture on the right; the list scrolls.
+// A declarative screen (see ui_screen.h). A tall screen (ADR-073): the name card and the four preset buttons on top, under them rows of
+// the full width that scroll; on the sample rows and the algorithm's their picture takes the card's and the buttons' place. A short one:
+// list on the left, picture on the right; the list scrolls.
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
+#include "hal/hal_display.h"
 #include <stdio.h>
 
 /* ---------------- the synth's settings (GENERAL) ---------------- */
@@ -82,47 +85,72 @@ static void op_activate(const ui_ctx_t *c) { synth_ui_open_page(c->ui, c->rack, 
 enum { EL_GENERAL = 5, EL_SAMPLES = 11, EL_ALGO = 14 };     // the first element of each part after the preset's (the picture follows them)
 
 static const el_def_t elements[] = {
-    {"Load",    EL_BUTTON, 0, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_LOAD,    0},
-    {"Save",    EL_BUTTON, 1, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE,    0},
-    {"Save as", EL_BUTTON, 2, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE_AS, 0},
-    {"Init",    EL_BUTTON, 3, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_INIT,    0},
-    {"Seq",     EL_VALUE,  4, 0, 1, scr_preset_seq_value, scr_preset_seq_adjust, NULL, NULL, NULL, NULL, 0, 0},
-    {"Type",   EL_VALUE,  5, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
-    {"Patch",  EL_VALUE,  6, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
-    {"Voices", EL_VALUE,  7, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
-    {"Glide",  EL_VALUE,  8, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
-    {"Legato", EL_VALUE,  9, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
-    {"Vol",    EL_VALUE, 10, 0, 1, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
-    {"File",   EL_VALUE, 11, 0, 1, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Tgt",    EL_VALUE, 12, 0, 1, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Assign", EL_BUTTON,13, 0, 1, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Algo",   EL_VALUE, 14, 0, 1, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Fb",     EL_VALUE, 15, 0, 1, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Op",     EL_DIRECT,16, 0, 1, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Load",    EL_BUTTON,  0, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_LOAD,    0},
+    {"Save",    EL_BUTTON,  0, 1, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE,    0},
+    {"Save as", EL_BUTTON,  1, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE_AS, 0},
+    {"Init",    EL_BUTTON,  1, 1, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_INIT,    0},
+    {"Seq",     EL_VALUE,   2, 0, 2, scr_preset_seq_value, scr_preset_seq_adjust, NULL, NULL, NULL, NULL, 0, 0},
+    {"Type",   EL_VALUE,   3, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
+    {"Patch",  EL_VALUE,   4, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
+    {"Voices", EL_VALUE,   5, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
+    {"Glide",  EL_VALUE,   6, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
+    {"Legato", EL_VALUE,   7, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
+    {"Vol",    EL_VALUE,  8, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
+    {"File",   EL_VALUE,  9, 0, 2, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Tgt",    EL_VALUE, 10, 0, 2, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Assign", EL_BUTTON,11, 0, 2, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Algo",   EL_VALUE, 12, 0, 2, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Fb",     EL_VALUE, 13, 0, 2, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Op",     EL_DIRECT,14, 0, 2, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 _Static_assert(N_ELEMENTS == EL_ALGO + 3, "the parts: the preset (5), the settings (6), the sample (3), the algorithm (3)");
 
 int scr_general_setting(int row) { return row > EL_GENERAL && row <= EL_SAMPLES ? elements[row - 1].arg : -1; }
 
+// A tall screen: the card and the buttons are HEAD_H high; the rows after them start under it.
+#define HEAD_H    46
+#define N_BUTTONS 4
+
+static bool row_shown(const ui_ctx_t *c, int i) { return !(elements[i].flags & EF_HIDE_WHEN_DISABLED) || !elements[i].enabled || elements[i].enabled(c); }
+
+static void layout_tall(const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
+    const int focus = c->ui->row - 1;
+    for (int i = 0; i < N_BUTTONS; i++) {                     // two by two; away while a picture has their place
+        rect[i] = gui_rect(area.x + (i & 1) * (area.w / 2 + 1), area.y + 22 + i / 2 * 12, area.w / 2 - 1, 11);
+        if (focus >= EL_SAMPLES) rect[i].y = -100;
+    }
+    const int y0 = area.y + HEAD_H + 1, fit = (area.y + area.h - y0) / UI_ROW_H;
+    int shown_n = 0, focus_k = 0;
+    for (int i = N_BUTTONS; i < N_ELEMENTS; i++) {
+        if (!row_shown(c, i)) continue;
+        if (focus == i) focus_k = shown_n;
+        shown_n++;
+    }
+    const int first = shown_n > fit && focus_k >= fit ? focus_k - fit + 1 : 0;
+    for (int i = N_BUTTONS, k = 0; i < N_ELEMENTS; i++) {
+        const int pos = row_shown(c, i) ? k++ - first : -1;
+        rect[i] = gui_rect(area.x, pos < 0 || pos >= fit ? -100 : y0 + pos * UI_ROW_H, area.w, UI_ROW_H);
+    }
+}
+
 // The visible rows follow each other without gaps (a hidden row takes no room).
 static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t *rect) {
+    if (ui_tall(g)) { layout_tall(c, area, rect); return; }
     gui_rect_t slot[N_ELEMENTS];
     ui_layout_column(g, st, area, N_ELEMENTS, slot);
     const int stride = slot[1].y - slot[0].y;
     const int fit = stride > 0 ? (area.y + area.h - slot[0].y) / stride : N_ELEMENTS;
     int shown_n = 0, focus_k = 0;
     for (int i = 0; i < N_ELEMENTS; i++) {
-        const bool shown = !(elements[i].flags & EF_HIDE_WHEN_DISABLED) || !elements[i].enabled || elements[i].enabled(c);
-        if (!shown) continue;
+        if (!row_shown(c, i)) continue;
         if (c->ui->row == i + 1) focus_k = shown_n;
         shown_n++;
     }
     const int first = shown_n > fit && focus_k >= fit ? focus_k - fit + 1 : 0;      // the list scrolls to keep the focused row on screen
     int k = 0;
     for (int i = 0; i < N_ELEMENTS; i++) {
-        const bool shown = !(elements[i].flags & EF_HIDE_WHEN_DISABLED) || !elements[i].enabled || elements[i].enabled(c);
-        if (!shown) { rect[i] = slot[N_ELEMENTS - 1]; rect[i].y = -100; continue; }   // a hidden row is not drawn: out of the way
+        if (!row_shown(c, i)) { rect[i] = slot[N_ELEMENTS - 1]; rect[i].y = -100; continue; }   // a hidden row is not drawn: out of the way
         const int pos = k++ - first;
         rect[i] = slot[pos < 0 ? 0 : pos];
         if (pos < 0 || pos >= fit) rect[i].y = -100;                   // scrolled out: clipped away
@@ -130,8 +158,9 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
 }
 
 static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
-    (void)area; (void)rect;
-    const gui_rect_t box = ui_picture_box(st);
+    (void)rect;
+    const bool tall = ui_tall(g);
+    const gui_rect_t box = tall ? gui_rect(area.x, area.y, area.w, HEAD_H) : ui_picture_box(st);
     const int el = c->ui->row - 1;
     if (el >= EL_ALGO) { draw_algo(g, box, patch(c), c->ui->fm_op); return; }
     if (el >= EL_SAMPLES) {
@@ -140,6 +169,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         draw_sample_graph(g, box, have ? &in : NULL, -1, 0.0f, true);
         return;
     }
+    if (tall) { scr_preset_card(g, c, gui_rect(area.x, area.y, area.w, 20)); return; }
     if (el < EL_GENERAL) { scr_preset_info(g, st, c->ui, box); return; }
     uw_box(g, box);                                         // (the picture's frame: dim in colour)
     draw_synth_info(g, st, box, c->rack);                               // (the battery: the header, and the MACHINE tab's picture)
@@ -155,4 +185,9 @@ static bool back(const ui_ctx_t *c) {
     return true;
 }
 
-const screen_def_t scr_sound_screen = {elements, N_ELEMENTS, true, false, layout, back, after_edit, draw_extra};   // compact: up to 6 rows fit on a 64 px screen
+// (the buttons are two by two only on a tall screen: a short one has them in the column, up / down goes through it)
+static int move(const ui_ctx_t *c, int cur, char dir) {
+    return DISPLAY_HEIGHT >= UI_TALL_H ? screen_grid_move(&scr_sound_screen, c, cur, dir) : screen_list_move(&scr_sound_screen, c, cur, dir);
+}
+
+const screen_def_t scr_sound_screen = {elements, N_ELEMENTS, true, false, layout, back, after_edit, draw_extra, move};   // compact: up to 6 rows fit on a 64 px screen

@@ -746,7 +746,12 @@ GENERAL, SAMPLES and ALGORITHM, tabs of their own before SOUND, are gone from `t
 | CURVES | `scr_curves.c` | Curve, New, Point, X, Y, Seg, Add, Del pt, Delete | the curve and its points |
 | MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Limit (the output limiter: Off, +3 .. +12 dB, default +6), Clock (Int, or Ext: the tempo and Play from MIDI IN, ADR-070), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
 
-All but RACK use `ui_layout_column` (a list on the left, the picture on the right) and no latch. Edits that change the
+**On a tall screen** (128 px or more, `ui_tall`; DESIGN.md ADR-073) SOUND, PRESETS, KEYBOARD, JOY, GLOBAL and MACHINE have rows of
+the full width (`ui_layout_rows`) with what the table's last column names above or below them, or another picture: a name card
+(`ui_card`, `scr_preset_card`) on SOUND and PRESETS, an XY pad on JOY, the keys on KEYBOARD, a knob and curve strip on GLOBAL, a help
+card and the battery on MACHINE. SOUND and PRESETS put their four buttons two by two. The table describes the short screen.
+
+All but RACK use `ui_layout_column` on a short screen (a list on the left, the picture on the right) and no latch. Edits that change the
 structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` (applied at the end
 of the event, a menu open or not: `synth_ui_handle`) or `rebuild`; edits
 that are live (volume, an effect's value, a cable's level or depth, FM operator values) return `true` so the app pushes them to the engine at once.

@@ -83,6 +83,12 @@ static int go(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) {
     return to < 0 && s->no_header ? cur : to;
 }
 
+int screen_list_move(const screen_def_t *s, const ui_ctx_t *c, int cur, char dir) {
+    if (dir == 'd') { for (int i = cur + 1; i < s->n; i++) if (el_focusable(s, c, i)) return i; return cur; }
+    if (dir == 'u') { for (int i = cur - 1; i >= 0; i--) if (el_focusable(s, c, i)) return i; return -1; }
+    return cur;
+}
+
 /* ---------------- events ---------------- */
 
 // After an edit the focused element may have become unavailable (an effect with fewer parameters): move the focus back to the nearest one before it.
@@ -277,6 +283,20 @@ void ui_layout_boxes(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const el
 /* ---------------- shared layout and the screen of each tab ---------------- */
 
 gui_rect_t ui_picture_box(const gui_style_t *st) { return gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h); }
+
+bool ui_tall(u8g2_t *g) { return u8g2_GetDisplayHeight(g) >= UI_TALL_H; }
+
+void ui_layout_rows(gui_rect_t area, int y, int n, gui_rect_t *rect) {
+    for (int i = 0; i < n; i++) rect[i] = gui_rect(area.x, y + i * UI_ROW_H, area.w, UI_ROW_H);
+}
+
+void ui_card(u8g2_t *g, gui_rect_t r, const char *title, const char *info) {
+    ui_fill(g, r.x, r.y, r.w, r.h, UC_PANEL);
+    ui_fill(g, r.x, r.y, 2, r.h, ui_accent());
+    if (!ui_colour(g)) uw_box(g, r);                        // (one colour: no fill, a frame)
+    uw_marquee(g, r.x + 5, r.y + 8, r.w - 7, title, UC_TEXT, true);
+    uw_marquee(g, r.x + 5, r.y + 17, r.w - 7, info, UC_UTL, true);
+}
 
 void ui_layout_column(u8g2_t *g, const gui_style_t *st, gui_rect_t area, int n, gui_rect_t *rect) {
     const gui_rect_t list = gui_take_left(&area, st->list_w);

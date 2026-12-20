@@ -215,9 +215,11 @@ static bool joy_pie(app_t *app, uint32_t now) {
 static void joy_update(app_t *app, uint32_t now) {
     if (joy_pie(app, now)) return;
     if (app->ui.joy_xy && !in_pads(app)) {              // XY mode: the axes drive the bound parameters, no navigation
+        const int16_t lx = app->ui.joy_last[0], ly = app->ui.joy_last[1];
         bool changed = synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 0, app->in.axis_x);
         changed |= synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 1, app->in.axis_y);
         if (changed) { audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }
+        else if (lx != app->ui.joy_last[0] || ly != app->ui.joy_last[1]) app->dirty = true;   // the stick moved but wrote nothing (no target, back to centre): the XY pad still follows it
         return;
     }
     const int was = app->in.joy.dir, dir = gst_stick_dir(app->in.axis_x - INPUT_AXIS_CENTER, app->in.axis_y - INPUT_AXIS_CENTER, JOY_OUT);

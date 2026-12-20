@@ -92,16 +92,21 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         keymap_fn_name(keymap_fn(k), fn, sizeof fn);
         snprintf(line, sizeof line, "%-5s%s", name, fn);
         const gui_rect_t r = gui_rect(box.x + 1, box.y + 1 + i * lh, box.w - 2, lh);
-        if (k == c->ui->key_cur) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
+        const bool on = k == c->ui->key_cur;
+        if (on) { ui_ink(g, ui_accent()); u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
         u8g2_DrawStr(g, r.x + 2, r.y + lh - 2, line);
+        if (!on && ui_colour(g)) uw_text(g, r.x + 2, r.y + lh - 2, name, ui_accent());     // (the key's name in the tab's colour)
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     // under the rows on the left: whether the layout still has to go to the card
     const int rh = gui_row_h(g, st);
     const gui_rect_t list = gui_rect(area.x, area.y, st->list_w, area.h);
     if (gui_bottom(rect[N_ELEMENTS - 1]) + 2 * rh <= gui_bottom(list)) {
+        ui_ink(g, UC_UTL);
         gui_draw_text_left(g, st, gui_rect(list.x, gui_bottom(list) - 2 * rh, list.w, rh), "Press a key");
         gui_draw_text_left(g, st, gui_rect(list.x, gui_bottom(list) - rh, list.w, rh), keymap_dirty() ? "Saved on exit" : "Saved");
+        ui_ink(g, UC_TEXT);
     }
 }
 

@@ -4,6 +4,7 @@
 // the settings in two columns. The app (app/app_pads.c) owns the pads, plays them and sends every change to the engine.
 #include "core/ui_theme.h"
 #include "core/ui_screen.h"
+#include "core/ui_widgets.h"
 #include "core/fine_step.h"
 #include <stdio.h>
 #include <string.h>
@@ -162,10 +163,12 @@ static void tone_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     (void)st; (void)rect;
     const gui_rect_t box = gui_rect(area.x, area.y + 4 * (ROW_H + 2) + 6, area.w, area.h - 4 * (ROW_H + 2) - 7);
     const pad_t *p = cur_pad(c);
-    u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
+    uw_box(g, box);
     const float hz = pad_cut_hz(p);
+    ui_ink(g, hz <= 0.0f ? UC_DIM : UC_FX);
     if (hz <= 0.0f) gui_draw_text_centered(g, box, "filter open");
     else draw_filter(g, box, FILT_LP, hz, p->res / 100.0f);
+    ui_ink(g, UC_TEXT);
 }
 
 static int x_of(gui_rect_t box, uint64_t frame, uint32_t frames) { return box.x + (int)(frame * (uint64_t)(box.w - 1) / frames); }
@@ -178,7 +181,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const pad_t *p = cur_pad(c);
     audio_sample_info_t in;
     if (!file_info(p, &in) || in.pending || in.frames < 4) {
-        u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
+        uw_box(g, box);
         gui_draw_text_centered(g, box, !p->file[0] ? "empty pad" : in.pending && file_index(p->file) >= 0 ? "not converted yet" : "not on this card");
         return;
     }
@@ -190,8 +193,10 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         const bool inside = px >= xs && px <= xe;
         if (!inside && (x & 1)) continue;
         const int h = in.peaks[x * AUDIO_PEAKS / box.w] * amp / 255;
+        ui_ink(g, inside ? UC_FX : UC_DIM);
         u8g2_DrawVLine(g, px, mid - h, 2 * h + 1);
     }
+    ui_ink(g, UC_CURSOR);                                  // Start and End
     u8g2_DrawVLine(g, xs, box.y, box.h);
     u8g2_DrawVLine(g, xe, box.y, box.h);
     if (p->tail_ms && in.rate) {                         // the tail: a fade from the End point over its length (the real one starts at the stop)
@@ -206,6 +211,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     uint32_t ls = 0, le = 0;
     if (p->loop == PAD_LOOP_TRIM) { ls = pad_lstart(p, in.frames); le = end; }
     if (p->loop == PAD_LOOP_FILE && file_has_loop(&in)) { ls = in.loop_start; le = in.loop_end; }
+    ui_ink(g, UC_MOD);                                    // the loop
     if (le > ls + 1) {
         const int x0 = x_of(box, ls, in.frames), x1 = x_of(box, le, in.frames);
         u8g2_DrawHLine(g, x0, box.y, x1 - x0 + 1);
@@ -220,6 +226,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             else          u8g2_DrawBox(g, x0 - w + 1 < box.x ? box.x : x0 - w + 1, box.y + 1, w, 2);
         }
     }
+    ui_ink(g, UC_TEXT);
 }
 
 static const screen_def_t pads_screen = {elements, N_ELEMENTS, false, true, layout, NULL, NULL, draw_extra};
@@ -370,7 +377,7 @@ static void chop_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const pad_chop_t *ch = chop(c);
     audio_sample_info_t in;
     if (!chop_frames(c, &in)) {
-        u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
+        uw_box(g, box);
         gui_draw_text_centered(g, box, !p->file[0] ? "empty pad" : "no sample");
         return;
     }
@@ -381,8 +388,10 @@ static void chop_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         const int px = box.x + x;
         if ((px < xs || px > xe) && (x & 1)) continue;
         const int h = in.peaks[x * AUDIO_PEAKS / box.w] * amp / 255;
+        ui_ink(g, px < xs || px > xe ? UC_DIM : UC_FX);
         u8g2_DrawVLine(g, px, mid - h, 2 * h + 1);
     }
+    ui_ink(g, UC_CURSOR);
     u8g2_DrawVLine(g, xs, box.y, box.h);
     u8g2_DrawVLine(g, xe, box.y, box.h);
     for (int i = 0; i < ch->n_cuts; i++) {
@@ -390,6 +399,7 @@ static void chop_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         if (i == ch->sel && ch->mode == CHOP_MANUAL) { u8g2_SetDrawColor(g, 2); u8g2_DrawVLine(g, x, box.y, box.h); u8g2_SetDrawColor(g, 1); }
         else for (int y = box.y; y < box.y + box.h; y += 2) { u8g2_SetDrawColor(g, 2); u8g2_DrawPixel(g, x, y); u8g2_SetDrawColor(g, 1); }
     }
+    ui_ink(g, UC_TEXT);
     char t[16];
     snprintf(t, sizeof t, "%d slices", ch->n_cuts + 1);
     u8g2_DrawStr(g, box.x + 1, box.y + box.h + 1 + 7, ch->pending ? "scanning..." : t);
@@ -555,7 +565,9 @@ static void edit_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     char t[48];
     if (v) snprintf(t, sizeof t, "from %.10s: %s", v->parent[0] ? pad_file_base(v->parent) : "?", v->what);
     else snprintf(t, sizeof t, p->file[0] ? "original" : "");
+    ui_ink(g, UC_UTL);
     u8g2_DrawStr(g, area.x + 1, area.y + wave_h(area) + 10, t);
+    ui_ink(g, UC_TEXT);
 }
 
 static const screen_def_t edit_screen = {edit_elements, N_EDIT, false, true, edit_layout, NULL, NULL, edit_extra};
@@ -606,7 +618,7 @@ static void fxmod_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui
     const rack_slot_t *s = fx_slot(c->ui);
     gui_rect_t box = ui_picture_box(st);
     if (box.y < area.y) { box.h -= area.y - box.y; box.y = area.y; }       // (under the header, not over it)
-    if (s) draw_fx_module(g, box, s);
+    if (s) { ui_ink(g, ui_family((module_type_t)s->type)); draw_fx_module(g, box, s); ui_ink(g, UC_TEXT); }
 }
 static const screen_def_t fxmod_screen = {fxmod_elements, N_FXMOD, false, true, fxmod_layout, NULL, NULL, fxmod_extra};
 
@@ -822,11 +834,14 @@ static void draw_song(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, gu
         for (int c = 0; c < 7; c++) {
             const bool on = k == sel && c == cell[ui->pseq_col % SONG_COLS];
             const int x = row.x + c * w;
+            ui_ink(g, on ? UC_MOD : c == 0 && playing ? UC_SRC : c == 3 ? UC_OUT : c == 4 && t[4][0] == 'L' ? UC_FX : c >= 5 ? UC_UTL : UC_TEXT);
             if (on) { u8g2_DrawBox(g, x, row.y, w - 1, rh - 1); u8g2_SetDrawColor(g, 0); }
             u8g2_DrawStr(g, x + (w - 1 - (int)u8g2_GetStrWidth(g, t[c])) / 2, row.y + rh - 3, t[c]);
             u8g2_SetDrawColor(g, 1);
         }
+        ui_ink(g, UC_CURSOR);
         if (k == sel) u8g2_DrawHLine(g, row.x, row.y + rh - 1, row.w);
+        ui_ink(g, UC_TEXT);
     }
 }
 
@@ -896,14 +911,21 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
     for (int i = 0; i < SEQ_PAGE && !ui->pseq_setup; i++) {
         const int step = first + i;
         const gui_rect_t r = gui_grid_cell(grid, 4, 4, i, 0), in = gui_inset(r, 1);
-        if (step >= p->steps) { for (int x = in.x; x < gui_right(in); x += 3) u8g2_DrawPixel(g, x, in.y + in.h / 2); continue; }   // past the end
+        if (step >= p->steps) { ui_ink(g, UC_DIM); for (int x = in.x; x < gui_right(in); x += 3) u8g2_DrawPixel(g, x, in.y + in.h / 2); ui_ink(g, UC_TEXT); continue; }   // past the end
         const bool hit = (track >> step) & 1;
+        ui_ink(g, hit ? UC_MOD : UC_DIM);
         if (hit) u8g2_DrawBox(g, in.x, in.y, in.w, in.h); else u8g2_DrawFrame(g, in.x, in.y, in.w, in.h);
+        ui_ink(g, UC_CURSOR);
         if (step == cursor) { u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); if (!hit) u8g2_DrawFrame(g, in.x + 1, in.y + 1, in.w - 2, in.h - 2); }
+        ui_ink(g, hit ? UC_TEXT : UC_UTL);
         u8g2_SetDrawColor(g, hit ? 0 : 1);
         if (ch >= 12) { snprintf(t, sizeof t, "%d", step + 1); u8g2_DrawStr(g, in.x + 3, in.y + 9, t); }
-        if (step == ui->pseq_pos) u8g2_DrawBox(g, in.x + in.w - 7, in.y + 3, 4, in.h - 6);          // the playhead
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_SRC);                                                                          // the playhead: green, as its key
+        u8g2_SetDrawColor(g, hit && !ui_colour(g) ? 0 : 1);
+        if (step == ui->pseq_pos) u8g2_DrawBox(g, in.x + in.w - 7, in.y + 3, 4, in.h - 6);
+        u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     // the fields: two columns, as many rows as fit; the list moves with the selected one
     const int rh = gui_row_h(g, st), rows = (area.h - grid.h - 2) / (rh + st->gap) > 0 ? (area.h - grid.h - 2) / (rh + st->gap) : 1;
@@ -918,7 +940,8 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
         if (k >= nf) break;
         const char *label = steps_field_text(ui, fl[k], v, sizeof v);
         const gui_rect_t r = gui_grid_cell(fields, 2, rows, i, st->gap);
-        gui_draw_field(g, st, r, label, v, k == sel);
+        if (ui_colour(g)) uw_field(g, st, r, label, v, UC_FX, k == sel ? GUI_FOCUSED : GUI_PLAIN, false);
+        else gui_draw_field(g, st, r, label, v, k == sel);
     }
 }
 
@@ -1086,7 +1109,36 @@ bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
 
 /* ---------------- drawing ---------------- */
 
+// In colour the pads follow their keys' LEDs (led_roles.c): amber while it sounds, red muted. An empty pad is dim, a loaded one a tile.
+static void draw_cell_colour(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool muted, bool on, bool sel) {
+    const gui_rect_t in = gui_inset(r, 1);
+    const bool empty = pad_empty(p);
+    if (on) ui_fill(g, in.x, in.y, in.w, in.h, muted ? UC_OUT : UC_MOD);
+    else {
+        if (!empty) ui_fill(g, in.x, in.y, in.w, in.h, UC_TILE);
+        ui_ink(g, muted ? UC_OUT : empty ? UC_DIM : UC_UTL);
+        u8g2_DrawFrame(g, in.x, in.y, in.w, in.h);
+    }
+    if (sel) {
+        ui_ink(g, UC_CURSOR);
+        u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+        if (!on) u8g2_DrawFrame(g, in.x + 1, in.y + 1, in.w - 2, in.h - 2);
+    }
+    char t[8];
+    snprintf(t, sizeof t, "%d", index + 1);
+    uw_text(g, in.x + 2, in.y + 8, t, on ? UC_BG : muted ? UC_OUT : empty ? UC_DIM : UC_TEXT);
+    if (empty) return;
+    snprintf(t, sizeof t, "%s%s", p->mode == PAD_GATE ? "G" : p->mode == PAD_TOGGLE ? "T" : "", p->loop ? "L" : "");
+    uw_text(g, in.x + in.w - 2 - u8g2_GetStrWidth(g, t), in.y + 8, t, on ? UC_BG : UC_FX);
+    snprintf(t, sizeof t, "%.5s", pad_file_base(p->file));
+    uw_text(g, in.x + 2, in.y + 17, t, on ? UC_BG : UC_TEXT);
+    int x = in.x + 2;
+    if (muted) { uw_text(g, x, in.y + 25, "M", on ? UC_BG : UC_OUT); x += 7; }
+    if (p->choke) { snprintf(t, sizeof t, "c%d", p->choke); uw_text(g, x, in.y + 25, t, on ? UC_BG : UC_R2); }
+}
+
 static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool muted, bool on, bool sel) {
+    if (ui_colour(g)) { draw_cell_colour(g, r, index, p, muted, on, sel); return; }
     const gui_rect_t in = gui_inset(r, 1);
     if (on) u8g2_DrawBox(g, in.x, in.y, in.w, in.h); else u8g2_DrawFrame(g, in.x, in.y, in.w, in.h);
     if (sel) { u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); if (!on) u8g2_DrawFrame(g, in.x + 1, in.y + 1, in.w - 2, in.h - 2); }
@@ -1144,12 +1196,14 @@ static void draw_punch(u8g2_t *g, gui_rect_t area, const synth_ui_t *ui) {
             ui_ink(g, UC_TEXT);
             continue;
         }
+        ui_ink(g, out ? UC_OUT : UC_FX);                      // (in colour: in = the effects' cyan, out = red, as its key)
         if (out) u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); else u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
         u8g2_SetDrawColor(g, out ? 1 : 0);
         u8g2_DrawStr(g, r.x + 2, r.y + 8, name);
         u8g2_DrawStr(g, r.x + 2, r.y + 17, word);
         if (out) u8g2_DrawStr(g, r.x + 2, r.y + 25, "off");
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
 }
 
@@ -1195,7 +1249,8 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
         else snprintf(t, sizeof t, "< %s %.9s >", l, p->file[0] ? pad_file_base(p->file) : "PLAY");
     }
     const bool samples = smp_shown(ui);                      // (the sample sequencer: the SEQUENCER's header, in its type's colour)
-    if (samples) ui_ink(g, ui_dim(seq_accent(ui->sseq)));
+    ui_accent_set(samples ? seq_accent(ui->sseq) : UC_FX);   // (the rows, the pictures and the popups of this screen)
+    ui_ink(g, samples ? ui_dim(seq_accent(ui->sseq)) : UC_FX);
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
     ui_ink(g, UC_TEXT);
     const bool head_focus = !ui->view_sel && (ui->pad_fx ? ui->fx_row == 0 && !route_line : ui->pad_edit && ui->pad_row == 0);
@@ -1228,20 +1283,28 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
         char pos[24];
         if (run) snprintf(pos, sizeof pos, "%d.%d", bar_n > 99 ? 99 : bar_n, beat); else snprintf(pos, sizeof pos, "--");
         const int pw = u8g2_GetStrWidth(g, pos), px = header.x + header.w - marks - 2 - pw;
+        ui_ink(g, run ? UC_SRC : UC_DIM);
         if (run && frac < 64) { u8g2_DrawBox(g, px - 1, header.y + 2, pw + 2, header.h - 4); u8g2_SetDrawColor(g, 0); }   // the beat flashes
         u8g2_DrawStr(g, px, ty, pos);
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     if (panel) seq_header_end(g, was);
-    if (playing & (1ull << sel)) u8g2_DrawStr(g, header.x + header.w - marks - 6, gui_text_center(g, header, ">").y, ">");   // the selected pad sounds
+    if (playing & (1ull << sel)) {                           // the selected pad sounds
+        ui_ink(g, UC_MOD);
+        u8g2_DrawStr(g, header.x + header.w - marks - 6, gui_text_center(g, header, ">").y, ">");
+        ui_ink(g, UC_TEXT);
+    }
     u8g2_SetDrawColor(g, 1);
 
     if (route_line) {                                        // "< A+B/C >", inverted while left / right change it
         const gui_rect_t line = gui_take_top(&screen, ROUTE_H);
         snprintf(t, sizeof t, "< %s >", rack_route_name(ui->pads->fx.fx_route));
+        ui_ink(g, UC_FX);
         if (!ui->view_sel && ui->fx_row == 0) { u8g2_DrawBox(g, line.x, line.y, line.w, line.h - 1); u8g2_SetDrawColor(g, 0); }
         gui_draw_text_centered(g, gui_rect(line.x, line.y, line.w, line.h - 1), t);
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     if (ui->pad_fx) {                                        // the FX chains, or one module's values
         synth_ui_t *w = (synth_ui_t *)ui;
@@ -1306,8 +1369,10 @@ void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g) 
     gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
-    ui_ink(g, UC_TEXT);
+    ui_accent_set(UC_FX);
+    ui_ink(g, UC_FX);
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
+    ui_ink(g, UC_TEXT);
     const int marks = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);
     char t[32];
     snprintf(t, sizeof t, "SMP %d EDIT", ui->smp_ed - 1);

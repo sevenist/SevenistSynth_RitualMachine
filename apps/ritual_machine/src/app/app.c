@@ -252,6 +252,7 @@ void app_draw_frame(app_t *app) {
         }
         gui_style_t st;
         gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
+        st.ink = ui_style_ink;
         popup_draw(&app->popup, g, &st);
         DRAW_MARK(2);
     }

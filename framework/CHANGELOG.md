@@ -2,6 +2,10 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: colour in popups
+
+- **`ui/gui.h`**: `gui_style_t.ink(g, GUI_INK_*)`, an optional hook that colours what popups and pies draw (NULL: one colour, as before).
+
 ## 2026-12-20: pie menus
 
 - **`ui/popup.h`**: a new popup, `POPUP_PIE`: up to 8 options round a disc (`popup_pie`, `popup_point`), and `pie_draw` / `pie_next` for

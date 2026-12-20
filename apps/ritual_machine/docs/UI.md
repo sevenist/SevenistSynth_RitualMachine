@@ -1276,6 +1276,11 @@ Source, Shaper, Modulator and Effect; every other module type is an Effect).
 | Control (continuous modulation) | amber, dashed |
 | Gate / trigger | magenta `#FF4FD8`, dotted |
 
+**States, on the pads and in the menus** (2026-12-20): sounding amber (filled), muted red (with an "M"), empty dim; a step with a hit
+amber, the playhead green; a punch key in cyan, out red (with "off"). Popups, lists and pies take the screen's accent
+(`ui_style_ink`; a neutral accent stays white), a module's pie its family. The pictures beside SETUP's and PERFORM's rows are in the
+tab's colour.
+
 **Rule:** colour is a second channel, never the only one. Every family also has its label, every cable its dash pattern, every state
 (muted, over budget, selected) a shape or a position as well. The one-colour boards (HWV1, the simulator's 128 x 128 panel) draw the
 same screens with the shapes only (`framework/ui/canvas.h` maps a colour frame to lit / unlit pixels).

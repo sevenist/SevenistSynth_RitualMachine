@@ -71,17 +71,20 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (!m) return;
     const int x0 = box.x + 3, x1 = box.x + box.w - 4, y0 = box.y + lh + 4, y1 = box.y + box.h - 4;
     if (x1 <= x0 + 4 || y1 <= y0 + 4) return;
+    ui_ink(g, UC_DIM);
     for (int x = x0; x <= x1; x += 3) {                                   // Min and Max levels, dotted
         u8g2_DrawPixel(g, x, y1 - (int)((float)mapping_min(m) / 100.0f * (float)(y1 - y0)));
         u8g2_DrawPixel(g, x, y1 - (int)((float)mapping_max(m) / 100.0f * (float)(y1 - y0)));
     }
     int px = 0, py = 0;
+    ui_ink(g, ui_accent());
     for (int x = x0; x <= x1; x++) {
         const float y = mapping_apply(m, (float)(x - x0) / (float)(x1 - x0));
         const int yy = y1 - (int)(y * (float)(y1 - y0) + 0.5f);
         if (x > x0) u8g2_DrawLine(g, px, py, x, yy);
         px = x; py = yy;
     }
+    ui_ink(g, UC_TEXT);
 }
 
 const screen_def_t scr_joy_screen = {elements, N_ELEMENTS, false, false, layout, NULL, NULL, draw_extra};

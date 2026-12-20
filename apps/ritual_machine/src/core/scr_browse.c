@@ -150,7 +150,8 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
-    if (ui->hdr_sec) ui_ink(g, ui_section_colour(ui));
+    ui_accent_set(UC_FX);
+    ui_ink(g, ui->hdr_sec ? ui_section_colour(ui) : UC_FX);
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
     ui_ink(g, UC_TEXT);
     // the header: the folder at the left, the highlighted row's place in it at the right. With the sections (HWV2) it is the header the other
@@ -183,10 +184,12 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     } else if (cur && !cur->dir && ui->br_state == BR_SHOWN && !ui->br_info.pending && ui->br_info.frames >= 4) {
         const audio_sample_info_t *in = &ui->br_info;
         const int mid = box.y + box.h / 2, amp = box.h / 2 - 1;
+        ui_ink(g, UC_FX);
         for (int x = 0; x < box.w; x++) {
             const int h = in->peaks[x * AUDIO_PEAKS / box.w] * amp / 255;
             u8g2_DrawVLine(g, box.x + x, mid - h, 2 * h + 1);
         }
+        ui_ink(g, UC_TEXT);
         char len[16];
         const uint32_t ds = (uint32_t)((uint64_t)in->frames * 10u / (in->rate ? in->rate : 1));
         snprintf(len, sizeof len, "%u.%us", (unsigned)(ds / 10), (unsigned)(ds % 10));
@@ -209,6 +212,7 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
         if (!en) break;
         const gui_rect_t r = gui_rect(screen.x, y0 + i * BR_ROW_H, screen.w, BR_ROW_H);
         const bool sel = row == ui->br_cur;
+        ui_ink(g, sel ? UC_FX : en->dir ? UC_MOD : UC_TEXT);      // (folders amber)
         if (sel) u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
         u8g2_SetDrawColor(g, sel ? 0 : 1);
         char line[PAD_NAME_MAX + 2];
@@ -219,6 +223,7 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
         u8g2_DrawStr(g, sel && w > r.w - 4 ? r.x + r.w - 2 - w : r.x + 2, gui_text_center(g, r, "B").y, line);
         u8g2_SetMaxClipWindow(g);
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     ui_tabs_draw(g, ui);
 }

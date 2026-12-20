@@ -11,6 +11,7 @@
 // The menu (only the rows that apply to the cell): Edit (the module's values, on the pads' module page), Type, Insert (before the module,
 // or at the chain's end on the + cell), Delete. Back closes it.
 #include "core/ui_screen.h"
+#include "core/ui_widgets.h"
 #include "core/sprites.h"
 #include "core/module_sprites.h"
 #include "core/ui_sprites_gen.h"
@@ -220,19 +221,27 @@ static void row_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
         const cell_t k = cell_at(rk, row, col);
         const int x = cell_x(r, sc, col);
         if (k.kind == CELL_OUT && row_feeds(rk->fx_route, row)) continue;          // (its link goes on: draw_extra)
-        if (k.kind != CELL_MODULE) { gui_draw_sprite(g, slot_sprite(k.kind), x, y); continue; }
-        gui_draw_sprite(g, module_sprite(rk->slot[k.slot].type), x, y);
+        if (k.kind != CELL_MODULE) {
+            ui_ink(g, k.kind == CELL_OUT ? UC_OUT : UC_UTL);
+            gui_draw_sprite(g, slot_sprite(k.kind), x, y);
+        } else {
+            ui_ink(g, ui_family((module_type_t)rk->slot[k.slot].type));   // (in colour: each module in its family's colour, as on the map)
+            gui_draw_sprite(g, module_sprite(rk->slot[k.slot].type), x, y);
+        }
+        ui_ink(g, UC_TEXT);
     }
     if (row != sel_row(c)) return;
     const int col = c->ui->rack_col[row];                           // the selected cell: a frame, doubled while the row (or its menu) has the focus
     if (cell_vis(sc, col)) {
         const int sx = cell_x(r, sc, col);
+        ui_ink(g, UC_CURSOR);
         u8g2_DrawFrame(g, (u8g2_uint_t)(sx - 2), (u8g2_uint_t)(y - 2), MODULE_SPRITE_W + 4, MODULE_SPRITE_H + 4);
         if (focused || c->ui->rack_menu) u8g2_DrawFrame(g, (u8g2_uint_t)(sx - 3), (u8g2_uint_t)(y - 3), MODULE_SPRITE_W + 6, MODULE_SPRITE_H + 6);
     }
     const int my = y + MODULE_SPRITE_H / 2;                         // scroll arrows when cells of this row are hidden
     if (sc > 0) gui_draw_arrow(g, r.x, my, 'l', 3);
     if (sc + RACK_VIS < n) gui_draw_arrow(g, r.x + r.w - 1, my, 'r', 3);
+    ui_ink(g, UC_TEXT);
 }
 
 // A menu row: its box cleared with a margin so the menu reads as one popup over the rows; the popup's border around the rows.
@@ -322,6 +331,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     const rack_t *r = c->rack;
     const int sc = c->ui->rack_scroll;
     // each chain's links, ending at its OUT cell
+    ui_ink(g, UC_UTL);
     for (int l = 0; l < RACK_ROWS; l++) {
         const gui_rect_t row = rect[E_ROW0 + l];
         if (row.y > area.y + area.h) continue;
@@ -336,6 +346,7 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         for (int to = 0; to < RACK_ROWS; to++)
             if (feeds >> to & 1 && rect[E_ROW0 + to].y <= area.y + area.h) route_link(g, sc, prev_col, row, rect[E_ROW0 + to]);
     }
+    ui_ink(g, UC_TEXT);
     // one line describing the selection, under the rows
     if (info_fits(area)) {
         char buf[32];
@@ -363,16 +374,18 @@ static void menu_item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, 
     u8g2_DrawBox(g, (u8g2_uint_t)(r.x - 3), (u8g2_uint_t)(r.y - (me == first ? 3 : 0)), (u8g2_uint_t)(r.w + 6), (u8g2_uint_t)(r.h + 1 + (me == first ? 3 : 0) + (me == last ? 2 : 0)));
     u8g2_SetDrawColor(g, 1);
     const int top = r.y - (me == first ? 3 : 0), bot = r.y + r.h + (me == last ? 2 : 0);
+    ui_ink(g, UC_FX);
     line_v(g, r.x - 3, top, bot, true);
     line_v(g, r.x + r.w + 2, top, bot, true);
     if (me == first) line_h(g, r.x - 3, r.x + r.w + 2, top, true);
     if (me == last) line_h(g, r.x - 3, r.x + r.w + 2, bot, true);
+    ui_ink(g, UC_TEXT);
     const el_def_t *e = &elements[me];
     const gui_state_t state = latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN;
-    if (e->kind == EL_BUTTON) { gui_draw_button(g, st, r, e->label, state); return; }
+    if (e->kind == EL_BUTTON) { uw_button(g, st, r, e->label, UC_FX, state); return; }
     char val[24] = "";
     if (e->value) e->value(c, val, sizeof val);
-    gui_draw_field_state(g, st, r, e->label, val, state);
+    uw_field(g, st, r, e->label, val, UC_FX, state, false);
 }
 
 /* ---------------- the table ---------------- */

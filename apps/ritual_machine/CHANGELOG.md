@@ -2,6 +2,16 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: colour on the pads and the older screens
+
+- **Pads:** the grid follows the keys' LEDs (amber while a pad sounds, red when muted; empty pads dim). Steps: amber hits, green
+  playhead. Punch keys: cyan in, red out. The pattern fields, the song list and the pad editor's pictures are coloured too.
+- **FX chains:** each module in its family's colour, as on the synth's map.
+- **Popups, lists and pies** take the colour of the screen under them; a module's pie takes the module's.
+- **SETUP and PERFORM:** the pictures beside the rows are in the tab's colour. The file browser: folders amber, the waveform cyan.
+- HWV1 (one colour) looks as before.
+- **For developers**: `gui_style_t.ink`, `ui_style_ink`.
+
 ## 2026-12-20: pie menus, optional
 
 - **The step's menu, Tools, the map and SETUP are pies:** an option in each of the joystick's eight directions, and always in the same

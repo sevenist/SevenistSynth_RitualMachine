@@ -1962,7 +1962,10 @@ static void pie_show(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
     else if (arg[3] == MAP_STACK) snprintf(title, sizeof title, "%s: %s", node, str_stack_name(str_stack_now(str_of(c))));
     else snprintf(title, sizeof title, "%s", node);
     const int at = mask >> (c->ui->map_slot % PIE_SLOTS) & 1u ? c->ui->map_slot % PIE_SLOTS : pie_next(mask, c->ui->map_slot % PIE_SLOTS, 1);
+    const ui_colour_t was = ui_accent();
+    ui_accent_set(node_family(c, menu_node(c)));                 // (in colour: the pie in its module's colour)
     pie_draw(g, st, area, title, (const char (*)[PIE_LABEL])label, at);
+    ui_accent_set(was);
 }
 
 /* ---------------- layout ---------------- */

@@ -1,5 +1,6 @@
 #include "core/ui_theme.h"
 #include "hal/hal_display.h"
+#include "ui/gui.h"
 
 static canvas_t *g_canvas;
 
@@ -62,6 +63,11 @@ void        ui_accent_set(ui_colour_t c) { g_accent = c; }
 ui_colour_t ui_accent(void) { return g_accent; }
 
 void ui_ink(u8g2_t *g, ui_colour_t c) { if (ui_colour(g)) canvas_color(g_canvas, value(c), value(UC_BG)); }
+
+// (a screen with the neutral accent keeps its popups white: grey would read as switched off)
+void ui_style_ink(u8g2_t *g, int role) {
+    ui_ink(g, role == GUI_INK_ACCENT && ui_accent() != UC_UTL ? ui_accent() : role == GUI_INK_DIM ? UC_DIM : UC_TEXT);
+}
 
 // (inside u8g2's clip window, as its own drawing: a box and its text are cut on the same line)
 void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c) {

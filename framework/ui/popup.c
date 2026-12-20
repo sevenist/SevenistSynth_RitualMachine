@@ -126,6 +126,7 @@ void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *tit
     u8g2_SetDrawColor(g, 0);
     u8g2_DrawBox(g, area.x, area.y, area.w, area.h);
     u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
     u8g2_DrawFrame(g, area.x, area.y, area.w, area.h);
     const int text_h = gui_text_h(g);
     const int bar_h = title && title[0] && area.h >= 6 * text_h + 8 ? text_h + 2 : 0;   // (a low box: the five rows come first)
@@ -136,6 +137,7 @@ void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *tit
         gui_draw_text_centered(g, bar, title);
         u8g2_SetDrawColor(g, 1);
     }
+    gui_ink(g, st, GUI_INK_DIM);
     // five rows: up; up-left and up-right; left, the disc, right; down-left and down-right; down
     const int tile_h = text_h + 2, top = area.y + bar_h + 1, room = area.y + area.h - 1 - top;
     int pitch = (room - tile_h) / 4;
@@ -148,6 +150,7 @@ void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *tit
     if (r > 14) r = 14;
     if (r < 4) r = 4;
     u8g2_DrawCircle(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy, (u8g2_uint_t)r, U8G2_DRAW_ALL);
+    gui_ink(g, st, GUI_INK_ACCENT);
     if (focus >= 0 && focus < PIE_SLOTS) {                       // the wedge towards the highlighted option
         const int a = (focus + PIE_SLOTS - 1) % PIE_SLOTS, b = (focus + 1) % PIE_SLOTS;
         const int mx0 = cx + (ux[a] + ux[focus]) * r / 20, my0 = cy + (uy[a] + uy[focus]) * r / 20;
@@ -165,11 +168,12 @@ void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *tit
         else x = cx + side[i] * (area.w / 4 + 2) - tw / 2;
         if (x + tw > area.x + area.w - 2) x = area.x + area.w - 2 - tw;
         if (x < area.x + 2) x = area.x + 2;
+        gui_ink(g, st, i == focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
         if (i == focus) { u8g2_DrawBox(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)tw, (u8g2_uint_t)tile_h); u8g2_SetDrawColor(g, 0); }
         u8g2_DrawStr(g, (u8g2_uint_t)(x + 2), (u8g2_uint_t)(y + 1 + u8g2_GetAscent(g)), labels[i]);
         u8g2_SetDrawColor(g, 1);
     }
-    (void)st;
+    gui_ink(g, st, GUI_INK_TEXT);
 }
 
 static void draw_pie(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) {
@@ -268,6 +272,7 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
     u8g2_SetDrawColor(g, 0);
     u8g2_DrawBox(g, box.x - 1, box.y - 1, box.w + 2, box.h + 2);
     u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     int y = box.y + 1;
     if (titled) {
@@ -284,6 +289,7 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
         char t[POPUP_LABEL_LEN];
         if (option_text(m, i, t, (int)sizeof t)) {
             const int tw = gui_text_w(g, t), mid = r.y + r.h / 2;
+            gui_ink(g, st, GUI_INK_DIM);
             gui_draw_text_centered(g, r, t);
             if (r.w - tw > 16) {
                 u8g2_DrawHLine(g, r.x + 2, mid, (r.w - tw) / 2 - 5);
@@ -291,6 +297,7 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
             }
             continue;
         }
+        gui_ink(g, st, i == m->focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
         if (i == m->focus) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
         const int base = r.y + (r.h - gui_text_h(g)) / 2 + u8g2_GetAscent(g);
         char *mark = strchr(t, '\t');
@@ -305,8 +312,10 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
         }
         u8g2_SetDrawColor(g, 1);
     }
+    gui_ink(g, st, GUI_INK_ACCENT);
     if (first > 0) gui_draw_arrow(g, gui_right(box) - 5, box.y + fixed - 1, 'u', 2);                    // more above / below
     if (first + rows < m->n_options) gui_draw_arrow(g, gui_right(box) - 5, gui_bottom(box) - 4, 'd', 2);
+    gui_ink(g, st, GUI_INK_TEXT);
 }
 
 void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
@@ -333,6 +342,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
     u8g2_SetDrawColor(g, 0);                                // clear the screen behind, one pixel around the frame
     u8g2_DrawBox(g, box.x - 1, box.y - 1, box.w + 2, box.h + 2);
     u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
 
     int y = box.y + 1;
@@ -345,6 +355,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
         y = gui_bottom(bar);
     }
     y += 2;
+    gui_ink(g, st, GUI_INK_TEXT);
     for (int i = 0; i < n; i++, y += line_h) {
         const int tw = gui_text_w(g, lines[i]);
         const int aw = m->arrow && i == n - 1 ? POPUP_ARROW + 2 : 0;   // the arrow follows the last line

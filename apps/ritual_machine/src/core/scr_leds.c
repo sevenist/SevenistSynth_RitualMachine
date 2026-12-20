@@ -93,8 +93,11 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         for (int k = 0; k < cols; k++) {
             if (!controls_key_present(r, k)) continue;
             const int x = x0 + k * cw, y = y0 + r * ch;
-            if (led_role_of(keymap_get(r * KEY_COLS + k)) == role(c)) u8g2_DrawBox(g, x + 1, y + 1, cw - 2, ch - 2);
+            const bool on = led_role_of(keymap_get(r * KEY_COLS + k)) == role(c);
+            ui_ink(g, on ? ui_accent() : UC_DIM);
+            if (on) u8g2_DrawBox(g, x + 1, y + 1, cw - 2, ch - 2);
             else u8g2_DrawFrame(g, x + 1, y + 1, cw - 2, ch - 2);
+            ui_ink(g, UC_TEXT);
         }
 }
 

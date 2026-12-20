@@ -50,6 +50,7 @@ void        ui_accent_set(ui_colour_t c);
 ui_colour_t ui_accent(void);
 
 void ui_ink(u8g2_t *g, ui_colour_t c);                           // the colour of what u8g2 draws next (colour index 1); one colour: nothing
+void ui_style_ink(u8g2_t *g, int role);                          // gui_style_t.ink: popups and pies in the screen's accent (GUI_INK_*)
 void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c);      // a filled rectangle in that colour; one colour: nothing
 
 // A frame: clear it (the background colour, or u8g2's buffer), and send it (the colour canvas, or display_send).

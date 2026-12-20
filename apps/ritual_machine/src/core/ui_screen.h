@@ -133,6 +133,9 @@ extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
 
 // A box of the Strings voice on the map (nav_graph.h NAV_VOICE, NAV_OP0 + k): its colour; grey: a voice that is free or muted, the lowpass off.
 ui_colour_t scr_str_family(const synth_params_t *p, int node);
+// scr_map.c, the menus as pies (ADR-071): a node's pie is up; an event on it (true: a value of the sound changed).
+bool scr_map_pie_open(const synth_ui_t *ui);
+bool scr_map_pie_event(const ui_ctx_t *c, ui_event_t e);
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);

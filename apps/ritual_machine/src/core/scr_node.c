@@ -16,6 +16,8 @@
 //   PORTS    one row per cable: audio in, audio out, each modulation coming in ("Cut <- LF1 +1.00"), a modulator's own ("-> FL1 Cut"). A push
 //            follows the cable: the page of the module at its other end. Left / right on a modulation row change its depth. The last row,
 //            "+ modulation", opens the PICK list.
+//            A cable out also has its level (left / right), one into a Mixer its input on a row of its own; then Para and Env trig
+//            (a processor that can run once).
 // The voice's page (2026-11-27: the synth's own page that was the main view's): VALUES only. FM's voice (ADR-058): FM SYNTH (Patch, Algo, Vol,
 // Bright, Time, Fb: the operator tree) and OPERATORS, the six in a list (a screen of its own, scr_ops_screen: a row each with its level, its
 // ratio and its envelope; left / right its level, R1..R3 as on the map, a push its page). An operator's page (scr_op_screen): "< OP2 >" the
@@ -37,7 +39,7 @@
 #include <string.h>
 
 #define VALUES  6                        // value rows: a page's (page_t.params)
-#define PORTS   10                       // port rows
+#define PORTS   18                       // port rows
 #define SOURCES 24                       // PICK rows (RACK_MAX)
 
 enum { E_TITLE, E_TABS, E_PAGE, E_PIC, E_V0, E_P0 = E_V0 + VALUES, E_COG = E_P0 + PORTS, E_COUNT };
@@ -468,7 +470,7 @@ bool synth_ui_node_show_toggle(synth_ui_t *ui, rack_t *rack, char *msg, int n) {
 /* ---------------- PORTS ---------------- */
 
 static int target_node(const rack_t *r, int to, int param) { const int b = to >= 0 ? 0 : rack_voice_box(r, param); return to >= 0 ? to : b < 0 ? NAV_VOICE : NAV_OP0 + b; }
-typedef enum { PORT_IN, PORT_OUT, PORT_MOD_IN, PORT_MOD_OUT, PORT_ADD } port_kind_t;
+typedef enum { PORT_IN, PORT_OUT, PORT_MOD_IN, PORT_MOD_OUT, PORT_ADD, PORT_OUT_IN, PORT_PARA, PORT_PENV } port_kind_t;
 typedef struct { port_kind_t kind; int other, mod_slot; char left[16], right[40]; ui_colour_t col; int cable1; } port_t;   // cable1: rack.cable index + 1 (0: a first target)
 
 static int ports(const ui_ctx_t *c, port_t *p) {
@@ -488,12 +490,31 @@ static int ports(const ui_ctx_t *c, port_t *p) {
             n++; fed = true;
         }
         if (!fed) { p[n] = (port_t){PORT_IN, -1, -1, "in  audio", "--", UC_DIM}; n++; }
+        // a cable out: its level (left / right); into a Mixer, a row under it says which input (the map's menu had these, ADR-071)
+        uint64_t used = 0;
         for (int e = 0; e < gr->n_edges && n < PORTS - 1; e++) {
             if (gr->edge[e].kind != EDGE_AUDIO || gr->edge[e].from != node) continue;
-            node_name(c, gr->edge[e].to, who, sizeof who);
-            p[n] = (port_t){PORT_OUT, gr->edge[e].to, -1, "out", "", UC_TEXT};
-            snprintf(p[n].right, sizeof p[n].right, "-> %s", who);
+            const int to = gr->edge[e].to;
+            int cb = -1;
+            for (int k = 0; k < r->n_cables && k < 64 && cb < 0; k++) {
+                if (used >> k & 1u || r->cable[k].kind != CABLE_AUDIO || r->cable[k].from != r->slot[node].id) continue;
+                const int end = rack_find_end(r, r->cable[k].to);
+                if ((end == RACK_OUT ? NAV_OUT : end) == to) cb = k;
+            }
+            node_name(c, to, who, sizeof who);
+            p[n] = (port_t){PORT_OUT, to, cb < 0 ? -1 : node, "out", "", UC_TEXT, cb + 1};
+            if (cb < 0) snprintf(p[n].right, sizeof p[n].right, "-> %s", who);
+            else {
+                used |= (uint64_t)1 << cb;
+                rack_cable_format(r, cb, depth, sizeof depth);
+                snprintf(p[n].right, sizeof p[n].right, "-> %s %s", who, depth);
+            }
             n++;
+            if (cb >= 0 && to < r->count && rack_audio_inputs((module_type_t)r->slot[to].type) > 1 && n < PORTS - 1) {
+                p[n] = (port_t){PORT_OUT_IN, to, node, "  input", "", UC_TEXT, cb + 1};
+                snprintf(p[n].right, sizeof p[n].right, "in%d", r->cable[cb].param + 1);
+                n++;
+            }
         }
     }
     // the modulations, read from the rack (each its own parameter and depth): coming in (first targets, a sequencer's lanes, the cables),
@@ -562,6 +583,16 @@ static int ports(const ui_ctx_t *c, port_t *p) {
         snprintf(p[n].right, sizeof p[n].right, "-> %s %s %s", who, rack_target_param(r, ti, r->cable[k].param), depth);
         n++;
     }
+    if (rack_can_para(r, node) && n < PORTS - 2) {                                 // how it runs: once on the voices' sum, or in each
+        p[n] = (port_t){PORT_PARA, -1, node, "para", "", UC_TEXT, 0};
+        snprintf(p[n].right, sizeof p[n].right, "%s", r->slot[node].para ? "On" : "Off");
+        n++;
+        if (r->slot[node].para) {
+            p[n] = (port_t){PORT_PENV, -1, node, "env trig", "", UC_TEXT, 0};
+            snprintf(p[n].right, sizeof p[n].right, "%s", rack_penv_name(r->slot[node].penv));
+            n++;
+        }
+    }
     bool any_source = false;                                                       // the PICK list has something to offer
     for (int k = 0; k < r->count; k++) any_source |= k != node && rack_can_target((module_type_t)r->slot[k].type);
     if (rack_param_count(t) > 0 && any_source) { p[n] = (port_t){PORT_ADD, -1, -1, "+ modulation", "pick", UC_DIM}; n++; }
@@ -587,10 +618,17 @@ static int next_param(module_type_t t, int from, int dir) {
     return -1;
 }
 
+static void para_toggle(const ui_ctx_t *c, int slot) {                             // refused, the popup says why
+    if (rack_set_para(c->rack, slot, !c->rack->slot[slot].para)) c->ui->rack_dirty = true;
+    else snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "Para: a module after it runs per voice");
+}
+
 static void port_activate(const ui_ctx_t *c) {
     port_t p[PORTS];
     if (c->arg >= ports(c, p)) return;
     const port_t *q = &p[c->arg];
+    if (q->kind == PORT_PARA) { para_toggle(c, node_of(c)); return; }
+    if (q->kind == PORT_PENV || q->kind == PORT_OUT_IN) return;                    // (values: left / right)
     if (q->kind == PORT_ADD) {                                                     // the PICK list
         const int first = next_param(type_of(c), 0, 1);
         c->ui->pick_param = (uint8_t)(first < 0 ? 0 : first);
@@ -612,6 +650,17 @@ static void port_activate(const ui_ctx_t *c) {
 static bool port_adjust(const ui_ctx_t *c, int dir) {
     port_t p[PORTS];
     if (c->arg >= ports(c, p) || p[c->arg].mod_slot < 0) return false;
+    if (p[c->arg].kind == PORT_PARA) { para_toggle(c, node_of(c)); return false; }
+    if (p[c->arg].kind == PORT_PENV) {
+        const int v = c->rack->slot[node_of(c)].penv + dir;
+        if (v >= 0 && v < PARA_ENV_COUNT) { c->rack->slot[node_of(c)].penv = (uint8_t)v; c->ui->rack_dirty = true; }
+        return false;
+    }
+    if (p[c->arg].kind == PORT_OUT_IN) {                                           // the next input it can take
+        if (rack_cable_cycle_port(c->rack, p[c->arg].cable1 - 1, dir)) c->ui->rack_dirty = true;
+        else snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "No other input free");
+        return false;
+    }
     if (p[c->arg].cable1) return rack_cable_adjust(c->rack, p[c->arg].cable1 - 1, dir);   // a cable: its own depth
     return rack_depth_adjust(c->rack, p[c->arg].mod_slot, dir);
 }
@@ -658,9 +707,10 @@ static const el_def_t node_el[E_COUNT] = {
     VAL(0, ROW_FIRST), VAL(1, ROW_NEXT), VAL(2, ROW_NEXT), VAL(3, ROW_NEXT), VAL(4, ROW_NEXT), VAL(5, ROW_NEXT),
     PRT(0, PORT_FIRST), PRT(1, ROW_NEXT), PRT(2, ROW_NEXT), PRT(3, ROW_NEXT), PRT(4, ROW_NEXT),
     PRT(5, ROW_NEXT), PRT(6, ROW_NEXT), PRT(7, ROW_NEXT), PRT(8, ROW_NEXT), PRT(9, ROW_NEXT),
+    PRT(10, ROW_NEXT), PRT(11, ROW_NEXT), PRT(12, ROW_NEXT), PRT(13, ROW_NEXT), PRT(14, ROW_NEXT), PRT(15, ROW_NEXT), PRT(16, ROW_NEXT), PRT(17, ROW_NEXT),
     [E_COG]   = {"", EL_BUTTON, 0, 0, 1, NULL, NULL, cog_activate, cog_draw, cog_enabled, NULL, 0, EF_HIDE_WHEN_DISABLED, COG_BOX},
 };
-_Static_assert(VALUES == 6 && PORTS == 10, "the tables below list them");
+_Static_assert(VALUES == 6 && PORTS == 18, "the tables below list them");
 
 const screen_def_t scr_node_screen = {node_el, E_COUNT, true, true, NULL, node_back, NULL, NULL, NULL, true};
 

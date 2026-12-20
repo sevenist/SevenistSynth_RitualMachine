@@ -64,9 +64,9 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 - [x] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069; 2026-12-20; 474 UI, 218 engine, 249 library, 33 technogen
   tests): Chord... in a step's menu, the Classic type with its screen. Screens seen on HWV2, **not heard**. To try (from: user): a
   slide on a mono bass sound, accent against a filter, step entry with rest and tie, the choices in ADR-069.
-- [ ] **11. M: pie menus** (ADR-071). Built (2026-12-20; 481 UI, 218 engine, 249 library, 33 technogen tests): the step's menu, Tools,
-  the map and SETUP, optional (SETUP > Machine > Menus). **Left: the menu of a module on the rack's map**, its values moved to the node
-  page first (ask the user whether to, now that pies are optional). To try (from: user): the diagonals by hand, the choices in ADR-071.
+- [x] **11. M: pie menus** (ADR-071; 2026-12-20; 488 UI tests): the step's menu, Tools, the map, SETUP and a module's menu on the
+  rack's map, optional (SETUP > Machine > Menus). Screens seen on HWV2, the stick injected. To try (from: user): the diagonals by
+  hand, the choices in ADR-071. Still lists: the pads' tool lists and the pads' FX cell menu.
 
 **Later** (from: user):
 
@@ -203,7 +203,7 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 
 ### Wanted, not started
 
-- [ ] **The menus as pie menus** (designed 2026-12-20: ADR-071) (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
+- [x] **The menus as pie menus** (built 2026-12-20: ADR-071) (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
   pies, an item per joystick direction. The user groups pages together if that keeps them consistent and quick to reach (from: user)
 - [ ] **A guitar on the input needs a preamp** (the user, 2026-11-30, after trying the Input type: "all working"): the codec's inputs
   are a mic level, low impedance load; a pickup wants about 1 MOhm. Hardware (a buffer before CN3 / CN4, or an outboard preamp), not

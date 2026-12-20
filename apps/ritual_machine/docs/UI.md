@@ -89,7 +89,8 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   Node page: the title band, the VALUES / PORTS tabs (the user's split: so it fits 128 x 128), VALUES = the module's picture
 >   (`ui_module_picture`, a new function of `ui_draw.c`: the same drawings as its first page, by type) and its values as bars (push latches,
 >   the joystick or encoder B edit, as on its own pages); PORTS = one row per cable (in, out, each modulation in with its depth, the module's
->   own), push follows the cable to the module at the other end, left / right on a modulation row change its depth, "+ modulation" opens
+>   own), push follows the cable to the module at the other end, left / right on a modulation row change its depth and on an out row its
+>   level, an "input" row under an out into a Mixer picks the input, "para" and "env trig" set how it runs, "+ modulation" opens
 >   PICK. Back: the map, its cursor on the node. PICK: "To" (which of the module's parameters), then the rack's modulators (and oscillators)
 >   with where each goes now; a push connects (`rack_set_target`, new in `rack.c`: a modulator has one target, so it leaves the one it had,
 >   which the line above the list says), applied when the menu closes (`rack_dirty`), back on the PORTS.
@@ -758,6 +759,9 @@ are asked as they are drawn, a heading is skipped by the focus, a long list scro
 SEQUENCER page follow the same setting (`seq_menu_pie` / `seq_tools_pie`, or `seq_menu_items`). While a pie is up the joystick's axes
 point in it instead of navigating (`joy_pie`, `app_input.c`).
 
+A module's menu on the rack's map follows the setting too (below, under the map). It is not a popup: `scr_map.c` draws the pie over
+the map (`pie_show`) and takes the events while it is up (`scr_map_pie_open`, `scr_map_pie_event`; `ui->map_view`, `map_slot`).
+
 - **Shift + Menu: the map** (title MAP), opened on the entry of the screen on show: `MODES` Synth (the synth as it was left),
   Pads (the grid) / `EDIT` Grid (Pads only) / `SEQ` Sequencer (Pads: Steps), Seq setup, Patterns / `RACK` Rack (Pads: Pad FX),
   Sound / `PERFORM` Macros, Joy / `PRESETS` Presets / `SETUP` Setup >, the submenu Keys, LEDs, Modifiers, Curves, Machine,
@@ -830,8 +834,12 @@ then at the zoom last used, the cursor where it was left).
   `push` (x (box width + gap)²), `pull` (the gravity), `strong` / `weak` (how far a cable moves its ends each step), `mod` (a
   modulator's distance beside its target, x rest), `cross` (cables push boxes off), `damp`. Found a good set: copy it into `k_defaults`.
   The page `tools/force_tune/force_tune.py` (http://localhost:8766) has a slider per number and writes the set as C text.
-- **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply, stacked in a
-  box over the map):
+- **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply). With Menus on
+  List the items are stacked in a box over the map, as below. On **Pie** the actions are the eight directions (`k_pie`): Edit up,
+  Insert or Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete or Remove down, Cables down-left, Mod to
+  or Copy left, Add mod up-left. Insert and Add mod then show their type row, Cables the cable rows, In rows and Disconnect all (the
+  same rows as the list; Back returns to the pie). Para, Env trig, a level and a Mixer's input are on the module's PORTS tab; FM's
+  Patch and Algo on the SOUND tab.
 
   | Node | Items |
   | --- | --- |

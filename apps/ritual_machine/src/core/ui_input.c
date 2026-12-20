@@ -209,7 +209,11 @@ static void seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
     ui->seq_touch++;                                                 // the cursor by hand: the roll stays on it for a moment
 }
 
-bool synth_ui_pie_open(const synth_ui_t *ui) {
+// The rack's map is what is on screen, with a node's pie up.
+static bool map_pie_up(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && scr_map_pie_open(ui); }
+
+bool synth_ui_pie_open(const synth_ui_t *ui, const rack_t *rack) {
+    if (map_pie_up(ui, rack)) return true;
     return !ui->menu_list && synth_ui_shows_seq(ui) && ui->row != 0 && (ui->seq_open == SEQ_MENU || ui->seq_open == SEQ_TOOLS);
 }
 
@@ -1326,6 +1330,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     if (ui->in_rack) {
         const ui_ctx_t ctx = {ui, rack, 0, params, seq};
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
+        if (e != UI_PLAY && map_pie_up(ui, rack)) return scr_map_pie_event(&ctx, e);   // (a node's pie: its events are its own)
         if (e == UI_BACK) {                                      // Back goes up one level and never destroys (ADR-046 rule R10): a latch, the
             if (ui->latched) { ui->latched = false; return false; }          // screen's own (RACK: its cell menu), the focus to the header, then
             if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // home (the map)

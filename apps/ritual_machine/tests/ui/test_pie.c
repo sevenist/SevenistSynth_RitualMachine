@@ -3,6 +3,7 @@
 #include "ui_test.h"
 #include "core/ui_internal.h"
 #include "core/ui_settings.h"
+#include "core/nav_graph.h"
 #include "control/gesture.h"
 
 #define BACK  CTL_BTN_2
@@ -142,7 +143,7 @@ TEST(pie_menus_are_optional_the_lists_come_back) {
     ui_app.ui.row = SEQ_ROW_PIC;
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
-    CHECK(!synth_ui_pie_open(&ui_app.ui));
+    CHECK(!synth_ui_pie_open(&ui_app.ui, &ui_app.rack));
     ev_tap(CTL_JOY_DOWN);
     CHECK_EQ(ui_app.ui.seq_item, 1);
     stick(0, 1, 80); stick(0, 0, 0);                                      // the joystick walks it too
@@ -159,4 +160,112 @@ TEST(pie_menus_are_optional_the_lists_come_back) {
     CHECK(ui_settings_from_text(&ui_app.ui, &ui_app.rack, buf));
     CHECK_EQ(ui_app.rack.cfg.menu_list, 1);
     ui_app.rack.cfg.menu_list = 0;
+}
+
+/* ---- a module's menu on the rack's map ---- */
+
+// The map's cursor on `node`, on the RACK tab.
+static void on_node(int node) {
+    synth_ui_t *ui = &ui_app.ui;
+    ui->in_rack = true;
+    ui->menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
+    ui->row = node + 1;
+    ev_idle(1);
+}
+static int slot_of(module_type_t t) {
+    for (int i = 0; i < ui_app.rack.count; i++) if (ui_app.rack.slot[i].type == t) return i;
+    return -1;
+}
+static bool pie_up(void) { return synth_ui_pie_open(&ui_app.ui, &ui_app.rack); }
+
+TEST(pie_a_modules_menu_is_pointed_at) {
+    ui_fresh();
+    const int fl = slot_of(MOD_FILTER);
+    CHECK(fl >= 0);
+    on_node(fl);
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_app.ui.rack_menu);
+    CHECK(pie_up());
+    flick(0, 1);                                                          // down: Delete
+    CHECK_EQ(ui_app.ui.map_slot, 4);
+    flick(0, -1);                                                         // up: Edit
+    CHECK_EQ(ui_app.ui.map_slot, 0);
+    ev_turn(CTL_ENC_B, 1);                                                // encoder B: round the options
+    CHECK_EQ(ui_app.ui.map_slot, 1);
+    ev_turn(CTL_ENC_B, -1);
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.rack_menu);
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.map_slot, 0);                                      // opened again: at the top
+    flick(0, 1);
+    const int count = ui_app.rack.count;
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.rack.count, count - 1);
+    CHECK(!ui_app.ui.rack_menu);
+}
+
+TEST(pie_a_modules_menu_takes_the_push_held_and_let_go) {
+    ui_fresh();
+    const int fl = slot_of(MOD_FILTER);
+    on_node(fl);
+    ev_press(CTL_JOY_SW);
+    CHECK(pie_up());
+    flick(0, -1);                                                         // Edit
+    CHECK(pie_up());                                                      // (still held)
+    ev_release(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.map_at, fl + 1);                                   // its page
+}
+
+TEST(pie_insert_takes_a_type_first_and_back_returns_to_the_pie) {
+    ui_fresh();
+    on_node(slot_of(MOD_FILTER));
+    ev_tap(CTL_JOY_SW);
+    flick(1, -1);                                                         // up-right: Insert
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_app.ui.rack_menu);
+    CHECK(!pie_up());                                                     // its type's row
+    ev_tap(BACK);
+    CHECK(pie_up());
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.rack_menu);
+    ev_tap(CTL_JOY_SW);
+    flick(1, -1);
+    ev_tap(CTL_JOY_SW);
+    const int count = ui_app.rack.count;
+    ev_tap(CTL_JOY_SW);                                                   // adds it
+    CHECK_EQ(ui_app.rack.count, count + 1);
+}
+
+TEST(pie_cables_opens_the_cable_rows) {
+    ui_fresh();
+    on_node(slot_of(MOD_FILTER));
+    ev_tap(CTL_JOY_SW);
+    flick(-1, 1);                                                         // down-left: Cables
+    CHECK_EQ(ui_app.ui.map_slot, 5);
+    ev_tap(CTL_JOY_SW);
+    CHECK(ui_app.ui.rack_menu);
+    CHECK(!pie_up());
+    const int n = ui_app.rack.n_cables;
+    ev_tap(CTL_JOY_SW);                                                   // a push on a cable's row takes it out
+    CHECK_EQ(ui_app.rack.n_cables, n - 1);
+    ev_tap(BACK);
+    CHECK(pie_up());
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.rack_menu);
+}
+
+TEST(pie_the_strings_stack_cycles_and_the_pie_stays) {
+    ui_fresh();
+    ui_set_type(SYNTH_STRINGS);
+    on_node(NAV_VOICE);
+    ev_tap(CTL_JOY_SW);
+    CHECK(pie_up());
+    flick(1, 1);                                                          // down-right: Stack
+    CHECK_EQ(ui_app.ui.map_slot, 3);
+    const int was = str_stack_now(&ui_app.params.str);
+    ev_tap(CTL_JOY_SW);
+    CHECK(str_stack_now(&ui_app.params.str) != was);
+    CHECK(pie_up());
+    ev_tap(BACK);
+    CHECK(!ui_app.ui.rack_menu);
 }

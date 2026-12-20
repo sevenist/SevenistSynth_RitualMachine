@@ -96,6 +96,7 @@ typedef struct {
     uint8_t seq_touch;             // counts the cursor's moves and the step edits made by hand: the app holds the roll on the cursor after one
     uint8_t seq_open, seq_item;    // SEQUENCER page: what is open over the picture and its line (core/ui_internal.h SEQ_WALK ...)
     uint8_t pie_more;  // ... a pie (the step's menu, Tools): its second page (More)
+    uint8_t map_view, map_slot;   // the map's node menu as a pie: what it shows (scr_map.c MAP_VIEW_*), the option highlighted
     uint8_t chord_root, chord_type, chord_inv;   // ... the Chord entry's values while it is open (ADR-069)
     bool    seq_poly;              // the sound plays more than one voice (the app's): a Classic slide only ties there
     bool    menu_list;             // the action menus as lists, not pies (the machine's setting; the app's copy)
@@ -530,8 +531,8 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g);
 bool browse_ui_file(const synth_ui_t *ui, char *out, int n);
 
 
-// A pie is open on the SEQUENCER page (the step's menu, Tools): the joystick points in it (UI_POINT..).
-bool synth_ui_pie_open(const synth_ui_t *ui);
+// A pie is open (the step's menu or Tools on the SEQUENCER page, a node's on the rack's map): the joystick points in it (UI_POINT..).
+bool synth_ui_pie_open(const synth_ui_t *ui, const rack_t *rack);
 bool pads_ui_pie_open(const synth_ui_t *ui);      // ... on the sample sequencer's page
 // True while the KEYS tab of the menu is on screen (a matrix key then selects itself in the list).
 bool synth_ui_on_fkeys_tab(const synth_ui_t *ui, const rack_t *rack);

@@ -284,6 +284,8 @@ TEST(map_menu_para_row) {
     ui_fresh();
     rack_init_startup(&ui_app.rack);
     synth_ui_init(&ui_app.ui, &ui_app.rack);
+    ui_app.rack.cfg.menu_list = 1;                                // (the menu as a list: its rows)
+    ev_idle(1);
     CHECK(open_rack_tab() >= 0);
     const int fl = find_type(&ui_app.rack, MOD_FILTER);
     ui_app.ui.row = fl + 1;                                       // the filter's node

@@ -8,7 +8,10 @@ What changed for the player and, under "For developers", in the app's code. The 
   one. Point and push; or push, keep it down, tilt and let go. Encoder B goes round the options, Back goes out a level.
 - Where there are more than eight, the rest is behind **More**. In Tools the scope is the option at the top: a push takes the next one.
 - **SETUP > Machine > Menus: Pie / List.** List brings the menus back as they were. Pie is the setting at first.
-- The menu of a module on the rack's map is still a list.
+- **A module's menu on the rack's map is a pie too:** Edit up, Insert (or Mute) up-right, Audio to right, Paste / Init / Lowpass /
+  Stack down-right, Delete (or Remove) down, Cables down-left, Mod to (or Copy) left, Add mod up-left. Insert and Add mod then ask
+  for the type; **Cables** lists the module's cables (level or depth, a push removes one).
+- **A module's Ports tab has more:** a cable's level out, a Mixer's input, Para and Env trig.
 - Checked by the UI tests and on HWV2 with the stick's directions injected. **The diagonals have not been tried by hand.**
 - **For developers**: `popup_pie`, `popup_point`, `pie_draw`, `gst_stick_oct`, `UI_POINT`, `seq_menu_pie`, `seq_tools_pie`,
   `tests/ui/test_pie.c`.

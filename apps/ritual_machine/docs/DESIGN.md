@@ -2090,7 +2090,7 @@ keys'. Checked on the desktop and on HWV2 with bytes and a clock injected on the
   right and the bar wherever it was.
 - The tempo shown and saved is the received one rounded to a whole BPM. A backtrack within 0.5 % of it still plays.
 
-### ADR-071: Action menus are pie menus (user choices of 2026-12-20; partly built)
+### ADR-071: Action menus are pie menus (user choices of 2026-12-20; built)
 
 **Context.** The user (2026-12-04): "pie menus are cool", the real menus drawn as pies, an item per joystick direction. Some menus mix
 actions with values turned left and right (a node's menu: cable depth).
@@ -2105,9 +2105,10 @@ actions with values turned left and right (a node's menu: cable depth).
 **Optional** (the user, 2026-12-20, on seeing them): SETUP > Machine > Menus: Pie or List. List is the menus as they were.
 
 **Built** (2026-12-20, build order step 11): the step's menu, Tools, the map and SETUP; `popup_pie` (`framework/ui/popup.h`) and
-`pie_draw`; the joystick's eight directions in `app/app_input.c`. **Not built: the menu of a module on the rack's map.** It is still a
-list: its values (cable depth and level, Para, Env trig) need their place on the node page first, the voice's page a PORTS tab among
-them.
+`pie_draw`; the joystick's eight directions in `app/app_input.c`. The menu of a module on the rack's map (`scr_map.c`,
+`scr_map_pie_event`): its actions are the pie; Insert and Add mod open their type row, Cables the cable rows. A module's PORTS tab
+(`scr_node.c`) took the values: a cable's level, a Mixer's input, Para, Env trig. The voice and its boxes (FM, Strings, Input) have
+no PORTS tab: their route levels are under Cables only.
 
 **Chosen by me, to confirm:**
 - Pie is the setting at first.
@@ -2116,6 +2117,11 @@ them.
 - A second page is called More, and its Back stands where More did.
 - The pie covers the screen under the header; its labels are short forms ("Add note", "G.macros").
 - A push held and let go picks only when the stick pointed meanwhile.
+- A module's pie: Edit up, Insert / Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete / Remove down,
+  Cables down-left, Mod to / Copy left, Add mod up-left. Stack takes the next ready-made one and the pie stays. FM's Patch and Algo
+  are left to the SOUND tab.
+- A cable's level or depth stays under Cables as well as on PORTS.
+- The pads' FX cell menu and the pads' tool lists stay lists.
 - The list of pages on Menu held stays a list (it is a jump list, not actions).
 
 ### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; built)

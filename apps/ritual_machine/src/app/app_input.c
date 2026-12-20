@@ -188,7 +188,7 @@ void app_joy_mode(app_t *app, bool on) {
 static bool pie_open(const app_t *app) {
     if (popup_modal(&app->popup)) return popup_pie_open(&app->popup);
     if (app->ui.br_open || app->ui.qp_open || app->ui.smp_ed) return false;
-    return in_pads(app) ? pads_ui_pie_open(&app->ui) : synth_ui_pie_open(&app->ui);
+    return in_pads(app) ? pads_ui_pie_open(&app->ui) : synth_ui_pie_open(&app->ui, &app->rack);
 }
 
 // The joystick in a pie: eight directions, pointing; no navigation until it is back in the middle. False: the stick is not a pie's.

@@ -193,9 +193,17 @@ TEST(the_cursor_goes_to_the_nearest_node_on_that_side_of_the_screen) {
     CHECK(all_reachable(&g));
 }
 
+// A node's menu as a list (SETUP > Machine > Menus): these tests walk its rows. The pie, the
+// default, has its own tests in test_pie.c.
+static void list_menus(void) {
+    ui_app.rack.cfg.menu_list = 1;
+    ev_idle(1);
+}
+
 // The tab, on the app's own rack and screen.
 static void open_map(void) {
     ui_fresh();
+    list_menus();
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui_app.ui.row = 0;
@@ -264,10 +272,10 @@ TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     ui_app.ui.row = 2;                                                             // the tabs: to PORTS
     ev(UI_NAV_RIGHT);
     CHECK_EQ(ui_app.ui.map_page, 1);
-    // its ports: in <- OC1, out -> MIX, the LFO's modulation, "+ modulation"
+    // its ports: in <- OC1, out -> MIX, the LFO's modulation, para (On / Off), "+ modulation"
     int shown = 0;
     for (int i = 0; i < 10; i++) { const ui_ctx_t x = {&ui_app.ui, &ui_app.rack, i, &ui_app.params, &ui_app.seq}; shown += scr_node_screen.el[10 + i].enabled(&x); }
-    CHECK_EQ(shown, 4);
+    CHECK_EQ(shown, 5);
     ui_app.ui.row = 10 + 3;                                                        // the modulation row: left / right change the LFO's depth
     const float d = ui_app.rack.slot[3].v[rack_depth_index(MOD_LFO)];
     CHECK(ev(UI_NAV_RIGHT));
@@ -1721,6 +1729,7 @@ TEST(in_colour_the_r_knob_colours_match_their_leds) {
 static void map_on(synth_type_t type) {
     ui_fresh();
     ui_set_type(type);
+    list_menus();
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui_app.ui.row = NAV_VOICE + 1;                                                  // the cursor on the voice
@@ -2288,4 +2297,43 @@ TEST(the_cog_opens_sound_with_the_presets_and_back_comes_back_to_it) {
     ui->row = 3;
     synth_ui_handle(ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_BACK);
     CHECK(tab_kind(&ui_app.rack, ui->menu_tab) == TAB_SOUND && ui->row == 0);
+}
+
+// The PORTS tab carries what a module's pie has no line for (ADR-071): a cable's level, a Mixer's input, Para, Env trig.
+TEST(a_node_ports_tab_sets_a_cables_level_and_the_mixers_input) {
+    open_map();
+    rack_t *r = &ui_app.rack;
+    rack_clear(r);
+    CHECK(rack_insert(r, 0, MOD_OSC));
+    CHECK(rack_insert(r, 1, MOD_MIXER));
+    CHECK(rack_audio_connect(r, 0, 1, 0));
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(r, TAB_RACK);
+    open_node(0);
+    ui_app.ui.map_page = 1;                                       // PORTS: in --, out -> MIX 1.00, its input
+    const int k = rack_audio_cable(r, 0, 1, 0);
+    CHECK(k >= 0);
+    ui_app.ui.row = 10 + 2;
+    ev(UI_NAV_LEFT);
+    CHECK(r->cable[k].amt < 1.0f);
+    ui_app.ui.row = 10 + 3;
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->cable[k].param, 1);                               // in2
+}
+
+TEST(a_node_ports_tab_sets_para_and_env_trig) {
+    map_on_sample_rack();
+    rack_t *r = &ui_app.rack;
+    open_node(1);                                                 // the filter: in, out, the LFO's, para
+    ui_app.ui.map_page = 1;
+    ui_app.ui.row = 10 + 4;
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->slot[1].para, 1);
+    ui_app.ui.row = 10 + 5;                                       // env trig, under it
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->slot[1].penv, PARA_ENV_RETRIG);
+    ui_app.ui.row = 10 + 4;
+    ev(UI_LATCH);                                                 // a push toggles it too
+    CHECK_EQ(r->slot[1].para, 0);
 }

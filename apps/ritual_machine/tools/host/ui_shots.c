@@ -153,20 +153,21 @@ int main(int argc, char **argv) {
     // HWV2's sections (app_sections.c): the line of tabs and the section's badge, on the screens the F keys open
     static const char *const sec_shot[SEC_COUNT][4] = {
         {"sec_synth_map", "sec_synth_sound", "sec_synth_seq", "sec_synth_patterns"},
+        {"sec_synth2_macros", "sec_synth2_joy", NULL, NULL},
         {"sec_pads_grid", "sec_pads_fx", "sec_pads_steps", "sec_pads_ppat"},
-        {"sec_perform_macros", "sec_perform_joy", NULL, NULL}};
+        {NULL, NULL, NULL, NULL}};
     seq_mode_set(&app.seq, SEQ_MODE_LIST);
     seq_init(&app.seq);
     app.sections = true;
     for (int s = 0; s < SEC_COUNT; s++) {
-        app.in.shift = true; app_sections_key(&app, s); app.in.shift = false;       // Shift + F: the section
+        app.in.shift = true; app_sections_key(&app, s); app_sections_key(&app, s); app.in.shift = false;   // Shift + F twice: the section's first screen
         for (int k = 0; k < 4 && sec_shot[s][k]; k++) { app_sections_key(&app, k); idle(); shot(sec_shot[s][k]); }
     }
-    app.in.shift = true; app_sections_key(&app, 0); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_synth_presets");
-    app.in.shift = true; app_sections_key(&app, 1); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_pads_files");
+    app.in.shift = true; app_sections_key(&app, SEC_SYNTH); app.in.shift = false; app_sections_key(&app, 1); app_sections_key(&app, 1); idle(); shot("sec_synth_presets");   // SOUND again
+    app.in.shift = true; app_sections_key(&app, SEC_PADS); app.in.shift = false; app_sections_key(&app, 0); idle(); shot("sec_pads_files");                                 // GRID again
 
     // the quick pages (ADR-065): a sound page half full, a kit page, and Mod + push's "ADD TO"
-    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    app.in.shift = true; app_sections_key(&app, SEC_SYNTH); app.in.shift = false;
     qpage_add(&app.ui.qp_sound, 0, (ctl_target_t){MACRO_CFG, 0, CFGP_VOLUME});
     for (int id = 1, n = 1; id < 16 && n < 5; id++) {
         char name[24], val[24];
@@ -175,7 +176,7 @@ int main(int argc, char **argv) {
     }
     app.in.mod = true; app_sections_key(&app, 0); app.in.mod = false; idle(); shot("page_sound");
     qpage_ui_close(&app.ui);
-    app.in.shift = true; app_sections_key(&app, 1); app.in.shift = false;
+    app.in.shift = true; app_sections_key(&app, SEC_PADS); app.in.shift = false;
     qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_LEVEL});
     qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_MODE});
     qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 1, PADP_LEVEL});

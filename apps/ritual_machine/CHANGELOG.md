@@ -2,6 +2,16 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: four sections, and the same F key again turns a tab's pages (HWV2)
+
+- **Shift + F1..F4 are the four sections:** SYNTH, SYNTH 2 (macros, joystick, the sound's quick pages: the old PERFORM), PADS, PADS 2.
+  Shift + F4 no longer opens a list. PADS 2 has the kit's quick pages and stays on the pads, so a pads pattern keeps running.
+- **The same F key again goes to the tab's next page, then the first:** SOUND / PRESETS, SEQ / SEQ SETUP, MACROS / GLOBAL, GRID / sample
+  files, a longer pattern's pages of 16 steps on STEPS, the quick pages 1, 2, 3. The tab shows the page's name and a mark for each page.
+- **A quick page:** its own F key turns its pages; another F key opens its own tab; Back leaves. Older `sections.cfg` files still read
+  (`perform` is SYNTH 2).
+- **For developers**: `family` / `turn` in `app_sections.c`, `sections_pads`, `pads_ui_steps_turn`, `hdr_pages`. DESIGN.md ADR-074.
+
 ## 2026-12-20: full-width screens on HWV2
 
 - **SOUND and PRESETS:** the sound's name on a card (* = not saved as it is), Load / Save / Save as / Init two by two, then full-width

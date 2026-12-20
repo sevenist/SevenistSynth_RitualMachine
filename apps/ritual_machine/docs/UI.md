@@ -700,8 +700,8 @@ Folded in on 2026-11-30 from the two plans that set them (`UX_REORGANIZATION.md`
 (home is the map, the sound is edited on the node pages), put the macros on K1..K4 (16 in 4 layers) and R1..R3 on the focused module:
 where a rule or a table below and ADR-052 differ, ADR-052 wins, and `tests/ui/test_fallbacks.c` is the reference for the fallbacks.
 
-**Two navigations since 2026-12-19.** HWV2 has the **sections** (`app->sections`; DESIGN.md ADR-064 to 066): SYNTH, PADS, PERFORM,
-with F1..F4 opening the section's screens. HWV1 and the simulator's panel board keep the view selector. A rule that differs says so
+**Two navigations since 2026-12-19.** HWV2 has the **sections** (`app->sections`; DESIGN.md ADR-064 to 066): SYNTH, SYNTH 2, PADS, PADS 2 (the
+two performing sections; ADR-074), with F1..F4 opening the section's tabs and the same key again turning the tab's pages. HWV1 and the simulator's panel board keep the view selector. A rule that differs says so
 ("with the sections" / "without them"); the others hold for both.
 
 ### 15.1 The ruleset (hardware-agnostic)
@@ -713,8 +713,8 @@ new screen or board that breaks a rule needs a written exception.
 **A. Structure**
 - **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the header and the tests.
 - **R2 Parallel sections**: Synth and Pads have the same slots in the same order; a slot may be empty, never moved. With the sections
-  the slots are F1..F4: map / grid, sound / FX, sequencer / steps, patterns / pattern settings. PERFORM has its own: macros,
-  joystick, sound page 1, kit page 1.
+  the slots are F1..F4: map / grid, sound / FX, sequencer / steps, patterns / pattern settings. SYNTH 2 has its own: macros,
+  joystick, the sound's quick pages, (empty); PADS 2: the kit's quick pages (the other keys empty until its screens are built).
 - **R3 Ways through one map**: step (rings: the title's left / right), list (the menu's map popup), and with the sections direct
   (F1..F4, Shift + F for the section, Mod + F for a quick page), all with the same grouping and names. (The jump slots went: ADR-066.)
 - **R4 Short reach**: without the sections, any screen within 3 actions of the section's home, on the smallest board. With them
@@ -777,7 +777,7 @@ control with an LED takes its role colour.
 
 | Control | Alone | With Shift (B2) | With Mod (B1) |
 | --- | --- | --- | --- |
-| F1..F4 | the section's screens | F1..F3: the section; F4: presets / sample files | F1..F3: quick pages (PADS: the kit's); F4: the key layout's next page |
+| F1..F4 | the section's tabs; **the same key again: the tab's next page**, round to the first | the four sections: SYNTH, SYNTH 2, PADS, PADS 2 (the same key: its first screen) | F1..F3: quick pages (PADS, PADS 2: the kit's); F4: the key layout's next page |
 | B3 (Back) | up one level | the menu | the screen's settings |
 | Play | play / stop | Rec (the record list) | stop every latched note and pad |
 | Encoder A | step the focus; a quick page: the next page | (the Shift layer) | (the Mod layer) |
@@ -785,6 +785,11 @@ control with an LED takes its role colour.
 | Encoder B | the value under the cursor | (the Shift layer) | (the Mod layer) |
 | Push (joystick, encoder B) | Enter | joystick: XY mode, or Reset on a latched value | add the value to a quick page |
 | K1..K4 | macros 1..4; a quick page: its four values | (the Shift layer) | (the Mod layer) |
+
+**Pages of a tab** (ADR-074; the header's tab names the page on show and a mark under it counts them): SOUND, PRE (presets); SEQ, SSET
+(seq setup); MACRO, GLOB (the global macros); GRID, FILES (the sample files); STEPS: the pages of 16 steps of a longer pattern;
+a quick page's key: 1, 2, 3. Then the first again. A tab with one page does nothing the second time (MAP: its top; GRID, from a pad's
+editor: out of it). A Shift or Mod key keeps to its own page unless that is the one on show.
 
 The F keys and encoder A's click are the factory map: the user changes it, for all sections or one (SETUP > F KEYS, `sections.cfg`;
 or from the screen itself: the menu, THIS SCREEN, then the key).

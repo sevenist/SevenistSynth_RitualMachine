@@ -16,7 +16,7 @@ static void punch(void) {
     ui_fresh();
     ui_app.sections = true;
     ev_idle(1);
-    ev_press(SHIFT); ev_tap(F(1)); ev_release(SHIFT);
+    ev_press(SHIFT); ev_tap(F(SEC_PADS)); ev_release(SHIFT);
     rack_t *fx = &ui_app.pads.fx;
     while (fx->count) rack_delete(fx, 0);
     CHECK(rack_insert_row(fx, fx->count, 0, MOD_DELAY));

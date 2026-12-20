@@ -24,6 +24,7 @@ static void done(void) { ui_stub_key_cols = KEY_COLS; }
 
 static void with(control_id_t mod, control_id_t c) { ev_press(mod); ev_tap(c); ev_release(mod); }
 static void shift_f(int k) { with(CTL_BTN_2, F(k)); }
+static void mod_f(int k)   { with(CTL_BTN_1, F(k)); }
 static void click(void) { ev_tap(CTL_ENC_A_SW); }
 static void to_editor(void) { with(CTL_BTN_2, CTL_BTN_3); CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("F keys")); }
 static bool rest(int k) { return seq_step_is_rest(&ui_app.seq.step[k]); }
@@ -32,11 +33,11 @@ TEST(layouts_encoder_a_click_cycles_the_ones_the_section_has_on) {
     hwv2();
     CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
     click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_STEPS); CHECK_EQ(ui_app.ui.hdr_keys, LAY_STEPS); CHECK_STR(ui_app.popup.info.text, "STEPS");
-    shift_f(1); CHECK_EQ(ui_app.ui.hdr_keys, LAY_PLAY);                                   // each section keeps its own
+    shift_f(SEC_PADS); CHECK_EQ(ui_app.ui.hdr_keys, LAY_PLAY);                                   // each section keeps its own
     click(); CHECK_EQ(ui_app.layout[SEC_PADS], LAY_STEPS);
     shift_f(0); CHECK_EQ(ui_app.ui.hdr_keys, LAY_STEPS);
     click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
-    shift_f(2); click(); CHECK_EQ(ui_app.layout[SEC_PERFORM], LAY_PLAY);       // PERFORM: its playing keys only
+    shift_f(SEC_SYNTH2); click(); CHECK_EQ(ui_app.layout[SEC_SYNTH2], LAY_PLAY);       // PERFORM: its playing keys only
     CHECK_STR(ui_app.popup.info.text, "NOTES only");
     done();
 }
@@ -80,7 +81,7 @@ TEST(layouts_a_step_key_lights_when_its_step_has_a_note) {
 
 TEST(layouts_the_pads_keys_as_steps_edit_the_selected_pads_hits) {
     hwv2();
-    shift_f(1);
+    shift_f(SEC_PADS);
     ev_tap(KEY16(2));                                                          // pad 3: played, so selected
     CHECK_EQ(ui_app.ui.pad_cur, 2);
     pseq_pattern_t *p = &ui_app.pbank.pat[ui_app.pbank.cur];
@@ -151,7 +152,7 @@ TEST(fkeys_the_map_is_written_and_read_back) {
     sections_default(&m);
     m.sec[SEC_PADS][SEC_SLOTS * SEC_MOD + 1] = TGT_INHERIT;                     // (the factory had a kit page there)
     m.global[SEC_SLOTS * SEC_MOD + SEC_PUSH] = TGT_PRESETS;
-    m.layouts[SEC_PERFORM] = 1 << LAY_PLAY | 1 << LAY_STEPS;
+    m.layouts[SEC_SYNTH2] = 1 << LAY_PLAY | 1 << LAY_STEPS;
     char t[512];
     CHECK(sections_to_text(&m, t, sizeof t) > 0);
     sections_default(&b);
@@ -189,10 +190,10 @@ TEST(fkeys_to_a_section_key_takes_the_screen_under_the_menu) {
     menu();
     CHECK(ui_list_pick("To SYNTH"));
     CHECK(popup_info_showing(&ui_app.popup));
-    shift_f(3);                                                                // the next F key, with its layer
-    CHECK_EQ(ui_app.secmap.sec[SEC_SYNTH][SEC_SHIFT * SEC_SLOTS + 3], TGT_SOUND);
-    CHECK_EQ(ui_app.secmap.global[SEC_SHIFT * SEC_SLOTS + 3], TGT_NONE);
-    ev_tap(F(0)); shift_f(3);                                                  // and the key opens it
+    mod_f(3);                                                                  // the next F key, with its layer (a free one: Mod + F4)
+    CHECK_EQ(ui_app.secmap.sec[SEC_SYNTH][SEC_MOD * SEC_SLOTS + 3], TGT_SOUND);
+    CHECK_EQ(ui_app.secmap.global[SEC_MOD * SEC_SLOTS + 3], TGT_KEYS_NEXT);
+    ev_tap(F(0)); mod_f(3);                                                    // and the key opens it
     CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), where);
     done();
 }
@@ -259,7 +260,7 @@ TEST(fkeys_leds_show_the_screen_on_show_and_follow_the_modifiers) {
     ev_press(CTL_BTN_1);
     CHECK(lit(1, true)); CHECK(lit(0, false));                                 // ... lit with Mod held
     ev_release(CTL_BTN_1);
-    shift_f(1);                                                                // PADS: its grid on F1
+    shift_f(SEC_PADS);                                                                // PADS: its grid on F1
     CHECK(lit(0, true));
     ui_app.secmap.sec[SEC_PADS][1] = TGT_NONE;
     ev_idle(30);
@@ -275,7 +276,7 @@ TEST(fkeys_leds_show_the_screen_on_show_and_follow_the_modifiers) {
 static void chroma(void) {
     hwv2();
     keyboard_set((scl_keys_t){0, 0, 0, SCL_STRAIGHT});
-    shift_f(1);
+    shift_f(SEC_PADS);
     snprintf(ui_app.pads.pad[2].file, sizeof ui_app.pads.pad[2].file, "kick");
     ev_tap(KEY16(2));
     click(); click();

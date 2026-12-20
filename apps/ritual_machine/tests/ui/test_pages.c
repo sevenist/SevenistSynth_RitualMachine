@@ -74,18 +74,19 @@ TEST(pages_mod_f_opens_them_and_back_leaves_for_the_sections_screen) {
     ev_tap(CTL_BTN_3); CHECK_EQ(ui_app.ui.qp_open, 0);
     CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), SYNTH_GO_RACK);
     mod_f(0); ev_tap(F(1)); CHECK_EQ(ui_app.ui.qp_open, 0);                    // an F key leaves it
-    shift_f(1); mod_f(0); CHECK_EQ(ui_app.ui.qp_open, 4);                      // PADS: the kit's
+    shift_f(SEC_PADS); mod_f(0); CHECK_EQ(ui_app.ui.qp_open, 4);                      // PADS: the kit's
     CHECK(!strcmp(ui_app.ui.hdr_sec, "PAD"));
     shift_f(0); CHECK_EQ(ui_app.ui.qp_open, 0);
-    shift_f(1); CHECK_EQ(ui_app.ui.qp_open, 4);                                // the section comes back onto it
+    shift_f(SEC_PADS); CHECK_EQ(ui_app.ui.qp_open, 4);                                // the section comes back onto it
     done();
 }
 
-TEST(pages_perform_has_the_first_sound_and_kit_pages_on_f3_and_f4) {
+TEST(pages_synth2_has_the_sound_pages_on_f3_and_nothing_on_f4) {
     hwv2();
-    shift_f(2);
-    ev_tap(F(2)); CHECK_EQ(ui_app.ui.qp_open, 1); CHECK(!strcmp(ui_app.ui.hdr_sec, "PRF")); CHECK_EQ(ui_app.ui.hdr_tab_on, 2);
-    ev_tap(F(3)); CHECK_EQ(ui_app.ui.qp_open, 4); CHECK_EQ(ui_app.section, SECTION_SYNTH); CHECK_EQ(ui_app.ui.hdr_tab_on, 3);
+    shift_f(SEC_SYNTH2);
+    ev_tap(F(2)); CHECK_EQ(ui_app.ui.qp_open, 1); CHECK(!strcmp(ui_app.ui.hdr_sec, "SY2")); CHECK_EQ(ui_app.ui.hdr_tab_on, 2);
+    CHECK_EQ(ui_app.ui.hdr_pages, 3); CHECK_EQ(ui_app.ui.hdr_page, 0);
+    ev_tap(F(3)); CHECK_EQ(ui_app.ui.qp_open, 1); CHECK_EQ(ui_app.section, SECTION_SYNTH);   // (F4: nothing)
     ev_tap(F(0)); CHECK_EQ(synth_ui_where(&ui_app.ui, &ui_app.rack), SYNTH_GO_MACROS);
     done();
 }
@@ -218,7 +219,7 @@ TEST(pages_the_plus_tile_offers_every_group_and_their_values_read) {
 
 TEST(pages_the_plus_tile_of_a_kits_page_offers_the_selected_pads_values) {
     hwv2();
-    shift_f(1); mod_f(0);
+    shift_f(SEC_PADS); mod_f(0);
     CHECK_EQ(ui_app.ui.qp_open, 4);
     ev_tap(CTL_JOY_SW);
     CHECK(ui_list_pick("Pad A1"));
@@ -232,7 +233,7 @@ TEST(pages_the_plus_tile_of_a_kits_page_offers_the_selected_pads_values) {
 TEST(pages_a_pads_level_goes_on_the_kits_page_and_is_saved_with_the_pads) {
     ui_stub_ramcard(true);
     hwv2();
-    shift_f(1);
+    shift_f(SEC_PADS);
     ev_tap(CTL_JOY_SW);                                                        // the selected pad's editor, then TONE: Level is its first row
     CHECK(ui_app.ui.pad_edit);
     ui_app.ui.pad_page = 1; ui_app.ui.pad_row = 1;

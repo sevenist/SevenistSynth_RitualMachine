@@ -2179,7 +2179,7 @@ cells in reading order (left / right change the value, as before).
 
 **Consequences.** The stick on SOUND and PRESETS moves in two columns over the buttons when tall (`screen_list_move` when short).
 
-### ADR-074: Four sections, and the same F key again turns the pages of its tab (user choices of 2026-12-20; HWV2; not built)
+### ADR-074: Four sections, and the same F key again turns the pages of its tab (user choices of 2026-12-20; HWV2; built in part, see the end)
 
 **Context.** Shift + F1..F3 changed section and Shift + F4 opened a list (Presets, or the sample files), so one of the four keys did another
 kind of thing and nothing on screen said what Shift did to the keys. PERFORM was a section of its own that loaded the synth, so going to it
@@ -2222,3 +2222,15 @@ name and only the keys that differ from the factory map, so a user's map survive
 starts at the factory map. UI.md 15.1 and 15.2 (the F keys' table) and the manual's navigation chapter change with it. PERFORM no longer
 switches the engine, which removes the manual's note that going to it from Pads stops a running pattern. A tab's pages need a page
 counter per tab in `app_sections.c` (what "again" does is today only `again` in `go()`, for GRID).
+
+**Built** (2026-12-20): the four sections (`sec_t`: SYNTH, SYNTH 2, PADS, PADS 2, in the order of Shift + F1..F4; badges SYN, SY2, PAD,
+PA2; `sections.cfg` scopes `synth2` and `pads2`, the old `perform` is read as `synth2`); the pages of a tab (`family`, `turn` in
+`app_sections.c`: SOUND / PRESETS, SEQ / SEQ SETUP, MACROS / GLOBAL, GRID / FILES, the sound's and the kit's quick pages 1..3; STEPS
+through `pads_ui_steps_turn`); the header's tab shows the page's own name and a mark each page under it (`hdr_pages`, `hdr_page`).
+**SYNTH 2:** F1 MACROS then GLOBAL, F2 JOY, F3 the sound's pages, F4 empty. **PADS 2:** F1 the kit's quick pages 1..3 on the pads
+engine (so a pads pattern keeps running); F2..F4 empty. Choices of mine, to confirm: a Shift or Mod key keeps to its own page unless it
+is the one on show (so Mod + F2 is always page 2); a plain key turns to the page after the one on show whichever it is; Back from a
+page of PADS 2 goes to the pads' grid; PADS 2's 16 keys have the layouts PLAY and PUNCH (Encoder A's click goes to the punch keys);
+GLOBAL, a setup tab, counts as SYNTH 2 and wears its badge; the section colours: SYNTH green, SYNTH 2 amber, PADS blue, PADS 2 red.
+**Not built:** PADS 2's PUNCH, GLOBAL and JOY screens (the checks above come first), SYNTH 2's F4, the steps layout's pages on SYNTH's
+16 keys (they follow the cursor), and the F KEYS editor's text for the new targets is as short as the old ones (SSET, GLOB).

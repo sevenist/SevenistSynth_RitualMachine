@@ -34,7 +34,7 @@ static const char *entry_name(const app_t *app, list_entry_t e) {
     };
     const bool pie = !app->rack.cfg.menu_list;                  // (a pie's room is short, a list's lines say more)
     if (e == LE_TO_SECTION) {                                   // (the section the screen is in)
-        static const char *const to[2][SEC_COUNT] = {{"To a SYNTH key", "To a PADS key", "To a PERFORM key"}, {"To SYNTH", "To PADS", "To PERF"}};
+        static const char *const to[2][SEC_COUNT] = {{"To a SYNTH key", "To a SYNTH 2 key", "To a PADS key", "To a PADS 2 key"}, {"To SYNTH", "To SYNTH 2", "To PADS", "To PADS 2"}};
         return to[pie][app->menu_sec % SEC_COUNT];
     }
     if (!pie && e == LE_SETUP) return "Setup >";

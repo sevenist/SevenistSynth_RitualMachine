@@ -37,7 +37,7 @@ static bool slot_adjust(const ui_ctx_t *c, int dir) {
 }
 
 static bool in_section(const ui_ctx_t *c) { return c->ui->secmap && c->ui->fk_scope; }
-static bool in_pads_scope(const ui_ctx_t *c) { return in_section(c) && c->ui->fk_scope - 1 == SEC_PADS; }
+static bool in_pads_scope(const ui_ctx_t *c) { return in_section(c) && sections_pads((sec_t)(c->ui->fk_scope - 1)); }
 static const char *layout_label(const ui_ctx_t *c) {
     static char t[16];
     snprintf(t, sizeof t, "Keys %s", sections_layout_name((sec_t)(c->ui->fk_scope ? c->ui->fk_scope - 1 : 0), c->arg));

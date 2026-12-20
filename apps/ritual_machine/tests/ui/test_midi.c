@@ -53,7 +53,7 @@ TEST(midi_notes_are_recorded_like_the_keys) {
 TEST(midi_notes_from_36_are_the_pads_and_a_held_one_is_let_go_after_a_section_change) {
     fresh();
     in(0x90, 40, 100);                                  // the synth holds it ...
-    ev_press(SHIFT); ev_tap(F(1)); ev_release(SHIFT);   // ... and the Pads come up
+    ev_press(SHIFT); ev_tap(F(SEC_PADS)); ev_release(SHIFT);   // ... and the Pads come up
     in(0x80, 40, 0);
     CHECK_EQ(ui_stub_note_off_last, 40);                // still the synth's note off
     ui_stub_hits = 0;
@@ -108,7 +108,7 @@ TEST(midi_the_outside_clock_is_a_machine_setting_and_runs_the_section) {
     in(0xFB, 0, 0);
     CHECK(ui_app.seq.running);
     in(0xFC, 0, 0);
-    ev_press(SHIFT); ev_tap(F(1)); ev_release(SHIFT);   // Pads: the same three run the clock there
+    ev_press(SHIFT); ev_tap(F(SEC_PADS)); ev_release(SHIFT);   // Pads: the same three run the clock there
     in(0xFA, 0, 0);
     CHECK(ui_app.pads_run);
     in(0xFC, 0, 0);

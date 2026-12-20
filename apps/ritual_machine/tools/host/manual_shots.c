@@ -187,12 +187,12 @@ int main(int argc, char **argv) {
     tap(F(0));
     with(SHIFT, BACK);              shot("nav_menu_pie");           // Shift + Back: the menu, a pie
     tap(BACK);
-    section(1); tap(F(0));
+    section(SEC_PADS); section(SEC_PADS);   // (again: the grid, F1 would turn to the files)
     shot("nav_pads_grid");
     tap(F(1));    shot("nav_pads_fx");
     tap(F(2));    shot("nav_pads_steps");
     tap(F(3));    shot("nav_pads_patterns");
-    section(2);   shot("nav_perform_macros");
+    section(SEC_SYNTH2);   shot("nav_perform_macros");
     tap(F(1));    shot("nav_perform_joy");
 
     /* ===== Synth: the map and its menus ===== */
@@ -264,7 +264,7 @@ int main(int argc, char **argv) {
     tap(CTL_ENC_A_SW);
 
     /* ===== Pads ===== */
-    section(1); tap(F(0));
+    section(SEC_PADS); section(SEC_PADS);   // (again: the grid, F1 would turn to the files)
     app.ui.pad_cur = 0; idle(2);
     shot("pads_grid");
     tap(CTL_JOY_SW);                shot("pads_editor_play");
@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
     app.ui.qp_latched = true;       shot("page_sound_latched");
     app.ui.qp_latched = false;
     calm();
-    section(1); tap(F(0));
+    section(SEC_PADS); section(SEC_PADS);   // (again: the grid, F1 would turn to the files)
     mod_f(0);                       shot("page_kit");
     calm();
 

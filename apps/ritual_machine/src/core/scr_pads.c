@@ -994,6 +994,22 @@ int pads_ui_values(int page, int pad, ctl_target_t *out, int max) {
     return n;
 }
 
+// STEPS again (ADR-074): the cursor to the first step of the next page of SEQ_PAGE, round to the first page. False: the pattern has one page.
+int pads_ui_steps_pages(const synth_ui_t *ui, int *page) {       // the pattern's pages of SEQ_PAGE steps and the cursor's (the header's marks)
+    const pseq_pattern_t *p = ui->pads && ui->pad_steps ? steps_pattern(ui) : NULL;
+    if (!p) { *page = 0; return 0; }
+    *page = steps_cursor(ui, p) / SEQ_PAGE;
+    return (p->steps + SEQ_PAGE - 1) / SEQ_PAGE;
+}
+
+bool pads_ui_steps_turn(synth_ui_t *ui) {
+    const pseq_pattern_t *p = ui->pads && ui->pad_steps ? steps_pattern(ui) : NULL;
+    if (!p || p->steps <= SEQ_PAGE) return false;
+    const int pages = (p->steps + SEQ_PAGE - 1) / SEQ_PAGE;
+    ui->pseq_step = (uint8_t)((steps_cursor(ui, p) / SEQ_PAGE + 1) % pages * SEQ_PAGE);
+    return true;
+}
+
 bool pads_ui_has_cog(const synth_ui_t *ui) { return !ui->pad_fx && !ui->pad_edit && ui->pad_steps && (smp_shown(ui) || (!ui->pseq_setup && steps_pattern(ui))); }
 
 static void smp_event(synth_ui_t *ui, ui_event_t e) {

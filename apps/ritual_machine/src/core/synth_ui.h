@@ -205,6 +205,7 @@ typedef struct {
     const char *hdr_sec;                        // the badge: "SYN", "PAD", "PRF", "SET"
     const char *hdr_tab[4];                     // F1..F4
     int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
+    uint8_t     hdr_pages, hdr_page;            // ... its pages (ADR-074: the same key again turns them) and the one on show
     uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
     uint8_t     hdr_keys;                       // what the 16 keys are (LAY_*, core/sections.h): not the playing ones is marked in the header
     uint16_t    punch;                          // what the punch keys switched out (app_t punch: a bit a module, then a bit a chain)
@@ -497,6 +498,8 @@ void pads_ui_fx_open(synth_ui_t *ui, bool on);   // the FX chains page (the Menu
 // the header's view selector (ui->view_sel; the app steps the views).
 view_t pads_ui_view(const synth_ui_t *ui);
 bool pads_ui_song_shown(const synth_ui_t *ui);   // STEPS' song list is on show
+int  pads_ui_steps_pages(const synth_ui_t *ui, int *page);   // STEPS: its pages of SEQ_PAGE steps and the cursor's (0: not on show)
+bool pads_ui_steps_turn(synth_ui_t *ui);      // STEPS: the next page of SEQ_PAGE steps, round to the first (false: one page; ADR-074)
 bool pads_ui_has_cog(const synth_ui_t *ui);      // the Pads screen on show has settings behind the header's cog (STEPS, SAMPLES)
 // Knob k (0..3) on a module's values page: its k-th value from 0..1; false when that page is not shown or the value is a list.
 bool pads_ui_fx_knob(synth_ui_t *ui, int k, float x, char *label, int ln, char *val, int vn);

@@ -752,8 +752,11 @@ that are live (volume, an effect's value, a cable's level or depth, FM operator 
 
 ### The map and the page list (`app/app_lists.c`; DESIGN.md ADR-044, ADR-046 phase 3)
 
-Both are list popups of the drawing kit (`popup_choose_labels`, `ui/popup.h`: the labels are asked as they are drawn, a
-heading is skipped by the focus, a long list scrolls).
+Both come two ways, by SETUP > Machine > Menus (`cfg.menu_list`; ADR-071). **Pie** (at first): `popup_pie` (`ui/popup.h`), an entry
+in each of the joystick's eight directions, the rest under More; SETUP is a pie of its own. **List**: `popup_choose_labels` (the labels
+are asked as they are drawn, a heading is skipped by the focus, a long list scrolls), as below. The step's menu and Tools on the
+SEQUENCER page follow the same setting (`seq_menu_pie` / `seq_tools_pie`, or `seq_menu_items`). While a pie is up the joystick's axes
+point in it instead of navigating (`joy_pie`, `app_input.c`).
 
 - **Shift + Menu: the map** (title MAP), opened on the entry of the screen on show: `MODES` Synth (the synth as it was left),
   Pads (the grid) / `EDIT` Grid (Pads only) / `SEQ` Sequencer (Pads: Steps), Seq setup, Patterns / `RACK` Rack (Pads: Pad FX),

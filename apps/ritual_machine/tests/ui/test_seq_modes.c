@@ -16,15 +16,18 @@ static void field_turn(seq_field_t field, int detents) {
     ev_turn(CTL_ENC_B, detents);
     ui_app.ui.seq_open = SEQ_WALK;
 }
-// A line of the step's menu, run: the push that opens it, then the push on the line.
+// An option of the step's pie, run: the push that opens it, then the push on the option.
 static void menu(int which) {
-    uint8_t item[SQM_COUNT];
-    const int n = seq_menu_items(&ui_app.seq, item);
     ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_WALK;
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
-    for (int k = 0; k < n && item[k] != which; k++) ev_tap(CTL_JOY_DOWN);
-    ev_tap(CTL_JOY_SW);
+    for (int more = 0; more < 2; more++) {
+        uint8_t slot[PIE_SLOTS];
+        seq_menu_pie(&ui_app.seq, more, slot);
+        for (int k = 0; k < PIE_SLOTS; k++)
+            if (slot[k] == which) { ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW); return; }
+    }
+    CHECK(0);
 }
 // A setting of the type: its row of SEQ SETUP, with encoder B; then back on the SEQUENCER page.
 static void setting(seq_param_id_t id, int detents) {

@@ -64,7 +64,9 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 - [x] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069; 2026-12-20; 474 UI, 218 engine, 249 library, 33 technogen
   tests): Chord... in a step's menu, the Classic type with its screen. Screens seen on HWV2, **not heard**. To try (from: user): a
   slide on a mono bass sound, accent against a filter, step entry with rest and tie, the choices in ADR-069.
-- [ ] **11. M: pie menus** (ADR-071): action menus only, 8 directions; try the joystick's diagonals on the board.
+- [ ] **11. M: pie menus** (ADR-071). Built (2026-12-20; 481 UI, 218 engine, 249 library, 33 technogen tests): the step's menu, Tools,
+  the map and SETUP, optional (SETUP > Machine > Menus). **Left: the menu of a module on the rack's map**, its values moved to the node
+  page first (ask the user whether to, now that pies are optional). To try (from: user): the diagonals by hand, the choices in ADR-071.
 
 **Later** (from: user):
 

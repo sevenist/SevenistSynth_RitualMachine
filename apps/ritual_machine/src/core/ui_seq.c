@@ -229,7 +229,26 @@ static void seq_info(u8g2_t *g, const gui_style_t *st, gui_rect_t lines, int cou
 // What is open over the picture: the step's menu and the tools as a box of lines, the step's page over the whole area.
 static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const seq_t *q, int cursor) {
     if (ui->seq_open == SEQ_WALK) return;
+    static const char *const what[SEQ_MODES] = {"Step", "Note", "Square", "Wall", "Node", "Step"};
     const int row_h = gui_row_h(g, st);
+    if (!ui->menu_list && (ui->seq_open == SEQ_MENU || ui->seq_open == SEQ_TOOLS)) {   // the step's menu, Tools: a pie (ADR-071)
+        const bool tools = ui->seq_open == SEQ_TOOLS;
+        uint8_t slot[PIE_SLOTS];
+        if (tools) seq_tools_pie(ui->pie_more, slot); else seq_menu_pie(q, ui->pie_more, slot);
+        char label[PIE_SLOTS][PIE_LABEL], title[24];
+        for (int i = 0; i < PIE_SLOTS; i++) {
+            const int k = slot[i];
+            label[i][0] = 0;
+            if (k == SQM_NONE) continue;
+            if (!tools) snprintf(label[i], PIE_LABEL, "%s", seq_menu_text(ui, q, k));
+            else if (k == STP_SCOPE) snprintf(label[i], PIE_LABEL, "On %s", seq_scope_name(ui->seq_scope));
+            else snprintf(label[i], PIE_LABEL, "%s", k == STP_MORE ? "More" : k == STP_BACK ? "Back" : seq_tool_name(k));
+        }
+        if (tools) snprintf(title, sizeof title, "TOOLS"); else snprintf(title, sizeof title, "%s %d", what[q->how.mode], cursor + 1);
+        const int focus = label[ui->seq_item % PIE_SLOTS][0] ? ui->seq_item % PIE_SLOTS : 0;
+        pie_draw(g, st, area, title, (const char (*)[PIE_LABEL])label, focus);
+        return;
+    }
     uint8_t item[SQM_COUNT];
     uint8_t sid[SQP_COUNT];
     const int n = ui->seq_open == SEQ_MENU ? seq_menu_items(q, item) : ui->seq_open == SEQ_TOOLS ? SQT_COUNT + 1 :
@@ -243,7 +262,6 @@ static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
     u8g2_SetDrawColor(g, 0); u8g2_DrawBox(g, box.x, box.y, box.w, box.h); u8g2_SetDrawColor(g, 1);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     char title[24];
-    static const char *const what[SEQ_MODES] = {"Step", "Note", "Square", "Wall", "Node", "Step"};
     if (ui->seq_open == SEQ_TOOLS) snprintf(title, sizeof title, "TOOLS");
     else if (ui->seq_open == SEQ_CHORDS) snprintf(title, sizeof title, "CHORD %d", cursor + 1);
     else if (ui->seq_open == SEQ_SETUP) snprintf(title, sizeof title, "SAMPLES"); else snprintf(title, sizeof title, "%s %d", what[q->how.mode], cursor + 1);

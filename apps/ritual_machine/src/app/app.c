@@ -352,6 +352,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_seq_view(app, now);
     app->ui.seq_classic = app->seq.how.mode == SEQ_MODE_CLASSIC;          // (the SEQUENCER page's knob legend and Slide field)
     app->ui.seq_poly = !synth_config_is_mono(&app->rack.cfg);
+    app->ui.menu_list = app->rack.cfg.menu_list;
 
     // Redraw only when something visible changed. Notes and the modifier do not change the screen. While more input is queued the redraw
     // is owed, not done: every pending note and knob turn is handled first and the screen is drawn once after them.

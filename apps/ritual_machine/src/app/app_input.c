@@ -102,6 +102,8 @@ static void key_reset_check(app_t *app, uint32_t now) {
     app->dirty = true;
 }
 
+static bool pie_open(const app_t *app);
+
 /* ---------------- the joystick as an XY controller (synth_ui.h: synth_ui_joy_*) ---------------- */
 
 #define JOY_INFO_MS 1500
@@ -111,7 +113,15 @@ static void key_reset_check(app_t *app, uint32_t now) {
 // The push on the synth's pages (ADR-046 phase 2): Enter (a value latches, a cog opens ...). On a parameter row it waits for the release, as
 // held PUSH_LONG_MS it binds the row to the joystick instead (the user's design of 2026-10-07, which used the plain push). In XY mode a push
 // binds at once (the stick plays: there is nothing to latch).
+static void push_down(app_t *app, control_id_t ctl, uint32_t now);
+
 void app_push_down(app_t *app, control_id_t ctl, uint32_t now) {
+    const bool was = pie_open(app);
+    push_down(app, ctl, now);
+    if (!was && pie_open(app)) { app->in.pie_push = (int16_t)ctl; app->in.pie_pointed = false; }
+}
+
+static void push_down(app_t *app, control_id_t ctl, uint32_t now) {
     macro_t m;
     const bool pages = !in_pads(app) && !app->ui.smp_ed && (app->ui.in_rack ? synth_ui_node_target(&app->ui, &app->rack, &m) : !synth_ui_shows_seq(&app->ui));   // (a node page's value row)
     if (pages && app->ui.joy_xy && app_joy_bind(app)) return;
@@ -127,6 +137,13 @@ void app_push_poll(app_t *app, uint32_t now) {
 }
 
 void app_push_up(app_t *app, control_id_t ctl) {
+    if (app->in.pie_push == (int16_t)ctl) {                     // the push that opened a pie, held, the stick pointed: let go, it picks
+        app->in.pie_push = 0;
+        if (app->in.pie_pointed && pie_open(app)) {
+            if (popup_modal(&app->popup)) { popup_confirm(&app->popup); app->dirty = true; }
+            else app_ui_event(app, UI_LATCH);
+        }
+    }
     if (gst_up(&app->in.push, ctl) == GST_SHORT) app_ui_event(app, UI_LATCH);
 }
 
@@ -167,7 +184,36 @@ void app_joy_mode(app_t *app, bool on) {
 
 /* ---------------- joystick as four buttons ---------------- */
 
+// A pie is up (ADR-071): a popup's, or the SEQUENCER page's own.
+static bool pie_open(const app_t *app) {
+    if (popup_modal(&app->popup)) return popup_pie_open(&app->popup);
+    if (app->ui.br_open || app->ui.qp_open || app->ui.smp_ed) return false;
+    return in_pads(app) ? pads_ui_pie_open(&app->ui) : synth_ui_pie_open(&app->ui);
+}
+
+// The joystick in a pie: eight directions, pointing; no navigation until it is back in the middle. False: the stick is not a pie's.
+static bool joy_pie(app_t *app, uint32_t now) {
+    const int dx = app->in.axis_x - INPUT_AXIS_CENTER, dy = app->in.axis_y - INPUT_AXIS_CENTER;
+    const int oct = gst_stick_oct(dx, dy, JOY_OUT);
+    const bool open = pie_open(app);
+    if (!open && !app->in.pie_stick) return false;
+    if (oct < 0) { app->in.pie_stick = false; app->in.pie_far = 0; return true; }
+    if (!open) return true;                                                     // (closed with the stick still out)
+    const int32_t far = (int32_t)dx * dx + (int32_t)dy * dy;
+    if (far < app->in.pie_far / 16 * 9) return true;                            // (springing back: under 3/4 of where it was)
+    if (!app->in.pie_stick) {                                                   // a direction held from before is let go
+        gst_stick_move(&app->in.joy, GST_CENTRE, now, JOY_REPEAT_FIRST_MS);
+        app->in.pie_stick = true;
+    }
+    app->in.pie_far = far;
+    app->in.pie_pointed = true;
+    if (popup_modal(&app->popup)) { popup_point(&app->popup, oct); app->dirty = true; }
+    else app_ui_event(app, (ui_event_t)(UI_POINT + oct));
+    return true;
+}
+
 static void joy_update(app_t *app, uint32_t now) {
+    if (joy_pie(app, now)) return;
     if (app->ui.joy_xy && !in_pads(app)) {              // XY mode: the axes drive the bound parameters, no navigation
         bool changed = synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 0, app->in.axis_x);
         changed |= synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 1, app->in.axis_y);

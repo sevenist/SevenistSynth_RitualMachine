@@ -98,7 +98,8 @@ static bool popup_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_NOTE: case ACT_SHIFT: case ACT_MOD: case ACT_MASTER_VOLUME: case ACT_VOLUME_STEP:
             return false;
         case ACT_NAV:
-            if (b->arg == NAV_LEFT || b->arg == NAV_RIGHT) popup_move(&app->popup, b->arg == NAV_LEFT ? -1 : 1);
+            if (popup_pie_open(&app->popup)) popup_point(&app->popup, b->arg == NAV_UP ? 0 : b->arg == NAV_RIGHT ? 2 : b->arg == NAV_DOWN ? 4 : 6);
+            else if (b->arg == NAV_LEFT || b->arg == NAV_RIGHT) popup_move(&app->popup, b->arg == NAV_LEFT ? -1 : 1);
             else if (app->popup.queue[0].kind == POPUP_CHOOSE) popup_move(&app->popup, b->arg == NAV_UP ? -1 : 1);   // a list: up / down
             break;
         case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_ROW_MOVE: case ACT_PAGE_MOVE:

@@ -25,15 +25,18 @@ static void field_turn(seq_field_t field, int detents) {
     ev_turn(CTL_ENC_B, detents);
     ui_app.ui.seq_open = SEQ_WALK;
 }
-// A line of the step's menu, run: the push that opens it, then the push on the line.
+// An option of the step's pie, run: the push that opens it, then the push on the option.
 static void menu(int which) {
-    uint8_t item[SQM_COUNT];
-    const int n = seq_menu_items(&ui_app.seq, item);
     ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_WALK;
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
-    for (int k = 0; k < n && item[k] != which; k++) ev_tap(CTL_JOY_DOWN);
-    ev_tap(CTL_JOY_SW);
+    for (int more = 0; more < 2; more++) {
+        uint8_t slot[PIE_SLOTS];
+        seq_menu_pie(&ui_app.seq, more, slot);
+        for (int k = 0; k < PIE_SLOTS; k++)
+            if (slot[k] == which) { ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW); return; }
+    }
+    CHECK(0);
 }
 
 static void joy(control_id_t c, int times) {                             // the joystick on the roll (from a value row, not the header)
@@ -127,7 +130,7 @@ TEST(seq_chord_notes_are_picked_with_the_joystick) {
     menu(SQM_NOTE);
     CHECK(seq_step_is_rest(&q->step[0]));
     CHECK_EQ(q->step[0].len, 1);
-    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = SQT_UNDO + 1;
+    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.pie_more = 0; ui_app.ui.seq_item = 5;   // (Undo: down-left)
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(q->step[0].note[0], 64);
     CHECK_EQ(q->step[0].len, 5);
@@ -337,7 +340,7 @@ TEST(seq_roll_follows_the_playhead_and_stays_on_the_cursor_after_an_edit) {
     CHECK(!ui_app.ui.seq_follow);
     // a tool, a live recording are not edits at the cursor
     ev_idle(420);
-    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0; ev_tap(CTL_JOY_RIGHT);
+    ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0; ev_tap(CTL_JOY_SW);   // (the scope, a tool)
     ev_idle(1);
     CHECK(ui_app.ui.seq_follow);
     ev_tap(CTL_PLAY);                                                    // stopped: the cursor's page again
@@ -412,7 +415,7 @@ TEST(a_push_on_a_step_opens_its_menu_and_edit_opens_its_page) {
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui->seq_open, SEQ_MENU);
     CHECK(!memcmp(q->step, before.step, sizeof before.step));            // opening it changes nothing
-    ev_tap(CTL_JOY_SW);                                                  // its first line: Edit
+    ev_tap(CTL_JOY_SW);                                                  // at the top: Edit
     CHECK_EQ(ui->seq_open, SEQ_EDIT);
     ev_tap(CTL_JOY_DOWN); ev_tap(CTL_JOY_DOWN);                          // Vel
     ev_tap(CTL_JOY_LEFT);
@@ -424,10 +427,10 @@ TEST(a_push_on_a_step_opens_its_menu_and_edit_opens_its_page) {
     const int n = q->step[2].note[0];
     ev_turn(CTL_ENC_B, 3);                                               // walking: encoder B is the note
     CHECK_EQ(q->step[2].note[0], n + 3);
-    // Tools: its scope on the first line; Back from them is the menu, Back again the picture
+    // Tools: the scope at the top (a push: the next one); Back from them is the menu, Back again the picture
     menu(SQM_TOOLS);
     CHECK_EQ(ui->seq_open, SEQ_TOOLS);
-    ev_tap(CTL_JOY_RIGHT);
+    ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui->seq_scope, SQS_PAGE);
     ev_tap(CTL_BTN_2);
     CHECK_EQ(ui->seq_open, SEQ_MENU);

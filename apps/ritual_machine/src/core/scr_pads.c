@@ -936,6 +936,8 @@ static void smp_lend(synth_ui_t *ui) {
 }
 static bool smp_shown(const synth_ui_t *ui) { return ui->pad_smp && ui->pad_steps && !ui->pad_edit && ui->sseq; }
 
+bool pads_ui_pie_open(const synth_ui_t *ui) { return !ui->menu_list && smp_shown(ui) && !ui->in_rack && !ui->pad_fx && (ui->smp_open == SEQ_MENU || ui->smp_open == SEQ_TOOLS); }
+
 bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out) {
     if (!ui->pads || ui->in_rack) return false;
     if (ui->pad_fx) {                                            // an FX module's values page: the row's value

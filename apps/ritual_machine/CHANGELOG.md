@@ -2,6 +2,17 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: pie menus, optional
+
+- **The step's menu, Tools, the map and SETUP are pies:** an option in each of the joystick's eight directions, and always in the same
+  one. Point and push; or push, keep it down, tilt and let go. Encoder B goes round the options, Back goes out a level.
+- Where there are more than eight, the rest is behind **More**. In Tools the scope is the option at the top: a push takes the next one.
+- **SETUP > Machine > Menus: Pie / List.** List brings the menus back as they were. Pie is the setting at first.
+- The menu of a module on the rack's map is still a list.
+- Checked by the UI tests and on HWV2 with the stick's directions injected. **The diagonals have not been tried by hand.**
+- **For developers**: `popup_pie`, `popup_point`, `pie_draw`, `gst_stick_oct`, `UI_POINT`, `seq_menu_pie`, `seq_tools_pie`,
+  `tests/ui/test_pie.c`.
+
 ## 2026-12-20: chords on a step, and the Classic sequencer
 
 - **Chord...** in a Poly step's menu fills the step with a chord: Root, Type (14 of them) and Inversion. A turn writes it, a push or

@@ -17,8 +17,14 @@ static bool open_page(const char *title) {
 
 static void tool(int which, int scope) {                                 // the tools, open on that one: a push runs it
     ui_app.ui.seq_scope = (uint8_t)scope;
-    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = (uint8_t)(which + 1);
-    ev_tap(CTL_JOY_SW);
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS;
+    for (int more = 0; more < 2; more++) {
+        uint8_t slot[PIE_SLOTS];
+        seq_tools_pie(more, slot);
+        for (int k = 0; k < PIE_SLOTS; k++)
+            if (slot[k] == which) { ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW); return; }
+    }
+    CHECK(0);
 }
 
 TEST(seq_tools_copy_paste_clear_and_undo) {
@@ -26,8 +32,8 @@ TEST(seq_tools_copy_paste_clear_and_undo) {
     CHECK(open_page("SEQUENCER"));
     seq_t *q = &ui_app.seq;
     const seq_t demo = *q;
-    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0;   // their first line: the scope
-    ev_turn(CTL_ENC_B, -1);
+    ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_TOOLS; ui_app.ui.seq_item = 0;   // at the top: the scope, a push the next one
+    ev_tap(CTL_JOY_SW); ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.ui.seq_scope, SQS_ALL);
     CHECK(!memcmp(q->step, demo.step, sizeof demo.step));                // picking changes nothing
     // a step: copy 0, paste on 1

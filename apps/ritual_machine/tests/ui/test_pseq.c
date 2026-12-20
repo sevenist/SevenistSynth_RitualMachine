@@ -2,6 +2,7 @@
 // list of bit-field hits, step mode (Select + Play: the pad keys are steps), the hand-over to the engine, patterns and chain, live
 // record (Select + Rec), the files.
 #include "ui_test.h"
+#include "core/ui_internal.h"
 #include "app/app_internal.h"
 #include "core/led_roles.h"
 #include "hal/hal_leds.h"
@@ -500,9 +501,11 @@ extern int ui_stub_sseq_sets;
 
 static seq_t *smp(void) { return &ui_app.sseq; }
 static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
-static void smp_menu(int item) {                                          // the step's menu: that line
+static void smp_menu(int item) {                                          // the step's pie: that option (SQM_*, on its first page)
     ev_tap(CTL_JOY_SW);
-    for (int i = 0; i < item; i++) ev_tap(CTL_JOY_DOWN);
+    uint8_t slot[PIE_SLOTS];
+    seq_menu_pie(&ui_app.sseq, false, slot);
+    for (int k = 0; k < PIE_SLOTS; k++) if (slot[k] == item) ui_app.ui.smp_item = (uint8_t)k;
     ev_tap(CTL_JOY_SW);
 }
 
@@ -525,7 +528,7 @@ TEST(the_sample_sequencers_notes_are_its_seven_samples) {
     smp_page();
     seq_t *q = smp();
     CHECK(seq_step_is_rest(&q->step[0]));                                 // it starts blank
-    smp_menu(1);                                                          // Add sample
+    smp_menu(SQM_NOTE);                                                          // Add sample
     CHECK(!seq_step_is_rest(&q->step[0]));
     CHECK_EQ(q->step[0].note[0], SEQ_NOTE_MIN);
     ev_turn(CTL_ENC_B, 40);                                               // encoder B: up through the samples, no further
@@ -608,7 +611,7 @@ TEST(the_sample_sequencers_pattern_is_kept_on_the_card_and_comes_back) {
     ui_stub_ramcard(true);
     smp_page();
     seq_t *q = smp();
-    smp_menu(1);
+    smp_menu(SQM_NOTE);
     ev_turn(CTL_ENC_B, 2);                                                // sample 3 on step 1
     q->transpose = 16;
     seq_mode_set(q, SEQ_MODE_EUCLID);

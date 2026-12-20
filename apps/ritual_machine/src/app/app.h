@@ -36,6 +36,10 @@ typedef struct {
     gst_stick_t  joy;                   // the joystick as four buttons: the direction held, when it repeats
     gst_press_t  menu;                  // Menu held: a short press acts at its release, a long one (MENU_LONG_MS) opens the page list
     gst_press_t  push;                  // the push (Latch) held on a page's parameter row: Enter at its release, held PUSH_LONG_MS it binds the row to the joystick (ADR-046 phase 2)
+    bool         pie_stick;             // the joystick points in a pie (ADR-071): it navigates again once back in the middle
+    bool         pie_pointed;           // ... it has, since the push that opened the pie
+    int16_t      pie_push;              // ... that push while it is down (0: none): let go after pointing, it picks
+    int32_t      pie_far;               // ... how far out it was for the highlight (squared): on its way back it changes nothing
     gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
     uint8_t      pad_note[CTL_COUNT];   // chromatic mode: the note a key holds, semitones + CHROMA_BIAS (0 = it holds the pad itself)
@@ -232,8 +236,10 @@ typedef struct {
     uint32_t       sound_look_ms;    // when the sound was last compared with its preset
     notice_battery_t batt;      // the battery: its charge, the warning given so far (app_power.c)
     popup_t        popup;       // popup messages over the screen (ui/popup.h); a modal one takes the input
-    uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): its entries (list_entry_t) ...
+    uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): a pie's entry in each direction, or a list's lines (list_entry_t)
     uint8_t        list_n;      // ... how many
+    bool           list_setup;  // ... it is the SETUP pie
+    bool           list_more;   // ... its second page (More)
     uint8_t        list_view;   // the page list on show (Menu held): the view it lists (view_t)
     char           status[48];  // last control -> action, for the simulator panel / debugging ("ENC A > Row +1")
 } app_t;

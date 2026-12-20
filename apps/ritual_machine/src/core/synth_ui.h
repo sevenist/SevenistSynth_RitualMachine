@@ -43,6 +43,8 @@ typedef enum {
     UI_MENU,                    // open / close the menu
     UI_BACK,                    // delete the selected module (RACK tab)
     UI_PLAY,                    // start / stop the sequencer
+    UI_POINT,                   // a pie is open (synth_ui_pie_open) and the joystick points: UI_POINT + 0 (up) .. + 7 (up-left), clockwise
+    UI_POINT_LAST = UI_POINT + 7,
 } ui_event_t;
 
 // Knobs. Slots 0..3 drive rows 1..4 of the current page, then one per macro (the right-hand knobs play macros 1..3), then the master volume.
@@ -93,8 +95,10 @@ typedef struct {
     bool    seq_follow;            // the roll shows the page and the pitch of the step that plays, not the cursor's (the app's: it runs and nothing was edited by hand lately)
     uint8_t seq_touch;             // counts the cursor's moves and the step edits made by hand: the app holds the roll on the cursor after one
     uint8_t seq_open, seq_item;    // SEQUENCER page: what is open over the picture and its line (core/ui_internal.h SEQ_WALK ...)
+    uint8_t pie_more;  // ... a pie (the step's menu, Tools): its second page (More)
     uint8_t chord_root, chord_type, chord_inv;   // ... the Chord entry's values while it is open (ADR-069)
     bool    seq_poly;              // the sound plays more than one voice (the app's): a Classic slide only ties there
+    bool    menu_list;             // the action menus as lists, not pies (the machine's setting; the app's copy)
     bool    seq_classic;           // the synth's pattern is a Classic one (the app's: the knobs' legend)
     uint8_t seq_tool, seq_scope;   // SEQUENCER page: the quick edit tool and its scope (core/seq.h seq_tool_t / seq_scope_t)
     char    seq_msg[28];           // ... what a tool just did, for the app to show (a popup); "" = nothing
@@ -526,6 +530,9 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g);
 bool browse_ui_file(const synth_ui_t *ui, char *out, int n);
 
 
+// A pie is open on the SEQUENCER page (the step's menu, Tools): the joystick points in it (UI_POINT..).
+bool synth_ui_pie_open(const synth_ui_t *ui);
+bool pads_ui_pie_open(const synth_ui_t *ui);      // ... on the sample sequencer's page
 // True while the KEYS tab of the menu is on screen (a matrix key then selects itself in the list).
 bool synth_ui_on_fkeys_tab(const synth_ui_t *ui, const rack_t *rack);
 void ui_tabs_fkeys(bool on);                  // the F KEYS tab is there (with sections)

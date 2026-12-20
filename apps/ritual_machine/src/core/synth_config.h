@@ -34,6 +34,7 @@ typedef enum {
     CFGP_LEDS,                                                                                             // MACHINE tab: the brightness of every LED
     CFGP_LIMIT,                                                                                            // MACHINE tab: the output limiter's drive
     CFGP_CLOCK,                                                                                            // MACHINE tab: the tempo from the machine or from MIDI IN
+    CFGP_MENUS,                                                                                            // MACHINE tab: the action menus as pies or as lists
     CFGP_GENERAL_COUNT,
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
@@ -58,6 +59,7 @@ typedef struct {
     uint8_t limit_db;    // the output limiter: the sound raised by this many dB, its peaks held under -0.5 dBFS (0 = off; steps of 3 up to
                          // SYNTH_LIMIT_MAX_DB). The line out was ~18 dB under other synths, 6 of them the voices' headroom (2026-12-07)
     uint8_t clock_ext;   // the clock (ADR-070): 0 = the machine's own, 1 = the one received on MIDI IN (Start and Stop followed)
+    uint8_t menu_list;   // the action menus (ADR-071): 0 = pies, 1 = lists
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;
 

@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: pie menus
+
+- **`ui/popup.h`**: a new popup, `POPUP_PIE`: up to 8 options round a disc (`popup_pie`, `popup_point`), and `pie_draw` / `pie_next` for
+  a screen with a menu of its own.
+- **`control/gesture.h`**: `gst_stick_oct`, the stick as eight directions.
+
 ## 2026-12-20: slide steps
 
 - **`SEQ_MODE_CLASSIC`** (`core/seq_paths.h`), played as a forward list.

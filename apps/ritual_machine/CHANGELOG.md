@@ -2,6 +2,14 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: sample versions are no longer deleted by themselves
+
+- **Editing a pad's sample keeps every version** (ADR-068). Until now an edit could delete a version that a saved sound used. A sample holds 32; after that Apply says "Version history is full" (Clean up, not built yet, will free room).
+- **Fixed: Undo, Redo and Ver did nothing after a restart**, and for versions not used for a while: they only reached samples already loaded.
+- **Fixed: a muted or otherwise set pad with no sample could take another pad's sample at the next start.** A line of `pads.cfg` now ends at its end.
+- Checked by the UI tests and on HWV2 (a scratch sample: 10 edits, restart, Undo).
+- **For developers**: the history is per sample (`system/samples/<name>.hist`, `history_open`; `history.cfg` still read). New dev serial commands `ev`, `screen`, `cat`, `rm`, `pad rec S keep` and `tools/board/drive.py`, which drive the screens and take screenshots. On Linux, opening the serial port no longer resets the board.
+
 ## 2026-12-20: the module pages and the browser wear the sections' header (HWV2)
 
 - **A module's page, the FM and Strings pages and the source picker** have the header the other screens have: the section's badge, the cog, the module's name on its colour, what it is, a line under it. It replaces their own thinner coloured band.

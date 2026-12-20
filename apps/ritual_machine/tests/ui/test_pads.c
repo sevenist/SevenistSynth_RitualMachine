@@ -487,11 +487,26 @@ TEST(pads_sync_and_grid_units_in_the_file) {
 }
 
 
+TEST(pads_cfg_line_ends_at_its_end) {
+    static pads_t ps;
+    pads_init(&ps);
+    CHECK(pads_from_text(&ps, "pads\npad B7 mute 1\npad B8 level\npad C1 file\npad D16 tune 3 file zzrec\n"));
+    CHECK_STR(ps.pad[22].file, "");                                      // B7: a muted pad does not take a later pad's sample
+    CHECK_EQ(ps.pad[22].mute, 1);
+    CHECK_EQ(ps.pad[22].tune, 0);
+    CHECK_STR(ps.pad[23].file, "");                                      // ... nor does a line that stops after a key
+    CHECK_EQ(ps.pad[23].mute, 0);
+    CHECK_STR(ps.pad[32].file, "");
+    CHECK_STR(ps.pad[63].file, "zzrec");
+    CHECK_EQ(ps.pad[63].tune, 3);
+}
+
+
 #include "core/history.h"
 extern int ui_stub_renders, ui_stub_render_op, ui_stub_render_amount, ui_stub_render_amount2, ui_stub_removed;
 extern char ui_stub_render_src[AUDIO_NAME_MAX], ui_stub_removed_last[96];
 
-TEST(history_tree_names_undo_redo_and_trim) {
+TEST(history_tree_names_undo_and_redo) {
     history_t h;
     history_init(&h);
     char n[HISTORY_NAME], r[HISTORY_NAME];
@@ -512,23 +527,83 @@ TEST(history_tree_names_undo_redo_and_trim) {
     CHECK_STR(n, "");
     static char txt[STORAGE_FILE_MAX];
     history_to_text(&h, txt, sizeof txt);
-    history_t b;
+    CHECK(strstr(txt, "|~3|~1|") && strstr(txt, "|~1|kick|"));           // a version is "~n" in the file, the root by its name
+    static history_t b;
+    history_init(&b);
     CHECK(history_from_text(&b, txt));
-    CHECK(b.n == 3 && !strcmp(b.v[1].what, "Reverse") && !strcmp(b.v[2].parent, "kick~1"));
-    // the trimming: 12 versions in a chain, a pad uses ~2: the last 8 and ~2 stay, the others go and ~2's child re-links
+    CHECK_STR(b.stem, "kick");
+    CHECK(b.n == 3 && !strcmp(b.v[1].what, "Reverse") && !strcmp(b.v[2].name, "kick~3") && !strcmp(b.v[2].parent, "kick~1"));
+    CHECK(!history_add(&b, "snare~1", "snare", "Gain"));                 // one sample's history: no other's versions
+}
+
+TEST(history_stems_and_long_names) {
+    char s[HISTORY_STEM];
+    history_stem("kick~12", s);                       CHECK_STR(s, "kick");
+    history_stem("Drums/kick 01~3", s);               CHECK_STR(s, "Drums/kick 01");
+    history_stem("kick", s);                          CHECK_STR(s, "kick");
+    history_stem("a~b", s);                           CHECK_STR(s, "a~b");        // not a version's name
+    const char *const longest = "0123456789012345678901234567890123456789ABCDEFG";   // 47 characters
+    history_stem(longest, s);
+    CHECK_EQ((int)strlen(s), HISTORY_STEM - 1);
+    static history_t h, b;                            // its versions carry the cut name, the root stays whole
     history_init(&h);
-    char prev[HISTORY_NAME] = "pad";
-    for (int k = 1; k <= 12; k++) { history_new_name(&h, "pad", n); history_add(&h, n, prev, "Gain"); snprintf(prev, sizeof prev, "%s", n); }
-    const char *used[1] = {"pad~2"};
-    char gone[HISTORY_MAX][HISTORY_NAME];
-    const int g = history_trim(&h, "pad", used, 1, gone, HISTORY_MAX);
-    CHECK_EQ(g, 3);                                                      // ~1, ~3, ~4 (12 - 8 = 4 old ones, ~2 is used)
-    CHECK(!strcmp(gone[0], "pad~1") && !strcmp(gone[1], "pad~3") && !strcmp(gone[2], "pad~4"));
-    history_parent(&h, "pad~2", n);
-    CHECK_STR(n, "pad");                                                 // its parent ~1 went: now from the root
-    history_parent(&h, "pad~5", n);
-    CHECK_STR(n, "pad~2");                                               // ~4 and ~3 went: the nearest kept ancestor
-    CHECK(!history_find(&h, "pad~1") && history_find(&h, "pad~12"));
+    char n[HISTORY_NAME], r[HISTORY_NAME];
+    history_new_name(&h, longest, n);
+    CHECK(history_add(&h, n, longest, "Gain"));
+    static char txt[STORAGE_FILE_MAX];
+    history_to_text(&h, txt, sizeof txt);
+    history_init(&b);
+    CHECK(history_from_text(&b, txt));
+    history_root(&b, n, r);
+    CHECK_STR(r, longest);
+}
+
+TEST(history_is_one_file_a_sample_and_reads_the_old_one) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);                       // an empty card
+    ui_fresh();
+    static const char old[] = "history 7\nv 6 |demo0~1|demo0| 1 2 3 4 5 6 Norm\nv 7 |demo1~1|demo1| 0 0 0 0 0 0 Reverse\n";
+    CHECK(storage_write(HISTORY_OLD_FILE, old, (int)strlen(old)));       // history.cfg: every sample's in one file
+    static history_t h;
+    history_init(&h);
+    history_open(&h, "demo0~1");
+    CHECK(h.n == 1 && h.seq == 7 && !strcmp(h.v[0].name, "demo0~1") && h.v[0].ptrim[1] == 2);
+    CHECK(history_add(&h, "demo0~2", "demo0~1", "Gain"));
+    CHECK(history_save(&h));                                             // now it has its own file ...
+    history_close(&h);
+    history_open(&h, "demo0");
+    CHECK(h.n == 2 && h.seq == 8);
+    history_open(&h, "demo1");                                           // ... and the other one still comes from the old
+    CHECK(h.n == 1 && !strcmp(h.v[0].name, "demo1~1"));
+    history_open(&h, "demo2");
+    CHECK_EQ(h.n, 0);
+}
+
+TEST(history_is_full_before_its_file_is) {
+    static history_t h;
+    history_init(&h);
+    char n[HISTORY_NAME], prev[HISTORY_NAME] = "kick";
+    const uint32_t trim[3] = {123456, 2345678, 345678};
+    int k = 0;
+    for (; k < HISTORY_MAX + 1 && history_room(&h); k++) {
+        history_new_name(&h, "kick", n);
+        CHECK(history_add(&h, n, prev, "Stretch 150%"));
+        history_set_trim(&h, n, trim, trim);
+        snprintf(prev, sizeof prev, "%s", n);
+    }
+    CHECK_EQ(k, HISTORY_MAX);                                            // short names: the table is the limit
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(history_to_text(&h, txt, sizeof txt) < STORAGE_FILE_MAX - 1);
+    // a 47-character root is written whole as a parent: a long history of its branches meets the file's size first
+    const char *const longest = "0123456789012345678901234567890123456789ABCDEFG";
+    history_init(&h);
+    const uint32_t far[3] = {4000000000u, 4000000000u, 4000000000u};
+    for (k = 0; k < HISTORY_MAX + 1 && history_room(&h); k++) {
+        history_new_name(&h, longest, n);
+        CHECK(history_add(&h, n, longest, "Stretch 150%"));
+        history_set_trim(&h, n, far, far);
+    }
+    CHECK(k > 20 && k < HISTORY_MAX);
+    CHECK(history_to_text(&h, txt, sizeof txt) < STORAGE_FILE_MAX - 1);  // ... and it is never cut
 }
 
 TEST(pads_edit_page_renders_a_version_and_undo_goes_back) {
@@ -566,16 +641,34 @@ TEST(pads_edit_page_renders_a_version_and_undo_goes_back) {
     CHECK_STR(ui_app.pads.pad[0].file, "demo0~1");
     ui_app.ui.pad_row = 5; ev_turn(CTL_ENC_B, 1);                         // Ver: the next version
     CHECK_STR(ui_app.pads.pad[0].file, "demo0~2");
-    history_t h;                                                         // history.cfg was written
-    CHECK(history_load(&h) && h.n == 2);
+    static history_t h;                                                  // demo0.hist was written
+    history_init(&h);
+    history_open(&h, "demo0");
+    CHECK_EQ(h.n, 2);
     ev_tap(BACK);                                                        // the Smp row does not offer the versions
     ui_app.ui.pad_row = 1;
     ev_turn(CTL_ENC_B, 1);
     CHECK(strchr(ui_app.pads.pad[0].file, '~') == NULL);
 }
 
-TEST(pads_edit_trims_old_versions_and_deletes_their_files) {
-    ui_stub_ramcard(true);
+TEST(pads_edit_undo_reaches_a_version_the_catalog_does_not_hold) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
+    ui_fresh();
+    static const char hist[] = "history 1 demo1\nv 1 |demo1|kit/snare| 0 0 0 0 0 0 Norm\n";   // demo1 came from a file nothing has loaded
+    CHECK(storage_write(STORAGE_DIR_SAMPLES "/demo1.hist", hist, (int)strlen(hist)));
+    snprintf(ui_app.pads.pad[0].file, PAD_NAME_MAX, "demo1");
+    shift_menu();
+    ev_tap(CTL_JOY_SW);
+    ui_app.ui.pad_page = 3;
+    ev_idle(1);
+    CHECK(audio_sample_find("kit/snare") < 0);                           // as after a restart: only the files in use are loaded
+    ui_app.ui.pad_row = 6; ev_tap(CTL_JOY_SW); ev_idle(3);               // Undo
+    CHECK_STR(ui_app.pads.pad[0].file, "kit/snare");
+    CHECK(audio_sample_find("kit/snare") >= 0);                          // ... and it was read
+}
+
+TEST(pads_edit_deletes_no_version_and_says_when_the_history_is_full) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
     ui_fresh();
     snprintf(ui_app.pads.pad[0].file, PAD_NAME_MAX, "demo0");
     shift_menu();
@@ -584,13 +677,18 @@ TEST(pads_edit_trims_old_versions_and_deletes_their_files) {
     const int removed = ui_stub_removed;
     for (int k = 0; k < 10; k++) { ui_app.ui.pad_row = 4; ev_tap(CTL_JOY_SW); ev_idle(3); }
     CHECK_STR(ui_app.pads.pad[0].file, "demo0~10");
-    CHECK_EQ(ui_app.history.n, HISTORY_KEEP);                            // the last 8 of 10
-    CHECK_EQ(ui_stub_removed, removed + 2);                              // ~1 and ~2: their files deleted
-    CHECK_STR(ui_stub_removed_last, STORAGE_DIR_SAMPLES "/demo0~2.smp");
-    audio_sample_info_t in;
-    bool listed = false;
-    for (int i = 0; i < audio_sample_count(); i++) if (audio_sample_info(i, &in) && !strcmp(in.name, "demo0~1")) listed = true;
-    CHECK(!listed);                                                      // and gone from the library's lists
+    CHECK_EQ(ui_app.history.n, 10);                                     // every one of them (ADR-068)
+    CHECK_EQ(ui_stub_removed, removed);
+    while (history_room(&ui_app.history)) {                               // the table filled by hand: stub renders are slow
+        char n[HISTORY_NAME];
+        history_new_name(&ui_app.history, "demo0", n);
+        CHECK(history_add(&ui_app.history, n, "demo0", "Gain"));
+    }
+    const int renders = ui_stub_renders;
+    ui_app.ui.pad_row = 4; ev_tap(CTL_JOY_SW); ev_idle(3);
+    CHECK_EQ(ui_stub_renders, renders);                                  // refused, and said so
+    CHECK_STR(ui_app.pads.pad[0].file, "demo0~10");
+    CHECK(popup_info_showing(&ui_app.popup));
 }
 
 TEST(pads_grid_chop_pads_the_sample_to_whole_grid_units) {
@@ -757,8 +855,10 @@ TEST(pads_edit_crop_and_undo_puts_the_trim_points_back) {
     ev_turn(CTL_ENC_B, 1);                                               // Ver wraps to the original: two steps up the chain
     CHECK_STR(p->file, "demo0");
     CHECK(p->start == 10000 && p->end == 40000 && p->lstart == 20000);
-    history_t h;                                                         // and the card remembers them
-    CHECK(history_load(&h) && h.n == 2);
+    static history_t h;                                                  // and the card remembers them
+    history_init(&h);
+    history_open(&h, "demo0");
+    CHECK_EQ(h.n, 2);
     CHECK(h.v[0].ptrim[0] == 10000 && h.v[0].ptrim[1] == 40000 && h.v[0].ctrim[2] == 10000);
     CHECK_STR(h.v[1].what, "Stretch 200%");
 }

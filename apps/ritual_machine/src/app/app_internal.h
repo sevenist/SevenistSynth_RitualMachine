@@ -119,6 +119,7 @@ void app_browse_poll(app_t *app, uint32_t now);                     // every ste
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop);
 void app_render_poll(app_t *app, uint32_t now);
+void app_history_sync(app_t *app);                                  // the history of the sample on the EDIT page
 
 /* ---------------- app_import.c ---------------- */
 

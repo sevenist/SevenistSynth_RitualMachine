@@ -139,7 +139,7 @@ typedef struct {
     int8_t         sseq_pos_seen;
     rack_t         rack;
     pads_t         pads;        // the Pads section's 64 pads (pads.cfg)
-    history_t      history;     // the versions of the library's samples (history.cfg next to them)
+    history_t      history;     // the versions of one library sample, the one being edited (<name>.hist next to it)
     pad_render_t   render;
     pad_capture_t  capture;
     app_import_t   import;

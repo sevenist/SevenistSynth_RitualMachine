@@ -1941,7 +1941,7 @@ samples (8 to 15 s seen on a first visit). Nothing of this is built. The synth's
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 
-### ADR-068: Old sample versions are cleaned up by hand, never automatically (user choice of 2026-12-20; not built)
+### ADR-068: Old sample versions are cleaned up by hand, never automatically (user choice of 2026-12-20; the deletion stopped, Clean up not built)
 
 **Context.** ADR-041 decision 37 trims on each edit: the original, every version a pad uses and the last 8 are kept, the others deleted.
 "Used" is the pads of the one kit (`app_render.c`). With several songs (ADR-067), saved sounds with a Sampler, and the EDIT page opened
@@ -1958,6 +1958,11 @@ of today goes on and can delete a version a saved sound uses.
 The trimming is also what keeps the history small: `HISTORY_MAX` is 32 versions, `history.cfg` is written whole into 4 KB
 (`STORAGE_FILE_MAX`), and `history_add` returns false when full, which `app_render.c` ignores. Removing the deletion alone would leave
 later versions without Undo: the history needs more room with it.
+
+**Built** (2026-12-20): nothing is deleted; the history is one file a sample (`<name>.hist` next to it), one sample's read at a time, so
+there is no limit across samples. `history.cfg` is still read for a sample that has no file of its own. **Chosen by me, to confirm**: 32
+versions a sample (64 would have taken 4.5 KB more internal RAM; the same in PSRAM left the sample browser 12 bytes short of its block);
+a full sample's Apply says "Version history is full" until Clean up frees room.
 
 ### ADR-069: Chords are a step entry, Classic is a sequencer type of its own (user choices of 2026-12-20; not built)
 

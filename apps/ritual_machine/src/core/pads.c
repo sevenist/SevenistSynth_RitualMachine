@@ -407,7 +407,7 @@ static void parse_pad(pad_t *p, const char *s) {
         char key[16];
         int used = 0;
         while (*s == ' ' || *s == '\t') s++;
-        if (sscanf(s, "%15s%n", key, &used) != 1) return;
+        if (!*s || *s == '\n' || *s == '\r' || sscanf(s, "%15s%n", key, &used) != 1) return;    // the line's end (%s would read on into the next one)
         s += used;
         while (*s == ' ' || *s == '\t') s++;
         if (!strcmp(key, "file")) {                                  // the rest of the line
@@ -420,7 +420,7 @@ static void parse_pad(pad_t *p, const char *s) {
             return;
         }
         char val[16];
-        if (sscanf(s, "%15s%n", val, &used) != 1) return;
+        if (!*s || *s == '\n' || *s == '\r' || sscanf(s, "%15s%n", val, &used) != 1) return;
         s += used;
         const int v = atoi(val);
         if (!strcmp(key, "mode")) { for (int m = 0; m < PAD_MODE_COUNT; m++) if (!strcmp(val, mode_toks[m])) p->mode = (uint8_t)m; }

@@ -83,10 +83,10 @@ void app_check_sd(app_t *app) {
     app->lib_dirty = true;
     app->rec_next = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
+    history_close(&app->history);                                          // (another card, or none: read again when asked for)
     if (audio_sd_state() != SD_NONE) {
         app_engines_card(app);                                          // the sounds of the other engines
         persist_card(&app->keep, audio_millis());
-        history_load(&app->history);
     }
     app_import_card(app);
     if (in_pads(app)) audio_pads_build(&app->pads, &app->rack);         // the samples are looked up again by name

@@ -65,7 +65,7 @@ void app_init(app_t *app, u8g2_t *display) {
     app->ui.pattern = &app->seq;
     app->ui.pbank = &app->pbank;
     pads_ui_init(&app->ui);                 // no chop yet, the EDIT page's amounts
-    history_load(&app->history);
+    history_init(&app->history);            // (empty: a sample's is read when its EDIT page is on show)
     app->ui.history = &app->history;
     memset(&app->render, 0, sizeof app->render);
     memset(&app->import, 0, sizeof app->import);
@@ -284,6 +284,7 @@ bool app_step(app_t *app, input_event_t e) {
     start_poll(app, now);
     app_import_poll(app);
     app_pads_poll(app, now);
+    app_history_sync(app);
 
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack) || synth_ui_on_mods_tab(&app->ui, &app->rack);
     if (app->menu_open && !keys_tab && keymap_dirty() && !keymap_save())       // the KEYS / MODIFIERS tab was left: the layouts go to the card

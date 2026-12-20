@@ -8,9 +8,9 @@ are the ADRs.
 
 ## Session todo (updated 2026-12-20)
 
-**Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Nothing of
-it is built.** Next for Claude: **step 1**. Step 0 is the user's (build, flash, try the new navigation; the last commits' firmware was
-not built). Work is on branch `nav-sections`, not merged into `main`: ask where new work goes.
+**Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
+only step 1 is built.** Next for Claude: **step 2**. Step 0 is the user's (try the new navigation). Work is on branch
+`nav-sections`, not merged into `main`.
 
 ### Next
 
@@ -26,11 +26,12 @@ not built). Work is on branch `nav-sections`, not merged into `main`: ask where 
 
 The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure.
 
-- [ ] **0. S: the new navigation tried on the board**, and the free PSRAM noted (from: user).
-- [ ] **1. M: no more automatic deletion of sample versions** (ADR-068). Until then an edit can delete a version a saved sound uses.
-  Where: `render_adopt` (`app/app_render.c`: `history_trim`, then `storage_remove`), `core/history.[ch]`, `tests/ui/test_pads.c` (expects
-  the last 8). Needs more history room too: 32 versions max, `history.cfg` whole in 4 KB, a full history refused without a word.
-  Clean up itself is step 4.
+- [ ] **0. S: the new navigation tried on the board** (from: user). The free PSRAM, measured 2026-12-20 on HWV2 after a start, synth
+  section: 47 224 bytes, largest block 44 020.
+- [x] **1. M: no more automatic deletion of sample versions** (ADR-068; 2026-12-20; 434 UI, 205 engine tests; on HWV2: 10 edits of a
+  scratch sample, all kept, Undo after a restart). One `<name>.hist` a sample, 32 versions (my choice, to confirm). Found and fixed on
+  the way: Undo / Redo / Ver only reached loaded samples; a `pads.cfg` line without a sample took the next pad's at a start. Clean up
+  itself is step 4.
 - [ ] **2. M: the new pads pattern format**, changed once: 16 patterns, a chain of 64 entries with repeats and muted pads, a pitch on each
   hit (ADR-067, 072). Play from the selected entry, stop at the end, loop an entry or a range; a mute by hand lasts until the next entry.
 - [ ] **3. M: pads pattern tools** (from: user): Copy, Paste, Clear, Shift, Double, Undo, on one pad's track or the whole pattern; a Tools

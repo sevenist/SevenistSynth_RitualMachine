@@ -65,6 +65,11 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
             return;
         }
     }
+    history_open(&app->history, p->file);
+    if (!history_room(&app->history)) {                                      // (nothing is deleted by itself, ADR-068)
+        popup_info(&app->popup, "EDIT", "Version history is full", 0, audio_millis(), POPUP_INFO_MS);
+        return;
+    }
     char root[HISTORY_NAME];
     history_root(&app->history, p->file, root);
     history_new_name(&app->history, root, r->name);
@@ -86,7 +91,14 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
     app->dirty = true;
 }
 
-// The new file is in the library: the pad takes it, the history records it and trims the old versions (their files deleted).
+// The history the EDIT page shows is the pad's sample's: one sample's is held at a time (core/history.h).
+void app_history_sync(app_t *app) {
+    if (!in_pads(app) || !app->ui.pad_edit || app->ui.pad_page != 3) return;
+    const char *file = app->pads.pad[pads_ui_pad(&app->ui)].file;
+    if (file[0]) history_open(&app->history, file);
+}
+
+// The new file is in the library: the pad takes it and the history records it.
 static void render_adopt(app_t *app) {
     pad_render_t *r = &app->render;
     pad_t *p = &app->pads.pad[r->pad];
@@ -108,20 +120,9 @@ static void render_adopt(app_t *app) {
         if (p->end) p->end = (uint32_t)((p->end * f + was / 2) / was);
     }
     const uint32_t after[3] = {p->start, p->end, p->lstart};
+    history_open(&app->history, r->parent);                                  // (the page may be on another pad's by now)
     history_add(&app->history, r->name, r->parent, r->what);
     history_set_trim(&app->history, r->name, before, after);
-    const char *used[PAD_COUNT];
-    for (int k = 0; k < PAD_COUNT; k++) used[k] = app->pads.pad[k].file;
-    char root[HISTORY_NAME], gone[HISTORY_MAX][HISTORY_NAME];
-    history_root(&app->history, r->name, root);
-    const int n = history_trim(&app->history, root, used, PAD_COUNT, gone, HISTORY_MAX);
-    for (int i = 0; i < n; i++) {
-        char path[64];
-        snprintf(path, sizeof path, STORAGE_DIR_SAMPLES "/%s.smp", gone[i]);
-        storage_remove(path);
-        const int idx = app_lib_index(gone[i]);
-        if (idx >= 0) app_lib_drop(app, idx);
-    }
     history_save(&app->history);
     audio_render_done();
     r->stage = 0;

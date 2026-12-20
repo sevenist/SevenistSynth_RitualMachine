@@ -486,8 +486,9 @@ static void ed_apply(const ui_ctx_t *c) {
 }
 
 // The versions of the pad's sample: Ver steps through them (the root first, then by age), Undo = the parent, Redo = the newest child.
+// A version need not be in the catalog (it holds the files in use): the app reads it once the pad names it.
 static void set_version(const ui_ctx_t *c, const char *name) {
-    if (!name[0] || file_index(name) < 0) return;
+    if (!name[0]) return;
     pad_t *p = cur_pad(c);
     uint32_t t[3] = {0, 0, 0};                                            // the trim points go with the version (history.h)
     if (c->ui->history) history_trim_for(c->ui->history, p->file, name, t);
@@ -499,26 +500,25 @@ static bool ed_ver_adjust(const ui_ctx_t *c, int dir) {
     const history_t *h = c->ui->history;
     pad_t *p = cur_pad(c);
     if (!h || !p->file[0]) return false;
-    char root[HISTORY_NAME], vers[HISTORY_MAX + 1][HISTORY_NAME];
+    char root[HISTORY_NAME];
+    const char *vers[HISTORY_MAX + 1];
     history_root(h, p->file, root);
     const int n = history_versions(h, root, vers, HISTORY_MAX + 1);
     int at = 0;
     for (int i = 0; i < n; i++) if (!strcmp(vers[i], p->file)) at = i;
-    for (int k = 1; k < n; k++) {                                         // the next one still in the library
-        const int i = (at + n + (dir > 0 ? k : -k)) % n;
-        if (file_index(vers[i]) >= 0) { set_version(c, vers[i]); return true; }
-    }
-    return false;
+    if (n < 2) return false;
+    set_version(c, vers[(at + (dir > 0 ? 1 : n - 1)) % n]);
+    return true;
 }
 static void ed_undo(const ui_ctx_t *c) {
     char to[HISTORY_NAME] = "";
     if (c->ui->history) history_parent(c->ui->history, cur_pad(c)->file, to);
-    if (to[0] && file_index(to) >= 0) { set_version(c, to); c->ui->pad_render_req = false; c->ui->pad_ver_changed = true; }
+    if (to[0]) { set_version(c, to); c->ui->pad_render_req = false; c->ui->pad_ver_changed = true; }
 }
 static void ed_redo(const ui_ctx_t *c) {
     char to[HISTORY_NAME] = "";
     if (c->ui->history) history_newest_child(c->ui->history, cur_pad(c)->file, to);
-    if (to[0] && file_index(to) >= 0) { set_version(c, to); c->ui->pad_ver_changed = true; }
+    if (to[0]) { set_version(c, to); c->ui->pad_ver_changed = true; }
 }
 
 static const el_def_t edit_elements[] = {

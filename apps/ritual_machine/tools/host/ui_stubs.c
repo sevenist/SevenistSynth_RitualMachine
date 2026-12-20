@@ -74,18 +74,25 @@ int audio_sample_request(const char *name) {
     stub_asked[0] = 0;
     return audio_sample_use(name);
 }
-static audio_dir_entry_t stub_dir[4 + STUB_EXTRA];
+static audio_dir_entry_t stub_dir[128];
 static int stub_dir_n;
 static void stub_dir_add(const char *name, int dir) {
     snprintf(stub_dir[stub_dir_n].name, sizeof stub_dir[0].name, "%s", name);
     stub_dir[stub_dir_n++].dir = (uint8_t)dir;
 }
 static int stub_presets_open(const char *dir);                         // (below, with the RAM card)
-static int stub_songs_open(void);
+static int stub_below(const char *dir, bool folders_only, const char *versions);
 int audio_dir_open(const char *dir) {
     stub_dir_n = 0;
+    if (dir && dir[0] == '!') dir++;                                       // (nothing is ever left out here)
     if (dir && dir[0] == ':') return stub_presets_open(dir + 1);
-    if (dir && dir[0] == '+') return stub_songs_open();
+    if (dir && dir[0] == '+') return stub_below("system/songs", true, NULL);
+    if (dir && dir[0] == '^') return stub_below(dir + 1, false, NULL);
+    if (dir && dir[0] == '~') {
+        char lib[96];
+        snprintf(lib, sizeof lib, dir[1] ? "system/samples/%s" : "system/samples", dir + 1);
+        return stub_below(lib, false, "~");
+    }
     if (dir && !strcmp(dir, "kit")) { stub_dir_add("hat", 0); stub_dir_add("snare", 0); stub_dir_add("tom", 0); return stub_dir_n; }
     if (dir && dir[0]) return -1;
     stub_dir_add("kit", 1); stub_dir_add("demo0", 0); stub_dir_add("demo1", 0); stub_dir_add("demo2", 0);
@@ -300,20 +307,29 @@ int power_battery_mv(void) { return ui_stub_battery < 0 ? 0 : 6000 + 24 * ui_stu
 static struct { char name[64]; char data[STORAGE_FILE_MAX]; int len; } ramcard[RAMCARD_FILES];
 static bool ramcard_on;
 void ui_stub_ramcard(bool on) { ramcard_on = on; if (!on) memset(ramcard, 0, sizeof ramcard); }
-// The songs' folder ('+'): the folders the RAM card holds below system/songs, in the order they were written.
-static int stub_songs_open(void) {
-    static const char pre[] = "system/songs/";
+// What the RAM card holds right below `dir` ("" = its root): folders, and files with their whole names. versions: the library's
+// version files alone ("x~1.smp", listed as "x~1"). -1: no card, or nothing there.
+static int stub_below(const char *dir, bool folders_only, const char *versions) {
+    char pre[96];
     if (!ramcard_on) return -1;
+    const int pl = snprintf(pre, sizeof pre, dir[0] ? "%s/" : "%s", dir);
     for (int i = 0; i < RAMCARD_FILES && stub_dir_n < (int)(sizeof stub_dir / sizeof stub_dir[0]); i++) {
-        const char *rest = ramcard[i].name + sizeof pre - 1, *slash;
+        const char *rest = ramcard[i].name + pl, *slash;
         char e[AUDIO_NAME_MAX];
-        if (!ramcard[i].name[0] || strncmp(ramcard[i].name, pre, sizeof pre - 1) || !(slash = strchr(rest, '/'))) continue;
-        snprintf(e, sizeof e, "%.*s", (int)(slash - rest), rest);
+        if (!ramcard[i].name[0] || strncmp(ramcard[i].name, pre, (size_t)pl)) continue;
+        slash = strchr(rest, '/');
+        if (!slash && folders_only) continue;
+        snprintf(e, sizeof e, "%.*s", slash ? (int)(slash - rest) : (int)strlen(rest), rest);
+        if (!slash && versions) {
+            char *dot = strrchr(e, '.');
+            if (!dot || strcmp(dot, ".smp") || !strchr(e, '~')) continue;
+            *dot = 0;
+        }
         bool seen = false;
         for (int k = 0; k < stub_dir_n; k++) seen |= !strcmp(stub_dir[k].name, e);
-        if (!seen) stub_dir_add(e, 1);
+        if (!seen) stub_dir_add(e, slash != NULL);
     }
-    return stub_dir_n ? stub_dir_n : -1;
+    return stub_dir_n || (versions && ramcard_on) ? stub_dir_n : -1;
 }
 // A folder of the presets (audio_dir_open with a ':'): the sub-folders and *.preset files the RAM card holds below presets/<dir>,
 // folders first, in the order they were written.

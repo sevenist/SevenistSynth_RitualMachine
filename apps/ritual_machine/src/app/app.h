@@ -202,6 +202,7 @@ typedef struct {
     persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
     persist_item_t keep_item[KEEP_COUNT];
     // The sound's working state and the presets (app_preset.c, core/patch.h)
+    uint8_t        clean_pending;           // Clean up looks in so many steps (app_clean.c)
     char           song[PAD_NAME_MAX];     // the loaded song's folder below system/songs, "" = the first (app_songs.c)
     char           preset[PAD_NAME_MAX];   // the preset the sound was loaded from or saved to last (its path below presets/), "" = none
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since

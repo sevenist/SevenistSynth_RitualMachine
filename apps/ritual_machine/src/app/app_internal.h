@@ -169,6 +169,11 @@ void app_sseq_unwritten(app_t *app);
 void app_songs_init(app_t *app);                                    // app_init, before anything of a song is read: the first
 void app_songs_open(app_t *app);                                    // the SONGS list: load one, a new one, the loaded one under a new name
 const char *app_song_name(const app_t *app);
+bool app_song_leave_ready(app_t *app);                              // the Pads stopped and everything on the card; false: said why
+
+// app_clean.c: Clean up (ADR-068), the old sample versions nothing uses.
+void app_clean_start(app_t *app);                                   // looks (at the next steps), then asks
+void app_clean_poll(app_t *app);
 void app_song_path(const app_t *app, const char *file, char *out, int n);
 extern char app_pads_path[], app_fx_path[], app_tempo_path[];       // the loaded song's pads.cfg, padsfx.cfg, tempo.cfg
 extern const persist_def_t app_song_keep;                           // KEEP_SONG: song.cfg, which one is loaded

@@ -60,6 +60,21 @@ bool history_add(history_t *h, const char *name, const char *parent, const char 
     return true;
 }
 
+bool history_remove(history_t *h, const char *name) {
+    int at = 0;
+    while (at < h->n && strcmp(h->v[at].name, name)) at++;
+    if (at == h->n) return false;
+    const hist_ver_t gone = h->v[at];
+    for (int i = 0; i < h->n; i++) {
+        if (strcmp(h->v[i].parent, gone.name)) continue;
+        memcpy(h->v[i].parent, gone.parent, sizeof h->v[i].parent);
+        memcpy(h->v[i].ptrim, gone.ptrim, sizeof h->v[i].ptrim);             // (the pad's trim on that parent)
+    }
+    memmove(&h->v[at], &h->v[at + 1], (size_t)(h->n - at - 1) * sizeof h->v[0]);
+    h->n--;
+    return true;
+}
+
 void history_set_trim(history_t *h, const char *name, const uint32_t ptrim[3], const uint32_t ctrim[3]) {
     for (int i = 0; i < h->n; i++)
         if (!strcmp(h->v[i].name, name)) { memcpy(h->v[i].ptrim, ptrim, sizeof h->v[i].ptrim); memcpy(h->v[i].ctrim, ctrim, sizeof h->v[i].ctrim); }

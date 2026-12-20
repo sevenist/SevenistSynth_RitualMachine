@@ -86,6 +86,7 @@ static const uint8_t SONG_ITEMS[] = {KEEP_PADS, KEEP_PADS_FX, KEEP_PSEQ, KEEP_SS
 static bool leave(app_t *app) {
     app_save_now(app);
     if (!persist_save(&app->keep, KEEP_TEMPO, audio_millis())) return false;
+    if (!persist_save(&app->keep, KEEP_PADS, audio_millis())) return false;     // (a song that is not loaded always says its samples)
     for (int i = 0; i < SONG_ITEM_N; i++)
         if (persist_changed(&app->keep, SONG_ITEMS[i])) return false;
     return true;
@@ -127,7 +128,7 @@ static void say(app_t *app, const char *text) {
 }
 
 // Nothing may be on its way to a pad of the song that is left, and there must be a card. False: said why.
-static bool ready(app_t *app) {
+bool app_song_leave_ready(app_t *app) {
     if (audio_sd_state() == SD_NONE) { say(app, "No card"); return false; }
     if (app->capture.stage) { say(app, "Recording: stop it first"); return false; }
     if (app->render.stage) { say(app, "A sample is being made"); return false; }
@@ -146,7 +147,7 @@ static void said_song(app_t *app, const char *what) {
 
 static void open_song(app_t *app, const char *name) {
     if (!strcmp(name, app->song)) return;
-    if (!ready(app)) return;
+    if (!app_song_leave_ready(app)) return;
     name_set(app, name);
     empty(app);
     for (int i = 0; i < SONG_ITEM_N; i++) persist_load(&app->keep, SONG_ITEMS[i]);
@@ -166,7 +167,7 @@ static void free_name(char *out, int n) {
 // copy: the loaded song under a new name; not: an empty one.
 static void new_song(app_t *app, bool copy) {
     char name[AUDIO_NAME_MAX];
-    if (!ready(app)) return;
+    if (!app_song_leave_ready(app)) return;
     free_name(name, sizeof name);
     name_set(app, name);
     if (!copy) empty(app);
@@ -182,7 +183,7 @@ static void new_song(app_t *app, bool copy) {
 static bool song_label(void *ctx, int i, char *out, int n) {
     const app_t *app = (const app_t *)ctx;
     if (i < s_count) snprintf(out, (size_t)n, "%s%s", s_names[i][0] ? s_names[i] : SONG_FIRST, strcmp(s_names[i], app->song) ? "" : " *");
-    else snprintf(out, (size_t)n, "%s", i == s_count ? "New song" : "Save as new");
+    else snprintf(out, (size_t)n, "%s", i == s_count ? "New song" : i == s_count + 1 ? "Save as new" : "Clean up");
     return false;
 }
 
@@ -191,7 +192,8 @@ static void on_song(void *ctx, int i) {
     app->dirty = true;
     if (i < 0) return;
     if (i < s_count) open_song(app, s_names[i]);
-    else new_song(app, i > s_count);
+    else if (i < s_count + 2) new_song(app, i > s_count);
+    else app_clean_start(app);
 }
 
 // The first song, then the folders of system/songs.
@@ -217,6 +219,6 @@ void app_songs_open(app_t *app) {
     list_songs();
     int at = 0;
     for (int i = 0; i < s_count; i++) if (!strcmp(s_names[i], app->song)) at = i;
-    popup_choose_labels(&app->popup, "SONGS", s_count + 2, at, song_label, on_song, app);
+    popup_choose_labels(&app->popup, "SONGS", s_count + 3, at, song_label, on_song, app);
     app->dirty = true;
 }

@@ -53,6 +53,8 @@ void history_new_name(const history_t *h, const char *root, char *out);
 // False when the history is full, holds that name already, or is another stem's (one with no stem takes the name's).
 bool history_add(history_t *h, const char *name, const char *parent, const char *what);
 void history_set_trim(history_t *h, const char *name, const uint32_t ptrim[3], const uint32_t ctrim[3]);
+// A version whose file is gone leaves the history: its children hang on its parent. False: it was not in it.
+bool history_remove(history_t *h, const char *name);
 // The trim points for a pad that goes from version `from` to version `to`: what `to` had when the step away from it was made (`to` an
 // ancestor of `from`), else what `to` started with. False (and zeros = the whole file) when nothing is known: a root that is no ancestor.
 bool history_trim_for(const history_t *h, const char *from, const char *to, uint32_t out[3]);

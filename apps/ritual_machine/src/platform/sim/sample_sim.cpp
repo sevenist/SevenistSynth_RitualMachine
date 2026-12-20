@@ -137,31 +137,36 @@ int dir_open(const char *dir) {
     g_list.clear();
     if (g_dir.empty() && !find_dir()) return -1;
     std::error_code ec;
-    const bool presets = dir && dir[0] == ':';                                     // (core/audio.h: a folder of the presets, next to system/)
-    if (presets) dir++;
-    const bool songs = dir && dir[0] == '+';                                       // ... the songs' folder, next to the library
-    if (songs) dir++;
-    const fs::path root = presets ? fs::path(g_dir).parent_path().parent_path() / "presets"
-                        : songs ? fs::path(g_dir).parent_path() / "songs" : fs::path(g_dir);
-    const fs::path p = dir && dir[0] ? root / fs::path(dir) : root;
+    if (!dir) dir = "";
+    const bool strict = dir[0] == '!';                                      // (core/audio.h: nothing may be left out)
+    if (strict) dir++;
+    const bool presets = dir[0] == ':', songs = dir[0] == '+', versions = dir[0] == '~', any = dir[0] == '^';
+    if (presets || songs || versions || any) dir++;
+    const fs::path card = fs::path(g_dir).parent_path().parent_path();     // (g_dir: the card's system/samples)
+    const fs::path root = presets ? card / "presets" : songs ? card / "system" / "songs" : any ? card : fs::path(g_dir);
+    const fs::path p = dir[0] ? root / fs::path(dir) : root;
     if (!fs::is_directory(p, ec)) return -1;
+    bool left_out = false;
     for (const auto &e : fs::directory_iterator(p, ec)) {
         const std::string fn = e.path().filename().string();
         if (fn.empty() || fn[0] == '.') continue;
-        if (e.is_directory(ec)) { if (fn.size() < AUDIO_NAME_MAX) g_list.push_back({fn, lower(fn), true}); continue; }
-        if (presets) {
-            if (e.is_regular_file(ec) && fn.size() > 7 && lower(fn.substr(fn.size() - 7)) == ".preset" && fn.size() - 7 < AUDIO_NAME_MAX)
-                g_list.push_back({fn.substr(0, fn.size() - 7), lower(fn.substr(0, fn.size() - 7)), false});
-            continue;
+        const bool is_dir = e.is_directory(ec);
+        std::string name = fn;
+        if (!is_dir && !any) {
+            if (!e.is_regular_file(ec) || fn.size() < 5) continue;
+            const size_t dot = fn.find_last_of('.');
+            const std::string ext = dot == std::string::npos ? "" : lower(fn.substr(dot));
+            if (presets ? ext != ".preset" : ext != ".smp" && ext != ".wav" && ext != ".mp3") continue;
+            name = fn.substr(0, dot);
+            if (!presets && (name.find('~') != std::string::npos) != versions) continue;
         }
-        if (!e.is_regular_file(ec) || fn.size() < 5) continue;
-        const std::string ext = lower(fn.substr(fn.size() - 4)), stem = fn.substr(0, fn.size() - 4);
-        if ((ext != ".smp" && ext != ".wav" && ext != ".mp3") || stem.size() >= AUDIO_NAME_MAX || stem.find('~') != std::string::npos) continue;
-        g_list.push_back({stem, lower(stem), false});
+        if (name.size() >= AUDIO_NAME_MAX) { left_out = true; continue; }
+        g_list.push_back({name, lower(name), is_dir});
     }
     std::sort(g_list.begin(), g_list.end(), [](const DirEnt &a, const DirEnt &b) { return a.dir != b.dir ? a.dir : a.key < b.key; });
     g_list.erase(std::unique(g_list.begin(), g_list.end(), [](const DirEnt &a, const DirEnt &b) { return a.dir == b.dir && a.key == b.key; }),
                  g_list.end());                                                   // (a .wav next to its .smp: once)
+    if (strict && left_out) { g_list.clear(); return -1; }
     return static_cast<int>(g_list.size());
 }
 

@@ -198,6 +198,8 @@ int  audio_sample_request(const char *name);
 // 34 KB of PSRAM, which the sample jobs want) and must follow anything that adds a listed sample (a recording).
 // A `dir` that starts with ':' is a folder of the PRESETS instead (":" = the presets folder itself, ":Bass" = presets/Bass): its
 // sub-folders and its *.preset files (core/patch.h), listed the same way. "+" is the songs' folder (system/songs, app/app_songs.c).
+// For Clean up (app/app_clean.c): "~sub" lists the versions (name~n) of a library folder and its sub-folders; "^path" every file and
+// folder of a folder of the card ("^" the root), names whole; a leading "!" answers -1 when anything had to be left out of the list.
 typedef struct { char name[AUDIO_NAME_MAX]; uint8_t dir; } audio_dir_entry_t;
 int  audio_dir_open(const char *dir);
 int  audio_dir_read(int first, audio_dir_entry_t *out, int max);

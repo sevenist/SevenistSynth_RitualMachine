@@ -357,6 +357,10 @@ A note longer than a step rings over the following ones (16 held at most; the sa
 one and is read before them. **A new file of the Pads side must be a song's**: name it with `app_song_path`, give it a persist item in
 `SONG_ITEMS`, empty it in `empty()`. Tests: `apps/ritual_machine/tests/ui/test_songs.c`.
 
+**Clean up** (`app/app_clean.c`, ADR-068) deletes the versions no file names. **A new place that keeps a sample's name must be read
+there** (now: `system/config/*.cfg`, each song's `pads.cfg`, the presets, the pads and samplers in memory), with the name last on its
+line, or Clean up deletes what it uses. Tests: `apps/ritual_machine/tests/ui/test_clean.c`.
+
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20,
 ADR-067, 072): 16 patterns. A pattern is a list of hits (`pseq_hit_t`, 6 bytes of bit-fields: pad, step, level, chance, ratchet,
 length, pitch; `PSEQ_HITS` 160), edited in place in `app->pbank.pat[cur]` (bulk memory, `hal/hal_mem.h`). It plays in the engine's

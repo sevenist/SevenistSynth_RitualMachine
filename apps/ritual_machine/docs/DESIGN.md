@@ -1959,10 +1959,14 @@ song stays the files in `system/config`, so nothing moves on a card and it canno
 named "Song N", renamed on a computer (the machine has no text entry); a new song is empty and keeps the tempo; loading one stops what
 plays; there is no delete on the machine; the clipboard stays from one song to another, Undo does not.
 
+**Built** (2026-12-20): Clean up (ADR-068): the last entry of the SONGS list. **Chosen by me, to confirm:** it is in that list (the
+Setup menu's storage is the other place); a version counts as used when any file or the memory names it, ignoring case; if anything
+cannot be read in full, nothing is deleted; a deleted version's children hang on its parent in the history; 256 versions a run.
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 
-### ADR-068: Old sample versions are cleaned up by hand, never automatically (user choice of 2026-12-20; the deletion stopped, Clean up not built)
+### ADR-068: Old sample versions are cleaned up by hand, never automatically (user choice of 2026-12-20; built)
 
 **Context.** ADR-041 decision 37 trims on each edit: the original, every version a pad uses and the last 8 are kept, the others deleted.
 "Used" is the pads of the one kit (`app_render.c`). With several songs (ADR-067), saved sounds with a Sampler, and the EDIT page opened

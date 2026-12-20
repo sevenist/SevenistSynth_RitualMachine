@@ -129,10 +129,14 @@ int list_folder(const char *dir) {
         g_dir_ofs = reinterpret_cast<uint16_t *>(g_dir + kDirPool);
     }
     char path[sizeof SD_SAMPLE_DIR + AUDIO_NAME_MAX + 2];
-    const bool presets = dir[0] == ':';                                     // (core/audio.h: a folder of the presets, its *.preset files)
-    const bool songs = dir[0] == '+';                                       // ... the songs' folder
-    const char *const sub = presets || songs ? dir + 1 : dir;
-    const char *const root = presets ? SD_MOUNT_POINT "/presets" : songs ? SD_MOUNT_POINT "/system/songs" : SD_SAMPLE_DIR;
+    const bool strict = dir[0] == '!';                                      // (core/audio.h: nothing may be left out)
+    const char *const at = strict ? dir + 1 : dir;
+    const bool presets = at[0] == ':';                                      // a folder of the presets, its *.preset files
+    const bool songs = at[0] == '+';                                        // the songs' folder
+    const bool versions = at[0] == '~';                                     // the library's version files
+    const bool any = at[0] == '^';                                          // every file of a folder of the card
+    const char *const sub = presets || songs || versions || any ? at + 1 : at;
+    const char *const root = presets ? SD_MOUNT_POINT "/presets" : songs ? SD_MOUNT_POINT "/system/songs" : any ? SD_MOUNT_POINT : SD_SAMPLE_DIR;
     const char *const ext = presets ? ".preset" : ".smp";
     const size_t ext_len = strlen(ext);
     if (sub[0]) snprintf(path, sizeof path, "%s/%s", root, sub); else snprintf(path, sizeof path, "%s", root);
@@ -147,12 +151,12 @@ int list_folder(const char *dir) {
         size_t len = strlen(e->d_name);
         if (!len || e->d_name[0] == '.') continue;
         const bool is_dir = e->d_type == DT_DIR;
-        if (!is_dir) {                                                      // *.smp (or *.preset); no versions (name~n)
+        if (!is_dir && !any) {                                              // *.smp (or *.preset); versions (name~n) only when asked
             if (len <= ext_len || strcasecmp(e->d_name + len - ext_len, ext) != 0) continue;
             len -= ext_len;
-            if (!presets && memchr(e->d_name, '~', len)) continue;
+            if (!presets && (memchr(e->d_name, '~', len) != nullptr) != versions) continue;
         }
-        if (len >= AUDIO_NAME_MAX) continue;                                // (too long to be a library name)
+        if (len >= AUDIO_NAME_MAX) { left_out += strict; continue; }        // (too long to be a library name)
         if (n >= kDirMax || used + len + 2 > kDirPool) { left_out++; continue; }
         g_dir_ofs[n++] = static_cast<uint16_t>(used);
         g_dir[used++] = is_dir ? 1 : 0;
@@ -169,6 +173,7 @@ int list_folder(const char *dir) {
     Serial.printf("[SD] folder %s: %d entries of %d read in %u ms, sorted in %u ms, %u bytes of names", path, n, seen, (unsigned)(t1 - t0), (unsigned)(millis() - t1), (unsigned)used);
     if (left_out) Serial.printf(" (%d left out: the list is full)", left_out);
     Serial.println();
+    if (strict && left_out) { g_dir_valid = false; return -1; }
     return n;
 }
 

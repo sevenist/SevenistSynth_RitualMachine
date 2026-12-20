@@ -286,6 +286,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_pads_resolve(app);
     start_poll(app, now);
     app_import_poll(app);
+    app_clean_poll(app);
     app_pads_poll(app, now);
     app_history_sync(app);
 

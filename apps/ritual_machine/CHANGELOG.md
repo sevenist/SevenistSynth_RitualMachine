@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: Clean up, for old sample versions
+
+- **STEPS' cog > Songs > Clean up** deletes the old versions (`name~n`) that no song and no saved sound uses. It says how many and asks
+  first; originals always stay. Their Undo steps in the sample editor go with them.
+- It saves everything first, and deletes nothing if it cannot read the whole card. 256 versions a run.
+- Checked by the UI tests and on HWV2 (one scratch version deleted, its sibling kept).
+- **For developers**: `app/app_clean.c`, `history_remove`; `audio_dir_open` lists versions (`~`), any folder (`^`) and can refuse a
+  partial list (`!`).
+
 ## 2026-12-20: songs saved by name
 
 - **More than one song.** STEPS' cog > **Songs**: the songs on the card (the loaded one marked `*`), **New song**, **Save as new**. A

@@ -2234,3 +2234,22 @@ page of PADS 2 goes to the pads' grid; PADS 2's 16 keys have the layouts PLAY an
 GLOBAL, a setup tab, counts as SYNTH 2 and wears its badge; the section colours: SYNTH green, SYNTH 2 amber, PADS blue, PADS 2 red.
 **Not built:** PADS 2's PUNCH, GLOBAL and JOY screens (the checks above come first), SYNTH 2's F4, the steps layout's pages on SYNTH's
 16 keys (they follow the cursor), and the F KEYS editor's text for the new targets is as short as the old ones (SSET, GLOB).
+
+**Checked** (2026-12-20, by reading the code; nothing built): the joystick as an XY pad on the pads engine. It does not work there today, and
+needs no engine work.
+- *Blocked in three places:* `joy_update` (app_input.c) and `ACT_JOY_MODE` (app_actions.c) and the held push that binds a value (`push_down`)
+  all test `!in_pads`. In the pads the stick navigates, and Shift + push does nothing.
+- *The targets are the synth's:* `target_ctx` / `target_drv` (ui_input.c) resolve only the sound's kinds (module, global, seq, cfg, FM,
+  macro). The kit's kinds (`QP_KIND_PAD`, `PSEQ`, `PFX`, pages.h) fit the same `ctl_target_t` and already have a get and a set in
+  `scr_qpage.c` (`qp_norm`, `qp_set`, static) that handle a pad's stepped values, an FX value and a pattern field.
+- *The engine takes them live:* a pad value is `audio_pad_set` (cheap), an FX value `audio_pads_fx` (values live, only a new shape reloads
+  the graph), a pattern field is read by the app's step. That is what K1..K4 on a kit page do on every turn, so the stick costs the same.
+- *Binding exists in part:* `pads_ui_target_at_cursor` gives the value under the cursor on the pad editor's PLAY and TONE, an FX module's
+  values and the pattern's settings (what Mod + push adds to a page). The JOY screen's names come from `synth_ui_target_describe`, which
+  has no kit branch.
+- *Work:* a kit branch in `target_ctx` / `target_drv` / the describe (export `qp_norm`, `qp_set`), the app applying the flags
+  (`app_pad_changed`, `app_fx_changed`) after a stick move, lifting the three `!in_pads` tests, the JOY screen over the pads (the synth's
+  tabs already open over them), and a place for the kit's bindings: `ui->joy[]` is saved in the sound's patch file (`patch.c`), so a kit
+  needs its own two and a line in pads.cfg or the song, or the section change would overwrite one set with the other.
+- *Decisions for the user:* separate kit bindings (recommended); whether Steps may be bound (the stick would change the pattern's length
+  live; I would leave it out); stepped values (Mode, Rate, Dir) walk step by step under the stick.

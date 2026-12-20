@@ -213,6 +213,7 @@ PadBlob pad_blob(int idx, const pad_t &p) {
     b.mode = p.mode == PAD_GATE ? PADM_GATE : p.mode == PAD_TOGGLE ? PADM_TOGGLE : PADM_ONESHOT;
     b.loop = p.loop == PAD_LOOP_FILE ? 2 : p.loop == PAD_LOOP_TRIM ? 1 : 0;
     b.choke = p.choke;
+    b.poly = p.poly;
     b.grid = static_cast<uint8_t>(pad_grid_beats(p.grid));
     if (f >= 0 && s.bank_on && !s.cat()[f].pending && p.sync && p.loop != PAD_LOOP_OFF && b.lstart > b.start) {
         b.sync = 1;                                                             // the anchor: the loop start, reached after the pre-roll
@@ -816,6 +817,15 @@ static void pad_event(int idx, int pad) {
 void engine_synth_pad_push(int pad)    { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_PUSH, pad); }
 void engine_synth_pad_release(int pad) { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_RELEASE, pad); }
 void engine_synth_pads_stop(void)      { pad_event(PADS_STOP, 0); }
+
+// A note played across keys (chromatic mode): the pad `semitones` over its tune, or that note let go.
+void engine_synth_pad_note(int pad, int semitones, bool on) {
+    if (!ready() || !s_synth.pads_mode || pad < 0 || pad >= PAD_COUNT) return;
+    const PadSeqEvent e{static_cast<uint8_t>(pad), 15, static_cast<uint8_t>(on ? PADSEQ_NOTE : PADSEQ_NOTE_OFF),
+                        static_cast<int8_t>(semitones < -127 ? -127 : semitones > 127 ? 127 : semitones)};
+    std::lock_guard<std::mutex> lk(s_synth.mx);
+    s_synth.eng.set_blob(RP_PADS, &e, sizeof e);
+}
 
 // The sample browser's preview: the catalog's sample `index` once, on its own (Engine::preview: after the master, in either section);
 // its bank slot loaded first if it has none (its head, the rest streams). index < 0: stop.

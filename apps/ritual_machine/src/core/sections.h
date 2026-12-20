@@ -34,7 +34,8 @@ enum { SEC_PLAIN, SEC_SHIFT, SEC_MOD, SEC_LAYERS };
 #define SEC_SLOTS (SEC_FKEYS + 1)
 #define SEC_KEYS  (SEC_SLOTS * SEC_LAYERS)
 
-enum { LAY_PLAY, LAY_STEPS, LAY_COUNT };     // the section's playing keys; 16 steps of its sequencer
+// The section's playing keys; 16 steps of its sequencer; Pads only: the selected pad played across the keys (chromatic mode, ADR-072).
+enum { LAY_PLAY, LAY_STEPS, LAY_CHROMA, LAY_COUNT };
 
 typedef struct {
     uint8_t global[SEC_KEYS];                // sec_target_t, [layer * SEC_SLOTS + slot]
@@ -54,7 +55,7 @@ const char  *sections_target_name(sec_target_t t);                              
 // stays).
 int         sections_layout_step(const sec_map_t *m, sec_t s, int cur, int dir);
 bool        sections_layout_toggle(sec_map_t *m, sec_t s, int lay);
-const char *sections_layout_name(sec_t s, int lay);                                // "NOTES", "PADS", "STEPS"
+const char *sections_layout_name(sec_t s, int lay);                                // "NOTES", "PADS", "STEPS", "CHROMA"
 
 // sections.cfg: what differs from the factory map. from_text: false when it is not such a text (nothing is changed); lines that are not
 // understood are skipped.

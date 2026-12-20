@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 to 4 are built.** Next for Claude: **step 5**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 5 are built.** Next for Claude: **step 6**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -44,7 +44,9 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
 - [x] **4. M: songs saved by name, and Clean up** (ADR-067, 068; 2026-12-20; 449 UI tests): STEPS' cog > Songs (New, Save as, Clean up);
   today's files are Song 1, others in `system/songs/`. On HWV2: a test song made, there after a restart, removed; Clean up read the card
   and deleted one scratch version. To try by hand (from: user): is the list in the right place; songs with sounding pads.
-- [ ] **5. M: chromatic mode** (ADR-072): a fourth Pads layout, mono or poly a pad, recorded with its pitch.
+- [x] **5. M: chromatic mode** (ADR-072; 2026-12-20; 455 UI, 207 engine tests): the Pads' CHROMA layout, Poly as a pad setting, recorded
+  with its pitch. On HWV2: pitches of a test tone measured (+3, +10 semitones), the screen and the Poly row from screenshots. **Not
+  heard.** To try by hand (from: user): the scale's lowest key with a root other than C, mono without return to a held key.
 - [ ] **6. M: the synth as the sample maker** (ADR-067): record what is played by hand (now, at a sound, 1 to 8 bars); the pad editor's
   EDIT page from the Sampler's file row.
 - [ ] **7. L: the backtrack** (ADR-067): capture the song (one pass of the chain); a Sampler play mode that follows the clock, tied to

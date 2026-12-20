@@ -361,6 +361,10 @@ one and is read before them. **A new file of the Pads side must be a song's**: n
 there** (now: `system/config/*.cfg`, each song's `pads.cfg`, the presets, the pads and samplers in memory), with the name last on its
 line, or Clean up deletes what it uses. Tests: `apps/ritual_machine/tests/ui/test_clean.c`.
 
+**Chromatic mode** (`app_pads_chroma*` in `app/app_pads.c`, ADR-072): the layout `LAY_CHROMA` of the 16 keys. The engine gets
+`audio_pad_note(pad, semitones, on)`, not a push: a release finds its voice by the pitch. `app->in.pad_note[ctl]` remembers what a key
+holds, so its release is right after a change of octave, bank or layout.
+
 **The Pads section's sequencer** (`core/pad_seq.h`, `app/app_pseq.c`, the STEPS screen of `scr_pads.c`; ADR-042 decisions 16-20,
 ADR-067, 072): 16 patterns. A pattern is a list of hits (`pseq_hit_t`, 6 bytes of bit-fields: pad, step, level, chance, ratchet,
 length, pitch; `PSEQ_HITS` 160), edited in place in `app->pbank.pat[cur]` (bulk memory, `hal/hal_mem.h`). It plays in the engine's

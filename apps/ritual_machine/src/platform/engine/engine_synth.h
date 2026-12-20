@@ -96,6 +96,7 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack);   // the pads
 void engine_synth_pad_push(int pad);
 void engine_synth_pad_release(int pad);
 void engine_synth_pads_stop(void);
+void engine_synth_pad_note(int pad, int semitones, bool on);
 void engine_synth_preview(int index);    // audio_preview
 uint64_t engine_synth_pads_playing(void);           // bit i = pad i sounds
 int32_t  engine_synth_pad_position(int pad);         // where a pad's sound is in its file (frames), -1 when it does not sound

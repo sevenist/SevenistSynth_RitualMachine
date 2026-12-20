@@ -157,6 +157,12 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
             }
             const key_fn_t f = key_fn_now(app, ctl, base);
             const int role = led_role_of(f);
+            if (f.act == ACT_PAD && app_pads_chroma(app) && !app->in.shift && !app->in.mod) {      // chromatic mode: the keys' notes
+                const int semis = app_pads_chroma_semis(app, f.arg & 15);
+                if (semis == CHROMA_NONE || pad_empty(&app->pads.pad[pads_ui_pad(&app->ui)])) controls_led(ctl, (led_color_t){0, 0, 0});
+                else controls_led(ctl, led_role_rgb(led_role_of((key_fn_t){ACT_NOTE, (int8_t)semis}), app->in.pad_note[ctl] != 0));
+                continue;
+            }
             if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat && !pads_ui_song_shown(&app->ui)) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;

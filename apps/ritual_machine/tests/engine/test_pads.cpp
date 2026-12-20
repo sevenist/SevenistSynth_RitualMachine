@@ -142,6 +142,42 @@ TEST(pads_gate_stops_on_release_and_toggle_on_the_next_push) {
     CHECK(engine_synth_pads_playing() == 0u);
 }
 
+TEST(pads_live_notes_are_mono_by_default_and_overlap_on_a_poly_pad) {
+    PadsApp a;
+    a.add("long", sine(440.0, 4.0));
+    pad_t &p = a.pad(0, "long");
+    p.mode = PAD_GATE; p.tail_ms = 20;
+    a.build();
+    const double f0 = 440.0, f5 = 440.0 * std::pow(2.0, 7.0 / 12.0);           // the note and a fifth over it
+    engine_synth_pad_note(0, 0, true);
+    a.run(0.1);
+    engine_synth_pad_note(0, 7, true);                                        // mono: it replaces the first
+    Stereo s = a.run(0.2);
+    std::vector<double> t = tail_of(s.l, 0.1);
+    CHECK(power_at(t, f5) > 100.0 * power_at(t, f0));
+    engine_synth_pad_note(0, 0, false);                                       // the replaced note's key let go: the new one stays
+    CHECK(rms(tail_of(a.run(0.15).l, 0.05)) > 3000.0);
+    engine_synth_pad_note(0, 7, false);
+    CHECK(rms(tail_of(a.run(0.15).l, 0.05)) < 1.0);
+
+    a.pads.pad[0].poly = 1;
+    engine_synth_pad_set(0, &a.pads.pad[0]);
+    engine_synth_pad_note(0, 0, true);
+    engine_synth_pad_note(0, 7, true);
+    t = tail_of(a.run(0.2).l, 0.1);
+    const double both0 = power_at(t, f0), both5 = power_at(t, f5);
+    CHECK(both0 > 1e5);
+    CHECK(both5 > 1e5);
+    engine_synth_pad_note(0, 7, false);                                       // its own voice alone stops
+    t = tail_of(a.run(0.2).l, 0.1);
+    CHECK(power_at(t, f0) > 100.0 * power_at(t, f5));
+    engine_synth_pad_release(0);                                              // a pad key let go does not stop a note held across the keys
+    CHECK(rms(tail_of(a.run(0.15).l, 0.05)) > 3000.0);
+    engine_synth_pad_note(0, 0, false);
+    CHECK(rms(tail_of(a.run(0.15).l, 0.05)) < 1.0);
+    CHECK(engine_synth_pads_playing() == 0u);
+}
+
 TEST(pads_restart_is_mono_and_choke_stops_the_group) {
     PadsApp a;
     a.add("long", sine(330.0, 2.0));

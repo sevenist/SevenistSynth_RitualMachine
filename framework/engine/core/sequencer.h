@@ -118,7 +118,9 @@ struct PadHitChunk {                    // hits first .. first + count - 1 of a 
 static_assert(sizeof(PadHitChunk) <= kCmdBlobMax, "a chunk of hits must fit in one command");
 // A push at a level 0..15 (release 0) or the pad let go (1). Or 8 pads' bits of a mask (ADR-067; pad = the byte 0..7, level = its bits):
 // the song's mutes (PADSEQ_MUTES, sent by the sequencer as a pattern is taken) or the hand's flips of them (PADSEQ_FLIPS, the application's).
-enum { PADSEQ_PUSH, PADSEQ_RELEASE, PADSEQ_MUTES, PADSEQ_FLIPS };
+// A note played live across keys (chromatic mode): PADSEQ_NOTE starts the pad `pitch` semitones over its tune like a push of the sequencer,
+// PADSEQ_NOTE_OFF lets that note go (the pitch tells which one; a one-shot plays on).
+enum { PADSEQ_PUSH, PADSEQ_RELEASE, PADSEQ_MUTES, PADSEQ_FLIPS, PADSEQ_NOTE, PADSEQ_NOTE_OFF };
 struct PadSeqEvent { uint8_t pad, level, release; int8_t pitch; };
 
 // The time of step slot k of a run that started at `base` (beats Q32): k steps later, the odd ones late by the swing.

@@ -82,6 +82,8 @@ void     audio_pad_set(int pad, const pad_t *p);
 void     audio_pads_fx(const pads_t *pads, const rack_t *rack);   // the FX chains (pads->fx) changed: a value, a module, the routing
 void     audio_pad_push(int pad);
 void     audio_pad_release(int pad);
+// The pad played as a note (chromatic mode): `semitones` over its tune; on false lets that note go (a one-shot plays on).
+void     audio_pad_note(int pad, int semitones, bool on);
 void     audio_pads_stop(void);
 void     audio_pads_flip(uint64_t flips); // pads whose mute the hand turned round while the song plays (bit i = pad i)
 uint64_t audio_pads_playing(void);       // bit i = pad i sounds now

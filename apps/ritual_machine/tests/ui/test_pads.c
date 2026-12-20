@@ -387,6 +387,21 @@ TEST(pads_next_setting_and_file) {
     CHECK(strstr(txt, "pad A1 next right") != NULL);
 }
 
+TEST(pads_poly_is_a_setting_kept_in_the_file) {
+    pad_t p;
+    pad_default(&p);
+    char t[16];
+    pad_param_format(&p, PADP_POLY, 0, 0, t, sizeof t);
+    CHECK_STR(t, "Off");
+    CHECK(pad_param_adjust(&p, PADP_POLY, 1, 0));
+    CHECK_EQ(p.poly, 1);
+    CHECK_STR(pad_param_label(PADP_POLY), "Poly");
+    pad_default(&p);
+    pad_parse(&p, "poly 1 file kick");
+    CHECK_EQ(p.poly, 1);
+    CHECK(pads_ui_row(0, PADP_POLY) > 0);
+}
+
 TEST(pads_clear_empties_the_pad_after_asking) {
     ui_fresh();
     shift_menu();
@@ -394,7 +409,7 @@ TEST(pads_clear_empties_the_pad_after_asking) {
     snprintf(p->file, sizeof p->file, "Drums/kick");
     p->level = 50; p->mute = 1; p->loop = PAD_LOOP_TRIM;
     ev_tap(CTL_JOY_SW);                                                  // the editor
-    const int clear = pads_ui_row(0, PADP_BUS) + 1;                      // (the last of PLAY)
+    const int clear = pads_ui_row(0, PADP_POLY) + 1;                     // (the last of PLAY)
     ui_app.ui.pad_row = clear;
     ev_tap(CTL_JOY_SW);
     CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK);

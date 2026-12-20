@@ -156,12 +156,13 @@ static int marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui, bool 
         }
         x -= 2;
     }
-    if (ui->hdr_steps) {                                                  // the 16 keys are steps (ADR-066)
-        const int w = u8g2_GetStrWidth(g, "ST") + 3;
+    if (ui->hdr_keys != LAY_PLAY) {                                       // the 16 keys are steps (ADR-066) or notes of a pad (ADR-072)
+        const char *m = ui->hdr_keys == LAY_CHROMA ? "CH" : "ST";
+        const int w = u8g2_GetStrWidth(g, m) + 3;
         x -= w;
         if (draw) {
             u8g2_DrawFrame(g, x, my, w, LEGEND_LINE_H);
-            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, "ST");
+            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
         }
         x -= 2;
     }

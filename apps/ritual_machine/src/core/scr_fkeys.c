@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #define N_SLOTS (SEC_LAYERS * SEC_SLOTS)
-enum { E_SCOPE, E_SLOT, E_PLAY = E_SLOT + N_SLOTS, E_STEPS, E_RESET, E_COUNT };
+enum { E_SCOPE, E_SLOT, E_PLAY = E_SLOT + N_SLOTS, E_STEPS, E_CHROMA, E_RESET, E_COUNT };
 
 static uint8_t *map_of(const ui_ctx_t *c) { return c->ui->fk_scope ? c->ui->secmap->sec[c->ui->fk_scope - 1] : c->ui->secmap->global; }
 
@@ -37,6 +37,7 @@ static bool slot_adjust(const ui_ctx_t *c, int dir) {
 }
 
 static bool in_section(const ui_ctx_t *c) { return c->ui->secmap && c->ui->fk_scope; }
+static bool in_pads_scope(const ui_ctx_t *c) { return in_section(c) && c->ui->fk_scope - 1 == SEC_PADS; }
 static const char *layout_label(const ui_ctx_t *c) {
     static char t[16];
     snprintf(t, sizeof t, "Keys %s", sections_layout_name((sec_t)(c->ui->fk_scope ? c->ui->fk_scope - 1 : 0), c->arg));
@@ -70,6 +71,7 @@ static const el_def_t elements[E_COUNT] = {
     LAYER(SEC_PLAIN, ""), LAYER(SEC_SHIFT, "Sh "), LAYER(SEC_MOD, "Md "),
     [E_PLAY]  = {"", EL_VALUE, E_PLAY, 0, 1, layout_value, layout_adjust, NULL, NULL, in_section, layout_label, LAY_PLAY, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
     [E_STEPS] = {"", EL_VALUE, E_STEPS, 0, 1, layout_value, layout_adjust, NULL, NULL, in_section, layout_label, LAY_STEPS, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
+    [E_CHROMA] = {"", EL_VALUE, E_CHROMA, 0, 1, layout_value, layout_adjust, NULL, NULL, in_pads_scope, layout_label, LAY_CHROMA, EF_SCROLL | EF_HIDE_WHEN_DISABLED},
     [E_RESET] = {"Reset", EL_BUTTON, E_RESET, 0, 1, NULL, NULL, reset_activate, NULL, NULL, NULL, 0, EF_SCROLL},
 };
 
@@ -79,6 +81,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     for (int i = 0; i < E_COUNT; i++) {
         rect[i] = row;
         if ((i == E_PLAY || i == E_STEPS) && !in_section(c)) continue;     // (hidden: the next row takes its place)
+        if (i == E_CHROMA && !in_pads_scope(c)) continue;
         row = gui_below(row, st->gap, rh);
     }
 }

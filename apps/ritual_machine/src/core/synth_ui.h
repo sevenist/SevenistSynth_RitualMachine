@@ -192,7 +192,7 @@ typedef struct {
     const char *hdr_tab[4];                     // F1..F4
     int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
     uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
-    bool        hdr_steps;                      // the 16 keys are steps (ADR-066): marked in the header
+    uint8_t     hdr_keys;                       // what the 16 keys are (LAY_*, core/sections.h): not the playing ones is marked in the header
     sec_map_t  *secmap;                         // the sections' keys, edited on the F KEYS tab; NULL: no sections
     uint8_t     fk_scope;                       // ... whose: 0 the global map, 1.. a section's (sec_t + 1)
     bool        fk_edited;                      // ... changed: the app saves it

@@ -27,7 +27,7 @@ enum { GRN_SAMPLE, GRN_POSITION, GRN_SPEED, GRN_SIZE, GRN_DENSITY, GRN_PITCH, GR
 
 // Pads (global, ADR-041 decision 21): the Pads section's player. 8 voices, each a Sampler at a fixed pitch, then a low-pass filter, a fade
 // and the pad's level / pan into the stereo bus it is sent to (PadBlob.bus): out 0 / 1 = Dry, 2 / 3 = A, 4 / 5 = B, 6 / 7 = C, the entries
-// of the Pads section's FX chains (ADR-041 decision 23; the graph decides how the chains follow each other). Each pad is mono: a push restarts it (the old sound fades in kPadCutMs). A choke group
+// of the Pads section's FX chains (ADR-041 decision 23; the graph decides how the chains follow each other). A pad is mono: a push restarts it (the old sound fades in kPadCutMs); a `poly` pad keeps its voices of other pitches. A choke group
 // stops its other pads; the oldest voice is stolen when all are busy. The pads' settings come as PadBlob (set_blob, one per pad, at build and
 // on every change); the pushes as parameters whose value is (n << 8) | pad, n a counter that starts at 1 (0 = nothing: the value a rebuild
 // re-applies), so two pushes of the same pad in one block are two events. A pad with a grid (beat / bar) waits for the next beat / bar of
@@ -60,11 +60,12 @@ struct PadBlob {
     int32_t tail = 0;                           // fade after a stop, in samples
     q15 gain_l = 0, gain_r = 0;                 // level x pan
     float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f, k = 1.0f;   // low-pass SVF coefficients (dsp/svf.h, SvfCoefF), filter = 1
+    uint8_t poly = 0;                           // 1: a start at another pitch does not cut the pad's sounding voices (the same pitch does)
 };
 // A push from the pads' sequencer (engine/core/sequencer.h PadSeqEvent, by set_blob: its size tells it from a PadBlob): the pad starts
 // at once whatever its grid setting says, `pitch` semitones over its own tune, at (level + 1) / 16 of its level; a Toggle pad starts
 // too (it is not switched off by the push). PADSEQ_RELEASE: the pad is let go: a Gate or Toggle pad stops with its tail, a one-shot
-// plays on; its Next is not started. PADSEQ_MUTES / PADSEQ_FLIPS: 8 bits of the song's mutes / of the hand's turns of them.
+// plays on; its Next is not started. It does not stop live notes (PADSEQ_NOTE), which their own PADSEQ_NOTE_OFF stops. PADSEQ_MUTES / PADSEQ_FLIPS: 8 bits of the song's mutes / of the hand's turns of them.
 // [any thread] the pads sounding now, bit i = pad i (published by the Pads module once per block; 0 when there is none), and where a pad's
 // sound is in its file (frames; -1 when it does not sound).
 uint64_t pads_playing();

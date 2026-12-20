@@ -119,7 +119,7 @@ static const el_def_t elements[] = {
     ROW(8, 0, 1, PADP_TAIL, NULL),
     ROW(1, 1, 1, PADP_GRID, NULL), ROWH(2, 1, 1, PADP_SYNC, en_loop), ROWH(3, 1, 1, PADP_FROM, en_from), ROW(4, 1, 1, PADP_SNAP, NULL),
     ROW(5, 1, 1, PADP_NEXT, NULL), ROW(6, 1, 1, PADP_CHOKE, NULL), ROW(7, 1, 1, PADP_MUTE, NULL),
-    ROW(8, 1, 1, PADP_BUS, NULL),
+    ROW(8, 1, 1, PADP_BUS, NULL), ROW(9, 1, 1, PADP_POLY, NULL),
     {"Clear", EL_BUTTON, 9, 0, 1, NULL, NULL, pad_clear, NULL, en_has_file, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 // TONE: level, pan, pitch, the filter (its response drawn below)

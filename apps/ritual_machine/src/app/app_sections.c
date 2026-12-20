@@ -51,7 +51,8 @@ static void map_top(app_t *app) {
     for (int i = 0; i < 4 && (app->ui.map_at || app->ui.rack_menu); i++) app_ui_event(app, UI_BACK);
 }
 
-bool app_sections_steps(const app_t *app) { return app->sections && app->layout[section_now(app)] == LAY_STEPS; }
+int app_sections_layout(const app_t *app) { return app->sections ? app->layout[section_now(app)] : LAY_PLAY; }
+bool app_sections_steps(const app_t *app) { return app_sections_layout(app) == LAY_STEPS; }
 
 // The 16 keys' next layout among those the section has on. The Pads' STEPS screen keys are steps whatever the layout.
 static void cycle_layout(app_t *app, int dir) {
@@ -202,7 +203,7 @@ int app_sections_led(const app_t *app, int key) {
     if (t == TGT_NONE) return -1;
     if (t >= TGT_GO_SYNTH && t <= TGT_GO_PERFORM) return s == (sec_t)(t - TGT_GO_SYNTH);
     if (t >= TGT_KEYS1 && t <= TGT_KEYS4) return keymap_shows(t - TGT_KEYS1);
-    if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) return app_sections_steps(app);
+    if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) return app_sections_layout(app) != LAY_PLAY;
     if (t == TGT_FILES) return app->ui.br_open && in_pads(app);
     return screen_now(app) == t;
 }
@@ -293,7 +294,7 @@ void app_sections_note(app_t *app) {
     }
     for (int k = 0; k < SEC_COUNT; k++)
         if (!(app->secmap.layouts[k] >> app->layout[k] & 1)) app->layout[k] = (uint8_t)sections_layout_step(&app->secmap, (sec_t)k, app->layout[k], 1);
-    ui->hdr_steps = app->layout[s] == LAY_STEPS;
+    ui->hdr_keys = app->layout[s];
     ui->hdr_tab_on = -1;
     for (int k = 0; k < SEC_FKEYS; k++) {
         const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_PLAIN);

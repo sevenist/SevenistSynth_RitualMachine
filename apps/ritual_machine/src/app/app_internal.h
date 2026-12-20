@@ -183,6 +183,8 @@ void app_pseq_step_key(app_t *app, int k);                          // ... one o
 void app_pseq_rec_set(app_t *app, bool on);                         // live record armed / off (Select + Rec)
 void app_pseq_pad_down(app_t *app, int pad);                        // a pad was pushed / let go: into the pattern while it records
 void app_pseq_pad_up(app_t *app, int pad);
+void app_pseq_note_down(app_t *app, int pad, int semitones);        // ... a note of it played across the keys (chromatic mode)
+void app_pseq_note_up(app_t *app, int pad, int semitones);
 void app_pseq_poll(app_t *app);                                     // every step: the recorded pushes whose step has come are written
 void app_pseq_tools_open(app_t *app, int pad);                      // the Tools list: that pad's track, -1 the pattern
 bool app_pseq_erase_pad(app_t *app, int pad);                       // Back + pad while it records: its hits go as the playhead passes
@@ -215,6 +217,13 @@ int  app_sections_led(const app_t *app, int key);              // F1..F4's LED: 
 bool app_sections_push(app_t *app);                             // encoder A's click; false: nothing on it
 bool app_sections_step_key(app_t *app, control_id_t ctl);       // one of the 16 keys as a step of the synth's sequencer
 bool app_sections_steps(const app_t *app);                      // the 16 keys are steps
+int  app_sections_layout(const app_t *app);                     // what they are in the section on show (LAY_*)
+// Chromatic mode (ADR-072, app_pads.c): the 16 keys play the selected pad across the keyboard's scale.
+#define CHROMA_NONE 127                                          // (a key past the reach of a hit's pitch)
+#define CHROMA_BIAS 64
+bool app_pads_chroma(const app_t *app);                          // the keys are notes now
+int  app_pads_chroma_semis(const app_t *app, int key);           // pad key 0..15: semitones over the pad's tune
+void app_pads_chroma_octave(app_t *app, int dir);
 void app_sections_close_page(app_t *app);            // a quick page left: its section's first screen
 
 /* ---------------- app_qpage.c: the quick pages ---------------- */

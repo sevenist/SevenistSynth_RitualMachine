@@ -38,6 +38,7 @@ typedef struct {
     gst_press_t  push;                  // the push (Latch) held on a page's parameter row: Enter at its release, held PUSH_LONG_MS it binds the row to the joystick (ADR-046 phase 2)
     gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
+    uint8_t      pad_note[CTL_COUNT];   // chromatic mode: the note a key holds, semitones + CHROMA_BIAS (0 = it holds the pad itself)
     bool         pad_select, pad_mute;  // the Pads section's Select / Mute keys are held
 } input_state_t;
 
@@ -99,7 +100,7 @@ typedef struct {
 // Live recording into the Pads section's sequencer (app_pseq.c): armed (Select + Rec), and the pushes on their way to a step.
 #define PSEQ_REC_NOTES 8
 enum { PSEQ_REC_FREE, PSEQ_REC_DOWN, PSEQ_REC_WAIT };
-typedef struct { uint8_t state, pad, step, len; uint32_t count; } pseq_rec_note_t;
+typedef struct { uint8_t state, pad, step, len; uint32_t count; bool noted; int8_t pitch; } pseq_rec_note_t;   // noted: played across the keys, with its pitch
 typedef struct {
     bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES];
     uint64_t erase;             // Back + pad: the pads whose hits go as the playhead passes ...
@@ -182,6 +183,7 @@ typedef struct {
     uint32_t       lib_clock;        // counts the samples asked for; lib_stamp[i] = its value when catalog entry i was last asked
     uint32_t       lib_stamp[AUDIO_SAMPLES_MAX];   // for (0 = not by this application): the unused entry with the oldest stamp leaves first
     uint64_t       pads_shown;  // the pads that sounded at the last draw (a change redraws the grid)
+    int8_t         chroma_oct;  // chromatic mode's octave (ADR-072: Shift + joystick up / down), -4..3; not saved
     bool           pads_run;    // the machine clock runs in the Pads section (Play; in the synth it runs with the sequencer)
     bool           metronome;   // the click on the beat (key function Click)
     seq_tap_t      tap;         // tap tempo

@@ -2,6 +2,7 @@
 // events of its screens, the chop to pads.
 #include "app/app_internal.h"
 #include "core/keymap.h"
+#include "core/keyboard.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -224,6 +225,7 @@ void app_set_section(app_t *app, bool pads) {
         app->in.held[c] = 0;
         app->in.latched[c] = false;
         app->in.pad_held[c] = 0;
+        app->in.pad_note[c] = 0;
     }
     app->in.pad_select = app->in.pad_mute = false;
     if (app->seq.running) seq_set_running(&app->seq, false);
@@ -263,6 +265,41 @@ void app_pads_back_up(app_t *app, control_id_t ctl) {
     if (!app->back_used) app_ui_event(app, UI_BACK);
 }
 
+// Chromatic mode (ADR-072): a layout of the 16 keys (encoder A's click). Not on STEPS (its keys are steps), the song list or the browser.
+bool app_pads_chroma(const app_t *app) {
+    return in_pads(app) && app_sections_layout(app) == LAY_CHROMA && !app->ui.in_rack && !app->ui.pad_steps && !app->ui.br_open
+           && !pads_ui_song_shown(&app->ui);
+}
+
+// The keys in the keyboard's scale and orientation (SETUP > KEYBOARD), the sample counting as a C: the lowest key is the root nearest it
+// (Off or chromatic: the sample as it is).
+int app_pads_chroma_semis(const app_t *app, int key) {
+    const scl_keys_t *kb = keyboard();
+    int s = scl_semis(kb, scl_key_index(kb, key / 4, key % 4, 4, 4));
+    if (kb->scale && !kb->chromatic && kb->root > 6) s -= 12;
+    s += 12 * app->chroma_oct;
+    return s < -PSEQ_PITCH_MAX || s > PSEQ_PITCH_MAX ? CHROMA_NONE : s;
+}
+
+void app_pads_chroma_octave(app_t *app, int dir) {
+    const int o = app->chroma_oct + dir;
+    app->chroma_oct = (int8_t)(o < -4 ? -4 : o > 3 ? 3 : o);
+    snprintf(app->status, sizeof app->status, "Octave %+d", app->chroma_oct);
+    popup_info(&app->popup, "CHROMA", app->status, 0, audio_millis(), POPUP_INFO_MS);
+    app->dirty = true;
+}
+
+// A key as a note of the selected pad.
+static void chroma_down(app_t *app, control_id_t ctl, int key) {
+    const int pad = pads_ui_pad(&app->ui), semis = app_pads_chroma_semis(app, key);
+    app->dirty = true;
+    if (semis == CHROMA_NONE || app->in.pad_held[ctl]) return;
+    audio_pad_note(pad, semis, true);
+    app->in.pad_held[ctl] = (uint8_t)(pad + 1);
+    app->in.pad_note[ctl] = (uint8_t)(semis + CHROMA_BIAS);
+    app_pseq_note_down(app, pad, semis);
+}
+
 // A pad key (ACT_PAD, k = 0..15 of the bank shown): selects that pad; plays it, or with Mute held mutes / unmutes it, with Select held
 // opens its editor, with Shift held only selects it. Its release reaches the same pad (pad_held), so a gate pad stops even after a bank change.
 void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
@@ -287,6 +324,8 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     }
     // Mute: the layout's key held, or (HWV2, whose Pads keys have none) Mod
     const bool mute = app->in.pad_mute || (app->sections && app->in.mod && !app->in.shift);
+    // Chromatic mode: a plain press is a note; with a modifier it is still the pad key (Shift picks the pad to play, Mod mutes).
+    if (app_pads_chroma(app) && !pick && !mute && !app->in.shift && !app->in.mod) { chroma_down(app, ctl, k); return; }
     if (steps && !pick && !mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
     app->ui.pad_cur = (uint8_t)k;
     app->dirty = true;
@@ -310,10 +349,18 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
 
 void app_pad_key_up(app_t *app, control_id_t ctl) {
     if (!app->in.pad_held[ctl]) return;
-    app_pseq_erase_end(app, app->in.pad_held[ctl] - 1);
-    app_pseq_pad_up(app, app->in.pad_held[ctl] - 1);
-    app_sseq_pad_up(app, app->in.pad_held[ctl] - 1);
-    audio_pad_release(app->in.pad_held[ctl] - 1);
+    const int pad = app->in.pad_held[ctl] - 1;
+    app_pseq_erase_end(app, pad);
+    if (app->in.pad_note[ctl]) {
+        const int semis = app->in.pad_note[ctl] - CHROMA_BIAS;
+        app_pseq_note_up(app, pad, semis);
+        audio_pad_note(pad, semis, false);
+        app->in.pad_note[ctl] = 0;
+    } else {
+        app_pseq_pad_up(app, pad);
+        app_sseq_pad_up(app, pad);
+        audio_pad_release(pad);
+    }
     app->in.pad_held[ctl] = 0;
 }
 

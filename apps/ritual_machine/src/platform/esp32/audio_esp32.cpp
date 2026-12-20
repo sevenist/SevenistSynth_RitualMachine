@@ -305,6 +305,7 @@ extern "C" bool audio_capture_listening(void)                               { re
 extern "C" int  audio_rate(void)                                            { return engine_synth_sample_rate(); }
 extern "C" void audio_pad_push(int pad)                                     { engine_synth_pad_push(pad); }
 extern "C" void audio_pad_release(int pad)                                  { engine_synth_pad_release(pad); }
+extern "C" void audio_pad_note(int pad, int semitones, bool on)             { engine_synth_pad_note(pad, semitones, on); }
 extern "C" void audio_pads_stop(void)                                       { engine_synth_pads_stop(); }
 extern "C" void audio_preview(int i)                                        { engine_synth_preview(i); }
 extern "C" uint64_t audio_pads_playing(void)                                { return engine_synth_pads_playing(); }

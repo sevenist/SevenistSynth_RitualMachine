@@ -503,23 +503,29 @@ public:
         if (idx == PADS_PUSH) push(pad);
         else if (idx == PADS_RELEASE && pads_[pad].mode == PADM_GATE) {
             if (want_[pad]) want_[pad] = 0;                                      // released before its beat: it does not start
-            else if (Voice *x = sounding(pad)) { stop(*x, pads_[pad].tail); follow(pad); }
+            else if (stop_pushed(pad)) follow(pad);
         }
     }
     void set_blob(const void *data, size_t bytes) override {
         if (bytes == sizeof(PadSeqEvent)) {                                      // the sequencer: a push, or the pad let go
             PadSeqEvent e;
             std::memcpy(&e, data, sizeof e);
-            if (e.release >= PADSEQ_MUTES) {                                     // 8 pads of a mask (ADR-067)
+            if (e.release == PADSEQ_MUTES || e.release == PADSEQ_FLIPS) {        // 8 pads of a mask (ADR-067)
                 if (e.pad >= 8) return;
                 uint64_t &mask = e.release == PADSEQ_MUTES ? song_mutes_ : flips_;
                 mask = (mask & ~(0xFFull << (8 * e.pad))) | static_cast<uint64_t>(e.level) << (8 * e.pad);
                 return;
             }
             if (e.pad >= kPadCount) return;
-            if (!e.release) { want_[e.pad] = 0; start(e.pad, false, true, e.level, e.pitch); return; }
+            if (e.release == PADSEQ_PUSH || e.release == PADSEQ_NOTE) {
+                want_[e.pad] = 0;
+                start(e.pad, false, true, e.level, e.pitch, e.release == PADSEQ_NOTE);
+                return;
+            }
             if (pads_[e.pad].mode == PADM_ONESHOT) return;
-            if (Voice *x = sounding(e.pad)) stop(*x, pads_[e.pad].tail);
+            if (e.release == PADSEQ_RELEASE) stop_pushed(e.pad);
+            else if (e.release == PADSEQ_NOTE_OFF)
+                for (Voice &x : voice_) if (x.pad == e.pad && !x.stopping && x.note && x.pitch == e.pitch) stop(x, pads_[e.pad].tail);
             return;
         }
         if (bytes != sizeof(PadBlob)) return;
@@ -589,8 +595,10 @@ public:
             v.gl = tl; v.gr = tr; v.env = env;
             if (env == 0 && v.env_step < 0) { free_voice(v); continue; }        // faded out
             if (!v.smp->playing()) {                                             // reached the end of its sample
-                if (!v.stopping) ended[n_ended++] = v.pad;
+                const int pad = v.pad;
+                const bool was = !v.stopping && !v.note;                         // (a live note starts no Next)
                 free_voice(v);
+                if (was && !sounding(pad)) ended[n_ended++] = pad;               // (a poly pad: when its last voice ends)
                 continue;
             }
             if (!v.stopping) { playing |= 1ull << v.pad; g_pads_pos[v.pad].store(static_cast<int32_t>(v.smp->position()) + 1, std::memory_order_relaxed); }
@@ -615,6 +623,8 @@ private:
         int pad = -1;                                                            // -1 = free
         uint32_t order = 0;                                                      // start order (the oldest is stolen)
         bool stopping = false;                                                   // fading out: no longer the pad's sound
+        bool note = false;                                                       // a live note (PADSEQ_NOTE): only its NOTE_OFF lets it go
+        int8_t pitch = 0;                                                        // the semitones it was started with
         int32_t env = 32767, env_step = 0;                                       // q15 envelope and its step per sample
         int32_t gl = 0, gr = 0;                                                  // the gains reached at the end of the last block
         int32_t lvl = 32768;                                                     // the push's level (Q15: 32768 = the pad's own; a sequenced hit: less)
@@ -628,6 +638,12 @@ private:
     Voice *sounding(int pad) {
         for (Voice &v : voice_) if (v.pad == pad && !v.stopping) return &v;
         return nullptr;
+    }
+    // The pad let go: its voices stop, but not the live notes (they have their own release). True when one did.
+    bool stop_pushed(int pad) {
+        bool any = false;
+        for (Voice &v : voice_) if (v.pad == pad && !v.stopping && !v.note) { stop(v, pads_[pad].tail); any = true; }
+        return any;
     }
     void free_voice(Voice &v) { if (v.smp) v.smp->halt(); v.pad = -1; v.stopping = false; v.env_step = 0; }
     static int32_t fade_step(int32_t samples) { return -(32767 / (samples > 1 ? samples : 1)) - 1; }
@@ -679,13 +695,16 @@ private:
         if (tr->sample_at(at_[pad], n) <= n / 2) { want_[pad] = 0; start(pad, pads_[pad].from && pads_[pad].loop); }
     }
 
-    void start(int pad, bool at_loop = false, bool seq = false, int level = 15, int pitch = 0) {
+    void start(int pad, bool at_loop = false, bool seq = false, int level = 15, int pitch = 0, bool note = false) {
         const PadBlob &b = pads_[pad];
         if (b.slot < 0) return;
-        if (Voice *cur = sounding(pad)) {
-            if (b.mode == PADM_TOGGLE && !seq) { stop(*cur, b.tail); follow(pad); return; }   // a toggle pad: the push stops it (and starts its Next)
-            cut(*cur);                                                           // mono: the new start replaces it
+        if (b.mode == PADM_TOGGLE && !seq && sounding(pad)) {                    // a toggle pad: the push stops it (and starts its Next)
+            for (Voice &v : voice_) if (v.pad == pad && !v.stopping) stop(v, b.tail);
+            follow(pad);
+            return;
         }
+        for (Voice &v : voice_)                                                  // mono: the new start replaces the sound; poly: the same pitch's
+            if (v.pad == pad && !v.stopping && (!b.poly || v.pitch == pitch)) cut(v);
         if (b.choke)
             for (Voice &v : voice_) if (v.pad >= 0 && v.pad != pad && !v.stopping && pads_[v.pad].choke == b.choke) cut(v);
         Voice *v = nullptr;
@@ -699,6 +718,8 @@ private:
         free_voice(*v);
         v->pad = pad;
         v->order = ++order_;
+        v->note = note;
+        v->pitch = static_cast<int8_t>(pitch);
         v->smp->set_param(SMPR_SAMPLE, b.slot);
         v->smp->set_param(SMPR_FSTART, at_loop ? b.lstart : b.start);          // a grid launch may start at the loop start
         v->smp->set_loop_extra(b.loop == 1 ? b.lstart : -1, b.xfade, b.xpost != 0);

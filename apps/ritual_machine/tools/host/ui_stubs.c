@@ -266,6 +266,11 @@ int ui_stub_pads_fx;
 void audio_pads_fx(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub_pads_fx++; }
 void audio_pad_push(int pad) { ui_stub_pad_pushes++; ui_stub_last_pad = pad; if (pad >= 0 && pad < 64) stub_playing |= 1ull << pad; }
 void audio_pad_release(int pad) { ui_stub_pad_releases++; if (pad >= 0 && pad < 64) stub_playing &= ~(1ull << pad); }
+int ui_stub_pad_notes, ui_stub_note_offs, ui_stub_last_semis;
+void audio_pad_note(int pad, int semitones, bool on) {
+    ui_stub_last_pad = pad; ui_stub_last_semis = semitones;
+    if (on) ui_stub_pad_notes++; else ui_stub_note_offs++;
+}
 void audio_pads_stop(void) { ui_stub_pads_stops++; stub_playing = 0; }
 int ui_stub_preview = -1, ui_stub_previews = 0;   // the last audio_preview, how many
 void audio_preview(int i) { ui_stub_preview = i; ui_stub_previews++; }

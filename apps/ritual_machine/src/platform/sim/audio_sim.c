@@ -113,6 +113,7 @@ bool audio_capture_listening(void)                               { return engine
 int  audio_rate(void)                                            { return engine_synth_sample_rate(); }
 void audio_pad_push(int pad)                                     { engine_synth_pad_push(pad); }
 void audio_pad_release(int pad)                                  { engine_synth_pad_release(pad); }
+void audio_pad_note(int pad, int semitones, bool on)              { engine_synth_pad_note(pad, semitones, on); }
 void audio_pads_stop(void)                                       { engine_synth_pads_stop(); }
 void audio_preview(int i)                                        { engine_synth_preview(i); }
 uint64_t audio_pads_playing(void)                                { return engine_synth_pads_playing(); }

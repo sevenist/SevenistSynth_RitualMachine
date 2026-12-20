@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: chromatic mode in Pads
+
+- **Play a pad across the 16 keys.** In Pads, click encoder A past STEPS to **CHROMA** (`CH` in the header): the selected pad plays in
+  the keyboard's scale (SETUP > KEYBOARD). **Shift + a key** picks which pad; **Shift + joystick up / down** is the octave.
+- **Poly**, the pad editor's last PLAY row: notes overlap instead of cutting each other.
+- What you play while recording goes into the pattern with its pitch (STEPS' Pit).
+- Checked by the UI and engine tests; on HWV2 the pitches were measured, not heard.
+- **For developers**: `LAY_CHROMA` (`core/sections.h`), `app_pads_chroma*`, `audio_pad_note`; `synth_ui_t.hdr_steps` is `hdr_keys`.
+
 ## 2026-12-20: Clean up, for old sample versions
 
 - **STEPS' cog > Songs > Clean up** deletes the old versions (`name~n`) that no song and no saved sound uses. It says how many and asks

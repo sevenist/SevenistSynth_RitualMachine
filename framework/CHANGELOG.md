@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: Pads: live notes with a pitch, and poly pads
+
+- **`PADSEQ_NOTE` / `PADSEQ_NOTE_OFF`** (`PadSeqEvent`, to the `Pads` module by `set_blob`): a pad started `pitch` semitones over its
+  tune and that note let go, found by its pitch. `PADSEQ_RELEASE` and `PADS_RELEASE` do not stop such notes.
+- **`PadBlob.poly`**: a start at another pitch leaves the pad's sounding voices (the same pitch is cut); Next follows when the pad's
+  last voice ends.
+
 ## 2026-12-20: the simulator's card makes missing folders at a write
 
 - **`storage_write`** (`boards/desktop/storage_sim.c`) makes the folders that lead to the file, as the ESP32's does.

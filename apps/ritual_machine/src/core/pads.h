@@ -1,7 +1,7 @@
 #pragma once
 // The Pads section (apps/ritual_machine/docs/DESIGN.md ADR-041, decisions 14-26): an SP-404-style sampler beside the synth, a separate workflow. 4 banks of
-// 16 pads; each pad holds a sample of the library (by name, so it survives a rescan of the card) and how it plays. Every pad is mono: a
-// push restarts it. The engine side is the Pads module (engine/modules/sampler_modules.h, 8 voices).
+// 16 pads; each pad holds a sample of the library (by name, so it survives a rescan of the card) and how it plays. A pad is mono: a
+// push restarts it (unless it is Poly). The engine side is the Pads module (engine/modules/sampler_modules.h, 8 voices).
 //
 // Saved in pads.cfg on the card (system/config, text, one line per pad that differs from the defaults):
 //   pad A1 mode gate loop 1 start 1200 end 90000 lstart 4800 xfade 40 xpos post from loop tail 50 tune -2 ... grid beat file kick 01
@@ -81,6 +81,7 @@ typedef struct {
     uint8_t  mute;                // 1 = its voices sound silent (a playing loop keeps running and comes back on unmute)
     uint8_t  grid;                // pad_grid_t
     uint8_t  bus;                 // 0 Dry (straight to the output), 1..3 = into the FX chain A / B / C
+    uint8_t  poly;                // 1 = a note at another pitch does not cut the pad's sounding ones (played across keys, or by a pattern)
 } pad_t;
 
 // The pads, and the section's FX chains (a rack_t with fx set, core/rack.h: rows = FXA / FXB / FXC).
@@ -89,7 +90,7 @@ typedef struct { pad_t pad[PAD_COUNT]; rack_t fx; } pads_t;
 // The pad settings, in the order the pad editor shows them.
 typedef enum { PADP_FILE, PADP_MODE, PADP_START, PADP_END, PADP_LOOP, PADP_TAIL, PADP_TUNE, PADP_FINE, PADP_LEVEL, PADP_PAN,
                PADP_CUT, PADP_RES, PADP_CHOKE, PADP_MUTE, PADP_GRID, PADP_LSTART, PADP_XFADE, PADP_XPOS, PADP_FROM, PADP_NEXT, PADP_SYNC,
-               PADP_SNAP, PADP_BUS, PADP_COUNT } pad_param_t;
+               PADP_SNAP, PADP_BUS, PADP_POLY, PADP_COUNT } pad_param_t;
 
 void pad_default(pad_t *p);
 void pads_init(pads_t *ps);                                // every pad empty, default settings

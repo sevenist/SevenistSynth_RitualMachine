@@ -247,7 +247,7 @@ void app_pseq_rec_set(app_t *app, bool on) {
     app->dirty = true;
 }
 
-void app_pseq_pad_down(app_t *app, int pad) {
+static void rec_down(app_t *app, int pad, bool noted, int semis) {
     pseq_rec_t *rc = &app->prec;
     if (!rc->armed || !running(app)) return;
     const pseq_pattern_t *p = &app->pbank.pat[app->pbank.cur];
@@ -259,6 +259,8 @@ void app_pseq_pad_down(app_t *app, int pad) {
         if (r->state) continue;
         const bool next = frac >= 128 && p->dir == SQD_FORWARD;
         r->pad = (uint8_t)pad;
+        r->noted = noted;
+        r->pitch = (int8_t)semis;
         r->step = (uint8_t)(next ? (step + 1) % p->steps : step);
         r->count = count + (next ? 1u : 0u);
         r->state = PSEQ_REC_DOWN;
@@ -266,11 +268,14 @@ void app_pseq_pad_down(app_t *app, int pad) {
     }
 }
 
-void app_pseq_pad_up(app_t *app, int pad) {
+void app_pseq_pad_down(app_t *app, int pad) { rec_down(app, pad, false, 0); }
+void app_pseq_note_down(app_t *app, int pad, int semitones) { rec_down(app, pad, true, semitones); }
+
+static void rec_up(app_t *app, int pad, bool noted, int semis) {
     pseq_rec_t *rc = &app->prec;
     for (int i = 0; i < PSEQ_REC_NOTES; i++) {
         pseq_rec_note_t *r = &rc->note[i];
-        if (r->state != PSEQ_REC_DOWN || r->pad != pad) continue;
+        if (r->state != PSEQ_REC_DOWN || r->pad != pad || r->noted != noted || r->pitch != semis) continue;
         int step = 0, frac = 0, len = 1;
         uint32_t count = r->count;
         if (audio_pseq_where(&step, &frac, &count)) len = ((int32_t)((count - r->count) * 256u) + frac + 128) / 256;
@@ -278,6 +283,9 @@ void app_pseq_pad_up(app_t *app, int pad) {
         r->state = PSEQ_REC_WAIT;
     }
 }
+
+void app_pseq_pad_up(app_t *app, int pad) { rec_up(app, pad, false, 0); }
+void app_pseq_note_up(app_t *app, int pad, int semitones) { rec_up(app, pad, true, semitones); }
 
 // Back + pad while it records: the held pads' hits on the step the playhead is on go. A hold is one Undo level.
 static void erase_at(app_t *app, pseq_pattern_t *p, int step) {
@@ -410,6 +418,8 @@ void app_pseq_poll(app_t *app) {
             if (at >= 0) p->hit[at].len = (uint32_t)(r->len - 1);        // a hit that is there keeps its level, chance and ratchet
             else if (!pseq_put(p, r->pad, r->step, PSEQ_LEVEL_MAX + 1, 100, 1, r->len))
                 popup_info(&app->popup, "PADS", "The pattern is full", 0, audio_millis(), POPUP_INFO_MS);
+            const int now = pseq_find(p, r->pad, r->step);
+            if (now >= 0 && r->noted) p->hit[now].pitch = r->pitch;    // (played across the keys: the step takes its pitch)
             app->dirty = true;
         }
         r->state = PSEQ_REC_FREE;

@@ -25,7 +25,7 @@ void pad_label(int pad, char *out, int n) {
     snprintf(out, (size_t)n, "%c%d", 'A' + pad / PADS_PER_BANK, pad % PADS_PER_BANK + 1);
 }
 
-static const char *const labels[PADP_COUNT] = {"Smp", "Mode", "Strt", "End", "Loop", "Tail", "Tune", "Fine", "Lvl", "Pan", "Cut", "Res", "Chok", "Mute", "Grid", "LStr", "XFad", "XPos", "From", "Next", "Sync", "Snap", "Bus"};
+static const char *const labels[PADP_COUNT] = {"Smp", "Mode", "Strt", "End", "Loop", "Tail", "Tune", "Fine", "Lvl", "Pan", "Cut", "Res", "Chok", "Mute", "Grid", "LStr", "XFad", "XPos", "From", "Next", "Sync", "Snap", "Bus", "Poly"};
 static const char *const bus_names[PAD_BUSES] = {"Dry", "FXA", "FXB", "FXC"};
 static const char *const bus_toks[PAD_BUSES]  = {"dry", "a", "b", "c"};
 static const char *const mode_names[PAD_MODE_COUNT] = {"One", "Gate", "Togl"};
@@ -89,6 +89,7 @@ void pad_param_format(const pad_t *p, pad_param_t k, uint32_t frames, uint32_t r
         case PADP_NEXT:  snprintf(out, (size_t)n, "%s", next_names[p->next % PAD_NEXT_COUNT]); break;
         case PADP_BUS:   snprintf(out, (size_t)n, "%s", bus_names[p->bus % PAD_BUSES]); break;
         case PADP_SYNC:  snprintf(out, (size_t)n, "%s", p->sync ? "Loop" : "Off"); break;
+        case PADP_POLY:  snprintf(out, (size_t)n, "%s", p->poly ? "On" : "Off"); break;
         case PADP_SNAP:  snprintf(out, (size_t)n, "%s", snap_names[p->snap % PAD_SNAP_COUNT]); break;
         case PADP_LOOP:  snprintf(out, (size_t)n, "%s", loop_names[p->loop % PAD_LOOP_COUNT]); break;
         case PADP_TAIL:  snprintf(out, (size_t)n, "%dms", p->tail_ms); break;
@@ -150,6 +151,7 @@ bool pad_param_adjust(pad_t *p, pad_param_t k, int dir, uint32_t frames) {
         case PADP_NEXT:  p->next = (uint8_t)((p->next + PAD_NEXT_COUNT + d) % PAD_NEXT_COUNT); break;
         case PADP_BUS:   p->bus = (uint8_t)((p->bus + PAD_BUSES + d) % PAD_BUSES); break;
         case PADP_SYNC:  p->sync = !p->sync; break;
+        case PADP_POLY:  p->poly = !p->poly; break;
         case PADP_SNAP:  p->snap = (uint8_t)((p->snap + PAD_SNAP_COUNT + d) % PAD_SNAP_COUNT); break;
         case PADP_LOOP:  p->loop = (uint8_t)((p->loop + PAD_LOOP_COUNT + d) % PAD_LOOP_COUNT); break;
         case PADP_TAIL:  p->tail_ms = (uint16_t)tail_step(p->tail_ms, d); break;
@@ -181,6 +183,7 @@ bool pad_param_set_norm(pad_t *p, pad_param_t k, float x, uint32_t frames) {
         case PADP_NEXT:  p->next = (uint8_t)clampi((int)(x * PAD_NEXT_COUNT), 0, PAD_NEXT_COUNT - 1); break;
         case PADP_BUS:   p->bus = (uint8_t)clampi((int)(x * PAD_BUSES), 0, PAD_BUSES - 1); break;
         case PADP_SYNC:  p->sync = x >= 0.5f; break;
+        case PADP_POLY:  p->poly = x >= 0.5f; break;
         case PADP_SNAP:  p->snap = (uint8_t)clampi((int)(x * PAD_SNAP_COUNT), 0, PAD_SNAP_COUNT - 1); break;
         case PADP_LOOP:  p->loop = (uint8_t)clampi((int)(x * PAD_LOOP_COUNT), 0, PAD_LOOP_COUNT - 1); break;
         case PADP_TAIL:  p->tail_ms = (uint16_t)(x * x * 2000.0f + 0.5f); break;
@@ -386,6 +389,7 @@ int pads_to_text(const pads_t *ps, char *buf, int cap) {
         FIELD(p->choke != d.choke, " choke %d", p->choke);
         FIELD(p->mute != d.mute, " mute %d", p->mute);
         FIELD(p->grid != d.grid, " grid %s", grid_toks[p->grid % PAD_GRID_COUNT]);
+        FIELD(p->poly != d.poly, " poly %d", p->poly);
         FIELD(p->file[0], " file %s", p->file);
 #undef FIELD
         n += snprintf(buf + n, (size_t)(cap - n), "%s\n", line);
@@ -444,6 +448,7 @@ static void parse_pad(pad_t *p, const char *s) {
         else if (!strcmp(key, "res"))   p->res = (uint8_t)clampi(v, 0, 100);
         else if (!strcmp(key, "choke")) p->choke = (uint8_t)clampi(v, 0, PAD_CHOKES);
         else if (!strcmp(key, "mute"))  p->mute = v != 0;
+        else if (!strcmp(key, "poly"))  p->poly = v != 0;
         else if (!strcmp(key, "grid")) { for (int g = 0; g < PAD_GRID_COUNT; g++) if (!strcmp(val, grid_toks[g])) p->grid = (uint8_t)g; }
     }
 }

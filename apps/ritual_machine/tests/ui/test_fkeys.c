@@ -4,9 +4,12 @@
 #include "app/app_internal.h"
 #include "core/led_roles.h"
 #include "core/ui_screen.h"
+#include "core/keyboard.h"
 
 extern int ui_stub_key_cols;
 extern led_color_t ui_stub_led[CTL_COUNT];
+extern int ui_stub_pad_notes, ui_stub_note_offs, ui_stub_last_semis, ui_stub_last_pad, ui_stub_pad_pushes, ui_stub_pseq_pos;
+extern uint32_t ui_stub_pseq_count;
 
 #define F(k) CTL_KEY(0, (k))
 #define KEY16(k) CTL_KEY(1 + (k) / 4, (k) % 4)
@@ -28,10 +31,10 @@ static bool rest(int k) { return seq_step_is_rest(&ui_app.seq.step[k]); }
 TEST(layouts_encoder_a_click_cycles_the_ones_the_section_has_on) {
     hwv2();
     CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
-    click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_STEPS); CHECK(ui_app.ui.hdr_steps); CHECK_STR(ui_app.popup.info.text, "STEPS");
-    shift_f(1); CHECK(!ui_app.ui.hdr_steps);                                   // each section keeps its own
+    click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_STEPS); CHECK_EQ(ui_app.ui.hdr_keys, LAY_STEPS); CHECK_STR(ui_app.popup.info.text, "STEPS");
+    shift_f(1); CHECK_EQ(ui_app.ui.hdr_keys, LAY_PLAY);                                   // each section keeps its own
     click(); CHECK_EQ(ui_app.layout[SEC_PADS], LAY_STEPS);
-    shift_f(0); CHECK(ui_app.ui.hdr_steps);
+    shift_f(0); CHECK_EQ(ui_app.ui.hdr_keys, LAY_STEPS);
     click(); CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
     shift_f(2); click(); CHECK_EQ(ui_app.layout[SEC_PERFORM], LAY_PLAY);       // PERFORM: its playing keys only
     CHECK_STR(ui_app.popup.info.text, "NOTES only");
@@ -86,7 +89,7 @@ TEST(layouts_the_pads_keys_as_steps_edit_the_selected_pads_hits) {
     CHECK(pseq_find(p, 2, 6) >= 0);
     ev_tap(KEY16(6));
     CHECK(pseq_find(p, 2, 6) < 0);
-    click();
+    click(); click();                                                          // past chromatic mode: the pads
     ev_tap(KEY16(6));
     CHECK_EQ(ui_app.ui.pad_cur, 6);                                            // pads again
     ev_tap(F(2)); click();                                                     // the STEPS screen: steps already, the layout stays
@@ -263,5 +266,119 @@ TEST(fkeys_leds_show_the_screen_on_show_and_follow_the_modifiers) {
     CHECK(dark(1));
     ev_press(CTL_BTN_1); ev_press(CTL_BTN_2);                                  // both: free
     CHECK(dark(0));
+    done();
+}
+
+/* ---------------- chromatic mode (ADR-072): the 16 keys play the selected pad ---------------- */
+
+// The Pads section in chromatic mode, the keyboard chromatic from C, pad A3 selected and holding a sample.
+static void chroma(void) {
+    hwv2();
+    keyboard_set((scl_keys_t){0, 0, 0, SCL_STRAIGHT});
+    shift_f(1);
+    snprintf(ui_app.pads.pad[2].file, sizeof ui_app.pads.pad[2].file, "kick");
+    ev_tap(KEY16(2));
+    click(); click();
+}
+
+TEST(chroma_is_a_layout_of_the_pads_alone) {
+    chroma();
+    CHECK_EQ(ui_app.layout[SEC_PADS], LAY_CHROMA);
+    CHECK_EQ(ui_app.ui.hdr_keys, LAY_CHROMA);
+    CHECK_STR(ui_app.popup.info.text, "CHROMA");
+    click();
+    CHECK_EQ(ui_app.layout[SEC_PADS], LAY_PLAY);
+    shift_f(0); click(); click();                                              // the synth: notes, steps, notes
+    CHECK_EQ(ui_app.layout[SEC_SYNTH], LAY_PLAY);
+    static char txt[STORAGE_FILE_MAX];
+    sec_map_t m = ui_app.secmap, back;
+    CHECK(sections_layout_toggle(&m, SEC_PADS, LAY_STEPS));                    // PADS with its keys and chromatic mode only: kept
+    sections_to_text(&m, txt, sizeof txt);
+    CHECK(strstr(txt, "layouts pads play chroma"));
+    CHECK(sections_from_text(&back, txt));
+    CHECK_EQ(back.layouts[SEC_PADS], m.layouts[SEC_PADS]);
+    CHECK(sections_from_text(&back, "sections\nlayouts synth play chroma\n"));
+    CHECK_EQ(back.layouts[SEC_SYNTH], 1 << LAY_PLAY);
+    done();
+}
+
+TEST(chroma_keys_play_the_selected_pad_and_the_modifiers_keep_theirs) {
+    chroma();
+    const int pushes = ui_stub_pad_pushes;
+    ev_press(KEY16(13));                                                       // bottom row, second key: one semitone up
+    CHECK_EQ(ui_stub_pad_notes, 1);
+    CHECK_EQ(ui_stub_last_pad, 2);
+    CHECK_EQ(ui_stub_last_semis, 1);
+    CHECK_EQ(ui_app.ui.pad_cur, 2);                                            // the pad stays selected
+    ev_idle(5);
+    CHECK_EQ(ui_stub_led[KEY16(12)].r, led_role_rgb(LR_ROOT, false).r);        // C
+    CHECK_EQ(ui_stub_led[KEY16(13)].g, led_role_rgb(LR_SHARP, true).g);        // C#, held
+    ev_release(KEY16(13));
+    CHECK_EQ(ui_stub_note_offs, 1);
+    CHECK_EQ(ui_stub_pad_pushes, pushes);
+
+    with(CTL_BTN_2, KEY16(5));                                                 // Shift: that pad is the one played, no sound
+    CHECK_EQ(ui_app.ui.pad_cur, 5);
+    CHECK_EQ(ui_stub_pad_notes, 1);
+    ev_tap(KEY16(0));
+    CHECK_EQ(ui_stub_last_pad, 5);
+    CHECK_EQ(ui_stub_last_semis, 12);                                          // the top row is the highest
+    with(CTL_BTN_1, KEY16(2));                                                 // Mod: mutes the key's pad
+    CHECK(ui_app.pads.pad[2].mute || pseq_pad_muted(&ui_app.pbank, 2, false));
+    done();
+}
+
+TEST(chroma_follows_the_scale_and_shift_joystick_is_its_octave) {
+    chroma();
+    keyboard_set((scl_keys_t){2, 9, 0, SCL_STRAIGHT});                         // A minor, in key
+    ev_tap(KEY16(12));
+    CHECK_EQ(ui_stub_last_semis, -3);                                          // the lowest key: the A nearest the sample
+    ev_tap(KEY16(13));
+    CHECK_EQ(ui_stub_last_semis, -1);                                          // B
+    ev_tap(KEY16(14));
+    CHECK_EQ(ui_stub_last_semis, 0);                                           // C
+    const int synth_octave = ui_app.in.octave;
+    ev_press(CTL_BTN_2);
+    ev_tap(CTL_JOY_UP);
+    ev_release(CTL_BTN_2);
+    CHECK_EQ(ui_app.chroma_oct, 1);
+    CHECK_EQ(ui_app.in.octave, synth_octave);
+    ev_tap(KEY16(12));
+    CHECK_EQ(ui_stub_last_semis, 9);
+    for (int i = 0; i < 9; i++) { ev_press(CTL_BTN_2); ev_tap(CTL_JOY_DOWN); ev_release(CTL_BTN_2); }
+    CHECK_EQ(ui_app.chroma_oct, -4);
+    done();
+}
+
+TEST(chroma_is_recorded_into_the_pattern_with_its_pitch) {
+    chroma();
+    pseq_pattern_t *p = &ui_app.pbank.pat[ui_app.pbank.cur];
+    app_pseq_rec_set(&ui_app, true);
+    ui_app.pads_run = true;
+    ui_app.dirty = true;
+    ev_idle(2);
+    ui_stub_pseq_pos = 4; ui_stub_pseq_count = 4;
+    ev_press(KEY16(15));                                                       // three semitones up
+    ui_stub_pseq_pos = 6; ui_stub_pseq_count = 6;
+    ev_release(KEY16(15));
+    ui_stub_pseq_pos = 7; ui_stub_pseq_count = 7;
+    ev_idle(2);
+    const int at = pseq_find(p, 2, 4);
+    CHECK(at >= 0);
+    if (at >= 0) { CHECK_EQ(p->hit[at].pitch, 3); CHECK_EQ(p->hit[at].len + 1, 2); }
+    ui_stub_pseq_pos = -1;
+    done();
+}
+
+TEST(chroma_leaves_the_steps_screen_and_the_stopped_pads_keys_alone) {
+    chroma();
+    ev_tap(F(2));                                                              // STEPS: its keys are steps
+    const int notes = ui_stub_pad_notes;
+    ev_tap(KEY16(6));
+    CHECK_EQ(ui_stub_pad_notes, notes);
+    CHECK(pseq_find(&ui_app.pbank.pat[ui_app.pbank.cur], 2, 6) >= 0);
+    ev_tap(F(0));                                                              // the grid again: notes
+    ev_tap(KEY16(6));
+    CHECK_EQ(ui_stub_pad_notes, notes + 1);
     done();
 }

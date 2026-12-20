@@ -2030,7 +2030,7 @@ actions with values turned left and right (a node's menu: cable depth).
 
 **Consequences.** The diagonals have not been tried on the board's joystick. The node menu's value rows need a home on the node page.
 
-### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; the pitch is built, the layout not)
+### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; built)
 
 **Context.** The user: "samples in pad mode can be played in chromatic mode (like in the 404 workflow)". A pads hit is 32 bits with 4
 spare (`core/pad_seq.h`), too few for a pitch; each pad is mono today (ADR-041 decision 21).
@@ -2045,6 +2045,18 @@ spare (`core/pad_seq.h`), too few for a pitch; each pad is mono today (ADR-041 d
 **Built** (2026-12-20): a hit's pitch, -48 to +48 semitones over the pad's tune (STEPS' Pit field; a seventh number on the file's `hit`
 line). A hit is 6 bytes; the 16 patterns and the song take 16.5 KB of PSRAM (5 KB before), and the engine's headroom grew from 192 to
 204 KB so that what is free after the start stays the same (measured on HWV2, synth section: 68 564 bytes, largest block 65 524).
+
+**Built** (2026-12-20): chromatic mode, the Pads' layout **CHROMA** after PADS and STEPS (the punch screen is not built yet). A plain
+press of a key plays the selected pad; with a modifier it is still the pad key (Shift picks the pad that is played, Mod mutes, Back +
+pad its track). The notes start at once, whatever the pad's grid setting; a Gate or Toggle pad stops as the key is let go, a one-shot
+plays on and starts no Next. **Poly** is the last row of the pad editor's PLAY page (`poly 1` in `pads.cfg`): a note at another pitch
+leaves the sounding ones, the same pitch starts again; a pattern's hits on that pad overlap too. The octave is -4 to +3, not saved.
+On HWV2: a recorded synth note played +3 and +10 semitones to the measure's resolution (a quarter tone); **not heard**.
+
+**Chosen by me, to confirm:** the sample counts as a C, so with a scale in key the lowest key is the root nearest the sample (A minor:
+3 semitones under it); Off or chromatic keyboard: the lowest key is the sample as it is. A toggle pad's note is let go like a gate's.
+Mono has no return to a still-held key. A recording keeps one note a step (a pattern has one hit a pad a step), so a chord on a poly pad
+is recorded as one note. A pattern's Gate pad lets all its notes go at the last hit's end.
 
 **Consequences.** The hit and the pattern files change: build it with the 16 patterns and 64 entries, so that the format changes once. If
 a hit doubles in size, 16 patterns and 8 levels of undo take about 25 KB more PSRAM than today (estimate; 86 788 bytes were free after

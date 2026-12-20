@@ -317,6 +317,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             }
             break;
         case ACT_OCTAVE:
+            if (app_pads_chroma(app)) { app_pads_chroma_octave(app, n); break; }
             app->in.octave += n;
             if (app->in.octave < KEYBOARD_OCTAVE_MIN) app->in.octave = KEYBOARD_OCTAVE_MIN;
             if (app->in.octave > KEYBOARD_OCTAVE_MAX) app->in.octave = KEYBOARD_OCTAVE_MAX;

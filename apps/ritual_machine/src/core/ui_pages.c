@@ -255,7 +255,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_centre[a] = 0.5f; ui->joy_wrote[a] = 0.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
     memset(&ui->qp_sound, 0, sizeof ui->qp_sound); memset(&ui->qp_kit, 0, sizeof ui->qp_kit);
     ui->qp_open = 0; ui->qp_sec = ui->qp_sel = ui->qp_pad = 0; ui->qp_latched = false;
-    ui->secmap = NULL; ui->fk_scope = 0; ui->fk_edited = false; ui->hdr_steps = false;
+    ui->secmap = NULL; ui->fk_scope = 0; ui->fk_edited = false; ui->hdr_keys = LAY_PLAY;
     memset(ui->macro, 0, sizeof ui->macro);     // the rebuild below prunes the macros: none yet (macros_default sets them after it)
     synth_ui_rebuild_pages(ui, rack);
     macros_default(ui, rack);

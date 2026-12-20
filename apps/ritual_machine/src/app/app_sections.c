@@ -193,6 +193,20 @@ static bool assign_key(app_t *app, int slot) {
     return true;
 }
 
+// F1..F4's LEDs, for what they do with the modifiers held: -1 nothing on the key, 1 it is what is on show, 0 else.
+int app_sections_led(const app_t *app, int key) {
+    const int layer = layer_now(app);
+    if (layer < 0) return -1;
+    const sec_t s = section_now(app);
+    const sec_target_t t = sections_resolve(&app->secmap, s, key, layer);
+    if (t == TGT_NONE) return -1;
+    if (t >= TGT_GO_SYNTH && t <= TGT_GO_PERFORM) return s == (sec_t)(t - TGT_GO_SYNTH);
+    if (t >= TGT_KEYS1 && t <= TGT_KEYS4) return keymap_shows(t - TGT_KEYS1);
+    if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) return app_sections_steps(app);
+    if (t == TGT_FILES) return app->ui.br_open && in_pads(app);
+    return screen_now(app) == t;
+}
+
 // F1..F4 (key 0..3) and encoder A's click (SEC_PUSH): what the map has there. False: nothing.
 static bool run_slot(app_t *app, int key) {
     const int layer = layer_now(app);

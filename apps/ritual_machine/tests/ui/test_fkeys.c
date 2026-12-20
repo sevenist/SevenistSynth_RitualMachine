@@ -233,3 +233,35 @@ TEST(fkeys_to_a_key_is_cancelled_by_back_and_gives_up_after_a_while) {
     CHECK_EQ(memcmp(&was, &ui_app.secmap, sizeof was), 0);
     done();
 }
+
+/* ---------------- F1..F4's LEDs ---------------- */
+
+static bool lit(int k, bool active) {
+    const led_color_t want = led_role_rgb(LR_SECTION, active), got = ui_stub_led[F(k)];
+    return got.r == want.r && got.g == want.g && got.b == want.b;
+}
+static bool dark(int k) { const led_color_t got = ui_stub_led[F(k)]; return !got.r && !got.g && !got.b; }
+
+TEST(fkeys_leds_show_the_screen_on_show_and_follow_the_modifiers) {
+    hwv2();
+    ev_tap(F(1));                                                              // SOUND
+    CHECK(lit(0, false)); CHECK(lit(1, true)); CHECK(lit(2, false)); CHECK(lit(3, false));
+    ev_tap(F(2));                                                              // SEQ
+    CHECK(lit(1, false)); CHECK(lit(2, true));
+    ev_press(CTL_BTN_2);                                                       // Shift: the sections, SYNTH on; F4: presets
+    CHECK(lit(0, true)); CHECK(lit(1, false)); CHECK(lit(2, false)); CHECK(lit(3, false));
+    ev_release(CTL_BTN_2);
+    ev_press(CTL_BTN_1); ev_tap(F(1)); ev_release(CTL_BTN_1);                  // Mod + F2: sound page 2 ...
+    CHECK(lit(0, false)); CHECK(lit(1, false));                                // ... no F key's own screen
+    ev_press(CTL_BTN_1);
+    CHECK(lit(1, true)); CHECK(lit(0, false));                                 // ... lit with Mod held
+    ev_release(CTL_BTN_1);
+    shift_f(1);                                                                // PADS: its grid on F1
+    CHECK(lit(0, true));
+    ui_app.secmap.sec[SEC_PADS][1] = TGT_NONE;
+    ev_idle(30);
+    CHECK(dark(1));
+    ev_press(CTL_BTN_1); ev_press(CTL_BTN_2);                                  // both: free
+    CHECK(dark(0));
+    done();
+}

@@ -1057,6 +1057,7 @@ From the repo root unless said otherwise.
 - **The 16 keys' layouts and the F KEYS tab** (HWV2, ADR-066): `sec_map_t` (`core/sections.c`) is what F1..F4 and encoder A's click do,
   edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
   sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
+  F1..F4's LEDs are `app_sections_led` (role Section: active for what is on show, dark for nothing), not the key layout's.
   The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).

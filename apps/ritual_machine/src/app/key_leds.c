@@ -135,9 +135,15 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
             if (!controls_key_present(r, c)) continue;
             const control_id_t ctl = (control_id_t)CTL_KEY(r, c);
             const key_fn_t base = keymap_get(r * KEY_COLS + c);
+            const bool fkey = app->sections && r == 0 && c < 4;      // F1..F4: the section's screens, not the key layout's (ADR-064)
             if (preview) {
-                const int role = led_role_of(base);
+                const int role = fkey ? LR_SECTION : led_role_of(base);
                 controls_led(ctl, role == app->ui.led_role ? led_role_rgb(role, !preview_idle) : (led_color_t){0, 0, 0});
+                continue;
+            }
+            if (fkey) {
+                const int on = app_sections_led(app, c);
+                controls_led(ctl, on < 0 ? (led_color_t){0, 0, 0} : led_role_rgb(LR_SECTION, on != 0));
                 continue;
             }
             if (!in_pads(app) && app_sections_steps(app) && r > 0 && c < 4 && app_active_layer(app) < 0) {   // the synth's steps (ADR-066)

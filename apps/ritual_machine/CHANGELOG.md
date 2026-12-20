@@ -4,6 +4,7 @@ What changed for the player and, under "For developers", in the app's code. The 
 
 ## 2026-12-20: a list on "+ add", and "To a key" in the menu (HWV2)
 
+- **Fixed: the LEDs under F1-F4** showed the old key layout's colours. They now light what is on show, dim the other keys that open something and stay dark on an empty one, with Shift and Mod too (the Section colour of the LEDS tab).
 - **The "+ add" tile** of a quick page now lists what can go there: a module (or General, Sequencer, Macros; a kit's page: the selected pad, its tone, the pattern), then the value. A value already on the page has a small cross at the end of its line.
 - **Shift+Back > To a SYNTH key / To a global key**: then press the F key (with Shift or Mod if you like), or click encoder A, to put the screen you were on there. Back cancels.
 - Checked by the UI tests and on screenshots; built and flashed.

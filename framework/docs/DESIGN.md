@@ -6,7 +6,7 @@ AMY / SDL / Arduino includes). Tests: `framework/tests/` (the engine alone) and 
 `tests/engine/` drive the engine through its rack, pads and sequencers), run with `.\test.ps1 [-Matrix]` (the library's alone:
 `.\framework\tools\build_engine_tests.ps1 [-Sr 44100 -Block 64]`).
 
-**ADR numbers are shared by the whole repo** (the next one is ADR-064). An app's decisions are in its own `docs/DESIGN.md`;
+**ADR numbers are shared by the whole repo** (the next one is ADR-073). An app's decisions are in its own `docs/DESIGN.md`;
 this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_DESIGN.md` at the repo's root.
 
 | ADR | Decision | Where |
@@ -72,6 +72,15 @@ this index lists them all. Until 2026-11-10 they were all in one file, `ENGINE_D
 | 061 | The sequencers' pictures; Euclid as an isorhythm | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 062 | Bounce, a ball in a box, takes Chess's place | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 | 063 | A screen's settings are behind the rack's cog, in the header | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 064 | Sections with their own F keys, and a two-line header | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 065 | Quick pages: three a sound, three a kit, on K1..K4 | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 066 | Key layouts on encoder A's click, the F keys edited on the device, no jump slots | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 067 | The synth section makes samples, the Pads section arranges the song | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 068 | Old sample versions are cleaned up by hand, never automatically | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 069 | Chords are a step entry, Classic is a sequencer type of its own | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 070 | MIDI over the wired IN and OUT first, USB later | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 071 | Action menus are pie menus | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
+| 072 | Pads play chromatically, and a pattern's hit keeps its pitch | [the Ritual Machine](../../apps/ritual_machine/docs/DESIGN.md) |
 
 ## Goals
 
@@ -642,7 +651,8 @@ to the Ritual Machine: `core/audio.h` and the bridge take `rack_t`, `pads_t`, `s
    each app's file sets `src_dir = ../..` and a `build_src_filter` that picks `framework/engine/` and the app's `src/` out of the
    repo root, so the engine stays "project source" and keeps `build_src_flags`. What the choice does cost: `pio run` needs
    `-d apps/<name>` (no `platformio.ini` at the root), each app has its own `.pio/build` (the libraries are shared:
-   `libdeps_dir = ../../.pio/libdeps`), and VS Code's PlatformIO extension must be pointed at the app's folder.
+   `libdeps_dir = ../../.pio/libdeps`; changed 2026-12-20: each app now has its own, because apps with
+   an environment of the same name and other libraries kept installing and removing each other's), and VS Code's PlatformIO extension must be pointed at the app's folder.
 6. **The template runs in the simulator and on the first prototype** (against my recommendation, simulator only until step 2).
    Risk: its firmware half (`main_esp32.cpp`: I2S, DAC mute, power button, plus a copy of the TCA8418 driver) builds but has not
    run on the board, and the copied driver is duplicated code to delete in step 2. (The same day the user flashed it and played

@@ -11,6 +11,7 @@
 //   app_render.c    a pad's sample processed into a new version (the EDIT page)
 //   app_import.c    the card's import folder: .wav / .mp3 files into the library
 //   app_capture.c   the Rec key: what plays, recorded onto a pad
+//   app_track.c     the backtrack: the song's captured sample, which the synth plays on its clock
 //   app_pseq.c      the Pads section's sequencer: its patterns to the engine, their files, step mode, live record
 //   app_seq.c       the step sequencer: its patterns and chain handed to the engine, their files, recording from the keys
 //   app_card.c      the card: the settings files read and saved, the card's events as popups
@@ -119,12 +120,23 @@ void app_browse_poll(app_t *app, uint32_t now);                     // every ste
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop);
 void app_render_poll(app_t *app, uint32_t now);
+void app_history_sync(app_t *app);                                  // the history of the sample on the EDIT page
+// The EDIT page on a Sampler's file (ADR-067), in the synth section: opened by its Edit button, closed by Back or leaving the section.
+void app_smp_edit_open(app_t *app, int mod_id);
+void app_smp_edit_event(app_t *app, ui_event_t ev);
+bool app_sampler_take(app_t *app, int mod_id, const char *name);    // that sample onto the Sampler module; false: it could not be
 
 /* ---------------- app_import.c ---------------- */
 
 void app_import_card(app_t *app);                                   // the card changed: its import folder is looked at
 void app_import_key(app_t *app);                                    // SETUP > MACHINE > Import: look and convert, or stop
 void app_import_poll(app_t *app);                                   // every step
+
+/* ---------------- app_track.c ---------------- */
+
+extern char app_track_path[];                                       // the loaded song's track.cfg
+extern const persist_def_t app_track_keep;                          // KEEP_TRACK
+void app_track_step(app_t *app);                                    // every step, before the clock is set
 
 /* ---------------- app_capture.c ---------------- */
 
@@ -159,17 +171,43 @@ static inline bool in_samples(const app_t *app) { return app->section == SECTION
 void app_sseq_step(app_t *app);                                     // every step: it to the engine (it plays with the Pads clock), the step that plays back
 extern const persist_def_t app_sseq_keep;                           // KEEP_SSEQ: smpseq.cfg and smpseq_types.cfg
 extern const persist_def_t app_pseq_keep;                           // KEEP_PSEQ: padseq.cfg and the pattern files
+void app_pseq_reset(app_t *app);                                    // an empty sequencer, as the card's: nothing to write
+void app_pseq_unwritten(app_t *app);                                // the card has none of it: the next save writes what there is
+void app_sseq_unwritten(app_t *app);
+
+// app_songs.c: the songs (ADR-067). The Pads' files are the loaded song's: app_song_path names them.
+#define SONG_PATH_MAX 80
+void app_songs_init(app_t *app);                                    // app_init, before anything of a song is read: the first
+void app_songs_open(app_t *app);                                    // the SONGS list: load one, a new one, the loaded one under a new name
+const char *app_song_name(const app_t *app);
+bool app_song_leave_ready(app_t *app);                              // the Pads stopped and everything on the card; false: said why
+
+// app_clean.c: Clean up (ADR-068), the old sample versions nothing uses.
+void app_clean_start(app_t *app);                                   // looks (at the next steps), then asks
+void app_clean_poll(app_t *app);
+void app_midi_poll(app_t *app);                                      // every step: what came in on MIDI IN, the outside clock (app_midi.c)
+void app_song_path(const app_t *app, const char *file, char *out, int n);
+extern char app_pads_path[], app_fx_path[], app_tempo_path[];       // the loaded song's pads.cfg, padsfx.cfg, tempo.cfg
+extern const persist_def_t app_song_keep;                           // KEEP_SONG: song.cfg, which one is loaded
+extern const persist_def_t app_tempo_keep;                          // KEEP_TEMPO
 void app_pseq_steps_set(app_t *app, bool on);                       // step mode (Select + Play): the pad keys are the selected pad's steps
 void app_pseq_step_key(app_t *app, int k);                          // ... one of them was pushed
 void app_pseq_rec_set(app_t *app, bool on);                         // live record armed / off (Select + Rec)
 void app_pseq_pad_down(app_t *app, int pad);                        // a pad was pushed / let go: into the pattern while it records
 void app_pseq_pad_up(app_t *app, int pad);
+void app_pseq_note_down(app_t *app, int pad, int semitones);        // ... a note of it played across the keys (chromatic mode)
+void app_pseq_note_up(app_t *app, int pad, int semitones);
 void app_pseq_poll(app_t *app);                                     // every step: the recorded pushes whose step has come are written
+void app_pseq_tools_open(app_t *app, int pad);                      // the Tools list: that pad's track, -1 the pattern
+bool app_pseq_erase_pad(app_t *app, int pad);                       // Back + pad while it records: its hits go as the playhead passes
+void app_pseq_erase_end(app_t *app, int pad);                       // ... the pad let go (-1: Back)
+bool app_pads_back_down(app_t *app, control_id_t ctl);              // Back over the pads' screens: held, so that a pad can join it
+void app_pads_back_up(app_t *app, control_id_t ctl);
 
 /* ---------------- app_lists.c (ADR-044) ---------------- */
 
 void app_list_open(app_t *app, bool setup);                         // Shift + Menu: the map (setup: its SETUP submenu)
-void app_menu_down(app_t *app, control_id_t ctl, uint32_t now);     // Menu went down (no Shift): held MENU_LONG_MS = the jump list ...
+void app_menu_down(app_t *app, control_id_t ctl, uint32_t now);     // Menu went down (no Shift): held MENU_LONG_MS = the page list ...
 void app_menu_up(app_t *app, control_id_t ctl);                     // ... a control was let go: Menu's short press acts here
 void app_menu_poll(app_t *app, uint32_t now);                       // every step: the long press
 void app_storage_ask(app_t *app);                                   // Storage (the list, the MACHINE tab): asks, then restarts as the card reader
@@ -180,6 +218,39 @@ void app_check_sd(app_t *app);                                      // every ste
 void app_card_events(app_t *app);                                   // every step: what the platform found on the card, as popups
 void app_keep_init(app_t *app);                                     // app_init, before the first persist_load: the table of what the card keeps
 void app_autosave(app_t *app, uint32_t now);                        // every step: the files that changed are written
+
+/* ---------------- app_sections.c (HWV2: app->sections) ---------------- */
+void app_sections_key(app_t *app, int key);          // F1..F4 (key 0..3), with the modifiers held
+void app_sections_settings(app_t *app);              // Mod + Back
+void app_sections_menu_open(app_t *app);                        // the map is about to open: what is on show, a quick page closed
+void app_sections_assign_start(app_t *app, bool global);        // "To a key": the next F key (or encoder A's click) takes that screen
+bool app_sections_assign_cancel(app_t *app);                    // Back while it waits; false: it was not waiting
+int  app_sections_led(const app_t *app, int key);              // F1..F4's LED: -1 dark, 0 idle, 1 what is on show
+bool app_sections_push(app_t *app);                             // encoder A's click; false: nothing on it
+bool app_sections_step_key(app_t *app, control_id_t ctl);       // one of the 16 keys as a step of the synth's sequencer
+bool app_sections_steps(const app_t *app);                      // the 16 keys are steps
+int  app_sections_layout(const app_t *app);                     // what they are in the section on show (LAY_*)
+// Chromatic mode (ADR-072, app_pads.c): the 16 keys play the selected pad across the keyboard's scale.
+#define CHROMA_NONE 127                                          // (a key past the reach of a hit's pitch)
+#define CHROMA_BIAS 64
+bool app_pads_chroma(const app_t *app);                          // the keys are notes now
+int  app_pads_chroma_semis(const app_t *app, int key);           // pad key 0..15: semitones over the pad's tune
+void app_pads_chroma_octave(app_t *app, int dir);
+bool app_pads_punch(const app_t *app);                           // the keys are punch keys now (ADR-067)
+int  app_punch_led(const app_t *app, int key);                   // punch key 0..15: -1 nothing there, 0 in, 1 out
+uint16_t app_punch_off(const app_t *app);                        // the FX modules switched out: bit row * 4 + place
+void app_punch_clear(app_t *app);                                // all back in (another song)
+bool app_punch_knobs(const app_t *app);                          // the punch screen: K1..K4 are a kit's quick page
+void app_punch_knob(app_t *app, int k, int value);
+void app_punch_knob_cell(app_t *app, int k, legend_cell_t *c);
+void app_fx_changed(app_t *app);                                 // the pads' FX chains: to the engine, saved
+void app_sections_close_page(app_t *app);            // a quick page left: its section's first screen
+
+/* ---------------- app_qpage.c: the quick pages ---------------- */
+void app_qpage_event(app_t *app, ui_event_t ev);
+void app_qpage_knob(app_t *app, int k, int value);
+bool app_qpage_mod_push(app_t *app);                 // Mod + push: add the value under the cursor, or a tile's menu; false: neither
+void app_sections_note(app_t *app);                  // every step and frame: the section's screen on show is remembered; the header
 
 /* ---------------- app_preset.c ---------------- */
 

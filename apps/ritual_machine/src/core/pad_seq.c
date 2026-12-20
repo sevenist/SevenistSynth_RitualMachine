@@ -65,14 +65,15 @@ uint64_t pseq_used(const pseq_pattern_t *p) {
 }
 
 bool pseq_hit_adjust(pseq_hit_t *h, pseq_value_t what, int dir) {
-    static const int max[PSH_COUNT] = {PSEQ_LEVEL_MAX, PSEQ_PROB_MAX, 3, 63};
-    const int old = what == PSH_LEVEL ? (int)h->level : what == PSH_PROB ? (int)h->prob : what == PSH_RATCHET ? (int)h->ratchet : (int)h->len;
-    const int v = clampi(old + dir, 0, max[what]);
+    static const int max[PSH_COUNT] = {PSEQ_LEVEL_MAX, PSEQ_PROB_MAX, 3, 63, PSEQ_PITCH_MAX};
+    const int old = what == PSH_LEVEL ? (int)h->level : what == PSH_PROB ? (int)h->prob : what == PSH_RATCHET ? (int)h->ratchet : what == PSH_LEN ? (int)h->len : h->pitch;
+    const int v = clampi(old + dir, what == PSH_PITCH ? -PSEQ_PITCH_MAX : 0, max[what]);
     switch (what) {
         case PSH_LEVEL:   h->level = (uint32_t)v; break;
         case PSH_PROB:    h->prob = (uint32_t)v; break;
         case PSH_RATCHET: h->ratchet = (uint32_t)v; break;
-        default:          h->len = (uint32_t)v; break;
+        case PSH_LEN:     h->len = (uint32_t)v; break;
+        default:          h->pitch = (int8_t)v; break;
     }
     return v != old;
 }
@@ -82,7 +83,8 @@ void pseq_hit_format(const pseq_hit_t *h, pseq_value_t what, char *out, int n) {
         case PSH_LEVEL:   snprintf(out, (size_t)n, "%d/16", (int)h->level + 1); break;
         case PSH_PROB:    snprintf(out, (size_t)n, "%d%%", (int)h->prob * 10); break;
         case PSH_RATCHET: snprintf(out, (size_t)n, "x%d", (int)h->ratchet + 1); break;
-        default:          snprintf(out, (size_t)n, "%d", (int)h->len + 1); break;
+        case PSH_LEN:     snprintf(out, (size_t)n, "%d", (int)h->len + 1); break;
+        default:          snprintf(out, (size_t)n, h->pitch > 0 ? "+%d" : "%d", h->pitch); break;
     }
 }
 
@@ -113,25 +115,31 @@ uint32_t pseq_hash(const pseq_pattern_t *p) {
         const pseq_hit_t *x = &p->hit[i];
         const uint32_t v = (uint32_t)x->pad | (uint32_t)x->step << 6 | (uint32_t)x->level << 12 | (uint32_t)x->prob << 16 | (uint32_t)x->ratchet << 20 | (uint32_t)x->len << 22;
         h = (h ^ v) * 16777619u;
+        h = (h ^ (uint8_t)x->pitch) * 16777619u;
     }
     h = (h ^ p->n) * 16777619u;
     h = (h ^ (uint32_t)(p->steps | p->rate << 8 | p->dir << 16 | p->swing << 24)) * 16777619u;
     return h;
 }
 
-int pseq_to_text(const pseq_pattern_t *p, char *buf, int cap) {
+static int pattern_text(const pseq_pattern_t *p, char *buf, int cap, const char *word) {
     int n = snprintf(buf, (size_t)cap, "# Ritual Machine pads pattern\npadpattern %d %d %d %d\n", p->steps, p->swing, p->rate, p->dir);
     for (int i = 0; i < p->n && n < cap; i++) {
         const pseq_hit_t *h = &p->hit[i];
-        const int v[4] = {(int)h->level + 1, (int)h->prob * 10, (int)h->ratchet + 1, (int)h->len + 1};
-        static const int def[4] = {PSEQ_LEVEL_MAX + 1, 100, 1, 1};
+        const int v[5] = {(int)h->level + 1, (int)h->prob * 10, (int)h->ratchet + 1, (int)h->len + 1, h->pitch};
+        static const int def[5] = {PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0};
         int used = 0;
-        for (int k = 0; k < 4; k++) if (v[k] != def[k]) used = k + 1;
-        n += snprintf(buf + n, (size_t)(cap - n), "hit %d %d", (int)h->pad, (int)h->step);
+        for (int k = 0; k < 5; k++) if (v[k] != def[k]) used = k + 1;
+        n += snprintf(buf + n, (size_t)(cap - n), "%s %d %d", word, (int)h->pad, (int)h->step);
         for (int k = 0; k < used && n < cap; k++) n += snprintf(buf + n, (size_t)(cap - n), " %d", v[k]);
         if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
     }
     return n < cap ? n : -1;
+}
+
+int pseq_to_text(const pseq_pattern_t *p, char *buf, int cap) {
+    const int n = pattern_text(p, buf, cap, "hit");
+    return n >= 0 ? n : pattern_text(p, buf, cap, "h");     // (160 hits with every value set: the short word fits them)
 }
 
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
@@ -142,23 +150,213 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
     pseq_clear(&r);
     EACH_LINE(line, txt) {
         int a = 0, b = 0, c = 0, d = 0;
-        int v[6] = {0, 0, PSEQ_LEVEL_MAX + 1, 100, 1, 1};
+        int v[7] = {0, 0, PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0};
         if (sscanf(line, "padpattern %d %d %d %d", &a, &b, &c, &d) == 4) {
             r.steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); r.swing = (uint8_t)clampi(b, 0, 50);
             r.rate = (uint8_t)clampi(c, 0, SQR_COUNT - 1); r.dir = (uint8_t)clampi(d, 0, SQD_COUNT - 1);
             is = true;
-        } else if (sscanf(line, "hit %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) >= 2) {
-            pseq_put(&r, v[0], v[1], v[2], v[3], v[4], v[5]);
+            continue;
         }
+        const char *s = !strncmp(line, "hit ", 4) ? line + 4 : !strncmp(line, "h ", 2) ? line + 2 : NULL;
+        if (!s) continue;
+        int k = 0;                                          // the line's numbers (and no further than the line)
+        while (k < 7) {
+            while (*s == ' ') s++;
+            if (*s == '\n' || *s == '\r' || !*s) break;
+            char *end = NULL;
+            const long x = strtol(s, &end, 10);
+            if (end == s) break;
+            v[k++] = (int)x;
+            s = end;
+        }
+        if (k < 2 || !pseq_put(&r, v[0], v[1], v[2], v[3], v[4], v[5])) continue;
+        r.hit[pseq_find(&r, v[0], v[1])].pitch = (int8_t)clampi(v[6], -PSEQ_PITCH_MAX, PSEQ_PITCH_MAX);
     }
     if (is) *p = r;
     return is;
 }
 
+/* ---------------- the tools ---------------- */
+
+static bool of(int pad, const pseq_hit_t *h) { return pad < 0 || h->pad == (uint32_t)pad; }
+
+void pseq_wipe(pseq_pattern_t *p, int pad) {
+    for (int i = p->n - 1; i >= 0; i--) if (of(pad, &p->hit[i])) pseq_remove(p, i);
+}
+
+void pseq_copy(const pseq_pattern_t *p, int pad, pseq_clip_t *c) {
+    c->p = *p;
+    c->kind = pad < 0 ? PSC_PATTERN : PSC_TRACK;
+    c->pad = (uint8_t)(pad < 0 ? 0 : pad);
+    for (int i = c->p.n - 1; i >= 0; i--) if (!of(pad, &c->p.hit[i])) pseq_remove(&c->p, i);
+}
+
+pseq_paste_t pseq_paste(pseq_pattern_t *p, int pad, const pseq_clip_t *c) {
+    if (c->kind == PSC_NONE) return PSW_NOTHING;
+    if (pad < 0) {
+        if (c->kind != PSC_PATTERN) return PSW_TRACK;
+        *p = c->p;
+        return PSW_OK;
+    }
+    const int from = c->kind == PSC_TRACK ? c->pad : pad;
+    int add = 0, mine = 0;
+    for (int i = 0; i < c->p.n; i++) add += of(from, &c->p.hit[i]);
+    for (int i = 0; i < p->n; i++) mine += of(pad, &p->hit[i]);
+    if (p->n - mine + add > PSEQ_HITS) return PSW_FULL;
+    pseq_wipe(p, pad);
+    for (int i = 0; i < c->p.n; i++) {
+        if (!of(from, &c->p.hit[i])) continue;
+        p->hit[p->n] = c->p.hit[i];
+        p->hit[p->n++].pad = (uint32_t)pad;
+    }
+    return PSW_OK;
+}
+
+void pseq_shift(pseq_pattern_t *p, int pad, int dir) {
+    for (int i = 0; i < p->n; i++)
+        if (of(pad, &p->hit[i]) && p->hit[i].step < p->steps) p->hit[i].step = (uint32_t)((p->hit[i].step + p->steps + dir) % p->steps);
+}
+
+bool pseq_double(pseq_pattern_t *p) {
+    const int len = p->steps;
+    if (len * 2 > SEQ_MAX_STEPS) return false;
+    int first = 0, past = 0;
+    for (int i = 0; i < p->n; i++) {
+        first += p->hit[i].step < len;
+        past += p->hit[i].step >= len && p->hit[i].step < 2 * len;     // (left over from a longer length: the copies replace them)
+    }
+    if (p->n - past + first > PSEQ_HITS) return false;
+    for (int i = p->n - 1; i >= 0; i--) if (p->hit[i].step >= len && p->hit[i].step < 2 * len) pseq_remove(p, i);
+    for (int i = 0, n = p->n; i < n; i++) {
+        if (p->hit[i].step >= len) continue;
+        p->hit[p->n] = p->hit[i];
+        p->hit[p->n++].step = (uint32_t)(p->hit[i].step + len);
+    }
+    p->steps = (uint8_t)(2 * len);
+    return true;
+}
+
+/* ---------------- undo ---------------- */
+
+#define UNDO_SLOTS (PSEQ_UNDO + 1)
+
+static void undo_commit(pseq_undo_t *u) {
+    u->head = (uint8_t)((u->head + 1) % UNDO_SLOTS);
+    if (u->count < PSEQ_UNDO) u->count++;
+}
+
+void pseq_edit_begin(pseq_bank_t *b) {
+    if (!b->undo) return;
+    pseq_undo_slot_t *s = &b->undo->slot[b->undo->head];
+    s->p = b->pat[b->cur];
+    s->pat = b->cur;
+    s->settings = 0;
+}
+
+void pseq_edit_end(pseq_bank_t *b, uint32_t tag) {
+    pseq_undo_t *u = b->undo;
+    if (!u) return;
+    pseq_undo_slot_t *s = &u->slot[u->head];
+    const pseq_pattern_t *p = &b->pat[s->pat];
+    if (pseq_hash(p) == pseq_hash(&s->p)) return;
+    u->take = 0;                                            // (a take goes on in a level of its own)
+    if (tag && tag == u->tag && u->count) return;
+    s->settings = p->steps != s->p.steps || p->rate != s->p.rate || p->dir != s->p.dir || p->swing != s->p.swing;
+    u->tag = tag;
+    undo_commit(u);
+}
+
+void pseq_take(pseq_bank_t *b) {
+    pseq_undo_t *u = b->undo;
+    if (!u || (u->take >> b->cur & 1)) return;
+    pseq_edit_begin(b);
+    undo_commit(u);
+    u->take |= (uint16_t)(1u << b->cur);
+    u->tag = 0;
+}
+
+void pseq_take_end(pseq_bank_t *b) { if (b->undo) b->undo->take = 0; }
+
+int pseq_undo(pseq_bank_t *b) {
+    pseq_undo_t *u = b->undo;
+    if (!u || !u->count) return -1;
+    u->head = (uint8_t)((u->head + UNDO_SLOTS - 1) % UNDO_SLOTS);
+    u->count--;
+    u->take = 0; u->tag = 0;
+    const pseq_undo_slot_t *s = &u->slot[u->head];
+    pseq_pattern_t *p = &b->pat[s->pat];
+    if (s->settings) *p = s->p;
+    else { memcpy(p->hit, s->p.hit, sizeof p->hit); p->n = s->p.n; }
+    return s->pat;
+}
+
+void pseq_undo_clear(pseq_bank_t *b) { if (b->undo) { b->undo->head = b->undo->count = 0; b->undo->take = 0; b->undo->tag = 0; } }
+
+/* ---------------- the song ---------------- */
+
+bool pseq_song_next(const pseq_bank_t *b, int *pos, int *pass) {
+    if (b->pos >= b->len) { *pos = b->sel < b->len ? b->sel : 0; *pass = 0; return true; }
+    *pos = b->pos; *pass = b->pass + 1;
+    if (*pass < b->song[b->pos].rep) return true;
+    *pass = 0;
+    if (b->loop_on && b->pos == b->loop_b) *pos = b->loop_a;
+    else if (b->pos + 1 < b->len) *pos = b->pos + 1;
+    else return false;
+    return true;
+}
+
+bool pseq_song_insert(pseq_bank_t *b, int at) {
+    if (b->len >= PSEQ_SONG || at < 0 || at >= b->len) return false;
+    memmove(&b->song[at + 2], &b->song[at + 1], (size_t)(b->len - at - 1) * sizeof b->song[0]);
+    b->song[at + 1] = b->song[at];
+    b->len++;
+    if (b->loop_on && b->loop_a > at) b->loop_a++;
+    if (b->loop_on && b->loop_b > at) b->loop_b++;
+    if (b->pos < PSEQ_SONG && b->pos > at) b->pos++;
+    return true;
+}
+
+bool pseq_song_remove(pseq_bank_t *b, int at) {
+    if (b->len <= 1 || at < 0 || at >= b->len) return false;
+    memmove(&b->song[at], &b->song[at + 1], (size_t)(b->len - at - 1) * sizeof b->song[0]);
+    b->len--;
+    if (b->loop_on) {
+        if (at < b->loop_a) { b->loop_a--; b->loop_b--; }
+        else if (at <= b->loop_b) { if (b->loop_a == b->loop_b) b->loop_on = 0; else b->loop_b--; }
+    }
+    if (b->pos < PSEQ_SONG && b->pos > at) b->pos--;
+    if (b->pos < PSEQ_SONG && b->pos >= b->len) b->pos = (uint8_t)(b->len - 1);
+    if (b->sel >= b->len) b->sel = (uint8_t)(b->len - 1);
+    return true;
+}
+
+void pseq_song_loop(pseq_bank_t *b, int at) {
+    if (at < 0 || at >= b->len) return;
+    if (!b->loop_on) { b->loop_on = 1; b->loop_a = b->loop_b = (uint8_t)at; }
+    else if (at < b->loop_a) b->loop_a = (uint8_t)at;
+    else if (at > b->loop_b) b->loop_b = (uint8_t)at;
+    else b->loop_on = 0;
+}
+
+uint64_t pseq_song_mutes(const pseq_bank_t *b) { return b->song && b->pos < b->len ? b->song[b->pos].mutes : 0; }
+
+bool pseq_pad_muted(const pseq_bank_t *b, int pad, bool own) {
+    return (own || (pseq_song_mutes(b) >> pad & 1)) != ((b->flip >> pad & 1) != 0);
+}
+
+/* ---------------- the bank's text ---------------- */
+
 int pseq_bank_to_text(const pseq_bank_t *b, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# Ritual Machine pads sequencer (its patterns: padpat1.cfg .. padpat%d.cfg)\npadseq %d %d %d\nchain", PSEQ_PATTERNS,
-                     b->on ? 1 : 0, b->cur + 1, b->chain_on ? 1 : 0);
-    for (int i = 0; i < b->chain_len && i < SEQ_CHAIN_MAX && n < cap; i++) n += snprintf(buf + n, (size_t)(cap - n), " %d", b->chain[i] + 1);
+    int n = snprintf(buf, (size_t)cap, "# Ritual Machine pads sequencer (its patterns: padpat1.cfg .. padpat%d.cfg)\npadseq %d %d %d %d %d %d\nchain",
+                     PSEQ_PATTERNS, b->on ? 1 : 0, b->cur + 1, b->song_on ? 1 : 0, b->loop_on ? 1 : 0, b->loop_a + 1, b->loop_b + 1);
+    for (int i = 0; i < b->len && i < PSEQ_SONG && n < cap; i++) {
+        const pseq_entry_t *e = &b->song[i];
+        n += snprintf(buf + n, (size_t)(cap - n), " %d", e->pat + 1);
+        if (e->rep > 1 && n < cap) n += snprintf(buf + n, (size_t)(cap - n), "x%d", e->rep);
+        const unsigned long hi = (unsigned long)(e->mutes >> 32), lo = (unsigned long)(e->mutes & 0xFFFFFFFFu);
+        if (hi && n < cap) n += snprintf(buf + n, (size_t)(cap - n), ":%lx%08lx", hi, lo);
+        else if (lo && n < cap) n += snprintf(buf + n, (size_t)(cap - n), ":%lx", lo);
+    }
     if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
     return n < cap ? n : -1;
 }
@@ -166,38 +364,52 @@ int pseq_bank_to_text(const pseq_bank_t *b, char *buf, int cap) {
 bool pseq_bank_from_text(pseq_bank_t *b, const char *txt) {
     bool is = false;
     EACH_LINE(line, txt) {
-        int a = 0, c = 0, d = 0;
-        if (sscanf(line, "padseq %d %d %d", &a, &c, &d) == 3) {
+        int a = 0, c = 0, d = 0, l = 0, la = 1, lb = 1;
+        const int got = sscanf(line, "padseq %d %d %d %d %d %d", &a, &c, &d, &l, &la, &lb);
+        if (got >= 3) {
             b->on = a ? 1 : 0;
             b->cur = (uint8_t)(clampi(c, 1, PSEQ_PATTERNS) - 1);
-            b->chain_on = d ? 1 : 0;
+            b->song_on = d ? 1 : 0;
+            b->loop_on = got == 6 && l ? 1 : 0;
+            b->loop_a = (uint8_t)(clampi(la, 1, PSEQ_SONG) - 1);
+            b->loop_b = (uint8_t)(clampi(lb, 1, PSEQ_SONG) - 1);
             is = true;
         } else if (!strncmp(line, "chain", 5) && (line[5] == ' ' || line[5] == '\n' || line[5] == '\r' || !line[5])) {
             const char *s = line + 5;
             int len = 0;
-            while (len < SEQ_CHAIN_MAX) {
+            while (len < PSEQ_SONG) {
+                while (*s == ' ') s++;
+                if (*s == '\n' || *s == '\r' || !*s) break;
                 char *end = NULL;
                 const long v = strtol(s, &end, 10);
                 if (end == s) break;
-                b->chain[len++] = (uint8_t)(clampi((int)v, 1, PSEQ_PATTERNS) - 1);
+                pseq_entry_t *e = &b->song[len++];
+                e->pat = (uint8_t)(clampi((int)v, 1, PSEQ_PATTERNS) - 1);
+                e->rep = 1; e->mutes = 0;
                 s = end;
-                while (*s == ' ') s++;
-                if (*s == '\n' || *s == '\r' || !*s) break;
+                if (*s == 'x') { e->rep = (uint8_t)clampi((int)strtol(s + 1, &end, 10), 1, PSEQ_REPEATS); s = end; }
+                if (*s == ':') { e->mutes = strtoull(s + 1, &end, 16); s = end; }
             }
-            b->chain_len = (uint8_t)(len < 1 ? 1 : len);
-            if (len < 1) b->chain[0] = 0;
+            if (len < 1) { b->song[0] = (pseq_entry_t){0, 0, 1}; len = 1; }
+            b->len = (uint8_t)len;
         }
     }
-    b->chain_pos = 0;
+    if (b->loop_a >= b->len || b->loop_b >= b->len || b->loop_a > b->loop_b) b->loop_on = 0;
+    if (b->sel >= b->len) b->sel = 0;
+    b->pos = PSEQ_NONE; b->pass = 0; b->flip = 0;
     b->next = -1;
     return is;
 }
 
-void pseq_bank_init(pseq_bank_t *b, pseq_pattern_t *patterns) {
+void pseq_bank_init(pseq_bank_t *b, pseq_pattern_t *patterns, pseq_entry_t *song) {
     memset(b, 0, sizeof *b);
     b->pat = patterns;
+    b->song = song;
     for (int k = 0; k < PSEQ_PATTERNS; k++) pseq_clear(&patterns[k]);
+    memset(song, 0, PSEQ_SONG * sizeof song[0]);
+    song[0].rep = 1;
     b->on = 1;
     b->next = -1;
-    b->chain_len = 1;
+    b->len = 1;
+    b->pos = PSEQ_NONE;
 }

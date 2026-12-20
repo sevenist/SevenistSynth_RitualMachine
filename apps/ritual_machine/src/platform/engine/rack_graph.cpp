@@ -258,7 +258,7 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
 
 // The Pads section: Pads (buses Dry / A / B / C) -> the chains in the routing's order -> MasterOut. A chain is the rack's shared
 // builder without its envelopes: a filter or a saturator is a node per channel, an effect its stereo node.
-bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out) {
+bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out, uint16_t punch_off) {
     out.g = GraphDesc{};
     out.fm = false;
     out.ms_count = 0;
@@ -276,11 +276,27 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
     auto add = [](Sig &to, const Sig &from) { for (int k = 0; k < from.n && to.n < kMaxFanIn; k++) { to.L[to.n] = from.L[k]; to.R[to.n] = from.R[k]; to.n++; } };
     auto bus = [](int k) { Sig s; s.L[0] = Src{RP_PADS, 2 * k, kUnity}; s.R[0] = Src{RP_PADS, 2 * k + 1, kUnity}; s.n = 1; return s; };
     auto take = [&](const Src *src, int n, int dst, int port) { for (int k = 0; k < n; k++) b.cable(src[k].node, src[k].port, dst, Dst::In, port, src[k].g); };
+    auto punch = [&](int row, int place, const Sig &dry, Sig &wet) {         // a module's punch switch: `wet` becomes its output
+        if (place >= RACK_FX_SLOTS) return;
+        const int bit = row * RACK_FX_SLOTS + place, id = RP_PUNCH + bit;
+        NodeDesc *n = b.add(id, T_PUNCH);
+        if (!n) return;
+        n->param[PUNCH_ON] = punch_off >> bit & 1 ? 0 : 1;
+        take(dry.L, dry.n, id, 0);
+        take(dry.R, dry.n, id, 1);
+        take(wet.L, wet.n, id, 2);
+        take(wet.R, wet.n, id, 3);
+        wet.L[0] = Src{id, 0, kUnity}; wet.R[0] = Src{id, 1, kUnity}; wet.n = 1;
+    };
     auto chain = [&](int row, Sig in) {                                      // the chain's modules on `in`: what comes out
+        int next = 0;                                                        // the module's place in the row
         for (int i = 0; i < fx.count; i++) {
             const rack_slot_t &s = fx.slot[i];
-            if (s.row != row || !in.n) continue;
+            if (s.row != row) continue;
+            const int place = next++;
+            if (!in.n) continue;
             const int id = RP_MODULES + 2 * (s.id % 100);
+            const Sig dry = in;
             if (s.type == MOD_FILTER || s.type == MOD_SAT) {
                 const bool flt = s.type == MOD_FILTER;
                 const int type = flt ? static_cast<int>(s.v[MP_FL_TYPE]) : 0;
@@ -295,6 +311,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
                 take(in.L, in.n, id, 0);
                 take(in.R, in.n, id + 1, 0);
                 in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id + 1, 0, kUnity}; in.n = 1;
+                punch(row, place, dry, in);
                 continue;
             }
             const int t = fx_type(s.type, false);
@@ -308,6 +325,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
             take(in.L, in.n, id, 0);
             take(in.R, in.n, id, 1);
             in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id, 1, kUnity}; in.n = 1;
+            punch(row, place, dry, in);
         }
         return in;
     };
@@ -344,7 +362,7 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
 // runs once is built, fed by their voice where rack_voice_into says. Then the followers, the modulators (each where its target runs) and
 // the motion sequencers.
 bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Registry &reg, RackGraph &out,
-                      const int16_t *slot_of_file, int n_files) {
+                      const int16_t *slot_of_file, int n_files, const RackTrack *track) {
     out.g = GraphDesc{};
     out.fm = synth_type_is_fm(rack.cfg.type);
     out.ms_count = 0;
@@ -614,6 +632,18 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         return n;
     };
 
+    // ---- the backtrack's player: the song's sample on the clock (a Sampler with Play = Song, or one of its own tied to OUT)
+    const bool tracked = track && track->file >= 0 && track->file < n_files && slot_of_file && slot_of_file[track->file] >= 0 && track->ticks > 0;
+    auto add_track = [&](int id, double level) {
+        NodeDesc *t = b.add(id, T_TRACK);
+        if (!t) return false;
+        t->param[TRKM_SAMPLE] = slot_of_file[track->file];
+        t->param[TRKM_TICKS] = track->ticks;
+        t->param[TRKM_MBPM] = track->bpm * 1000;
+        t->param[TRKM_GAIN] = track->on ? q(level) : 0;
+        return true;
+    };
+
     // ---- the audio modules, each after what feeds it (a depth-first walk up the audio cables)
     int order[RACK_MAX], n_order = 0;
     uint8_t visit[RACK_MAX] = {};
@@ -691,6 +721,11 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             } else {
                 o->param[lvl_idx] = muted ? 0 : q(s.v[MP_OC_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0));
             }
+            outp[i] = mono(id, 0);
+        } else if (rack_slot_is_track(&s)) {
+            if (!tracked) continue;                                  // (no backtrack in the song: silent)
+            if (!add_track(id, s.v[MP_SM_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0))) break;
+            tgt[i] = Target{id, 0, false};
             outp[i] = mono(id, 0);
         } else if (s.type == MOD_SAMPLER) {
             // a sample player: a source like an oscillator. No file (or a file the bank could not take) = not built.
@@ -801,6 +836,9 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         In in[kMaxFanIn];
         const int n = inputs(-1, 0, true, in);
         for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, RN_MASTER, 0, RN_MASTER, 1);
+        bool placed = false;                                         // the sound says where the backtrack sits ...
+        for (int i = 0; i < count; i++) placed |= rack_slot_is_track(&rack.slot[i]);
+        if (tracked && !placed && n < kMaxFanIn && add_track(RN_TRACK, 1.0)) feed(mono(RN_TRACK, 0), kUnity, RN_MASTER, 0, RN_MASTER, 1);   // ... or OUT does
     }
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)

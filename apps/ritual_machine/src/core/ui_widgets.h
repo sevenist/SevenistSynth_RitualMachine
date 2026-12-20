@@ -28,8 +28,6 @@ extern "C" {
 
 typedef enum { UW_CABLE_AUDIO, UW_CABLE_MOD, UW_CABLE_GATE } uw_cable_t;
 
-void uw_line(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         // a horizontal or vertical cable segment, ends included
-void uw_wire(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k);         // a cable at any angle (the map zoomed out): audio grey, modulation dashed
 // A cable as an S curve (the map, 2026-12-05): a cubic Bezier from (x[0], y[0]) to (x[3], y[3]), 1 and 2 its handles; the dashes run on
 // along it. bright: the selected node's (audio white, modulation amber); else dim (grey, dim amber). Cut at the clip window.
 void uw_curve(u8g2_t *g, const int x[4], const int y[4], uw_cable_t k, bool bright);
@@ -47,7 +45,6 @@ void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, boo
 // A compact tile of up to three centred lines: a name, then what it is set to (the lines that fit its height; NULL: none).
 void uw_tile_lines(u8g2_t *g, gui_rect_t r, const char *name, const char *a, const char *b, ui_colour_t family);
 void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused);     // an empty place: a dotted box, what a push does ("+"); the cursor 2 px around it
-void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);   // bar < 0: none
 // A wide tile (the map zoomed in): the band, the name then its type (dim), then a row per value, its label and its bar.
 void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, ui_colour_t family, const uw_bar_t *bar, int n, bool focused,
                   bool modulator);

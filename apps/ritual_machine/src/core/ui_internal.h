@@ -7,6 +7,7 @@
 //   ui_graphs.c  the small pictures of the graph box (waveform, envelope, filter response, effect sketches...): functions of (display, box, values)
 //   ui_draw.c    the screens: header, parameter lists, the hand-drawn screens, synth_ui_draw()
 #include "core/ui_theme.h"
+#include "ui/popup.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "u8g2.h"
@@ -50,15 +51,23 @@ typedef struct {
 enum { SEQ_ROW_PIC = 1, SEQ_ROWS = SEQ_ROW_PIC };
 // What is open over the picture (ui->seq_open), ui->seq_item its line: nothing; a push's menu on the step; the edit tools (line 0 their scope,
 // then seq_tool_t + 1); the step's page (seq_field_t).
-enum { SEQ_WALK, SEQ_MENU, SEQ_TOOLS, SEQ_EDIT, SEQ_SETUP };      // (SETUP: the type and its settings as a list, the sample sequencer's: it has no SEQ SETUP page)
-enum { SQM_EDIT, SQM_NOTE, SQM_ADD_NODE, SQM_COPY, SQM_PASTE, SQM_CLEAR, SQM_DEL_NODE, SQM_TOOLS, SQM_SETUP, SQM_COUNT };
-int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]);                       // the menu's lines for the type, and how many
+enum { SEQ_WALK, SEQ_MENU, SEQ_TOOLS, SEQ_EDIT, SEQ_SETUP, SEQ_CHORDS };   // (SETUP: the type and its settings as a list, the sample sequencer's: it has no SEQ SETUP page)
+enum { SQM_EDIT, SQM_NOTE, SQM_CHORD, SQM_ADD_NODE, SQM_COPY, SQM_PASTE, SQM_CLEAR, SQM_DEL_NODE, SQM_TOOLS, SQM_SETUP, SQM_MORE, SQM_BACK, SQM_COUNT };
+// The step's menu and Tools are pies (ADR-071): an action keeps its direction (slot 0 up, then clockwise); SQM_NONE / STP_NONE: empty.
+// Tools: a seq_tool_t, or the scope (a push: the next one), More, Back.
+#define SQM_NONE 255
+enum { STP_SCOPE = SQT_COUNT, STP_MORE, STP_BACK, STP_NONE = 255 };
+void seq_menu_pie(const seq_t *q, bool more, uint8_t slot[PIE_SLOTS]);
+int  seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]);          // as a list (ui->menu_list): the lines for the type, how many
+void seq_tools_pie(bool more, uint8_t slot[PIE_SLOTS]);
 const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item);
-typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_COUNT } seq_field_t;
-static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
+typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_ACCENT, SQF_SLIDE, SQF_COUNT } seq_field_t;
+static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_CLASSIC ? 5 : q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
 // The field on line `item` of the step's page (a wall's bounciness and width come after its note).
 static inline int seq_field_at(const seq_t *q, int item) {
     static const uint8_t wall[SQF_EVERY + 3] = {SQF_NOTE, SQF_BOUNCE, SQF_WIDTH, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY};
+    static const uint8_t line[5] = {SQF_NOTE, SQF_ACCENT, SQF_SLIDE, SQF_PROB, SQF_EVERY};
+    if (q->how.mode == SEQ_MODE_CLASSIC) return line[item < 5 ? item : 0];
     return q->how.mode == SEQ_MODE_BOUNCE ? wall[item < SQF_EVERY + 3 ? item : 0] : item;
 }
 // The SEQUENCER page for another sequencer than the synth's (the Pads section's samples, scr_pads.c): an event on it (false: not the page's, a
@@ -91,16 +100,16 @@ void synth_ui_seq_view(const synth_ui_t *ui, const seq_t *q, int *first, int *lo
 // Pseudo parameter indexes on a modulator's DEST page: the target module and its parameter live in the slot, not in slot.v[].
 #define PRM_TGT  100
 #define PRM_TPRM 101
+#define PRM_EDIT  103      // a Sampler's Edit: the pad editor's EDIT page on its file (ADR-067)
 #define PRM_RESET 102      // the cog's last row: Reset (every value of the module back to its default, asked first)
 
-// The values are saved with a sound (jump slots): never reorder. TAB_FM_OP / TAB_FM_ENV are no longer shown (the operators have main-view pages).
-typedef enum { TAB_RACK, TAB_GENERAL, TAB_FM_ALGO, TAB_FM_OP, TAB_FM_ENV, TAB_FX /* removed: row M (ADR-041) */, TAB_SAMPLES, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_MAP /* a tab of its own on 2026-11-17 only: now the RACK tab */, TAB_GMACROS, TAB_KEYBOARD } tab_t;   // append only: jump slots save these values (GENERAL, SAMPLES, ALGORITHM: now SOUND, ADR-044)
+// The menu's tabs. Not saved: tab_order (ui_pages.c) says what is shown, and where.
+typedef enum { TAB_RACK, TAB_KEYS, TAB_MODS, TAB_MACROS, TAB_CURVES, TAB_LEDS, TAB_JOY, TAB_PRESET, TAB_SOUND, TAB_MACHINE, TAB_GMACROS, TAB_KEYBOARD,
+               TAB_FKEYS } tab_t;
 
 // FM pages (global pages, ui_pages.c; ADR-058): the FM box's FM SYNTH (Patch, Algo, Vol, Bright, Time, Fb) and OPERATORS (the six in a list),
-// and a page per operator, its node's: its envelope, then Lvl, Ratio, Fine, Vel, Key, Fix. The page def of operator k: GP_FM_OP_BASE + k;
-// GP_FM_ENV_BASE + k was its envelope's page (a jump slot may hold it: the operator's page, on the envelope).
+// and a page per operator, its node's: its envelope, then Lvl, Ratio, Fine, Vel, Key, Fix. The page def of operator k: GP_FM_OP_BASE + k.
 #define GP_FM_OP_BASE  32
-#define GP_FM_ENV_BASE (GP_FM_OP_BASE + DX7_OPS)
 // What row `row` (1-based) of an FM page edits: a DX7 value (op, v: dx7.h; op = DX7_GLOBAL_OP for Algo / Fb), or a GENERAL setting (cfg >= 0).
 // False for a row that is not there. An operator's page with the cursor on its envelope (ui_on_env): its first two rows are the point's.
 typedef struct { int op, v, cfg; } fm_row_t;
@@ -151,6 +160,9 @@ void ui_view_note(synth_ui_t *ui, const rack_t *rack);    // remembers where the
 // a painted 16/view_<name> icon replaces it); returns its width. The title centred in `room` ("< TITLE >" with arrows; tighter, then
 // without them, when it does not fit; clipped to the room).
 int  ui_view_badge(u8g2_t *g, int x, int y, int h, view_t v, bool focused);
+// With the sections (ui->hdr_sec) the badge names the section instead. `inverted`: it lies on the focused (filled) header. Returns its width.
+ui_colour_t ui_section_colour(const synth_ui_t *ui);        // the section on show's
+int  ui_section_badge(u8g2_t *g, int x, int y, int h, const synth_ui_t *ui, bool inverted);
 // A cog (the map's corner, the SEQUENCER page, a node page: the screen's settings behind it), dim, or filled when `on`.
 void ui_cog_draw(u8g2_t *g, gui_rect_t r, bool on);
 /* A screen's settings (ADR-063): behind the rack's cog, in the header after the view's badge and what says where one is. A screen that

@@ -7,8 +7,9 @@ CaptureTap &capture_tap() {
     return tap;
 }
 
-void CaptureTap::arm(q15 threshold, bool at_bar, uint32_t limit) {
+void CaptureTap::arm(q15 threshold, bool at_bar, uint32_t limit, bool wait_clock) {
     if (!buf_ || state() != Idle) return;
+    wait_clock_ = wait_clock;
     threshold_ = threshold;
     at_bar_ = at_bar;
     limit_ = limit;
@@ -23,6 +24,7 @@ void CaptureTap::arm_seq(q15 tail_threshold, uint32_t tail_quiet, uint32_t tail_
     if (!buf_ || state() != Idle) return;
     threshold_ = 0;
     at_bar_ = false;
+    wait_clock_ = false;
     limit_ = 0;
     at_seq_ = true;
     tail_threshold_ = tail_threshold;
@@ -52,6 +54,8 @@ void CaptureTap::feed(const q15 *l, const q15 *r, int n, const Transport *t, con
         if (at_seq_) {                                                        // the sequencer's marked pass: from this block's start
             if (!seq || !seq->rec_start || !seq->rec_frames) return;
             limit_ = seq->rec_frames;
+        } else if (wait_clock_ && !(t && t->running)) {
+            return;
         } else if (at_bar_ && t && t->running) {                                     // the bar line at or after this block's start
             const uint64_t bar = 4ull << 32;
             from = t->sample_at((t->beat_q32 + bar - 1) / bar * bar, n);

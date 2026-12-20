@@ -71,13 +71,16 @@ struct Synth {
     bool sseq_sent = false;
     bool pseq_sent = false;                   // the pads' sequencer: the pattern (its hash) and the run state the engine has
     uint32_t pseq_hash = 0, pseq_taken_seen = 0;
+    uint64_t pads_flip = 0;                   // ... and the hand's turns of the song's mutes the pads player has
     int pseq_run = 0;
     bool click = false;                       // the metronome (the transport's click)
     int last_nv = 0, last_glide = 0, last_legato = 0;      // voice count / note handling of the loaded graph (a different count is a rebuild)
     bool last_mono = false;
     int last_copies = 1;
     bool pads_mode = false;                   // the pads player is loaded instead of the synth (engine_synth_pads_build)
+    uint16_t pads_punch = 0;                  // the FX modules switched out (engine_synth_pads_punch)
     int32_t pad_events = 0;                   // the counter of the pad events (sampler_modules.h: (n << 8) | pad)
+    RackTrack track{};                        // the backtrack (engine_synth_track)
     size_t resident_bytes = 0;                // pad samples kept whole in memory (kPadResidentBudget)
     bool retire[AUDIO_SAMPLES_MAX] = {};      // the entry was removed while its sample was loaded: retire_samples unloads it
     uint32_t retire_blk[AUDIO_SAMPLES_MAX] = {};   // ... the engine block it was removed in
@@ -108,6 +111,12 @@ void prepare_samples(const rack_t &rack) {
 void resolve_samples(const rack_t &rack) {
     Synth &s = s_synth;
     if (!s.bank_on) return;
+    const int tf = s.track.file;                          // the backtrack's sample too
+    if (tf >= 0 && tf < s.cat_n && s.slot_of[tf] < 0 && !s.cat()[tf].pending) {
+        char path[AUDIO_NAME_MAX + 8];
+        std::snprintf(path, sizeof path, "%s.smp", s.cat()[tf].name);
+        s.slot_of[tf] = static_cast<int16_t>(s.bank().load(path, 150));
+    }
     for (int i = 0; i < rack.count; i++) {
         if (rack.slot[i].type != MOD_SAMPLER) continue;
         const int f = static_cast<int>(rack.slot[i].v[MP_SM_FILE]) - 1;
@@ -212,6 +221,7 @@ PadBlob pad_blob(int idx, const pad_t &p) {
     b.mode = p.mode == PAD_GATE ? PADM_GATE : p.mode == PAD_TOGGLE ? PADM_TOGGLE : PADM_ONESHOT;
     b.loop = p.loop == PAD_LOOP_FILE ? 2 : p.loop == PAD_LOOP_TRIM ? 1 : 0;
     b.choke = p.choke;
+    b.poly = p.poly;
     b.grid = static_cast<uint8_t>(pad_grid_beats(p.grid));
     if (f >= 0 && s.bank_on && !s.cat()[f].pending && p.sync && p.loop != PAD_LOOP_OFF && b.lstart > b.start) {
         b.sync = 1;                                                             // the anchor: the loop start, reached after the pre-roll
@@ -282,6 +292,8 @@ void free_old_graph(Synth &s) {
 }
 
 void build(const rack_t *rack, const synth_params_t *params, bool patch);
+void midi_reset();                                        // (the MIDI section, further down)
+void midi_seq_note(void *, int note, int velocity127, bool on);
 
 }  // namespace
 
@@ -306,6 +318,8 @@ int engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_byt
     register_motion_module(s.eng.registry());
     register_osc_engines(s.eng.registry());
     register_mi_osc(s.eng.registry());
+    midi_reset();
+    s.eng.set_seq_note_sink(&midi_seq_note, nullptr);
     s.have_last = false;
     s.click = false;
     s.resident_bytes = 0;
@@ -314,6 +328,8 @@ int engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_byt
     s.seq_taken_seen = 0;
     s.pseq_sent = false; s.pseq_taken_seen = 0;
     s.eng.set_transport(s.clk_bpm, false, false);          // the machine clock: stopped, at the default tempo
+    s.track = RackTrack{};
+    s.pads_punch = 0;
     return 0;
 }
 
@@ -444,7 +460,7 @@ void build(const rack_t *rack, const synth_params_t *params, bool patch) {
     prepare_samples(*rack);
     std::lock_guard<std::mutex> lk(s.mx);
     resolve_samples(*rack);
-    if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n)) return;
+    if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n, &s.track)) return;
     const int nv = synth_config_voices(&rack->cfg);
     if (from_pads || fresh) free_old_graph(s);
     if (!load_graph(s, s.cur->g, nv, "synth")) return;
@@ -469,7 +485,7 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
     {
         std::lock_guard<std::mutex> lk(s.mx);
         resolve_samples(*rack);
-        if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n)) return;
+        if (!rack_graph_build(*rack, *params, s.eng.registry(), *s.cur, s.slot_of, s.cat_n, &s.track)) return;
     }
     if (synth_config_voices(&rack->cfg) != s.last_nv) {                  // another voice count: the voice modules are created anew
         std::snprintf(s_reason, sizeof s_reason, "voices %d -> %d", s.last_nv, synth_config_voices(&rack->cfg));
@@ -536,7 +552,7 @@ void engine_synth_set_clock(int bpm, int running) {
 namespace {
 uint8_t seq_clamp(int v, int lo, int hi) { return static_cast<uint8_t>(v < lo ? lo : (v > hi ? hi : v)); }
 
-void seq_steps_of(const seq_step_t *from, SeqStep *to, int n) {              // the application's steps as the engine's
+void seq_steps_of(const seq_step_t *from, SeqStep *to, int n, bool classic) {   // the application's steps as the engine's
     for (int i = 0; i < n; i++) {
         const seq_step_t &u = from[i];
         for (int k = 0; k < kSeqChord; k++) to[i].note[k] = u.note[k] > 127 ? 0 : u.note[k];
@@ -546,6 +562,14 @@ void seq_steps_of(const seq_step_t *from, SeqStep *to, int n) {              // 
         to[i].ratchet = seq_clamp(u.ratchet, 1, kSeqRatchet);
         to[i].gate = u.gate;
         to[i].every = seq_clamp(u.every, 0, SEQ_EVERY_COUNT - 1);
+        to[i].slide = 0;
+        if (!classic) continue;                             // Classic (ADR-069): one note, half a step, the accent's velocity, the slide
+        for (int k = 1; k < kSeqChord; k++) to[i].note[k] = 0;
+        to[i].len = 1;
+        to[i].gate = 2;
+        to[i].ratchet = 1;
+        to[i].vel = u.flags & SEQ_ACCENT ? SEQ_VEL_ACCENT : SEQ_VEL_DEFAULT;
+        to[i].slide = u.flags & SEQ_SLIDE ? 1 : 0;
     }
 }
 
@@ -581,7 +605,7 @@ void engine_synth_seq_set(const seq_t *q) {
     bool all = true;
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&q->step[first], st, kSeqChunk);
+        seq_steps_of(&q->step[first], st, kSeqChunk, q->how.mode == SEQ_MODE_CLASSIC);
         if (s.seq_sent && !std::memcmp(st, &s.seq_step[first], sizeof st)) continue;
         if (s.eng.seq_steps(first, kSeqChunk, st)) std::memcpy(&s.seq_step[first], st, sizeof st); else all = false;
     }
@@ -602,7 +626,7 @@ void engine_synth_sseq_set(const seq_t *q) {
     bool all = true;
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&q->step[first], st, kSeqChunk);
+        seq_steps_of(&q->step[first], st, kSeqChunk, false);
         if (s.sseq_sent && !std::memcmp(st, &s.sseq_step[first], sizeof st)) continue;
         if (s.eng.sseq_steps(first, kSeqChunk, st)) std::memcpy(&s.sseq_step[first], st, sizeof st); else all = false;
     }
@@ -627,7 +651,7 @@ int engine_synth_seq_queue(const seq_pattern_t *p, int id) {
     if (!p) { su.queue = SEQ_UNQUEUE; return s.eng.seq_setup(su) ? 1 : 0; }
     for (int first = 0; first < kSeqSteps; first += kSeqChunk) {
         SeqStep st[kSeqChunk];
-        seq_steps_of(&p->step[first], st, kSeqChunk);
+        seq_steps_of(&p->step[first], st, kSeqChunk, p->how.mode == SEQ_MODE_CLASSIC);
         if (!s.eng.seq_steps(first, kSeqChunk, st, true)) return 0;
     }
     su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, p->transpose);
@@ -652,7 +676,7 @@ int engine_synth_seq_taken(void) {
 /* ---- the Pads section's sequencer ---- */
 
 namespace {
-bool send_pad_pattern(const pseq_pattern_t *p, bool queue) {                 // its hits, kPadSeqChunk per command
+bool send_pad_pattern(const pseq_pattern_t *p, uint64_t mutes, bool queue) {   // its hits, kPadSeqChunk per command
     const int n = p->n > kPadSeqHits ? kPadSeqHits : p->n;
     int first = 0;
     do {
@@ -661,35 +685,56 @@ bool send_pad_pattern(const pseq_pattern_t *p, bool queue) {                 // 
         for (int i = 0; i < count; i++) {
             const pseq_hit_t &u = p->hit[first + i];
             h[i].pad = u.pad; h[i].step = u.step; h[i].level = u.level; h[i].prob = u.prob; h[i].ratchet = u.ratchet; h[i].len = u.len;
+            h[i].pitch = u.pitch;
         }
-        if (!s_synth.eng.pseq_hits(first, count, h, n, queue)) return false;
+        if (!s_synth.eng.pseq_hits(first, count, h, n, queue, mutes)) return false;
         first += count;
     } while (first < n);
     return true;
 }
 }  // namespace
 
-void engine_synth_pseq_set(const pseq_pattern_t *p, int run) {
+void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run) {
     if (!ready()) return;
     Synth &s = s_synth;
-    const uint32_t h = pseq_hash(p);
+    const uint32_t h = (pseq_hash(p) ^ static_cast<uint32_t>(mutes)) * 16777619u ^ static_cast<uint32_t>(mutes >> 32);
     run = run ? 1 : 0;
     if (s.pseq_sent && h == s.pseq_hash && run == s.pseq_run) return;         // called every UI step
-    if ((!s.pseq_sent || h != s.pseq_hash) && !send_pad_pattern(p, false)) { s.pseq_sent = false; return; }
+    if ((!s.pseq_sent || h != s.pseq_hash) && !send_pad_pattern(p, mutes, false)) { s.pseq_sent = false; return; }
     if (!s.eng.pseq_setup(seq_setup_of(run, p->steps, p->rate, p->dir, p->swing, 0), RP_PADS)) { s.pseq_sent = false; return; }
     s.pseq_sent = true; s.pseq_hash = h; s.pseq_run = run;
 }
 
-int engine_synth_pseq_queue(const pseq_pattern_t *p, int id) {
+int engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
     if (!ready()) return 0;
     Synth &s = s_synth;
     SeqSetup su;
-    if (!p) { su.queue = SEQ_UNQUEUE; return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0; }
-    if (!send_pad_pattern(p, true)) return 0;
-    su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, 0);
+    if (!p && id < 0) { su.queue = SEQ_UNQUEUE; return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0; }
+    if (p) {
+        if (!send_pad_pattern(p, mutes, true)) return 0;
+        su = seq_setup_of(1, p->steps, p->rate, p->dir, p->swing, 0);
+    } else {                                                                  // the song's end: an empty pattern
+        if (!s.eng.pseq_hits(0, 0, nullptr, 0, true, 0)) return 0;
+        su = seq_setup_of(1, 16, SEQ_RATE_16, 0, 0, 0);
+    }
     su.queue = SEQ_QUEUE;
     su.id = static_cast<uint8_t>(id);
     return s.eng.pseq_setup(su, RP_PADS) ? 1 : 0;
+}
+
+// What the backtrack is (rack_graph.h RackTrack): kept for the builds that follow; the graph takes it at the next set_params.
+void engine_synth_track(int file, int ticks, int bpm, int on) {
+    Synth &s = s_synth;
+    s.track = RackTrack{file, ticks, bpm, on != 0};
+}
+
+void engine_synth_pads_flip(uint64_t flips) {
+    if (!ready() || !s_synth.pads_mode || flips == s_synth.pads_flip) return;
+    for (int b = 0; b < 8; b++) {
+        const PadSeqEvent e{static_cast<uint8_t>(b), static_cast<uint8_t>(flips >> (8 * b)), PADSEQ_FLIPS, 0};
+        if (!s_synth.eng.set_blob(RP_PADS, &e, sizeof e)) return;              // (the queue is full: the next call sends them all)
+    }
+    s_synth.pads_flip = flips;
 }
 
 int engine_synth_pseq_taken(void) {
@@ -734,11 +779,12 @@ void engine_synth_pads_build(const pads_t *pads, const rack_t *rack) {
     std::snprintf(s_reason, sizeof s_reason, "pads");
     for (int i = 0; i < PAD_COUNT; i++) pad_prepare(pads->pad[i]);
     std::lock_guard<std::mutex> lk(s.mx);
-    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur)) return;   // the player, its FX chains, the output
+    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur, s.pads_punch)) return;   // the player, its FX chains, the output
     if (!s.pads_mode) free_old_graph(s);
     if (!load_graph(s, s.cur->g, 1, "pads")) return;
     s.gc_due = true;
     s.pads_mode = true;
+    s.pads_flip = ~0ull;                                    // (the next engine_synth_pads_flip sends them)
     s.have_last = false;                                    // the synth's graph is gone: the next set_params is a build
     s.last_nv = 1;
     for (int k = 0; k < s.cur->conv_count; k++) send_conv(*s.cur, k);
@@ -758,7 +804,7 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack) {
     if (!ready() || !s_synth.pads_mode) return;
     Synth &s = s_synth;
     std::lock_guard<std::mutex> lk(s.mx);
-    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur)) return;
+    if (!pads_graph_build(pads->fx, rack->cfg, s.eng.registry(), *s.cur, s.pads_punch)) return;
     if (!s.pads_have_last || !same_structure(s.last->g, s.cur->g)) {
         s_builds++;
         std::snprintf(s_reason, sizeof s_reason, "pads fx n%d/%d e%d/%d", s.last->g.n_nodes, s.cur->g.n_nodes, s.last->g.n_edges, s.cur->g.n_edges);
@@ -781,6 +827,21 @@ void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack) {
     *s.last = *s.cur;
 }
 
+// The punch keys: modules switched out and in. The graph has a switch behind every module (RP_PUNCH), so nothing is loaded again.
+void engine_synth_pads_punch(uint16_t off) {
+    if (!ready()) return;
+    Synth &s = s_synth;
+    std::lock_guard<std::mutex> lk(s.mx);
+    s.pads_punch = off;
+    if (!s.pads_mode || !s.pads_have_last) return;                       // (the next build takes it)
+    for (int i = 0; i < s.last->g.n_nodes; i++) {
+        NodeDesc &n = s.last->g.node[i];
+        if (n.id < RP_PUNCH || n.id >= RP_MODULES) continue;
+        const int on = off >> (n.id - RP_PUNCH) & 1 ? 0 : 1;
+        if (n.param[PUNCH_ON] != on) { s.eng.set_param(n.id, PUNCH_ON, on); n.param[PUNCH_ON] = on; }
+    }
+}
+
 void engine_synth_pad_set(int pad, const pad_t *p) {
     if (!ready() || !s_synth.pads_mode || pad < 0 || pad >= PAD_COUNT) return;
     pad_prepare(*p);
@@ -799,6 +860,15 @@ static void pad_event(int idx, int pad) {
 void engine_synth_pad_push(int pad)    { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_PUSH, pad); }
 void engine_synth_pad_release(int pad) { if (pad >= 0 && pad < PAD_COUNT) pad_event(PADS_RELEASE, pad); }
 void engine_synth_pads_stop(void)      { pad_event(PADS_STOP, 0); }
+
+// A note played across keys (chromatic mode): the pad `semitones` over its tune, or that note let go.
+void engine_synth_pad_note(int pad, int semitones, bool on) {
+    if (!ready() || !s_synth.pads_mode || pad < 0 || pad >= PAD_COUNT) return;
+    const PadSeqEvent e{static_cast<uint8_t>(pad), 15, static_cast<uint8_t>(on ? PADSEQ_NOTE : PADSEQ_NOTE_OFF),
+                        static_cast<int8_t>(semitones < -127 ? -127 : semitones > 127 ? 127 : semitones)};
+    std::lock_guard<std::mutex> lk(s_synth.mx);
+    s_synth.eng.set_blob(RP_PADS, &e, sizeof e);
+}
 
 // The sample browser's preview: the catalog's sample `index` once, on its own (Engine::preview: after the master, in either section);
 // its bank slot loaded first if it has none (its head, the rest streams). index < 0: stop.
@@ -848,7 +918,168 @@ int engine_synth_sample_onsets(int index, uint32_t *frames, uint16_t *strength, 
     return n;
 }
 
-void engine_synth_render(int16_t *stereo, int frames) { s_synth.host.render(stereo, frames); }
+/* ---------------- MIDI (ADR-070) ---------------- */
+
+}  // extern "C"
+namespace {
+
+constexpr int kMidiPadNote = 36;               // pad A1; the pads go up from it, on channel 10
+constexpr int kMidiPadCh = 9;
+constexpr int kMidiOffs = 16;
+
+// One writer, one reader (the audio thread and the control thread): full: the message is dropped.
+struct MidiRing {
+    static constexpr uint32_t N = 64;
+    midi_msg_t m[N];
+    std::atomic<uint32_t> head{0}, tail{0};
+    void push(const midi_msg_t &x) {
+        const uint32_t h = head.load(std::memory_order_relaxed);
+        if (h - tail.load(std::memory_order_acquire) >= N) return;
+        m[h % N] = x;
+        head.store(h + 1, std::memory_order_release);
+    }
+    bool pop(midi_msg_t &x) {
+        const uint32_t t = tail.load(std::memory_order_relaxed);
+        if (t == head.load(std::memory_order_acquire)) return false;
+        x = m[t % N];
+        tail.store(t + 1, std::memory_order_release);
+        return true;
+    }
+};
+
+struct Midi {
+    void (*write)(const uint8_t *, int) = nullptr;
+    midi_parser_t parser = {};                  // audio thread, as the follower and the clock's state
+    midi_follow_t follow = {};
+    uint32_t frames = 0;                        // rendered: the received clock's time
+    bool clock_run = false;                     // Start was sent
+    uint64_t ticks_sent = 0;
+    struct { uint8_t note; uint32_t at; bool on; } off[kMidiOffs] = {};      // the pads' notes to end
+    std::atomic<bool> ext{false};
+    std::atomic<int> mbpm{0};
+    std::atomic<uint64_t> quiet{0};
+    MidiRing in, out;
+};
+Midi s_midi;
+
+void midi_reset() {
+    Midi &m = s_midi;
+    m.parser = {}; m.follow = {}; m.frames = 0; m.clock_run = false; m.ticks_sent = 0;
+    for (auto &o : m.off) o.on = false;
+    m.ext.store(false); m.mbpm.store(0); m.quiet.store(0);
+    m.in.tail.store(m.in.head.load()); m.out.tail.store(m.out.head.load());
+}
+
+void midi_write3(uint8_t status, uint8_t d1, uint8_t d2) {
+    const uint8_t b[3] = {status, d1, d2};
+    if (s_midi.write) s_midi.write(b, status >= 0xF8 ? 1 : 3);
+}
+
+void midi_seq_note(void *, int note, int velocity127, bool on) {
+    if (note >= 0 && note <= 127) midi_write3(on ? MIDI_NOTE_ON : MIDI_NOTE_OFF, static_cast<uint8_t>(note), static_cast<uint8_t>(on ? velocity127 : 0));
+}
+
+// Before a block: the outside clock's tempo to the engine, and a little faster or slower until the positions meet.
+void midi_before() {
+    Midi &m = s_midi;
+    if (!m.ext.load(std::memory_order_relaxed)) return;
+    const uint32_t rate = static_cast<uint32_t>(engine_synth_sample_rate());
+    const int mbpm = midi_follow_mbpm(&m.follow, rate);
+    m.mbpm.store(mbpm, std::memory_order_relaxed);
+    if (!mbpm) return;
+    int32_t trim = 0;
+    uint64_t want = 0;
+    Engine &eng = s_synth.eng;
+    if (eng.transport_running() && midi_follow_beat(&m.follow, m.frames, rate, &want)) {
+        const int64_t apart = static_cast<int64_t>(want - eng.transport_beat());        // beats Q32; more than a beat: not the same start
+        if (apart > -(1ll << 32) && apart < (1ll << 32)) {
+            const int64_t ppm = (apart >> 16) * 500000 >> 16;                           // half a percent per hundredth of a beat ...
+            trim = static_cast<int32_t>(ppm > 100000 ? 100000 : ppm < -100000 ? -100000 : ppm);   // ... at most 10 %
+        }
+    }
+    eng.sync_clock(mbpm, trim);
+}
+
+// After a block: the clock out (24 ticks a beat while running, Start and Stop around it), what the app sends, the pads' notes.
+void midi_after(int frames) {
+    Midi &m = s_midi;
+    m.frames += static_cast<uint32_t>(frames);
+    Engine &eng = s_synth.eng;
+    const bool run = eng.transport_running();
+    if (run) {
+        const uint64_t want = ((eng.transport_beat() >> 8) * MIDI_PPQN >> 24) + 1;
+        if (!m.clock_run || want + 4 < m.ticks_sent) { midi_write3(MIDI_START, 0, 0); m.ticks_sent = 0; m.clock_run = true; }   // (a new start)
+        if (want > m.ticks_sent + 4) m.ticks_sent = want - 1;
+        while (m.ticks_sent < want) { midi_write3(MIDI_CLOCK, 0, 0); m.ticks_sent++; }
+    } else if (m.clock_run) {
+        midi_write3(MIDI_STOP, 0, 0);
+        m.clock_run = false;
+    }
+    midi_msg_t x;
+    while (m.out.pop(x)) midi_write3(static_cast<uint8_t>(x.status | x.ch), x.d1, x.d2);
+    for (auto &o : m.off)
+        if (o.on && static_cast<int32_t>(m.frames - o.at) >= 0) { midi_write3(MIDI_NOTE_OFF | kMidiPadCh, o.note, 0); o.on = false; }
+    const uint64_t started = pads_take_started();
+    if (!started) return;
+    const uint64_t send = started & ~m.quiet.fetch_and(~started);
+    for (int pad = 0; pad < PAD_COUNT && kMidiPadNote + pad <= 127; pad++) {
+        if (!(send >> pad & 1)) continue;
+        const uint8_t note = static_cast<uint8_t>(kMidiPadNote + pad);
+        int k = 0;
+        while (k < kMidiOffs - 1 && m.off[k].on && m.off[k].note != note) k++;
+        if (m.off[k].on) midi_write3(MIDI_NOTE_OFF | kMidiPadCh, m.off[k].note, 0);
+        midi_write3(MIDI_NOTE_ON | kMidiPadCh, note, 100);
+        m.off[k] = {note, m.frames + static_cast<uint32_t>(engine_synth_sample_rate() / 50), true};      // a trigger: 20 ms
+    }
+}
+
+}  // namespace
+extern "C" {
+
+void engine_synth_midi_port(void (*write)(const uint8_t *, int)) { s_midi.write = write; }
+
+void engine_synth_midi_byte(uint8_t byte) {
+    Midi &m = s_midi;
+    midi_msg_t x;
+    if (!midi_parse(&m.parser, byte, &x)) return;
+    const bool ext = m.ext.load(std::memory_order_relaxed);
+    switch (x.status) {
+        case MIDI_CLOCK:    if (ext) midi_follow_tick(&m.follow, m.frames, static_cast<uint32_t>(engine_synth_sample_rate())); return;
+        case MIDI_START:    if (!ext) return; midi_follow_start(&m.follow); break;
+        case MIDI_CONTINUE: if (!ext) return; midi_follow_continue(&m.follow); break;
+        case MIDI_STOP:     if (!ext) return; midi_follow_stop(&m.follow); break;
+        case MIDI_NOTE_ON: case MIDI_NOTE_OFF: case MIDI_CC: case MIDI_BEND: break;
+        default: return;
+    }
+    m.in.push(x);
+}
+
+void engine_synth_midi_send(uint8_t status, uint8_t d1, uint8_t d2) {
+    s_midi.out.push({static_cast<uint8_t>(status & 0xF0), static_cast<uint8_t>(status & 0x0F), d1, d2});
+}
+bool engine_synth_midi_take(midi_msg_t *m) { return s_midi.in.pop(*m); }
+void engine_synth_midi_clock_ext(bool on) {
+    s_midi.ext.store(on);
+    if (!on) s_midi.mbpm.store(0);
+}
+int  engine_synth_midi_mbpm(void) { return s_midi.mbpm.load(std::memory_order_relaxed); }
+void engine_synth_midi_quiet(int pad) { if (pad >= 0 && pad < PAD_COUNT) s_midi.quiet.fetch_or(1ull << pad); }
+void engine_synth_note_vel(int note, int velocity127) { if (ready()) s_synth.eng.note_on(note, velocity127); }
+void engine_synth_bend(int pitch) { if (ready()) s_synth.eng.set_bend(pitch); }
+void engine_synth_pad_hit(int pad, int level, bool on) {
+    if (!ready() || !s_synth.pads_mode || pad < 0 || pad >= PAD_COUNT) return;
+    const PadSeqEvent e{static_cast<uint8_t>(pad), static_cast<uint8_t>(level < 0 ? 0 : level > 15 ? 15 : level),
+                        static_cast<uint8_t>(on ? PADSEQ_PUSH : PADSEQ_RELEASE), 0};
+    if (on) engine_synth_midi_quiet(pad);
+    std::lock_guard<std::mutex> lk(s_synth.mx);
+    s_synth.eng.set_blob(RP_PADS, &e, sizeof e);
+}
+
+void engine_synth_render(int16_t *stereo, int frames) {
+    if (ready()) midi_before();
+    s_synth.host.render(stereo, frames);
+    if (ready()) midi_after(frames);
+}
 void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }
 int engine_synth_input_peak(void) { return sc::audio_in_peak(); }
 

@@ -29,7 +29,7 @@ struct Cap {
     q15 *ring = nullptr;
     uint32_t frames = 0;                                                  // written to the file
     q15 arm_threshold = 0;                                                // how the tap is armed once the file is open
-    bool arm_bar = false;
+    int arm_bar = 0;                                                      // as engine_synth_capture_start's at_bar
     uint32_t arm_limit = 0;
     bool arm_seq = false;                                                 // ... or for the step sequencer's marked pass, with its tail
     uint32_t arm_tail = 0;
@@ -89,7 +89,7 @@ bool start(const char *name, int threshold, int at_bar, uint32_t limit_frames, b
     c.peaks.reset();
     capture_tap().set_buffer(c.ring, kRing);
     c.arm_threshold = static_cast<q15>(threshold < 0 ? 0 : threshold > 32767 ? 32767 : threshold);
-    c.arm_bar = at_bar != 0;
+    c.arm_bar = at_bar;
     c.arm_limit = limit_frames;
     c.arm_seq = at_seq;
     c.arm_tail = tail ? static_cast<uint32_t>(kTailMaxS * engine_synth_sample_rate()) : 0;
@@ -139,7 +139,7 @@ bool engine_synth_capture_step(void) {
         std::memset(c.chunk, 0, kSmpBlockBytes);                           // the header is written last: a zero block holds its place
         if (!c.f || std::fwrite(c.chunk, 1, kSmpBlockBytes, c.f) != kSmpBlockBytes) { finish(c, false); return false; }
         if (c.arm_seq) tap.arm_seq(kTailThreshold, static_cast<uint32_t>(kTailQuietS * engine_synth_sample_rate()), c.arm_tail);
-        else tap.arm(c.arm_threshold, c.arm_bar, c.arm_limit);
+        else tap.arm(c.arm_threshold, c.arm_bar != 0, c.arm_limit, c.arm_bar == CAPTURE_AT_CLOCK);
         if (g_stop.load()) tap.stop();
         return true;
     }

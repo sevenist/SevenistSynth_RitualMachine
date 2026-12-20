@@ -16,15 +16,18 @@ static void field_turn(seq_field_t field, int detents) {
     ev_turn(CTL_ENC_B, detents);
     ui_app.ui.seq_open = SEQ_WALK;
 }
-// A line of the step's menu, run: the push that opens it, then the push on the line.
+// An option of the step's pie, run: the push that opens it, then the push on the option.
 static void menu(int which) {
-    uint8_t item[SQM_COUNT];
-    const int n = seq_menu_items(&ui_app.seq, item);
     ui_app.ui.row = SEQ_ROW_PIC; ui_app.ui.seq_open = SEQ_WALK;
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
-    for (int k = 0; k < n && item[k] != which; k++) ev_tap(CTL_JOY_DOWN);
-    ev_tap(CTL_JOY_SW);
+    for (int more = 0; more < 2; more++) {
+        uint8_t slot[PIE_SLOTS];
+        seq_menu_pie(&ui_app.seq, more, slot);
+        for (int k = 0; k < PIE_SLOTS; k++)
+            if (slot[k] == which) { ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW); return; }
+    }
+    CHECK(0);
 }
 // A setting of the type: its row of SEQ SETUP, with encoder B; then back on the SEQUENCER page.
 static void setting(seq_param_id_t id, int detents) {
@@ -53,8 +56,8 @@ TEST(seq_type_every_type_has_its_own_notes) {
     seq_t *q = &ui_app.seq;
     seq_step_t poly[SEQ_MAX_STEPS];
     memcpy(poly, q->step, sizeof poly);
-    static const char *const name[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree"};
-    static const uint8_t count[SEQ_MODES] = {16, 5, 16, 6, 1}, first[SEQ_MODES] = {48, 48, 48, 48, 48};
+    static const char *const name[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree", "Classic"};
+    static const uint8_t count[SEQ_MODES] = {16, 5, 16, 6, 1, 16}, first[SEQ_MODES] = {48, 48, 48, 48, 48, 36};
     for (int m = 0; m < SEQ_MODES; m++) {
         on_type(m);
         CHECK_STR(value(SQP_MODE), name[m]);
@@ -63,7 +66,7 @@ TEST(seq_type_every_type_has_its_own_notes) {
         if (m) { ui_app.ui.cursor = 0; q->step[0].note[0] = (uint8_t)(70 + m); }
     }
     setting(SQP_MODE, 1);
-    CHECK_STR(value(SQP_MODE), "Tree");                                  // the end of the list
+    CHECK_STR(value(SQP_MODE), "Classic");                               // the end of the list
     for (int m = SEQ_MODES - 1; m > 0; m--) { on_type(m); CHECK_EQ(q->step[0].note[0], 70 + m); }
     on_type(SEQ_MODE_LIST);
     CHECK(!memcmp(poly, q->step, sizeof poly));
@@ -82,7 +85,8 @@ TEST(seq_type_every_type_has_its_own_notes) {
 TEST(seq_type_seq_setup_has_the_types_settings) {
     ui_fresh();
     static const char *const want[SEQ_MODES] = {"Type BPM Trsp Swing Rate Steps Dir View ", "Type BPM Trsp Swing Rate Color Len Hits Rot Bars ", "Type BPM Trsp Swing Rate Steps Way ",
-                                                "Type BPM Trsp Swing Rate Walls Cross Angle Bars ", "Type BPM Trsp Swing Rate Len Hits Rot Bars Life "};
+                                                "Type BPM Trsp Swing Rate Walls Cross Angle Bars ", "Type BPM Trsp Swing Rate Len Hits Rot Bars Life ",
+                                                "Type BPM Trsp Swing Rate Steps "};
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ_SETUP);
     for (int m = 0; m < SEQ_MODES; m++) {
         if (m) row_turn(1, 1);
@@ -94,6 +98,7 @@ TEST(seq_type_seq_setup_has_the_types_settings) {
         ui_app.ui.row = pg.count;                                        // the last row: there, drawn, and the next type may have fewer
         ev_turn(CTL_ENC_B, 1);
     }
+    row_turn(1, -1);                                                     // back to the Tree (Classic is after it)
     CHECK_STR(value(SQP_LIFE), "17");                                    // how far a beat goes: 1 .. 64 nodes, or without end (16 as new, the turn above)
     CHECK(seq_param_adjust(&ui_app.seq, SQP_LIFE, -16)); CHECK(seq_param_adjust(&ui_app.seq, SQP_LIFE, -16)); CHECK_STR(value(SQP_LIFE), "Off");
     for (int i = 0; i < 9; i++) seq_param_adjust(&ui_app.seq, SQP_LIFE, 16);
@@ -289,8 +294,11 @@ TEST(seq_type_a_pattern_with_every_type_goes_into_its_two_files) {
         if (m == SEQ_MODE_EUCLID) q->how.euclid = (seq_pulse_t){64, 0, 63, 4};
         for (int k = 1; m == SEQ_MODE_TREE && k < SEQ_NODES; k++) q->how.node[k] = (seq_node_t){(uint8_t)(k - 1), SEQ_ROLL_EACH, (uint8_t)(k > 1 ? k - 1 : 0), (uint8_t)(k > 1 ? 100 : 0)};
         q->steps = seq_steps_max(m);
-        for (int k = 0; k < q->steps; k++) q->step[k] = (seq_step_t){{(uint8_t)(100 + m), 108, 107, (uint8_t)(100 + k % 8)}, 64, 127, 100, 4, 0, SEQ_EVERY_COUNT - 1};
+        for (int k = 0; k < q->steps; k++) q->step[k] = (seq_step_t){{(uint8_t)(100 + m), 108, 107, (uint8_t)(100 + k % 8)}, 64, 127, 100, 4, 0, SEQ_EVERY_COUNT - 1, 0};
+        for (int k = 0; m == SEQ_MODE_CLASSIC && k < q->steps; k++)          // (what a Classic step holds)
+            q->step[k] = (seq_step_t){{105}, 1, SEQ_VEL_DEFAULT, 95, 1, 0, SEQ_EVERY_COUNT - 1, SEQ_ACCENT | SEQ_SLIDE};
     }
+    seq_mode_set(q, SEQ_MODE_TREE);                                      // (the files are checked with the Tree in use)
     q->how.beat = (seq_pulse_t){64, 64, 63, 4}; q->how.life = 64;
     seq_pattern_get(q, &p);
     const int n = seq_pattern_to_text(&p, text, sizeof text), n2 = seq_notes_to_text(&p, notes, sizeof notes);
@@ -451,6 +459,7 @@ TEST(seq_type_every_types_notes_survive_the_card_whichever_is_in_use) {
             seq_mode_set(&q, m);
             if (m == SEQ_MODE_TREE) while (q.steps < 9) seq_tree_add(&q, q.steps / 2);
             for (int k = 0; k < q.steps; k++) {
+                if (m == SEQ_MODE_CLASSIC) { q.step[k].note[0] = (uint8_t)(24 + k); q.step[k].flags = (uint8_t)(k % 4); continue; }
                 for (int v = 0; v < 1 + k % SEQ_CHORD; v++) q.step[k].note[v] = (uint8_t)(36 + 12 * m + k % 12 + v);
                 q.step[k].len = (uint8_t)(1 + k % 3);
             }
@@ -511,4 +520,89 @@ TEST(seq_type_a_step_with_a_chord_is_marked_in_the_pictures) {
         q->step[k].note[1] = 48;                                       // (the same note twice sounds once: no mark)
         CHECK_EQ(seq_screen(), one);
     }
+}
+
+// Chords as a step's entry (ADR-069).
+TEST(seq_chord_entry_fills_a_poly_steps_notes) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
+    ui_app.ui.cursor = 1;                                                // a rest
+    q->last_note = 60;
+    menu(SQM_CHORD);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_CHORDS);
+    CHECK(seq_step_is_rest(&q->step[1]));                                // nothing until a value is turned or pushed
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_WALK);
+    CHECK_EQ(q->step[1].note[0], 60); CHECK_EQ(q->step[1].note[1], 64); CHECK_EQ(q->step[1].note[2], 67); CHECK_EQ(q->step[1].note[3], 0);
+    menu(SQM_CHORD);                                                     // opened again: what the step is
+    CHECK_EQ(ui_app.ui.chord_root, 60); CHECK_EQ(ui_app.ui.chord_type, 0); CHECK_EQ(ui_app.ui.chord_inv, 0);
+    ev_turn(CTL_ENC_B, 2);                                               // the root two up: D
+    CHECK_EQ(q->step[1].note[0], 62);
+    ev_tap(CTL_JOY_DOWN); ev_turn(CTL_ENC_B, 1);                         // Min
+    CHECK_EQ(q->step[1].note[1], 65);
+    ev_tap(CTL_JOY_DOWN); ev_turn(CTL_ENC_B, 1);                         // 1st inversion: F A D
+    CHECK_EQ(q->step[1].note[0], 65); CHECK_EQ(q->step[1].note[1], 69); CHECK_EQ(q->step[1].note[2], 74);
+    ev_tap(CTL_BTN_2);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_WALK);
+    menu(SQM_CHORD);
+    CHECK_EQ(ui_app.ui.chord_root, 62); CHECK_EQ(ui_app.ui.chord_type, 1); CHECK_EQ(ui_app.ui.chord_inv, 1);
+    ev_tap(CTL_BTN_2);
+    // every chord is found again as it was entered (or as another name of the same notes)
+    for (int t = 0; t < SEQ_CHORD_TYPES; t++) for (int i = 0; i < seq_chord_tones(t); i++) {
+        uint8_t a[SEQ_CHORD], b[SEQ_CHORD];
+        int root = 0, type = 0, inv = 0;
+        seq_chord_set(q, 2, 57, t, i);
+        CHECK(seq_chord_find(&q->step[2], &root, &type, &inv));
+        seq_chord_notes(57, t, i, a); seq_chord_notes(root, type, inv, b);
+        CHECK(!memcmp(a, b, sizeof a));
+    }
+}
+
+TEST(seq_classic_accent_and_slide_are_set_by_the_knobs_and_the_step_page) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    on_type(SEQ_MODE_CLASSIC);
+    CHECK_EQ(q->steps, 16);
+    ui_app.ui.cursor = 2;
+    field_turn((seq_field_t)1, 1);                                       // (line 1 of a Classic step's page: Accent)
+    CHECK(q->step[2].flags & SEQ_ACCENT);
+    field_turn((seq_field_t)2, 1);                                       // ... line 2: Slide
+    CHECK(q->step[2].flags & SEQ_SLIDE);
+    field_turn((seq_field_t)1, -1);
+    CHECK_EQ(q->step[2].flags, SEQ_SLIDE);
+    seq_set_norm(q, 2, 0, SQK_LEN, 1.0f);                                // the second knob: accent; the third: slide
+    seq_set_norm(q, 2, 0, SQK_VEL, 0.0f);
+    CHECK_EQ(q->step[2].flags, SEQ_ACCENT);
+    seq_pattern_t p, back;
+    seq_pattern_get(q, &p);
+    static char text[STORAGE_FILE_MAX];
+    CHECK(seq_pattern_to_text(&p, text, sizeof text) > 0);
+    CHECK(strstr(text, "mode classic"));
+    CHECK(seq_pattern_from_text(&back, text));
+    CHECK_EQ(back.how.mode, SEQ_MODE_CLASSIC);
+    CHECK(!memcmp(back.step, p.step, sizeof p.step));
+    ev_idle(2);                                                          // drawn
+}
+
+TEST(seq_classic_notes_played_fill_the_steps_and_the_stick_ties_or_rests) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    on_type(SEQ_MODE_CLASSIC);
+    ui_app.ui.cursor = 0;
+    ev_press(CTL_BTN_3); ev_tap(CTL_PLAY); ev_release(CTL_BTN_3); ev_tap(CTL_JOY_SW);   // Shift + Play, Rec Notes
+    CHECK(ui_app.ui.seq_rec);
+    ev_tap(KEY(4));
+    const int n = q->step[0].note[0];
+    CHECK(n && !q->step[0].note[1]);
+    CHECK_EQ(q->step[0].flags, 0);                                       // a new note is plain
+    CHECK_EQ(ui_app.ui.cursor, 1);
+    ev_tap(CTL_JOY_UP);                                                  // tie: the note goes on over this step
+    CHECK_EQ(q->step[1].note[0], n);
+    CHECK(q->step[0].flags & SEQ_SLIDE);
+    CHECK_EQ(ui_app.ui.cursor, 2);
+    ev_tap(CTL_JOY_DOWN);                                                // rest
+    CHECK(seq_step_is_rest(&q->step[2]));
+    CHECK_EQ(ui_app.ui.cursor, 3);
+    ev_press(CTL_BTN_3); ev_tap(CTL_PLAY); ev_release(CTL_BTN_3);
 }

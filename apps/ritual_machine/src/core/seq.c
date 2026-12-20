@@ -69,6 +69,7 @@ void seq_step_clear(seq_step_t *st) {
     st->ratchet = 1;
     st->gate = 0;
     st->every = 0;
+    st->flags = 0;
 }
 
 bool seq_step_is_rest(const seq_step_t *st) {
@@ -86,6 +87,10 @@ static void notes_new(int mode, seq_step_t *step, int *steps) {
     static const uint8_t walls[6] = {48, 51, 53, 55, 58, 60};           // six walls, a minor pentatonic: every bounce is heard
     if (mode == SEQ_MODE_BOUNCE) for (int k = 0; k < *steps; k++) step[k].note[0] = walls[k];
     if (mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_TREE) for (int k = 0; k < *steps; k++) step[k].note[0] = k_new_note;   // (a pulse with nothing on it is no pulse)
+    // Classic: a bass line with its accents and slides, so that Play is never silent.
+    static const uint8_t line[SEQ_PAGE] = {36, 0, 36, 48, 0, 36, 39, 0, 36, 36, 0, 48, 46, 0, 43, 39};
+    static const uint8_t mark[SEQ_PAGE] = {SEQ_ACCENT, 0, 0, SEQ_SLIDE, 0, 0, SEQ_ACCENT, 0, 0, SEQ_SLIDE, 0, SEQ_ACCENT, 0, 0, SEQ_SLIDE, 0};
+    if (mode == SEQ_MODE_CLASSIC) for (int k = 0; k < SEQ_PAGE; k++) { step[k].note[0] = line[k]; step[k].flags = mark[k]; }
     // A board: four notes down its diagonal, so that Play is never silent: one in each row and column, all on the bishop's colour.
     static const uint8_t diagonal[4] = {48, 55, 60, 63};
     if (mode == SEQ_MODE_SNAKE) for (int k = 0; k < 4; k++) step[k * 5].note[0] = diagonal[k];
@@ -97,6 +102,7 @@ static seq_step_t *shelf_at(seq_shelf_t *sh, int mode) {
         case SEQ_MODE_SNAKE:  return sh->snake;
         case SEQ_MODE_BOUNCE: return sh->bounce;
         case SEQ_MODE_TREE:   return sh->tree;
+        case SEQ_MODE_CLASSIC: return sh->classic;
         default:              return sh->poly;
     }
 }
@@ -137,6 +143,7 @@ void seq_samples_fit(seq_t *s) {
 
 bool seq_mode_set(seq_t *s, int mode) {
     if (mode < 0 || mode >= SEQ_MODES || mode == s->how.mode) return false;
+    if (s->samples && mode == SEQ_MODE_CLASSIC) return false;            // (a line of pitches: not of samples)
     if (s->shelf) { notes_swap(s->step, &s->steps, &s->how.mode, s->shelf, mode); seq_samples_fit(s); return true; }
     s->how.mode = (uint8_t)mode;
     memset(s->how.node, 0, sizeof s->how.node);
@@ -245,9 +252,13 @@ static uint32_t fnv(uint32_t h, const void *data, size_t n) {
     return h;
 }
 
+// Which of the pattern's two files holds a type's notes.
+static bool in_pattern_file(int mode) { return mode == SEQ_MODE_LIST || mode == SEQ_MODE_CLASSIC; }
+
 uint32_t seq_pattern_hash(const seq_pattern_t *p, seq_file_t file) {
     uint32_t h = 2166136261u;
-    for (int m = file == SEQ_FILE_PATTERN ? SEQ_MODE_LIST : SEQ_MODE_LIST + 1; m < (file == SEQ_FILE_PATTERN ? SEQ_MODE_LIST + 1 : SEQ_MODES); m++) {
+    for (int m = SEQ_MODE_LIST; m < SEQ_MODES; m++) {
+        if (in_pattern_file(m) != (file == SEQ_FILE_PATTERN)) continue;
         int steps;
         const seq_step_t *const st = notes_of(p, m, &steps);
         h = fnv(fnv(h, st, (size_t)seq_steps_max(m) * sizeof *st), &steps, sizeof steps);
@@ -257,7 +268,7 @@ uint32_t seq_pattern_hash(const seq_pattern_t *p, seq_file_t file) {
     return fnv(fnv(h, set, sizeof set), &p->how, offsetof(seq_mode_t, node));
 }
 
-static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "bounce", "tree"};         // in a pattern's files
+static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "bounce", "tree", "classic"};         // in a pattern's files
 
 #define EACH_LINE(line, txt) for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL)
 
@@ -300,6 +311,43 @@ static bool step_from_text(const char *s, seq_step_t *step, int count) {
     return true;
 }
 
+// Classic's line (nothing while it is as new).
+static int classic_to_text(const seq_pattern_t *p, char *buf, int cap, int n) {
+    int steps, fresh_steps;
+    const seq_step_t *const st = notes_of(p, SEQ_MODE_CLASSIC, &steps);
+    seq_step_t fresh[SEQ_MAX_STEPS];
+    notes_new(SEQ_MODE_CLASSIC, fresh, &fresh_steps);
+    if (steps == fresh_steps && !memcmp(st, fresh, sizeof fresh)) return n;
+    if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "classic %d\n", steps);
+    for (int k = 0; k < SEQ_MAX_STEPS && n < cap; k++) {
+        const seq_step_t *s = &st[k];
+        const int v[4] = {s->note[0], s->flags, s->prob, s->every};
+        static const int def[4] = {0, 0, 100, 0};
+        int used = 0;
+        for (int i = 0; i < 4; i++) if (v[i] != def[i]) used = i + 1;
+        if (!used) continue;
+        n += snprintf(buf + n, (size_t)(cap - n), "cl %d", k);
+        for (int i = 0; i < used && n < cap; i++) n += snprintf(buf + n, (size_t)(cap - n), " %d", v[i]);
+        if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
+    }
+    return n;
+}
+
+static void classic_line(const char *line, seq_step_t *step) {
+    int k = 0, note = 0, flags = 0, prob = 100, every = 0;
+    char own[48];
+    size_t len = strcspn(line, "\r\n");
+    if (len >= sizeof own) len = sizeof own - 1;
+    memcpy(own, line, len);
+    own[len] = 0;
+    if (sscanf(own, "%d %d %d %d %d", &k, &note, &flags, &prob, &every) < 2 || k < 0 || k >= SEQ_MAX_STEPS) return;
+    seq_step_t *st = &step[k];
+    st->note[0] = (uint8_t)(note < 1 ? 0 : clampi(note, SEQ_NOTE_MIN, SEQ_NOTE_MAX));
+    st->flags = (uint8_t)(flags & (SEQ_ACCENT | SEQ_SLIDE));
+    st->prob = (uint8_t)clampi(prob, 0, 100);
+    st->every = (unsigned)clampi(every, 0, SEQ_EVERY_COUNT - 1) & 63u;
+}
+
 int seq_pattern_to_text(const seq_pattern_t *p, char *buf, int cap) {
     int steps;
     const seq_step_t *const poly = notes_of(p, SEQ_MODE_LIST, &steps);
@@ -309,6 +357,7 @@ int seq_pattern_to_text(const seq_pattern_t *p, char *buf, int cap) {
         n += snprintf(buf + n, (size_t)(cap - n), "mode %s %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", mode_word[h->mode < SEQ_MODES ? h->mode : 0], h->way, h->cross, h->angle,
                       h->euclid.len, h->euclid.rot, h->euclid.bars, h->beat.len, h->beat.hits, h->beat.rot, h->beat.bars, h->life, h->euclid.hits, h->view, h->loop);
     n = steps_to_text(poly, SEQ_MAX_STEPS, "step ", buf, cap, n);
+    n = classic_to_text(p, buf, cap, n);
     return n < cap ? n : -1;
 }
 
@@ -327,6 +376,10 @@ bool seq_pattern_from_text(seq_pattern_t *p, const char *txt) {
     p->rate = (uint8_t)clampi(d, 0, SQR_COUNT - 1); p->dir = (uint8_t)clampi(e, 0, SQD_COUNT - 1);
     EACH_LINE(line, txt) {
         if (!strncmp(line, "step ", 5)) step_from_text(line + 5, p->step, SEQ_MAX_STEPS);
+        else if (!strncmp(line, "classic ", 8)) {              // (its notes lie on the shelf until the mode line's type is taken)
+            for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&p->shelf.classic[k]);
+            p->shelf.steps[SEQ_MODE_CLASSIC] = (uint8_t)clampi(atoi(line + 8), 1, SEQ_MAX_STEPS);
+        } else if (!strncmp(line, "cl ", 3)) classic_line(line + 3, p->shelf.classic);
         else if (!strncmp(line, "mode ", 5)) {                  // (a word or a value that is missing or not known: as new)
             char word[12] = "";
             seq_mode_t *const h = &p->how;
@@ -356,6 +409,7 @@ bool seq_pattern_from_text(seq_pattern_t *p, const char *txt) {
 int seq_notes_to_text(const seq_pattern_t *p, char *buf, int cap) {
     int n = snprintf(buf, (size_t)cap, "# Ritual Machine sequencer pattern: the other types' notes\n");
     for (int m = SEQ_MODE_LIST + 1; m < SEQ_MODES && n < cap; m++) {
+        if (in_pattern_file(m)) continue;
         seq_step_t fresh[SEQ_MAX_STEPS];
         int steps, fresh_steps;
         const int most = seq_steps_max(m);
@@ -393,6 +447,7 @@ bool seq_notes_from_text(seq_pattern_t *p, const char *txt) {
         if (sscanf(line, "notes %11s %d", word, &a) == 2) {
             step = NULL;
             for (int m = SEQ_MODE_LIST + 1; m < SEQ_MODES; m++) {
+                if (in_pattern_file(m)) continue;
                 if (strcmp(word, mode_word[m]) && !(m == SEQ_MODE_BOUNCE && !strcmp(word, "chess"))) continue;
                 const bool in_use = p->how.mode == m;
                 count = seq_steps_max(m);
@@ -495,6 +550,62 @@ bool seq_adjust_note(seq_t *s, int step, int voice, int dir) {
     *note = (uint8_t)n;
     if (n) s->last_note = (uint8_t)n;
     return n != old;
+}
+
+bool seq_adjust_flag(seq_t *s, int step, int flag, int dir) {
+    uint8_t *f = &s->step[step].flags;
+    const uint8_t now = (uint8_t)(dir > 0 ? *f | flag : *f & ~flag);
+    const bool changed = now != *f;
+    *f = now;
+    return changed;
+}
+
+/* ---------------- chords ---------------- */
+
+static const struct { const char *name; uint8_t n, iv[SEQ_CHORD]; } chords[SEQ_CHORD_TYPES] = {
+    {"Maj", 3, {0, 4, 7}},     {"Min", 3, {0, 3, 7}},     {"Dim", 3, {0, 3, 6}},      {"Aug", 3, {0, 4, 8}},
+    {"Sus2", 3, {0, 2, 7}},    {"Sus4", 3, {0, 5, 7}},    {"5", 2, {0, 7}},           {"6", 4, {0, 4, 7, 9}},
+    {"Min6", 4, {0, 3, 7, 9}}, {"7", 4, {0, 4, 7, 10}},   {"Maj7", 4, {0, 4, 7, 11}}, {"Min7", 4, {0, 3, 7, 10}},
+    {"m7b5", 4, {0, 3, 6, 10}}, {"Dim7", 4, {0, 3, 6, 9}},
+};
+const char *seq_chord_name(int type) { return chords[type >= 0 && type < SEQ_CHORD_TYPES ? type : 0].name; }
+int seq_chord_tones(int type) { return chords[type >= 0 && type < SEQ_CHORD_TYPES ? type : 0].n; }
+
+int seq_chord_notes(int root, int type, int inv, uint8_t out[SEQ_CHORD]) {
+    const int t = type >= 0 && type < SEQ_CHORD_TYPES ? type : 0, n = chords[t].n;
+    int v[SEQ_CHORD] = {0, 0, 0, 0};
+    const int i0 = ((inv % n) + n) % n;
+    for (int k = 0; k < n; k++) v[k] = root + chords[t].iv[(k + i0) % n] + (k + i0 >= n ? 12 : 0);
+    while (v[n - 1] > SEQ_NOTE_MAX) for (int k = 0; k < n; k++) v[k] -= 12;
+    while (v[0] < SEQ_NOTE_MIN) for (int k = 0; k < n; k++) v[k] += 12;
+    for (int k = 0; k < SEQ_CHORD; k++) out[k] = (uint8_t)(k < n ? v[k] : 0);
+    return n;
+}
+
+void seq_chord_set(seq_t *s, int step, int root, int type, int inv) {
+    seq_chord_notes(root, type, inv, s->step[step].note);
+    s->last_note = (uint8_t)root;
+}
+
+static int by_value(const void *a, const void *b) { return *(const uint8_t *)a - *(const uint8_t *)b; }
+
+bool seq_chord_find(const seq_step_t *st, int *root, int *type, int *inv) {
+    uint8_t have[SEQ_CHORD] = {0};
+    int n = 0;
+    for (int k = 0; k < SEQ_CHORD; k++) if (st->note[k]) have[n++] = st->note[k];
+    if (n < 2) return false;
+    qsort(have, (size_t)n, 1, by_value);
+    // the lowest note is the chord's tone `inv`: the root it would have, for every type and inversion
+    for (int i = 0; i < SEQ_CHORD; i++)                          // root position first
+        for (int t = 0; t < SEQ_CHORD_TYPES; t++) {
+            if (chords[t].n != n || i >= n) continue;
+            const int r = have[0] - chords[t].iv[i];
+            uint8_t want[SEQ_CHORD];
+            if (r < 0) continue;
+            seq_chord_notes(r, t, i, want);
+            if (!memcmp(want, have, (size_t)n)) { *root = r; *type = t; *inv = i; return true; }
+        }
+    return false;
 }
 
 static bool step_has(const seq_step_t *st, int n) {
@@ -609,11 +720,12 @@ bool seq_set_norm(seq_t *s, int step, int voice, seq_knob_t what, float x) {
             return changed;
         }
         case SQK_LEN: {
+            if (s->how.mode == SEQ_MODE_CLASSIC) return seq_adjust_flag(s, step, SEQ_ACCENT, x >= 0.5f ? 1 : -1);
             const bool part = st->gate != 0;
             st->gate = 0;
             return set_u8(&st->len, 1 + (int)(x * (float)(SEQ_PAGE - 1) + 0.5f), 1, SEQ_LEN_MAX) || part;
         }
-        case SQK_VEL:  return set_u8(&st->vel, 1 + (int)(x * 126.0f + 0.5f), 1, 127);
+        case SQK_VEL:  return s->how.mode == SEQ_MODE_CLASSIC ? seq_adjust_flag(s, step, SEQ_SLIDE, x >= 0.5f ? 1 : -1) : set_u8(&st->vel, 1 + (int)(x * 126.0f + 0.5f), 1, 127);
         case SQK_PROB: return set_u8(&st->prob, 5 * (int)(x * 20.0f + 0.5f), 0, 100);
         default:       return false;
     }
@@ -874,7 +986,7 @@ int seq_neighbour(const seq_t *s, int at, int dx, int dy) {
         for (int k = at + 1; k < s->steps; k++) if (s->how.node[k].from == at) return k;
         return -1;
     }
-    if (s->how.mode == SEQ_MODE_EUCLID || s->how.mode == SEQ_MODE_BOUNCE) return -1;
+    if (s->how.mode == SEQ_MODE_EUCLID || s->how.mode == SEQ_MODE_BOUNCE || s->how.mode == SEQ_MODE_CLASSIC) return -1;
     if (tree) {
         uint8_t order[SEQ_NODES];
         const int n = seq_tree_order(s, order, NULL), to = tree_line(order, n, at) + dy;
@@ -956,7 +1068,7 @@ int seq_setup_ids(const seq_t *s, uint8_t ids[SQP_COUNT]) {
 void seq_param_format(const seq_t *s, seq_param_id_t id, char *out, size_t n) {
     static const char *const rate[SQR_COUNT] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
     static const char *const dir[SQD_COUNT] = {"Fwd", "Rev", "Ping", "Rand"};
-    static const char *const mode[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree"}, *const way[SEQ_WAYS] = {"Zigzag", "Wander"};
+    static const char *const mode[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree", "Classic"}, *const way[SEQ_WAYS] = {"Zigzag", "Wander"};
     const seq_desc_t *d = &table[id];
     const int v = param_get(s, id);
     if (!seq_mode_has(s->how.mode, id) || (id == SQP_ON && !s->samples)) snprintf(out, n, "--");

@@ -59,6 +59,8 @@ bool  mapping_is_plain(const mapping_t *m);         // full range, linear
 // false when they are not a target.
 int   mapping_to_text(const mapping_t *m, char *out, int n);
 bool  mapping_parse(const char *line, mapping_t *out);
+int   target_to_line(const ctl_target_t *t, char *out, int n);    // a target's words ("mod 3 1", "cfg glide"); 0: none
+bool  target_from_line(const char *s, ctl_target_t *t);
 
 #ifdef __cplusplus
 }

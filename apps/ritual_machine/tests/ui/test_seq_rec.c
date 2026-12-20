@@ -241,7 +241,7 @@ extern int ui_stub_cap_state, ui_stub_cap_seq, ui_stub_cap_tail, ui_stub_cap_lis
 extern uint32_t ui_stub_seq_halts;
 extern char ui_stub_cap_name[AUDIO_NAME_MAX];
 void ui_stub_capture_sound(uint32_t frames);
-enum { OPT_NOTES, OPT_AUDIO_STOP, OPT_AUDIO_ON, OPT_AUDIO_TAIL, OPT_LOOP_STOP, OPT_LOOP_ON, OPT_CLICK, OPT_COUNT };
+enum { OPT_NOTES, OPT_PLAY, OPT_AUDIO_STOP, OPT_AUDIO_ON, OPT_AUDIO_TAIL, OPT_LOOP_STOP, OPT_LOOP_ON, OPT_CLICK, OPT_COUNT };
 
 // Shift + Play, then the joystick down to the option and its push.
 static void rec_choose(int option) {
@@ -322,5 +322,45 @@ TEST(seq_rec_list_records_the_patterns_sound_and_asks_where_it_goes) {
     for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&q->step[k]);
     rec_choose(OPT_AUDIO_STOP);
     CHECK_EQ(ui_stub_cap_state, CAPTURE_ST_IDLE);
+    ui_stub_ramcard(false);
+}
+
+/* ---------------- what is played by hand, recorded as audio (ADR-067) ---------------- */
+
+extern int ui_stub_cap_bar, ui_stub_cap_threshold;
+extern uint32_t ui_stub_cap_limit;
+
+TEST(rec_playing_records_by_hand_without_a_pattern) {
+    ui_fresh();
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
+    seq_t *q = &ui_app.seq;
+    for (int k = 0; k < SEQ_MAX_STEPS; k++) seq_step_clear(&q->step[k]);
+    rec_choose(OPT_PLAY);
+    CHECK(ui_list_pick("Record at a sound"));
+    CHECK_EQ(ui_stub_cap_state, CAPTURE_ST_ARMED);
+    CHECK(ui_stub_cap_threshold > 0 && !ui_stub_cap_bar && ui_app.ui.seq_audio && !q->running);
+    ui_stub_capture_sound(30000);
+    ev_press(SHIFT); ev_tap(CTL_PLAY); ev_release(SHIFT);                // stops it: what it has is kept
+    ev_idle(3);
+    CHECK(popup_modal(&ui_app.popup));                                   // where does it go?
+    ev_tap(CTL_JOY_SW);
+    CHECK_STR(ui_app.pads.pad[0].file, "rec1");
+    CHECK(ui_app.pads.pad[0].loop == PAD_LOOP_OFF);
+    // two bars with the sequencer stopped: from the first note; the pad loops it
+    rec_choose(OPT_PLAY);
+    CHECK(ui_list_pick("Record 2 bars"));
+    CHECK(ui_stub_cap_threshold > 0 && ui_stub_cap_limit > 0 && !ui_stub_cap_bar);
+    ui_stub_capture_sound(ui_stub_cap_limit);
+    ev_idle(3);
+    ev_tap(CTL_JOY_DOWN);                                                // "Next empty: A2"
+    ev_tap(CTL_JOY_SW);
+    CHECK_STR(ui_app.pads.pad[1].file, "rec2");
+    CHECK(ui_app.pads.pad[1].loop == PAD_LOOP_TRIM && ui_app.pads.pad[1].grid == PAD_GRID_BAR);
+    // the sequencer running: from the next bar line, no wait for a sound
+    ev_tap(CTL_PLAY);
+    CHECK(q->running);
+    rec_choose(OPT_PLAY);
+    CHECK(ui_list_pick("Record 1 bar"));
+    CHECK(ui_stub_cap_bar && ui_stub_cap_threshold == 0);
     ui_stub_ramcard(false);
 }

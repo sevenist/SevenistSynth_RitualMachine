@@ -1,6 +1,7 @@
 #pragma once
 // HAL: audio output + synth engine. Implemented once per platform.
 
+#include "control/midi.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "core/pad_seq.h"
@@ -25,6 +26,10 @@ void audio_build_patch(const rack_t *rack, const synth_params_t *params);
 
 // Applies the full sound definition (oscillator, envelopes, filter) to the synth.
 void audio_set_params(const rack_t *rack, const synth_params_t *params);
+// The backtrack (ADR-067): the song's captured sample (catalog index, -1 = none), its loop in 1/96 beats and its tempo; on: heard.
+// The synth plays it on its clock, where a Sampler with Play = Song sits, else straight to OUT. It takes effect at the next
+// audio_set_params / audio_build.
+void audio_track(int index, int ticks, int bpm, int on);
 // Only rack->cfg's master volume changed (the volume knob): the master output's values alone, the rack's graph not built again
 // (measured on HWV2, 2026-11-19: a volume step through audio_set_params cost the audio core +5.3k cycles a block, this one +0.7k).
 void audio_set_master(const rack_t *rack);
@@ -64,10 +69,10 @@ bool audio_transport(int *bar, int *beat, int *frac);
 // it is now (only what changed is sent; BEFORE audio_set_clock) and whether it runs (with the clock); a hit pushes its pad whatever
 // the pad's own grid setting says, at the hit's level, and lets a Gate / Toggle pad go after the hit's length. pos / where / queue /
 // taken: as the synth sequencer's.
-void audio_pseq_set(const pseq_pattern_t *p, bool run);
+void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run);
 int  audio_pseq_pos(void);
 bool audio_pseq_where(int *step, int *frac, uint32_t *count);
-bool audio_pseq_queue(const pseq_pattern_t *p, int id);
+bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);   // p NULL: id PSEQ_END an empty one, -1 none
 int  audio_pseq_taken(void);
 
 // Polyphonic notes: every audio_note_on() must be followed by an audio_note_off().
@@ -80,9 +85,26 @@ void audio_note_off(int midi_note);
 void     audio_pads_build(const pads_t *pads, const rack_t *rack);
 void     audio_pad_set(int pad, const pad_t *p);
 void     audio_pads_fx(const pads_t *pads, const rack_t *rack);   // the FX chains (pads->fx) changed: a value, a module, the routing
+// The punch keys (ADR-067): bit row * RACK_FX_SLOTS + place = that module of the FX chains is switched out (its input passes on); it stays
+// so over changes of the chains until the next call. Live: no reload.
+void     audio_pads_punch(uint16_t off);
 void     audio_pad_push(int pad);
+
+// MIDI, the wired IN and OUT (ADR-070; control/midi.h). The engine sends the clock and what the sequencers and the pads play; the app
+// sends the keys' notes and takes what comes in.
+void audio_midi_send(int status, int d1, int d2);       // a message out (status with its channel)
+bool audio_midi_take(midi_msg_t *m);                    // one received: notes, controllers, bend; Start / Continue / Stop on the outside clock
+void audio_midi_clock_ext(bool on);                     // the tempo and the place come from the received clock
+int  audio_midi_mbpm(void);                             // that clock's tempo in thousandths of a BPM, 0: none
+void audio_note_on_vel(int note, int velocity);         // as audio_note_on, at a velocity 1..127
+void audio_bend(int pitch);                             // the synth's pitch bend, 1/256 semitone
+void audio_pad_hit(int pad, int level, bool on);        // a pad from MIDI: its level 0..15, on false lets it go; not sent back out
+void audio_midi_quiet(int pad);                         // the next start of this pad came in by MIDI: not sent back out
 void     audio_pad_release(int pad);
+// The pad played as a note (chromatic mode): `semitones` over its tune; on false lets that note go (a one-shot plays on).
+void     audio_pad_note(int pad, int semitones, bool on);
 void     audio_pads_stop(void);
+void     audio_pads_flip(uint64_t flips); // pads whose mute the hand turned round while the song plays (bit i = pad i)
 uint64_t audio_pads_playing(void);       // bit i = pad i sounds now
 int32_t  audio_pad_position(int pad);    // where a pad's sound is in its file (frames), -1 when it does not sound
 // The attacks of a library file (frame, strength = log10 of the energy rise x 1000) for the transient chop: the first call starts a scan
@@ -121,10 +143,12 @@ void audio_import_cancel(void);
 int  audio_import_poll(audio_import_t *out);
 void audio_import_done(void);
 // Capture / resampling (engine_synth.h capture_*): what plays, before the volume, mono, into a new library file `name`. It begins at the
-// next bar line (`at_bar`, the clock running) or at the first sound over `threshold` (q15; 0 = at once), ends at stop or after
+// next bar line (`at_bar`, the clock running) or at the first sound over `threshold` (q15; 0 = at once; `at_bar` CAPTURE_AT_CLOCK:
+// armed before a run is started, it begins with the run's first bar), ends at stop or after
 // `limit_frames` (0 = none). poll: 0 idle, 1 armed, 2 recording, 3 finishing, 4 done, 5 failed, 6 empty (no sound came: no file), with
 // the frames recorded and those lost to a slow card; after done / failed / empty call audio_capture_done (done: rescan the library first).
 enum { CAPTURE_ST_IDLE, CAPTURE_ST_ARMED, CAPTURE_ST_RECORDING, CAPTURE_ST_FINISHING, CAPTURE_ST_DONE, CAPTURE_ST_FAILED, CAPTURE_ST_EMPTY };
+#define CAPTURE_AT_CLOCK 2
 bool audio_capture_start(const char *name, int threshold, int at_bar, uint32_t limit_frames);
 // ... or of the synth's step sequencer: one pass of the pattern from its first step (audio_seq_record), then with `tail` until the
 // sound has died away. listening: it waits for that pass (ask for the pass only then).
@@ -196,7 +220,9 @@ int  audio_sample_request(const char *name);
 // read (a folder of several hundred files takes most of a second on the board). close gives the list's memory back (the board:
 // 34 KB of PSRAM, which the sample jobs want) and must follow anything that adds a listed sample (a recording).
 // A `dir` that starts with ':' is a folder of the PRESETS instead (":" = the presets folder itself, ":Bass" = presets/Bass): its
-// sub-folders and its *.preset files (core/patch.h), listed the same way.
+// sub-folders and its *.preset files (core/patch.h), listed the same way. "+" is the songs' folder (system/songs, app/app_songs.c).
+// For Clean up (app/app_clean.c): "~sub" lists the versions (name~n) of a library folder and its sub-folders; "^path" every file and
+// folder of a folder of the card ("^" the root), names whole; a leading "!" answers -1 when anything had to be left out of the list.
 typedef struct { char name[AUDIO_NAME_MAX]; uint8_t dir; } audio_dir_entry_t;
 int  audio_dir_open(const char *dir);
 int  audio_dir_read(int first, audio_dir_entry_t *out, int max);

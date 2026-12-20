@@ -53,6 +53,13 @@ public:
     bool set_blob(int node_id, const void *data, size_t bytes);   // structured settings, at most kCmdBlobMax bytes
     // [CONTROL] the machine clock: tempo (20..400 BPM), running (stopped -> running starts at beat 0), the metronome click (beat 1 higher).
     bool set_transport(int bpm, bool running, bool click);
+    // [AUDIO] the tempo of an outside clock (MIDI), before a render(): `mbpm` in thousandths of a BPM as modules see it, `trim_ppm` how much
+    // faster the position really moves (to catch up with the clock's place; negative: slower). Running and the place stay.
+    void sync_clock(int mbpm, int32_t trim_ppm);
+    // [CONTROL] a bend of the voices' pitch, in 1/256 semitone (MIDI pitch bend); a voice that reads its pitch once, at its start, keeps it.
+    bool set_bend(int32_t pitch);
+    // [INIT] the step sequencer's notes as it plays them (on the audio thread): for MIDI OUT.
+    void set_seq_note_sink(void (*fn)(void *ctx, int note, int velocity127, bool on), void *ctx) { sink_ = fn; sink_ctx_ = ctx; }
     uint64_t transport_beat() const { return tr_beat_.load(std::memory_order_relaxed); }    // [any thread] the position, beats Q32
     bool transport_running() const { return tr_run_.load(std::memory_order_relaxed); }
     // [CONTROL] the step sequencer (sequencer.h): it plays its pattern on the machine clock and its notes go to the voices like played
@@ -69,7 +76,7 @@ public:
     // [CONTROL] the pads' sequencer, the same way: its hits push the pads of the Pads module `node` (set_blob with a PadSeqEvent: a
     // push at a level, or the pad let go). pseq_hits sends hits first .. first + count - 1 of a pattern of `total` hits.
     bool pseq_setup(const SeqSetup &s, int node);
-    bool pseq_hits(int first, int count, const PadHit *hits, int total, bool queue = false);
+    bool pseq_hits(int first, int count, const PadHit *hits, int total, bool queue = false, uint64_t mutes = 0);
     // [CONTROL] the pads' sequencer plays to several modules instead of one Pads module: pad p of a hit goes to node nodes[p / 8] as its
     // lane p % 8 (Module::hit; kPadSeqGroups groups, a node < 0 drops its group). TechnoGen's tracks: a track is a group, its lanes are
     // its pads. The node of pseq_setup is then not used; nodes == nullptr goes back to it.
@@ -158,9 +165,9 @@ private:
     void apply(const Command &c);                       // [AUDIO]
     void take_posted();                                 // [AUDIO] the plan that waits, then the commands
     void set_clock(bool running, int mbpm);             // [AUDIO]
-    void do_note_on(int note, int velocity127);
+    void do_note_on(int note, int velocity127, bool slide = false);   // slide: a sequencer's note slid into (SeqStep::slide)
     void do_note_off(int note);
-    void mono_play(int note, q15 velocity);             // [AUDIO] start / retrigger / retarget the single voice
+    void mono_play(int note, q15 velocity, bool slide = false);   // [AUDIO] start / retrigger / retarget the single voice
     void mono_remove(int note);
     void free_retired();
 
@@ -170,6 +177,7 @@ private:
     int default_nv_ = 0;                                // the count load() uses when it is not given one
     VoiceMode mode_ = VoiceMode::Poly;                  // audio thread
     bool legato_ = false;
+    bool slide_on_ = false;                             // a slide is under way on a sound without glide
     int32_t glide_k_ = 0;                               // q15 fraction of the distance covered per block (0 = jump)
     int voice_cap_ = 0;                                 // audio thread: Poly plays on the first voice_cap_ voices (0: all)
     int copies_ = 1;                                    // audio thread: the voices a key starts (Poly)
@@ -189,6 +197,9 @@ private:
     uint64_t dyn_fast_ = ~0ull;                         // ADR-050: the Rate::Dynamic nodes (bit = node index) whose last block was fast
     std::atomic<uint64_t> time_{0};
     Transport tr_;                                      // audio thread
+    int32_t bend_ = 0;                                  // audio thread: set_bend
+    void (*sink_)(void *, int, int, bool) = nullptr;
+    void *sink_ctx_ = nullptr;
     bool hosted_ = false;                               // play_clock() was called
     bool click_on_ = false;
     uint32_t click_ph_ = 0, click_inc_ = 0;             // the metronome click: a sine burst ...
@@ -209,6 +220,7 @@ private:
     int pseq_node_ = -1;                                // the Pads module its events go to
     bool pseq_routed_ = false;                          // ... or the modules of pseq_route_, one per group (audio thread)
     int8_t pseq_route_[kPadSeqGroups] = {};
+    const Plan *pseq_plan_ = nullptr;                    // the plan the pads player was last told the mutes under
     std::atomic<int> pseq_step_{-1};
     std::atomic<uint32_t> pseq_taken_{0};
     std::atomic<uint64_t> pseq_where_{0};

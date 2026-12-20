@@ -89,3 +89,24 @@ TEST(audio_in_tap_records_dry_or_wet) {
         tap.reset();
     }
 }
+
+// Armed to wait for the clock (the backtrack's capture, armed before its run is started): nothing while it stands, then from the run's
+// first block.
+TEST(a_tap_armed_for_the_clock_waits_for_the_run) {
+    static q15 ring[1024];
+    static q15 sig[kBlock];
+    for (int i = 0; i < kBlock; i++) sig[i] = 1000;
+    CaptureTap &tap = capture_tap();
+    tap.reset();
+    tap.set_buffer(ring, 1024);
+    tap.arm(0, true, 3 * kBlock, true);
+    Transport t;
+    tap.feed(sig, sig, kBlock, &t);
+    CHECK_EQ(static_cast<int>(tap.state()), static_cast<int>(CaptureTap::Armed));
+    t.running = true;
+    t.inc_q32 = 1u << 16;
+    tap.feed(sig, sig, kBlock, &t);
+    CHECK_EQ(static_cast<int>(tap.state()), static_cast<int>(CaptureTap::Recording));
+    CHECK_EQ(static_cast<int>(tap.frames()), kBlock);
+    tap.reset();
+}

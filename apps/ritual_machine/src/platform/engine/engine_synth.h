@@ -2,6 +2,7 @@
 // The engine as seen by the HAL (C API). One synth per process; the platform supplies the memory and the audio
 // output and calls engine_synth_render() from its audio thread / DMA task. Everything else is called from the
 // UI thread. See framework/docs/DESIGN.md (ADR-024) for the threading rules.
+#include "control/midi.h"
 #include <stddef.h>
 #include <stdint.h>
 #include "core/pad_seq.h"
@@ -73,10 +74,12 @@ int  engine_synth_seq_record(int skip, int stop);
 uint32_t engine_synth_seq_halts(void);
 // The Pads section's sequencer (core/pad_seq.h), the same five: pseq_set hands over the pattern that plays and whether it runs (it is
 // sent whole when it changed), its hits push the pads of the loaded pads player.
-void engine_synth_pseq_set(const pseq_pattern_t *p, int run);
+void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run);
 int  engine_synth_pseq_pos(void);
 int  engine_synth_pseq_where(int *step, int *frac, uint32_t *count);
-int  engine_synth_pseq_queue(const pseq_pattern_t *p, int id);
+int  engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);
+void engine_synth_track(int file, int ticks, int bpm, int on);   // the backtrack (rack_graph.h RackTrack); takes effect at the next set_params / build
+void engine_synth_pads_flip(uint64_t flips);   // pads whose mute the hand turned round while the song plays
 int  engine_synth_pseq_taken(void);   // 1 while a step plays: it, how far into it (0..255), the steps before it
 // The machine clock (ADR-041 decision 24): its tempo, and whether it runs (a start is bar 1 beat 1). The metronome click on / off, and
 // where the clock is: returns 1 while it runs; bar from 1, beat 1..4, frac = 0..255 of the beat.
@@ -92,9 +95,24 @@ void engine_synth_note_off(int midi_note);
 void engine_synth_pads_build(const pads_t *pads, const rack_t *rack);
 void engine_synth_pad_set(int pad, const pad_t *p);
 void engine_synth_pads_fx(const pads_t *pads, const rack_t *rack);   // the pads' FX chains changed (pads->fx): values live, a new shape reloads the graph
+void engine_synth_pads_punch(uint16_t off);                          // the FX modules switched out (audio_pads_punch)
+
+// MIDI (ADR-070; control/midi.h). The platform owns the port: on the audio thread it gives every received byte to engine_synth_midi_byte
+// before it renders, and takes what goes out through the writer (also called on the audio thread, from engine_synth_render).
+void engine_synth_midi_port(void (*write)(const uint8_t *bytes, int n));
+void engine_synth_midi_byte(uint8_t byte);                          // [audio]
+void engine_synth_midi_send(uint8_t status, uint8_t d1, uint8_t d2); // [control] a message out (the keys' notes)
+bool engine_synth_midi_take(midi_msg_t *m);                          // [control] received: notes, controllers, bend; Start / Stop on the outside clock
+void engine_synth_midi_clock_ext(bool on);                           // [control] the tempo and place come from the received clock
+int  engine_synth_midi_mbpm(void);                                   // [control] its tempo in thousandths of a BPM, 0: none
+void engine_synth_midi_quiet(int pad);                               // [control] the next start of this pad came in by MIDI: not sent out
+void engine_synth_note_vel(int note, int velocity127);
+void engine_synth_bend(int pitch);                                   // 1/256 semitone
+void engine_synth_pad_hit(int pad, int level, bool on);              // a pad with a level 0..15 (and let go)
 void engine_synth_pad_push(int pad);
 void engine_synth_pad_release(int pad);
 void engine_synth_pads_stop(void);
+void engine_synth_pad_note(int pad, int semitones, bool on);
 void engine_synth_preview(int index);    // audio_preview
 uint64_t engine_synth_pads_playing(void);           // bit i = pad i sounds
 int32_t  engine_synth_pad_position(int pad);         // where a pad's sound is in its file (frames), -1 when it does not sound

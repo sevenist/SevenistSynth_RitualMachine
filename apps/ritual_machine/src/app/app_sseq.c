@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SSEQ_FILE_PAT   STORAGE_DIR_CONFIG "/smpseq.cfg"
-#define SSEQ_FILE_NOTES STORAGE_DIR_CONFIG "/smpseq_types.cfg"
+#define SSEQ_FILE_PAT   "smpseq.cfg"            // in the loaded song's place (app_song_path)
+#define SSEQ_FILE_NOTES "smpseq_types.cfg"
 #define SSEQ_SAVE_MS    2000
 #define SSEQ_LOOK_MS    250
 
@@ -35,6 +35,10 @@ void app_sseq_init(app_t *app) {
     for (int f = 0; f < SEQ_FILES; f++) app->sseq_saved[f] = 0;
     if (s_pattern) for (int f = 0; f < SEQ_FILES; f++) app->sseq_saved[f] = file_hash(app, s_pattern, f);
     memset(&app->srec, 0, sizeof app->srec);
+}
+
+void app_sseq_unwritten(app_t *app) {
+    for (int f = 0; f < SEQ_FILES; f++) app->sseq_saved[f] = ~app->sseq_saved[f];
 }
 
 /* ---------------- live record ---------------- */
@@ -129,9 +133,12 @@ static bool unsaved(void *ctx) {
 static bool load(void *ctx) {
     app_t *app = (app_t *)ctx;
     if (!s_pattern) return false;
-    bool has = storage_read(SSEQ_FILE_PAT, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_pattern_from_text(s_pattern, g_storage_buf);
+    char file[SONG_PATH_MAX];
+    app_song_path(app, SSEQ_FILE_PAT, file, sizeof file);
+    bool has = storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && seq_pattern_from_text(s_pattern, g_storage_buf);
     app->sseq.off = has && strstr(g_storage_buf, "\noff\n") != NULL;
-    if (storage_read(SSEQ_FILE_NOTES, g_storage_buf, STORAGE_FILE_MAX) >= 0) {
+    app_song_path(app, SSEQ_FILE_NOTES, file, sizeof file);
+    if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0) {
         if (!has) seq_pattern_clear(s_pattern);
         has |= seq_notes_from_text(s_pattern, g_storage_buf);
     }
@@ -155,7 +162,9 @@ static int save_one(void *ctx) {
         if (h == app->sseq_saved[f]) continue;
         int n = f == SEQ_FILE_NOTES ? seq_notes_to_text(p, g_storage_buf, STORAGE_FILE_MAX) : seq_pattern_to_text(p, g_storage_buf, STORAGE_FILE_MAX);
         if (n >= 0 && f == SEQ_FILE_PATTERN && app->sseq.off) n = n + 5 < STORAGE_FILE_MAX ? n + snprintf(g_storage_buf + n, 5, "off\n") : -1;
-        if (n < 0 || !storage_write(f == SEQ_FILE_NOTES ? SSEQ_FILE_NOTES : SSEQ_FILE_PAT, g_storage_buf, n)) return PERSIST_FAILED;
+        char file[SONG_PATH_MAX];
+        app_song_path(app, f == SEQ_FILE_NOTES ? SSEQ_FILE_NOTES : SSEQ_FILE_PAT, file, sizeof file);
+        if (n < 0 || !storage_write(file, g_storage_buf, n)) return PERSIST_FAILED;
         app->sseq_saved[f] = h;
         return PERSIST_MORE;
     }

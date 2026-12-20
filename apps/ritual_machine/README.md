@@ -29,7 +29,7 @@ Two sections, one switch away from each other: a synth and a sampler.
   FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain, a four-input mixer, a limiter;
   an output limiter (SETUP > MACHINE > Limit) brings the line out up to the level of other synths.
 - **Sequencers**: 64 steps with chords, velocity, probability and ratchets for the synth; a step sequencer over all
-  64 pads; 8 patterns and a chain for each; step and live recording.
+  64 pads; 8 patterns and a chain for the synth, 16 patterns and a song of 64 entries for the pads; step and live recording.
 - **Your own samples**: put `.wav` / `.mp3` files in the card's `import` folder; the machine converts them while you play.
 - **Sample tools on the machine**: chop to pads, then trim, normalize, reverse, time-stretch, pitch, Paulstretch and
   lo-fi, with a version history to undo. **Capture** records whatever plays onto a pad: resample, mangle, repeat.

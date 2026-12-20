@@ -39,6 +39,8 @@ void app_init(app_t *app, u8g2_t *display) {
     led_roles_init();
     app_keep_init(app);
     persist_load(&app->keep, KEEP_KEYS);    // the simulator has its card at once; the board's card shows up later (app_check_sd)
+    app_songs_init(app);
+    persist_load(&app->keep, KEEP_SONG);    // song.cfg: whose Pads files are read below
     app->keys_notice_ms = 0;
     app->display = display;
     synth_params_default(&app->params);
@@ -65,12 +67,18 @@ void app_init(app_t *app, u8g2_t *display) {
     app->ui.pattern = &app->seq;
     app->ui.pbank = &app->pbank;
     pads_ui_init(&app->ui);                 // no chop yet, the EDIT page's amounts
-    history_load(&app->history);
+    history_init(&app->history);            // (empty: a sample's is read when its EDIT page is on show)
     app->ui.history = &app->history;
     memset(&app->render, 0, sizeof app->render);
     memset(&app->import, 0, sizeof app->import);
     app->import.stage = IMPORT_STAGE_LOOK;  // (the simulator has its card at once; the board's: app_check_sd)
     app->section = SECTION_SYNTH;
+    app->sections = controls_board_name() && !strcmp(controls_board_name(), "hwv2");
+    sections_default(&app->secmap);
+    persist_load(&app->keep, KEEP_SECTIONS);   // sections.cfg: what the user changed in it
+    ui_tabs_fkeys(app->sections);
+    if (app->sections) app->ui.secmap = &app->secmap;
+    for (int s = 0; s < SEC_COUNT; s++) app->sec_screen[s] = (uint8_t)sections_home((sec_t)s);
     app->sec_tab[0] = (int8_t)app->ui.menu_tab;                       // the synth starts home, on the map (synth_ui_init); Pads on its grid
     app->sec_tab[1] = -1;
     app->sec_row[0] = app->sec_row[1] = 0;
@@ -85,6 +93,9 @@ void app_init(app_t *app, u8g2_t *display) {
     app_state_init(app);
     persist_load(&app->keep, KEEP_STATE);   // synth.cfg: the sound as it was left (the board's card shows up later: app_check_sd)
     persist_load(&app->keep, KEEP_SEQ);     // the sequencer's patterns
+    persist_load(&app->keep, KEEP_TEMPO);   // the song's tempo
+    persist_load(&app->keep, KEEP_TRACK);   // ... and its backtrack
+    app->track_sent.index = -1;
     persist_load(&app->keep, KEEP_PSEQ);    // ... and the Pads section's
     persist_load(&app->keep, KEEP_SSEQ);    // ... and its samples'
     persist_load(&app->keep, KEEP_UI);      // ui.cfg (the board's card shows up later: app_check_sd)
@@ -221,13 +232,16 @@ void app_draw_frame(app_t *app) {
         app->ui.layer_held = (int8_t)app_active_layer(app);             // (the layers act in both sections)
         app->ui.now_ms = audio_millis();                                  // (the map's animation)
         app->ui.rec_mark = (uint8_t)rec_mark(app);
+        if (app->sections) app_sections_note(app);                       // (the header's tabs)
         if (app->ui.br_open) browse_ui_draw(&app->ui, g);
+        else if (app->ui.smp_ed && !app->ui.qp_open) pads_ui_smp_edit_draw(&app->ui, &app->rack, g);
         else {
             const bool pads_screen = in_pads(app) && !app->ui.in_rack;   // (a synth tab over the pads: the synth's screen)
-            if (pads_screen) pads_ui_draw(&app->ui, &app->rack, g, app->pads_shown, app->seq.bpm);
+            if (app->ui.qp_open) qpage_ui_draw(&app->ui, &app->params, &app->seq, &app->rack, g);
+            else if (pads_screen) pads_ui_draw(&app->ui, &app->rack, g, app->pads_shown, app->seq.bpm);
             else synth_ui_draw(&app->ui, &app->params, &app->seq, &app->rack, g);
             DRAW_MARK(0);
-            if (ui_legend_shown(&app->ui, &app->rack, pads_screen)) {      // the knob legend (ADR-046): what the column knobs drive now
+            if (app->ui.qp_open || ui_legend_shown(&app->ui, &app->rack, pads_screen)) {      // the knob legend (ADR-046): what the column knobs drive now
                 knob_drive_t pot[APP_POTS];
                 legend_cell_t cell[SYNTH_UI_COL_KNOBS];
                 app_knobs_resolve(app, pot);
@@ -238,6 +252,7 @@ void app_draw_frame(app_t *app) {
         }
         gui_style_t st;
         gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
+        st.ink = ui_style_ink;
         popup_draw(&app->popup, g, &st);
         DRAW_MARK(2);
     }
@@ -267,6 +282,8 @@ bool app_step(app_t *app, input_event_t e) {
 
     if (e.kind != IN_NONE) app_input_event(app, e, now);
     app_input_poll(app, now);
+    app_midi_poll(app);
+    if (app->sections && e.kind != IN_NONE) app_sections_note(app);
     app_autosave(app, now);
     app_power_poll(app, now);
     app_preset_poll(app, now);
@@ -274,7 +291,9 @@ bool app_step(app_t *app, input_event_t e) {
     app_pads_resolve(app);
     start_poll(app, now);
     app_import_poll(app);
+    app_clean_poll(app);
     app_pads_poll(app, now);
+    app_history_sync(app);
 
     const bool keys_tab = synth_ui_on_keys_tab(&app->ui, &app->rack) || synth_ui_on_mods_tab(&app->ui, &app->rack);
     if (app->menu_open && !keys_tab && keymap_dirty() && !keymap_save())       // the KEYS / MODIFIERS tab was left: the layouts go to the card
@@ -322,6 +341,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_capture_synth_poll(app, now);   // (before the sequencer's step: a pass to record may start it)
     app_pseq_step(app);
     app_sseq_step(app);
+    app_track_step(app);
     app_seq_step(app, clock_running(app));
     app_seq_poll(app);
     app_pseq_poll(app);
@@ -331,6 +351,9 @@ bool app_step(app_t *app, input_event_t e) {
     app->seq.pos = pos;
     app->seq.nodes = nodes;
     app_seq_view(app, now);
+    app->ui.seq_classic = app->seq.how.mode == SEQ_MODE_CLASSIC;          // (the SEQUENCER page's knob legend and Slide field)
+    app->ui.seq_poly = !synth_config_is_mono(&app->rack.cfg);
+    app->ui.menu_list = app->rack.cfg.menu_list;
 
     // Redraw only when something visible changed. Notes and the modifier do not change the screen. While more input is queued the redraw
     // is owed, not done: every pending note and knob turn is handled first and the screen is drawn once after them.

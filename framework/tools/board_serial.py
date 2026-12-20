@@ -29,9 +29,10 @@ def open_serial(name, baud=115200, timeout=0.1):
     ser.port = name
     ser.baudrate = baud
     ser.timeout = timeout
-    ser.dtr = False                   # set before open(): opening with DTR/RTS asserted can reset the ESP32 (auto-reset circuit)
-    ser.rts = False
+    ser.rts = False                   # set before open(): opening with DTR/RTS asserted can reset the ESP32 (auto-reset circuit)
+    ser.dtr = sys.platform != "win32"
     ser.open()
+    ser.dtr = False                   # (Linux opens with both raised, and the chip resets on RTS without DTR: RTS goes down first)
     return ser
 
 

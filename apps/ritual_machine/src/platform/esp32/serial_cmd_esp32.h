@@ -7,6 +7,9 @@
 //   release         -> release everything the commands started
 //   eng a b c d     -> set the engine (0..7) of the first oscillators of the patch, live
 //   status          -> "[CMD] status ..."
+//   ev ...          -> a control of the board as if it had been used (ev list: their names)
+//   screen          -> the frame on the display, as "[SCREEN]" lines
+//   cat PATH / rm PATH -> a card file's text / a scratch sample (zz*) deleted
 //   samples         -> one "[CMD] sample N name ..." line per catalog entry
 //   patch startup   -> the default patch (four oscillator engines, delay, reverb)
 //   patch sampler F [L]   -> one sampler on catalog entry F (0-based, see `samples`) with loop mode L (0 file 1 off 2 fwd 3 ping-pong) into one filter, effects off

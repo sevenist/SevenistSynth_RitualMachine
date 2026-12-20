@@ -34,8 +34,7 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(popup_modal(&ui_app.popup));
     CHECK_STR(ui_app.popup.queue[0].title, "MAP");
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "[MODES]|Synth|Pads|[SEQ]|Sequencer|Seq setup|Patterns|[RACK]|Rack|Sound|[PERFORM]|Macros|Joy|"
-                   "[PRESETS]|Presets|[SETUP]|Setup >");                // (no EDIT: the synth's sound is on the map, Rack)
+    CHECK_STR(all, "Rack|Sequencer|Pads|Presets|Setup|More|Synth|Sound");   // (from the top, clockwise; no EDIT: the synth's sound is Rack)
     focused(t, (int)sizeof t);
     CHECK_STR(t, "Rack");                                               // it opens on the screen on show: home, the map
     CHECK(ui_list_pick("Rack"));
@@ -56,29 +55,35 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(synth_ui_where(&ui_app.ui, &ui_app.rack) == SYNTH_GO_SEQ_SETUP);
     shift_menu();
     focused(t, (int)sizeof t);
+    CHECK_STR(t, "More");                                               // (Seq setup is behind it)
+    CHECK(ui_list_pick("More"));
+    entries(all, (int)sizeof all);
+    CHECK_STR(all, "Patterns|Macros|Joy|||Back||Seq setup");
+    focused(t, (int)sizeof t);
     CHECK_STR(t, "Seq setup");
-    // SETUP: a submenu; Back from it = the map again, on Setup >
-    CHECK(ui_list_pick("Setup >"));
+    ev_tap(CTL_BTN_2);                                                  // Back: the first page
+    // SETUP: a pie of its own; Back from it = the map again, on Setup
+    CHECK(ui_list_pick("Setup"));
     CHECK(popup_modal(&ui_app.popup));
     CHECK_STR(ui_app.popup.queue[0].title, "SETUP");
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "Keyboard|Keys|Modifiers|Global macros|LEDs|Curves|Machine|Storage");
+    CHECK_STR(all, "Machine|Keyboard|Keys|Modifiers||More|LEDs|G.macros");
     ev_tap(CTL_BTN_2);
     CHECK(popup_modal(&ui_app.popup));
     focused(t, (int)sizeof t);
-    CHECK_STR(t, "Setup >");
-    CHECK(ui_list_pick("Setup >"));
+    CHECK_STR(t, "Setup");
+    CHECK(ui_list_pick("Setup"));
     CHECK(ui_list_pick("Curves"));
     CHECK(on_tab(TAB_CURVES) && !popup_modal(&ui_app.popup));
     shift_menu();
     focused(t, (int)sizeof t);
-    CHECK_STR(t, "Setup >");                                            // a setting on show: its submenu's entry
-    CHECK(ui_list_pick("Setup >"));
+    CHECK_STR(t, "Setup");                                              // a setting on show: its pie's entry
+    CHECK(ui_list_pick("Setup"));
     focused(t, (int)sizeof t);
-    CHECK_STR(t, "Curves");
+    CHECK_STR(t, "More");                                               // (Curves is behind it)
     CHECK(ui_list_pick("Machine"));
     CHECK(on_tab(TAB_MACHINE));
-    shift_menu(); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("Keys"));
+    shift_menu(); CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("Keys"));
     CHECK(on_tab(TAB_KEYS));
     // Back on the map: nothing changes
     shift_menu();
@@ -96,7 +101,7 @@ TEST(map_in_pads_has_grid_steps_pad_fx_and_opens_perform_and_setup_over_the_pads
     CHECK_EQ(ui_app.section, SECTION_PADS);
     shift_menu();
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "[MODES]|Synth|Pads|[EDIT]|Grid|[SEQ]|Steps|[RACK]|Pad FX|[PERFORM]|Macros|Joy|[SETUP]|Setup >");   // no PRESETS heading
+    CHECK_STR(all, "Pad FX|Steps|Pads||Setup|More|Synth|Grid");         // no Presets
     focused(t, (int)sizeof t);
     CHECK_STR(t, "Grid");
     CHECK(ui_list_pick("Pad FX"));
@@ -115,8 +120,8 @@ TEST(map_in_pads_has_grid_steps_pad_fx_and_opens_perform_and_setup_over_the_pads
     CHECK(ui_app.section == SECTION_PADS && on_tab(TAB_MACROS));
     shift_menu();
     focused(t, (int)sizeof t);
-    CHECK_STR(t, "Macros");
-    CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("LEDs"));       // SETUP too
+    CHECK_STR(t, "More");
+    CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("LEDs"));       // SETUP too
     CHECK(ui_app.section == SECTION_PADS && on_tab(TAB_LEDS));
     shift_menu(); CHECK(ui_list_pick("Grid"));
     CHECK(ui_app.section == SECTION_PADS && !ui_app.ui.in_rack);
@@ -185,7 +190,7 @@ TEST(page_list_on_a_long_menu_press_lists_the_pages_of_the_view_on_show) {
     CHECK_EQ(ui_app.popup.queue[0].focus, 0);
     CHECK(ui_list_pick("SOUND"));
     CHECK(on_tab(TAB_SOUND) && ui_app.ui.row == 1);
-    shift_menu(); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("Keys"));
+    shift_menu(); CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("Keys"));
     menu_hold();
     CHECK_STR(ui_app.popup.queue[0].title, "SETUP");
     CHECK_EQ(ui_app.popup.queue[0].n_options, 7);
@@ -214,12 +219,12 @@ extern int ui_stub_card_reader;
 TEST(map_storage_asks_then_saves_and_restarts_as_the_card_reader) {
     ui_fresh();
     const int calls = ui_stub_card_reader;
-    shift_menu(); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("Storage"));
+    shift_menu(); CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("Storage"));
     CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK && !ui_app.popup.queue[0].yes);   // asked, No first
     ev_tap(CTL_JOY_SW);
     CHECK(!popup_modal(&ui_app.popup));
     CHECK_EQ(ui_stub_card_reader, calls);                              // No: nothing
-    shift_menu(); CHECK(ui_list_pick("Setup >")); CHECK(ui_list_pick("Storage"));
+    shift_menu(); CHECK(ui_list_pick("Setup")); CHECK(ui_list_pick("Storage"));
     ev_tap(CTL_JOY_LEFT);                                               // Yes
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_stub_card_reader, calls + 1);
@@ -251,9 +256,6 @@ TEST(sound_tab_holds_the_settings_then_the_sample_or_the_algorithm_by_synth_type
     char all[200];
     CHECK_EQ(tab_count(&ui_app.rack), 12);
     CHECK_EQ(tab_kind(&ui_app.rack, 1), TAB_SOUND);                    // the RACK view's second (ADR-046 phase 3)
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_GENERAL), 1);              // a jump slot saved on GENERAL, SAMPLES or ALGORITHM lands on SOUND
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_SAMPLES), 1);
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_FM_ALGO), 1);
     CHECK_STR(tab_name(TAB_SOUND), "SOUND");
     shift_menu(); CHECK(ui_list_pick("Sound"));
     CHECK(on_tab(TAB_SOUND));

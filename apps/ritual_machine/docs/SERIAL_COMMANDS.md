@@ -79,6 +79,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `ping` | answers `[CMD] pong`: the board runs a firmware with commands |
 | `nosave 1`, `nosave 0`, `nosave` | 1: nothing is written to the card any more (the settings files: pads, sounds, patterns; the app believes they were saved), 0: back to normal; alone: prints the state. For tests that change the pads or the sound (`pads_test.py` sends `nosave 1` first): restart the board afterwards to have the card's settings back |
 | `status` | notes held by `chord`, uptime, free heap |
+| `midi`, `midi HH HH ..`, `midi clock N` | MIDI without anything connected: bytes (hex) as if they had come in on MIDI IN; a received clock made on the board at N BPM (0: none). Each one, and `midi` alone, prints the clock ticks and the other messages sent out since the start, the received clock's tempo and the last 12 messages out. `midi 90 3C 64` / `midi 80 3C 00` = a note; `midi FA` / `FC` = Start / Stop (followed with SETUP > Machine > Clock = Ext) |
 | `perf`, `perf on`, `perf off`, `perf rate N`, `perf pmu MODE` | the live performance stream of a `DEV_PERF_STREAM` build (env `hwv2_perf`) for `tools/perf_view`: on / off, N packets a second (1..50, default 20), what the core's two counters count (`off`, `stalls` default, `cache`, `insn`; tools/perf_view/README.md). Alone: the state and the packets dropped |
 | `perf tap N`, `perf tap off`, `perf tap` | (`hwv2_perf` build) the scope tap's cost: the engine's tap on the N-th oscillator of the sound (0 = the first; the voice started last), and a reader on core 0 that takes its 1024 samples 30 times a second, as the screen's live picture would. The audio side shows in the render load; the reply gives the node tapped, the reads, the reader's cycles (last, max) and the peak of the last samples. Tap again after a rebuild of the sound |
 | `volsweep MODE [S [MS]]`, `volsweep off` | the master volume walked 0 -> 2 -> 0 in its 5 % steps, one step every MS ms (20) for S seconds (5), to see in the perf stream what a volume knob costs the audio core. MODE: `ui` a knob event through the app (the whole path), `params` the parameter push alone (`audio_set_params`: the rack's graph built again), `draw` the redraw alone (the volume stays), `direct` MasterOut's values alone (`engine_synth_set_master`, no graph built). At the end: `[CMD] volsweep MODE: N steps, step on core 0 mean / slowest us, graph builds` |
@@ -88,6 +89,23 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `use NAME`, `use #N` | takes a sample into the catalog by name (`#N`: entry N of the list `dir` keeps) (its path below the samples folder, no extension: `use Drums/kick 01`) and prints its index and the time (`-1` no such sample, `-2` the catalog is full). `use` alone prints the catalog (an empty name = an entry that left) |
 | `browse N [REST] [FIRST]` | drives the sample browser as a hand would (after `pad on`): opens it on the root folder for the selected pad, jumps FIRST rows down, then rests REST ms (default 400) on each of N rows (default 8) and goes Back. One line per row: the slowest UI step, the time the UI was held (steps over 30 ms), when the sample was shown (`state 1`; `state 0` = not yet), then the stream underruns of the whole run. `browse 6 1500 1750` = six auditions near the end of a long folder |
 | `dump N` | captures the next N output samples (1..16384, before the dev output gain) and prints them as `[DUMP] @index v v v ...` lines, 32 per line, between `[DUMP] begin` and `[DUMP] end`. For offline spectrum checks |
+
+### Driving the screens (a test without hands)
+
+| Command | Does |
+| --- | --- |
+| `ev list` | the board's controls by name (`[CMD] ev N NAME`): `PLAY`, `ENC A`, `ENC A SW`, `JOY SW`, `KEY 1.1`, `POT 1` ... |
+| `ev tap NAME`, `ev down NAME`, `ev up NAME` | a key or button, as if pushed: through the same path as the real one |
+| `ev turn N NAME`, `ev set N NAME` | N detents of an encoder; a knob or a joystick axis at position N (0..1023) |
+| `screen` | the frame on the display as `[SCREEN]` lines (palette mode): `tools/board/drive.py` writes it as a PNG |
+| `cat PATH` | a file of the card (`system/config/pads.cfg`, up to 4 KB) as `[CAT]` lines |
+| `rm PATH` | deletes what a test made: `system/samples/zz*`, anything of `system/songs` (a song's files, then its folder), `song.cfg`, `tempo.cfg` |
+
+`apps/ritual_machine/tools/board/drive.py` runs a list of steps (commands, `sleep S`, `screen FILE.png`) on one open port:
+
+```
+python drive.py --port /dev/ttyACM0 "ev tap F4" "sleep 0.3" "screen /tmp/page.png"
+```
 
 ### The Pads section
 
@@ -101,7 +119,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `pad clock 1` / `pad clock 0` | the clock in the Pads section (Play) |
 | `pad mem` | internal RAM and PSRAM free / largest block, the engine's heaps, the pads sounding |
 | `pad fx clear`, `pad fx route N`, `pad fx <A\|B\|C> <code> [values]` | the Pads section's FX chains: empty them, set the routing (0 A/B/C, 1 A+B/C, 2 A+B+C, 3 A+C/A+B), append a module to a chain (the codes of the RACK page: DL RV CH EQ CP PH FG TR FL SA ...; values in the module's units, missing = default). Not saved. A pad enters a chain with `pad def A1 bus a ...`. `apps/ritual_machine/tools/board/padsfx_test.py` measures a set of chains |
-| `pad rec S` | records what plays for S seconds (1..60, default 5) into a scratch file `zzrec.smp`, waits, and prints the frames recorded, the frames the card could not take in time and the stream underruns meanwhile. `apps/ritual_machine/tools/board/capture_test.py` runs a set |
+| `pad rec S`, `pad rec S keep` | records what plays for S seconds (1..60, default 5) into a scratch file `zzrec.smp` (`keep`: it stays, `rm` deletes it), waits, and prints the frames recorded, the frames the card could not take in time and the stream underruns meanwhile. `apps/ritual_machine/tools/board/capture_test.py` runs a set |
 | `pad verify 1` / `pad verify 0` | the card driver reads every sector it writes back and compares it (slow); prints the sectors compared and those that differed so far |
 | `pad edit F OP AMOUNT [AMOUNT2]` | runs one sample processing job (the EDIT page's) on catalog file F: OP is the engine operation number (0 Normalize, 5 Reverse, 8 Stretch, 9 Resample, 10 Pitch, 15 Low-pass, 17 Tonal stretch, 18 Tonal pitch, 19 Paulstretch...), waits for it and prints the time, the PSRAM it borrowed and the stream underruns meanwhile. Writes and deletes `zzedit.smp`. `apps/ritual_machine/tools/board/edit_test.py` runs the set |
 

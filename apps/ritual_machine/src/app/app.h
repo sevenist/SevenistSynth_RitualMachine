@@ -3,6 +3,7 @@
 // Arduino or the ESP32: everything platform-specific comes through hal/*.h. Its files: app/app_internal.h.
 #include <stdbool.h>
 #include "u8g2.h"
+#include "core/sections.h"
 #include "core/synth_params.h"
 #include "core/history.h"
 #include "core/pad_seq.h"
@@ -35,14 +36,24 @@ typedef struct {
     gst_stick_t  joy;                   // the joystick as four buttons: the direction held, when it repeats
     gst_press_t  menu;                  // Menu held: a short press acts at its release, a long one (MENU_LONG_MS) opens the page list
     gst_press_t  push;                  // the push (Latch) held on a page's parameter row: Enter at its release, held PUSH_LONG_MS it binds the row to the joystick (ADR-046 phase 2)
+    bool         pie_stick;             // the joystick points in a pie (ADR-071): it navigates again once back in the middle
+    bool         pie_pointed;           // ... it has, since the push that opened the pie
+    int16_t      pie_push;              // ... that push while it is down (0: none): let go after pointing, it picks
+    int32_t      pie_far;               // ... how far out it was for the highlight (squared): on its way back it changes nothing
     gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
+    uint8_t      pad_note[CTL_COUNT];   // chromatic mode: the note a key holds, semitones + CHROMA_BIAS (0 = it holds the pad itself)
+    uint16_t     punch_key[CTL_COUNT];  // the punch layout: what a held key turned over in app->punch (0 = none) ...
+    uint32_t     punch_ms[CTL_COUNT];   // ... and when it was pushed: held PUNCH_HOLD_MS, its release turns it back
     bool         pad_select, pad_mute;  // the Pads section's Select / Mute keys are held
+    uint64_t     midi_note[2];          // the synth notes MIDI IN holds (a bit a note): their note off goes to the synth, whatever section is on show by then
+    uint64_t     midi_pad;              // ... and the pads it holds
 } input_state_t;
 
 // A processing of a pad's sample in progress (the EDIT page, a Grid chop that pads): rendered by the card thread, then found in the
 // library, then the pad takes it and the history records it.
 typedef struct {
+    uint8_t  mod;               // pad < 0: the Sampler module the new version goes to (its id)
     uint8_t  stage;                     // 0 none, 1 rendering, 2 waiting for the library to list the new file
     int      pad, op;                   // op: engine/offline/process.h ProcOp (pads.h PROC_*)
     uint32_t frames_in;                 // the source's length (Stretch / Resample: the pad's trim points scale with the result's)
@@ -76,6 +87,12 @@ typedef struct {
     uint8_t  seq_mode, seq_phase, grid;
     bool     halted;
     uint32_t halts;
+    // "Capture song" (the backtrack, ADR-067): the take's length in frames and in 1/96 beats, its tempo, and the song settings it
+    // changed for the run, put back after
+    uint32_t limit;
+    int32_t  ticks;
+    uint16_t bpm;
+    uint8_t  was_song_on, was_loop_on, was_sel;
 } pad_capture_t;
 
 // Recording into the step sequencer from the keys (app_seq.c): armed, the chord being entered step by step, and the notes of a live
@@ -98,15 +115,24 @@ typedef struct {
 // Live recording into the Pads section's sequencer (app_pseq.c): armed (Select + Rec), and the pushes on their way to a step.
 #define PSEQ_REC_NOTES 8
 enum { PSEQ_REC_FREE, PSEQ_REC_DOWN, PSEQ_REC_WAIT };
-typedef struct { uint8_t state, pad, step, len; uint32_t count; } pseq_rec_note_t;
-typedef struct { bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES]; } pseq_rec_t;
+typedef struct { uint8_t state, pad, step, len; uint32_t count; bool noted; int8_t pitch; } pseq_rec_note_t;   // noted: played across the keys, with its pitch
+typedef struct {
+    bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES];
+    uint64_t erase;             // Back + pad: the pads whose hits go as the playhead passes ...
+    uint16_t erase_kept;        // ... bit k: that hold has its Undo level of pattern k
+} pseq_rec_t;
 
 // The two workflows (ADR-041 decision 5): the synth, or the Pads section (an SP-404-style sampler). Shift + Menu switches.
 typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
 
+// The backtrack (ADR-067, app_track.c): the song's captured sample ("" = none), the tempo it was captured at, its loop in 1/96 beats;
+// off: not heard. In the song's track.cfg.
+typedef struct { char file[PAD_NAME_MAX]; int32_t ticks; uint16_t bpm; uint8_t off; } backtrack_t;
+
 // What the card keeps of the machine, in the order it is read and written (app_card.c: the table; framework/control/persist.h): the key
-// layouts, the user curves (before the sounds and ui.cfg, whose mappings name them), the sound, the two sequencers, the UI settings, the pads.
-enum { KEEP_KEYS, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_COUNT };
+// layouts, which song is loaded (before anything of a song), the user curves (before the sounds and ui.cfg, whose mappings name them),
+// the sound, the sequencer, the song's tempo (after the sequencer's, which it wins over), the Pads' sequencers, the UI settings, the pads.
+enum { KEEP_KEYS, KEEP_SONG, KEEP_CURVES, KEEP_STATE, KEEP_SEQ, KEEP_TEMPO, KEEP_TRACK, KEEP_PSEQ, KEEP_SSEQ, KEEP_UI, KEEP_PADS, KEEP_PADS_FX, KEEP_SECTIONS, KEEP_COUNT };
 
 typedef struct {
     u8g2_t        *display;   // injected by the platform layer
@@ -128,6 +154,12 @@ typedef struct {
     pseq_bank_t    pbank;
     pseq_rec_t     prec;
     int8_t         pseq_queued;
+    uint8_t        pseq_next_pos, pseq_next_pass;      // Song on: the entry and the pass of the queued pattern
+    uint32_t       pseq_queued_hash;
+    int8_t         tools_pad;                          // the Tools list: its pad's track (-1: the pattern), and the tool used last
+    uint8_t        tools_choice;
+    uint8_t        back_ctl;                           // Back held over the pads (it acts when let go): its control, CTL_NONE none ...
+    bool           back_used;                          // ... and a pad was pushed with it, so it does nothing more
     bool           pseq_was_running;
     uint32_t       ppat_saved[PSEQ_PATTERNS], pseq_cfg_saved;
     // The Pads section's sample sequencer (app_sseq.c; smpseq.cfg and smpseq_types.cfg on the card): a seq_t with samples = 1, the hashes of what
@@ -138,11 +170,22 @@ typedef struct {
     int8_t         sseq_pos_seen;
     rack_t         rack;
     pads_t         pads;        // the Pads section's 64 pads (pads.cfg)
-    history_t      history;     // the versions of the library's samples (history.cfg next to them)
+    history_t      history;     // the versions of one library sample, the one being edited (<name>.hist next to it)
     pad_render_t   render;
     pad_capture_t  capture;
     app_import_t   import;
     uint8_t        section;     // section_t
+    bool           sections;    // the board navigates by sections (HWV2: core/sections.h, app_sections.c)
+    uint8_t        menu_screen, menu_sec;              // the screen the map was opened over (sec_target_t) and its section ("To a ... key")
+    uint8_t        assign_to;                          // "To a key" waiting: 0 no, 1 the section's map, 2 the global one
+    uint32_t       assign_until;                       // ... and when it gives up
+    uint8_t        qp_last;     // the quick page whose "+" was pushed last (1..6), offered first when a value is added
+    ctl_target_t   qp_adding;   // the value the "ADD TO" list is about (app_qpage.c)
+    uint8_t        qp_group[QP_LIST], qp_group_n, qp_group_at;   // "+ add": the groups on show, the one opened ...
+    ctl_target_t   qp_val[QP_LIST];  uint8_t qp_val_n;           // ... and its values
+    sec_map_t      secmap;      // ... what F1..F4 open, global and per section
+    uint8_t        sec_screen[SEC_COUNT];   // ... each section's screen as it was left (sec_target_t)
+    uint8_t        layout[SEC_COUNT];                   // each section's 16 keys: LAY_* (ADR-066)
     int8_t         sec_tab[2];  // each section's place among the synth's tabs when it was left (-1: none; Pads: PERFORM / SETUP over the pads) ...
     uint8_t        sec_row[2];  // ... and its row
     uint8_t        pads_view_last;   // the Pads section's last view other than EDIT (view_t): where Menu goes from EDIT (PAD FX at first)
@@ -159,6 +202,9 @@ typedef struct {
     uint32_t       lib_clock;        // counts the samples asked for; lib_stamp[i] = its value when catalog entry i was last asked
     uint32_t       lib_stamp[AUDIO_SAMPLES_MAX];   // for (0 = not by this application): the unused entry with the oldest stamp leaves first
     uint64_t       pads_shown;  // the pads that sounded at the last draw (a change redraws the grid)
+    int8_t         chroma_oct;  // chromatic mode's octave (ADR-072: Shift + joystick up / down), -4..3; not saved
+    uint16_t       punch;       // the punch keys (ADR-067): bit row * 4 + place = that FX module out, bit 12 + row = the whole chain; not saved
+    uint8_t        punch_page;  // the kit's quick page K1..K4 drive on the punch layout: the last one opened, 0..2
     bool           pads_run;    // the machine clock runs in the Pads section (Play; in the synth it runs with the sequencer)
     bool           metronome;   // the click on the beat (key function Click)
     seq_tap_t      tap;         // tap tempo
@@ -179,14 +225,21 @@ typedef struct {
     persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
     persist_item_t keep_item[KEEP_COUNT];
     // The sound's working state and the presets (app_preset.c, core/patch.h)
+    uint8_t        clean_pending;           // Clean up looks in so many steps (app_clean.c)
+    char           song[PAD_NAME_MAX];     // the loaded song's folder below system/songs, "" = the first (app_songs.c)
+    backtrack_t    track;        // the loaded song's backtrack (app_track.c)
+    struct { int16_t index; int32_t ticks; uint16_t bpm; bool on; } track_sent;   // ... as the engine was last told it
+    bool           track_missing, track_ran;     // its sample could not be had; the synth ran at the last step
     char           preset[PAD_NAME_MAX];   // the preset the sound was loaded from or saved to last (its path below presets/), "" = none
     uint32_t       preset_hash;  // the sound's hash then: another one now = edited since
     bool           preset_tried; // the preset browser has put a preset in place of the working state (Back reads the state again)
     uint32_t       sound_look_ms;    // when the sound was last compared with its preset
     notice_battery_t batt;      // the battery: its charge, the warning given so far (app_power.c)
     popup_t        popup;       // popup messages over the screen (ui/popup.h); a modal one takes the input
-    uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): its entries (list_entry_t) ...
+    uint8_t        list_ent[24];// the map on show (Shift + Menu, app_lists.c): a pie's entry in each direction, or a list's lines (list_entry_t)
     uint8_t        list_n;      // ... how many
+    bool           list_setup;  // ... it is the SETUP pie
+    bool           list_more;   // ... its second page (More)
     uint8_t        list_view;   // the page list on show (Menu held): the view it lists (view_t)
     char           status[48];  // last control -> action, for the simulator panel / debugging ("ENC A > Row +1")
 } app_t;

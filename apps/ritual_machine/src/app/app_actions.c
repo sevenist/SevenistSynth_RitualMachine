@@ -33,9 +33,12 @@ void app_ui_event(app_t *app, ui_event_t ev) {
         app->dirty = true;
         return;
     }
+    if (app->ui.qp_open && ev != UI_PLAY) { app_qpage_event(app, ev); return; }                              // a quick page is on top
+    if (app->ui.smp_ed && ev != UI_PLAY) { app_smp_edit_event(app, ev); return; }                            // ... a Sampler's EDIT page
     if (in_pads(app)) { app_pads_event(app, ev); return; }
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
+    if (app->ui.smp_edit_req) { const int id = app->ui.smp_edit_req - 1; app->ui.smp_edit_req = 0; app_smp_edit_open(app, id); }   // ... its Edit
     if (app->ui.storage_req) { app->ui.storage_req = false; app_storage_ask(app); }                            // the MACHINE tab's Storage
     if (app->ui.import_req) { app->ui.import_req = false; app_import_key(app); }                               // ... its Import
     if (app->ui.reset_id) { const uint8_t id = app->ui.reset_id; app->ui.reset_id = 0; app_module_reset_ask(app, id); }   // a cog's Reset
@@ -50,7 +53,7 @@ static void ui_event_n(app_t *app, int n, ui_event_t down_or_next, ui_event_t up
     const ui_event_t ev = n > 0 ? down_or_next : up_or_prev;
     if (n < 0) n = -n;
     if (n > 16) n = 16;
-    if (app->ui.br_open || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
+    if (app->ui.br_open || app->ui.qp_open || app->ui.smp_ed || in_pads(app)) { for (int i = 0; i < n; i++) app_ui_event(app, ev); return; }
     for (int i = 0; i < n && !app->ui.br_req; i++) changed |= synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }
     if (changed) audio_set_params(&app->rack, &app->params);
@@ -66,12 +69,14 @@ static void note_on(app_t *app, control_id_t ctl, int semitones) {
     if (note < 0 || note > 127 || app->in.held[ctl]) return;
     app->in.held[ctl] = (uint8_t)(note + 1);
     audio_note_on(note);
+    audio_midi_send(MIDI_NOTE_ON, note, 100);                // the keys go out too (ADR-070), on channel 1
     app_seq_note_down(app, ctl, note);
 }
 
 void app_note_off(app_t *app, control_id_t ctl) {
     if (!app->in.held[ctl] || app->in.latched[ctl]) return;     // a latched note keeps sounding after its key is released
     audio_note_off(app->in.held[ctl] - 1);
+    audio_midi_send(MIDI_NOTE_OFF, app->in.held[ctl] - 1, 0);
     app->in.held[ctl] = 0;
 }
 
@@ -93,7 +98,8 @@ static bool popup_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_NOTE: case ACT_SHIFT: case ACT_MOD: case ACT_MASTER_VOLUME: case ACT_VOLUME_STEP:
             return false;
         case ACT_NAV:
-            if (b->arg == NAV_LEFT || b->arg == NAV_RIGHT) popup_move(&app->popup, b->arg == NAV_LEFT ? -1 : 1);
+            if (popup_pie_open(&app->popup)) popup_point(&app->popup, b->arg == NAV_UP ? 0 : b->arg == NAV_RIGHT ? 2 : b->arg == NAV_DOWN ? 4 : 6);
+            else if (b->arg == NAV_LEFT || b->arg == NAV_RIGHT) popup_move(&app->popup, b->arg == NAV_LEFT ? -1 : 1);
             else if (app->popup.queue[0].kind == POPUP_CHOOSE) popup_move(&app->popup, b->arg == NAV_UP ? -1 : 1);   // a list: up / down
             break;
         case ACT_VALUE_ADJUST: case ACT_VALUE_FINE: case ACT_ROW_MOVE: case ACT_PAGE_MOVE:
@@ -192,14 +198,17 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             break;
         }
         case ACT_LATCH:
+            if (app->sections && app->in.mod && !app->in.shift && app_qpage_mod_push(app)) break;
+            if (app->ui.qp_open) { app_ui_event(app, UI_LATCH); break; }
             app_push_down(app, b->ctl, audio_millis());       // Enter; on a page's parameter row at the release, held it binds the row to the joystick
             snprintf(app->status, sizeof app->status, "%s > %s", control_name(b->ctl), app->ui.latched ? "Latched" : "Released");
             break;
         case ACT_JOY_MODE:                                  // Shift + push: XY mode; with a value latched, the action Reset (ADR-046 phase 5)
+            if (app->ui.qp_open || app->ui.smp_ed) break;    // (not the screen under the page)
             if (app->ui.latched && (!in_pads(app) || app->ui.in_rack)) app_run_action(app, &(binding_t){b->ctl, b->on, b->mods, ACT_VALUE_RESET, 0}, e);
             else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
             break;
-        case ACT_VALUE_RESET:  if (!in_pads(app) || app->ui.in_rack) value_reset(app); break;
+        case ACT_VALUE_RESET:  if (!app->ui.qp_open && !app->ui.smp_ed && (!in_pads(app) || app->ui.in_rack)) value_reset(app); break;
         case ACT_KEY_PAGE: {                                // another page of the key layout: its keys and its layers
             char t[24];
             keymap_go_page(b->arg);
@@ -225,7 +234,8 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_ROW_TOP:      app_ui_event(app, UI_ROW_TOP); break;
         case ACT_SELECT: {                                  // Mod + Select on a node page's value: on / off the map's wide tile (R1..R3)
             char msg[32];
-            if (app->in.mod && !app->in.shift && synth_ui_node_show_toggle(&app->ui, &app->rack, msg, sizeof msg)) {
+            if (app->sections && app->in.mod && !app->in.shift && app_qpage_mod_push(app)) break;
+            if (!app->ui.qp_open && app->in.mod && !app->in.shift && synth_ui_node_show_toggle(&app->ui, &app->rack, msg, sizeof msg)) {
                 popup_info(&app->popup, "MAP", msg, 0, audio_millis(), POPUP_INFO_MS);
                 app->dirty = true;
             } else app_ui_event(app, UI_SELECT);
@@ -233,8 +243,9 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         }
         case ACT_MENU:                                      // Shift + Menu (its Shift entry Default): the page list (app_lists.c, ADR-044)
             if (app->ui.br_open) app_browse_close(app, false);  // (the sample browser goes first, nothing chosen)
+            app->ui.smp_ed = 0;
             if (app->in.shift && !app->in.mod) app_list_open(app, false);
-            else app_menu_down(app, b->ctl, audio_millis());    // a short press acts at the release, a long one is the jump list
+            else app_menu_down(app, b->ctl, audio_millis());    // a short press acts at the release, a long one is the page list
             break;
         case ACT_SECTION:      app_set_section(app, !in_pads(app)); break;
         case ACT_PAD:
@@ -253,7 +264,10 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAD_SELECT:   app->in.pad_select = e.kind != IN_RELEASE; break;
         case ACT_PAD_MUTE:     app->in.pad_mute = e.kind != IN_RELEASE; break;
         case ACT_BACK:                                      // Shift + Back (its Shift entry Default): release all latched notes (Pads: stop every pad), Shift only like the latch
-            if (app->in.shift && !app->in.mod && in_pads(app)) {
+            if (app_sections_assign_cancel(app)) break;         // ("To a key" was waiting)
+            if (app->sections && app->in.shift && !app->in.mod) app_list_open(app, false);   // (sections: the menu)
+            else if (app->sections && app->in.mod && !app->in.shift) app_sections_settings(app); //  ... the screen's settings
+            else if (app->in.shift && !app->in.mod && in_pads(app)) {
                 audio_pads_stop();
                 popup_info(&app->popup, "PADS", "Stop all", 0, audio_millis(), LEARN_INFO_MS);
                 app->dirty = true;
@@ -261,6 +275,8 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
                 snprintf(app->status, sizeof app->status, "Released %d", release_latched(app));
                 popup_info(&app->popup, "LATCH", app->status, 0, audio_millis(), LEARN_INFO_MS);
                 app->dirty = true;
+            } else if (app_pads_back_down(app, b->ctl)) {   // over the pads: with a pad, its tools (app_pads.c); alone, Back when let go
+                break;
             } else if (app_seq_erase_down(app, b->ctl)) {   // held while a live recording runs: the playhead erases (app_seq.c)
                 snprintf(app->status, sizeof app->status, "%s > Erase", control_name(b->ctl));
             } else app_ui_event(app, UI_BACK);
@@ -268,7 +284,12 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PLAY:                                      // Pads: the clock (a start is bar 1); the synth: the sequencer, the clock with it
             // Pads: Select + Play = step mode (user, 2026-10-12); Shift + Play = the Pads Rec list, step mode one of its options (ADR-046
             // decision 7: the capture for a board without the Rec key)
-            if (in_pads(app) && app->in.pad_select) app_pseq_steps_set(app, !app->ui.pad_steps);
+            if (app->sections && app->in.mod && !app->in.shift) {     // sections: Mod + Play stops all (latched notes, pads)
+                release_latched(app);
+                if (in_pads(app)) audio_pads_stop();
+                popup_info(&app->popup, "STOP", "All notes off", 0, audio_millis(), LEARN_INFO_MS);
+                app->dirty = true;
+            } else if (in_pads(app) && app->in.pad_select) app_pseq_steps_set(app, !app->ui.pad_steps);
             else if (in_pads(app) && app->in.shift && !app->in.mod) app_capture_pads_list(app);
             else if (in_pads(app)) { app->pads_run = !app->pads_run; app->dirty = true; }
             else if (app->in.shift && !app->in.mod) app_capture_synth_key(app);   // Shift + Play (its Shift entry Default): Rec (a list: notes or sound)
@@ -302,6 +323,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
             }
             break;
         case ACT_OCTAVE:
+            if (app_pads_chroma(app)) { app_pads_chroma_octave(app, n); break; }
             app->in.octave += n;
             if (app->in.octave < KEYBOARD_OCTAVE_MIN) app->in.octave = KEYBOARD_OCTAVE_MIN;
             if (app->in.octave > KEYBOARD_OCTAVE_MAX) app->in.octave = KEYBOARD_OCTAVE_MAX;
@@ -311,6 +333,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_PAGE_KNOB:
             if (in_pads(app) && !app->ui.in_rack) { app_pads_knob(app, b->arg, e.value); break; }   // (a tab over the pads: as in the synth)
             if (in_pads(app)) break;                                            // a synth tab over the pads: the column knobs stay idle
+            if (app->ui.smp_ed) break;                                          // (not the page under the EDIT page)
             if (!synth_ui_knobs_on_screen(&app->ui, &app->rack)) {              // K1..K4: macros 1..4 (2026-11-27)
                 app->ui.knob_val[b->arg - 1] = e.value;
                 app_play_macro(app, -1, e.ctl, b->arg - 1, e);
@@ -326,25 +349,6 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
                     app->dirty = true;
             }
             break;
-        case ACT_JUMP: {
-            const int slot = b->arg;
-            if (slot < 0 || slot >= SYNTH_UI_JUMP_SLOTS) break;
-            if (app->in.shift || app->in.mod) {               // Shift / Mod + jump key saves (when its layer entry is Default)
-                synth_ui_jump_save(&app->ui, &app->rack, slot);
-                snprintf(app->status, sizeof app->status, "Saved jump %d", slot + 1);
-                app->dirty = true;
-            } else {
-                app_ui_event(app, (ui_event_t)(UI_JUMP_1 + slot));
-                const bool ready = synth_ui_jump_ready(&app->ui, &app->rack, slot);
-                snprintf(app->status, sizeof app->status, ready ? "Jump %d" : app->ui.jump[slot].valid ? "Jump %d: not in this synth" : "Jump %d (empty)", slot + 1);
-                if (!ready && app->ui.jump[slot].valid) {           // saved, but its page or tab is not shown by this synth type (it comes back with the type)
-                    char t[24];
-                    snprintf(t, sizeof t, "Jump %d", slot + 1);
-                    popup_info(&app->popup, t, "Not in this synth", 0, audio_millis(), POPUP_INFO_MS);
-                }
-            }
-            break;
-        }
         case ACT_MACRO:
             changed = synth_ui_macro(&app->ui, &app->params, &app->seq, &app->rack, SYNTH_UI_KNOB_MACRO + (b->arg % SYNTH_UI_MACROS), b->arg, e.value);
             if (changed) { audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }

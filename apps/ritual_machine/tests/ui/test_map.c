@@ -193,9 +193,17 @@ TEST(the_cursor_goes_to_the_nearest_node_on_that_side_of_the_screen) {
     CHECK(all_reachable(&g));
 }
 
+// A node's menu as a list (SETUP > Machine > Menus): these tests walk its rows. The pie, the
+// default, has its own tests in test_pie.c.
+static void list_menus(void) {
+    ui_app.rack.cfg.menu_list = 1;
+    ev_idle(1);
+}
+
 // The tab, on the app's own rack and screen.
 static void open_map(void) {
     ui_fresh();
+    list_menus();
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui_app.ui.row = 0;
@@ -208,8 +216,6 @@ TEST(the_rack_tab_is_the_map) {
     ui_fresh();
     CHECK(screen_for_tab(TAB_RACK) == &scr_map_screen);
     CHECK_EQ(tab_count(&ui_app.rack), 12);
-    CHECK(tab_index_of(&ui_app.rack, TAB_MAP) < 0);                             // (a tab of its own for a day: no longer)
-    CHECK(screen_for_tab(TAB_MAP) == &scr_map_screen);                          // a jump slot saved on it still lands on the map
 }
 
 TEST(the_joystick_walks_the_nodes_and_a_push_opens_the_nodes_page) {
@@ -232,12 +238,12 @@ TEST(the_joystick_walks_the_nodes_and_a_push_opens_the_nodes_page) {
     CHECK(ui_app.ui.in_rack);
     CHECK_EQ(ui_app.ui.map_at, 1);
     CHECK_EQ(ui_app.ui.map_page, 0);
-    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_node_screen);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_node_screen);
     CHECK_EQ(ui_app.ui.row, 5);                                                   // the first value row (under the page picker and the picture)
     CHECK(scr_node_screen.back(&c));                                              // Back: the map, the cursor on that node
     CHECK_EQ(ui_app.ui.map_at, 0);
     CHECK_EQ(ui_app.ui.row, 1);
-    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_map_screen);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_map_screen);
 }
 
 // The sample rack in the app, the MAP tab on show.
@@ -248,7 +254,7 @@ static void map_on_sample_rack(void) {
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
 }
-static bool ev(ui_event_t e) { const ui_ctx_t c = ctx(); return screen_event(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP), &c, e); }
+static bool ev(ui_event_t e) { const ui_ctx_t c = ctx(); return screen_event(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK), &c, e); }
 
 TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     map_on_sample_rack();
@@ -266,10 +272,10 @@ TEST(a_node_page_edits_its_values_and_follows_its_cables) {
     ui_app.ui.row = 2;                                                             // the tabs: to PORTS
     ev(UI_NAV_RIGHT);
     CHECK_EQ(ui_app.ui.map_page, 1);
-    // its ports: in <- OC1, out -> MIX, the LFO's modulation, "+ modulation"
+    // its ports: in <- OC1, out -> MIX, the LFO's modulation, para (On / Off), "+ modulation"
     int shown = 0;
     for (int i = 0; i < 10; i++) { const ui_ctx_t x = {&ui_app.ui, &ui_app.rack, i, &ui_app.params, &ui_app.seq}; shown += scr_node_screen.el[10 + i].enabled(&x); }
-    CHECK_EQ(shown, 4);
+    CHECK_EQ(shown, 5);
     ui_app.ui.row = 10 + 3;                                                        // the modulation row: left / right change the LFO's depth
     const float d = ui_app.rack.slot[3].v[rack_depth_index(MOD_LFO)];
     CHECK(ev(UI_NAV_RIGHT));
@@ -449,7 +455,7 @@ TEST(the_pick_list_connects_a_modulator_to_a_parameter) {
     ui_app.ui.row = 10 + 3;
     ev(UI_LATCH);
     CHECK(ui_app.ui.map_pick);
-    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_pick_screen);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_pick_screen);
     CHECK(rack_depth_unit(MOD_OSC, ui_app.ui.pick_param) != NULL);                // "To": a parameter a modulator can drive
     // the sources: OC2 (slot 2) and LF1 (slot 3); LF1 is the second
     ui_app.ui.rack_dirty = false;
@@ -473,7 +479,7 @@ TEST(the_node_pages_draw_on_every_module_and_both_tabs) {
     ui_app.ui.map_at = 2; ui_app.ui.map_pick = true;
     for (int row = 0; row < 19; row++) { ui_app.ui.row = row; app_draw_frame(&ui_app); }
     ui_app.ui.map_at = 40;                                                         // a node that is no longer there: the map
-    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_MAP) == &scr_map_screen);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_map_screen);
 }
 
 // On a colour board the app draws into a canvas (core/ui_theme.h): the map's tiles carry their family's colour, nothing else changes colour.
@@ -1564,6 +1570,10 @@ TEST(the_menu_and_the_plus_draw_on_every_node) {
 // A cable with an end off the screen (the map scrolled, zoomed out): cut where it crosses the border, not wrapped around in u8g2's
 // unsigned coordinates (which drew long horizontal and vertical strokes). Only pixels of its own path light, solid and dashed.
 static bool lit(u8g2_t *g, int x, int y) { return (u8g2_GetBufferPtr(g)[(y / 8) * u8g2_GetDisplayWidth(g) + x] >> (y % 8)) & 1; }
+static void straight(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k) {
+    const int x[4] = {x0, x0 + (x1 - x0) / 3, x0 + 2 * (x1 - x0) / 3, x1}, y[4] = {y0, y0 + (y1 - y0) / 3, y0 + 2 * (y1 - y0) / 3, y1};
+    uw_curve(g, x, y, k, true);
+}
 TEST(a_cable_off_the_screen_is_cut_at_its_border) {
     int ax = -50, ay = 10, bx = 20, by = 40;
     CHECK(gui_clip_line(&ax, &ay, &bx, &by, 0, 0, 127, 127));
@@ -1577,8 +1587,8 @@ TEST(a_cable_off_the_screen_is_cut_at_its_border) {
     for (int k = 0; k < 2; k++) {
         u8g2_ClearBuffer(g);
         u8g2_SetMaxClipWindow(g);
-        uw_wire(g, -50, 10, 20, 40, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);            // in from the left
-        uw_wire(g, 100, -30, 110, 20, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);          // in from the top
+        straight(g, -50, 10, 20, 40, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);            // in from the left
+        straight(g, 100, -30, 110, 20, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);          // in from the top
         int n = 0;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
@@ -1589,8 +1599,8 @@ TEST(a_cable_off_the_screen_is_cut_at_its_border) {
         CHECK(n > 10);
         u8g2_ClearBuffer(g);
         u8g2_SetClipWindow(g, 0, 20, w, 60);                                           // a window: only inside it
-        uw_wire(g, -50, 10, 20, 40, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);
-        uw_line(g, -40, 30, 50, 30, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);
+        straight(g, -50, 10, 20, 40, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);
+        straight(g, -40, 30, 50, 30, k ? UW_CABLE_MOD : UW_CABLE_AUDIO);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (lit(g, x, y)) CHECK(y >= 20 && y < 60 && x <= 50);
         u8g2_SetMaxClipWindow(g);
     }
@@ -1719,6 +1729,7 @@ TEST(in_colour_the_r_knob_colours_match_their_leds) {
 static void map_on(synth_type_t type) {
     ui_fresh();
     ui_set_type(type);
+    list_menus();
     ui_app.ui.in_rack = true;
     ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_RACK);
     ui_app.ui.row = NAV_VOICE + 1;                                                  // the cursor on the voice
@@ -2179,34 +2190,6 @@ TEST(the_synth_starts_home_on_the_map) {
     CHECK(synth_ui_view(&ui_app.ui, &ui_app.rack) == VIEW_RACK);
 }
 
-TEST(a_jump_slot_saved_on_a_node_page_opens_it_again_and_an_old_module_slot_too) {
-    map_on_sample_rack();
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 1, 1));                      // the filter's FILT ENV
-    ui_app.ui.row = 6;
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    CHECK(ui_app.ui.jump[0].valid && !ui_app.ui.jump[0].in_rack && ui_app.ui.jump[0].mod_id == ui_app.rack.slot[1].id);
-    CHECK(synth_ui_open_node(&ui_app.ui, &ui_app.rack, 5, -1));                     // the reverb's first page (the AMP went: ADR-054)
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 1);
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    page_t pg;
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_2);
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 6 && strstr(pg.title, "REVERB"));
-    static char txt[STORAGE_FILE_MAX];                                              // the slots are the sound's (the user, 2026-12-04): its text has them
-    CHECK(patch_to_text(&ui_app.rack, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
-    synth_ui_sound_new(&ui_app.ui, &ui_app.rack);
-    CHECK(!ui_app.ui.jump[0].valid);                                                // (a new sound: none)
-    CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
-    synth_ui_sound_loaded(&ui_app.ui, &ui_app.rack);
-    CHECK(synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 0) && synth_ui_jump_ready(&ui_app.ui, &ui_app.rack, 1) && !ui_app.ui.jump[2].valid);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    ui_node_page_now(&pg);
-    CHECK(ui_app.ui.map_at == 2 && strstr(pg.title, "FILT ENV") && ui_app.ui.row == 6);
-}
-
 /* ---- the voice as a source node (ADR-054 step 4): its menu, its cables ---- */
 
 // FM's voice (the start patch, now FM: its route the delay, where the per-voice part entered what runs once), at every zoom: a push opens
@@ -2314,4 +2297,43 @@ TEST(the_cog_opens_sound_with_the_presets_and_back_comes_back_to_it) {
     ui->row = 3;
     synth_ui_handle(ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_BACK);
     CHECK(tab_kind(&ui_app.rack, ui->menu_tab) == TAB_SOUND && ui->row == 0);
+}
+
+// The PORTS tab carries what a module's pie has no line for (ADR-071): a cable's level, a Mixer's input, Para, Env trig.
+TEST(a_node_ports_tab_sets_a_cables_level_and_the_mixers_input) {
+    open_map();
+    rack_t *r = &ui_app.rack;
+    rack_clear(r);
+    CHECK(rack_insert(r, 0, MOD_OSC));
+    CHECK(rack_insert(r, 1, MOD_MIXER));
+    CHECK(rack_audio_connect(r, 0, 1, 0));
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    ui_app.ui.in_rack = true;
+    ui_app.ui.menu_tab = tab_index_of(r, TAB_RACK);
+    open_node(0);
+    ui_app.ui.map_page = 1;                                       // PORTS: in --, out -> MIX 1.00, its input
+    const int k = rack_audio_cable(r, 0, 1, 0);
+    CHECK(k >= 0);
+    ui_app.ui.row = 10 + 2;
+    ev(UI_NAV_LEFT);
+    CHECK(r->cable[k].amt < 1.0f);
+    ui_app.ui.row = 10 + 3;
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->cable[k].param, 1);                               // in2
+}
+
+TEST(a_node_ports_tab_sets_para_and_env_trig) {
+    map_on_sample_rack();
+    rack_t *r = &ui_app.rack;
+    open_node(1);                                                 // the filter: in, out, the LFO's, para
+    ui_app.ui.map_page = 1;
+    ui_app.ui.row = 10 + 4;
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->slot[1].para, 1);
+    ui_app.ui.row = 10 + 5;                                       // env trig, under it
+    ev(UI_NAV_RIGHT);
+    CHECK_EQ(r->slot[1].penv, PARA_ENV_RETRIG);
+    ui_app.ui.row = 10 + 4;
+    ev(UI_LATCH);                                                 // a push toggles it too
+    CHECK_EQ(r->slot[1].para, 0);
 }

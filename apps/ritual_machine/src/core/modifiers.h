@@ -3,7 +3,7 @@
 //
 // Every control (keys included) has one entry per layer:
 //   Default  nothing set: the control does what it does without a modifier, except a column knob, which drives nothing (a popup
-//            says "No target"), and a jump key, which saves its slot. The same for every layer. What Shift did before the layers
+//            says "No target"). The same for every layer. What Shift did before the layers
 //            existed (EncA pages, EncB x4, joystick octave / pages, R knobs learn, K1 speaker, K2 volume) are the Shift layer's
 //            starting entries (modifiers_init), shown and editable in the tab; on a board without R knobs Shift + K3 / K4 = macro 1 / 2
 //   Macro    knobs and encoders: "Macro 1..16" plays a macro (ui->macro[], learned with "Learn M1..16"), so any board can reach them

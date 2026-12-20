@@ -75,6 +75,7 @@ typedef struct {
 #define CONTROLS_BOARD_MAX 96                       // the largest board table a map can bind (a control past it has no role)
 
 const control_map_t *controls_map_of(const char *board);                // NULL: the app has no map for that board
+const char  *controls_board_name(void);                                  // the map bound ("hwv2"), NULL: none
 // Binds a board's table to the roles: its matrix keys by place, the rest by the map's rows (a NULL map: the keys only).
 void         controls_bind(const input_control_t *table, int count, const control_map_t *map);
 control_id_t controls_role(int board_ctl);                              // CTL_NONE: that control has no role

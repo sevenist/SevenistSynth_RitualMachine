@@ -74,16 +74,25 @@ int audio_sample_request(const char *name) {
     stub_asked[0] = 0;
     return audio_sample_use(name);
 }
-static audio_dir_entry_t stub_dir[4 + STUB_EXTRA];
+static audio_dir_entry_t stub_dir[128];
 static int stub_dir_n;
 static void stub_dir_add(const char *name, int dir) {
     snprintf(stub_dir[stub_dir_n].name, sizeof stub_dir[0].name, "%s", name);
     stub_dir[stub_dir_n++].dir = (uint8_t)dir;
 }
 static int stub_presets_open(const char *dir);                         // (below, with the RAM card)
+static int stub_below(const char *dir, bool folders_only, const char *versions);
 int audio_dir_open(const char *dir) {
     stub_dir_n = 0;
+    if (dir && dir[0] == '!') dir++;                                       // (nothing is ever left out here)
     if (dir && dir[0] == ':') return stub_presets_open(dir + 1);
+    if (dir && dir[0] == '+') return stub_below("system/songs", true, NULL);
+    if (dir && dir[0] == '^') return stub_below(dir + 1, false, NULL);
+    if (dir && dir[0] == '~') {
+        char lib[96];
+        snprintf(lib, sizeof lib, dir[1] ? "system/samples/%s" : "system/samples", dir + 1);
+        return stub_below(lib, false, "~");
+    }
     if (dir && !strcmp(dir, "kit")) { stub_dir_add("hat", 0); stub_dir_add("snare", 0); stub_dir_add("tom", 0); return stub_dir_n; }
     if (dir && dir[0]) return -1;
     stub_dir_add("kit", 1); stub_dir_add("demo0", 0); stub_dir_add("demo1", 0); stub_dir_add("demo2", 0);
@@ -124,7 +133,7 @@ void audio_sample_hide(int index) { if (index >= 3 && index < 3 + stub_listed) s
 // (audio_seq_record: its skip, -2 = never asked, and stop) and the sequencer's halts (ui_stub_seq_halts) are the test's too.
 int ui_stub_cap_seq, ui_stub_cap_tail, ui_stub_cap_listening = 1, ui_stub_seq_rec_skip = -2, ui_stub_seq_rec_stop;
 uint32_t ui_stub_seq_halts;
-int ui_stub_cap_state, ui_stub_cap_bar;
+int ui_stub_cap_state, ui_stub_cap_bar, ui_stub_cap_threshold;
 uint32_t ui_stub_cap_limit, ui_stub_cap_frames;
 char ui_stub_cap_name[AUDIO_NAME_MAX];
 static void stub_cap_finish(void) {
@@ -134,8 +143,8 @@ static void stub_cap_finish(void) {
     ui_stub_cap_state = CAPTURE_ST_DONE;
 }
 bool audio_capture_start(const char *name, int threshold, int at_bar, uint32_t limit_frames) {
-    (void)threshold;
     if (ui_stub_cap_state != CAPTURE_ST_IDLE) return false;
+    ui_stub_cap_threshold = threshold;
     snprintf(ui_stub_cap_name, sizeof ui_stub_cap_name, "%s", name);
     ui_stub_cap_bar = at_bar; ui_stub_cap_limit = limit_frames; ui_stub_cap_frames = 0;
     ui_stub_cap_state = CAPTURE_ST_ARMED;
@@ -218,14 +227,23 @@ int  audio_seq_taken(void) { const int t = ui_stub_seq_taken; ui_stub_seq_taken 
 pseq_pattern_t ui_stub_pseq, ui_stub_pseq_next;
 int ui_stub_pseq_run, ui_stub_pseq_pos = -1, ui_stub_pseq_frac, ui_stub_pseq_queued = -1, ui_stub_pseq_taken = -1;
 uint32_t ui_stub_pseq_count;
-void audio_pseq_set(const pseq_pattern_t *p, bool run) { ui_stub_pseq = *p; ui_stub_pseq_run = run; }
+uint64_t ui_stub_pseq_mutes, ui_stub_pseq_next_mutes, ui_stub_pads_flip;
+void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run) { ui_stub_pseq = *p; ui_stub_pseq_mutes = mutes; ui_stub_pseq_run = run; }
+void audio_pads_flip(uint64_t flips) { ui_stub_pads_flip = flips; }
+int ui_stub_track_index = -1, ui_stub_track_ticks, ui_stub_track_bpm, ui_stub_track_on;
+void audio_track(int index, int ticks, int bpm, int on) { ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_bpm = bpm; ui_stub_track_on = on; }
 int  audio_pseq_pos(void) { return ui_stub_pseq_run && ui_stub_clock_run ? ui_stub_pseq_pos : -1; }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count) {
     if (audio_pseq_pos() < 0) return false;
     *step = ui_stub_pseq_pos; *frac = ui_stub_pseq_frac; *count = ui_stub_pseq_count;
     return true;
 }
-bool audio_pseq_queue(const pseq_pattern_t *p, int id) { ui_stub_pseq_queued = p ? id : -1; if (p) ui_stub_pseq_next = *p; return true; }
+bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
+    ui_stub_pseq_queued = id;
+    ui_stub_pseq_next_mutes = mutes;
+    if (p) ui_stub_pseq_next = *p; else memset(&ui_stub_pseq_next, 0, sizeof ui_stub_pseq_next);
+    return true;
+}
 void ui_stub_pseq_take(void) { ui_stub_pseq_taken = ui_stub_pseq_queued; ui_stub_pseq_queued = -1; }
 int  audio_pseq_taken(void) { const int t = ui_stub_pseq_taken; ui_stub_pseq_taken = -1; return t; }
 void *mem_bulk_alloc(size_t bytes) { return calloc(1, bytes); }
@@ -238,18 +256,48 @@ bool audio_seq_where(int *step, int *frac, uint32_t *count) {
 }
 void audio_set_metronome(bool on) { ui_stub_metronome = on; }
 bool audio_transport(int *bar, int *beat, int *frac) { *bar = 1; *beat = 1; *frac = 0; return ui_stub_clock_run != 0; }
-void audio_note_on(int n) { (void)n; }
-void audio_note_off(int n) { (void)n; }
+int ui_stub_note = -1, ui_stub_note_ons, ui_stub_note_off_last = -1;
+void audio_note_on(int n) { ui_stub_note = n; ui_stub_note_ons++; }
+void audio_note_off(int n) { ui_stub_note_off_last = n; }
 // The Pads section: what the app asked for, for the UI tests (pushes / releases / stops counted; a pushed pad "plays" until released or
 // stopped, so the grid and the LEDs have something to show).
 int ui_stub_pads_builds, ui_stub_pad_sets, ui_stub_pad_pushes, ui_stub_pad_releases, ui_stub_pads_stops, ui_stub_last_pad = -1;
 static uint64_t stub_playing;
 void audio_pads_build(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub_pads_builds++; stub_playing = 0; }
 void audio_pad_set(int pad, const pad_t *p) { (void)pad; (void)p; ui_stub_pad_sets++; }
-int ui_stub_pads_fx;
+int ui_stub_pads_fx, ui_stub_punch;
+// MIDI: what a test puts in the queue comes to the app; what the app sends is kept.
+static midi_msg_t stub_midi_in[64];
+static int stub_midi_n, stub_midi_at;
+void ui_stub_midi_in(int status, int d1, int d2) {
+    if (stub_midi_n < 64) stub_midi_in[stub_midi_n++] = (midi_msg_t){(uint8_t)(status >= 0xF0 ? status : status & 0xF0), (uint8_t)(status & 0x0F), (uint8_t)d1, (uint8_t)d2};
+}
+uint8_t ui_stub_midi_out[64][3];
+int ui_stub_midi_outs, ui_stub_midi_ext, ui_stub_midi_mbpm, ui_stub_bend, ui_stub_vel, ui_stub_hit_pad = -1, ui_stub_hit_level, ui_stub_hits, ui_stub_quiet = -1;
+void audio_midi_send(int status, int d1, int d2) {
+    uint8_t *m = ui_stub_midi_out[ui_stub_midi_outs++ % 64];
+    m[0] = (uint8_t)status; m[1] = (uint8_t)d1; m[2] = (uint8_t)d2;
+}
+bool audio_midi_take(midi_msg_t *m) {
+    if (stub_midi_at >= stub_midi_n) { stub_midi_at = stub_midi_n = 0; return false; }
+    *m = stub_midi_in[stub_midi_at++];
+    return true;
+}
+void audio_midi_clock_ext(bool on) { ui_stub_midi_ext = on; }
+int  audio_midi_mbpm(void) { return ui_stub_midi_ext ? ui_stub_midi_mbpm : 0; }
+void audio_note_on_vel(int note, int velocity) { audio_note_on(note); ui_stub_vel = velocity; }
+void audio_bend(int pitch) { ui_stub_bend = pitch; }
+void audio_pad_hit(int pad, int level, bool on) { if (on) { ui_stub_hit_pad = pad; ui_stub_hit_level = level; ui_stub_hits++; } }
+void audio_midi_quiet(int pad) { ui_stub_quiet = pad; }
+void audio_pads_punch(uint16_t off) { ui_stub_punch = off; }
 void audio_pads_fx(const pads_t *p, const rack_t *r) { (void)p; (void)r; ui_stub_pads_fx++; }
 void audio_pad_push(int pad) { ui_stub_pad_pushes++; ui_stub_last_pad = pad; if (pad >= 0 && pad < 64) stub_playing |= 1ull << pad; }
 void audio_pad_release(int pad) { ui_stub_pad_releases++; if (pad >= 0 && pad < 64) stub_playing &= ~(1ull << pad); }
+int ui_stub_pad_notes, ui_stub_note_offs, ui_stub_last_semis;
+void audio_pad_note(int pad, int semitones, bool on) {
+    ui_stub_last_pad = pad; ui_stub_last_semis = semitones;
+    if (on) ui_stub_pad_notes++; else ui_stub_note_offs++;
+}
 void audio_pads_stop(void) { ui_stub_pads_stops++; stub_playing = 0; }
 int ui_stub_preview = -1, ui_stub_previews = 0;   // the last audio_preview, how many
 void audio_preview(int i) { ui_stub_preview = i; ui_stub_previews++; }
@@ -287,10 +335,34 @@ int power_battery_percent(void) { return ui_stub_battery; }
 int power_battery_mv(void) { return ui_stub_battery < 0 ? 0 : 6000 + 24 * ui_stub_battery; }
 // No card by default (the dump starts from the built-in layout). ui_stub_ramcard(true): a card in RAM that keeps what is written (the UI
 // tests save and load ui.cfg / keys.cfg with it); false empties it and takes it out.
-#define RAMCARD_FILES 32
+#define RAMCARD_FILES 96
 static struct { char name[64]; char data[STORAGE_FILE_MAX]; int len; } ramcard[RAMCARD_FILES];
 static bool ramcard_on;
 void ui_stub_ramcard(bool on) { ramcard_on = on; if (!on) memset(ramcard, 0, sizeof ramcard); }
+// What the RAM card holds right below `dir` ("" = its root): folders, and files with their whole names. versions: the library's
+// version files alone ("x~1.smp", listed as "x~1"). -1: no card, or nothing there.
+static int stub_below(const char *dir, bool folders_only, const char *versions) {
+    char pre[96];
+    if (!ramcard_on) return -1;
+    const int pl = snprintf(pre, sizeof pre, dir[0] ? "%s/" : "%s", dir);
+    for (int i = 0; i < RAMCARD_FILES && stub_dir_n < (int)(sizeof stub_dir / sizeof stub_dir[0]); i++) {
+        const char *rest = ramcard[i].name + pl, *slash;
+        char e[AUDIO_NAME_MAX];
+        if (!ramcard[i].name[0] || strncmp(ramcard[i].name, pre, (size_t)pl)) continue;
+        slash = strchr(rest, '/');
+        if (!slash && folders_only) continue;
+        snprintf(e, sizeof e, "%.*s", slash ? (int)(slash - rest) : (int)strlen(rest), rest);
+        if (!slash && versions) {
+            char *dot = strrchr(e, '.');
+            if (!dot || strcmp(dot, ".smp") || !strchr(e, '~')) continue;
+            *dot = 0;
+        }
+        bool seen = false;
+        for (int k = 0; k < stub_dir_n; k++) seen |= !strcmp(stub_dir[k].name, e);
+        if (!seen) stub_dir_add(e, slash != NULL);
+    }
+    return stub_dir_n || (versions && ramcard_on) ? stub_dir_n : -1;
+}
 // A folder of the presets (audio_dir_open with a ':'): the sub-folders and *.preset files the RAM card holds below presets/<dir>,
 // folders first, in the order they were written.
 static int stub_presets_open(const char *dir) {

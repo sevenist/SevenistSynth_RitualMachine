@@ -95,23 +95,30 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (first < 0) first = 0;
     for (int i = 0; i < lines && first + i < n; i++) {
         const control_id_t k = modifiers_ctl_at(first + i);
-        char name[8], fn[16], line[24];
+        char name[8], fn[16];
         modifiers_ctl_name(k, name, sizeof name);
         const mod_entry_t e = modifiers_get(c->ui->mods_layer, k);
         if (e.kind == ME_DEFAULT) snprintf(fn, sizeof fn, ".");             // Default: dotted, so the set entries stand out
         else modifiers_entry_name(e, c->rack, fn, sizeof fn);
-        snprintf(line, sizeof line, "%-4s%s", name, fn);
         const gui_rect_t r = gui_rect(box.x + 1, box.y + 1 + i * lh, box.w - 2, lh);
-        if (first + i == sel) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
-        u8g2_DrawStr(g, r.x + 2, r.y + lh - 2, line);
+        const bool on = first + i == sel;
+        if (on) { ui_ink(g, ui_accent()); u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
+        uw_text(g, r.x + 2, r.y + lh - 2, name, ui_accent());          // (the control's name in the tab's colour)
+        const int nw = u8g2_GetStrWidth(g, name), col = u8g2_GetStrWidth(g, "0000");
+        const int fx = r.x + 2 + (nw > col ? nw + 5 : col + 3);
+        uw_marquee(g, fx, r.y + lh - 2, r.x + r.w - fx, fn, UC_TEXT, on);
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
     // under the rows on the left: how to pick a control and to learn
     const int rh = gui_row_h(g, st);
     const gui_rect_t list = gui_rect(area.x, area.y, st->list_w, area.h);
     if (gui_bottom(rect[N_ELEMENTS - 1]) + 2 * rh <= gui_bottom(list)) {
-        gui_draw_text_left(g, st, gui_rect(list.x, gui_bottom(list) - 2 * rh, list.w, rh), "Press / turn it");
-        gui_draw_text_left(g, st, gui_rect(list.x, gui_bottom(list) - rh, list.w, rh), "Sh+Mod+K: learn");
+        static const char *const help[2] = {"Press / turn it", "Sh+Mod+K: learn"};
+        for (int i = 0; i < 2; i++) {                              // (wider than the rows' column: they slide)
+            const gui_rect_t h = gui_rect(list.x, gui_bottom(list) - (2 - i) * rh, list.w, rh);
+            uw_marquee(g, h.x + 2, gui_text_center(g, h, "B").y, h.w - 4, help[i], UC_UTL, true);
+        }
     }
 }
 

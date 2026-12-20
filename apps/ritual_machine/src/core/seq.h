@@ -29,6 +29,10 @@ extern "C" {
 #define SEQ_SAMPLES     7     // the sample sequencer: samples a step can fire (the notes SEQ_NOTE_MIN .. SEQ_NOTE_MIN + 6)
 #define SEQ_FIRST_PAD_MAX 56  // ... and the first of its pads (it plays that pad and the 6 after)
 
+#define SEQ_ACCENT 1            // Classic: louder by a fixed step (SEQ_VEL_ACCENT in place of SEQ_VEL_DEFAULT)
+#define SEQ_SLIDE  2            // Classic: held into the next step, which is slid into
+#define SEQ_VEL_ACCENT 127
+
 typedef struct {
     uint8_t note[SEQ_CHORD];    // MIDI notes, 0 = none (all 0: a rest)
     uint8_t len;                // gate length in steps (1..SEQ_LEN_MAX)
@@ -37,6 +41,7 @@ typedef struct {
     uint8_t ratchet;            // 1..SEQ_RATCHET_MAX hits inside the step
     uint8_t gate  : 2;          // with len 1: 1..3 = the gate is that many quarters of the step (0: the whole step)
     uint8_t every : 6;          // the passes it plays in (seq_paths.h: seq_every_of; 0: every one)
+    uint8_t flags;              // Classic: SEQ_ACCENT, SEQ_SLIDE (ADR-069; the other types leave them 0)
 } seq_step_t;
 
 // Global settings editable by the UI. The numbers are saved (ui.cfg: a knob's target): append only.
@@ -63,10 +68,10 @@ typedef struct {
     seq_node_t node[SEQ_NODES];     // ... its wires: those of its `steps` nodes, the others all 0. The chance of the wire into a node is its step's `prob`
     seq_wall_t wall[SEQ_WALLS];     // Bounce: the walls of its `steps` notes (width, bounciness)
 } seq_mode_t;
-static inline int seq_steps_max(int mode) { return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID ? SEQ_MAX_STEPS : SEQ_BOARD; }   // the notes a type can have
+static inline int seq_steps_max(int mode) { return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_CLASSIC ? SEQ_MAX_STEPS : SEQ_BOARD; }   // the notes a type can have
 // The notes of the types that are not in use. The place of the one in use is blank (all 0).
 typedef struct {
-    seq_step_t poly[SEQ_MAX_STEPS], euclid[SEQ_MAX_STEPS], snake[SEQ_BOARD], bounce[SEQ_BOARD], tree[SEQ_NODES];
+    seq_step_t poly[SEQ_MAX_STEPS], euclid[SEQ_MAX_STEPS], snake[SEQ_BOARD], bounce[SEQ_BOARD], tree[SEQ_NODES], classic[SEQ_MAX_STEPS];
     uint8_t steps[SEQ_MODES];
 } seq_shelf_t;
 #define SEQ_BARS_COUNT 5
@@ -77,7 +82,7 @@ static inline int seq_euclid_hits(const seq_mode_t *h, int notes) { const int n 
 static inline int seq_bars(int bars) { return bars < 1 ? 0 : 1 << ((bars < SEQ_BARS_COUNT ? bars : SEQ_BARS_COUNT - 1) - 1); }   // the number of bars
 static inline bool seq_mode_has(int mode, seq_param_id_t id) {      // a mode's settings (a setting of no mode in particular: always)
     switch (id) {
-        case SQP_STEPS: return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_BOUNCE;
+        case SQP_STEPS: return mode == SEQ_MODE_LIST || mode == SEQ_MODE_EUCLID || mode == SEQ_MODE_SNAKE || mode == SEQ_MODE_BOUNCE || mode == SEQ_MODE_CLASSIC;
         case SQP_VIEW:  return mode == SEQ_MODE_LIST;
         case SQP_DIR:   return mode == SEQ_MODE_LIST;
         case SQP_WAY:   return mode == SEQ_MODE_SNAKE;
@@ -139,6 +144,8 @@ void seq_bank_select(seq_bank_t *b, seq_t *s, int k);            // s is stored 
 // The pattern: its settings and Poly's notes:  pattern <steps> <transpose> <swing> <rate> <direction>; when it is not a Poly one with every
 // setting as new  mode <poly|euclid|snake|bounce|tree> <way> <cross> <angle> <Euclid: len rot bars> <Tree: len hits rot bars life> <Euclid: hits> <view> <Bounce: bars>  then one line per step that is not a plain rest:
 // step K <note> <length> <velocity> <probability> <ratchet> <note 2> <note 3> <note 4>  (what is left out at the end is the default).
+// Classic's notes are in this file too (the other types' file could not hold them as well): classic <steps>, then a line a step that is
+// not a plain rest:  cl K <note> <flags> <probability> <every>.
 // A gate under a step is a negative length (-1..-3 quarters); a condition is in the ratchet's number (ratchet + 4 * every): no columns
 // of their own, so that the longest notes file still fits.
 // Its notes file: for each other type whose notes are not as new  notes <euclid|snake|bounce|tree> <how many>  and its steps, as above without the word;
@@ -169,7 +176,7 @@ bool seq_mode_set(seq_t *s, int mode);               // another type: the notes 
 void seq_step_empty(seq_t *s, int step);             // seq_step_clear, but a tree's node keeps the chance of the wire into it
 bool seq_step_is_rest(const seq_step_t *st);
 // The step played after one is the next one in the list: what a live recording may count on.
-static inline bool seq_goes_forward(const seq_t *s) { return s->how.mode == SEQ_MODE_LIST && s->dir == SQD_FORWARD; }
+static inline bool seq_goes_forward(const seq_t *s) { return s->how.mode == SEQ_MODE_CLASSIC || (s->how.mode == SEQ_MODE_LIST && s->dir == SQD_FORWARD); }
 static inline int seq_motion_steps(const seq_t *s) { return s->how.mode != SEQ_MODE_TREE && s->steps < SEQ_PAGE ? s->steps : SEQ_PAGE; }   // the steps a motion lane plays
 int seq_pass_steps(const seq_t *s);                  // how many steps of the clock a pass of the pattern lasts (the steps once; the pulse's bars, or its length)
 
@@ -182,6 +189,15 @@ int seq_walk(const seq_t *s, int at, int dir);       // the step `dir` further o
 // The tree as an outline: the nodes a line each, a node followed by all that grows from it. Returns how many; depth (or NULL): from the root.
 int seq_tree_order(const seq_t *s, uint8_t order[SEQ_NODES], uint8_t depth[SEQ_NODES]);
 
+/* ---- Chords as a step's entry (ADR-069): a root, a type and an inversion fill the notes of a Poly step. ---- */
+#define SEQ_CHORD_TYPES 14
+const char *seq_chord_name(int type);                                       // "Maj", "Min7" ...
+int  seq_chord_tones(int type);                                             // its notes: 2..4
+// The chord's notes from the root up, the lowest `inv` of them an octave higher (inv 0 .. tones - 1), kept in the sequencer's range.
+int  seq_chord_notes(int root, int type, int inv, uint8_t out[SEQ_CHORD]);  // how many; 0 beyond them
+void seq_chord_set(seq_t *s, int step, int root, int type, int inv);        // the step's notes become that chord
+bool seq_chord_find(const seq_step_t *st, int *root, int *type, int *inv);  // the step's notes as a chord (false: they are none)
+
 /* ---- The Tree's nodes. Node 0 is the root; a node grows from one before it. One may have a wire back, to any node. ---- */
 int  seq_tree_add(seq_t *s, int at);                 // a new node on `at`, with its notes, half the time: its number, -1 when there are SEQ_NODES
 int  seq_tree_remove(seq_t *s, int at);              // the node and all that grows from it: the node it was on, -1 for the root. Undo brings them back
@@ -191,6 +207,7 @@ bool seq_tree_back_prob(seq_t *s, int at, int dir);  // ... its chance, in fives
 
 // Per-step edits. dir = +1 / -1. Return true if the value changed.
 bool seq_adjust_note(seq_t *s, int step, int voice, int dir);   // none <-> SEQ_NOTE_MIN..MAX (raised from none: seq_free_pitch)
+bool seq_adjust_flag(seq_t *s, int step, int flag, int dir);    // Classic: SEQ_ACCENT / SEQ_SLIDE on (up) or off
 bool seq_adjust_len(seq_t *s, int step, int dir);               // 1/4, 1/2, 3/4 of a step, then 1..SEQ_LEN_MAX steps
 bool seq_adjust_every(seq_t *s, int step, int dir);             // every pass, 1 of 2, 2 of 2, 1 of 3 ..
 bool seq_adjust_vel(seq_t *s, int step, int dir);               // 1..127, in fives
@@ -218,6 +235,7 @@ void seq_note_toggle(seq_t *s, int step, int voice);
 
 // A step's values from a knob's travel (x = 0..1), for the SEQUENCER page's column knobs: the note (the bottom of the travel = none,
 // then SEQ_NOTE_MIN..MAX), the length 1..SEQ_PAGE steps, the velocity 1..127, the probability 0..100 % in fives. True if it changed.
+// Classic: the second and third knobs are accent and slide (on in the upper half).
 typedef enum { SQK_NOTE, SQK_LEN, SQK_VEL, SQK_PROB, SQK_COUNT } seq_knob_t;
 bool seq_set_norm(seq_t *s, int step, int voice, seq_knob_t what, float x);
 

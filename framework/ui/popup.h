@@ -9,6 +9,12 @@
 //          list longer than the screen scrolls around the focus. Its options are the caller's strings, or are asked from a label
 //          callback as they are drawn (no copy: a list of 69 names costs nothing); a label may be a heading, which the focus skips.
 //
+//   PIE    up to 8 options round a disc, one in each of the joystick's directions (0 = up, then clockwise; diagonals are the odd
+//          ones). Modal. popup_point highlights the option in a direction (an empty one: nothing), popup_move goes round the options;
+//          a push picks, Back closes. The choice callback gets the direction (-1: Back).
+//
+// A CHOOSE option may carry a mark: what follows a '\t' in its text is drawn at the row's right end ("Cutoff  1.2k\tx").
+//
 // Modal popups wait in a short queue and are shown one at a time, oldest first; one on screen hides the INFO. While a modal popup is up the
 // app hands it the ACTIONS of the binding table and of the key layout (not the raw controls), so the user's key layout works as everywhere
 // else: Nav left / right (a list: up / down too), Value and Row change the focused button, Latch / Select press it, Back answers No
@@ -26,7 +32,10 @@
 extern "C" {
 #endif
 
-typedef enum { POPUP_NONE, POPUP_INFO, POPUP_ERROR, POPUP_ASK, POPUP_CHOOSE } popup_kind_t;
+typedef enum { POPUP_NONE, POPUP_INFO, POPUP_ERROR, POPUP_ASK, POPUP_CHOOSE, POPUP_PIE } popup_kind_t;
+
+#define PIE_SLOTS 8                 // a pie's directions
+#define PIE_LABEL 10                // ... and a label's room in them (9 characters)
 
 typedef void (*popup_answer_fn)(void *ctx, bool yes);
 typedef void (*popup_choice_fn)(void *ctx, int choice);       // the option's index, -1 = closed with Back
@@ -72,6 +81,17 @@ bool popup_choose(popup_t *p, const char *title, const char *const *options, int
 // The same with the labels asked from `label(ctx, i, ...)` while it is up; a heading is never focused (`focus` on one: the next
 // option). The callback's index counts the headings too.
 bool popup_choose_labels(popup_t *p, const char *title, int count, int focus, popup_label_fn label, popup_choice_fn choose, void *ctx);
+
+// A pie: `label(ctx, slot, ...)` gives the option in direction `slot` (0..PIE_SLOTS - 1), "" where there is none. `focus` highlighted
+// (an empty one: the next option clockwise).
+bool popup_pie(popup_t *p, const char *title, popup_label_fn label, int focus, popup_choice_fn choose, void *ctx);
+void popup_point(popup_t *p, int slot);            // the pie on screen: highlight the option in direction `slot`, if there is one
+bool popup_pie_open(const popup_t *p);             // the popup on screen is a pie
+
+// The pie by itself, for a screen with a menu of its own: the box `area` cleared and drawn, labels[slot] ("" none), `focus` highlighted.
+void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus);
+// The next direction with an option from `from`, `dir` = +1 clockwise, -1 the other way; `from` when there is none. mask: bit per slot.
+int  pie_next(unsigned mask, int from, int dir);
 
 bool popup_modal(const popup_t *p);                // a modal popup is up: give it the input
 bool popup_tick(popup_t *p, uint32_t now_ms);      // true when an INFO just went (redraw)

@@ -37,7 +37,6 @@ typedef enum {
     ACT_MACRO_LEARN,        // arg = macro 0..2: the macro takes the parameter under the cursor
     ACT_MASTER_VOLUME,      // master volume (an absolute knob: the simulator's panel)
     ACT_VOLUME_STEP,        // master volume by arg steps of 0.05 per detent (an endless knob: the prototype)
-    ACT_JUMP,               // arg = slot 0..7: go to the saved UI location; with Shift: save the current location in the slot
     ACT_MOD,                // HOLD action: the Mod modifier is on while the control is down (what Shift / Mod + a control do: core/modifiers.h)
     ACT_JOY_MODE,           // joystick XY mode on / off (the stick drives the parameters bound by a push; synth_ui.h: synth_ui_joy_*)
     ACT_VALUE_FINE,         // fine steps of the focused value (core/fine_step.h: 1/5 of a step): +1 = increase; Shift + joystick left / right

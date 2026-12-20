@@ -223,6 +223,7 @@ phases 3 / 4 (the clock and capture come later: "start on grid" needs the clock,
    top, pad below"): risk = editing a pad hides the others.
 26. **Song mode + backtrack**: in the Pads section the user sets start / end edit points in a song mode; the performance is recorded as a
    sample and offered as a **backtrack** in the Synth section (the answer to "hearing the other section while working"). Design open.
+   **Taken further in ADR-067** (2026-12-20).
 
 **Phase 5, step 1 as built (2026-10-10; 7 engine tests `test_pads.cpp` in the 6 configurations, 6 UI tests `apps/ritual_machine/tests/ui/test_pads.c`,
 simulator + firmware built; NOT tried by the user, NOT flashed):**
@@ -288,7 +289,7 @@ offered):
 37. **A version history per sample on the card**: every processing writes a child version (the original is the root; undo = the parent;
    processing an older version = a branch). **Trimming, automatic**: kept = the original, every version a pad uses, and the last K (8)
    versions per sample; the others are deleted when a new one is written; a version whose parent goes re-links to its nearest kept
-   ancestor.
+   ancestor. **The automatic trimming is superseded by ADR-068** (2026-12-20).
 38. **Order**: chop (no card writes) -> render-to-card + the history tree (shared with capture, phase 4) -> Level & cleanup -> Time &
    pitch -> Texture -> Color.
 39. **Next** (user, 2026-10-10): a pad setting Off / Up / Down / Left / Right = the neighbour on the bank's 4 x 4 grid that starts when
@@ -1842,3 +1843,338 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 - **A new screen with settings** uses `ui_header_cog` and `ui_cog_event` (`core/ui_internal.h`) and adds no field, menu line or row of its own for them. (The step's "<Type>..." menu line stays, a second way.)
 
 **Consequences.** Down past a sequencer's picture now does nothing; the cog is two pushes of the joystick up from the top. On HWV1's one-line strip the type and step show while the focus is in the header. Rule R24 in UI.md 15.1.
+
+### ADR-064: Sections with their own F keys, and a two-line header (user choices of 2026-12-19; HWV2; step 1 of the new navigation)
+
+**Context.** `docs/NAV_PROPOSAL.md`, tried in `docs/nav_demo.html`. What a key opened depended on what had been visited before, Synth or Pads was a hidden state, and there were four ways to move around.
+
+**Decision** (the user: "No key depends on what was visited before"):
+- **Three sections**, SYNTH, PADS, PERFORM. F1-F4 open the current section's screens; Shift+F1..F3 change section, back onto the screen it was left on.
+- **A key map**, global then overridden per section (`core/sections.c`); a screen's section is read from the screen, not from a history (`app/app_sections.c`).
+- **B1 / B2 / B3 = Mod / Shift / Back**; Shift+Back the menu, Mod+Back the screen's settings, Mod+Play stops the latched notes and the pads.
+- **The header has two lines**: the section's F1-F4 as tabs, the one on show filled in the section's colour; then the header as before, its badge naming the section (SET on a setup tab). A screen without a header (the map, a module's page) gets the tabs only.
+- **No view selector** (my choice): the badge takes no focus, the tabs do its work. The title's and the cog's focus stay.
+- **Only on the HWV2 board map** (`app->sections`); HWV1 and the simulator are as before.
+
+**Consequences.** Every screen is 10 px shorter: a map that just fitted now scrolls to follow the cursor, long lists show a row less. PERFORM switches to the synth (the engine loads one instrument), so it stops a running pads pattern. UI.md 15.1 and 15.2 were rewritten for it on 2026-12-20. Sound and kit pages (step 2) and the key map editor (step 3) are not built: the user's layouts' F row and buttons are ignored meanwhile.
+
+### ADR-065: Quick pages, three a sound and three a kit, played by K1..K4 (user choices of 2026-12-19; HWV2; step 2 of the new navigation)
+
+**Context.** The jump slots are overridden by sounds and reach one place each. The user: a sound has its "easily accessible parameters and deep ones too for complete editability", three pages, K1..K4 taken over while one is open (the macros out of reach meanwhile), and "give pads their own three pages saved with the kit".
+
+**Decision.**
+- **A page is up to 8 values** (`core/pages.h`, `ctl_target_t`): a sound's (module parameter, GENERAL setting, global, sequencer, FM, macro) or a kit's (a pad's setting, the pattern's Steps / Swing / Rate / Dir). A value appears once a page.
+- **Saved with what it belongs to**: `page <1..3> <target>` lines in the sound's file (part of `patch_hash`, so autosaved) and in `pads.cfg`.
+- **A screen over the others** (`core/scr_qpage.c`, `app/app_qpage.c`): Mod+F1..F3 open the section's pages (SYNTH and PERFORM: the sound's; PADS: the kit's), PERFORM's F3 / F4 sound page 1 and kit page 1. Encoder A: next page; Back, or any F key: leave. A section comes back onto the page it was left on.
+- **K1..K4 drive the four tiles of the half the cursor is in**, with a catch of their own (Catch / Direct, as the MACHINE tab says). Encoder B steps the value under the cursor; push latches it for the joystick.
+- **Mod+push adds** the value under the cursor, on any screen, to a page; on a page, its menu: Remove, Move earlier, Move later. On a module's page it also offers what Mod+push did before (Map tile on/off).
+- **The "+ add" tile lists the values** (2026-12-20): a group (a module or a box of the voice, General, Sequencer, Macros; a kit's page: the selected pad, its tone, the pattern), then one of its values with what it is now; a value the page has carries a cross at the end of its line, and picking it moves the cursor to its tile. It offers what the screens' rows offer (`qpage_ui_groups` / `qpage_ui_values`, `core/scr_qpage.c`), so an engine's values are the loaded one's. The MACHINE tab's settings are not listed (Mod+push still adds them).
+
+**Choices to confirm** (the demo's, or mine): Mod+F1..F3; 8 a page; tiles only, no list layout; pages start empty (no factory contents); Back goes to the section's first screen.
+
+**Consequences.** Module targets are by module id (as the macros'): deleting a module drops its items. Pad and pattern settings are saved as their enum's number, so `pad_param_t` and `pseq_param_t` may only grow at the end. The jump slots stay until step 3. PERFORM's kit page is edited with the synth loaded: the values are heard when Pads is.
+
+### ADR-066: The 16 keys' layouts on encoder A's click, the F keys edited on the device, no jump slots (user choices of 2026-12-19; HWV2; step 3 of the new navigation)
+
+**Context.** The user: "the upper encoder push should have a use", "clicking the encoder cycles between active layout", "let's have a global and per section keymapping so the user can modify all its environment", and with three pages a sound "we can ditch the jump keys".
+
+**Decision.**
+- **Two layouts a section**: its playing keys (NOTES, the key layout; PADS: the pads) and STEPS (16 steps of the sequencer). Encoder A's click goes to the next one that is on. On by default: SYNTH and PADS both, PERFORM its playing keys only.
+- **STEPS**: a key puts a step's note out or in (PADS: the selected pad's hit), Shift+key only selects it (PADS: selects the pad, as before). The 16 shown are the cursor's page; the LEDs show them; "ST" in the header. Mod+key still does the key layout's Mod action. The PADS STEPS screen's keys are steps whatever the layout.
+- **F KEYS**, a SETUP tab and "Setup > F keys" in the menu: F1..F4 and EncA, alone, with Shift and with Mod, for ALL sections or one ("=" : as in ALL), the section's layouts, Reset. On the tab an F key or the click picks its row; Back leaves the rows, then the keys open screens again.
+- **sections.cfg** holds what differs from the factory map, in words.
+- **The jump slots are removed** (keys, sound files, LED role, tests). `jump` lines in older sound files and `jump1..8` in key layouts are skipped.
+
+**Choices to confirm** (mine): PERFORM has no pads layout (the engine loads one instrument, and PERFORM's is the synth), and STEPS off by default there; a key put out loses the step's length, velocity and chance (the sequencer's Undo brings them back).
+- **"To a key"** (2026-12-20, the demo's): the menu's "THIS SCREEN" gives the screen on show to the next F key (with its Shift / Mod) or encoder A click, in the section's map or the global one. Back cancels; it gives up after 8 s. A global entry the section overrides says so. Setup tabs and browsers have no such entries (they are not targets).
+
+**Consequences.** HWV1 and the simulator's HWV1 / panel maps have no F KEYS tab, no pages and now no jump keys: the tag `hwv1-final` keeps them. The factory key layout "Default 1" has no function on page 2's fourth row.
+
+### ADR-067: The synth section makes samples, the Pads section arranges the song (user choices of 2026-12-20; in progress: the song mode is built)
+
+**Context.** ADR-041 decision 26 left "song mode + backtrack" open. The engine loads one instrument, so going between Synth and Pads stops
+what plays.
+
+**Decision.**
+- **The workflow** (the user): "it's essentially a daw in a box with a specific workflow : synth -> record(-> resample) -> arange on a
+  sequencer as sample with access to fx chains for performing".
+- **The two sections' jobs** (the user): "the synth section is primarily used as a way to CREATE samples/loops and SFXs, the pads section
+  has all the necessary tools to arrange the full song, using further resampling if wanted, back and forth with the synth section (which
+  can be used as a resample workspace (using sampler and fx chains a sample can be heavily modified))".
+- **The song mode is the Pads chain, grown**: 16 pad patterns and 64 entries, an entry being a pattern, its repeats and its muted pads,
+  shown as a list. Not taken: a timeline with loops placed on lanes; a recorder of the performance's moves ("too complicated too meta").
+- **With the big synth, the pads are heard as a recorded backtrack**, to keep the CPU load under control.
+- **Stretch and repitch are offline**, in the background, for the pads and the sampler: "not realtime needed as the computation could be
+  too heavy". **The synth's Sampler opens the pad editor's EDIT page** from its file row; the new version goes to the Sampler.
+- **The synth records what is played by hand** as audio (now, at the first sound, or 1 to 8 bars), not only passes of a pattern.
+- **More than one song**: songs are saved and loaded by name, each with its 64 pads, patterns and chain; the samples stay in the shared
+  library.
+- **Playing the song**: from the selected entry, stopping at the end; one entry or a range can be looped; a mute made by hand lasts until
+  the next entry.
+- **The backtrack is locked to the clock**: "capture the song" records one pass of the chain; Play starts it on bar 1 with the synth's
+  sequencer, at a fixed tempo.
+- **FX while performing**: both FX values on the kit's quick pages (K1..K4) and keys that punch FXA, FXB or FXC in and out.
+- **The punch keys are on a punch screen**, where the 16 keys become effect keys (against my recommendation, Mod + three keys over the
+  pads). Risk: the pads cannot be played by hand while it is on show.
+  It is a third layout of the 16 keys in PADS on encoder A's click (pads, steps, punch). FXA, FXB and FXC each have a row with their four
+  effect slots, the fourth row switches whole chains; a tap toggles, a hold lasts until release. K1..K4 play the kit's quick page.
+- **Later: a small synth as a pad voice**, "small optimized versatile enough", playing live with the pads. It needs its own design round
+  (a mixed synth and pads setup). It gives decision 22's "live synth" its place.
+- **Samples stay mono.** Known limit: each resample folds stereo effects to the middle. Stereo samples would change the whole sampler and
+  double the card traffic and memory per sample.
+- **The Pads FX chains stay three rows**, with links drawn between their ends for the routing, which is changed on that screen. The four
+  routings stay; no graph map as the synth's.
+- **The backtrack is a Sampler** (the user): "backtrack is just a sampler directly tied to OUT, but can be placed anywhere so the sampler
+  need new feature to accomodate this playmode". The Sampler gets a play mode that follows the clock instead of the keys. **The song says
+  what it plays, the sound says where it sits**; a sound with no backtrack Sampler gets one tied to OUT.
+- **Pads play their sample chromatically too**, as in the SP-404's workflow (the user): ADR-072.
+- **Confirmed** (2026-12-20): a song also saves the Pads sample sequencer's pattern; this design is for HWV2 (HWV1 has no punch screen,
+  kit pages or MIDI, and the rest is not designed for it).
+
+**Already there.** Capture from both sections (decision 50; ADR-042 decision 24); the pad editor's Stretch, Pitch, Speed and Fit, run by
+the card task into a new version of the sample (decisions 36-38).
+
+**Consequences.** The backtrack is frozen (no pattern changes or mutes under the synth). Captures are mono, as the sample library is. A
+loop longer than a pattern can only start where an entry starts. A capture stops at 5 minutes today. Loading a song loads its pads'
+samples (8 to 15 s seen on a first visit). Nothing of this is built. The synth's own patterns stay 8 and 16.
+
+**Built** (2026-12-20): the song mode. 16 patterns; the song is a list behind the pattern settings' List field (a row an entry: pattern,
+times, muted pads, loop, a copy, remove), Song On / Off beside it; Play starts at the selected entry and stops after the last one. The
+engine is handed each pass ahead with its muted pads, so they change on the pattern's first step; after the last pass it is handed an
+empty pattern, and the run stops when that is taken. Heard on the board: nothing yet.
+
+**Chosen by me, to confirm:** HWV2's Pads keys have no Mute key, so **Mod + pad mutes** (on the song's list: the entry's mute); on the
+list the pad keys play the pads; a hand mute during the song turns that pad round (a muted one is heard) and is not saved; a pad's own
+mute holds in every entry; one entry plays at most 64 times; turning Song on while it runs starts at the selected entry after the
+playing pattern.
+
+**Built** (2026-12-20): the pattern tools (build order step 3): Copy, Paste, Clear, Shift, Double, Undo. **Chosen by me, to confirm:**
+the held key is **Back** (its own action waits for the release, on the Pads' grid and STEPS); Back + a pad is that pad's track, or the
+erase while recording; the whole pattern's tools are a Tools field behind STEPS' cog; Double is the pattern's only; a take is one Undo
+level a pattern it wrote into; turns of one value in a row are one level; no Redo; a track can be pasted from a copied pattern (that
+pad's own hits), a pattern only from a copied pattern.
+
+**Built** (2026-12-20): songs by name (build order step 4, without Clean up): STEPS' cog > Songs. **Chosen by me, to confirm:** the first
+song stays the files in `system/config`, so nothing moves on a card and it cannot be renamed; the others are folders of `system/songs`
+named "Song N", renamed on a computer (the machine has no text entry); a new song is empty and keeps the tempo; loading one stops what
+plays; there is no delete on the machine; the clipboard stays from one song to another, Undo does not.
+
+**Built** (2026-12-20): Clean up (ADR-068): the last entry of the SONGS list. **Chosen by me, to confirm:** it is in that list (the
+Setup menu's storage is the other place); a version counts as used when any file or the memory names it, ignoring case; if anything
+cannot be read in full, nothing is deleted; a deleted version's children hang on its parent in the history; 256 versions a run.
+
+**Built** (2026-12-20): the synth as the sample maker (build order step 6). The synth's REC list has **Playing >**: record now, at a
+sound, or 1, 2, 4 or 8 bars, then it asks where the file goes, as for a pattern's pass. The Sampler's third page has **Edit**: the pad
+editor's EDIT page on its file; Apply, Ver, Undo and Redo put that version on the Sampler. On HWV2: a scratch sample normalized and
+undone from screenshots, a wait for a sound stopped with nothing recorded; **no recording by hand was made or heard on the board**.
+**Chosen by me, to confirm:** Edit is a row of the Sampler's SLICE page (the File row's push stays the browser); with a length and the
+sequencer stopped the recording starts at the first sound, running at the next bar line; a new version sets the Sampler's Slc to All.
+
+**Built** (2026-12-20): the backtrack (build order step 7). **Capture song** in the Pads Rec list plays the chain once from its first
+entry (Song on, no loop, both put back afterwards) with the recording armed before the run, so the take is the chain's length to the
+sample; it is the file `track<N>` and the song's `track.cfg` (name, tempo, length in 1/96 beats, on or off). The synth plays it with a
+module of its own on the clock (`T_TRACK`): beat 0 is its start, a graph built while it runs joins at the clock's place. A Sampler's
+**Play: Song** puts it in the rack; a sound without one gets it tied to OUT. On HWV2: a one-bar song captured, heard in the output
+level with the synth's pattern empty, gone with Backtrack Off and with the run stopped; the Sampler placement only in the engine
+tests. **Not listened to**, so the loop's seam is unjudged.
+
+**Chosen by me, to confirm:**
+- It is switched in the synth's Rec list (**Backtrack: On / Off**), per song.
+- A recording of the synth mutes it, so samples made over it do not carry it.
+- At another tempo than the captured one it is silent and says so (no stretch).
+- The take is cut at the chain's end: what rings past it is lost, and is not wrapped to the start.
+- A capture stopped early is thrown away. A new capture leaves the older `track<N>` in the library.
+- **Play: Song** is for Modular sounds. FM, Strings and Input sounds take no Sampler, so theirs goes straight to OUT, past their effects.
+- It goes to OUT at full level (after the sound's effects, under the master volume and its limiter).
+
+**Built** (2026-12-20): performing (build order step 8). The punch keys are a fourth layout of the Pads keys (after chroma): rows A,
+B, C with their four places, then FXA, FXB, FXC and all. A module switched out passes its input on: every module of the pads graph has a
+switch behind it (`T_PUNCH`, 5 ms fade), so nothing is loaded again. K1..K4 there play the kit's quick page, and a module's values can
+be put on a kit's page (`pfx` lines). The routing is on a line of its own under the FX screen's header (the user's wish of 2026-12-20),
+with links down the left edge. On HWV2: the screens from screenshots, a reverb's tail measured gone and back, a value turned from the
+punch screen. **Not listened to.**
+
+**Chosen by me, to confirm:**
+- PUNCH is on in the factory layouts, after CHROMA (pads, steps, chroma, punch).
+- The fourth row is A, B, C and all.
+- A press switches at once; let go after 350 ms or more, it switches back.
+- A chain switched out keeps its modules' own switches; they show again when the chain is back.
+- A switched-out effect runs on, so its tail is there when it comes back; switching it out cuts the tail.
+- What is out is kept until switched back or another song, over a change of screen or layout; it is not saved. Shift or Mod + a key
+  still picks or mutes a pad.
+- K1..K4 take the kit page opened last (page 1 at a start).
+- The FX screen's header keeps the CPU load; on a screen too low for the line (HWV1) the routing stays in the header.
+
+**Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
+pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
+
+### ADR-068: Old sample versions are cleaned up by hand, never automatically (user choice of 2026-12-20; built)
+
+**Context.** ADR-041 decision 37 trims on each edit: the original, every version a pad uses and the last 8 are kept, the others deleted.
+"Used" is the pads of the one kit (`app_render.c`). With several songs (ADR-067), saved sounds with a Sampler, and the EDIT page opened
+from a Sampler, a version in use elsewhere would be deleted.
+
+**Decision.** No automatic deletion. The user runs a **Clean up** action. Not taken: keeping it automatic, reading every saved sound and
+song before each deletion. This replaces decision 37's "Trimming, automatic"; its version history stands.
+
+**Choice of mine, confirmed by the user** (2026-12-20): Clean up deletes only versions that no song and no saved sound uses, and keeps every original; it says how
+many and asks first.
+
+**Consequences.** The card fills with versions until Clean up is run (about 0.7 MB for an 8 s one). Until this is built, the trimming
+of today goes on and can delete a version a saved sound uses.
+The trimming is also what keeps the history small: `HISTORY_MAX` is 32 versions, `history.cfg` is written whole into 4 KB
+(`STORAGE_FILE_MAX`), and `history_add` returns false when full, which `app_render.c` ignores. Removing the deletion alone would leave
+later versions without Undo: the history needs more room with it.
+
+**Built** (2026-12-20): nothing is deleted; the history is one file a sample (`<name>.hist` next to it), one sample's read at a time, so
+there is no limit across samples. `history.cfg` is still read for a sample that has no file of its own. **Chosen by me, to confirm**: 32
+versions a sample (64 would have taken 4.5 KB more internal RAM; the same in PSRAM left the sample browser 12 bytes short of its block);
+a full sample's Apply says "Version history is full" until Clean up frees room.
+
+### ADR-069: Chords are a step entry, Classic is a sequencer type of its own (user choices of 2026-12-20; built)
+
+**Context.** ADR-057 left two types to come: Chords (a root, a type, an inversion) and Classic (one note a step with accent and slide).
+
+**Decision.**
+- **Chords are an entry on a Poly step**, not a type: root, type and inversion fill the step's notes. No new file format.
+- **Classic is a type of its own** with a 303-style screen (against my recommendation: accent and slide as values of Poly's steps).
+  Risk: another screen to build and keep, and Classic cannot share notes with Poly.
+- **Accent is a fixed boost in velocity**; the Velocity module already carries it to a filter. Not taken: an Accent source in the rack.
+- **Notes go into Classic both ways**, after the key layout on show: step keys put a step in or out (encoder B its pitch, the knobs accent
+  and slide); on the playing keys each note played fills the next step, with rest and tie keys.
+- **Slide needs a one-voice sound**: on the others it ties the notes, and the screen says so. With the sound's Glide off, slide uses 60 ms.
+
+**Consequences.** Glide exists only on a one-voice sound (ADR-041 decision 10). No engine work for a mono line on a poly sound.
+
+**Built** (2026-12-20, build order step 10). The chords are in `core/seq.c` (`seq_chord_*`) and write the step's notes, so the pattern
+file has nothing new. Classic notes are a shelf of their own in the pattern file (`classic`, `cl` lines); the engine side plays them as
+one-note steps with a slide flag (`framework/engine/core/sequencer.cpp`). Glide, rest and tie are checked by the engine and UI tests;
+the screens were seen on HWV2. **Not heard.**
+
+**Chosen by me, to confirm:**
+- 14 chord types: Maj, Min, Dim, Aug, Sus2, Sus4, 5, 6, Min6, 7, Maj7, Min7, m7b5, Dim7.
+- The chord is written as the values turn; push writes, Back closes (neither undoes).
+- A Classic note lasts half its step; an accent is velocity 127 against 100; a slide step is held into the next one.
+- Rest and tie are joystick down and up with Rec armed and stopped, instead of keys of their own.
+- Knob 2 is accent, knob 3 slide. Forward only (no Dir), up to 64 steps, none in the sample sequencer.
+- A recorded note is plain: its velocity gives no accent. A new Classic pattern holds a bass line.
+
+### ADR-070: MIDI over the wired IN and OUT first, USB later (user choices of 2026-12-20; built)
+
+**Context.** HWV2 has MIDI IN on GP12 (through a 6N137) and MIDI OUT on GP11; the firmware drives neither. The USB device stack takes
+23 KB of static internal RAM (measured for the card reader: the synth's link failed by 10 KB).
+
+**Decision.**
+- **The wired IN and OUT.** USB MIDI is a possible later goal, after a RAM cleanup (the user).
+- **Clock internal or external**, chosen in SETUP; on external the machine follows Start and Stop. Clock is sent out either way. A
+  backtrack at another tempo than the clock's stays silent.
+- **In:** notes with velocity, pitch bend and mod wheel play the section on show and are recorded like the keys. **Out:** the keys and the
+  sequencer. MIDI learn onto the knobs comes later.
+
+**Consequences.** Rev A boards need the 220 Ω resistor on MIDI IN (REV-B-NOTES.md, bodge 2) before a 3.3 V sender is plugged in.
+
+**Built** (2026-12-20, build order step 9). The port is UART1 (`boards/esp32/midi_esp32.cpp`, HWV2's pins 12 and 11), read on the audio
+thread once a block. The engine side (`engine_synth.cpp`, "MIDI") makes the clock out, the sequencer's and the pads' notes, and follows
+the received clock (`control/midi.h`: its tempo over two beats, its place counted from Start; the engine's tempo is pulled by at most
+10 % until the two meet). Incoming notes and controllers go to the app (`app/app_midi.c`), which plays and records them as it does the
+keys'. Checked on the desktop and on HWV2 with bytes and a clock injected on the board (95 and 140 BPM followed; 140.3 measured out over
+30 s). **Not checked through the sockets**: no MIDI gear has been connected.
+
+**Chosen by me, to confirm:**
+- The keys and the synth sequencer go out on channel 1; in the synth, notes on any channel come in.
+- The pads go out on channel 10, pad A1 = note 36, as 20 ms triggers at velocity 100. In Pads, notes 36 upwards on any channel are the pads.
+- A pad played by MIDI sounds as long as the note is held (a toggle pad too), at 16 levels of velocity, and is not sent back out.
+- The mod wheel plays macro 1; bend is 2 semitones each way.
+- Clock out only while the machine runs, with Start before and Stop after.
+- On the outside clock the machine takes up its place only within a beat of it (after Start it is); a Start missed leaves the tempo
+  right and the bar wherever it was.
+- The tempo shown and saved is the received one rounded to a whole BPM. A backtrack within 0.5 % of it still plays.
+
+### ADR-071: Action menus are pie menus (user choices of 2026-12-20; built)
+
+**Context.** The user (2026-12-04): "pie menus are cool", the real menus drawn as pies, an item per joystick direction. Some menus mix
+actions with values turned left and right (a node's menu: cable depth).
+
+**Decision.**
+- **Actions only become pies** (a step's menu, Tools, a node's buttons, MAP and SETUP); values move to the node's page.
+- **Up to 8 items, diagonals included**, the rest under "More". An action is always in the same direction.
+- **Picking:** tilt to highlight, push to pick; also hold the push, tilt, release.
+
+**Consequences.** The diagonals have not been tried on the board's joystick. The node menu's value rows need a home on the node page.
+
+**Optional** (the user, 2026-12-20, on seeing them): SETUP > Machine > Menus: Pie or List. List is the menus as they were.
+
+**Built** (2026-12-20, build order step 11): the step's menu, Tools, the map and SETUP; `popup_pie` (`framework/ui/popup.h`) and
+`pie_draw`; the joystick's eight directions in `app/app_input.c`. The menu of a module on the rack's map (`scr_map.c`,
+`scr_map_pie_event`): its actions are the pie; Insert and Add mod open their type row, Cables the cable rows. A module's PORTS tab
+(`scr_node.c`) took the values: a cable's level, a Mixer's input, Para, Env trig. The voice and its boxes (FM, Strings, Input) have
+no PORTS tab: their route levels are under Cables only.
+
+**Chosen by me, to confirm:**
+- Pie is the setting at first.
+- The directions. Step: Edit up, note up-right, Paste right, Clear down-right, Setup down, Tools down-left, Copy left, Chord or Add node
+  up-left. Map: Rack up, Sequencer, Pads, Presets, Setup down, More, Synth, Sound. A Tree has nine actions: Tools and Delete behind More.
+- A second page is called More, and its Back stands where More did.
+- The pie covers the screen under the header; its labels are short forms ("Add note", "G.macros").
+- A push held and let go picks only when the stick pointed meanwhile.
+- A module's pie: Edit up, Insert / Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete / Remove down,
+  Cables down-left, Mod to / Copy left, Add mod up-left. Stack takes the next ready-made one and the pie stays. FM's Patch and Algo
+  are left to the SOUND tab.
+- A cable's level or depth stays under Cables as well as on PORTS.
+- The pads' FX cell menu and the pads' tool lists stay lists.
+- The list of pages on Menu held stays a list (it is a jump list, not actions).
+
+### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; built)
+
+**Context.** The user: "samples in pad mode can be played in chromatic mode (like in the 404 workflow)". A pads hit is 32 bits with 4
+spare (`core/pad_seq.h`), too few for a pitch; each pad is mono today (ADR-041 decision 21).
+
+**Decision.**
+- **A fourth Pads layout of the 16 keys** on encoder A's click, playing the selected pad across the keys in the keyboard's scale.
+- **Mono by default, poly as a pad setting**, sharing the 8 pad voices.
+- **Recorded into patterns:** a hit keeps its pitch.
+
+**Choice to confirm** (mine): the octave is Shift + joystick up / down, as for the keyboard.
+
+**Built** (2026-12-20): a hit's pitch, -48 to +48 semitones over the pad's tune (STEPS' Pit field; a seventh number on the file's `hit`
+line). A hit is 6 bytes; the 16 patterns and the song take 16.5 KB of PSRAM (5 KB before), and the engine's headroom grew from 192 to
+204 KB so that what is free after the start stays the same (measured on HWV2, synth section: 68 564 bytes, largest block 65 524).
+
+**Built** (2026-12-20): chromatic mode, the Pads' layout **CHROMA** after PADS and STEPS (the punch screen is not built yet). A plain
+press of a key plays the selected pad; with a modifier it is still the pad key (Shift picks the pad that is played, Mod mutes, Back +
+pad its track). The notes start at once, whatever the pad's grid setting; a Gate or Toggle pad stops as the key is let go, a one-shot
+plays on and starts no Next. **Poly** is the last row of the pad editor's PLAY page (`poly 1` in `pads.cfg`): a note at another pitch
+leaves the sounding ones, the same pitch starts again; a pattern's hits on that pad overlap too. The octave is -4 to +3, not saved.
+On HWV2: a recorded synth note played +3 and +10 semitones to the measure's resolution (a quarter tone); **not heard**.
+
+**Chosen by me, to confirm:** the sample counts as a C, so with a scale in key the lowest key is the root nearest the sample (A minor:
+3 semitones under it); Off or chromatic keyboard: the lowest key is the sample as it is. A toggle pad's note is let go like a gate's.
+Mono has no return to a still-held key. A recording keeps one note a step (a pattern has one hit a pad a step), so a chord on a poly pad
+is recorded as one note. A pattern's Gate pad lets all its notes go at the last hit's end.
+
+**Consequences.** The hit and the pattern files change: build it with the 16 patterns and 64 entries, so that the format changes once. If
+a hit doubles in size, 16 patterns and 8 levels of undo take about 25 KB more PSRAM than today (estimate; 86 788 bytes were free after
+the start on 2026-12-01). A sample played higher is read faster from the card when it streams.
+
+### ADR-073: A tall screen's lists take the full width (user choices of 2026-12-20; built)
+
+**Context.** On HWV2's 128 x 160 the screens split "list on the left, picture on the right" left each side 60 px: values were cut, and
+several pictures said little (an info box, a timing preview, the battery alone). The user chose replacements from mockups.
+
+**Decision** (screens 128 px high or more: `ui_tall`; HWV1's 64 px keeps the column and the box):
+- **SOUND:** a name card, Load / Save / Save as / Init two by two, rows of the full width that scroll. On the sample rows and on Algo,
+  Fb, Op their picture takes the place of the card and the buttons.
+- **PRESETS:** the card, a line with the voices and macros, the buttons two by two, Seq.
+- **PATTERNS:** the patterns as a grid, the rows, the chain.
+- **SEQ SETUP:** Type, the settings two by two, the steps as blocks (swing shows as a late start).
+- **JOY:** rows, then an XY pad with the stick's dot and each axis' target and value. **The axis' response curve is no longer drawn.**
+- **KEYBOARD:** rows, then the keys as wide as the screen, with their octaves.
+- **GLOBAL MACROS:** rows, the knob and curve in a strip. The sound's MACROS tab is unchanged.
+- **MACHINE:** rows, a card that says what the focused row does, the battery.
+- MACROS, KEYS, MODIFIERS, LEDS, CURVES and the FX module pages keep their pictures on the right.
+
+**Chosen by me, to confirm:** the MACHINE card's texts; the pictures on SOUND taking the card's place; 8 pattern boxes (the mockup
+drew 16, there are 8) and the chain under the rows; swing drawn at half its size; on SEQ SETUP the stick's up / down goes through the
+cells in reading order (left / right change the value, as before).
+
+**Consequences.** The stick on SOUND and PRESETS moves in two columns over the buttons when tall (`screen_list_move` when short).

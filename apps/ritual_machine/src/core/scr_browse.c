@@ -5,6 +5,7 @@
 #include "core/ui_theme.h"
 #include "core/ui_screen.h"
 #include "core/ui_widgets.h"
+#include "core/ui_internal.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,7 +14,7 @@
 
 static int br_up(const synth_ui_t *ui) { return ui->br_dir[0] ? 1 : 0; }                  // the ".." row
 static int br_count(const synth_ui_t *ui) { return ui->br_total + br_up(ui); }
-static int br_rows(void) { return clampi((DISPLAY_HEIGHT - GUI_BAR_H - BR_WAVE_H - 4) / BR_ROW_H, 2, BROWSE_PAGE); }   // 10 on 128 px
+static int br_rows(const synth_ui_t *ui) { return clampi((DISPLAY_HEIGHT - ui_tabs_h(ui) - GUI_BAR_H - BR_WAVE_H - 4) / BR_ROW_H, 2, BROWSE_PAGE); }   // 10 on 128 px
 
 static bool br_presets(const synth_ui_t *ui) { return ui->br_open == BROWSE_PRESET; }
 
@@ -43,7 +44,7 @@ static void br_load(synth_ui_t *ui) {                                           
 }
 
 static void br_move(synth_ui_t *ui, int row, uint32_t now) {
-    const int count = br_count(ui), rows = br_rows();
+    const int count = br_count(ui), rows = br_rows(ui);
     if (row >= count) row = count - 1;
     if (row < 0) row = 0;
     int first = ui->br_first;
@@ -124,8 +125,8 @@ void browse_ui_event(synth_ui_t *ui, ui_event_t e, uint32_t now) {
     switch (e) {
         case UI_UP: case UI_NAV_UP: case UI_VALUE_DEC:     br_move(ui, ui->br_cur - 1, now); break;
         case UI_DOWN: case UI_NAV_DOWN: case UI_VALUE_INC: br_move(ui, ui->br_cur + 1, now); break;
-        case UI_PAGE_PREV: br_move(ui, ui->br_cur - br_rows(), now); break;
-        case UI_PAGE_NEXT: br_move(ui, ui->br_cur + br_rows(), now); break;
+        case UI_PAGE_PREV: br_move(ui, ui->br_cur - br_rows(ui), now); break;
+        case UI_PAGE_NEXT: br_move(ui, ui->br_cur + br_rows(ui), now); break;
         case UI_NAV_LEFT: case UI_LEFT: br_parent(ui, now); break;
         case UI_NAV_RIGHT: case UI_RIGHT: br_enter(ui, now); break;                       // (a sample: only a push chooses it)
         case UI_LATCH: case UI_SELECT: {
@@ -145,19 +146,34 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     const gui_style_t *st = &style;
     ui_clear(g);
     gui_begin(g, st);
+    uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
     gui_rect_t screen = gui_inset(gui_screen(g), st->margin);
+    gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
     const gui_rect_t header = gui_rect(bar.x, bar.y, bar.w, bar.h - 1);
+    ui_accent_set(UC_FX);
+    ui_ink(g, ui->hdr_sec ? ui_section_colour(ui) : UC_FX);
     u8g2_DrawHLine(g, bar.x, gui_bottom(bar) - 1, bar.w);
-    // the header: the folder at the left, the highlighted row's place in it at the right
+    ui_ink(g, UC_TEXT);
+    // the header: the folder at the left, the highlighted row's place in it at the right. With the sections (HWV2) it is the header the other
+    // screens wear: the section's badge first, the folder in the middle, the marks at the right
     const int count = br_count(ui), ty = gui_text_center(g, header, "B").y;
     char pos[16];
     snprintf(pos, sizeof pos, "%d/%d", count ? ui->br_cur + 1 : 0, count);
     const int pw = u8g2_GetStrWidth(g, pos);
-    u8g2_DrawStr(g, header.x + header.w - 1 - pw, ty, pos);
-    u8g2_SetClipWindow(g, header.x, header.y, header.x + header.w - pw - 4, header.y + header.h);
-    u8g2_DrawStr(g, header.x + 1, ty, ui->br_dir[0] ? pad_file_base(ui->br_dir) : br_presets(ui) ? "PRESETS" : "SAMPLES");
-    u8g2_SetMaxClipWindow(g);
+    const char *folder = ui->br_dir[0] ? pad_file_base(ui->br_dir) : br_presets(ui) ? "PRESETS" : "SAMPLES";
+    int left = header.x + 1, right = header.x + header.w - 1;
+    if (ui->hdr_sec) {
+        left = header.x + ui_section_badge(g, header.x, header.y, header.h, ui, false) + 2;
+        right -= ui_header_marks(g, header.x + header.w, header.y, header.h, ui);
+    }
+    u8g2_DrawStr(g, right - pw, ty, pos);
+    if (ui->hdr_sec) ui_header_title(g, gui_rect(left, header.y, right - pw - 3 - left, header.h), folder, false);
+    else {
+        u8g2_SetClipWindow(g, header.x, header.y, right - pw - 3, header.y + header.h);
+        u8g2_DrawStr(g, left, ty, folder);
+        u8g2_SetMaxClipWindow(g);
+    }
 
     // the highlighted sample's overview and length
     const gui_rect_t box = gui_rect(screen.x, screen.y + 1, screen.w, BR_WAVE_H);
@@ -169,10 +185,12 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     } else if (cur && !cur->dir && ui->br_state == BR_SHOWN && !ui->br_info.pending && ui->br_info.frames >= 4) {
         const audio_sample_info_t *in = &ui->br_info;
         const int mid = box.y + box.h / 2, amp = box.h / 2 - 1;
+        ui_ink(g, UC_FX);
         for (int x = 0; x < box.w; x++) {
             const int h = in->peaks[x * AUDIO_PEAKS / box.w] * amp / 255;
             u8g2_DrawVLine(g, box.x + x, mid - h, 2 * h + 1);
         }
+        ui_ink(g, UC_TEXT);
         char len[16];
         const uint32_t ds = (uint32_t)((uint64_t)in->frames * 10u / (in->rate ? in->rate : 1));
         snprintf(len, sizeof len, "%u.%us", (unsigned)(ds / 10), (unsigned)(ds % 10));
@@ -188,22 +206,22 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
                                        ui->br_state == BR_SHOWN ? "not converted yet" : "cannot be read");
     }
 
-    const int rows = br_rows(), y0 = box.y + box.h + 2;
+    const int rows = br_rows(ui), y0 = box.y + box.h + 2;
     for (int i = 0; i < rows; i++) {
         const int row = ui->br_first + i;
         const audio_dir_entry_t *en = br_entry(ui, row);
         if (!en) break;
         const gui_rect_t r = gui_rect(screen.x, y0 + i * BR_ROW_H, screen.w, BR_ROW_H);
         const bool sel = row == ui->br_cur;
+        ui_ink(g, sel ? UC_FX : en->dir ? UC_MOD : UC_TEXT);      // (folders amber)
         if (sel) u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
         u8g2_SetDrawColor(g, sel ? 0 : 1);
         char line[PAD_NAME_MAX + 2];
         snprintf(line, sizeof line, en->dir ? "%s/" : "%s", en->name);
-        const int w = u8g2_GetStrWidth(g, line);
-        u8g2_SetClipWindow(g, r.x + 1, r.y, r.x + r.w - 1, r.y + r.h);
-        // a name too long for the row: the highlighted one shows its end (where such names differ), the others their start
-        u8g2_DrawStr(g, sel && w > r.w - 4 ? r.x + r.w - 2 - w : r.x + 2, gui_text_center(g, r, "B").y, line);
-        u8g2_SetMaxClipWindow(g);
+        // a name too long for the row: the highlighted one slides, the others are cut
+        uw_marquee(g, r.x + 2, gui_text_center(g, r, "B").y, r.w - 3, line, en->dir ? UC_MOD : UC_TEXT, sel);
         u8g2_SetDrawColor(g, 1);
+        ui_ink(g, UC_TEXT);
     }
+    ui_tabs_draw(g, ui);
 }

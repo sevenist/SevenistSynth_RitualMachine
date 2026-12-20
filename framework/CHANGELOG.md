@@ -2,6 +2,66 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-20: colour in popups
+
+- **`ui/gui.h`**: `gui_style_t.ink(g, GUI_INK_*)`, an optional hook that colours what popups and pies draw (NULL: one colour, as before).
+
+## 2026-12-20: pie menus
+
+- **`ui/popup.h`**: a new popup, `POPUP_PIE`: up to 8 options round a disc (`popup_pie`, `popup_point`), and `pie_draw` / `pie_next` for
+  a screen with a menu of its own.
+- **`control/gesture.h`**: `gst_stick_oct`, the stick as eight directions.
+
+## 2026-12-20: slide steps
+
+- **`SEQ_MODE_CLASSIC`** (`core/seq_paths.h`), played as a forward list.
+- **`SeqStep.slide`**, `SeqEvent.slide`: a slide step is held into the next one, which ties a note of the same pitch.
+- **Engine**: a slid note on a one-voice sound is played legato and glides, over 60 ms when the sound's Glide is off.
+
+## 2026-12-20: MIDI
+
+- **`control/midi.h`** (header only): a byte parser (running status, real-time bytes inside a message) and a follower of a received
+  clock (tempo, and the place in beats since Start).
+- **`hal/hal_midi.h`**, `boards/esp32/midi_esp32.cpp`: the wired port on UART1; nothing on a board without `PIN_MIDI_RX` (HWV2: 12 in,
+  11 out).
+- **Engine**: `sync_clock` (a tempo in thousandths of a BPM with a trim), `set_bend` (all sounding voices), `set_seq_note_sink` (the
+  synth sequencer's notes as they are played), `pads_take_started` (which pads started since asked last).
+- `T_TRACK` plays when the clock is within 0.5 % of its sample's tempo (it asked for the same number before).
+
+## 2026-12-20: a switch for the punch keys
+
+- **`T_PUNCH`** (global, `modules/sampler_modules.h`): after an effect, inputs its dry and its wet (stereo each); passes the wet while
+  on, the dry while off, with a 5 ms fade. The effect runs on either way.
+
+## 2026-12-20: a player that follows the clock, and a recording that waits for it
+
+- **`T_TRACK`** (global, `modules/sampler_modules.h`): one sample looping on the transport (beat 0 is its start), joined at the clock's
+  place when built mid-run, silent with the clock stopped or at another tempo than the sample's; its gain is live.
+- **`CaptureTap::arm(..., wait_clock)`**: armed before a run is started, it records from that run's first bar.
+
+## 2026-12-20: Pads: live notes with a pitch, and poly pads
+
+- **`PADSEQ_NOTE` / `PADSEQ_NOTE_OFF`** (`PadSeqEvent`, to the `Pads` module by `set_blob`): a pad started `pitch` semitones over its
+  tune and that note let go, found by its pitch. `PADSEQ_RELEASE` and `PADS_RELEASE` do not stop such notes.
+- **`PadBlob.poly`**: a start at another pitch leaves the pad's sounding voices (the same pitch is cut); Next follows when the pad's
+  last voice ends.
+
+## 2026-12-20: the simulator's card makes missing folders at a write
+
+- **`storage_write`** (`boards/desktop/storage_sim.c`) makes the folders that lead to the file, as the ESP32's does.
+
+## 2026-12-20: the pads' sequencer: a pitch on a hit, muted pads (from the Ritual Machine, its ADR-067 and 072)
+
+- **`PadHit`** is 6 bytes and has a `pitch` (semitones over the pad's tune); `kPadSeqChunk` 40 (was 60). `PadSeqEvent` has the pitch
+  too, and two more kinds: `PADSEQ_MUTES` and `PADSEQ_FLIPS`, 8 pads of a mask each.
+- **`Engine::pseq_hits`** takes the pads muted while that pattern plays (default none): the sequencer tells the `Pads` module as it
+  takes the pattern, before its first hits. A routed pattern (`pseq_route`) sends no mutes.
+- **`Pads`**: a pad is silent when its own mute or the pattern's is on, turned round by a flip.
+
+## 2026-12-20: a mark at the end of a list's line (`ui/popup`)
+
+- **A CHOOSE option may carry a mark**: what follows a `\t` in its text is drawn at the row's right end. The Ritual Machine puts a cross on the values a quick page already has.
+
 ## 2026-12-13: the Strings voice's copies and its modulation (from the Ritual Machine, its ADR-059)
 
 - **`Strings`**: `StrCopies` has a level for each copy of a key; `STR_LP_VEL`, how much the velocity opens the lowpass; parameters that cables move, read once a block: `STR_PITCH`, the detune, the pulse

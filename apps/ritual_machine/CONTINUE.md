@@ -6,28 +6,97 @@ in the root [CONTINUE.md](../../CONTINUE.md). The session-by-session notes this 
 made while building, the board measurements) are in git history: `git log -p apps/ritual_machine/CONTINUE.md`; the decisions themselves
 are the ADRs.
 
-## Session todo (updated 2026-12-13)
+## Session todo (updated 2026-12-20)
+
+**Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
+steps 1 to 10 are built.** Next for Claude: **step 11**. Step 0 is the user's (try the new navigation). Work is on branch
+`nav-sections`, not merged into `main`.
 
 ### Next
 
 - [ ] **Try on the board: Strings at zoom 1** (2026-12-17): the voices' boxes with their values, as in the plugin (from: user)
 - [ ] **The sequencers** (the user, 2026-12-17; ADR-060, three stages): 1. the navigation as on the rack map, one home for each setting (done); 2. short gates, play every N passes,
-  notes snapped to the scale (done, not heard on the board); 3. a sample sequencer in Pads (7 samples, one type for all, one shot; done, not heard on the board). Then Chords and Classic (ADR-057) (from: user)
+  notes snapped to the scale (done, not heard on the board); 3. a sample sequencer in Pads (7 samples, one type for all, one shot; done, not heard on the board). Chords and Classic: built (ADR-069) (from: user)
 - [ ] **The sequencers' new pictures** (ADR-061, 2026-12-18; done, not seen on the board): Poly roll / lanes, Euclid ring + color (isorhythm), Snake path, Tree outline. (from: user)
 - [ ] **Bounce, in Chess's place** (ADR-062, 2026-12-18; done, not seen or heard on the board): a ball in a box, a wall a note, width and bounciness a wall, every hit on a step. To try: is Cross / Angle enough to steer it, are the labels readable at 16 walls (from: user)
 - [ ] **Measure on the board**: the FM voice's cost (ADR-058) and Strings' pans (ADR-059).
 - [ ] **Build and flash the merged `main`** (root CONTINUE.md): Strings was tried before the other branches came in.
 
-### The new navigation on the real HWV2 (handoff, 2026-12-19; no firmware code yet)
+### Build order (design round of 2026-12-20; accepted by the user)
 
-- [ ] **Build the navigation tried in the web demo into the app's GUI** (from: user). What to read, in this order:
-  - `docs/NAV_PROPOSAL.md`: **the "Decided by the user" block at the top wins** over the four fixed modes and the Controls table below it.
-  - `docs/nav_demo.html`: the behaviour as tried (`FACTORY`: the key assignments; `SOUNDS` / `KITS`: the pages).
-  - Proposed, not confirmed: the factory key assignments (pages on Mod+F1..F3, the kit's in PADS), 8 values a page (the knobs take the
-    half under the cursor), Mod+push to add a value.
-  - Open: Mod+Back (settings of the screen, or previous screen), header A or B, what HWV1 gets (it cannot run this layout).
-  - Cost noted in the proposal: the view badge, title focus, cog focus and view selector go; UI.md 15.1 R4, R7, R9 rewritten, and the
-    header navigation's tests.
+The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure.
+
+- [ ] **0. S: the new navigation tried on the board** (from: user). The free PSRAM, measured 2026-12-20 on HWV2 after a start, synth
+  section: 47 224 bytes, largest block 44 020.
+- [x] **1. M: no more automatic deletion of sample versions** (ADR-068; 2026-12-20; 434 UI, 205 engine tests; on HWV2: 10 edits of a
+  scratch sample, all kept, Undo after a restart). One `<name>.hist` a sample, 32 versions (my choice, to confirm). Found and fixed on
+  the way: Undo / Redo / Ver only reached loaded samples; a `pads.cfg` line without a sample took the next pad's at a start. Clean up
+  itself is step 4.
+- [x] **2. M: the new pads pattern format** (ADR-067, 072; 2026-12-20; 438 UI, 206 engine tests): 16 patterns, the song (64 entries: a
+  pattern, times, muted pads), a pitch on each hit (STEPS' Pit). Play from the selected entry, stop at the end, loop an entry or a
+  range; a mute by hand lasts until the next entry. On HWV2: built a three-entry song over serial, it played in order and stopped by
+  itself (empty patterns, **not heard**). To try by ear (from: user): a song with sounding patterns, a muted pad at an entry change.
+- [x] **3. M: pads pattern tools** (2026-12-20; 443 UI, 206 engine tests): Copy, Paste, Clear, Shift, Double, Undo (8 levels: takes,
+  tools, hit edits). **Back held + a pad** = that pad's track tools, or while recording, erase its hits as the playhead passes; the
+  whole pattern's are the **Tools** field behind STEPS' cog. On HWV2: the two lists and a paste, from screenshots, with injected keys.
+  To try by hand (from: user): is Back the right key to hold, and the erase while recording. Found and fixed on the way: a bigger PSRAM
+  headroom had no effect (the allocator's 32 KB steps, `audio_esp32.cpp`); free after a start is now 91 372 bytes (was 68 564).
+- [x] **4. M: songs saved by name, and Clean up** (ADR-067, 068; 2026-12-20; 449 UI tests): STEPS' cog > Songs (New, Save as, Clean up);
+  today's files are Song 1, others in `system/songs/`. On HWV2: a test song made, there after a restart, removed; Clean up read the card
+  and deleted one scratch version. To try by hand (from: user): is the list in the right place; songs with sounding pads.
+- [x] **5. M: chromatic mode** (ADR-072; 2026-12-20; 455 UI, 207 engine tests): the Pads' CHROMA layout, Poly as a pad setting, recorded
+  with its pitch. On HWV2: pitches of a test tone measured (+3, +10 semitones), the screen and the Poly row from screenshots. **Not
+  heard.** To try by hand (from: user): the scale's lowest key with a root other than C, mono without return to a held key.
+- [x] **6. M: the synth as the sample maker** (ADR-067; 2026-12-20; 457 UI tests): REC > Playing > (now, at a sound, 1 to 8 bars); the
+  Sampler's Edit (slice page) opens the EDIT page on its file. On HWV2: Edit, Apply and Undo on a scratch sample; the REC lists. To try
+  by hand (from: user): record some playing onto a pad; is Edit in the right place.
+- [x] **7. L: the backtrack** (ADR-067; 2026-12-20; 460 UI, 209 engine, 245 library tests): Pads Rec list > Capture song; the synth
+  plays it on its clock; Backtrack On / Off in the synth's Rec list; a Sampler's Play: Song places it. On HWV2: a one-bar song
+  captured and played under the synth, switched off and on. **Not heard.** To try by hand (from: user): the loop's seam, a long song,
+  is its level right against the synth, the choices in ADR-067.
+- [x] **8. M: performing** (ADR-067; 2026-12-20; 466 UI, 210 engine, 246 library tests): the PUNCH layout of the Pads keys, FX values on
+  the kit's quick pages (K1..K4 on the punch screen), the routing under the FX screen's header with links between the chains. On HWV2:
+  screenshots, a reverb's tail measured gone and back, a value turned from the punch screen. **Not heard.** To try by ear and hand
+  (from: user): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
+- [x] **9. M: MIDI** (ADR-070; 2026-12-20; 471 UI, 215 engine, 249 library tests): wired notes and clock in and out, SETUP > Machine >
+  Clock. On HWV2 with bytes injected on the board only. **Nothing sent through the sockets, not heard.** To try (from: user): the 220 Ohm
+  resistor on MIDI IN first (rev A), then a keyboard in, a drum machine or DAW on the clock both ways, the choices in ADR-070.
+- [x] **10. L: a chord entry on a Poly step, and the Classic type** (ADR-069; 2026-12-20; 474 UI, 218 engine, 249 library, 33 technogen
+  tests): Chord... in a step's menu, the Classic type with its screen. Screens seen on HWV2, **not heard**. To try (from: user): a
+  slide on a mono bass sound, accent against a filter, step entry with rest and tie, the choices in ADR-069.
+- [x] **11. M: pie menus** (ADR-071; 2026-12-20; 488 UI tests): the step's menu, Tools, the map, SETUP and a module's menu on the
+  rack's map, optional (SETUP > Machine > Menus). Screens seen on HWV2, the stick injected. To try (from: user): the diagonals by
+  hand, the choices in ADR-071. Still lists: the pads' tool lists and the pads' FX cell menu.
+
+**Later** (from: user):
+
+- [ ] Notes entered into the sequencers to fill their steps and note pools.
+- [ ] A small synth as a pad voice (its own design round).
+- [ ] USB MIDI, after a RAM cleanup. MIDI learn.
+
+### The new navigation on the real HWV2 (handoff 2026-12-19; the 3 steps done on branch `nav-sections`)
+
+- [x] **Step 1: the sections and the two-line header** (2026-12-19; ADR-064; `core/sections.c`, `app/app_sections.c`,
+  `tests/ui/test_sections.c`; 403 UI tests; the sections `cfe15a8`, then the header; firmware not built, not tried on the board).
+  Only on the HWV2 board map (`app->sections`); HWV1 and the simulator as before (`hwv1-final` tags the last commit before).
+- [x] **Step 2: the sound and kit pages** (2026-12-19; ADR-065; `core/pages.c`, `core/scr_qpage.c`, `app/app_qpage.c`,
+  `tests/ui/test_pages.c`; 413 UI tests; firmware not built, not tried on the board). To confirm: the list in ADR-065.
+- [x] **Step 3: encoder A's click and the F KEYS tab** (2026-12-19; ADR-066; `core/scr_fkeys.c`, `core/sections.c`,
+  `app/app_sections.c`, `tests/ui/test_fkeys.c`; the jump slots removed everywhere; 418 UI tests; firmware not built, not tried
+  on the board). To confirm: the list in ADR-066, and PERFORM switching to the synth (it stops a running pads pattern).
+- [x] **The demo's two missing pieces** (2026-12-20): the "+ add" list and "To a key" in the menu (ADR-065, 066); 426 UI tests;
+  built and flashed by the user (2026-12-20), with steps 1-3; what they found on the board not reported yet.
+- [ ] **Try on the board**: the header, the pages (catch marks and tiles readable? 8 a page?), the step keys and their LEDs,
+  the F KEYS tab (from: user).
+- [x] **The old headers under the sections** (2026-12-20): the module pages, FM's and Strings' pages, the source picker and the sample /
+  preset browser wear the two-line header (429 UI tests; screenshots; firmware not built, not tried on the board).
+- [ ] **Screens still tight under the header** (seen on screenshots, 2026-12-20): the rack map half-hides OUT behind its bottom strip
+  in some positions (from the header's height); older: the KEYS and MODIFIERS tabs' hint runs into the right column, the map's cog
+  covers a module's title when zoomed in.
+- Known before this work: at `-Height 160`, `test_legend.c:57` fails (16 checks); `test.ps1` runs 128 only.
+- [x] **The navigation tried in the web demo, built into the app** (done 2026-12-19; ADR-064 to 066; UI.md 15 has the rules). It was
+  built from `docs/NAV_PROPOSAL.md` (the "Decided by the user" block) and `docs/nav_demo.html`. HWV1 keeps the old navigation,
+  without the jump slots.
 - **`apps/usb_keyboard`**: HWV2 as a USB keyboard, its LEDs set over serial, to try the UI in the demo without building the synth
   (its README). Built 2026-12-19 21:15; not reported yet whether the LEDs work on the board. It takes the synth's slot:
   `pwsh -File upload.ps1` puts the synth back. The online copy of the demo has the 16 keys and knobs, not the LEDs.
@@ -134,7 +203,7 @@ are the ADRs.
 
 ### Wanted, not started
 
-- [ ] **The menus as pie menus** (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
+- [x] **The menus as pie menus** (built 2026-12-20: ADR-071) (the user, 2026-12-04: "pie menus are cool"): the real menus (the node's menu, the MAP / SETUP lists ...) drawn as
   pies, an item per joystick direction. The user groups pages together if that keeps them consistent and quick to reach (from: user)
 - [ ] **A guitar on the input needs a preamp** (the user, 2026-11-30, after trying the Input type: "all working"): the codec's inputs
   are a mic level, low impedance load; a pickup wants about 1 MOhm. Hardware (a buffer before CN3 / CN4, or an outboard preamp), not
@@ -148,7 +217,7 @@ are the ADRs.
   user explains it first** (from: user)
 - [ ] **Inserting a module on the cable between two others**: after more work on the Studio, once the modular model is "perfect"; and
   moving a module up / down its chain in place (from: user)
-- [ ] **The map for the Pads section's FX chains**: the user decides how the routing shows (FXA / FXB / FXC in series or in parallel,
+- [x] **The map for the Pads section's FX chains** (decided 2026-12-20, ADR-067: rows with links, no map): the user decides how the routing shows (FXA / FXB / FXC in series or in parallel,
   `fx_route`); `nav_build` shows row M only for an FX rack today, and the map's Edit opens the synth's node page, not `fxmod_screen`
   (from: user)
 - [ ] **Docs: `docs/UI.md` rewritten whole** (the base of the user manual; its rework log folds into it; the rules of the two old
@@ -156,7 +225,7 @@ are the ADRs.
 - [ ] **Design round "ui ux and editing tools", the rest** (2026-10-14): the erase under the playhead works but confuses (ask what);
   no edit tools for a pads pattern (copy, clear a track, shift); no LED for the armed record or for step mode; the Pads key layout's
   free bottom row; the quick macro button (from: user)
-- [ ] **The production workflow, what is left** (ADR-041): a live synth in the Pads section and song mode + backtrack (each a design
+- [ ] **The production workflow, what is left** (ADR-041; song mode, backtrack and MIDI designed 2026-12-20: ADR-067, 070): a live synth in the Pads section and song mode + backtrack (each a design
   round first); MIDI clock in / out and MIDI input recorded into the sequencer (HWV2). Open questions: the voice budget synth vs pads
   (measure), hearing the other section while working, keyboard Switch / Split / Layer (from: user)
 - Small loose ends, listed by the user when there is more to test: the map in the Shift + Menu popup, modulation cables overlapping,
@@ -174,7 +243,7 @@ the sample tools (Chop, the EDIT ops Stretch / Pitch / Speed / Fit, Crop and Und
 Tonal / Beat algorithms: by ear), the FX chains and the reload while a pad plays (by ear), the Pads capture (by ear), the joystick swap,
 the sequencers' detail (ratchet, chords, tools, chains, Rate / Dir; the Pads step grid and live record), voice stealing and streamed
 pads, the Play LED on the beat, Shift + note latch, the knob hysteresis (`HWV1_ABS_START` / `_STEP` / `_IDLE_MS`, not tuned), ui.cfg
-and the jump slots after a reboot, the Cab's loudness (a Cab in row M peaks at full scale on the demo patch: the user's call), on
+after a reboot, the Cab's loudness (a Cab in row M peaks at full scale on the demo patch: the user's call), on
 HWV1 the boot animation's loop and bar, the power button's level and the card reader's way back to the synth.
 
 ## Decisions that went against my recommendation (recorded with their risks in docs/DESIGN.md)
@@ -202,6 +271,10 @@ The user decides and I record the reasoning and move on, without re-litigating:
 - **Where a recorded pattern goes is asked each time** (2026-10-14, ADR-042 decision 24; I recommended straight onto a pad, as the
   Pads capture does): risk = a list after every take.
 - **No Relative knob mode** (2026-10-29, ADR-046 Q8; I recommended it): Catch / Direct stay as they are.
+- **FX punch on its own screen** (2026-12-20, ADR-067; I recommended Mod + three keys over the pads): risk = the pads cannot be played by
+  hand while punching.
+- **Classic is a sequencer type of its own** (2026-12-20, ADR-069; I recommended accent and slide on Poly's steps): risk = another screen,
+  no notes shared with Poly.
 
 ## Known debt / small issues
 

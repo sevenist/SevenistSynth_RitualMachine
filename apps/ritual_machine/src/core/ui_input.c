@@ -24,7 +24,18 @@ static void seq_field_step(synth_ui_t *ui, seq_t *seq, int field, int dir) {
         case SQF_BOUNCE:    seq_adjust_bounce(seq, ui->cursor, dir); break;
         case SQF_BACK:      seq_tree_back(seq, ui->cursor, dir); break;
         case SQF_BACK_PROB: seq_tree_back_prob(seq, ui->cursor, dir); break;
+        case SQF_ACCENT:    seq_adjust_flag(seq, ui->cursor, SEQ_ACCENT, dir); break;
+        case SQF_SLIDE:     seq_adjust_flag(seq, ui->cursor, SEQ_SLIDE, dir); break;
     }
+}
+
+void seq_menu_pie(const seq_t *q, bool more, uint8_t slot[PIE_SLOTS]) {
+    const bool tree = q->how.mode == SEQ_MODE_TREE, chord = q->how.mode == SEQ_MODE_LIST && !q->samples;
+    //                 up        up-right  right      down-right  down       down-left                     left      up-left
+    const uint8_t first[PIE_SLOTS] = {SQM_EDIT, SQM_NOTE, SQM_PASTE, SQM_CLEAR, SQM_SETUP, (uint8_t)(tree ? SQM_MORE : SQM_TOOLS), SQM_COPY,
+                                      (uint8_t)(tree ? SQM_ADD_NODE : chord ? SQM_CHORD : SQM_NONE)};
+    const uint8_t second[PIE_SLOTS] = {SQM_NONE, SQM_NONE, SQM_NONE, SQM_DEL_NODE, SQM_TOOLS, SQM_BACK, SQM_NONE, SQM_NONE};   // (a tree's)
+    memcpy(slot, more && tree ? second : first, PIE_SLOTS);
 }
 
 int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
@@ -32,6 +43,7 @@ int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
     int n = 0;
     item[n++] = SQM_EDIT;
     item[n++] = SQM_NOTE;
+    if (q->how.mode == SEQ_MODE_LIST && !q->samples) item[n++] = SQM_CHORD;
     if (tree) item[n++] = SQM_ADD_NODE;
     item[n++] = SQM_COPY; item[n++] = SQM_PASTE; item[n++] = SQM_CLEAR;
     if (tree) item[n++] = SQM_DEL_NODE;
@@ -39,21 +51,31 @@ int seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]) {
     return n;
 }
 
+void seq_tools_pie(bool more, uint8_t slot[PIE_SLOTS]) {
+    static const uint8_t page[2][PIE_SLOTS] = {
+        {STP_SCOPE, SQT_PASTE, SQT_SHIFT_R, SQT_CLEAR, STP_MORE, SQT_UNDO, SQT_SHIFT_L, SQT_COPY},
+        {STP_SCOPE, SQT_RND_NOTE, SQT_REVERSE, SQT_RND_PROB, STP_BACK, STP_NONE, SQT_DOUBLE, SQT_HUMANISE}};
+    memcpy(slot, page[more ? 1 : 0], PIE_SLOTS);
+}
+
 const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item) {
-    static const char *const name[SQM_COUNT] = {"Edit", "", "Add node", "Copy", "Paste", "Clear", "Delete node", "Tools", ""};
+    static const char *const name[SQM_COUNT] = {"Edit", "", "Chord", "Add node", "Copy", "Paste", "Clear", "Delete", "Tools", "Setup", "More", "Back"};
     if (item == SQM_NOTE) {
         const bool on = q->step[ui->cursor].note[seq_slot_voice(q, ui->cursor, ui->seq_voice)] != 0;
-        return q->samples ? (on ? "Remove sample" : "Add sample") : (on ? "Remove note" : "Add note");
+        if (ui->menu_list) return q->samples ? (on ? "Remove sample" : "Add sample") : (on ? "Remove note" : "Add note");
+        return q->samples ? (on ? "Remove" : "Add") : (on ? "Remove" : "Add note");       // (a pie's room is short)
     }
-    if (item == SQM_SETUP) {
-        static const char *const of[SEQ_MODES] = {"Poly...", "Euclid...", "Snake...", "Bounce...", "Tree..."};
-        return of[q->how.mode];
+    if (ui->menu_list) {                                                                  // a list's lines say more
+        static const char *const of[SEQ_MODES] = {"Poly...", "Euclid...", "Snake...", "Bounce...", "Tree...", "Classic..."};
+        if (item == SQM_SETUP) return of[q->how.mode];
+        if (item == SQM_CHORD) return "Chord...";
+        if (item == SQM_DEL_NODE) return "Delete node";
     }
     return name[item];
 }
 
 const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char *val, int n) {
-    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce"};
+    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce", "Accent", "Slide"};
     const seq_step_t *s = &q->step[ui->cursor];
     const seq_node_t *node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
     switch (field) {
@@ -74,6 +96,8 @@ const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char
         case SQF_ROLL:    snprintf(val, (size_t)n, "%s", node->roll ? "Each" : "One"); break;
         case SQF_WIDTH:   snprintf(val, (size_t)n, "%d", q->how.wall[ui->cursor % SEQ_WALLS].wide + 1); break;
         case SQF_BOUNCE:  snprintf(val, (size_t)n, "%s", seq_bounce_name(q->how.wall[ui->cursor % SEQ_WALLS])); break;
+        case SQF_ACCENT:  snprintf(val, (size_t)n, "%s", s->flags & SEQ_ACCENT ? "On" : "Off"); break;
+        case SQF_SLIDE:   snprintf(val, (size_t)n, "%s", !(s->flags & SEQ_SLIDE) ? "Off" : ui->seq_poly ? "Ties" : "On"); break;
         case SQF_BACK:    if (node->back) snprintf(val, (size_t)n, "to %d", node->back); else snprintf(val, (size_t)n, "--"); break;
         default:          if (node->back) snprintf(val, (size_t)n, "%d%%", node->back_prob); else snprintf(val, (size_t)n, "--"); break;
     }
@@ -95,6 +119,18 @@ static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
             seq_note_toggle(seq, ui->cursor, ui->seq_voice);
             ui->seq_touch++;
             break;
+        case SQM_CHORD: {                                      // the step's chord as it is, else one on its lowest note (nothing written yet)
+            const seq_step_t *st = &seq->step[ui->cursor];
+            int root = 0, type = 0, inv = 0;
+            if (!seq_chord_find(st, &root, &type, &inv)) {
+                for (int k = 0; k < SEQ_CHORD; k++) if (st->note[k] && (!root || st->note[k] < root)) root = st->note[k];
+                if (!root) root = seq->last_note;
+            }
+            ui->chord_root = (uint8_t)root; ui->chord_type = (uint8_t)type; ui->chord_inv = (uint8_t)inv;
+            seq_undo_keep(seq);
+            ui->seq_open = SEQ_CHORDS; ui->seq_item = 0;
+            break;
+        }
         case SQM_ADD_NODE: {                                   // the new node is selected, on the chance of the wire into it: that is what is set next
             const int k = seq_tree_add(seq, ui->cursor);
             if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "%d nodes at most", SEQ_NODES); break; }
@@ -110,11 +146,24 @@ static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
         case SQM_COPY:  seq_tool_run(ui, seq, SQT_COPY, SQS_STEP); break;
         case SQM_PASTE: seq_tool_run(ui, seq, SQT_PASTE, SQS_STEP); break;
         case SQM_CLEAR: seq_tool_run(ui, seq, SQT_CLEAR, SQS_STEP); break;
-        case SQM_TOOLS: ui->seq_open = SEQ_TOOLS; ui->seq_item = 0; break;
+        case SQM_TOOLS: ui->seq_open = SEQ_TOOLS; ui->seq_item = 0; ui->pie_more = 0; break;
         case SQM_SETUP:
             if (seq->samples) { ui->seq_open = SEQ_SETUP; ui->seq_item = 0; } else synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
             break;
     }
+}
+
+// Classic's step entry with the stick (ADR-069): a tie (the note before goes on over this step) or a rest, and on to the next step.
+static void classic_skip(synth_ui_t *ui, seq_t *seq, bool tie) {
+    const int at = ui->cursor, before = (at + seq->steps - 1) % seq->steps;
+    seq_undo_keep(seq);
+    seq_step_clear(&seq->step[at]);
+    if (tie && seq->step[before].note[0]) {
+        seq->step[at].note[0] = seq->step[before].note[0];
+        seq->step[before].flags |= SEQ_SLIDE;
+    }
+    ui->cursor = (at + 1) % seq->steps;
+    ui->seq_touch++;
 }
 
 // The joystick on the picture (e = UI_NAV_*): Poly: left / right the step, rests included, on the note of the new step nearest in pitch to
@@ -160,14 +209,55 @@ static void seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
     ui->seq_touch++;                                                 // the cursor by hand: the roll stays on it for a moment
 }
 
+// The rack's map is what is on screen, with a node's pie up.
+static bool map_pie_up(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && scr_map_pie_open(ui); }
+
+bool synth_ui_pie_open(const synth_ui_t *ui, const rack_t *rack) {
+    if (map_pie_up(ui, rack)) return true;
+    return !ui->menu_list && synth_ui_shows_seq(ui) && ui->row != 0 && (ui->seq_open == SEQ_MENU || ui->seq_open == SEQ_TOOLS);
+}
+
+// An event on an open pie (the step's menu, Tools): the joystick points, a turn goes round, a push picks, Back goes out a level.
+static void seq_pie_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
+    const bool tools = ui->seq_open == SEQ_TOOLS;
+    uint8_t slot[PIE_SLOTS];
+    if (tools) seq_tools_pie(ui->pie_more, slot); else seq_menu_pie(seq, ui->pie_more, slot);
+    unsigned mask = 0;
+    for (int i = 0; i < PIE_SLOTS; i++) if (slot[i] != SQM_NONE) mask |= 1u << i;
+    int at = ui->seq_item % PIE_SLOTS;
+    if (!(mask >> at & 1u)) at = pie_next(mask, at, 1);
+    const int point = e >= UI_POINT && e <= UI_POINT_LAST ? (int)(e - UI_POINT)
+                      : e == UI_NAV_UP ? 0 : e == UI_NAV_RIGHT ? 2 : e == UI_NAV_DOWN ? 4 : e == UI_NAV_LEFT ? 6 : -1;
+    const int turn = e == UI_DOWN || e == UI_RIGHT || e == UI_VALUE_INC ? 1 : e == UI_UP || e == UI_LEFT || e == UI_VALUE_DEC ? -1 : 0;
+    ui->seq_item = (uint8_t)at;
+    if (point >= 0) { if (mask >> point & 1u) ui->seq_item = (uint8_t)point; return; }
+    if (turn) { ui->seq_item = (uint8_t)pie_next(mask, at, turn); return; }
+    if (e == UI_BACK) {
+        if (ui->pie_more) { ui->pie_more = 0; ui->seq_item = tools ? 4 : 5; }                       // (back on More)
+        else if (tools) { ui->seq_open = SEQ_MENU; ui->seq_item = 5; }                              // (on Tools)
+        else ui->seq_open = SEQ_WALK;
+        return;
+    }
+    const int pick = slot[at];
+    if (pick == (tools ? STP_MORE : SQM_MORE) || pick == (tools ? STP_BACK : SQM_BACK)) {
+        ui->pie_more = !ui->pie_more;
+        ui->seq_item = ui->pie_more ? 0 : tools ? 4 : 5;                                           // (0, or the next with an option)
+    } else if (!tools) seq_menu_run(ui, seq, rack, pick);
+    else if (pick == STP_SCOPE) ui->seq_scope = (uint8_t)((ui->seq_scope + 1) % SQS_COUNT);
+    else { ui->seq_tool = (uint8_t)pick; seq_tool_run(ui, seq, pick, ui->seq_scope); }
+}
+
 // An event on the SEQUENCER page, below its header. False: not the page's (a change of page).
 static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
     if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
     const bool push = e == UI_LATCH || e == UI_SELECT;
     const int line = e == UI_NAV_UP || e == UI_UP ? -1 : e == UI_NAV_DOWN || e == UI_DOWN ? 1 : 0;
     const int turn = e == UI_NAV_LEFT || e == UI_LEFT || e == UI_VALUE_DEC ? -1 : e == UI_NAV_RIGHT || e == UI_RIGHT || e == UI_VALUE_INC ? 1 : 0;
-    if (!push && !line && !turn && e != UI_BACK) return false;
+    const bool point = e >= UI_POINT && e <= UI_POINT_LAST;
+    if (!push && !line && !turn && !point && e != UI_BACK) return false;
     ui->latched = false;
+    if (!ui->menu_list && (ui->seq_open == SEQ_MENU || ui->seq_open == SEQ_TOOLS)) { seq_pie_event(ui, seq, rack, e); return true; }
+    if (point) return true;
     switch (ui->seq_open) {
         case SEQ_MENU: {
             uint8_t item[SQM_COUNT];
@@ -178,7 +268,7 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
             else if (e == UI_BACK) ui->seq_open = SEQ_WALK;
             return true;
         }
-        case SEQ_TOOLS: {
+        case SEQ_TOOLS: {                                   // line 0 the scope, then the tools
             const int n = SQT_COUNT + 1;
             if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + n) % n);
             else if (e == UI_BACK) ui->seq_open = SEQ_MENU, ui->seq_item = 0;
@@ -196,6 +286,28 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
             if (ui->cursor >= seq->steps) ui->cursor = seq->steps - 1;
             return true;
         }
+        case SEQ_CHORDS: {                                  // Root, Type, Inv: a turn writes the chord; a push writes it and closes
+            if (line) ui->seq_item = (uint8_t)((ui->seq_item + line + 3) % 3);
+            else if (turn) {
+                if (ui->seq_item == 0) {
+                    const int r = ui->chord_root + turn;
+                    if (r >= SEQ_NOTE_MIN && r <= SEQ_NOTE_MAX) ui->chord_root = (uint8_t)r;
+                } else if (ui->seq_item == 1) {
+                    ui->chord_type = (uint8_t)((ui->chord_type + turn + SEQ_CHORD_TYPES) % SEQ_CHORD_TYPES);
+                    if (ui->chord_inv >= seq_chord_tones(ui->chord_type)) ui->chord_inv = 0;
+                } else {
+                    const int tones = seq_chord_tones(ui->chord_type);
+                    ui->chord_inv = (uint8_t)((ui->chord_inv + turn + tones) % tones);
+                }
+                seq_chord_set(seq, ui->cursor, ui->chord_root, ui->chord_type, ui->chord_inv);
+                ui->seq_voice = seq_slot_voice(seq, ui->cursor, 0);
+                ui->seq_touch++;
+            } else {
+                if (push) { seq_chord_set(seq, ui->cursor, ui->chord_root, ui->chord_type, ui->chord_inv); ui->seq_touch++; }
+                ui->seq_open = SEQ_WALK;
+            }
+            return true;
+        }
         case SEQ_EDIT: {
             const int n = seq_fields(seq);
             if (ui->seq_item >= n) ui->seq_item = 0;
@@ -208,7 +320,7 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
     }
     if (e == UI_BACK) return false;
     if (push) {
-        ui->seq_open = SEQ_MENU; ui->seq_item = 0;
+        ui->seq_open = SEQ_MENU; ui->seq_item = 0; ui->pie_more = 0;
         return true;
     }
     if (e == UI_VALUE_INC || e == UI_VALUE_DEC) { if (ui->row == SEQ_ROW_PIC) seq_field_step(ui, seq, SQF_NOTE, turn); return true; }
@@ -217,6 +329,10 @@ static bool seq_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e) {
         ui->cursor = seq_walk(seq, ui->cursor, line ? line : turn);
         ui->seq_voice = seq_slot_voice(seq, ui->cursor, 0);
         ui->seq_touch++;
+        return true;
+    }
+    if (seq->how.mode == SEQ_MODE_CLASSIC && ui->seq_rec && !seq->running && (e == UI_NAV_UP || e == UI_NAV_DOWN)) {
+        classic_skip(ui, seq, e == UI_NAV_UP);
         return true;
     }
     seq_nav(ui, seq, e);
@@ -345,7 +461,7 @@ static bool page_row_step(synth_ui_t *ui, synth_params_t *params, seq_t *seq, ra
     } else if (pg->slot != GLOBAL_PAGE) {
         rack_slot_t *sl = &rack->slot[pg->slot];
         const int prm = pg->params[row - 1];
-        if (prm == PRM_RESET) return false;                                                 // (a button: Enter)
+        if (prm == PRM_RESET || prm == PRM_EDIT) return false;                              // (buttons: Enter)
         if (prm == PRM_TGT)  { rack_cycle_target(rack, pg->slot, dir); return true; }       // audio_set_params rebuilds the graph
         if (prm == PRM_TPRM) { rack_cycle_param(rack, pg->slot, dir);  return true; }
         if (prm == rack_depth_index((module_type_t)sl->type)) return rack_depth_adjust(rack, pg->slot, dir);     // Dpth: in the target's unit
@@ -464,7 +580,7 @@ static bool row_is_knobbable(const rack_t *rack, const page_t *pg, int row) {
     if (pg->graph == GRAPH_EG && row == 1) return false;
     if (pg->slot == GLOBAL_PAGE) return true;
     const int prm = pg->params[row - 1];
-    return prm != PRM_TGT && prm != PRM_TPRM && prm != PRM_RESET && !(rack->slot[pg->slot].type == MOD_SAMPLER && prm == MP_SM_FILE);
+    return prm != PRM_TGT && prm != PRM_TPRM && prm != PRM_RESET && prm != PRM_EDIT && !(rack->slot[pg->slot].type == MOD_SAMPLER && prm == MP_SM_FILE);
 }
 
 bool synth_ui_knobs_on_screen(const synth_ui_t *ui, const rack_t *rack) {
@@ -792,6 +908,11 @@ static bool dest_set(void *env, const ctl_target_t *t, float v) {
 
 static float knob_pos(int value) { return (float)value / INPUT_VALUE_MAX; }
 
+bool synth_ui_target_set(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m, float x) {
+    macro_ctx_t env = {params, seq, rack, {0, 0, 0}, RACK_NONE};
+    return dest_set(&env, m, x);
+}
+
 bool synth_ui_macro(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int knob, int k, int value) {
     if (k < 0 || k >= SYNTH_UI_MACROS || ui->macro[k].n == 0) return false;
     if (knob >= SYNTH_UI_COL_KNOBS && knob < SYNTH_UI_KNOBS && !knob_new_position(ui, knob, 0x200000 | k, value)) return false;
@@ -855,6 +976,9 @@ void synth_ui_macro_describe(const synth_ui_t *ui, const rack_t *rack, int k, ch
 }
 
 void synth_ui_macros_prune(synth_ui_t *ui, const rack_t *rack) {
+    for (int p = 0; p < QPAGES; p++)                             // the quick pages' values of a deleted module go too
+        for (int i = ui->qp_sound.n[p] - 1; i >= 0; i--)
+            if (ui->qp_sound.item[p][i].kind == MACRO_MODULE && rack_find(rack, ui->qp_sound.item[p][i].id) == RACK_NONE) qpage_remove(&ui->qp_sound, p, i);
     for (int k = 0; k < SYNTH_UI_MACROS; k++)
         for (int i = ui->macro[k].n - 1; i >= 0; i--) {
             const macro_t *t = &ui->macro[k].d[i].t;
@@ -1095,11 +1219,23 @@ static bool view_sel_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, r
 ui_cog_t ui_cog_event(synth_ui_t *ui, ui_event_t e) {
     switch (e) {
         case UI_LATCH: case UI_SELECT: return UI_COG_OPEN;
-        case UI_NAV_UP: case UI_NAV_LEFT: case UI_UP: case UI_LEFT:         ui->cog_sel = false; ui->view_sel = true; return UI_COG_TAKEN;
+        case UI_NAV_UP: case UI_NAV_LEFT: case UI_UP: case UI_LEFT:         ui->cog_sel = ui->hdr_sec != NULL; ui->view_sel = !ui->hdr_sec; return UI_COG_TAKEN;
         case UI_NAV_DOWN: case UI_NAV_RIGHT: case UI_DOWN: case UI_RIGHT:   ui->cog_sel = false; return UI_COG_TAKEN;
         case UI_VALUE_INC: case UI_VALUE_DEC:                               return UI_COG_TAKEN;
         default:                                                            ui->cog_sel = false; return UI_COG_NOT;
     }
+}
+
+bool synth_ui_settings(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack) {
+    const synth_go_t where = synth_ui_where(ui, rack);
+    if (!ui->in_rack) {                                           // SEQUENCER <-> SEQ SETUP
+        if (where == SYNTH_GO_SEQ_SETUP) { synth_ui_handle(ui, params, seq, rack, UI_BACK); return true; }
+        return where == SYNTH_GO_SEQ && synth_ui_go(ui, rack, SYNTH_GO_SEQ_SETUP);
+    }
+    const ui_ctx_t ctx = {ui, rack, 0, params, seq};
+    if (where == SYNTH_GO_RACK) return ui->map_at ? ui_node_cog_toggle(&ctx) : ui_map_cog_open(&ctx);
+    if (where == SYNTH_GO_SOUND && ui->sound_from_cog) { synth_ui_handle(ui, params, seq, rack, UI_BACK); return true; }
+    return false;
 }
 
 static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e) {
@@ -1115,7 +1251,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         }
     }
     if (e == UI_ROW_TOP) {                                       // to the page selector, then the view selector
-        ui->view_sel = ui->row == 0 && !ui->view_sel;
+        ui->view_sel = !ui->hdr_sec && ui->row == 0 && !ui->view_sel;
         ui->row = 0; ui->latched = false; ui->cog_sel = false;
         return false;
     }
@@ -1128,32 +1264,8 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     }
     if (ui->view_sel && ui->row == 0 && view_sel_event(ui, params, seq, rack, e)) return false;
     if (ui->row == 0 && e == UI_NAV_UP) {                        // up from the page selector: the cog of a screen that has one, else the badge
-        if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else ui->view_sel = true;
+        if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else if (!ui->hdr_sec) ui->view_sel = true;
         ui->latched = false;
-        return false;
-    }
-
-    if (e >= UI_JUMP_1 && e <= UI_JUMP_8) {
-        const int slot = e - UI_JUMP_1;
-        const jump_slot_t *j = &ui->jump[slot];
-        if (!j->valid) return false;
-        if (!synth_ui_jump_ready(ui, rack, slot)) return false;  // cleared (its module was deleted) or not shown in this synth type: stay
-        if (j->node >= 0) {                                       // a node page: on its page, the row it was left on
-            const uint8_t row = j->row;
-            synth_ui_open_node(ui, rack, j->node, j->def);
-            if (row >= 3 && !(j->node >= NAV_OP0 && j->def >= GP_FM_ENV_BASE)) ui->row = row;   // (an old slot's row 1..2, the pages' first
-                                                                  // rows: the first value row; an operator's old envelope page: its envelope)
-            return false;
-        }
-        if (!j->in_rack) ui_leave_menu(ui, rack);                // a main view page: as leaving the menu (the rack's edits applied)
-        ui->latched = false;
-        ui->view_sel = ui->cog_sel = false;
-        ui_view_note(ui, rack);
-        ui->in_rack = j->in_rack;
-        if (j->in_rack) { ui->menu_tab = tab_index_of(rack, (tab_t)j->tab); ui->map_at = 0; ui->rack_menu = false; }
-        else            ui->page = j->at;
-        const int rows = rows_on_screen(ui, rack);
-        ui->row      = j->row > rows ? rows : j->row;
         return false;
     }
 
@@ -1218,6 +1330,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     if (ui->in_rack) {
         const ui_ctx_t ctx = {ui, rack, 0, params, seq};
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
+        if (e != UI_PLAY && map_pie_up(ui, rack)) return scr_map_pie_event(&ctx, e);   // (a node's pie: its events are its own)
         if (e == UI_BACK) {                                      // Back goes up one level and never destroys (ADR-046 rule R10): a latch, the
             if (ui->latched) { ui->latched = false; return false; }          // screen's own (RACK: its cell menu), the focus to the header, then
             if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // home (the map)

@@ -89,7 +89,8 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 >   Node page: the title band, the VALUES / PORTS tabs (the user's split: so it fits 128 x 128), VALUES = the module's picture
 >   (`ui_module_picture`, a new function of `ui_draw.c`: the same drawings as its first page, by type) and its values as bars (push latches,
 >   the joystick or encoder B edit, as on its own pages); PORTS = one row per cable (in, out, each modulation in with its depth, the module's
->   own), push follows the cable to the module at the other end, left / right on a modulation row change its depth, "+ modulation" opens
+>   own), push follows the cable to the module at the other end, left / right on a modulation row change its depth and on an out row its
+>   level, an "input" row under an out into a Mixer picks the input, "para" and "env trig" set how it runs, "+ modulation" opens
 >   PICK. Back: the map, its cursor on the node. PICK: "To" (which of the module's parameters), then the rack's modulators (and oscillators)
 >   with where each goes now; a push connects (`rack_set_target`, new in `rack.c`: a modulator has one target, so it leaves the one it had,
 >   which the line above the list says), applied when the menu closes (`rack_dirty`), back on the PORTS.
@@ -450,9 +451,9 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 
 | File | Role |
 | --- | --- |
-| `core/synth_ui.h` | the UI's public interface: `synth_ui_t` (all the cursor state), `ui_event_t`, the handle / draw calls of each screen family, knobs, macros, joystick XY, jump slots |
+| `core/synth_ui.h` | the UI's public interface: `synth_ui_t` (all the cursor state), `ui_event_t`, the handle / draw calls of each screen family, knobs, macros, joystick XY |
 | `core/ui_internal.h` | private: what the UI files share (`graph_t`, `page_t`, `tab_t`, the row numbers of the sequencer pages, the picture functions) |
-| `core/ui_pages.c` | what is on screen: the page tables, the page list generated from the rack, the list of menu tabs, jump slots |
+| `core/ui_pages.c` | what is on screen: the page tables, the page list generated from the rack, the list of menu tabs |
 | `core/ui_input.c` | what events do in the synth section: `synth_ui_handle`, row editing, the hand-written `handle_*`, knobs, macros, joystick XY |
 | `core/ui_draw.c` | the synth section's frame: `synth_ui_draw`, the header, the parameter lists, the hand-drawn pages |
 | `core/ui_graphs.c` | the pictures: waveform, envelope, filter response, effect sketches, the FM algorithm, the sample overview |
@@ -466,9 +467,10 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 | `core/scr_browse.c` | the sample browser: a folder of the card as a full-screen list, over either section; also browses the presets |
 | `core/ui_sprites_gen.c`, `.h` | GENERATED from the PNGs of `assets/UI_Sprites/` (section 10) |
 | `core/sprites.h`, `module_sprites.h` | hand-written small sprites; generated fallback module icons |
-| `core/ui_settings.c`, `.h` | `ui.cfg`: what the UI saves on the card (knob mode, volume, jump slots, layers, LED colours) |
+| `core/ui_settings.c`, `.h` | `ui.cfg`: what the UI saves on the card (knob mode, volume, LED colours, global macros) |
 | `app/app.c` | one frame (`app_draw_frame`) and the step the main loop calls (`app_step`: it owns the redraw policy) |
 | `app/app_actions.c` | `app_run_action`: turns an action into a UI event and gives it to the screen on top |
+| `app/app_midi.c` | what comes in on MIDI IN: played and recorded like the keys; the outside clock's Start / Stop and tempo (ADR-070) |
 | `core/bindings.c`, `keymap.c`, `modifiers.c`, `controls.c` | which control triggers which action (not part of the UI: section 2) |
 | `ui/gui.c`, `ui/popup.c` | the library's drawing kit and popups |
 
@@ -526,14 +528,13 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 | The page list | `pg_def[]`, `page_count` | the main view's: SEQUENCER, SEQ SETUP, PATTERNS (section 4) |
 | The map and its node pages | `map_at`, `map_page`, `map_mpage`, `map_mpage_id`, `map_zoom`, `map_menu`, `map_act`, `map_src`, `map_after`, `map_cable`, `map_pick`, `focus_id` | the node page open (node + 1), its tab and page; the zoom; the node the menu is open on (+ 1); what a push is doing (`MAP_ACT_*`: the menu, a cable choosing its target, the cable just made, Insert placing the new module); the cable's source, or the node the new module is by and on which side; the cable just made; the PICK list; the focused module (R1..R3; `SYNTH_UI_FOCUS_VOICE` the voice) |
 | The rack's edits | `rack_type`, `mod_type`, `rack_menu`, `rack_msg`, `rack_dirty`, `rebuild` | the types Insert and Add mod put; a menu is open; what the map just did or refused (the app shows it); the structure was edited / the engine must be rebuilt |
-| The Pads FX strip | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll` | its selected chain and each chain's cell; the selected module's slot; the scroll |
+| The Pads FX strip | `rack_row`, `rack_col[]`, `rack_scroll` | its selected chain and each chain's cell; the scroll |
 | Sequencer pages | `cursor`, `seq_voice`, `seq_tool`, `seq_scope`, `seq_msg`, `seq_knob_*`, `bank`, `seq_chain_cur`, `seq_rec` | the step and the note of its chord; the edit tool and what it just did; the step knobs' bookkeeping; the patterns (the app's); Rec armed |
 | Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages (`fm_lat`: what a push on an operator's envelope took; `fm_from_list`: Back goes to OPERATORS) |
 | Menu tabs | `smp_cur`, `smp_tgt`, `key_cur`, `mods_layer`, `mods_ctl`, `macro_cur`, `macro_dest`, `macro_link`, `curve_cur`, `curve_pt`, `led_role`, `joy_tab`, `preset_name`, `preset_edited`, `preset_req` | each tab's own selection; the PRESETS tab's request to the app |
 | Learn | `learn_req`, `learn_wait`, `learn_layer`, `learn_ctl`, `learn_macro` | a Learn button was pushed; the next push on a node page's value assigns it |
 | Knobs and macros | `macro[]`, `knob_key[]`, `knob_pos[]`, `knob_catch_dir[]`, `knob_cur[]`, `knob_val[]`, `knob_norm[]` | the 16 macros; what each knob last drove; the catch state of K1..K4 and R1..R3 (`SYNTH_UI_CATCH_KNOBS`) |
 | Joystick XY | `joy[]`, `joy_prev[]`, `joy_xy`, `joy_fresh`, `joy_next`, `joy_rest[]`, `joy_centre[]`, `joy_wrote[]`, `joy_last[]` | what X and Y drive, XY mode on, and the bookkeeping of a push |
-| Jump slots | `jump[]` | 8 saved locations, stored by what they point at |
 | Pads section | `pads`, `pad_bank`, `pad_cur`, `pad_edit`, `pad_page`, `pad_row`, `pad_latched` | the pads (the app's); the bank and pad selected; grid or editor; the editor's page and its own focus |
 | Pads: chop, edit | `chop`, `chop_pad`, `pad_chop_req`, `edit_op`, `edit_tonal`, `edit_amt[]`, `pad_render_req`, `pad_ver_changed`, `render_pct`, `history` | the CHOP page's cuts; the EDIT page's operation and amounts; requests to the app; the job's progress |
 | Pads: FX, steps, capture | `pad_fx`, `fx_edit_id`, `fx_row`, `fx_latched`, `pbank`, `pad_steps`, `pseq_*`, `cap_state`, `cap_secs`, `clock_bpm` | the FX pages and their focus; step mode and its cursor; what the app reports (it runs, the step that plays, recording) |
@@ -573,8 +574,8 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 
 The tables are at the top of `ui_pages.c` (`oc_pages[]`, `fl_pages[]`, `lf_pages[]`, `en_pages[]`, `eg_pages[]`,
 `sm_pages[]`, one per effect ...), tied to module types by `mod_pages[]`. Global pages use `gpage_def_t` in `global_pages[]`
-(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`; `GP_FM_ENV_BASE + k`, their old envelope page, now opens OPn on its envelope). **`GP_*` and `tab_t` values are saved in
-`ui.cfg` by the jump slots: append, never reorder.**
+(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`). No file holds a `GP_*` or `tab_t` number (the jump slots did, until
+ADR-066), so they may be renumbered.
 
 `get_page(ui, rack, idx, &page_t)` turns a main-view page into a `page_t`; `ui_module_page` / `ui_node_page` do it for a node's. Every
 page's rows go through the same code: `ui_page_row_text` (label and value), `ui_page_row_step` (one step), `ui_page_row_flips` (a
@@ -635,6 +636,11 @@ Some pages are not "rows of parameters". `synth_ui_draw` (the main view), `ui_pa
 | EG n (the multi-stage envelope's points: Pt, Time, Lvl, Crv) | `GRAPH_EG` | node page rows + `draw_eg_graph` | `handle_eg` |
 | FM SYNTH, OPERATORS (the voice node), OPn (an operator's) | `GRAPH_FM`, `GRAPH_FM_OPS`, `GRAPH_FM_OP` | rows (`fm_row_text`; the list: `oprow_draw`) + `draw_algo` / `draw_eg_editor` | `fm_page_row` says what each row edits; on the envelope (`ui_on_env`) rows 1 and 2 are the point's level and time |
 | STRINGS, LOWPASS, ENVELOPE, VOICES (Strings' boxes) | `GRAPH_STR_OSC`, `GRAPH_STR_LP`, `GRAPH_AMP_ENV`, `GRAPH_STR_VOICES` | rows + `draw_str_osc`, `draw_str_lp`, `draw_env_editor`; VOICES: `vox_line_draw`, `vox_cell_draw` | `param_adjust`; R1..R3: `page_knobs`, `vox_r_target` |
+
+**Classic and the chord popup** (ADR-069). Classic draws the SEQUENCER page its own way (`draw_seq_classic`: the notes by pitch, the
+slide lines, a row of accents and one of slides); its step page is Note, Accent, Slide, Prob, Play, and its knobs Note, Acc, Sld, Prob.
+With Rec armed and the sequencer stopped, joystick up ties and down rests (`classic_skip`). **Chord...** in a Poly step's menu opens a
+popup (`SEQ_CHORDS`): Root, Type, Inv, written to the step as they turn.
 
 The rows of the sequencer pages are numbered by hand (`SEQ_ROW_*`, `PAT_ROW_*` in `ui_internal.h`), and the numbers in the
 handler and in the drawing must agree. That is what the declarative model replaces.
@@ -697,8 +703,8 @@ The three kinds, and what the controls do on them (`screen_event`):
 ### Adding a screen
 
 Write its element table, its `layout()` and, if it has a picture, a `draw_extra()` in a `scr_*.c`; export a `screen_def_t`
-and declare it in `ui_screen.h`. For a new menu tab: a value at the end of `tab_t`, its name and icon in `tab_name` /
-`tab_icon`, its place in `tab_kind` / `tab_count` (`ui_pages.c`) and a case in `screen_for_tab`. For a screen outside the
+and declare it in `ui_screen.h`. For a new menu tab: a value in `tab_t`, its name in `tab_name`, its place in
+`tab_order` / `view_tabs` (`ui_pages.c`) and a case in `screen_for_tab`. For a screen outside the
 menu, call `screen_event` and `screen_draw` yourself, as `scr_pads.c` does for the pad editor.
 
 ## 7. The menu and its tabs
@@ -723,8 +729,7 @@ order:
 
 RACK, SOUND | MACROS, JOY | PRESETS | KEYS, LEDS, MODIFIERS, CURVES, MACHINE
 
-`tab_t` keeps the old values (`TAB_GENERAL`, `TAB_SAMPLES`, `TAB_FM_ALGO`: the jump slots saved them) and `tab_index_of` maps
-them onto SOUND; a new tab is appended (`TAB_MACHINE`).
+GENERAL, SAMPLES and ALGORITHM, tabs of their own before SOUND, are gone from `tab_t`.
 
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
@@ -739,17 +744,28 @@ them onto SOUND; a new tab is appended (`TAB_MACHINE`).
 | GLOBAL | `scr_macros.c` (the same screen) | the machine's macros M13..M16; Add lists the machine's values and M1..M12 (`synth_ui_macro_takes`) | the same |
 | JOY | `scr_joy.c` | Axis, Tgt, Min, Max, Curve, Clear | the axis' response, XY mode on or off |
 | CURVES | `scr_curves.c` | Curve, New, Point, X, Y, Seg, Add, Del pt, Delete | the curve and its points |
-| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Limit (the output limiter: Off, +3 .. +12 dB, default +6), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
+| MACHINE | `scr_machine.c` | Out, Spk, Knob (from SOUND, ADR-046 decision 4), LEDs (the brightness of every LED), Limit (the output limiter: Off, +3 .. +12 dB, default +6), Clock (Int, or Ext: the tempo and Play from MIDI IN, ADR-070), Import (raises `ui->import_req`: `app_import_key`; Stop while it runs), Storage (raises `ui->storage_req`: the app asks, `app_storage_ask`) | the battery; on Import the files that wait or how far it is |
 
-All but RACK use `ui_layout_column` (a list on the left, the picture on the right) and no latch. Edits that change the
+**On a tall screen** (128 px or more, `ui_tall`; DESIGN.md ADR-073) SOUND, PRESETS, KEYBOARD, JOY, GLOBAL and MACHINE have rows of
+the full width (`ui_layout_rows`) with what the table's last column names above or below them, or another picture: a name card
+(`ui_card`, `scr_preset_card`) on SOUND and PRESETS, an XY pad on JOY, the keys on KEYBOARD, a knob and curve strip on GLOBAL, a help
+card and the battery on MACHINE. SOUND and PRESETS put their four buttons two by two. The table describes the short screen.
+
+All but RACK use `ui_layout_column` on a short screen (a list on the left, the picture on the right) and no latch. Edits that change the
 structure (a module inserted or deleted, a target, the type, the voices, the FM patch) set `rack_dirty` (applied at the end
 of the event, a menu open or not: `synth_ui_handle`) or `rebuild`; edits
 that are live (volume, an effect's value, a cable's level or depth, FM operator values) return `true` so the app pushes them to the engine at once.
 
 ### The map and the page list (`app/app_lists.c`; DESIGN.md ADR-044, ADR-046 phase 3)
 
-Both are list popups of the drawing kit (`popup_choose_labels`, `ui/popup.h`: the labels are asked as they are drawn, a
-heading is skipped by the focus, a long list scrolls).
+Both come two ways, by SETUP > Machine > Menus (`cfg.menu_list`; ADR-071). **Pie** (at first): `popup_pie` (`ui/popup.h`), an entry
+in each of the joystick's eight directions, the rest under More; SETUP is a pie of its own. **List**: `popup_choose_labels` (the labels
+are asked as they are drawn, a heading is skipped by the focus, a long list scrolls), as below. The step's menu and Tools on the
+SEQUENCER page follow the same setting (`seq_menu_pie` / `seq_tools_pie`, or `seq_menu_items`). While a pie is up the joystick's axes
+point in it instead of navigating (`joy_pie`, `app_input.c`).
+
+A module's menu on the rack's map follows the setting too (below, under the map). It is not a popup: `scr_map.c` draws the pie over
+the map (`pie_show`) and takes the events while it is up (`scr_map_pie_open`, `scr_map_pie_event`; `ui->map_view`, `map_slot`).
 
 - **Shift + Menu: the map** (title MAP), opened on the entry of the screen on show: `MODES` Synth (the synth as it was left),
   Pads (the grid) / `EDIT` Grid (Pads only) / `SEQ` Sequencer (Pads: Steps), Seq setup, Patterns / `RACK` Rack (Pads: Pad FX),
@@ -767,7 +783,7 @@ heading is skipped by the focus, a long list scrolls).
 
 `app_pads_view`: EDIT = the grid or a pad's editor (`pads_ui_view`), SEQ = STEPS, RACK = PAD FX, PERFORM and SETUP = the synth's
 tabs shown over the pads (`ui->in_rack` in Pads: `app_draw_frame` draws `synth_ui_draw`, `app_pads_event` hands the events to
-`pads_tab_event`, which keeps Back from the header and the jump slots in Pads; the column knobs drive nothing there; Learn goes to
+`pads_tab_event`, which keeps Back from the header in Pads; the column knobs drive nothing there; Learn goes to
 the synth first). PRESETS has nothing in Pads yet: the ring skips it. Up from the top of a Pads screen (`at_top`, `scr_pads.c`)
 sets `view_sel`; `pads_view_sel_event` steps the ring. Menu = EDIT <-> `pads_view_last` (PAD FX at first: Menu's old job). Each
 section keeps its own tab (`sec_tab[]`, `sec_row[]`, `app_set_section`); EDIT keeps the editor open as it was (`pads_edit_keep`).
@@ -823,8 +839,12 @@ then at the zoom last used, the cursor where it was left).
   `push` (x (box width + gap)²), `pull` (the gravity), `strong` / `weak` (how far a cable moves its ends each step), `mod` (a
   modulator's distance beside its target, x rest), `cross` (cables push boxes off), `damp`. Found a good set: copy it into `k_defaults`.
   The page `tools/force_tune/force_tune.py` (http://localhost:8766) has a slider per number and writes the set as C text.
-- **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply, stacked in a
-  box over the map):
+- **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply). With Menus on
+  List the items are stacked in a box over the map, as below. On **Pie** the actions are the eight directions (`k_pie`): Edit up,
+  Insert or Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete or Remove down, Cables down-left, Mod to
+  or Copy left, Add mod up-left. Insert and Add mod then show their type row, Cables the cable rows, In rows and Disconnect all (the
+  same rows as the list; Back returns to the pie). Para, Env trig, a level and a Mixer's input are on the module's PORTS tab; FM's
+  Patch and Algo on the SOUND tab.
 
   | Node | Items |
   | --- | --- |
@@ -887,8 +907,10 @@ them the nodes an FM sound has for its operators (`NAV_OP0` + 0..3 the voices, +
 
 What is left of the old row screen: the Pads' `rack_t` (`pads->fx`, its `fx` flag set) as three rows FXA / FXB / FXC of
 `EL_DIRECT` cells (left / right the cell, up / down the row, `rack_scroll` shared so the columns line up, a cell `RACK_PITCH` = 32
-px). A push opens the cell's menu, which starts with **Edit** (its values); no Para and no modulators. The chains are not a graph
-yet (how their routing shows is the user's to decide: the app's CONTINUE.md).
+px). A push opens the cell's menu, which starts with **Edit** (its values); no Para and no modulators. The routing (left / right on
+the header's focus) is shown on a line of its own under the header (`ROUTE_H`, `scr_pads.c`; in the header on a screen too low for
+it). A chain that feeds another has no OUT icon: `route_link` runs from it under its row and down the left edge into the chain it
+feeds (`row_feeds`, which must match `pads_graph_build`).
 
 ## 8. The Pads section (`core/scr_pads.c`)
 
@@ -986,8 +1008,8 @@ rows it shows (`br_page[]`); the app reads the highlighted file once the highlig
 - **Parameters are generic**: every parameter set has `*_adjust(dir)`, `*_label`, `*_format`. That is what lets one list
   renderer show any of them and lets the knobs drive any row.
 - **What is saved**: the machine's settings in `system/config/ui.cfg` (`core/ui_settings.c`, written 2 s after a change: with the
-  keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
-  choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the jump slots belong to the sound
+  clock's source, the keyboard and the global macros M13..M16); the User key layouts with their layers in `system/config/layout1.cfg` .. `layout4.cfg`, the
+  choice in `keys.cfg` (`core/keymap.c`); the macros M1..M12, the joystick's bindings and the quick pages belong to the sound
   (`core/patch.h`: `synth.cfg`, the presets, and `synth_<engine>.cfg` for the engines that do not play).
 
 ## 12. Typical changes and where to make them
@@ -1049,14 +1071,36 @@ From the repo root unless said otherwise.
   modifier is held (`ui->layer_held`). The synth's pages also show their place ("3/22") at the left. On a screen with
   no header (the RACK tab) the same marks are in the corner (`ui_marks_draw`; `ui_marks_w` their width, left free by the node page's
   title; the map moves its first layer down when a tile would be under the battery: `g_top`).
+- **The sections' header** (HWV2, ADR-064): `ui_tabs_draw`, a `UI_TABS_H` line at the top of every screen (`ui_tabs_h`: 0 without
+  sections), and `ui_section_badge` in the view badge's place. `app_sections_note` fills `ui->hdr_*`; a screen takes the tabs off its
+  area first. Screenshots: the `sec_*` shots of `tools/host/build_ui_shots.ps1`.
+- **The quick pages** (HWV2, ADR-065): `qpage_ui_draw` takes the whole frame while `ui->qp_open` (1..3 a sound page, 4..6 a kit
+  page); `app_qpage.c` gets the events and K1..K4. "+ add" opens two lists (`qpage_ui_groups` / `qpage_ui_values`: what the screens'
+  rows offer; a value the page has is marked with a cross). Screenshots: the `page_*` shots.
+- **The 16 keys' layouts and the F KEYS tab** (HWV2, ADR-066): `sec_map_t` (`core/sections.c`) is what F1..F4 and encoder A's click do,
+  edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
+  sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
+  F1..F4's LEDs are `app_sections_led` (role Section: active for what is on show, dark for nothing), not the key layout's.
+  A Sampler's **Edit** (`PRM_EDIT`, its SLICE page) opens the pad editor's EDIT page over the synth (`synth_ui_t.smp_ed`, drawn by
+  `pads_ui_smp_edit_draw`, Back closes); its "pad" is `smp_pad`.
+  Layout PUNCH (Pads only, ADR-067): the keys switch the FX chains' modules out and in (`app_pads_punch`, `punch_down` / `punch_up` in
+  `app_pads.c`; `audio_pads_punch`), "PU" in the header's marks, the grid drawn by `draw_punch` (`scr_pads.c`), K1..K4 a kit's quick
+  page (`app_punch_knobs`, handled in `app_input.c` before the layers).
+  Layout CHROMA (Pads only, ADR-072): a plain pad key plays the selected pad as a note (`app_pads_chroma`, `app_pads_chroma_semis`:
+  the keyboard's scale and orientation), "CH" in the header's marks; the keys light as the synth's notes (Root, Note, Off key).
+  The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
+
+**The backtrack** (ADR-067; `app/app_track.c`). Pads Rec list > **Capture song** (`app_capture.c` `song_rec_*`); the synth's Rec list
+has **Backtrack: On / Off** when the song has one. A Sampler's **Play** (`MP_SM_PLAY`, the SLICE page): **Song** shows its File as
+`(song)`, its Edit as `--`, and makes it one player on the clock (`rack_slot_is_track`).
 
 ## 14. What is still open
 
 Observations about the current structure, not decisions.
 
-0. **Phase 3 as built leaves**: the jump slots save the synth's places only (a Pads view is not a slot); the page list is not
+0. **Phase 3 as built leaves**: the page list is not
    offered in Pads; PRESETS is empty in Pads; the 128 x 64 header (badge + counter + title) was not looked at.
 1. **The main view is not declarative.** Its three SEQ pages still have hand-numbered rows and a `handle_*` far from its `draw_*`;
    since ADR-052 nothing else is there (the sound's pages are on the node pages, a declarative screen).
@@ -1074,7 +1118,7 @@ Observations about the current structure, not decisions.
 6. **The pictures are sketches** drawn with u8g2 calls; they scale because they take the box rectangle. There is no shared
    helper for axes, grids or labels.
 7. **Small leftovers**: `in_rack` is the flag of the whole menu (home included), not of the rack; `needs_mod` in `mpage_def_t` is used by no
-   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` because saved jump slots hold the values;
+   table;
    `gui_style_t` (the library's) still carries this app's page metrics.
 
 ## 15. The rules every screen and board follows
@@ -1084,6 +1128,10 @@ Folded in on 2026-11-30 from the two plans that set them (`UX_REORGANIZATION.md`
 (home is the map, the sound is edited on the node pages), put the macros on K1..K4 (16 in 4 layers) and R1..R3 on the focused module:
 where a rule or a table below and ADR-052 differ, ADR-052 wins, and `tests/ui/test_fallbacks.c` is the reference for the fallbacks.
 
+**Two navigations since 2026-12-19.** HWV2 has the **sections** (`app->sections`; DESIGN.md ADR-064 to 066): SYNTH, PADS, PERFORM,
+with F1..F4 opening the section's screens. HWV1 and the simulator's panel board keep the view selector. A rule that differs says so
+("with the sections" / "without them"); the others hold for both.
+
 ### 15.1 The ruleset (hardware-agnostic)
 
 The UI speaks in **verbs**, never in controls; each board maps its controls to verbs (board table -> roles `controls.c` /
@@ -1091,18 +1139,30 @@ The UI speaks in **verbs**, never in controls; each board maps its controls to v
 new screen or board that breaks a rule needs a written exception.
 
 **A. Structure**
-- **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the jump slots, the header and the tests.
-- **R2 Parallel sections**: Synth and Pads have the same view slots in the same order; a slot may be empty, never moved.
-- **R3 Three ways through one map**: step (rings), list (the map popup), jump (slots), all with the same grouping and names.
-- **R4 Three-action reach**: any screen within 3 actions of the section home, on the smallest board.
-- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, jump slots, parameter numbers are appended, never renumbered (they are saved in `ui.cfg`).
+- **R1 One map**: every screen has an address Section > View > Page > Element, used by the lists, the header and the tests.
+- **R2 Parallel sections**: Synth and Pads have the same slots in the same order; a slot may be empty, never moved. With the sections
+  the slots are F1..F4: map / grid, sound / FX, sequencer / steps, patterns / pattern settings. PERFORM has its own: macros,
+  joystick, sound page 1, kit page 1.
+- **R3 Ways through one map**: step (rings: the title's left / right), list (the menu's map popup), and with the sections direct
+  (F1..F4, Shift + F for the section, Mod + F for a quick page), all with the same grouping and names. (The jump slots went: ADR-066.)
+- **R4 Short reach**: without the sections, any screen within 3 actions of the section's home, on the smallest board. With them
+  (the factory map): a section's screen or a quick page is one gesture, another section's screen two, a SETUP screen goes through the
+  menu (Shift + Back, Setup >, the entry). **What F1..F4 open depends on the section alone**, never on what was visited before;
+  Shift + F returns to the screen that section was left on.
+- **R5 Append-only addresses**: `SQP_*`, `pad_param_t`, `pseq_param_t` and parameter numbers are appended, never renumbered
+  (they are saved on the card). `tab_t` and `GP_*` are not saved.
 
 **B. Controls and verbs**
 - **R6 Verbs, not controls**: the UI never knows which control was used.
-- **R7 Smallest-board rule**: every verb reachable on Tier 0 (joystick + push + 4 function keys); higher tiers add speed, never features.
-- **R8 Stable vs contextual**: stable controls (Volume, macros, Play, notes, Shift, Mod, Menu, Back) never change meaning with the page;
-  contextual ones (Enc A, Enc B, joystick) always have their meaning shown on screen.
-- **R9 One meaning for push**: push = Enter (open, activate, latch), never a direction.
+- **R7 Smallest-board rule**: without the sections, every verb is reachable on Tier 0 (joystick + push + 4 function keys); higher
+  tiers add speed, never features. **The sections are the written exception**: they need F1..F4, B1..B3 and both encoders, and the
+  quick pages, the step layout and the F KEYS tab exist only there (the user's choice, 2026-12-19).
+- **R8 Stable vs contextual**: stable controls (Volume, Play, notes, Shift, Mod, Menu, Back) never change meaning with the page;
+  contextual ones (Enc A, Enc B, joystick) always have their meaning shown on screen. K1..K4 are the macros, except on a quick page,
+  where they play its values and the legend names them (ADR-065).
+- **R9 One meaning for push**: the joystick's and encoder B's push = Enter (open, activate, latch), never a direction; Mod + push
+  adds the value under the cursor to a quick page (sections). Encoder A's click is not an Enter: without the sections it goes to the
+  top; with them it is a key of the map, by default the 16 keys' layout (notes or pads / steps, ADR-066).
 - **R10 Back goes up, never destroys**: one level up per press; deleting is an explicit item or a hold with on-screen feedback.
 - **R11 Shift = same control, other job; Mod = user layer**: holding either previews its layer on the legend and the pot LEDs.
 - **R12 Catch only for absolute knobs.** (The plan's Relative mode for endless pots was not built: the user's answer Q8, Catch /
@@ -1110,13 +1170,14 @@ new screen or board that breaks a rule needs a written exception.
 - **R13 Declared fallbacks**: an absent control's verb falls back to one table of chords / key functions (15.2), not a workaround per feature.
 
 **C. Screen**
-- **R14 Fixed zones**: header, content, knob legend, toast.
+- **R14 Fixed zones**: header, content, knob legend, toast. With the sections the header starts with a line of tabs (what F1..F4 open,
+  the one on show filled), then the header with the section's badge. A screen with a title of its own (a module's, FM's and Strings' pages, the source picker) draws that title as the same header, the same height; the browser puts the badge before the folder's name; the map gets the tabs only.
 - **R15 The legend mirrors the hardware**: laid out like the board's knobs, from the board table's `px` / `py`.
 - **R16 One visible focus**; focus (frame) and latch (filled, `< >`) always look different.
 - **R17 The picture follows the focus.**
 - **R18 One monochrome vocabulary**: frame = focus, invert = latched / playing, dotted = modulation / probability, wedge = catch, "n/a" = disabled, "*" = pending.
 
-- **R24 One cog, in the header**: a screen's settings are behind the map's cog, after the view's badge and the page's number (a screen with no header: top left); going up reaches it before the badge (DESIGN.md ADR-063).
+- **R24 One cog, in the header**: a screen's settings are behind the map's cog, after the view's badge and the page's number (a screen with no header: top left); going up reaches it before the badge (DESIGN.md ADR-063). With the sections the badge takes no focus, and Mod + Back opens the cog.
 
 **D. Feedback**
 - **R19 LEDs speak roles**: one meaning per colour; red only for record and destructive; a hue per section (Enc A).
@@ -1140,7 +1201,24 @@ new screen or board that breaks a rule needs a written exception.
 first (Volume, Enc A / B, K1..K4, R1..R3; leftover pots become macro knobs); check every verb has a gesture or its fallback (15.2); a
 control with an LED takes its role colour.
 
-### 15.2 Verbs and their Tier 0 fallbacks
+### 15.2 The sections' controls (HWV2)
+
+| Control | Alone | With Shift (B2) | With Mod (B1) |
+| --- | --- | --- | --- |
+| F1..F4 | the section's screens | F1..F3: the section; F4: presets / sample files | F1..F3: quick pages (PADS: the kit's); F4: the key layout's next page |
+| B3 (Back) | up one level | the menu | the screen's settings |
+| Play | play / stop | Rec (the record list) | stop every latched note and pad |
+| Encoder A | step the focus; a quick page: the next page | (the Shift layer) | (the Mod layer) |
+| Encoder A click | the 16 keys' next layout | the previous one | (nothing) |
+| Encoder B | the value under the cursor | (the Shift layer) | (the Mod layer) |
+| Push (joystick, encoder B) | Enter | joystick: XY mode, or Reset on a latched value | add the value to a quick page |
+| K1..K4 | macros 1..4; a quick page: its four values | (the Shift layer) | (the Mod layer) |
+
+The F keys and encoder A's click are the factory map: the user changes it, for all sections or one (SETUP > F KEYS, `sections.cfg`;
+or from the screen itself: the menu, THIS SCREEN, then the key).
+Shift + Back is not part of that map, so the menu and that screen stay reachable.
+
+### 15.2b Verbs and their Tier 0 fallbacks (without the sections)
 
 Every verb has its HWV1 gesture and a Tier 0 one; `tests/ui/test_fallbacks.c` walks them all with only the joystick, its push and the
 4 function keys (plus two note keys for a mapped Tap / BPM). As built 2026-10-30 (ADR-046 phase 5); the macro and learn rows predate
@@ -1202,6 +1280,11 @@ Source, Shaper, Modulator and Effect; every other module type is an Effect).
 | Audio | off-white, solid |
 | Control (continuous modulation) | amber, dashed |
 | Gate / trigger | magenta `#FF4FD8`, dotted |
+
+**States, on the pads and in the menus** (2026-12-20): sounding amber (filled), muted red (with an "M"), empty dim; a step with a hit
+amber, the playhead green; a punch key in cyan, out red (with "off"). Popups, lists and pies take the screen's accent
+(`ui_style_ink`; a neutral accent stays white), a module's pie its family. The pictures beside SETUP's and PERFORM's rows are in the
+tab's colour.
 
 **Rule:** colour is a second channel, never the only one. Every family also has its label, every cable its dash pattern, every state
 (muted, over budget, selected) a shape or a position as well. The one-colour boards (HWV1, the simulator's 128 x 128 panel) draw the

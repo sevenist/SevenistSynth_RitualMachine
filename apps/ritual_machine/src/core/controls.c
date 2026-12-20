@@ -21,6 +21,7 @@ const control_map_t *controls_map_of(const char *board) {
 static uint8_t role_of[CONTROLS_BOARD_MAX];         // board control -> role (CTL_NONE: none)
 static uint8_t board_of[CTL_COUNT];                 // role -> board control + 1 (0: none)
 static const input_control_t *bound;                 // the table bound last (its places: controls_place)
+static const char *bound_board;                      // ... and the board of its map
 static int bound_count;
 
 static void assign(int b, int role) {
@@ -35,6 +36,7 @@ void controls_bind(const input_control_t *table, int count, const control_map_t 
     memset(role_of, 0, sizeof role_of);
     memset(board_of, 0, sizeof board_of);
     bound = table; bound_count = count;
+    bound_board = table && map ? map->board : NULL;
     if (!table) return;
     if (count > CONTROLS_BOARD_MAX) count = CONTROLS_BOARD_MAX;
     for (int b = 0; b < count; b++)
@@ -42,6 +44,8 @@ void controls_bind(const input_control_t *table, int count, const control_map_t 
     for (int i = 0; map && i < map->count; i++)
         if (map->rows[i].board_ctl < count) assign(map->rows[i].board_ctl, map->rows[i].role);
 }
+
+const char *controls_board_name(void) { return bound_board; }
 
 control_id_t controls_role(int board_ctl) {
     return board_ctl >= 0 && board_ctl < CONTROLS_BOARD_MAX ? (control_id_t)role_of[board_ctl] : CTL_NONE;

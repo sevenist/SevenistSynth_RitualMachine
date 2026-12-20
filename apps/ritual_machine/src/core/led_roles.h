@@ -3,7 +3,7 @@
 // the key layout (keymap.h); a role has an Idle and an Active colour, each one of the LED_PALETTE named colours (led_palette.h) at a brightness 0..100 %.
 // Note / Sharp / Root: a note with no scale (SETUP > KEYBOARD), Root the Cs; with a scale: Note its notes, Root its root, Off key the others.
 // Active: a note held (Note / Sharp / Root / Off key), Shift or Mod held, the menu open, the sequencer running, the keyboard shifted that way (Octave),
-// a jump slot saved (Jump), a pad sounding (Pad; an empty pad is dark, a muted one shows Back's idle colour), the bank shown (Bank),
+// a pad sounding (Pad; an empty pad is dark, a muted one shows Back's idle colour), the bank shown (Bank),
 // a value latched (Edit: Latch, Select, Val, Fine, Reset), a zoom that can go that way on the RACK map on show (Zoom), the click on
 // (Tempo's Click; BPM and Tap flash on the beat like Play), the Pads section (Section), Select / Mute held or a pad sounding (Pad fn:
 // PSel, PMute, Stop), armed (blinking) or recording (Rec: the Rec key, and encoder A), XY mode on (Joy XY).
@@ -24,7 +24,7 @@
 extern "C" {
 #endif
 
-typedef enum { LR_NOTE, LR_SHARP, LR_ROOT, LR_OFFKEY, LR_SHIFT, LR_MOD, LR_MENU, LR_BACK, LR_PLAY, LR_OCTAVE, LR_JUMP, LR_NAV, LR_PAD, LR_BANK,
+typedef enum { LR_NOTE, LR_SHARP, LR_ROOT, LR_OFFKEY, LR_SHIFT, LR_MOD, LR_MENU, LR_BACK, LR_PLAY, LR_OCTAVE, LR_NAV, LR_PAD, LR_BANK,
                LR_EDIT, LR_ZOOM, LR_TEMPO, LR_SECTION, LR_PADFN, LR_REC, LR_JOY,
                LR_KNOB, LR_VOLUME, LR_ENC, LR_NONE, LR_COUNT } led_role_t;
 typedef struct { uint8_t color, pct; } led_shade_t;                 // a palette index and a brightness 0..100

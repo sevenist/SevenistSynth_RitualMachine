@@ -7,8 +7,8 @@
 #include "core/ui_theme.h"
 #include <string.h>
 
-enum { W_NODE, W_NODE_SMALL, W_TILE, W_TILE_WIDE, W_COG, W_COG_SMALL, W_KINDS };
-static const int kw[W_KINDS] = {34, 24, 40, 84, 13, 11}, kh[W_KINDS] = {14, 12, 16, 30, 13, 9};
+enum { W_NODE, W_NODE_SMALL, W_TILE_WIDE, W_COG, W_COG_SMALL, W_KINDS };
+static const int kw[W_KINDS] = {34, 24, 84, 13, 11}, kh[W_KINDS] = {14, 12, 30, 13, 9};
 
 static void draw(u8g2_t *g, int kind, int x, int y, bool focused) {
     static const uw_bar_t bar[3] = {{"Cut", 0.7f, UC_R1, -1}, {"Res", 0.0f, UC_R2, 0.4f}, {"Env", 1.0f, UC_R3, -1}};
@@ -16,7 +16,6 @@ static void draw(u8g2_t *g, int kind, int x, int y, bool focused) {
     switch (kind) {
         case W_NODE:       uw_node(g, r, "12OC", UC_SRC, focused, false, bar, 3); break;
         case W_NODE_SMALL: uw_node(g, r, "3LF", UC_MOD, focused, true, NULL, 0); break;
-        case W_TILE:       uw_tile(g, r, "2 FL", UC_SHP, 0.5f, focused, true); break;
         case W_TILE_WIDE:  uw_tile_wide(g, r, "1 OC", "Saw", UC_SRC, bar, 3, focused, true); break;
         default:           ui_cog_draw(g, r, focused); break;
     }

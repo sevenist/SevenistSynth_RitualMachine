@@ -12,6 +12,8 @@
 #include "core/synth_params.h"
 #include "core/audio.h"
 #include "control/macro.h"
+#include "core/pages.h"
+#include "core/sections.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,14 +43,8 @@ typedef enum {
     UI_MENU,                    // open / close the menu
     UI_BACK,                    // delete the selected module (RACK tab)
     UI_PLAY,                    // start / stop the sequencer
-    UI_JUMP_1,                  // 8 jump slot so a key can be used to go directly to a location
-    UI_JUMP_2,                  // Shift-jump_key_1 saves the current ui screen as target
-    UI_JUMP_3,
-    UI_JUMP_4,
-    UI_JUMP_5,
-    UI_JUMP_6,
-    UI_JUMP_7,
-    UI_JUMP_8,
+    UI_POINT,                   // a pie is open (synth_ui_pie_open) and the joystick points: UI_POINT + 0 (up) .. + 7 (up-left), clockwise
+    UI_POINT_LAST = UI_POINT + 7,
 } ui_event_t;
 
 // Knobs. Slots 0..3 drive rows 1..4 of the current page, then one per macro (the right-hand knobs play macros 1..3), then the master volume.
@@ -85,23 +81,6 @@ static inline void mapping_set_max(mapping_t *m, int pct) { m->max = (float)pct 
 typedef mac_t macro_def_t;
 int synth_ui_macro_default_color(int k);    // macro k's colour when nothing chose one (every macro a different one)
 
-// A jump slot remembers WHAT it points at, not where it was: page indexes and tab positions change when the rack or the synth type changes.
-//   a module page:  mod_id (the module's rack id, stable while it exists; never reused) + mod_type (a guard against a replaced rack) + def (which of its pages)
-//   a global page:  mod_id 0 + def (GP_*)
-//   a menu tab:     in_rack + tab (tab_t, the kind of tab)
-// `at` is derived (synth_ui_jump_resolve, after every page rebuild): the page index now, -1 = not shown in this synth type (the slot waits).
-typedef struct {
-    bool    valid;
-    bool    in_rack;
-    uint8_t mod_id, mod_type, def;
-    uint8_t tab;
-    uint8_t row;
-    int16_t at;
-    int8_t  node;       // (resolved) a node page's node (nav_graph.h: a module's slot, the AMP, the voice), -1: a tab or a main view page
-} jump_slot_t;
-
-#define SYNTH_UI_JUMP_SLOTS 8
-
 typedef struct {
     int page;           // index into the generated page list
     int row;     // 0 = page selector, 1..n = parameter rows
@@ -116,13 +95,18 @@ typedef struct {
     bool    seq_follow;            // the roll shows the page and the pitch of the step that plays, not the cursor's (the app's: it runs and nothing was edited by hand lately)
     uint8_t seq_touch;             // counts the cursor's moves and the step edits made by hand: the app holds the roll on the cursor after one
     uint8_t seq_open, seq_item;    // SEQUENCER page: what is open over the picture and its line (core/ui_internal.h SEQ_WALK ...)
+    uint8_t pie_more;  // ... a pie (the step's menu, Tools): its second page (More)
+    uint8_t map_view, map_slot;   // the map's node menu as a pie: what it shows (scr_map.c MAP_VIEW_*), the option highlighted
+    uint8_t chord_root, chord_type, chord_inv;   // ... the Chord entry's values while it is open (ADR-069)
+    bool    seq_poly;              // the sound plays more than one voice (the app's): a Classic slide only ties there
+    bool    menu_list;             // the action menus as lists, not pies (the machine's setting; the app's copy)
+    bool    seq_classic;           // the synth's pattern is a Classic one (the app's: the knobs' legend)
     uint8_t seq_tool, seq_scope;   // SEQUENCER page: the quick edit tool and its scope (core/seq.h seq_tool_t / seq_scope_t)
     char    seq_msg[28];           // ... what a tool just did, for the app to show (a popup); "" = nothing
     // ... its column knobs (SEQ_KNOB_HYST): the step + voice + 1 they were referenced on (0 = none: every knob must move first),
     // where each stood then (-1: not seen yet), and bit k = knob k moved far enough and writes
     int16_t seq_knob_key, seq_knob_ref[SYNTH_UI_COL_KNOBS];
     uint8_t seq_knob_live;
-    int rack_cur;   // selected rack slot (== rack.count: the empty slot at the end)
     int rack_scroll; // first visible cell of the rack strip
     uint8_t seq_link;     // the sound's linked sequencer pattern, 1..SEQ_PATTERNS, 0 none: taken when the sound is loaded (app_seq_link). The patterns live apart: no preset holds one
     bool    seq_link_req; // the PRESETS tab changed it: the app takes that pattern now
@@ -176,6 +160,12 @@ typedef struct {
     int  import_new;       // the files of the card's import folder that wait ...
     int  import_at, import_n;   // ... and while they are converted: how many are through, of how many (import_n 0: nothing runs)
     uint8_t reset_id;      // a cog's Reset was pushed: that module's id (0: none); the app asks, then puts its values back to their defaults
+    // The pad editor's EDIT page on a Sampler's file (ADR-067): the module's Edit button asks for it, the app opens it.
+    uint8_t     smp_edit_req;                   // the Edit pushed: that module's id + 1 (0: none)
+    uint8_t     smp_ed;                         // open on that module (its id + 1; 0: closed) ...
+    uint8_t     smp_ed_row;                     // ... its focus ...
+    bool        smp_ed_latched;
+    pad_t       smp_pad;                        // ... and the file as a pad of its own (what the page shows and changes)
     bool latched;          // the focused element is latched: the joystick changes its value (declarative screens, see ui_screen.h)
     bool in_rack;          // the rack editor (special page, opened with MENU) is showing
     bool rack_dirty;       // rack edited since the synth was last built
@@ -210,6 +200,17 @@ typedef struct {
     int8_t  batt_pct;                           // the battery's charge for the header, 0..100, -1 = none measured (set by the app)
     int8_t  layer_held;                         // the modifier held for the header's mark: -1 none, else MODL_SHIFT / MODL_MOD / MODL_BOTH (set by the app)
     uint8_t rec_mark;                           // the header's recording mark (set by the app): REC_MARK_*
+    // The sections' header (HWV2, ADR-064; set by the app, hdr_sec NULL: the header without it): a line of tabs, what F1..F4 open in the
+    // section on show, above the header, whose badge then names the section and takes no focus.
+    const char *hdr_sec;                        // the badge: "SYN", "PAD", "PRF", "SET"
+    const char *hdr_tab[4];                     // F1..F4
+    int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
+    uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
+    uint8_t     hdr_keys;                       // what the 16 keys are (LAY_*, core/sections.h): not the playing ones is marked in the header
+    uint16_t    punch;                          // what the punch keys switched out (app_t punch: a bit a module, then a bit a chain)
+    sec_map_t  *secmap;                         // the sections' keys, edited on the F KEYS tab; NULL: no sections
+    uint8_t     fk_scope;                       // ... whose: 0 the global map, 1.. a section's (sec_t + 1)
+    bool        fk_edited;                      // ... changed: the app saves it
     // MODIFIERS tab (scr_mods.c): the layer and the control shown; learn_req = a Learn button was pressed (the app closes the menu and sets
     // learn_wait: the next push on a page row assigns that row's parameter to learn_layer + learn_ctl, or, with learn_macro >= 0, adds it to
     // that macro as a destination: the MACROS tab's Learn)
@@ -224,7 +225,15 @@ typedef struct {
     bool    preset_edited;
     uint8_t preset_req;
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
-    jump_slot_t jump[SYNTH_UI_JUMP_SLOTS]; // rapid-navigation slots: save with Shift+key, recall with key
+    // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,
+    // 4..6 a kit page; qp_sec: the section it was opened in (sec_t); qp_sel its tile; qp_pad: the pad a QP_PAD flag is about. Each knob's
+    // catch: the item it follows, whether it caught it, the value it left.
+    qpages_t qp_sound, qp_kit;
+    uint8_t  qp_open, qp_sec, qp_sel, qp_pad;
+    bool     qp_latched;
+    uint32_t qp_key[SYNTH_UI_COL_KNOBS];
+    bool     qp_caught[SYNTH_UI_COL_KNOBS];
+    float    qp_set[SYNTH_UI_COL_KNOBS];
     // The Pads section (core/pads.h, scr_pads.c): the pads (the app's), the bank shown and its selected pad, the grid or that pad's editor,
     // and the editor's focus row (0 = the header: left / right change the pad) and latch, kept apart from the synth screens' row / latch.
     pads_t *pads;
@@ -260,9 +269,12 @@ typedef struct {
     bool    pad_smp;
     int     smp_cursor, smp_row, smp_voice;
     uint8_t smp_open, smp_item;
-    uint8_t pseq_step, pseq_row, pseq_chain_cur;
+    uint8_t pseq_step, pseq_row, pseq_col;
     bool    pseq_setup;     // STEPS: the pattern's settings on show (its cog; the user, 2026-12-05); pseq_row: a field of the list on show
+    bool    pseq_song;      // ... the song's list over them (its List field; ADR-067); pseq_col: its column
     bool    pseq_rec_req;          // ... its Rec field was turned: the app arms / disarms the live record
+    bool    pseq_tools_req;        // ... its Tools field was pushed: the app opens the pattern's tools
+    bool    songs_req;             // ... its Songs field: the app opens its SONGS list
     bool    pseq_run, pseq_rec;
     int8_t  pseq_pos;
     uint8_t cap_state;         // capture (the app sets them): core/audio.h CAPTURE_ST_*, and the seconds recorded
@@ -349,6 +361,8 @@ bool synth_ui_target_step(synth_params_t *params, seq_t *seq, rack_t *rack, cons
 float synth_ui_target_norm(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
 // The target back to its default (ADR-046 phase 5): 1 = changed, 0 = it was, -1 = it has none (the sequencer's, the settings', FM's).
 int   synth_ui_target_reset(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
+// The target set to x (0..1 of its range); false when it is not there.
+bool synth_ui_target_set(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m, float x);
 // The same only when it reads exactly (-1 for a walked value: measuring one moves it); cheap, for what is polled (the pots' LEDs).
 float synth_ui_target_peek(synth_params_t *params, seq_t *seq, rack_t *rack, const macro_t *m);
 // The target's name ("FL1 Cut", "Vol") and value text (value NULL: the name only, params / seq unused); false when it has none
@@ -401,8 +415,35 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 int  ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui);
 // The same on a screen with no header (the RACK tab): in the top right corner, over whatever is there. ui_marks_w: the room they take.
 int  ui_marks_w(u8g2_t *g, const synth_ui_t *ui);
-void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui);
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy);      // dy: below the corner (to sit mid-way in a title)
 #define UI_MARKS_H 11                                         // ... and their height
+// The sections' line of tabs (HWV2), at the top of the screen. ui_tabs_h: its height, 0 without sections.
+#define UI_TABS_H 10
+// What knob k of the open quick page drives: its name and value; false: nothing.
+bool qpage_ui_knob_text(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, char *name, int nn, char *val, int nv);
+// The quick pages (scr_qpage.c). An event or a knob answers with what changed: QP_SOUND (send the sound), QP_PAD (pad ui->qp_pad),
+// QP_PSEQ (the pattern), QP_FX (the pads' FX chains), QP_ADD (the "+" was pushed), QP_CLOSE (Back: leave the page).
+enum { QP_SOUND = 1, QP_PAD = 2, QP_PSEQ = 4, QP_ADD = 8, QP_CLOSE = 16, QP_FX = 32 };
+void qpage_ui_open(synth_ui_t *ui, int open);
+void qpage_ui_close(synth_ui_t *ui);
+int  qpage_ui_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e);
+int  qpage_ui_knob(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int k, int value);   // column knob k, 0..3
+void qpage_ui_cell(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, int k, legend_cell_t *cell);
+// "+ add"'s lists, for the page on show: the groups with a value to give, a group's values, a group's name and a value's line (a value
+// the page has: marked at its end). A group is an id of its own; lists are at most QP_LIST long.
+#define QP_LIST 64
+int  qpage_ui_groups(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, uint8_t *group, int max);
+int  qpage_ui_values(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int group, ctl_target_t *out, int max);
+void qpage_ui_group_name(const synth_ui_t *ui, const rack_t *rack, int group, char *out, int n);
+void qpage_ui_value_label(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, char *out, int n);
+void qpage_ui_draw(const synth_ui_t *ui, const synth_params_t *params, const seq_t *seq, const rack_t *rack, u8g2_t *g);
+// The pads' screens, for the pages: a sample's length in frames (0: unknown) and the value under the cursor (the editor's PLAY / TONE, the
+// pattern's settings).
+uint32_t pads_ui_frames(const pad_t *p, uint32_t *rate);
+bool pads_ui_target_at_cursor(const synth_ui_t *ui, ctl_target_t *out);
+int  pads_ui_values(int page, int pad, ctl_target_t *out, int max);   // a pad page's values (0 PLAY, 1 TONE)
+int  ui_tabs_h(const synth_ui_t *ui);
+void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui);
 bool synth_ui_set_volume(synth_ui_t *ui, rack_t *rack, int value);                                              // master volume
 // Macros. macro: knob `knob` (a slot as for knob_target) plays macro k (every destination, no catch); macro_row: col knob row 1..4 plays it
 // with the catch on its first destination; macro_step: an encoder, n steps of every destination.
@@ -440,6 +481,9 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
 // shows the bank, the tempo and, while the clock runs, bar.beat (the beat inverted for its first quarter: audio_transport()).
 bool pads_ui_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e);
 void pads_ui_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint64_t playing, int bpm);
+// The EDIT page on a Sampler's file (ui->smp_ed, smp_pad): its events (Back closes it) and its drawing, in the synth section.
+void pads_ui_smp_edit_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e);
+void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g);
 // Call every step in the Pads section: true when the CHOP page got new cuts (a transient scan finished): redraw.
 bool pads_ui_tick(synth_ui_t *ui);
 // The Pads screens' starting state (no chop yet, the EDIT page's default amounts). The app calls it once.
@@ -452,6 +496,7 @@ void pads_ui_fx_open(synth_ui_t *ui, bool on);   // the FX chains page (the Menu
 // PERFORM and SETUP views in Pads are the synth's tabs shown over the pads: the app's, app_pads.c.) Up from the top of any of them focuses
 // the header's view selector (ui->view_sel; the app steps the views).
 view_t pads_ui_view(const synth_ui_t *ui);
+bool pads_ui_song_shown(const synth_ui_t *ui);   // STEPS' song list is on show
 bool pads_ui_has_cog(const synth_ui_t *ui);      // the Pads screen on show has settings behind the header's cog (STEPS, SAMPLES)
 // Knob k (0..3) on a module's values page: its k-th value from 0..1; false when that page is not shown or the value is a list.
 bool pads_ui_fx_knob(synth_ui_t *ui, int k, float x, char *label, int ln, char *val, int vn);
@@ -485,13 +530,13 @@ void browse_ui_event(synth_ui_t *ui, ui_event_t e, uint32_t now);
 void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g);
 bool browse_ui_file(const synth_ui_t *ui, char *out, int n);
 
-// Jump slots (see jump_slot_t). save: the page / tab on screen goes into slot k. resolve: finds every slot's page again (called by
-// synth_ui_rebuild_pages; a slot whose module was deleted is cleared). ready: the slot can be jumped to now (its LED is bright).
-void synth_ui_jump_save(synth_ui_t *ui, const rack_t *rack, int k);
-void synth_ui_jump_resolve(synth_ui_t *ui, const rack_t *rack);
-bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k);
 
+// A pie is open (the step's menu or Tools on the SEQUENCER page, a node's on the rack's map): the joystick points in it (UI_POINT..).
+bool synth_ui_pie_open(const synth_ui_t *ui, const rack_t *rack);
+bool pads_ui_pie_open(const synth_ui_t *ui);      // ... on the sample sequencer's page
 // True while the KEYS tab of the menu is on screen (a matrix key then selects itself in the list).
+bool synth_ui_on_fkeys_tab(const synth_ui_t *ui, const rack_t *rack);
+void ui_tabs_fkeys(bool on);                  // the F KEYS tab is there (with sections)
 bool synth_ui_on_keys_tab(const synth_ui_t *ui, const rack_t *rack);
 // Closes the menu (as MENU does) and shows the page of `slot` (a rack slot, or GLOBAL_PAGE) with page def `def`, row 1. False when
 // no such page is shown (the main view then stays on its page).
@@ -500,6 +545,8 @@ bool synth_ui_open_page(synth_ui_t *ui, const rack_t *rack, int slot, int def);
 // from there to the last other view; Back at a screen's top goes there.
 bool synth_ui_at_home(const synth_ui_t *ui, const rack_t *rack);
 void synth_ui_go_home(synth_ui_t *ui, const rack_t *rack);
+// The settings of the screen on show (its cog), or back out of them. False: it has none.
+bool synth_ui_settings(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack);
 // A node's page (nav_graph.h's node: a module's slot, NAV_VOICE) on its page `def` (a page def of ui_node_page_list; not there:
 // its first), the focus on its first value row. False: no such node on the map.
 bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def);
@@ -508,7 +555,7 @@ bool synth_ui_node_target(const synth_ui_t *ui, const rack_t *rack, macro_t *out
 // The synth's screens the page list (Shift + Menu, ADR-044) goes to: the main view as it was left, a menu tab, the SEQUENCER page.
 typedef enum { SYNTH_GO_MAIN, SYNTH_GO_RACK, SYNTH_GO_PRESETS, SYNTH_GO_SOUND, SYNTH_GO_SEQ, SYNTH_GO_MACROS,
                SYNTH_GO_KEYS, SYNTH_GO_LEDS, SYNTH_GO_MODS, SYNTH_GO_JOY, SYNTH_GO_CURVES,
-               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_GMACROS, SYNTH_GO_KEYBOARD, SYNTH_GO_COUNT } synth_go_t;
+               SYNTH_GO_SEQ_SETUP, SYNTH_GO_PATTERNS, SYNTH_GO_MACHINE, SYNTH_GO_GMACROS, SYNTH_GO_KEYBOARD, SYNTH_GO_FKEYS, SYNTH_GO_COUNT } synth_go_t;
 // Shows that screen (leaving the menu as MENU does when it goes to the main view). False when this synth type has no such screen.
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where);
 // The screen on show, as one of those (any EDIT page is the main view).

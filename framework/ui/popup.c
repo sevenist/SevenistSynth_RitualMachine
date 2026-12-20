@@ -82,6 +82,112 @@ bool popup_choose_labels(popup_t *p, const char *title, int count, int focus, po
     return choose_add(p, title, NULL, label, count, focus, choose, ctx);
 }
 
+/* ---------------- pies ---------------- */
+
+int pie_next(unsigned mask, int from, int dir) {
+    const int d = dir < 0 ? PIE_SLOTS - 1 : 1;
+    for (int k = 1, i = (from + d) % PIE_SLOTS; k <= PIE_SLOTS; k++, i = (i + d) % PIE_SLOTS)
+        if (mask >> i & 1u) return i;
+    return from;
+}
+
+static unsigned pie_mask(const popup_msg_t *m) {
+    unsigned mask = 0;
+    for (int i = 0; i < PIE_SLOTS; i++) {
+        char t[POPUP_LABEL_LEN];
+        option_text(m, i, t, (int)sizeof t);
+        if (t[0]) mask |= 1u << i;
+    }
+    return mask;
+}
+
+bool popup_pie(popup_t *p, const char *title, popup_label_fn label, int focus, popup_choice_fn choose, void *ctx) {
+    if (!label) return false;
+    popup_msg_t *m = queue_add(p);
+    if (!m) return false;
+    msg_set(m, POPUP_PIE, title, NULL);
+    m->label = label;
+    m->choose = choose; m->ctx = ctx;
+    m->n_options = PIE_SLOTS;
+    const unsigned mask = pie_mask(m);
+    focus = focus < 0 || focus >= PIE_SLOTS ? 0 : focus;
+    m->focus = (uint8_t)(mask >> focus & 1u ? focus : pie_next(mask, focus, 1));
+    return true;
+}
+
+void popup_point(popup_t *p, int slot) {
+    if (!popup_pie_open(p) || slot < 0 || slot >= PIE_SLOTS) return;
+    if (pie_mask(&p->queue[0]) >> slot & 1u) p->queue[0].focus = (uint8_t)slot;
+}
+
+bool popup_pie_open(const popup_t *p) { return p->count > 0 && p->queue[0].kind == POPUP_PIE; }
+
+void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus) {
+    u8g2_SetDrawColor(g, 0);
+    u8g2_DrawBox(g, area.x, area.y, area.w, area.h);
+    u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
+    u8g2_DrawFrame(g, area.x, area.y, area.w, area.h);
+    const int text_h = gui_text_h(g);
+    const int bar_h = title && title[0] && area.h >= 6 * text_h + 8 ? text_h + 2 : 0;   // (a low box: the five rows come first)
+    if (bar_h) {
+        const gui_rect_t bar = gui_rect(area.x, area.y, area.w, bar_h);
+        u8g2_DrawBox(g, bar.x, bar.y, bar.w, bar.h);
+        u8g2_SetDrawColor(g, 0);
+        gui_draw_text_centered(g, bar, title);
+        u8g2_SetDrawColor(g, 1);
+    }
+    gui_ink(g, st, GUI_INK_DIM);
+    // five rows: up; up-left and up-right; left, the disc, right; down-left and down-right; down
+    const int tile_h = text_h + 2, top = area.y + bar_h + 1, room = area.y + area.h - 1 - top;
+    int pitch = (room - tile_h) / 4;
+    if (pitch > 3 * text_h) pitch = 3 * text_h;                  // (a tall screen: still round)
+    const int cx = area.x + area.w / 2, cy = top + room / 2;
+    static const int8_t row[PIE_SLOTS] = {-2, -1, 0, 1, 2, 1, 0, -1};
+    static const int8_t side[PIE_SLOTS] = {0, 1, 2, 1, 0, -1, -2, -1};
+    static const int8_t ux[PIE_SLOTS] = {0, 7, 10, 7, 0, -7, -10, -7}, uy[PIE_SLOTS] = {-10, -7, 0, 7, 10, 7, 0, -7};
+    int r = pitch - 1;
+    if (r > 14) r = 14;
+    if (r < 4) r = 4;
+    u8g2_DrawCircle(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy, (u8g2_uint_t)r, U8G2_DRAW_ALL);
+    gui_ink(g, st, GUI_INK_ACCENT);
+    if (focus >= 0 && focus < PIE_SLOTS) {                       // the wedge towards the highlighted option
+        const int a = (focus + PIE_SLOTS - 1) % PIE_SLOTS, b = (focus + 1) % PIE_SLOTS;
+        const int mx0 = cx + (ux[a] + ux[focus]) * r / 20, my0 = cy + (uy[a] + uy[focus]) * r / 20;
+        const int mx1 = cx + (ux[b] + ux[focus]) * r / 20, my1 = cy + (uy[b] + uy[focus]) * r / 20;
+        const int ex = cx + ux[focus] * r / 10, ey = cy + uy[focus] * r / 10;
+        u8g2_DrawTriangle(g, cx, cy, mx0, my0, ex, ey);
+        u8g2_DrawTriangle(g, cx, cy, ex, ey, mx1, my1);
+    }
+    for (int i = 0; i < PIE_SLOTS; i++) {
+        if (!labels[i][0]) continue;
+        const int tw = gui_text_w(g, labels[i]) + 4, y = cy + row[i] * pitch - tile_h / 2;
+        int x;
+        if (side[i] == 2) x = area.x + area.w - 2 - tw;
+        else if (side[i] == -2) x = area.x + 2;
+        else x = cx + side[i] * (area.w / 4 + 2) - tw / 2;
+        if (x + tw > area.x + area.w - 2) x = area.x + area.w - 2 - tw;
+        if (x < area.x + 2) x = area.x + 2;
+        gui_ink(g, st, i == focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
+        if (i == focus) { u8g2_DrawBox(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)tw, (u8g2_uint_t)tile_h); u8g2_SetDrawColor(g, 0); }
+        u8g2_DrawStr(g, (u8g2_uint_t)(x + 2), (u8g2_uint_t)(y + 1 + u8g2_GetAscent(g)), labels[i]);
+        u8g2_SetDrawColor(g, 1);
+    }
+    gui_ink(g, st, GUI_INK_TEXT);
+}
+
+static void draw_pie(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) {
+    const gui_rect_t scr = gui_screen(g);
+    char labels[PIE_SLOTS][PIE_LABEL];
+    for (int i = 0; i < PIE_SLOTS; i++) {
+        char t[POPUP_LABEL_LEN];
+        option_text(m, i, t, (int)sizeof t);
+        snprintf(labels[i], PIE_LABEL, "%.*s", PIE_LABEL - 1, t);
+    }
+    const int h = scr.h - 4 > 128 ? 128 : scr.h - 2;
+    pie_draw(g, st, gui_center_box(scr, scr.w - 2, h), m->title, (const char (*)[PIE_LABEL])labels, m->focus);
+}
+
 bool popup_modal(const popup_t *p) { return p->count > 0; }
 
 bool popup_tick(popup_t *p, uint32_t now_ms) {
@@ -93,6 +199,7 @@ bool popup_tick(popup_t *p, uint32_t now_ms) {
 void popup_move(popup_t *p, int dir) {
     if (!p->count || !dir) return;
     popup_msg_t *m = &p->queue[0];
+    if (m->kind == POPUP_PIE) m->focus = (uint8_t)pie_next(pie_mask(m), m->focus, dir);
     if (m->kind == POPUP_ASK) m->yes = dir < 0;
     if (m->kind == POPUP_CHOOSE) {                          // around the list, one option per step whatever the turn (headings skipped)
         const int n = m->n_options, d = dir < 0 ? -1 : 1;
@@ -106,11 +213,11 @@ static void close_top(popup_t *p, bool yes) {
     const popup_msg_t m = p->queue[0];
     memmove(&p->queue[0], &p->queue[1], (size_t)(p->count - 1) * sizeof p->queue[0]);
     p->count--;
-    if (m.kind == POPUP_CHOOSE) { if (m.choose) m.choose(m.ctx, yes ? m.focus : -1); return; }
+    if (m.kind == POPUP_CHOOSE || m.kind == POPUP_PIE) { if (m.choose) m.choose(m.ctx, yes ? m.focus : -1); return; }
     if (m.answer) m.answer(m.ctx, yes);
 }
 
-void popup_confirm(popup_t *p) { if (p->count) close_top(p, p->queue[0].kind == POPUP_ERROR || p->queue[0].kind == POPUP_CHOOSE || p->queue[0].yes); }
+void popup_confirm(popup_t *p) { if (p->count) close_top(p, p->queue[0].kind == POPUP_ERROR || p->queue[0].kind == POPUP_CHOOSE || p->queue[0].kind == POPUP_PIE || p->queue[0].yes); }
 void popup_cancel(popup_t *p)  { if (p->count) close_top(p, p->queue[0].kind == POPUP_ERROR); }
 
 /* ---------------- drawing ---------------- */
@@ -165,6 +272,7 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
     u8g2_SetDrawColor(g, 0);
     u8g2_DrawBox(g, box.x - 1, box.y - 1, box.w + 2, box.h + 2);
     u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     int y = box.y + 1;
     if (titled) {
@@ -181,6 +289,7 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
         char t[POPUP_LABEL_LEN];
         if (option_text(m, i, t, (int)sizeof t)) {
             const int tw = gui_text_w(g, t), mid = r.y + r.h / 2;
+            gui_ink(g, st, GUI_INK_DIM);
             gui_draw_text_centered(g, r, t);
             if (r.w - tw > 16) {
                 u8g2_DrawHLine(g, r.x + 2, mid, (r.w - tw) / 2 - 5);
@@ -188,12 +297,25 @@ static void draw_choose(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) 
             }
             continue;
         }
+        gui_ink(g, st, i == m->focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
         if (i == m->focus) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
-        u8g2_DrawStr(g, r.x + st->padding + 2, r.y + (r.h - gui_text_h(g)) / 2 + u8g2_GetAscent(g), t);
+        const int base = r.y + (r.h - gui_text_h(g)) / 2 + u8g2_GetAscent(g);
+        char *mark = strchr(t, '\t');
+        if (mark) *mark++ = 0;
+        u8g2_DrawStr(g, r.x + st->padding + 2, base, t);
+        if (mark) {                                         // at the row's end, over a label too long for both
+            const int mw = gui_text_w(g, mark), mx = gui_right(r) - st->padding - 2 - mw;
+            u8g2_SetDrawColor(g, i == m->focus ? 1 : 0);
+            u8g2_DrawBox(g, mx - 2, r.y, mw + 3, r.h);
+            u8g2_SetDrawColor(g, i == m->focus ? 0 : 1);
+            u8g2_DrawStr(g, mx, base, mark);
+        }
         u8g2_SetDrawColor(g, 1);
     }
+    gui_ink(g, st, GUI_INK_ACCENT);
     if (first > 0) gui_draw_arrow(g, gui_right(box) - 5, box.y + fixed - 1, 'u', 2);                    // more above / below
     if (first + rows < m->n_options) gui_draw_arrow(g, gui_right(box) - 5, gui_bottom(box) - 4, 'd', 2);
+    gui_ink(g, st, GUI_INK_TEXT);
 }
 
 void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
@@ -201,6 +323,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
     if (!m) return;
     gui_begin(g, st);
     if (m->kind == POPUP_CHOOSE) { draw_choose(m, g, st); return; }
+    if (m->kind == POPUP_PIE) { draw_pie(m, g, st); return; }
     const gui_rect_t scr = gui_screen(g);
     const int row_h = gui_row_h(g, st);
     const int line_h = gui_text_h(g) + 1;
@@ -219,6 +342,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
     u8g2_SetDrawColor(g, 0);                                // clear the screen behind, one pixel around the frame
     u8g2_DrawBox(g, box.x - 1, box.y - 1, box.w + 2, box.h + 2);
     u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_ACCENT);
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
 
     int y = box.y + 1;
@@ -231,6 +355,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
         y = gui_bottom(bar);
     }
     y += 2;
+    gui_ink(g, st, GUI_INK_TEXT);
     for (int i = 0; i < n; i++, y += line_h) {
         const int tw = gui_text_w(g, lines[i]);
         const int aw = m->arrow && i == n - 1 ? POPUP_ARROW + 2 : 0;   // the arrow follows the last line

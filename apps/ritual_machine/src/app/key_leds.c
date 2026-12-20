@@ -37,7 +37,6 @@ static bool key_active(const app_t *app, control_id_t ctl, key_fn_t f) {
         case ACT_PAD_STOP: return app->pads_shown != 0;     // something to stop
         case ACT_JOY_MODE: return app->ui.joy_xy;
         case ACT_OCTAVE: return f.arg > 0 ? app->in.octave > 0 : app->in.octave < 0;
-        case ACT_JUMP:   return synth_ui_jump_ready(&app->ui, &app->rack, f.arg & 7);     // bright: a jump goes somewhere now
         case ACT_PAD:    return (app->pads_shown >> (app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15))) & 1;    // the pad sounds
         case ACT_PAD_BANK: return app->ui.pad_bank == f.arg;
         default:         return false;
@@ -136,14 +135,40 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
             if (!controls_key_present(r, c)) continue;
             const control_id_t ctl = (control_id_t)CTL_KEY(r, c);
             const key_fn_t base = keymap_get(r * KEY_COLS + c);
+            const bool fkey = app->sections && r == 0 && c < 4;      // F1..F4: the section's screens, not the key layout's (ADR-064)
             if (preview) {
-                const int role = led_role_of(base);
+                const int role = fkey ? LR_SECTION : led_role_of(base);
                 controls_led(ctl, role == app->ui.led_role ? led_role_rgb(role, !preview_idle) : (led_color_t){0, 0, 0});
+                continue;
+            }
+            if (fkey) {
+                const int on = app_sections_led(app, c);
+                controls_led(ctl, on < 0 ? (led_color_t){0, 0, 0} : led_role_rgb(LR_SECTION, on != 0));
+                continue;
+            }
+            if (!in_pads(app) && app_sections_steps(app) && r > 0 && c < 4 && app_active_layer(app) < 0) {   // the synth's steps (ADR-066)
+                const seq_t *q = &app->seq;
+                const int cursor = app->ui.cursor < q->steps ? app->ui.cursor : q->steps - 1;
+                const int step = cursor / SEQ_PAGE * SEQ_PAGE + (r - 1) * 4 + c;
+                if (step >= q->steps) controls_led(ctl, (led_color_t){0, 0, 0});
+                else if (q->running && step == q->pos) controls_led(ctl, led_role_rgb(LR_PLAY, true));
+                else controls_led(ctl, led_role_rgb(LR_PAD, !seq_step_is_rest(&q->step[step])));
                 continue;
             }
             const key_fn_t f = key_fn_now(app, ctl, base);
             const int role = led_role_of(f);
-            if (f.act == ACT_PAD && app->ui.pad_steps && app->pbank.pat) {   // step mode: the selected pad's steps of the page shown
+            if (f.act == ACT_PAD && app_pads_chroma(app) && !app->in.shift && !app->in.mod) {      // chromatic mode: the keys' notes
+                const int semis = app_pads_chroma_semis(app, f.arg & 15);
+                if (semis == CHROMA_NONE || pad_empty(&app->pads.pad[pads_ui_pad(&app->ui)])) controls_led(ctl, (led_color_t){0, 0, 0});
+                else controls_led(ctl, led_role_rgb(led_role_of((key_fn_t){ACT_NOTE, (int8_t)semis}), app->in.pad_note[ctl] != 0));
+                continue;
+            }
+            if (f.act == ACT_PAD && app_pads_punch(app) && !app->in.shift && !app->in.mod) {       // punch keys: in, out, or no module
+                const int st = app_punch_led(app, f.arg & 15);
+                controls_led(ctl, st < 0 ? (led_color_t){0, 0, 0} : st ? led_role_rgb(LR_BACK, true) : led_role_rgb(LR_PAD, false));
+                continue;
+            }
+            if (f.act == ACT_PAD && (app->ui.pad_steps || app_sections_steps(app)) && app->pbank.pat && !pads_ui_song_shown(&app->ui)) {   // step mode: the selected pad's steps of the page shown
                 const pseq_pattern_t *pt = &app->pbank.pat[app->pbank.cur];
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;
                 const int step = cursor / SEQ_PAGE * SEQ_PAGE + (f.arg & 15);
@@ -155,10 +180,15 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                 continue;
             }
             if (f.act == ACT_PAD) {                          // an empty pad is dark, a muted one shows Back's idle colour (unless it sounds)
-                const pad_t *p = &app->pads.pad[app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15)];
+                const int pad = app->ui.pad_bank * PADS_PER_BANK + (f.arg & 15);
+                const pad_t *p = &app->pads.pad[pad];
+                const pseq_bank_t *b = &app->pbank;
+                // muted as it sounds: the pad's, or the song's; on the song list, the entry under the cursor
+                const bool muted = !b->pat ? p->mute : pads_ui_song_shown(&app->ui) ? p->mute || (b->song[b->sel < b->len ? b->sel : 0].mutes >> pad & 1)
+                                                                                    : pseq_pad_muted(b, pad, p->mute);
                 if (pad_empty(p)) { controls_led(ctl, (led_color_t){0, 0, 0}); continue; }
-                if (p->mute && !key_active(app, ctl, f)) { controls_led(ctl, led_role_rgb(LR_BACK, false)); continue; }
-                if (p->mute) {                               // muted but sounding (user, 2026-10-10): a smooth pulse red <-> the pad colour
+                if (muted && !key_active(app, ctl, f)) { controls_led(ctl, led_role_rgb(LR_BACK, false)); continue; }
+                if (muted) {                                 // muted but sounding (user, 2026-10-10): a smooth pulse red <-> the pad colour
                     const int ph = (int)(now_ms % MUTE_PULSE_MS) * 512 / MUTE_PULSE_MS;     // 0..511: up, then down
                     controls_led(ctl, mix(led_role_rgb(LR_BACK, true), led_role_rgb(LR_PAD, true), ph < 256 ? ph : 511 - ph));
                     continue;

@@ -62,6 +62,15 @@ static inline int gst_stick_dir(int dx, int dy, int out) {
     return ax >= ay ? (dx < 0 ? GST_LEFT : GST_RIGHT) : (dy < 0 ? GST_UP : GST_DOWN);
 }
 
+// The same for a pie's eight directions: 0 = up, then clockwise (1 up-right .. 7 up-left); -1 in the middle. A diagonal is the 45 degrees
+// round it (the smaller axis more than tan 22.5 of the larger).
+static inline int gst_stick_oct(int dx, int dy, int out) {
+    const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    if (ax <= out && ay <= out) return -1;
+    if (ax * 12 > ay * 5 && ay * 12 > ax * 5) return dx > 0 ? (dy < 0 ? 1 : 3) : (dy < 0 ? 7 : 5);
+    return ax >= ay ? (dx < 0 ? 6 : 2) : (dy < 0 ? 0 : 4);
+}
+
 // The stick points to `dir` now: true when that is new. Held, it repeats from first_ms on.
 static inline bool gst_stick_move(gst_stick_t *s, int dir, uint32_t now, int first_ms) {
     if (dir == s->dir) return false;

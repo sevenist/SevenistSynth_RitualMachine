@@ -602,3 +602,44 @@ TEST(preview_plays_a_sample_on_its_own_and_stops) {
     rig.bank.shutdown();
     CHECK_EQ(rig.bulk.used(), 0);
 }
+
+// The punch keys' switch: the effect's output while on, its input while off, a short fade between, no fade for one built already off.
+TEST(punch_switches_between_the_wet_and_the_dry) {
+    std::vector<uint8_t> mem(1 << 16);
+    Heap heap;
+    heap.init(mem.data(), mem.size());
+    Registry reg;
+    register_sampler_modules(reg);
+    Memory m;
+    m.fast = &heap;
+    const ModuleType *t = reg.get(T_PUNCH);
+    CHECK(t != nullptr);
+    Module *p = t->create(m);
+    CHECK(p != nullptr);
+    q15 dry[kBlock], wet[kBlock], l[kBlock], r[kBlock];
+    for (int i = 0; i < kBlock; i++) { dry[i] = -8000; wet[i] = 8000; }
+    Ports q{};
+    q.in[0] = dry; q.in[1] = dry; q.in[2] = wet; q.in[3] = wet;
+    q.out[0] = l; q.out[1] = r;
+    ProcessCtx ctx{};
+    ctx.frames = kBlock;
+    p->process(ctx, q);
+    CHECK_EQ(l[0], 8000);
+    CHECK_EQ(r[kBlock - 1], 8000);
+    p->set_param(PUNCH_ON, 0);
+    int last = 8000;
+    for (int b = 0; b * kBlock < kPunchRamp; b++) {
+        p->process(ctx, q);
+        for (int i = 0; i < kBlock; i++) {
+            CHECK(l[i] <= last && last - l[i] <= 16000 / kPunchRamp + 1);             // a fade, no step
+            last = l[i];
+        }
+    }
+    p->process(ctx, q);
+    CHECK_EQ(l[0], -8000);
+    CHECK_EQ(r[0], -8000);
+    p->reset();                                                                       // built already off: the dry at once
+    p->process(ctx, q);
+    CHECK_EQ(l[0], -8000);
+    destroy_module(heap, p);
+}

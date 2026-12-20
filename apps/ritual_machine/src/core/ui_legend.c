@@ -156,6 +156,16 @@ static int marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui, bool 
         }
         x -= 2;
     }
+    if (ui->hdr_keys != LAY_PLAY) {                                       // the 16 keys are steps (ADR-066), notes of a pad (ADR-072), punch keys (067)
+        const char *m = ui->hdr_keys == LAY_PUNCH ? "PU" : ui->hdr_keys == LAY_CHROMA ? "CH" : "ST";
+        const int w = u8g2_GetStrWidth(g, m) + 3;
+        x -= w;
+        if (draw) {
+            u8g2_DrawFrame(g, x, my, w, LEGEND_LINE_H);
+            u8g2_DrawStr(g, x + 2, my + LEGEND_LINE_H - 2, m);
+        }
+        x -= 2;
+    }
     if (ui->layer_held >= 0) {                                            // a modifier held: "S", "M" or "SM" inverted (the legend shows its layer)
         const char *m = modifiers_layer_mark(ui->layer_held);
         const int w = u8g2_GetStrWidth(g, m) + 3;
@@ -182,13 +192,65 @@ int ui_header_marks(u8g2_t *g, int right, int y, int h, const synth_ui_t *ui) { 
 
 int ui_marks_w(u8g2_t *g, const synth_ui_t *ui) { return marks(g, 0, 0, UI_MARKS_H, ui, false); }
 
-void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui) {
-    const int w = ui_marks_w(g, ui), W = u8g2_GetDisplayWidth(g);
+void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy) {
+    const int w = ui_marks_w(g, ui), W = u8g2_GetDisplayWidth(g), y = ui_tabs_h(ui) + dy;
     if (!w) return;
     u8g2_SetDrawColor(g, 0);
-    u8g2_DrawBox(g, W - w, 0, w, UI_MARKS_H);
+    u8g2_DrawBox(g, W - w, y, w, UI_MARKS_H);
     u8g2_SetDrawColor(g, 1);
-    marks(g, W - 1, 0, UI_MARKS_H, ui, true);
+    marks(g, W - 1, y, UI_MARKS_H, ui, true);
+}
+
+/* ---------------- the sections' tabs and badge (HWV2, ADR-064) ---------------- */
+
+ui_colour_t ui_section_colour(const synth_ui_t *ui) {
+    static const ui_colour_t c[] = {UC_SRC, UC_FX, UC_MOD};                  // SYNTH, PADS, PERFORM
+    return c[ui->hdr_colour % 3];
+}
+
+int ui_tabs_h(const synth_ui_t *ui) { return ui->hdr_sec ? UI_TABS_H : 0; }
+
+void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui) {
+    if (!ui->hdr_sec) return;
+    const int W = u8g2_GetDisplayWidth(g), w = W / 4;
+    const uint8_t color = g->draw_color, mode = g->font_decode.is_transparent;
+    u8g2_SetMaxClipWindow(g);
+    u8g2_SetFont(g, gui_default_style.font);
+    u8g2_SetFontMode(g, 1);                                                  // (letters over a filled tab: their own pixels only)
+    u8g2_SetDrawColor(g, 0);
+    u8g2_DrawBox(g, 0, 0, W, UI_TABS_H);
+    for (int k = 0; k < 4; k++) {
+        const gui_rect_t r = gui_rect(k * w, 0, w - 1, UI_TABS_H - 1);
+        u8g2_SetDrawColor(g, 1);
+        if (k == ui->hdr_tab_on) {                                           // the screen on show: filled
+            ui_ink(g, ui_section_colour(ui));
+            u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
+            u8g2_SetDrawColor(g, 0);
+        } else {
+            ui_fill(g, r.x, r.y, r.w, r.h, UC_PANEL);
+            ui_ink(g, UC_DIM);
+        }
+        gui_draw_text_centered(g, r, ui->hdr_tab[k]);
+        ui_ink(g, UC_TEXT);
+    }
+    u8g2_SetFontMode(g, mode);
+    u8g2_SetDrawColor(g, color);
+}
+
+int ui_section_badge(u8g2_t *g, int x, int y, int h, const synth_ui_t *ui, bool inverted) {
+    const gui_rect_t r = gui_rect(x, y, u8g2_GetStrWidth(g, ui->hdr_sec) + 4, h);
+    const uint8_t color = g->draw_color, mode = g->font_decode.is_transparent;
+    u8g2_SetFontMode(g, 1);
+    if (!inverted) ui_ink(g, ui_section_colour(ui));
+    u8g2_SetDrawColor(g, inverted ? 0 : 1);
+    u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
+    if (inverted) ui_ink(g, ui_section_colour(ui));
+    u8g2_SetDrawColor(g, inverted ? 1 : 0);
+    gui_draw_text_centered(g, r, ui->hdr_sec);
+    ui_ink(g, UC_TEXT);
+    u8g2_SetFontMode(g, mode);
+    u8g2_SetDrawColor(g, color);
+    return r.w;
 }
 
 /* ---------------- the header's view badge and title (ADR-046 phase 3) ---------------- */

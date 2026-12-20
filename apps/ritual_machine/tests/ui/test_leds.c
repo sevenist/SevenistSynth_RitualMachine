@@ -20,8 +20,6 @@ TEST(leds_default_roles_match_the_first_colours) {
     CHECK(near_rgb(led_role_rgb(LR_SHIFT, false), 43, 79, 0));
     CHECK(near_rgb(led_role_rgb(LR_SHIFT, true), 140, 255, 0));
     CHECK(near_rgb(led_role_rgb(LR_MENU, true), 80, 0, 255));
-    CHECK(near_rgb(led_role_rgb(LR_JUMP, false), 40, 0, 22));
-    CHECK(near_rgb(led_role_rgb(LR_JUMP, true), 161, 0, 88));
     CHECK(near_rgb(led_role_rgb(LR_BACK, true), 89, 0, 0));                    // no active state: the idle colour
     CHECK(near_rgb(led_role_rgb(LR_PLAY, true), 0, 255, 0));                    // Play stays green (the user)
     CHECK(near_rgb(led_role_rgb(LR_NONE, false), 0, 0, 0));
@@ -32,7 +30,6 @@ TEST(leds_role_of_each_key_function) {
     CHECK_EQ(led_role_of((key_fn_t){ACT_NOTE, 13}), LR_SHARP);                   // C#
     CHECK_EQ(led_role_of((key_fn_t){ACT_NOTE, 4}), LR_NOTE);                     // E
     CHECK_EQ(led_role_of((key_fn_t){ACT_MOD, 0}), LR_MOD);
-    CHECK_EQ(led_role_of((key_fn_t){ACT_JUMP, 3}), LR_JUMP);
     CHECK_EQ(led_role_of((key_fn_t){ACT_PAGE_MOVE, 1}), LR_NAV);
     CHECK_EQ(led_role_of((key_fn_t){ACT_NONE, 0}), LR_NONE);
     CHECK_EQ(led_role_of((key_fn_t){ACT_ZOOM, 1}), LR_ZOOM);
@@ -111,7 +108,7 @@ TEST(leds_keys_show_the_layer_held) {
     const control_id_t mod = CTL_KEY(1, 0);
     modifiers_set(MODL_SHIFT, note, (mod_entry_t){ME_ACTION, ACT_PLAY, 0, {MACRO_NONE, 0, 0}});
     modifiers_set(MODL_MOD, note, (mod_entry_t){ME_ACTION, ACT_NONE, 0, {MACRO_NONE, 0, 0}});
-    modifiers_set(MODL_BOTH, note, (mod_entry_t){ME_ACTION, ACT_JUMP, 1, {MACRO_NONE, 0, 0}});
+    modifiers_set(MODL_BOTH, note, (mod_entry_t){ME_ACTION, ACT_TAP, 0, {MACRO_NONE, 0, 0}});
     ev_idle(5);
     const led_color_t other0 = ui_stub_led[other];
     CHECK(near_rgb(ui_stub_led[note], 94, 0, 140));                             // Root
@@ -120,7 +117,8 @@ TEST(leds_keys_show_the_layer_held) {
     CHECK(near_rgb(ui_stub_led[other], other0.r, other0.g, other0.b));          // Default: unchanged
     CHECK(near_rgb(ui_stub_led[SHIFT_KEY], 140, 255, 0));                       // the Shift key itself: held
     ev_press(mod);
-    CHECK(near_rgb(ui_stub_led[note], 40, 0, 22));                              // Shift + Mod: Jump's idle pink
+    const led_color_t tempo = led_role_rgb(LR_TEMPO, false);
+    CHECK(near_rgb(ui_stub_led[note], tempo.r, tempo.g, tempo.b));   // Shift + Mod: Tap's idle colour
     CHECK(near_rgb(ui_stub_led[mod], 0, 255, 190));                             // the Mod key: held
     ev_release(SHIFT_KEY);
     CHECK(near_rgb(ui_stub_led[note], 0, 0, 0));                                // Mod: None, dark

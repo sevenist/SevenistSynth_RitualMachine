@@ -18,6 +18,7 @@ extern char g_storage_buf[STORAGE_FILE_MAX];
 #define STORAGE_DIR_CONFIG  "system/config"          // settings files (keys.cfg ...)
 #define STORAGE_DIR_IMPORT  "import"                 // .wav / .mp3 put here become samples (app_import.c); they stay, listed in IMPORT_LIST_FILE
 #define STORAGE_DIR_PRESETS "presets"                // racks and patches
+#define STORAGE_DIR_SONGS   "system/songs"           // a folder a song after the first (app_songs.c); made with the first one
 #define IMPORT_FILE         STORAGE_DIR_CONFIG "/import.cfg"     // the files of import/ the user wants to keep for later (app_import.c)
 #define IMPORT_LIST_FILE    STORAGE_DIR_IMPORT "/converted.txt"  // the files of import/ already converted, and the sample of each (import_job.cpp)
 #define STORAGE_FOLDERS     {"system", STORAGE_DIR_SAMPLES, STORAGE_DIR_CONFIG, STORAGE_DIR_IMPORT, STORAGE_DIR_PRESETS}

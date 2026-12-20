@@ -53,9 +53,7 @@ TEST(fm_pages_the_sound_the_list_and_one_per_operator) {
 TEST(fm_menu_tabs_without_operator_and_envelope) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_ALGO) >= 0);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_OP) < 0);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_ENV) < 0);
+    CHECK(tab_index_of(&ui_app.rack, TAB_SOUND) >= 0);                      // the algorithm; the operators have their pages
     CHECK(tab_index_of(&ui_app.rack, TAB_MODS) >= 0);
 }
 
@@ -63,7 +61,7 @@ TEST(fm_tree_push_opens_the_operator_page) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
     ui_app.ui.in_rack = true;
-    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_FM_ALGO);          // (the SOUND tab now: ADR-044)
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_SOUND);
     ui_app.ui.row = 17;                                                     // Op
     ui_app.ui.fm_op = 0;
     ev_tap(CTL_JOY_RIGHT);                                                  // the selector: next operator
@@ -263,21 +261,4 @@ TEST(fm_row_learned_as_a_shift_target) {
     CHECK(m.kind == MACRO_FM && m.id == DX7_GLOBAL_OP && m.prm == DXG_FB);
     ui_app.ui.row = 4 + 1;                                                  // Patch: not a knob target
     CHECK(!synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
-}
-
-TEST(fm_jump_slot_to_an_operator_page) {
-    ui_fresh();
-    ui_set_type(SYNTH_FM);
-    op_page(4, 6);                                                          // OP5's Ratio
-    synth_ui_jump_save(&ui_app.ui, &ui_app.rack, 0);
-    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_SEQ);                    // elsewhere
-    synth_ui_rebuild_pages(&ui_app.ui, &ui_app.rack);
-    ev_idle(1);
-    synth_ui_handle(&ui_app.ui, &ui_app.params, &ui_app.seq, &ui_app.rack, UI_JUMP_1);
-    char t[24];
-    title_now(t, sizeof t);
-    CHECK(ui_app.ui.map_at == NAV_OP0 + 4 + 1 && !strcmp(t, "OP5"));      // its node page, on that row
-    CHECK_EQ(ui_app.ui.row, 6);
-    synth_ui_open_page(&ui_app.ui, &ui_app.rack, GLOBAL_PAGE, GP_FM_ENV_BASE + 2);   // a place saved before ADR-058: "OP3 ENV"
-    CHECK(ui_app.ui.map_at == NAV_OP0 + 2 + 1 && ui_app.ui.row == NODE_ENV_ROW);
 }

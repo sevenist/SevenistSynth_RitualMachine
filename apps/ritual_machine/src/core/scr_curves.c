@@ -89,16 +89,19 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
     if (x1 <= x0 + 4 || y1 <= y0 + 4) return;
     const int id = CURVE_USER_FIRST + k_of(c);
     int px = 0, py = 0;
+    ui_ink(g, ui_accent());
     for (int x = x0; x <= x1; x++) {
         const int yy = y1 - (int)(curve_eval(id, (float)(x - x0) / (float)(x1 - x0)) * (float)(y1 - y0) + 0.5f);
         if (x > x0) u8g2_DrawLine(g, px, py, x, yy);
         px = x; py = yy;
     }
+    ui_ink(g, UC_CURSOR);
     for (int i = 0; i < u->n; i++) {
         const int x = x0 + u->pt[i].x * (x1 - x0) / 100, y = y1 - u->pt[i].y * (y1 - y0) / 100;
         if (i == pt_of(c)) u8g2_DrawFrame(g, x - 2, y - 2, 5, 5);
         else               u8g2_DrawBox(g, x - 1, y - 1, 3, 3);
     }
+    ui_ink(g, UC_TEXT);
 }
 
 const screen_def_t scr_curves_screen = {elements, N_ELEMENTS, false, false, layout, NULL, NULL, draw_extra};

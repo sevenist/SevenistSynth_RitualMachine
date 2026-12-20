@@ -14,6 +14,7 @@ static bool sample_in_use(const app_t *app, int index, const char *name) {
     for (int i = 0; i < app->rack.count; i++)
         if (app->rack.slot[i].type == MOD_SAMPLER && (int)app->rack.slot[i].v[MP_SM_FILE] - 1 == index) return true;
     if (app->ui.smp_cur == index && !in_pads(app)) return true;
+    if (app->track.file[0] && !strcmp(app->track.file, name)) return true;
     if (app->ui.br_open == BROWSE_PAD && !strcmp(app->ui.br_pad.file, name)) return true;     // (Back puts that pad back)
     if (app->ui.br_open == BROWSE_SAMPLER && (int)app->ui.br_was[0] - 1 == index) return true;  // (... that sampler's File)
     if (app->render.stage && (!strcmp(app->render.name, name) || !strcmp(app->render.parent, name))) return true;
@@ -118,6 +119,16 @@ static void sampler_set(app_t *app, rack_slot_t *s, float file, float slice) {
     s->v[MP_SM_FILE] = file;
     s->v[MP_SM_SLICE] = slice;
     audio_set_params(&app->rack, &app->params);
+}
+
+bool app_sampler_take(app_t *app, int mod_id, const char *name) {
+    const int slot = rack_find(&app->rack, mod_id);
+    if (slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) return false;
+    const int index = app_sample_use(app, name, true);
+    if (index < 0 || !audio_sample_prepare(index)) { lib_full_popup(app); return false; }
+    sampler_set(app, &app->rack.slot[slot], (float)(index + 1), 0.0f);
+    app->dirty = true;
+    return true;
 }
 
 // A new file on a pad: the whole file, with its own loop points when it has some (user, 2026-10-10), the pad's other settings kept.

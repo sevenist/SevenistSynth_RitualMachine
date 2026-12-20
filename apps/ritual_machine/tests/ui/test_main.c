@@ -25,6 +25,7 @@ void ui_fresh(void) {
     ui_stub_library_reset();
     memset(&ui_app, 0, sizeof ui_app);
     app_init(&ui_app, &disp);
+    ui_app.sections = false;                // (the sections are HWV2's: test_sections.c turns them on)
     ev_idle(1);
 }
 
@@ -87,7 +88,21 @@ void ui_page_title(char *out, int n) {
 }
 
 // The list popup on screen: the joystick down to the option named `name`, then its push. False (nothing pushed) when it has none.
+// A pie: the joystick pointing at it, and behind More when the first page has not got it.
 bool ui_list_pick(const char *name) {
+    for (int page = 0; page < 2 && popup_pie_open(&ui_app.popup); page++) {
+        const popup_msg_t *m = &ui_app.popup.queue[0];
+        int more = -1;
+        for (int s = 0; s < PIE_SLOTS; s++) {
+            char t[POPUP_LABEL_LEN];
+            m->label(m->ctx, s, t, (int)sizeof t);
+            if (!strcmp(t, name)) { popup_point(&ui_app.popup, s); ev_tap(CTL_JOY_SW); return true; }
+            if (!strcmp(t, "More")) more = s;
+        }
+        if (page || more < 0) return false;
+        popup_point(&ui_app.popup, more);
+        ev_tap(CTL_JOY_SW);
+    }
     for (int k = 0; k < POPUP_CHOICES && popup_modal(&ui_app.popup); k++) {
         const popup_msg_t *m = &ui_app.popup.queue[0];
         char t[POPUP_LABEL_LEN];

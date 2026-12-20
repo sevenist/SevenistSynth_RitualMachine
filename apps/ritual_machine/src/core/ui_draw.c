@@ -159,6 +159,9 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
     if (ms && pg->params[i] == PRM_RESET) {
         label = "Reset";
         snprintf(val, (size_t)n, "All");
+    } else if (ms && pg->params[i] == PRM_EDIT) {
+        label = "Edit";
+        snprintf(val, (size_t)n, "%s", ms->v[MP_SM_FILE] > 0.5f && !rack_slot_is_track(ms) ? ">>" : "--");
     } else if (ms && (pg->params[i] == PRM_TGT || pg->params[i] == PRM_TPRM)) {
         const int ti = ms->tgt_id ? rack_target(rack, ms->tgt_id) : RACK_NONE;
         if (pg->params[i] == PRM_TGT) {
@@ -173,7 +176,10 @@ static const char *row_text(const synth_ui_t *ui, const synth_params_t *p, const
         label = rack_slot_mparam_label(ms, pg->params[i]);
         rack_mparam_format(ms, pg->params[i], val, n);
         if (pg->params[i] == rack_depth_index((module_type_t)ms->type)) rack_depth_format(rack, pg->slot, val, n);
-        if (ms->type == MOD_SAMPLER && pg->params[i] == MP_SM_FILE) file_label((int)ms->v[MP_SM_FILE] - 1, val, n);
+        if (ms->type == MOD_SAMPLER && pg->params[i] == MP_SM_FILE) {
+            if (rack_slot_is_track(ms)) snprintf(val, (size_t)n, "(song)");   // (the song says what it plays)
+            else file_label((int)ms->v[MP_SM_FILE] - 1, val, n);
+        }
     } else if (graph_is_fm(pg->graph)) {
         label = fm_row_text(ui, rack, pg, row, val, n);
     } else if (pg->graph == GRAPH_SEQ_PAT) {
@@ -202,7 +208,7 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
     if (pg.graph == GRAPH_SEQ) {                                          // the step under the cursor: each knob must move before it writes
         static const char *const name[SYNTH_UI_COL_KNOBS] = {"Note", "Len", "Vel", "Prob"};
         for (int k = 0; k < SYNTH_UI_COL_KNOBS; k++) {
-            snprintf(cell[k].label, sizeof cell[k].label, "%s", name[k]);
+            snprintf(cell[k].label, sizeof cell[k].label, "%s", ui->seq_classic && k == 1 ? "Acc" : ui->seq_classic && k == 2 ? "Sld" : name[k]);
             cell[k].state = (int8_t)(ui->seq_knob_live >> k & 1);
         }
         return;
@@ -214,8 +220,8 @@ void synth_ui_legend(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t 
 // modulators' amber, the curves' in the shapers' violet, the LEDs in the effects' blue, the presets in the output's red, the machine grey.
 static ui_colour_t tab_accent(tab_t t) {
     switch (t) {
-        case TAB_SOUND: case TAB_GENERAL: case TAB_SAMPLES: case TAB_FM_ALGO: case TAB_FM_OP: case TAB_FM_ENV: return UC_SRC;
-        case TAB_KEYS: case TAB_KEYBOARD: case TAB_MODS: case TAB_MACROS: case TAB_GMACROS: case TAB_JOY:                                      return UC_MOD;
+        case TAB_SOUND:                                                                                    return UC_SRC;
+        case TAB_KEYS: case TAB_FKEYS: case TAB_KEYBOARD: case TAB_MODS: case TAB_MACROS: case TAB_GMACROS: case TAB_JOY:                                      return UC_MOD;
         case TAB_CURVES:                                                                                   return UC_SHP;
         case TAB_LEDS:                                                                                     return UC_FX;
         case TAB_PRESET:                                                                                   return UC_OUT;
@@ -223,10 +229,107 @@ static ui_colour_t tab_accent(tab_t t) {
     }
 }
 
-void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
+/* ---------------- SEQ SETUP and PATTERNS on a tall screen (ADR-073) ---------------- */
+
+static gui_state_t row_state(const synth_ui_t *ui, int row) { return ui->row != row ? GUI_PLAIN : ui->latched ? GUI_LATCHED : GUI_FOCUSED; }
+
+// Under SEQ SETUP's rows: the steps of the first page, eight a row, the beats' first in the full colour; swing: every second one starts late.
+static void draw_seq_cfg_steps(u8g2_t *g, gui_rect_t area, const seq_t *q) {
+    const int n = seq_pass_steps(q) < SEQ_PAGE ? seq_pass_steps(q) : SEQ_PAGE, rows = (n + 7) / 8, w = area.w / 8;
+    const int room = (area.h - 9) / (rows ? rows : 1), h = room > 16 ? 13 : room - 3;
+    if (!rows || h < 4) return;
+    for (int s = 0; s < n; s++) {
+        const int late = (s & 1) ? (w - 2) * q->swing / 200 : 0, x = area.x + s % 8 * w + 1 + late, y = area.y + s / 8 * (h + 3);
+        if (ui_colour(g)) ui_fill(g, x, y, w - 2 - late, h, s % 4 == 0 ? seq_accent(q) : ui_dim(seq_accent(q)));
+        else if (s % 4 == 0) u8g2_DrawBox(g, x, y, w - 2 - late, h);
+        else u8g2_DrawFrame(g, x, y, w - 2 - late, h);
+    }
+    const int count = q->how.mode == SEQ_MODE_EUCLID ? seq_euclid_hits(&q->how, q->steps) : q->steps;
+    char t[24];
+    snprintf(t, sizeof t, "%d %s", count, q->how.mode == SEQ_MODE_EUCLID ? "hits" : q->how.mode == SEQ_MODE_TREE ? "nodes"
+                                          : q->how.mode == SEQ_MODE_BOUNCE ? "walls" : "steps");
+    uw_text(g, area.x + 3, area.y + rows * (h + 3) + 7, t, UC_UTL);
+}
+
+// SEQ SETUP: the type across the top, the settings two by two (in reading order: up / down still steps through them), a last odd one
+// across, the steps under them.
+static void draw_seq_setup(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const synth_params_t *p, const seq_t *q,
+                           const rack_t *rack, const page_t *pg) {
+    char val[24];
+    int y = area.y + 1;
+    for (int i = 0; i < pg->count; i++) {
+        const bool pair = i > 0 && !((i & 1) && i == pg->count - 1), right = pair && !(i & 1);
+        const gui_rect_t r = gui_rect(area.x + (right ? area.w / 2 + 1 : 0), y, pair ? area.w / 2 - 1 : area.w, UI_ROW_H);
+        const char *label = row_text(ui, p, q, rack, pg, i + 1, val, sizeof val);
+        uw_field(g, st, r, label, val, ui_accent(), row_state(ui, i + 1), false);
+        if (!pair || right) y += UI_ROW_H + (i == 0 ? 2 : 0);
+    }
+    draw_seq_cfg_steps(g, gui_rect(area.x, y + 6, area.w, area.y + area.h - y - 6), q);
+}
+
+// PATTERNS: does pattern k hold anything (its notes, or a type of its own)? The one that plays is in q.
+static bool seq_pattern_used(const seq_bank_t *b, const seq_t *q, int k) {
+    if (k != b->cur && !b->pat) return false;
+    const seq_step_t *step = k == b->cur ? q->step : b->pat[k].step;
+    if ((k == b->cur ? q->how.mode : b->pat[k].how.mode) != SEQ_MODE_LIST) return true;
+    for (int i = 0; i < SEQ_MAX_STEPS; i++)
+        for (int v = 0; v < SEQ_CHORD; v++) if (step[i].note[v]) return true;
+    return false;
+}
+
+// One numbered box of PATTERNS: a pattern of the grid, an entry of the chain. fill / ink: in colour; `solid`: how a one-colour screen
+// shows it; frame: UC_BG = none.
+static void seq_box(u8g2_t *g, gui_rect_t r, int number, bool solid, ui_colour_t fill, ui_colour_t ink, ui_colour_t frame) {
+    char t[4];
+    snprintf(t, sizeof t, "%d", number);
+    const int x = r.x + (r.w - u8g2_GetStrWidth(g, t)) / 2, base = r.y + (r.h + u8g2_GetAscent(g)) / 2;
+    if (ui_colour(g)) {
+        if (fill != UC_BG) ui_fill(g, r.x, r.y, r.w, r.h, fill);
+        if (frame != UC_BG) { ui_ink(g, frame); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); }
+        uw_text(g, x, base, t, ink);
+        return;
+    }
+    if (solid) { u8g2_DrawBox(g, r.x, r.y, r.w, r.h); u8g2_SetDrawColor(g, 0); }
+    else if (frame != UC_BG) u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
+    uw_text(g, x, base, t, solid ? UC_BG : UC_TEXT);
+    u8g2_SetDrawColor(g, 1);
+}
+
+// The patterns in two rows of four (the one in hand filled, those with notes dim, a queued one framed), the page's rows, the chain (the
+// entry that plays filled, the one the Slot row shows framed).
+static void draw_seq_patterns(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const synth_ui_t *ui, const synth_params_t *p, const seq_t *q, const rack_t *rack,
+                              const page_t *pg) {
+    const seq_bank_t *b = ui->bank;
+    const ui_colour_t accent = seq_accent(q);
+    const int chain_rows = b ? (b->chain_len + 7) / 8 : 0, spare = area.h - pg->count * UI_ROW_H - chain_rows * 11 - 4;
+    const int ch = spare / 2 > 22 ? 22 : spare / 2 < 9 ? 9 : spare / 2, cw = area.w / 4;
+    for (int k = 0; b && k < SEQ_PATTERNS; k++) {
+        const gui_rect_t r = gui_rect(area.x + k % 4 * cw + 1, area.y + k / 4 * ch + 1, cw - 2, ch - 2);
+        const bool cur = k == b->cur, used = seq_pattern_used(b, q, k);
+        seq_box(g, r, k + 1, cur, cur ? accent : used ? ui_dim(accent) : UC_BG, cur ? UC_BG : used ? UC_TEXT : UC_DIM,
+                cur ? UC_CURSOR : k == b->next ? accent : used ? UC_BG : UC_DIM);
+    }
+    const int y = area.y + 2 * ch + 2;
+    char val[24];
+    for (int i = 0; i < pg->count; i++) {
+        const char *label = row_text(ui, p, q, rack, pg, i + 1, val, sizeof val);
+        uw_field(g, st, gui_rect(area.x, y + i * UI_ROW_H, area.w, UI_ROW_H), label, val, ui_accent(), row_state(ui, i + 1), false);
+    }
+    for (int i = 0; b && i < b->chain_len && i < SEQ_CHAIN_MAX; i++) {
+        const gui_rect_t r = gui_rect(area.x + i % 8 * (area.w / 8), y + pg->count * UI_ROW_H + 2 + i / 8 * 11, area.w / 8 - 1, 10);
+        if (r.y + r.h > area.y + area.h) break;
+        const bool playing = b->chain_on && i == b->chain_pos;
+        seq_box(g, r, b->chain[i] + 1, playing, playing ? accent : UC_TILE, playing ? UC_BG : UC_TEXT, i == ui->seq_chain_cur ? UC_CURSOR : UC_BG);
+    }
+}
+
+static void draw_screen(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
     gui_style_t style;
     const int content_h = u8g2_GetDisplayHeight(g) - (ui_legend_shown(ui, rack, false) ? ui_legend_h(g) : 0);   // the knob legend's zone: the app draws it
     gui_style_init(&style, u8g2_GetDisplayWidth(g), content_h);
+    style.ink = ui_style_ink;                                               // (the pies drawn by a screen)
+    const int tabs = ui_tabs_h(ui);                                         // (the sections' tabs: everything below them)
+    style.graph.y += tabs; style.graph.h -= tabs;
     const gui_style_t *st = &style;
     page_t pg;
     char val[24];
@@ -236,6 +339,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
 
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), content_h), st->margin);
+    gui_take_top(&screen, tabs);
     int row_h = gui_row_h(g, st);
     if (ui->in_rack) {                                                     // a screen with no top bar (the RACK tab): the battery and the marks in the corner
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
@@ -243,7 +347,7 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
             const ui_ctx_t ctx = {(synth_ui_t *)ui, (rack_t *)rack, 0, (synth_params_t *)p, (seq_t *)seq};   // drawing only reads
             ui_accent_set(tab_accent(tab_kind(rack, ui->menu_tab)));
             screen_draw(s, g, st, &ctx, screen);
-            ui_marks_draw(g, ui);
+            ui_marks_draw(g, ui, tabs && s != &scr_map_screen ? (GUI_BAR_H - 1 - UI_MARKS_H) / 2 : 0);   // (a title: mid-way in it)
             return;
         }
     }
@@ -265,8 +369,9 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     ui_ink(g, UC_TEXT);
     if (title_focus) { u8g2_DrawBox(g, header.x, header.y, header.w, header.h); u8g2_SetDrawColor(g, 0); }
     const uint8_t was = panel ? seq_header_begin(g, header) : 0;
-    const int badge = ui_view_badge(g, header.x, header.y, header.h, view, ui->row == 0 && ui->view_sel);
-    if (panel && !ui->view_sel) seq_header_badge(g, header, badge, view, ui_accent());
+    const int badge = ui->hdr_sec ? ui_section_badge(g, header.x, header.y, header.h, ui, title_focus)
+                                  : ui_view_badge(g, header.x, header.y, header.h, view, ui->row == 0 && ui->view_sel);
+    if (panel && !ui->view_sel && !ui->hdr_sec) seq_header_badge(g, header, badge, view, ui_accent());
     int first;
     const int n_pages = synth_ui_view_pages(ui, rack, view, &first);
     int x = header.x + badge + 2;
@@ -299,7 +404,10 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
         return;
     }
 
-    // SEQ SETUP, PATTERNS: the rows on the left, the picture on the right
+    // SEQ SETUP, PATTERNS: a tall screen has its own (rows of the full width, ADR-073); a short one the rows on the left, the picture on
+    // the right
+    if (ui_tall(g) && pg.graph == GRAPH_SEQ_CFG) { draw_seq_setup(g, st, screen, ui, p, seq, rack, &pg); return; }
+    if (ui_tall(g) && pg.graph == GRAPH_SEQ_PAT) { draw_seq_patterns(g, st, screen, ui, p, seq, rack, &pg); return; }
     const gui_rect_t list = gui_take_left(&screen, st->list_w), box = gui_rect(st->graph.x, st->graph.y, st->graph.w, st->graph.h);
     gui_rect_t row = gui_rect(list.x, list.y + st->list_top, list.w - 1, row_h);
     for (int i = 0; i < pg.count; i++) {
@@ -314,6 +422,11 @@ void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *s
     ui_ink(g, ui_accent());
     ui_page_picture(g, st, box, ui, p, seq, rack, &pg);
     ui_ink(g, UC_TEXT);
+}
+
+void synth_ui_draw(const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq, const rack_t *rack, u8g2_t *g) {
+    draw_screen(ui, p, seq, rack, g);
+    ui_tabs_draw(g, ui);                                                   // (last: over whatever a screen drew up there)
 }
 
 void ui_page_picture(u8g2_t *g, const gui_style_t *st, gui_rect_t box, const synth_ui_t *ui, const synth_params_t *p, const seq_t *seq,

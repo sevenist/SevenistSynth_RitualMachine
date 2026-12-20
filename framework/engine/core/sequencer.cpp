@@ -56,7 +56,9 @@ void StepSeq::pass_start(uint64_t t) {
     rec_to_ = slot_time(slot_ + static_cast<uint32_t>(pass_slots()));
 }
 
-void StepSeq::setup(const SeqSetup &s) {
+void StepSeq::setup(const SeqSetup &from) {
+    SeqSetup s = from;
+    if (s.mode == SEQ_MODE_CLASSIC) { s.mode = SEQ_MODE_LIST; s.dir = SEQ_FORWARD; }     // (its slides are the steps' own)
     if (s.queue == SEQ_UNQUEUE) { queued_ = false; return; }
     if (s.queue == SEQ_QUEUE) { next_set_ = s; queued_ = true; return; }
     if (!s.run) halt_ = false;                          // (the application saw the run end)
@@ -290,9 +292,9 @@ void Sequencer::chunk(const SeqChunk &c) {
 
 void Sequencer::take() { for (int i = 0; i < kSeqSteps; i++) step_[i] = next_step_[i]; }
 
-void Sequencer::emit(bool on, int note, int vel) {
+void Sequencer::emit(bool on, int note, int vel, bool slid) {
     if (n_ >= max_) return;
-    out_[n_++] = SeqEvent{static_cast<uint8_t>(on ? 1 : 0), static_cast<uint8_t>(note), static_cast<uint8_t>(vel)};
+    out_[n_++] = SeqEvent{static_cast<uint8_t>(on ? 1 : 0), static_cast<uint8_t>(note), static_cast<uint8_t>(vel), static_cast<uint8_t>(slid ? 1 : 0)};
 }
 
 void Sequencer::stop_all() {
@@ -301,10 +303,11 @@ void Sequencer::stop_all() {
         h = Held{};
     }
     for (Ratchet &r : rt_) r = Ratchet{};
+    slid_ = false;
 }
 
 // One hit of a step: its notes start, each held until off_at.
-void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
+void Sequencer::hit(const SeqStep &s, uint64_t off_at, bool slid) {
     for (int k = 0; k < kSeqChord; k++) {
         if (!s.note[k]) continue;
         bool twice = false;
@@ -312,6 +315,12 @@ void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
         if (twice) continue;
         int note = s.note[k] + set_.transpose;
         note = note < 1 ? 1 : (note > 127 ? 127 : note);
+        if (slid) {                                                     // the same pitch slid into: it goes on, one long note
+            bool tied = false;
+            for (int i = 0; i < kSeqHeld && !tied; i++)
+                if (held_[i].note == note) { held_[i].off_at = off_at; tied = true; }
+            if (tied) continue;
+        }
         int slot = -1, first_off = 0;
         for (int i = 0; i < kSeqHeld; i++) {
             if (held_[i].note == note) { emit(false, note, 0); held_[i].note = 0; }      // the same pitch is retriggered
@@ -322,12 +331,14 @@ void Sequencer::hit(const SeqStep &s, uint64_t off_at) {
         held_[slot].note = static_cast<uint8_t>(note);
         held_[slot].off_at = off_at;
         const int vel = s.vel < 1 ? 1 : (s.vel > 127 ? 127 : s.vel);
-        emit(true, note, vel);
+        emit(true, note, vel, slid);
     }
 }
 
 void Sequencer::play(uint64_t t, uint32_t slot) {
     const SeqStep &s = step_[cur_];
+    const bool from = slid_;                                             // the step before slid: true only if this one plays
+    slid_ = false;
     bool any = false;
     for (int k = 0; k < kSeqChord; k++) any |= s.note[k] != 0;
     if (!any) return;
@@ -336,10 +347,15 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     const int len = s.len < 1 ? 1 : (s.len > kSeqSteps ? kSeqSteps : s.len);
     const uint64_t gate = len == 1 && s.gate < 4 ? s.gate : 0;
     const uint64_t end = gate ? t + (next_at_ - t) * gate / 4 : slot_time(slot + static_cast<uint32_t>(len));
-    const int r = s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
+    if (s.slide) {                                                       // held until just after the next step starts
+        slid_ = true;
+        hit(s, slot_time(slot + 1) + 1, from);
+        return;
+    }
+    const int r = from || s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
     Ratchet *rt = nullptr;
     for (Ratchet &x : rt_) if (!x.left) { rt = &x; break; }
-    if (r == 1 || !rt) { hit(s, end); return; }
+    if (r == 1 || !rt) { hit(s, end, from); return; }
     rt->sub = (next_at_ - t) / static_cast<uint64_t>(r);
     rt->left = r - 1;
     rt->step = cur_;
@@ -389,6 +405,7 @@ void PadSequencer::clear() {
     for (PadHit &h : hit_) h = PadHit{};
     for (PadHit &h : next_hit_) h = PadHit{};
     n_hits_ = n_next_ = 0;
+    mutes_ = next_mutes_ = said_ = 0;
     for (Held &h : held_) h = Held{};
     for (Ratchet &r : rt_) r = Ratchet{};
 }
@@ -397,16 +414,27 @@ void PadSequencer::chunk(const PadHitChunk &c) {
     PadHit *to = c.queue ? next_hit_ : hit_;
     for (int i = 0; i < c.count && i < kPadSeqChunk && c.first + i < kPadSeqHits; i++) to[c.first + i] = c.hit[i];
     (c.queue ? n_next_ : n_hits_) = c.total < kPadSeqHits ? c.total : kPadSeqHits;
+    (c.queue ? next_mutes_ : mutes_) = c.mutes;
 }
 
 void PadSequencer::take() {
     for (int i = 0; i < n_next_; i++) hit_[i] = next_hit_[i];
     n_hits_ = n_next_;
+    mutes_ = next_mutes_;
+    say_mutes(mutes_);                  // (before the taken pattern's first hits)
 }
 
-void PadSequencer::emit(int pad, int level, bool release) {
+void PadSequencer::emit(int pad, int level, bool release, int pitch) {
     if (n_ >= max_) return;
-    out_[n_++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(level), static_cast<uint8_t>(release ? 1 : 0)};
+    out_[n_++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(level), static_cast<uint8_t>(release ? PADSEQ_RELEASE : PADSEQ_PUSH),
+                             static_cast<int8_t>(pitch)};
+}
+
+void PadSequencer::say_mutes(uint64_t mask) {
+    if (mask == said_ || n_ + 8 > max_) return;
+    for (int b = 0; b < 8; b++)
+        out_[n_++] = PadSeqEvent{static_cast<uint8_t>(b), static_cast<uint8_t>(mask >> (8 * b)), PADSEQ_MUTES, 0};
+    said_ = mask;
 }
 
 void PadSequencer::stop_all() {
@@ -436,7 +464,7 @@ void PadSequencer::play(uint64_t t, uint32_t slot) {
         const PadHit &h = hit_[i];
         if (static_cast<int>(h.step) != cur_) continue;
         if (h.prob < 10 && rnd() % 10u >= h.prob) continue;
-        emit(static_cast<int>(h.pad), static_cast<int>(h.level), false);
+        emit(static_cast<int>(h.pad), static_cast<int>(h.level), false, h.pitch);
         hold(static_cast<int>(h.pad), slot_time(slot + h.len + 1u));
         if (!h.ratchet) continue;
         for (Ratchet &r : rt_) {                            // its further hits inside the step (no free place: it plays once)
@@ -444,6 +472,7 @@ void PadSequencer::play(uint64_t t, uint32_t slot) {
             r.left = static_cast<uint8_t>(h.ratchet);
             r.pad = static_cast<uint8_t>(h.pad);
             r.level = static_cast<uint8_t>(h.level);
+            r.pitch = h.pitch;
             r.sub = (next_at_ - t) / (h.ratchet + 1u);
             r.at = t + r.sub;
             break;
@@ -469,13 +498,14 @@ void PadSequencer::fire() {
         return;
     }
     if (r < 0) return;
-    emit(rt_[r].pad, rt_[r].level, false);
+    emit(rt_[r].pad, rt_[r].level, false, rt_[r].pitch);
     rt_[r].left--;
     rt_[r].at += rt_[r].sub;
 }
 
 int PadSequencer::advance(const Transport &tr, int frames, PadSeqEvent *out, int max) {
     out_ = out; n_ = 0; max_ = max;
+    say_mutes(tr.running && set_.run ? mutes_ : 0);
     run(tr, frames);
     return n_;
 }

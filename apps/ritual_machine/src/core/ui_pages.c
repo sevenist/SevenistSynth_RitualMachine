@@ -44,7 +44,7 @@ static const mpage_def_t rs_pages[] = {{"%d RES", GRAPH_COMB, 5, {MP_RS_TUNE, MP
 static const mpage_def_t sm_pages[] = {
     {"%d SMP",       GRAPH_SAMPLE, 4, {MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE}},
     {"%d SMP LOOP",  GRAPH_SAMPLE, 4, {MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK}},
-    {"%d SMP SLICE", GRAPH_SAMPLE, 2, {MP_SM_SLICE, MP_SM_SMODE}},
+    {"%d SMP SLICE", GRAPH_SAMPLE, 4, {MP_SM_SLICE, MP_SM_SMODE, PRM_EDIT, MP_SM_PLAY}},   // Edit: the EDIT page on the file
 };
 // Sum and FX modules (ADR-040): one page each; Spectral's last three rows sit behind its cog (mod_hidden)
 static const mpage_def_t tr_pages[] = {{"%d TREM",     GRAPH_FX, 4, {MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE}}};
@@ -118,8 +118,7 @@ int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? 
 static bool type_has_cog(int type) { return type != MOD_MSEQ && type != MOD_EG; }
 
 typedef struct { const char *title; graph_t graph; int count; int params[6]; } gpage_def_t;
-enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_AMP_CRV, GP_STR_OSC, GP_STR_TONE, GP_STR_LP, GP_STR_FILTER, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT, GP_FM_OPS };   // (saved in jump slots: append only.
-                                    // Gone, their numbers kept: AMP_CRV, STR_TONE (its values are on STRINGS), STR_FILTER)
+enum { GP_AMP_ENV, GP_SEQ, GP_SEQ_CFG, GP_FM, GP_STR_OSC, GP_STR_LP, GP_SEQ_PAT, GP_STR_MULTI, GP_INPUT, GP_FM_OPS };
 const int ui_def_fm_ops = GP_FM_OPS;
 static const gpage_def_t global_pages[] = {
     [GP_AMP_ENV] = {"ENVELOPE",  GRAPH_AMP_ENV, 4, {P_AMP_A, P_AMP_D, P_AMP_S, P_AMP_R}},   // Strings' (its box's: ADR-059)
@@ -147,14 +146,11 @@ void synth_ui_rebuild_pages(synth_ui_t *ui, const rack_t *rack) {
     ui->page_count = n;
     if (ui->page >= n) ui->page = n - 1;
     if (ui->page < 0) ui->page = 0;
-    synth_ui_jump_resolve(ui, rack);
     synth_ui_macros_prune(ui, rack);            // a macro's destination whose module was deleted is dropped
 }
 
 // The node whose pages hold the synth's page `def` (the voice's, one of its boxes'), or -1; and where it is in a node's list (0: not there).
 static int node_of_global(const rack_t *rack, int def) {
-    if (def >= GP_FM_ENV_BASE && def < GP_FM_ENV_BASE + DX7_OPS) def -= DX7_OPS;   // (an operator's envelope's old page: the operator's)
-    if (def == GP_STR_TONE) def = GP_STR_OSC;
     for (int node = NAV_VOICE; node < NAV_OP0 + NAV_OPS; node++) {
         int defs[UI_NODE_PAGES];
         const int n = synth_ui_node_has_page(rack, node) ? ui_node_page_list(rack, node, defs) : 0;
@@ -167,61 +163,6 @@ static int page_in_list(const rack_t *rack, int node, int def) {
     const int n = ui_node_page_list(rack, node, defs);
     for (int i = 0; i < n; i++) if (defs[i] == def) return i;
     return 0;
-}
-
-/* ---------------- jump slots: saved by identity, resolved once per page rebuild ---------------- */
-
-void synth_ui_jump_save(synth_ui_t *ui, const rack_t *rack, int k) {
-    jump_slot_t *j = &ui->jump[k];
-    memset(j, 0, sizeof *j);
-    j->valid = true;
-    j->row = (uint8_t)(ui->row < 0 ? 0 : ui->row);
-    const int node = ui->map_at - 1;
-    if (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && synth_ui_node_has_page(rack, node)) {   // a node's page: the page on show
-        int defs[UI_NODE_PAGES];
-        const int n = ui_node_page_list(rack, node, defs);
-        j->def = (uint8_t)(ui->map_set ? UI_PAGE_SET : n > 0 ? defs[ui->map_mpage < n ? ui->map_mpage : 0] : 0);
-        if (node < RACK_MAX) { j->mod_id = rack->slot[node].id; j->mod_type = rack->slot[node].type; }
-        j->node = (int8_t)node;
-        return;
-    }
-    j->node = -1;
-    if (ui->in_rack) {
-        j->in_rack = true;
-        j->tab = (uint8_t)tab_kind(rack, ui->menu_tab);
-        j->at = (int16_t)ui->menu_tab;
-        return;
-    }
-    j->def = ui->pg_def[ui->page];
-    j->at = (int16_t)ui->page;
-}
-
-// One pass over the pages per slot (at most SYNTH_UI_MAX_PAGES bytes), only when the pages were rebuilt; a key press then reads `at`.
-void synth_ui_jump_resolve(synth_ui_t *ui, const rack_t *rack) {
-    for (int k = 0; k < SYNTH_UI_JUMP_SLOTS; k++) {
-        jump_slot_t *j = &ui->jump[k];
-        if (!j->valid) continue;
-        j->node = -1;
-        if (j->in_rack) { j->at = (int16_t)tab_index_of(rack, (tab_t)j->tab); continue; }
-        j->at = -1;
-        if (j->mod_id) {                                              // a module's node page
-            const int s = rack_find(rack, j->mod_id);
-            if (s == RACK_NONE || rack->slot[s].type != j->mod_type) { j->valid = false; continue; }   // the module is gone: the slot is free again
-            j->node = (int8_t)s;
-            continue;
-        }
-        j->node = (int8_t)node_of_global(rack, j->def);               // the AMP's or the voice's page (not in this synth type: the slot waits)
-        if (j->node >= 0) continue;
-        for (int p = 0; p < ui->page_count; p++) if (ui->pg_def[p] == j->def) { j->at = (int16_t)p; break; }   // a SEQ view page
-    }
-}
-
-bool synth_ui_jump_ready(const synth_ui_t *ui, const rack_t *rack, int k) {
-    const jump_slot_t *j = &ui->jump[k];
-    if (!j->valid) return false;
-    if (j->in_rack) return tab_index_of(rack, (tab_t)j->tab) >= 0;             // the tab list follows the synth type at once, so it is looked up here
-    if (j->node >= 0) return synth_ui_node_has_page(rack, j->node);
-    return j->at >= 0 && j->at < ui->page_count;
 }
 
 static void global_page(int def, page_t *out) {
@@ -297,9 +238,9 @@ void ui_node_page(const rack_t *rack, int node, int def, page_t *out) {
 
 void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->page = 0; ui->row = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_open = SEQ_WALK; ui->seq_item = 0; ui->seq_tool = 0; ui->seq_scope = 0; ui->seq_msg[0] = 0; ui->seq_knob_key = 0; ui->seq_rec = false; ui->seq_erase = false; ui->seq_audio = false; ui->seq_follow = false; ui->seq_touch = 0; ui->seq_chain_cur = 0; ui->bank = NULL; ui->pattern = NULL;
-    ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_type = MOD_FILTER; ui->mod_type = MOD_LFO;
+    ui->rack_scroll = 0; ui->rack_type = MOD_FILTER; ui->mod_type = MOD_LFO;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M; ui->rack_menu = false;
-    ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_set = false; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0;
+    ui->map_at = 0; ui->map_page = 0; ui->map_mpage = 0; ui->map_mpage_id = 0; ui->map_set = false; ui->map_pick = false; ui->pick_param = 0; ui->map_menu = 0; ui->map_view = 0; ui->map_slot = 0;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
     ui->rack_dirty = false; ui->rebuild = false; ui->engine_req = 0; ui->seq_link = 0; ui->seq_link_req = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0; ui->fm_lat = 0; ui->fm_from_list = false;
     ui->view_sel = ui->cog_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->import_req = false; ui->import_new = ui->import_at = ui->import_n = 0; ui->reset_id = 0; ui->map_row = 0;
@@ -312,7 +253,9 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     memset(ui->joy, 0, sizeof ui->joy); memset(ui->joy_prev, 0, sizeof ui->joy_prev);
     ui->joy_fresh = -1; ui->joy_next = 0; ui->joy_xy = false; ui->joy_tab = 0;
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_centre[a] = 0.5f; ui->joy_wrote[a] = 0.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
-    for (int i = 0; i < SYNTH_UI_JUMP_SLOTS; i++) ui->jump[i].valid = false;
+    memset(&ui->qp_sound, 0, sizeof ui->qp_sound); memset(&ui->qp_kit, 0, sizeof ui->qp_kit);
+    ui->qp_open = 0; ui->qp_sec = ui->qp_sel = ui->qp_pad = 0; ui->qp_latched = false;
+    ui->secmap = NULL; ui->fk_scope = 0; ui->fk_edited = false; ui->hdr_keys = LAY_PLAY;
     memset(ui->macro, 0, sizeof ui->macro);     // the rebuild below prunes the macros: none yet (macros_default sets them after it)
     synth_ui_rebuild_pages(ui, rack);
     macros_default(ui, rack);
@@ -323,7 +266,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
 }
 
 void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
-    ui->page = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_knob_key = 0; ui->rack_cur = 0; ui->rack_scroll = 0; ui->rack_menu = false; ui->map_at = 0; ui->map_menu = 0; ui->map_pick = false;
+    ui->page = 0; ui->cursor = 0; ui->seq_voice = 0; ui->seq_knob_key = 0; ui->rack_scroll = 0; ui->rack_menu = false; ui->map_at = 0; ui->map_menu = 0; ui->map_pick = false;
     ui->map_act = 0; ui->map_src = 0;
     ui->rack_row = synth_type_is_rack(rack->cfg.type) ? 0 : ROW_M;
     for (int l = 0; l < RACK_ROWS; l++) ui->rack_col[l] = 0;
@@ -340,8 +283,8 @@ void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
 void synth_ui_sound_new(synth_ui_t *ui, const rack_t *rack) {
     memset(ui->joy, 0, sizeof ui->joy);
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
-    memset(ui->jump, 0, sizeof ui->jump);                          // (the jump slots are the sound's: nowhere yet)
     ui->seq_link = 0;
+    memset(&ui->qp_sound, 0, sizeof ui->qp_sound);
     synth_ui_sound_loaded(ui, rack);
     macros_default(ui, rack);
 }
@@ -400,23 +343,26 @@ bool synth_ui_scope_tick(synth_ui_t *ui, const rack_t *rack, bool shown, uint32_
  * the rack's sample (Modular) or the DX7 patch's algorithm (FM): ADR-044); PERFORM: MACROS, JOY; PRESETS; SETUP: KEYBOARD (the scale and the orientation),
  * KEYS, MODIFIERS, GLOBAL (the macros M13..M16), LEDS, CURVES, MACHINE (Out, Spk, Knob, Storage). */
 
-#define TABS 12
+#define TABS 13                  // the last one, F KEYS, only with sections (ADR-066)
 
 static const tab_t tab_order[TABS] = {TAB_RACK, TAB_SOUND, TAB_MACROS, TAB_JOY, TAB_PRESET,
-                                       TAB_KEYBOARD, TAB_KEYS, TAB_MODS, TAB_GMACROS, TAB_LEDS, TAB_CURVES, TAB_MACHINE};
+                                       TAB_KEYBOARD, TAB_KEYS, TAB_MODS, TAB_GMACROS, TAB_LEDS, TAB_CURVES, TAB_MACHINE, TAB_FKEYS};
 static const struct { uint8_t first, n; } view_tabs[VIEW_COUNT] = {
-    [VIEW_RACK] = {0, 2}, [VIEW_PERFORM] = {2, 2}, [VIEW_PRESETS] = {4, 1}, [VIEW_SETUP] = {5, 7},
+    [VIEW_RACK] = {0, 2}, [VIEW_PERFORM] = {2, 2}, [VIEW_PRESETS] = {4, 1}, [VIEW_SETUP] = {5, 8},
 };
+static bool s_fkeys;
 
-int tab_count(const rack_t *r) { (void)r; return TABS; }
+void ui_tabs_fkeys(bool on) { s_fkeys = on; }
+
+int tab_count(const rack_t *r) { (void)r; return s_fkeys ? TABS : TABS - 1; }
 
 tab_t tab_kind(const rack_t *r, int idx) {
-    (void)r;
-    return tab_order[(idx % TABS + TABS) % TABS];
+    const int n = tab_count(r);
+    return tab_order[(idx % n + n) % n];
 }
 
 const char *tab_name(tab_t t) {
-    static const char *const n[] = {"RACK", "GENERAL", "ALGORITHM", "OPERATOR", "ENVELOPE", "FX RACK", "SAMPLES", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "PRESETS", "SOUND", "MACHINE", "MAP", "GLOBAL", "KEYBOARD"};
+    static const char *const n[] = {"RACK", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "PRESETS", "SOUND", "MACHINE", "GLOBAL", "KEYBOARD", "F KEYS"};
     return n[t];
 }
 
@@ -433,9 +379,8 @@ const char *synth_ui_view_abbr(view_t v) {
 }
 
 view_t synth_ui_view(const synth_ui_t *ui, const rack_t *rack) {
-    (void)rack;
     if (!ui->in_rack) return VIEW_SEQ;
-    const int t = (ui->menu_tab % TABS + TABS) % TABS;
+    const int n = tab_count(rack), t = (ui->menu_tab % n + n) % n;
     for (int v = VIEW_RACK; v < VIEW_COUNT; v++) if (t >= view_tabs[v].first && t < view_tabs[v].first + view_tabs[v].n) return (view_t)v;
     return VIEW_RACK;
 }
@@ -453,7 +398,7 @@ int synth_ui_view_pages(const synth_ui_t *ui, const rack_t *rack, view_t v, int 
         default:
             if (v < 0 || v >= VIEW_COUNT) return 0;
             *first = view_tabs[v].first;
-            return view_tabs[v].n;
+            return view_tabs[v].n - (v == VIEW_SETUP && !s_fkeys);
     }
 }
 
@@ -496,7 +441,6 @@ bool synth_ui_open_node(synth_ui_t *ui, const rack_t *rack, int node, int def) {
     ui->map_set = false; ui->fm_from_list = false;
     ui->map_mpage_id = node >= RACK_MAX ? synth_ui_own_key(node) : rack->slot[node].id;
     ui->row = scr_node_first_row(ui, rack, node);                 // its first value row (VOICES: the voice's first)
-    if (node >= NAV_OP0 && def >= GP_FM_ENV_BASE) ui->row = NODE_ENV_ROW;   // (an old jump slot: the operator's envelope)
     ui->latched = false; ui->view_sel = ui->cog_sel = false; ui->seq_knob_key = 0;
     ui_view_note(ui, rack);
     return true;
@@ -610,7 +554,7 @@ static const tab_t go_tab[SYNTH_GO_COUNT] = {
     [SYNTH_GO_SEQ] = NOT_A_TAB, [SYNTH_GO_MACROS] = TAB_MACROS, [SYNTH_GO_KEYS] = TAB_KEYS, [SYNTH_GO_LEDS] = TAB_LEDS,
     [SYNTH_GO_MODS] = TAB_MODS, [SYNTH_GO_JOY] = TAB_JOY, [SYNTH_GO_CURVES] = TAB_CURVES,
     [SYNTH_GO_SEQ_SETUP] = NOT_A_TAB, [SYNTH_GO_PATTERNS] = NOT_A_TAB, [SYNTH_GO_MACHINE] = TAB_MACHINE, [SYNTH_GO_GMACROS] = TAB_GMACROS,
-    [SYNTH_GO_KEYBOARD] = TAB_KEYBOARD,
+    [SYNTH_GO_KEYBOARD] = TAB_KEYBOARD, [SYNTH_GO_FKEYS] = TAB_FKEYS,
 };
 
 bool synth_ui_go(synth_ui_t *ui, const rack_t *rack, synth_go_t where) {
@@ -666,6 +610,7 @@ synth_go_t synth_ui_where(const synth_ui_t *ui, const rack_t *rack) {
     return SYNTH_GO_MAIN;
 }
 
+bool synth_ui_on_fkeys_tab(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_FKEYS; }
 bool synth_ui_on_keys_tab(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_KEYS; }
 bool synth_ui_on_mods_tab(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_MODS; }
 bool synth_ui_on_curves_tab(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_CURVES; }
@@ -674,7 +619,6 @@ bool synth_ui_on_leds_tab(const synth_ui_t *ui, const rack_t *rack) { return ui-
 int tab_rows(tab_t t) { return screen_for_tab(t)->n; }      // every tab is a declarative screen: its rows are its elements
 
 int tab_index_of(const rack_t *r, tab_t t) {
-    if (t == TAB_GENERAL || t == TAB_SAMPLES || t == TAB_FM_ALGO) t = TAB_SOUND;     // (a jump slot saved before ADR-044)
     for (int i = 0; i < tab_count(r); i++) if (tab_kind(r, i) == t) return i;
     return -1;
 }

@@ -14,6 +14,9 @@
 #include "core/patch.h"
 #include "core/nav_force.h"
 #include "core/pads.h"
+#include "core/controls.h"
+#include "core/ui_theme.h"
+#include "hal/hal_input.h"
 #include "platform/esp32/serial_cmd_esp32.h"
 #include "boards/esp32/perf_stream_esp32.h"
 #include "boards/esp32/sd_card.h"
@@ -40,6 +43,9 @@ void display_esp32_setup_again(bool reset);
 #endif
 
 extern "C" void audio_dev_dump(int n);
+extern "C" void audio_dev_midi_in(const uint8_t *b, int n);
+extern "C" void audio_dev_midi_clock(int bpm);
+extern "C" void audio_dev_midi_report(void);
 #ifdef DEV_PERF_STREAM
 extern "C" uint64_t g_draw_cycles[4];                              // app.c: the parts of the frames drawn since the last report
 extern "C" uint32_t g_draw_frames;
@@ -62,7 +68,7 @@ void release_all() { for (int n = 0; n < 128; n++) note_off(n); chord_held = 0; 
 void use_rack() {
     release_all();
     synth_ui_init(&g_app->ui, &g_app->rack);
-    ui_settings_load(&g_app->ui, &g_app->rack);         // the jump slots and Shift targets stay (the autosave would write the reset ones)
+    ui_settings_load(&g_app->ui, &g_app->rack);         // the Shift targets stay (the autosave would write the reset ones)
     audio_build_patch(&g_app->rack, &g_app->params);
     g_app->dirty = true;
 }
@@ -174,11 +180,104 @@ void preset_put(const char *arg) {
     Serial.printf("[CMD] pput %s: %d bytes, %s\n", name, g_pput.len, ok ? "loaded" : "NOT loaded");
 }
 
+// ev tap|down|up NAME, ev turn|set N NAME, ev list: a control of the board (by its name in the board's table) as if it had been
+// used, through the same path as the real one. For tests that drive the screens (tools/board/drive.py).
+void dev_event(int ctl, input_kind_t kind, int value) {
+    input_event_t e = {};
+    e.ctl = ctl;
+    e.kind = kind;
+    e.value = value;
+    app_step(g_app, controls_event(e));
+}
+
+void dev_ev(char *arg) {
+    int count = 0;
+    const input_control_t *table = input_controls(&count);
+    if (arg && !strcmp(arg, "list")) {
+        for (int i = 0; i < count; i++) Serial.printf("[CMD] ev %d %s\n", i, table[i].name);
+        return;
+    }
+    char *what = arg, *name = arg ? strchr(arg, ' ') : nullptr;
+    if (!name) { Serial.println("[CMD] ev tap|down|up NAME | ev turn|set N NAME | ev list"); return; }
+    *name++ = 0;
+    int value = 0;
+    if (!strcmp(what, "turn") || !strcmp(what, "set")) value = static_cast<int>(strtol(name, &name, 10));
+    while (*name == ' ') name++;
+    int ctl = 0;
+    while (ctl < count && strcmp(table[ctl].name, name)) ctl++;
+    if (ctl == count) { Serial.printf("[CMD] ev: no control '%s'\n", name); return; }
+    if (!strcmp(what, "tap")) { dev_event(ctl, IN_PRESS, 0); dev_event(ctl, IN_RELEASE, 0); }
+    else if (!strcmp(what, "down")) dev_event(ctl, IN_PRESS, 0);
+    else if (!strcmp(what, "up")) dev_event(ctl, IN_RELEASE, 0);
+    else if (!strcmp(what, "turn")) dev_event(ctl, IN_DELTA, value);
+    else if (!strcmp(what, "set")) dev_event(ctl, IN_VALUE, value);
+    else { Serial.printf("[CMD] ev: no action '%s'\n", what); return; }
+    Serial.printf("[CMD] ev %s %d %s\n", what, value, name);
+}
+
+// screen: the last frame sent to the display, "[SCREEN] begin W H", "[SCREEN] pal RRRR ...", one "[SCREEN] y <2 hex a pixel>" a row,
+// "[SCREEN] end". Palette mode only.
+// (A dump may wait for the port: the console's writes do not, setup().)
+struct DevDump {
+    DevDump() { Serial.setTxTimeoutMs(100); }
+    ~DevDump() { Serial.setTxTimeoutMs(0); }
+};
+
+void dev_screen() {
+    int w = 0, h = 0;
+    const uint8_t *px = ui_frame_sent(&w, &h);
+    if (!px || w > 160) { Serial.println("[CMD] screen: no palette frame"); return; }
+    static char line[16 + 2 * 160 + 8];
+    const DevDump dump;
+    Serial.printf("[SCREEN] begin %d %d\n", w, h);
+    int len = snprintf(line, sizeof line, "[SCREEN] pal");
+    for (int i = 0; i < UC_COUNT && len < static_cast<int>(sizeof line) - 6; i++) len += snprintf(line + len, sizeof line - len, " %04x", ui_palette()[i]);
+    Serial.println(line);
+    for (int y = 0; y < h; y++) {
+        len = snprintf(line, sizeof line, "[SCREEN] %d ", y);
+        for (int x = 0; x < w; x++) len += snprintf(line + len, sizeof line - len, "%02x", px[y * w + x]);
+        Serial.println(line);
+    }
+    Serial.println("[SCREEN] end");
+}
+
+// cat PATH: a file of the card as "[CAT] " lines (the settings files: up to STORAGE_FILE_MAX). rm PATH: deletes a test's scratch file,
+// a name that starts with "zz" in the samples folder, nothing else.
+void dev_cat(const char *path) {
+    char *const text = g_storage_buf;                    // (the settings files' buffer: this runs on the UI core, as they do)
+    const int n = storage_read(path, text, STORAGE_FILE_MAX);
+    if (n < 0) { Serial.printf("[CMD] cat %s: no file\n", path); return; }
+    const DevDump dump;
+    for (char *p = text; *p;) {
+        char *end = strchr(p, '\n');
+        if (end) *end = 0;
+        Serial.printf("[CAT] %s\n", p);
+        if (!end) break;
+        p = end + 1;
+    }
+    Serial.printf("[CMD] cat %s: %d bytes\n", path, n);
+}
+
+void dev_rm(const char *path) {                          // what a test made: a scratch sample, a captured backtrack, a song (its files, then its folder)
+    static const char dir[] = STORAGE_DIR_SAMPLES "/zz", track[] = STORAGE_DIR_SAMPLES "/track";
+    bool take = !strncmp(path, track, sizeof track - 1);                  // track<N>.smp, as "Capture song" names it
+    if (take) { const char *c = path + sizeof track - 1; const char *d = c; while (*d >= '0' && *d <= '9') d++; take = d > c && !strcmp(d, ".smp"); }
+    const bool ok = !strncmp(path, dir, sizeof dir - 1) || !strncmp(path, STORAGE_DIR_SONGS, sizeof STORAGE_DIR_SONGS - 1)
+                    || !strcmp(path, STORAGE_DIR_CONFIG "/song.cfg") || !strcmp(path, STORAGE_DIR_CONFIG "/tempo.cfg")
+                    || !strcmp(path, STORAGE_DIR_CONFIG "/track.cfg") || take;
+    if (!ok || strstr(path, "..")) { Serial.printf("[CMD] rm: only %s*, %sN.smp, %s..., song.cfg, tempo.cfg, track.cfg\n", dir, track, STORAGE_DIR_SONGS); return; }
+    Serial.printf("[CMD] rm %s: %s\n", path, storage_remove(path) ? "removed" : "not removed");
+}
+
 void run(char *line) {
     char *arg = strchr(line, ' ');
     if (arg) { *arg++ = 0; while (*arg == ' ') arg++; }
     const int v = arg ? atoi(arg) : 0;
     if (!strcmp(line, "ping")) { Serial.println("[CMD] pong"); return; }
+    if (!strcmp(line, "ev") && g_app) { dev_ev(arg); return; }
+    if (!strcmp(line, "screen")) { dev_screen(); return; }
+    if (!strcmp(line, "cat") && arg) { dev_cat(arg); return; }
+    if (!strcmp(line, "rm") && arg) { dev_rm(arg); return; }
     if (!strcmp(line, "pput") && g_app) { preset_put(arg ? arg : ""); return; }
     if (!strcmp(line, "force")) {                         // force: the map's layout numbers (core/nav_force.h); force NAME VALUE: one changed, the map settles again
         if (arg) {                                        // from where it is; force spawn: laid out from scratch; force defaults
@@ -206,6 +305,22 @@ void run(char *line) {
     if (!strcmp(line, "nosave")) {                        // nosave 1|0: the settings files are not written to the card (a test's pads and sounds stay in RAM; a restart reads the card's back)
         if (arg) card_task_dev_readonly(v != 0);
         Serial.printf("[CMD] nosave %d\n", card_task_dev_is_readonly() ? 1 : 0);
+        return;
+    }
+    if (!strcmp(line, "midi")) {                          // midi HH HH ..: bytes as from MIDI IN; midi clock N: a received clock at N BPM (0 stops); alone: what went out
+        if (arg && !strncmp(arg, "clock ", 6)) audio_dev_midi_clock(atoi(arg + 6));
+        else if (arg) {
+            uint8_t b[64];
+            int n = 0;
+            for (char *p = arg, *end; n < 64; p = end) {
+                const long x = strtol(p, &end, 16);
+                if (end == p) break;
+                b[n++] = static_cast<uint8_t>(x);
+            }
+            audio_dev_midi_in(b, n);
+        }
+        delay(30);
+        audio_dev_midi_report();
         return;
     }
     if (!strcmp(line, "on")) { note_on(v); Serial.printf("[CMD] on %d\n", v); return; }
@@ -544,7 +659,7 @@ void run(char *line) {
                           (unsigned)fu, (unsigned)fc, (unsigned)fh, (unsigned)bu, (unsigned)sp, (unsigned long long)audio_pads_playing());
             return;
         }
-        if (!strcmp(sub, "rec")) {                        // rec S: records what plays for S seconds into a scratch file, and how the card kept up
+        if (!strcmp(sub, "rec")) {                        // rec S [keep]: records what plays for S seconds into a scratch file, and how the card kept up (keep: zzrec.smp stays)
             const int secs = a > 0 && a <= 60 ? a : 5;
             uint32_t u0 = 0, u1 = 0, rd = 0, frames = 0, lost = 0;
             engine_synth_sampler_stats(&u0, &rd);
@@ -559,7 +674,7 @@ void run(char *line) {
             const uint32_t ms = millis() - t0;
             audio_capture_done();
             engine_synth_sampler_stats(&u1, &rd);
-            storage_remove(STORAGE_DIR_SAMPLES "/zzrec.smp");
+            if (!strstr(s, "keep")) storage_remove(STORAGE_DIR_SAMPLES "/zzrec.smp");
             Serial.printf("[CMD] pad rec %d s: %s, %u frames, %u lost, finished after %u ms, stream underruns +%u\n", secs,
                           st == CAPTURE_ST_DONE ? "done" : st == CAPTURE_ST_FAILED ? "FAILED" : st == CAPTURE_ST_EMPTY ? "EMPTY" : "TIMEOUT",
                           (unsigned)frames, (unsigned)lost, (unsigned)ms, (unsigned)(u1 - u0));

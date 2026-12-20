@@ -2,6 +2,7 @@
 // events of its screens, the chop to pads.
 #include "app/app_internal.h"
 #include "core/keymap.h"
+#include "core/keyboard.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -17,9 +18,12 @@ void app_pad_changed(app_t *app, int pad) {
     app->dirty = true;
 }
 
+static void punch_prune(app_t *app);
+
 // The pads' FX chains changed (a module, the routing, a value): the engine gets them, padsfx.cfg is saved a moment later.
-static void fx_changed(app_t *app) {
+void app_fx_changed(app_t *app) {
     app->ui.rack_dirty = false;
+    punch_prune(app);
     audio_pads_fx(&app->pads, &app->rack);
     persist_touch(&app->keep, KEEP_PADS_FX, audio_millis());
     app->dirty = true;
@@ -123,7 +127,7 @@ void app_pads_view_go(app_t *app, view_t v) {
     if (app_pads_view(app) == v) return;
     pads_leave(app);
     switch (v) {
-        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; ui->pseq_setup = false; } break;   // (as Select + Play: the pad keys are steps)
+        case VIEW_SEQ:  if (app->pbank.pat) { ui->pad_steps = true; ui->pseq_row = 0; ui->pseq_setup = ui->pseq_song = false; } break;   // (as Select + Play: the pad keys are steps)
         case VIEW_RACK: pads_ui_fx_open(ui, true); break;
         case VIEW_PERFORM: case VIEW_SETUP: synth_ui_view_go(ui, &app->rack, v); ui->row = 1; break;
         default: ui->pad_edit = app->pads_edit_keep; break;
@@ -174,10 +178,9 @@ static bool pads_view_sel_event(app_t *app, ui_event_t ev) {
 }
 
 // A synth tab over the pads (PERFORM, SETUP): the synth's screen gets the event, but what would leave for the synth's own views stays in
-// Pads: Back from the header goes to the Pads' EDIT; the jump slots (the synth's places) do nothing here.
+// Pads: Back from the header goes to the Pads' EDIT.
 static void pads_tab_event(app_t *app, ui_event_t ev) {
     synth_ui_t *ui = &app->ui;
-    if (ev >= UI_JUMP_1 && ev <= UI_JUMP_8) return;
     if (ev == UI_BACK && ui->row == 0 && !ui->latched) { app_pads_view_go(app, VIEW_EDIT); return; }
     if (synth_ui_handle(ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);   // (MACHINE: Out, Spk)
     if (ui->storage_req) { ui->storage_req = false; app_storage_ask(app); }
@@ -191,10 +194,12 @@ void app_pads_event(app_t *app, ui_event_t ev) {
     if (app->ui.in_rack) { pads_tab_event(app, ev); app->dirty = true; return; }
     if (pads_ui_handle(&app->ui, &app->rack, ev)) app_pad_changed(app, pads_ui_pad(&app->ui));
     if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_PAD); }   // the sample row: the browser
-    if (app->ui.rack_dirty) fx_changed(app);                // the FX pages edited the chains
+    if (app->ui.rack_dirty) app_fx_changed(app);                // the FX pages edited the chains
     if (app->ui.pad_chop_req) { app->ui.pad_chop_req = false; chop_ask(app); }
     if (app->ui.pad_clear_req) { app->ui.pad_clear_req = false; clear_ask(app); }
     if (app->ui.pseq_rec_req) { app->ui.pseq_rec_req = false; app_pseq_rec_set(app, !app->prec.armed); }   // the STEPS screen's Rec field
+    if (app->ui.pseq_tools_req) { app->ui.pseq_tools_req = false; app_pseq_tools_open(app, -1); }           // ... its Tools field
+    if (app->ui.songs_req) { app->ui.songs_req = false; app_songs_open(app); }
     if (app->ui.pad_render_req) {
         app->ui.pad_render_req = false;
         app_render_start(app, pads_ui_pad(&app->ui), app->ui.edit_op, app->ui.edit_amt[app->ui.edit_op % PAD_EDIT_OPS], false);
@@ -208,6 +213,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
 void app_set_section(app_t *app, bool pads) {
     if (pads == in_pads(app)) return;
     if (app->ui.br_open) app_browse_close(app, false);
+    app->ui.smp_ed = 0;
     // each section keeps its own place among the synth's tabs (the synth: any; Pads: PERFORM / SETUP over the pads) and its row
     const int was = in_pads(app) ? 1 : 0;
     app->sec_tab[was] = (int8_t)(app->ui.in_rack ? app->ui.menu_tab : -1);
@@ -219,10 +225,11 @@ void app_set_section(app_t *app, bool pads) {
     app->ui.latched = false; app->ui.view_sel = false;
     app->ui.seq_knob_key = 0;                               // (the sequencers' column knobs start over: another section's step is under them)
     for (int c = 0; c < CTL_COUNT; c++) {
-        if (app->in.held[c]) audio_note_off(app->in.held[c] - 1);
+        if (app->in.held[c]) { audio_note_off(app->in.held[c] - 1); audio_midi_send(MIDI_NOTE_OFF, app->in.held[c] - 1, 0); }
         app->in.held[c] = 0;
         app->in.latched[c] = false;
         app->in.pad_held[c] = 0;
+        app->in.pad_note[c] = 0;
     }
     app->in.pad_select = app->in.pad_mute = false;
     if (app->seq.running) seq_set_running(&app->seq, false);
@@ -244,6 +251,174 @@ void app_set_section(app_t *app, bool pads) {
     app->dirty = true;
 }
 
+// Back over the grid and STEPS is a key to hold with a pad (the pattern's tools, or erasing while it records), so it acts when it is
+// let go, and only when no pad joined it.
+bool app_pads_back_down(app_t *app, control_id_t ctl) {
+    const synth_ui_t *ui = &app->ui;
+    if (!in_pads(app) || !app->pbank.pat || ui->in_rack || ui->pad_fx || ui->pad_edit || ui->pad_smp || ui->br_open || ui->qp_open) return false;
+    if (app->in.shift || app->in.mod) return false;
+    app->back_ctl = (uint8_t)ctl;
+    app->back_used = false;
+    return true;
+}
+
+void app_pads_back_up(app_t *app, control_id_t ctl) {
+    if (app->back_ctl != (uint8_t)ctl) return;
+    app->back_ctl = CTL_NONE;
+    app_pseq_erase_end(app, -1);
+    if (!app->back_used) app_ui_event(app, UI_BACK);
+}
+
+// Chromatic mode (ADR-072): a layout of the 16 keys (encoder A's click). Not on STEPS (its keys are steps), the song list or the browser.
+bool app_pads_chroma(const app_t *app) {
+    return in_pads(app) && app_sections_layout(app) == LAY_CHROMA && !app->ui.in_rack && !app->ui.pad_steps && !app->ui.br_open
+           && !pads_ui_song_shown(&app->ui);
+}
+
+// The keys in the keyboard's scale and orientation (SETUP > KEYBOARD), the sample counting as a C: the lowest key is the root nearest it
+// (Off or chromatic: the sample as it is).
+int app_pads_chroma_semis(const app_t *app, int key) {
+    const scl_keys_t *kb = keyboard();
+    int s = scl_semis(kb, scl_key_index(kb, key / 4, key % 4, 4, 4));
+    if (kb->scale && !kb->chromatic && kb->root > 6) s -= 12;
+    s += 12 * app->chroma_oct;
+    return s < -PSEQ_PITCH_MAX || s > PSEQ_PITCH_MAX ? CHROMA_NONE : s;
+}
+
+void app_pads_chroma_octave(app_t *app, int dir) {
+    const int o = app->chroma_oct + dir;
+    app->chroma_oct = (int8_t)(o < -4 ? -4 : o > 3 ? 3 : o);
+    snprintf(app->status, sizeof app->status, "Octave %+d", app->chroma_oct);
+    popup_info(&app->popup, "CHROMA", app->status, 0, audio_millis(), POPUP_INFO_MS);
+    app->dirty = true;
+}
+
+// The punch keys (ADR-067): a layout of the 16 keys. A row for each FX chain with its four places, the fourth row whole chains (A, B, C,
+// all). A tap switches, a hold lasts until the release. What is switched out stays so until switched back or another song; it is not saved.
+#define PUNCH_HOLD_MS 350
+#define PUNCH_CHAIN(row) (1u << (RACK_ROWS * RACK_FX_SLOTS + (row)))
+
+bool app_pads_punch(const app_t *app) {
+    return in_pads(app) && app_sections_layout(app) == LAY_PUNCH && !app->ui.in_rack && !app->ui.pad_steps && !app->ui.br_open
+           && !pads_ui_song_shown(&app->ui);
+}
+
+// The punch screen is on show: K1..K4 are a kit's quick page there.
+bool app_punch_knobs(const app_t *app) { return app_pads_punch(app) && !app->ui.pad_fx && !app->ui.pad_edit; }
+
+// The places of the chains that hold a module (bit row * 4 + place), and the chains that hold one (bit 12 + row).
+static uint16_t punch_there(const app_t *app) {
+    int n[RACK_ROWS] = {0};
+    uint16_t there = 0;
+    for (int i = 0; i < app->pads.fx.count; i++) {
+        const int row = app->pads.fx.slot[i].row;
+        if (row >= RACK_ROWS || n[row] >= RACK_FX_SLOTS) continue;
+        there |= (uint16_t)(1u << (row * RACK_FX_SLOTS + n[row]++) | PUNCH_CHAIN(row));
+    }
+    return there;
+}
+
+uint16_t app_punch_off(const app_t *app) {
+    uint16_t off = app->punch & ((1u << RACK_ROWS * RACK_FX_SLOTS) - 1);
+    for (int row = 0; row < RACK_ROWS; row++)
+        if (app->punch & PUNCH_CHAIN(row)) off |= (uint16_t)(((1u << RACK_FX_SLOTS) - 1) << row * RACK_FX_SLOTS);
+    return off;
+}
+
+int app_punch_led(const app_t *app, int key) {
+    const uint16_t there = punch_there(app), off = app_punch_off(app);
+    const int row = key / 4, col = key % 4;
+    if (row < RACK_ROWS) {
+        const int bit = row * RACK_FX_SLOTS + col;
+        return there >> bit & 1 ? off >> bit & 1 : -1;
+    }
+    if (col < RACK_ROWS) return there & PUNCH_CHAIN(col) ? (app->punch & PUNCH_CHAIN(col)) != 0 : -1;
+    uint16_t chains = 0;
+    for (int r = 0; r < RACK_ROWS; r++) chains |= (uint16_t)PUNCH_CHAIN(r);
+    chains &= there;
+    return chains ? (app->punch & chains) == chains : -1;
+}
+
+static void punch_send(app_t *app) {
+    app->ui.punch = app->punch;
+    audio_pads_punch(app_punch_off(app));
+    app->dirty = true;
+}
+
+// A place or a chain that lost its modules is not switched out any more (a module put there later is in).
+static void punch_prune(app_t *app) {
+    const uint16_t kept = app->punch & punch_there(app);
+    if (kept == app->punch) return;
+    app->punch = kept;
+    punch_send(app);
+}
+
+void app_punch_clear(app_t *app) {
+    app->punch = 0;
+    memset(app->in.punch_key, 0, sizeof app->in.punch_key);
+    punch_send(app);
+}
+
+static void punch_down(app_t *app, control_id_t ctl, int key) {
+    const uint16_t there = punch_there(app);
+    const int row = key / 4, col = key % 4;
+    uint16_t turn = 0;
+    if (row < RACK_ROWS) turn = (uint16_t)(1u << (row * RACK_FX_SLOTS + col));
+    else if (col < RACK_ROWS) turn = (uint16_t)PUNCH_CHAIN(col);
+    else {                                                        // all: out, those still in; all out already: back in
+        for (int r = 0; r < RACK_ROWS; r++) turn |= (uint16_t)PUNCH_CHAIN(r);
+        turn &= there;
+        if (turn & ~app->punch) turn &= (uint16_t)~app->punch;
+    }
+    turn &= there;                                                // (a place with no module: the key does nothing)
+    if (!turn) return;
+    app->punch ^= turn;
+    app->in.punch_key[ctl] = turn;
+    app->in.punch_ms[ctl] = audio_millis();
+    punch_send(app);
+}
+
+static void punch_up(app_t *app, control_id_t ctl) {
+    if ((uint32_t)(audio_millis() - app->in.punch_ms[ctl]) >= PUNCH_HOLD_MS) { app->punch ^= app->in.punch_key[ctl]; punch_send(app); }
+    app->in.punch_key[ctl] = 0;
+}
+
+// K1..K4 on the punch layout: the kit's quick page, the one opened last.
+static int punch_page_lend(app_t *app) {
+    const int was = app->ui.qp_open << 8 | app->ui.qp_sel;
+    app->ui.qp_open = (uint8_t)(QPAGES + 1 + app->punch_page);
+    app->ui.qp_sel = 0;
+    return was;
+}
+static void punch_page_back(app_t *app, int was) { app->ui.qp_open = (uint8_t)(was >> 8); app->ui.qp_sel = (uint8_t)was; }
+
+void app_punch_knob(app_t *app, int k, int value) {
+    const int was = punch_page_lend(app);
+    app_qpage_knob(app, k, value);
+    char name[24], val[24];
+    const bool has = qpage_ui_knob_text(&app->ui, &app->params, &app->seq, &app->rack, k, name, sizeof name, val, sizeof val);
+    punch_page_back(app, was);
+    if (has) popup_info(&app->popup, name, val, 0, audio_millis(), POPUP_INFO_MS);
+    app->dirty = true;
+}
+
+void app_punch_knob_cell(app_t *app, int k, legend_cell_t *c) {
+    const int was = punch_page_lend(app);
+    qpage_ui_cell(&app->ui, &app->params, &app->seq, &app->rack, k, c);
+    punch_page_back(app, was);
+}
+
+// A key as a note of the selected pad.
+static void chroma_down(app_t *app, control_id_t ctl, int key) {
+    const int pad = pads_ui_pad(&app->ui), semis = app_pads_chroma_semis(app, key);
+    app->dirty = true;
+    if (semis == CHROMA_NONE || app->in.pad_held[ctl]) return;
+    audio_pad_note(pad, semis, true);
+    app->in.pad_held[ctl] = (uint8_t)(pad + 1);
+    app->in.pad_note[ctl] = (uint8_t)(semis + CHROMA_BIAS);
+    app_pseq_note_down(app, pad, semis);
+}
+
 // A pad key (ACT_PAD, k = 0..15 of the bank shown): selects that pad; plays it, or with Mute held mutes / unmutes it, with Select held
 // opens its editor, with Shift held only selects it. Its release reaches the same pad (pad_held), so a gate pad stops even after a bank change.
 void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
@@ -256,13 +431,30 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     }
     const int pad = app->ui.pad_bank * PADS_PER_BANK + k;
     const bool pick = app->in.pad_select || (app->in.shift && !app->in.mod);
-    if (app->ui.pad_steps && !in_samples(app) && !pick && !app->in.pad_mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
+    const bool song = pads_ui_song_shown(&app->ui);          // (the song list: the keys play the pads, Mute + pad is the entry's)
+    const bool steps = (app->ui.pad_steps || app_sections_steps(app)) && !in_samples(app) && !song;
+    if (app->back_ctl != CTL_NONE) {                         // Back + pad: that pad's track
+        app->back_used = true;
+        app->ui.pad_cur = (uint8_t)k;
+        app->dirty = true;
+        if (app_pseq_erase_pad(app, pad)) app->in.pad_held[ctl] = (uint8_t)(pad + 1);
+        else { app_pseq_tools_open(app, pad); }
+        return;
+    }
+    // Mute: the layout's key held, or (HWV2, whose Pads keys have none) Mod
+    const bool mute = app->in.pad_mute || (app->sections && app->in.mod && !app->in.shift);
+    // Chromatic mode: a plain press is a note; with a modifier it is still the pad key (Shift picks the pad to play, Mod mutes).
+    if (app_pads_chroma(app) && !pick && !mute && !app->in.shift && !app->in.mod) { chroma_down(app, ctl, k); return; }
+    if (app_pads_punch(app) && !pick && !mute && !app->in.shift && !app->in.mod) { punch_down(app, ctl, k); return; }
+    if (steps && !pick && !mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
     app->ui.pad_cur = (uint8_t)k;
     app->dirty = true;
-    if (app->ui.pad_steps && !in_samples(app) && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
-    if (app->in.pad_mute) {
-        app->pads.pad[pad].mute = !app->pads.pad[pad].mute;
-        app_pad_changed(app, pad);
+    if (steps && pick) return;                   // step mode: Select / Shift + pad picks the track, nothing else
+    if (mute) {
+        pseq_bank_t *b = &app->pbank;
+        if (song) b->song[b->sel < b->len ? b->sel : b->len - 1].mutes ^= 1ull << pad;      // the entry's mutes (ADR-067)
+        else if (b->pat && b->pos < b->len) b->flip ^= 1ull << pad;                         // the song plays: until its next entry
+        else { app->pads.pad[pad].mute = !app->pads.pad[pad].mute; app_pad_changed(app, pad); }
         return;
     }
     if (app->in.pad_select) {                                // Select + pad: its editor (decision 25), no sound
@@ -276,10 +468,20 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
 }
 
 void app_pad_key_up(app_t *app, control_id_t ctl) {
+    if (app->in.punch_key[ctl]) punch_up(app, ctl);
     if (!app->in.pad_held[ctl]) return;
-    app_pseq_pad_up(app, app->in.pad_held[ctl] - 1);
-    app_sseq_pad_up(app, app->in.pad_held[ctl] - 1);
-    audio_pad_release(app->in.pad_held[ctl] - 1);
+    const int pad = app->in.pad_held[ctl] - 1;
+    app_pseq_erase_end(app, pad);
+    if (app->in.pad_note[ctl]) {
+        const int semis = app->in.pad_note[ctl] - CHROMA_BIAS;
+        app_pseq_note_up(app, pad, semis);
+        audio_pad_note(pad, semis, false);
+        app->in.pad_note[ctl] = 0;
+    } else {
+        app_pseq_pad_up(app, pad);
+        app_sseq_pad_up(app, pad);
+        audio_pad_release(pad);
+    }
     app->in.pad_held[ctl] = 0;
 }
 
@@ -307,7 +509,7 @@ void app_pads_knob(app_t *app, int row, int value) {
     }
     char fl[24], fv[16];
     if (pads_ui_fx_knob(&app->ui, row - 1, (float)value / INPUT_VALUE_MAX, fl, sizeof fl, fv, sizeof fv)) {   // a module's values page: its first four
-        if (app->ui.rack_dirty) fx_changed(app);
+        if (app->ui.rack_dirty) app_fx_changed(app);
         popup_info(&app->popup, fl, fv, 0, audio_millis(), POPUP_INFO_MS);
         app->dirty = true;
         return;
@@ -333,6 +535,7 @@ void app_pads_knob(app_t *app, int row, int value) {
 void app_pads_knob_cell(app_t *app, int k, legend_cell_t *c) {
     ui_legend_cell_none(c);
     if (k < 0 || k >= SYNTH_UI_COL_KNOBS) return;
+    if (app_punch_knobs(app)) { app_punch_knob_cell(app, k, c); return; }
     if (in_samples(app)) { pads_ui_smp_legend(&app->ui, k, c->label, sizeof c->label, &c->state); return; }
     if (pads_ui_fx_legend(&app->ui, k, c->label, sizeof c->label, &c->value)) { c->state = 1; return; }
     if (app->ui.pad_fx == 2) return;
@@ -345,10 +548,10 @@ void app_pads_knob_cell(app_t *app, int k, legend_cell_t *c) {
 // Every step in the Pads section: its jobs go on; the grid shows which pads sound and the header the clock, so a change of either
 // redraws.
 void app_pads_poll(app_t *app, uint32_t now) {
-    if (!in_pads(app)) return;
     app->ui.clock_bpm = app->seq.bpm;
+    app_render_poll(app, now);                                           // (a Sampler's EDIT page runs it in the synth section too)
+    if (!in_pads(app)) return;
     if (pads_ui_tick(&app->ui)) app->dirty = true;                       // a transient scan finished
-    app_render_poll(app, now);
     app_capture_poll(app, now);
     const uint64_t pm = audio_pads_playing();
     if (pm != app->pads_shown) { app->pads_shown = pm; app->dirty = true; }

@@ -4,7 +4,7 @@
 // What it holds: the rack (modules, their values, rows, Para, targets, the motion sequences), the MIX, the synth type and its voice
 // settings (voices, glide, legato), the amp envelope and the other global sound values, the Strings settings, the FM patch being
 // edited (FM type only), a sampler's file by NAME (the catalog index changes from one start to the next), the sound macros M1..M12, the
-// joystick's X / Y bindings, the jump slots and the number of the sequencer pattern it is linked to. What it does not: the machine's settings (volume, output, speaker, knob mode, LEDs, the global
+// joystick's X / Y bindings, the quick pages (core/pages.h) and the number of the sequencer pattern it is linked to. What it does not: the machine's settings (volume, output, speaker, knob mode, LEDs, the global
 // macros M13..M16, the keyboard: ui.cfg; the key layouts and their Shift / Mod layers: layout1.cfg ..).
 //
 // Two kinds of file use it:
@@ -30,7 +30,7 @@
 //   smp <id> <sample name>                   the file of sampler <id>
 //   ms <pool> <lane> <target id> <target param> <linear> <bipolar> <depth> <active steps, hex> : <16 values>
 //   macro K <mapping> (mac N: macro N)       joy x|y <mapping>            (core/curves.h mapping_to_text)
-//   jump K mod <id> type <T> def <D> row <R> | jump K global <D> row <R> | jump K tab <T> row <R>         a jump slot (synth_ui.h jump_slot_t)
+//   page <1..3> <target>                      a value on a quick page (core/pages.h); "jump" lines of older files are dropped
 //   pat <1..8>                                the linked sequencer pattern (no line: none); the pattern itself is the machine's (patternN.cfg)
 // (The sequencer is not in it: its patterns have their own files, core/seq.h.)
 #include <stdbool.h>

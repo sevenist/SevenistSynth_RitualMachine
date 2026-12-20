@@ -107,7 +107,7 @@ enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };
 #define MX_INPUTS 4
 enum { MP_MX_L1, MP_MX_L2, MP_MX_L3, MP_MX_L4, MP_MX_P1, MP_MX_P2, MP_MX_P3, MP_MX_P4 };
 // SM (sampler): File = catalog index + 1 (0 = none), Slc 0 = whole sample / n = slice n, Out values are indexes of the enums in rack.c
-enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE };    // MS: index into rack_t.ms (not editable)
+enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE, MP_SM_PLAY };    // MS: index into rack_t.ms (not editable)
 
 /* ---- Motion sequencer data (MS modules). Too big for slot.v[], so it lives in a small pool in rack_t; the MS slot's v[MP_MS_POOL]
  *      holds its pool index. Meaning of the fields: see engine/modules/motion_seq.h. ---- */
@@ -189,7 +189,6 @@ bool rack_insert(rack_t *r, int pos, module_type_t type);   // shifts slots >= p
 bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type);    // the same on `row`, with the rules (rack_can_insert)
 bool rack_delete(rack_t *r, int pos);                       // its cables and the targets on it go; the synth: what fed it now feeds where it went
 bool rack_set_row(rack_t *r, int slot, int row);            // the pads: to another chain; the synth: where the map draws it
-bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to place `pos` of the order (counted without it) on `row`
 int  rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms);   // a copy of a module, a new id (see rack.c); its slot or RACK_NONE
 int  rack_add(rack_t *r, module_type_t type);               // a module at the end of the order, no cables (its drawing row from its type); its slot
 int  rack_append(rack_t *r, module_type_t type);            // the synth: a module at the end of the signal (what went into OUT goes into it, it
@@ -223,6 +222,7 @@ int  rack_audio_inputs(module_type_t t);         // its audio inputs (a cable's 
 bool rack_can_para(const rack_t *r, int slot);   // a synth processor that may carry the Para switch (not a heavy FX: always once)
 const char *rack_penv_name(int penv);               // a para_env_t's name ("Legato", "Retrig"): the Env trig setting of a Para module
 bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice-only module would take its audio, or no voice bus left)
+bool rack_slot_is_track(const rack_slot_t *s);             // a Sampler whose Play is Song: the backtrack's player, once, on the clock
 bool rack_slot_is_shared(const rack_t *r, int slot);   // runs once (see the top of this file); a modulator: where its target runs
 bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t);   // what rack_insert_row checks
 

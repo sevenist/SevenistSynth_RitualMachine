@@ -73,6 +73,8 @@ bool Engine::init(Memory mem, int nvoices) {
     pseq_node_ = -1;
     pseq_routed_ = false;
     hosted_ = false;
+    bend_ = 0;
+    slide_on_ = false;
     tr_ = Transport{};                          // the clock stopped at beat 0: an engine started again starts its run on the one
     click_on_ = false;
     click_env_ = 0;
@@ -260,15 +262,17 @@ int Engine::alloc_voice(int note, int copy) {
 
 // Mono: the single voice plays the key on top of the stack. With legato (and a key already held) only the pitch changes: the envelopes and the
 // other module state keep running. Otherwise the voice restarts, and with a glide it slides from the pitch it has now (also during the release tail).
-void Engine::mono_play(int note, q15 velocity) {
+void Engine::mono_play(int note, q15 velocity, bool slide) {
     VoiceState &s = voices_[0];
-    if (s.active && s.gate && legato_) {
+    slide_on_ = slide && glide_k_ == 0;                             // (a slide glides also with Glide off: kSlideMs)
+    if (s.active && s.gate && (legato_ || slide)) {
         s.note = note;
         s.target_pitch = note * 256;
         s.velocity = velocity;
-        if (glide_k_ == 0) s.pitch = s.target_pitch;
+        if (glide_k_ == 0 && !slide) s.pitch = s.target_pitch;
         return;
     }
+    slide_on_ = false;                                              // (nothing to slide from)
     const int32_t from = s.active && glide_k_ > 0 ? s.pitch : note * 256;
     s = VoiceState{};
     s.note = note;
@@ -286,13 +290,13 @@ void Engine::mono_remove(int note) {
     stack_n_ = k;
 }
 
-void Engine::do_note_on(int note, int velocity127) {
+void Engine::do_note_on(int note, int velocity127, bool slide) {
     const q15 vel = static_cast<q15>(clamp_i32(velocity127, 1, 127) * 32767 / 127);
     if (mode_ == VoiceMode::Mono) {
         mono_remove(note);                                              // a key pressed again moves to the top
         if (stack_n_ == kMonoStack) { for (int i = 1; i < kMonoStack; i++) stack_[i - 1] = stack_[i]; stack_n_--; }
         stack_[stack_n_++] = static_cast<uint8_t>(note);
-        mono_play(note, vel);
+        mono_play(note, vel, slide);
         return;
     }
     const int n = voice_cap_ > 0 && voice_cap_ < nvoices_ ? voice_cap_ : nvoices_;
@@ -334,6 +338,12 @@ bool Engine::set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_v
     const float block_ms = 1000.0f * kBlock / static_cast<float>(kSampleRate);
     c.value = glide_ms <= 0 ? 0 : static_cast<int32_t>(std::lroundf(-32767.0f * std::expm1f(-block_ms / static_cast<float>(glide_ms))));
     if (glide_ms > 0 && c.value < 1) c.value = 1;
+    return cmd_.push(c);
+}
+
+bool Engine::set_bend(int32_t pitch) {
+    Command c;
+    c.type = Cmd::Bend; c.value = pitch;
     return cmd_.push(c);
 }
 
@@ -420,9 +430,10 @@ bool Engine::pseq_route(const int8_t *nodes) {
     return cmd_.push(c);
 }
 
-bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool queue) {
+bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool queue, uint64_t mutes) {
     if (first < 0 || count < 0 || count > kPadSeqChunk || first + count > kPadSeqHits || total > kPadSeqHits) return false;
     PadHitChunk k;
+    k.mutes = mutes;
     k.first = static_cast<uint8_t>(first); k.count = static_cast<uint8_t>(count); k.total = static_cast<uint8_t>(total); k.queue = queue ? 1 : 0;
     for (int i = 0; i < count; i++) k.hit[i] = hits[i];
     Command c;
@@ -480,6 +491,11 @@ void Engine::set_clock(bool running, int mbpm) {
     tr_.inc_q32 = (static_cast<uint64_t>(mbpm) << 32) / (60000ull * static_cast<uint64_t>(kSampleRate));
 }
 
+void Engine::sync_clock(int mbpm, int32_t trim_ppm) {
+    set_clock(tr_.running, mbpm < 1000 ? 1000 : mbpm > 1000000 ? 1000000 : mbpm);
+    tr_.inc_q32 = static_cast<uint64_t>(static_cast<int64_t>(tr_.inc_q32) + static_cast<int64_t>(tr_.inc_q32) * trim_ppm / 1000000);
+}
+
 void Engine::apply(const Command &c) {
     switch (c.type) {
     case Cmd::Transport:
@@ -488,6 +504,7 @@ void Engine::apply(const Command &c) {
         click_on_ = c.idx != 0;
         if (!click_on_) click_env_ = 0;
         break;
+    case Cmd::Bend: bend_ = c.value; break;
     case Cmd::Preview: {
         Module *m = preview_.load(std::memory_order_acquire);
         if (!m) break;
@@ -769,6 +786,7 @@ void Engine::pad_events(const PadSeqEvent *ev, int n) {
             for (int g = 0; g < kPadSeqGroups; g++)
                 if (pseq_route_[g] >= 0 && pp->node_id[k] == pseq_route_[g]) to[g] = pp->inst(k, 0);
         for (int i = 0; pp && i < n; i++) {
+            if (ev[i].release > PADSEQ_RELEASE) continue;                    // (mutes are the Pads module's alone)
             Module *const m = to[(ev[i].pad / 8) % kPadSeqGroups];
             if (m) m->hit(ev[i].pad % 8, ev[i].level, ev[i].release != 0);
         }
@@ -785,7 +803,10 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
     {                                                                            // the step sequencer: its notes of this block, like played ones
         SeqEvent ev[kSeqEvents];
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);
-        for (int i = 0; i < n; i++) { if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note); }
+        for (int i = 0; i < n; i++) {
+            if (ev[i].on) do_note_on(ev[i].note, ev[i].vel, ev[i].slide != 0); else do_note_off(ev[i].note);
+            if (sink_) sink_(sink_ctx_, ev[i].note, ev[i].vel, ev[i].on);
+        }
         seq_step_.store(seq_.step(), std::memory_order_relaxed);
         seq_nodes_.store(seq_.nodes(), std::memory_order_relaxed);
         seq_taken_.store(seq_.taken(), std::memory_order_relaxed);
@@ -802,7 +823,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         for (int i = 0; i < n; i++) {
             const int pad = ev[i].note - 1;
             if (pad < 0 || pad >= kPadSeqGroups * 8) continue;
-            pe[m++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(ev[i].vel >> 3), static_cast<uint8_t>(ev[i].on ? 0 : 1)};
+            pe[m++] = PadSeqEvent{static_cast<uint8_t>(pad), static_cast<uint8_t>(ev[i].vel >> 3), static_cast<uint8_t>(ev[i].on ? 0 : 1), 0};
         }
         pad_events(pe, m);
         sseq_step_.store(sseq_.step(), std::memory_order_relaxed);
@@ -813,6 +834,8 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
 
     {                                                                            // the pads' sequencer: its pushes of this block, to the Pads module
         PadSeqEvent ev[kPadSeqEvents];
+        const Plan *plan = active_.load(std::memory_order_acquire);
+        if (plan != pseq_plan_) { pseq_plan_ = plan; pseq_.say_mutes_again(); }
         const int n = pseq_.advance(tr_, kBlock, ev, kPadSeqEvents);
         pad_events(ev, n);
         const int st = pseq_.step();
@@ -856,11 +879,14 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         }
     }
 
-    if (mode_ == VoiceMode::Mono && glide_k_ > 0) {                              // the glide: a fraction of the remaining distance per block
+    if (mode_ == VoiceMode::Mono && (glide_k_ > 0 || slide_on_)) {                              // the glide: a fraction of the remaining distance per block
+        constexpr float kSlideMs = 60.0f;
+        static const int32_t slide_k = static_cast<int32_t>(std::lroundf(-32767.0f * std::expm1f(-1000.0f * kBlock / kSampleRate / kSlideMs)));
+        const int32_t glide = glide_k_ > 0 ? glide_k_ : slide_k;
         VoiceState &g = voices_[0];
         if (g.active && g.pitch != g.target_pitch) {
             const int32_t d = g.target_pitch - g.pitch;
-            int32_t step = static_cast<int32_t>((static_cast<int64_t>(d) * glide_k_) >> 15);
+            int32_t step = static_cast<int32_t>((static_cast<int64_t>(d) * glide) >> 15);
             if (step == 0) step = d > 0 ? 1 : -1;
             g.pitch += step;
         }
@@ -886,7 +912,10 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
                 if (pl->node_scope[n] == Scope::Voice && pl->inst(n, v)) pl->inst(n, v)->reset();
         }
         ctx.voice = &vs;
+        const int32_t bend = bend_;                                      // (the voice's own pitch is kept without it)
+        vs.pitch += bend;
         run_tap(pl, pl->n_pre, pl->n_voice, v, ctx);
+        vs.pitch -= bend;
         vs.started = false;
         vs.age++;
         if (!vs.gate) vs.release_age++;

@@ -150,6 +150,65 @@ int main(int argc, char **argv) {
     }
     go(SYNTH_GO_SEQ_SETUP); shot("seq_setup_tree");
 
+    // HWV2's sections (app_sections.c): the line of tabs and the section's badge, on the screens the F keys open
+    static const char *const sec_shot[SEC_COUNT][4] = {
+        {"sec_synth_map", "sec_synth_sound", "sec_synth_seq", "sec_synth_patterns"},
+        {"sec_pads_grid", "sec_pads_fx", "sec_pads_steps", "sec_pads_ppat"},
+        {"sec_perform_macros", "sec_perform_joy", NULL, NULL}};
+    seq_mode_set(&app.seq, SEQ_MODE_LIST);
+    seq_init(&app.seq);
+    app.sections = true;
+    for (int s = 0; s < SEC_COUNT; s++) {
+        app.in.shift = true; app_sections_key(&app, s); app.in.shift = false;       // Shift + F: the section
+        for (int k = 0; k < 4 && sec_shot[s][k]; k++) { app_sections_key(&app, k); idle(); shot(sec_shot[s][k]); }
+    }
+    app.in.shift = true; app_sections_key(&app, 0); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_synth_presets");
+    app.in.shift = true; app_sections_key(&app, 1); app_sections_key(&app, 3); app.in.shift = false; idle(); shot("sec_pads_files");
+
+    // the quick pages (ADR-065): a sound page half full, a kit page, and Mod + push's "ADD TO"
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    qpage_add(&app.ui.qp_sound, 0, (ctl_target_t){MACRO_CFG, 0, CFGP_VOLUME});
+    for (int id = 1, n = 1; id < 16 && n < 5; id++) {
+        char name[24], val[24];
+        const ctl_target_t t = {MACRO_MODULE, (uint8_t)id, 0};
+        if (synth_ui_target_describe(&app.params, &app.seq, &app.rack, &t, name, sizeof name, val, sizeof val)) n += qpage_add(&app.ui.qp_sound, 0, t);
+    }
+    app.in.mod = true; app_sections_key(&app, 0); app.in.mod = false; idle(); shot("page_sound");
+    qpage_ui_close(&app.ui);
+    app.in.shift = true; app_sections_key(&app, 1); app.in.shift = false;
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_LEVEL});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 0, PADP_MODE});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PAD, 1, PADP_LEVEL});
+    qpage_add(&app.ui.qp_kit, 0, (ctl_target_t){QP_KIND_PSEQ, 0, PSP_SWING});
+    app.in.mod = true; app_sections_key(&app, 0); app.in.mod = false; idle(); shot("page_kit");
+    app.ui.qp_latched = true; shot("page_kit_latched");
+    app.ui.qp_latched = false;
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    app_sections_key(&app, 1); idle();
+    for (int r = 1; r < 20; r++) { macro_t m; app.ui.row = r; if (synth_ui_target_at_cursor(&app.ui, &app.rack, &m) && m.prm == CFGP_VOLUME) break; }
+    app_qpage_mod_push(&app); shot("page_add_to");
+
+    // "+ add"'s two lists, and the map's "To a key"
+    popup_cancel(&app.popup);
+    app.in.mod = true; app_sections_key(&app, 1); app.in.mod = false; idle();
+    app_qpage_event(&app, UI_LATCH); shot("page_add_groups");
+    popup_confirm(&app.popup); popup_confirm(&app.popup);                 // the group's first value onto the page, then again: marked
+    app.ui.qp_sel = app.ui.qp_sound.n[1]; app_qpage_event(&app, UI_LATCH); popup_confirm(&app.popup); shot("page_add_values");
+    popup_cancel(&app.popup); popup_cancel(&app.popup);
+    qpage_ui_close(&app.ui);
+    app_list_open(&app, false);
+    for (int k = 0; k < 30 && popup_modal(&app.popup); k++) popup_move(&app.popup, 1);
+    shot("menu_to_key");
+
+    // the F KEYS tab (ADR-066) and the steps layout's mark
+    qpage_ui_close(&app.ui);
+    popup_cancel(&app.popup);
+    app.in.shift = true; app_sections_key(&app, 0); app.in.shift = false;
+    go(SYNTH_GO_FKEYS); shot("fkeys_all");
+    app.ui.fk_scope = 1 + SEC_SYNTH; app.ui.row = 5; shot("fkeys_synth");
+    app.ui.row = 2 + SEC_LAYERS * SEC_SLOTS + 1; shot("fkeys_layouts");
+    app_sections_push(&app); app.ui.row = 0; app_sections_key(&app, 0); app_sections_push(&app); idle(); shot("steps_layout");
+
     printf("%d screens in %s\n", n_shots, out_dir);
     return 0;
 }

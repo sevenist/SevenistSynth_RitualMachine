@@ -687,7 +687,7 @@ TEST(seq_modes_what_sounds_is_what_is_shown) {
     static uint8_t fast[4u << 20], bulk[4u << 20];
     CHECK_EQ(engine_synth_init(fast, sizeof fast, bulk, sizeof bulk), 0);
     static Shown s;
-    static const char *const name[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree"};
+    static const char *const name[SEQ_MODES] = {"Poly", "Euclid", "Snake", "Bounce", "Tree", "Classic"};
     static const int order[] = {SEQ_MODE_LIST, SEQ_MODE_TREE, SEQ_MODE_BOUNCE, SEQ_MODE_SNAKE, SEQ_MODE_EUCLID, SEQ_MODE_BOUNCE, SEQ_MODE_TREE, SEQ_MODE_LIST, SEQ_MODE_BOUNCE};
     for (int round = 0; round < 2; round++) for (const int m : order) {
         seq_mode_set(&s.q, m);

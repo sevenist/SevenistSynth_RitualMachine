@@ -33,18 +33,33 @@ static const persist_def_t ui_keep = {.load = ui_load, .save = ui_save, .changed
 
 // The pads (app_pad_changed). Not while the browser tries samples on a pad: that file is not the pad's yet, and each write held the card
 // and the UI for a moment (every two seconds).
-static int  pads_text(void *ctx, char *buf, int cap) { return pads_to_text(&of(ctx)->pads, buf, cap); }
-static bool pads_parse(void *ctx, const char *txt)   { return pads_from_text(&of(ctx)->pads, txt); }
+static int  pads_text(void *ctx, char *buf, int cap) {                 // ... and the kit's quick pages after the pads
+    const int n = qpages_to_text(&of(ctx)->ui.qp_kit, buf, cap, pads_to_text(&of(ctx)->pads, buf, cap));
+    return n < cap ? n : cap - 1;
+}
+static bool pads_parse(void *ctx, const char *txt) {
+    if (!pads_from_text(&of(ctx)->pads, txt)) return false;
+    qpages_t *q = &of(ctx)->ui.qp_kit;
+    memset(q, 0, sizeof *q);
+    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) qpages_from_line(q, line);
+    return true;
+}
 static bool pads_hold(void *ctx)                     { return of(ctx)->ui.br_open == BROWSE_PAD; }
-static const persist_def_t pads_keep = {.path = PADS_FILE, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
+static const persist_def_t pads_keep = {.path = app_pads_path, .to_text = pads_text, .from_text = pads_parse, .hold = pads_hold, .delay_ms = SETTINGS_SAVE_MS};
 
 static int  fx_text(void *ctx, char *buf, int cap) { return pads_fx_to_text(&of(ctx)->pads.fx, buf, cap); }
 static bool fx_parse(void *ctx, const char *txt)   { return pads_fx_from_text(&of(ctx)->pads.fx, txt); }
-static const persist_def_t fx_keep = {.path = PADS_FX_FILE, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
+static const persist_def_t fx_keep = {.path = app_fx_path, .to_text = fx_text, .from_text = fx_parse, .delay_ms = SETTINGS_SAVE_MS};
+
+// The sections' key maps (core/sections.h): what differs from the factory's, as the F KEYS tab left it.
+#define SECTIONS_FILE STORAGE_DIR_CONFIG "/sections.cfg"
+static int  sec_text(void *ctx, char *buf, int cap) { return sections_to_text(&of(ctx)->secmap, buf, cap); }
+static bool sec_parse(void *ctx, const char *txt)   { return sections_from_text(&of(ctx)->secmap, txt); }
+static const persist_def_t sec_keep = {.path = SECTIONS_FILE, .to_text = sec_text, .from_text = sec_parse, .delay_ms = SETTINGS_SAVE_MS};
 
 static const persist_def_t *const KEEP[KEEP_COUNT] = {
-    [KEEP_KEYS] = &keys_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
-    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep,
+    [KEEP_KEYS] = &keys_keep, [KEEP_SONG] = &app_song_keep, [KEEP_TEMPO] = &app_tempo_keep, [KEEP_TRACK] = &app_track_keep, [KEEP_CURVES] = &curves_keep, [KEEP_STATE] = &app_state_keep, [KEEP_SEQ] = &app_seq_keep,
+    [KEEP_PSEQ] = &app_pseq_keep, [KEEP_SSEQ] = &app_sseq_keep, [KEEP_UI] = &ui_keep, [KEEP_PADS] = &pads_keep, [KEEP_PADS_FX] = &fx_keep, [KEEP_SECTIONS] = &sec_keep,
 };
 
 void app_keep_init(app_t *app) { persist_init(&app->keep, KEEP, app->keep_item, KEEP_COUNT, app, g_storage_buf, STORAGE_FILE_MAX); }
@@ -65,13 +80,14 @@ void app_check_sd(app_t *app) {
     app->sd_gen = gen;
     if (app->ui.br_open) app_browse_close(app, false);                      // (the folder it shows may be gone)
     app->lib_missing = 0;                                               // the pads' files are looked for again (app_pads_resolve)
+    app->track_missing = false;
     app->lib_dirty = true;
     app->rec_next = 0;
     memset(app->lib_stamp, 0, sizeof app->lib_stamp);
+    history_close(&app->history);                                          // (another card, or none: read again when asked for)
     if (audio_sd_state() != SD_NONE) {
         app_engines_card(app);                                          // the sounds of the other engines
         persist_card(&app->keep, audio_millis());
-        history_load(&app->history);
     }
     app_import_card(app);
     if (in_pads(app)) audio_pads_build(&app->pads, &app->rack);         // the samples are looked up again by name

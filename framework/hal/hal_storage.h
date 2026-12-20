@@ -28,7 +28,7 @@ int  storage_read(const char *name, char *buf, int cap);
 // Replaces the file `name` with `len` bytes of data. Returns false when there is no card or the write failed.
 bool storage_write(const char *name, const char *data, int len);
 
-// Deletes the file `name` (the sample versions the history trims). False when there is no card or it could not be removed.
+// Deletes the file `name`. False when there is no card or it could not be removed.
 bool storage_remove(const char *name);
 
 // Card events: the board watches the card and queues what happened; the application polls them (once per step) and tells the user.

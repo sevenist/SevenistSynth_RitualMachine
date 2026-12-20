@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include "engine/dsp/block.h"
 #include "engine/dsp/interp.h"
@@ -367,6 +368,77 @@ private:
     bool reverse_ = false, hermite_ = true, track_ = true, region_ = false;
 };
 
+/* ------------------------------------------------------------------ Track */
+
+// The backtrack (sampler_modules.h): a Sampler looping its whole file, started where the clock is.
+class Track : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Track", Scope::Global, 0, 1, TRKM_N, false, {}, {"out"},
+            {{"sample", -1, -1, 31}, {"ticks", 0, 0, 0x7FFFFFFF}, {"mbpm", 0, 0, 1000000}, {"gain", kUnity, 0, kUnity}}};
+        return i;
+    }
+    bool init(Memory &m) override {
+        mem_ = m;
+        bank_ = m.bank;
+        Module *s = create_module<Sampler>(m);
+        if (!s) return false;
+        smp_ = static_cast<Sampler *>(s);
+        smp_->set_param(SMPR_TRACK, 0);                                      // fixed pitch
+        smp_->set_param(SMPR_LOOP, 1);                                       // forward, the whole file
+        smp_->halt();
+        return true;
+    }
+    ~Track() override { if (smp_) destroy_module(*mem_.fast, smp_); }
+    void reset() override { if (smp_) smp_->halt(); }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case TRKM_SAMPLE: if (v != slot_ && smp_) smp_->halt(); slot_ = v; break;
+            case TRKM_TICKS: ticks_ = v; break;
+            case TRKM_MBPM: mbpm_ = v; break;
+            case TRKM_GAIN: gain_ = static_cast<q15>(v); break;
+        }
+    }
+    void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames;
+        const Transport *t = ctx.transport;
+        const SampleSlot *sl = bank_ && slot_ >= 0 ? bank_->slot(slot_) : nullptr;
+        if (!smp_ || !t || !t->running || !t->inc_q32 || ticks_ <= 0 || std::abs(mbpm_ - t->mbpm) > mbpm_ / 200 || !sl || sl->state != SLOT_READY) {
+            if (smp_ && smp_->playing()) smp_->halt();
+            block_clear(p.out[0], n);
+            return;
+        }
+        const uint64_t len = (static_cast<uint64_t>(ticks_) << 32) / kTrackTicks;
+        const uint64_t out = t->beat_q32 % len / t->inc_q32;                  // samples into the loop
+        const uint32_t at = static_cast<uint32_t>(out * sl->h.sample_rate / kSampleRate), frames = sl->h.frames;
+        if (at >= frames) {                                                   // a file shorter than the loop: silent to its end
+            if (smp_->playing()) smp_->halt();
+            block_clear(p.out[0], n);
+            return;
+        }
+        uint32_t apart = smp_->playing() ? (smp_->position() > at ? smp_->position() - at : at - smp_->position()) : frames;
+        if (smp_->playing() && apart > frames / 2) apart = frames - apart;    // (either side of the loop's seam is close)
+        if (!smp_->playing() || apart > kTrackSlack) {
+            smp_->set_param(SMPR_SAMPLE, slot_);
+            smp_->set_param(SMPR_START, static_cast<int32_t>(static_cast<uint64_t>(at) * 16000 / sl->h.sample_rate));
+            smp_->reset();
+        }
+        Ports q{};
+        q.in[0] = silence_;
+        q.out[0] = p.out[0];
+        smp_->process(ctx, q);
+        if (gain_ != kUnity) for (int i = 0; i < n; i++) p.out[0][i] = mul15(p.out[0][i], gain_);
+    }
+
+private:
+    Memory mem_;
+    SampleBank *bank_ = nullptr;
+    Sampler *smp_ = nullptr;
+    int32_t slot_ = -1, ticks_ = 0, mbpm_ = 0;
+    q15 gain_ = kUnity;
+    q15 silence_[kBlock] = {};
+};
+
 /* ------------------------------------------------------------------ Granular */
 
 template <Scope S>
@@ -465,6 +537,7 @@ private:
 /* ------------------------------------------------------------------ Pads */
 
 std::atomic<uint64_t> g_pads_playing{0};
+std::atomic<uint64_t> g_pads_started{0};      // bits set as voices start, taken by pads_take_started
 std::atomic<int32_t> g_pads_pos[kPadCount];                                  // frame + 1 of each pad's sound, 0 = none
 
 class Pads : public Module {
@@ -490,7 +563,7 @@ public:
         for (Voice &v : voice_) if (v.smp) destroy_module(*mem_.fast, v.smp);
         g_pads_playing.store(0, std::memory_order_relaxed);
     }
-    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; }
+    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; song_mutes_ = flips_ = 0; }
     void set_param(int idx, int32_t v) override {
         if (v <= 0) return;                                                      // 0: no event (what a rebuild re-applies)
         const int pad = v & 0xFF;
@@ -503,17 +576,29 @@ public:
         if (idx == PADS_PUSH) push(pad);
         else if (idx == PADS_RELEASE && pads_[pad].mode == PADM_GATE) {
             if (want_[pad]) want_[pad] = 0;                                      // released before its beat: it does not start
-            else if (Voice *x = sounding(pad)) { stop(*x, pads_[pad].tail); follow(pad); }
+            else if (stop_pushed(pad)) follow(pad);
         }
     }
     void set_blob(const void *data, size_t bytes) override {
         if (bytes == sizeof(PadSeqEvent)) {                                      // the sequencer: a push, or the pad let go
             PadSeqEvent e;
             std::memcpy(&e, data, sizeof e);
+            if (e.release == PADSEQ_MUTES || e.release == PADSEQ_FLIPS) {        // 8 pads of a mask (ADR-067)
+                if (e.pad >= 8) return;
+                uint64_t &mask = e.release == PADSEQ_MUTES ? song_mutes_ : flips_;
+                mask = (mask & ~(0xFFull << (8 * e.pad))) | static_cast<uint64_t>(e.level) << (8 * e.pad);
+                return;
+            }
             if (e.pad >= kPadCount) return;
-            if (!e.release) { want_[e.pad] = 0; start(e.pad, false, true, e.level); return; }
+            if (e.release == PADSEQ_PUSH || e.release == PADSEQ_NOTE) {
+                want_[e.pad] = 0;
+                start(e.pad, false, true, e.level, e.pitch, e.release == PADSEQ_NOTE);
+                return;
+            }
             if (pads_[e.pad].mode == PADM_ONESHOT) return;
-            if (Voice *x = sounding(e.pad)) stop(*x, pads_[e.pad].tail);
+            if (e.release == PADSEQ_RELEASE) stop_pushed(e.pad);
+            else if (e.release == PADSEQ_NOTE_OFF)
+                for (Voice &x : voice_) if (x.pad == e.pad && !x.stopping && x.note && x.pitch == e.pitch) stop(x, pads_[e.pad].tail);
             return;
         }
         if (bytes != sizeof(PadBlob)) return;
@@ -556,7 +641,8 @@ public:
             const int bus = b.bus < kPadBuses ? b.bus : 0;
             int32_t *acc_l = acc[2 * bus], *acc_r = acc[2 * bus + 1];
             if (!used[bus]) { used[bus] = true; std::memset(acc_l, 0, sizeof(int32_t) * n); std::memset(acc_r, 0, sizeof(int32_t) * n); }
-            const int32_t tl = b.mute ? 0 : (b.gain_l * v.lvl) >> 15, tr = b.mute ? 0 : (b.gain_r * v.lvl) >> 15;
+            const bool quiet = muted(v.pad);
+            const int32_t tl = quiet ? 0 : (b.gain_l * v.lvl) >> 15, tr = quiet ? 0 : (b.gain_r * v.lvl) >> 15;
             const int32_t dl = (tl - v.gl) / n, dr = (tr - v.gr) / n;
             int32_t gl = v.gl, gr = v.gr, env = v.env;
 #ifndef SC_PADS_NO_FAST                                                          // (the general loop alone: for the checksum comparison)
@@ -582,8 +668,10 @@ public:
             v.gl = tl; v.gr = tr; v.env = env;
             if (env == 0 && v.env_step < 0) { free_voice(v); continue; }        // faded out
             if (!v.smp->playing()) {                                             // reached the end of its sample
-                if (!v.stopping) ended[n_ended++] = v.pad;
+                const int pad = v.pad;
+                const bool was = !v.stopping && !v.note;                         // (a live note starts no Next)
                 free_voice(v);
+                if (was && !sounding(pad)) ended[n_ended++] = pad;               // (a poly pad: when its last voice ends)
                 continue;
             }
             if (!v.stopping) { playing |= 1ull << v.pad; g_pads_pos[v.pad].store(static_cast<int32_t>(v.smp->position()) + 1, std::memory_order_relaxed); }
@@ -608,6 +696,8 @@ private:
         int pad = -1;                                                            // -1 = free
         uint32_t order = 0;                                                      // start order (the oldest is stolen)
         bool stopping = false;                                                   // fading out: no longer the pad's sound
+        bool note = false;                                                       // a live note (PADSEQ_NOTE): only its NOTE_OFF lets it go
+        int8_t pitch = 0;                                                        // the semitones it was started with
         int32_t env = 32767, env_step = 0;                                       // q15 envelope and its step per sample
         int32_t gl = 0, gr = 0;                                                  // the gains reached at the end of the last block
         int32_t lvl = 32768;                                                     // the push's level (Q15: 32768 = the pad's own; a sequenced hit: less)
@@ -615,9 +705,18 @@ private:
         VoiceState vs;
     };
 
+    // The pad's own mute or the song entry's; a hand mute made while the song plays turns that round (until the next entry).
+    bool muted(int pad) const { return (pads_[pad].mute || (song_mutes_ >> pad & 1)) != ((flips_ >> pad & 1) != 0); }
+
     Voice *sounding(int pad) {
         for (Voice &v : voice_) if (v.pad == pad && !v.stopping) return &v;
         return nullptr;
+    }
+    // The pad let go: its voices stop, but not the live notes (they have their own release). True when one did.
+    bool stop_pushed(int pad) {
+        bool any = false;
+        for (Voice &v : voice_) if (v.pad == pad && !v.stopping && !v.note) { stop(v, pads_[pad].tail); any = true; }
+        return any;
     }
     void free_voice(Voice &v) { if (v.smp) v.smp->halt(); v.pad = -1; v.stopping = false; v.env_step = 0; }
     static int32_t fade_step(int32_t samples) { return -(32767 / (samples > 1 ? samples : 1)) - 1; }
@@ -669,13 +768,16 @@ private:
         if (tr->sample_at(at_[pad], n) <= n / 2) { want_[pad] = 0; start(pad, pads_[pad].from && pads_[pad].loop); }
     }
 
-    void start(int pad, bool at_loop = false, bool seq = false, int level = 15) {
+    void start(int pad, bool at_loop = false, bool seq = false, int level = 15, int pitch = 0, bool note = false) {
         const PadBlob &b = pads_[pad];
         if (b.slot < 0) return;
-        if (Voice *cur = sounding(pad)) {
-            if (b.mode == PADM_TOGGLE && !seq) { stop(*cur, b.tail); follow(pad); return; }   // a toggle pad: the push stops it (and starts its Next)
-            cut(*cur);                                                           // mono: the new start replaces it
+        if (b.mode == PADM_TOGGLE && !seq && sounding(pad)) {                    // a toggle pad: the push stops it (and starts its Next)
+            for (Voice &v : voice_) if (v.pad == pad && !v.stopping) stop(v, b.tail);
+            follow(pad);
+            return;
         }
+        for (Voice &v : voice_)                                                  // mono: the new start replaces the sound; poly: the same pitch's
+            if (v.pad == pad && !v.stopping && (!b.poly || v.pitch == pitch)) cut(v);
         if (b.choke)
             for (Voice &v : voice_) if (v.pad >= 0 && v.pad != pad && !v.stopping && pads_[v.pad].choke == b.choke) cut(v);
         Voice *v = nullptr;
@@ -689,21 +791,24 @@ private:
         free_voice(*v);
         v->pad = pad;
         v->order = ++order_;
+        v->note = note;
+        v->pitch = static_cast<int8_t>(pitch);
         v->smp->set_param(SMPR_SAMPLE, b.slot);
         v->smp->set_param(SMPR_FSTART, at_loop ? b.lstart : b.start);          // a grid launch may start at the loop start
         v->smp->set_loop_extra(b.loop == 1 ? b.lstart : -1, b.xfade, b.xpost != 0);
         v->smp->set_param(SMPR_FEND, b.end);
         v->smp->set_param(SMPR_LOOP, b.loop == 2 ? -1 : 0);                     // the file's loop points, or none (then maybe the region)
         v->smp->set_param(SMPR_REGION, b.loop == 1 ? 1 : 0);
-        v->smp->set_param(SMPR_TUNE, b.tune);
+        v->smp->set_param(SMPR_TUNE, b.tune + pitch * kSemi);
         v->smp->reset();                                                         // starts at its next process()
         v->svf = SvfStateF{};
         const bool mid = (at_loop ? b.lstart : b.start) > 0;
         v->env = mid ? 0 : 32767;                                                // a trimmed start may be mid-wave: 1 ms fade-in
         v->env_step = mid ? 32767 / (kSampleRate / 1000) + 1 : 0;
         v->lvl = (level < 0 ? 1 : (level > 15 ? 16 : level + 1)) * 2048;
-        v->gl = b.mute ? 0 : (b.gain_l * v->lvl) >> 15;
-        v->gr = b.mute ? 0 : (b.gain_r * v->lvl) >> 15;
+        v->gl = muted(pad) ? 0 : (b.gain_l * v->lvl) >> 15;
+        v->gr = muted(pad) ? 0 : (b.gain_r * v->lvl) >> 15;
+        if (!muted(pad)) g_pads_started.fetch_or(1ull << pad, std::memory_order_relaxed);
         v->vs.note = 60; v->vs.velocity = 32767; v->vs.gate = true; v->vs.active = true;
     }
 
@@ -715,7 +820,41 @@ private:
     uint64_t pos_live_ = ~0ull;                                                  // bit i: g_pads_pos[i] may be non-zero (all at first: a stale value of an earlier instance)
     uint64_t at_[kPadCount] = {};                                                // ... the beat (Q32) it starts on
     uint32_t order_ = 0;
+    uint64_t song_mutes_ = 0, flips_ = 0;                                        // the song entry's mutes, the hand's turns of them
     q15 silence_[kBlock] = {};
+};
+
+/* ------------------------------------------------------------------ Punch */
+
+class Punch : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Punch", Scope::Global, 4, 2, PUNCH_N, false, {"dryL", "dryR", "wetL", "wetR"}, {"L", "R"},
+            {{"on", 1, 0, 1}}};
+        return i;
+    }
+    void reset() override { started_ = false; }
+    void set_param(int idx, int32_t v) override { if (idx == PUNCH_ON) on_ = v != 0; }
+    void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int n = ctx.frames, to = on_ ? kPunchRamp : 0;
+        if (!started_) { wet_ = to; started_ = true; }                        // built as it is switched: no fade
+        if (wet_ == to) {
+            const int from = on_ ? 2 : 0;
+            for (int c = 0; c < 2; c++)
+                if (p.out[c] != p.in[from + c]) std::memcpy(p.out[c], p.in[from + c], static_cast<size_t>(n) * sizeof(q15));
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            if (wet_ != to) wet_ += to ? 1 : -1;
+            const int32_t l = p.in[0][i], r = p.in[1][i];
+            const int32_t wl = p.in[2][i], wr = p.in[3][i];
+            p.out[0][i] = static_cast<q15>(l + (wl - l) * wet_ / kPunchRamp);
+            p.out[1][i] = static_cast<q15>(r + (wr - r) * wet_ / kPunchRamp);
+        }
+    }
+private:
+    int wet_ = kPunchRamp;                      // 0 = the dry .. kPunchRamp = the wet
+    bool on_ = true, started_ = false;
 };
 
 template <typename T>
@@ -724,6 +863,9 @@ ModuleType type_of() { return module_type_of<T>(); }
 }  // namespace
 
 uint64_t pads_playing() { return g_pads_playing.load(std::memory_order_relaxed); }
+uint64_t pads_take_started() {
+    return g_pads_started.load(std::memory_order_relaxed) ? g_pads_started.exchange(0, std::memory_order_relaxed) : 0;
+}
 int32_t pads_position(int pad) { return pad >= 0 && pad < kPadCount ? g_pads_pos[pad].load(std::memory_order_relaxed) - 1 : -1; }
 
 void register_sampler_modules(Registry &r) {
@@ -731,6 +873,8 @@ void register_sampler_modules(Registry &r) {
     r.add(T_GRANULAR_V, type_of<Granular<Scope::Voice>>());
     r.add(T_GRANULAR_G, type_of<Granular<Scope::Global>>());
     r.add(T_PADS, type_of<Pads>());
+    r.add(T_TRACK, type_of<Track>());
+    r.add(T_PUNCH, type_of<Punch>());
 }
 
 }  // namespace sc

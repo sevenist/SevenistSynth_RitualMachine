@@ -44,6 +44,7 @@
 // nav_place's layers put it; an edit (a module added, deleted, a cable) moves the nodes from where they were. No "+" on the map: the OUT's
 // Insert adds at the end of the signal, a module's Add mod adds a modulator. The menu is the same at every zoom (the user, 2026-12-01).
 #include "core/ui_screen.h"
+#include "ui/popup.h"
 #include "core/ui_widgets.h"
 #include "core/nav_graph.h"
 #include "core/nav_force.h"
@@ -56,7 +57,7 @@
 // (a cable into a Mixer: which input).
 enum { MAP_EDIT = 100, MAP_INSERT, MAP_ADDMOD, MAP_CONNECT, MAP_AUDIO, MAP_PARA, MAP_PENV, MAP_UNLINK, MAP_DELETE, MAP_FPRM, MAP_FDPTH,
        MAP_CPRM, MAP_CAMT, MAP_CPORT, MAP_K0 = 120, MAP_KI0 = 140, MAP_PATCH = 160, MAP_ALGO, MAP_INIT, MAP_MUTE, MAP_COPY, MAP_PASTE,
-       MAP_STACK, MAP_LP, MAP_REMOVE };
+       MAP_STACK, MAP_LP, MAP_REMOVE, MAP_CABLES };                           // (CABLES: the pie's only)
 #define OUT_MAX     (RACK_AUDIO_MAX + RACK_MOD_MAX)
 // ... in their order on screen
 static const int k_items[] = {MAP_EDIT, MAP_PATCH, MAP_ALGO, MAP_INIT, MAP_STACK, MAP_LP, MAP_MUTE, MAP_COPY, MAP_PASTE, MAP_REMOVE, MAP_INSERT, MAP_ADDMOD, MAP_CONNECT, MAP_AUDIO,
@@ -69,6 +70,9 @@ enum { E_INFO = NAV_NODES, E_M0, E_COG = E_M0 + 43, E_COUNT };
 // ui->map_act: the node's menu open; a cable choosing its target (modulation, audio); a first target's Prm / Dpth; a cable's own; Insert
 // placing the new module
 enum { MAP_ACT_NONE, MAP_ACT_MENU, MAP_ACT_PICK, MAP_ACT_PARAM, MAP_ACT_PICK_AUDIO, MAP_ACT_CABLE, MAP_ACT_PLACE };
+
+// ui->map_view, with the menus as pies (ADR-071): what MAP_ACT_MENU shows. The pie, or the rows one of its options led to.
+enum { MAP_VIEW_PIE, MAP_VIEW_INSERT, MAP_VIEW_ADDMOD, MAP_VIEW_CABLES };
 
 #define TILE_PAD 2                       // the margin left and right of the map (the cursor's outline is 2 px outside a tile)
 #define MENU_W   96
@@ -86,6 +90,8 @@ static metrics_t metrics(gui_rect_t area, int zoom) {
     return (metrics_t){zoom == 0 ? NODE_W0 : NODE_W, zoom == 0 ? NODE_H0 : NODE_H, tall ? 22 : 21, tall};
 }
 static gui_rect_t g_menu_box;            // the menu's box (layout -> strip_draw, which paints it before the items)
+static gui_rect_t g_pie_area;            // ... a pie's: the map's room over the strip
+static void pie_show(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area);
 static metrics_t g_m = {NODE_W, NODE_H, 22, true};   // the sizes in use (layout -> graph, the drawing)
 static int g_zoom, g_map_w = 128 - 2 * TILE_PAD, g_map_x, g_map_y, g_scroll, g_scroll_x;
 static nav_force_t g_force;              // where the nodes float (layout -> graph): their centres, in the current zoom's pixels
@@ -171,8 +177,10 @@ static void pick_cancel(synth_ui_t *ui) {
 }
 
 static bool picking(const synth_ui_t *ui);
+// ui->menu_tab is a place in the tabs: which tab is there (every rack has the same ones).
+static bool on_map_tab(const synth_ui_t *ui) { return tab_kind(NULL, ui->menu_tab) == TAB_RACK; }
 static bool map_on_show(const synth_ui_t *ui) {
-    return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && !ui->rack_menu;
+    return ui->in_rack && on_map_tab(ui) && !ui->map_at && !ui->rack_menu;
 }
 
 bool synth_ui_map_can_zoom(const synth_ui_t *ui, int dir) {
@@ -374,11 +382,11 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
 static bool g_cam_moving;                // the view still gliding to its place
 void synth_ui_map_view(int *x, int *y) { *x = g_scroll_x; *y = g_scroll; }
 bool synth_ui_map_animating(const synth_ui_t *ui) {
-    return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && g_force_set && (g_force.moving || g_cam_moving);
+    return ui->in_rack && on_map_tab(ui) && !ui->map_at && g_force_set && (g_force.moving || g_cam_moving);
 }
 
 bool synth_ui_map_info(synth_ui_t *ui, const char *name, const char *val, int arrow, uint32_t now_ms) {
-    if (!(ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && !ui->br_open)) return false;
+    if (!(ui->in_rack && on_map_tab(ui) && !ui->map_at && !ui->br_open)) return false;
     snprintf(ui->map_info[0], sizeof ui->map_info[0], "%s", name);
     snprintf(ui->map_info[1], sizeof ui->map_info[1], "%s", val);
     ui->map_info_arrow = (int8_t)(arrow < 0 ? -1 : arrow > 0 ? 1 : 0);
@@ -400,7 +408,6 @@ bool synth_ui_map_node_at(int node, float *x, float *y) {
 }
 
 static int item_arg(int e) { return e >= E_M0 && e < E_M0 + N_ITEMS ? k_items[e - E_M0] : 0; }
-static int item_index(int arg) { for (int i = 0; i < N_ITEMS; i++) if (k_items[i] == arg) return i; return 0; }
 static bool picking(const synth_ui_t *ui) { return ui->map_act == MAP_ACT_PICK || ui->map_act == MAP_ACT_PICK_AUDIO; }
 static bool placing(const synth_ui_t *ui) { return ui->map_act == MAP_ACT_PLACE; }
 
@@ -417,6 +424,15 @@ static bool item_enabled(const ui_ctx_t *c);
 static int first_item(const ui_ctx_t *c) {
     for (int i = E_M0; i < E_M0 + N_ITEMS; i++) { ui_ctx_t x = *c; x.arg = item_arg(i); if (item_enabled(&x)) return i; }
     return -1;
+}
+static int item_element(int arg) {
+    for (int i = E_M0; i < E_M0 + N_ITEMS; i++) if (item_arg(i) == arg) return i;
+    return E_M0;
+}
+static bool item_can(const ui_ctx_t *c);                        // the menu has this item here (whatever a pie's view shows of it)
+static bool can_any(const ui_ctx_t *c) {
+    for (int i = E_M0; i < E_M0 + N_ITEMS; i++) { ui_ctx_t x = *c; x.arg = item_arg(i); if (item_can(&x)) return true; }
+    return false;
 }
 
 static void fit_type(const ui_ctx_t *c);
@@ -631,10 +647,12 @@ static void node_activate(const ui_ctx_t *c) {
     ui->rack_menu = true;
     ui->map_menu = (uint8_t)(c->arg + 1);
     ui->map_act = MAP_ACT_MENU;
+    ui->map_view = MAP_VIEW_PIE;
+    ui->map_slot = 0;
     fit_type(c);                                                 // (Insert's and Add mod's types: ones that node takes)
+    if (!can_any(c)) { menu_close(c); return; }
     const int first = first_item(c);
-    if (first < 0) { menu_close(c); return; }
-    ui->row = first + 1;
+    ui->row = (first < 0 ? E_M0 : first) + 1;                    // (a pie: no row, the events are its own)
     ui->latched = false;
 }
 
@@ -667,6 +685,12 @@ static void cog_activate(const ui_ctx_t *c) {
     c->ui->sound_from_cog = true;
 }
 
+bool ui_map_cog_open(const ui_ctx_t *c) {
+    if (!cog_enabled(c)) return false;
+    cog_activate(c);
+    return true;
+}
+
 // A gear: a ring with eight teeth, about its middle; on the cursor white on its box.
 static void cog_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)latched;
@@ -677,6 +701,11 @@ static bool map_back(const ui_ctx_t *c) {
     if (picking(c->ui)) { pick_cancel(c->ui); return true; }
     if (placing(c->ui)) { place_end(c->ui, c->rack, false); return true; }
     if (!c->ui->rack_menu) return false;                       // (then up: the header, then out of the menu: ui_input.c)
+    if (!c->ui->menu_list && c->ui->map_act == MAP_ACT_MENU && c->ui->map_view != MAP_VIEW_PIE) {   // a pie's rows: back to the pie
+        c->ui->map_view = MAP_VIEW_PIE;
+        c->ui->row = E_M0 + 1;
+        return true;
+    }
     menu_close(c);
     return true;
 }
@@ -801,7 +830,7 @@ bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t) {
 // map is left, for R1..R3 on every other screen.
 int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
     int s = RACK_NONE;
-    if (ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->rack_menu) {
+    if (ui->in_rack && on_map_tab(ui) && !ui->rack_menu) {
         if (ui->map_at) s = ui->map_at - 1;
         else if (ui->map_act == MAP_ACT_NONE) s = ui->row - 1;
     }
@@ -1360,6 +1389,7 @@ menu_box:
         u8g2_DrawFrame(g, b.x, b.y, b.w, b.h);
         ui_ink(g, UC_TEXT);
     }
+    if (scr_map_pie_open(ui)) { ui_ink(g, UC_TEXT); pie_show(g, st, c, g_pie_area); }   // (the node's options, over the map)
 }
 
 /* ---------------- the node's menu: the same at every zoom (ADR-054 step 3) ---------------- */
@@ -1606,7 +1636,7 @@ static rack_cable_t *new_cable(const ui_ctx_t *c) {
     return k >= 0 && k < c->rack->n_cables ? &c->rack->cable[k] : NULL;
 }
 
-static bool item_enabled(const ui_ctx_t *c) {
+static bool item_can(const ui_ctx_t *c) {
     const rack_t *r = c->rack;
     const uint8_t act = c->ui->map_act;
     const int slot = menu_slot(c);
@@ -1655,6 +1685,16 @@ static bool item_enabled(const ui_ctx_t *c) {
         case MAP_DELETE:  return true;
         default:          return is_in_row(c->arg) ? in_row_on(c, slot) : is_cable_row(c->arg) && out_at(c, slot, &o);
     }
+}
+
+static bool item_enabled(const ui_ctx_t *c) {
+    if (c->ui->rack_menu && !c->ui->menu_list && c->ui->map_act == MAP_ACT_MENU) {
+        const int v = c->ui->map_view;
+        const bool shown = v == MAP_VIEW_INSERT ? c->arg == MAP_INSERT : v == MAP_VIEW_ADDMOD ? c->arg == MAP_ADDMOD
+                           : v == MAP_VIEW_CABLES && (is_cable_row(c->arg) || is_in_row(c->arg) || c->arg == MAP_UNLINK);
+        if (!shown) return false;
+    }
+    return item_can(c);
 }
 
 static void item_value(const ui_ctx_t *c, char *out, int n) {
@@ -1799,7 +1839,8 @@ static void item_activate(const ui_ctx_t *c) {
     else rack_cable_remove(r, o.k);
     ui->rack_dirty = true;
     snprintf(ui->rack_msg, sizeof ui->rack_msg, "Cable removed");
-    const int first = first_item(c);
+    int first = first_item(c);
+    if (first < 0 && !ui->menu_list) { ui->map_view = MAP_VIEW_PIE; first = E_M0; }   // (a pie's cables, all gone)
     if (first >= 0) ui->row = first + 1;
 }
 
@@ -1833,6 +1874,98 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     if (button) snprintf(val, sizeof val, ">");
     else item_value(c, val, sizeof val);
     uw_field(g, st, r, label, val, UC_MOD, latched ? GUI_LATCHED : focused ? GUI_FOCUSED : GUI_PLAIN, false);
+}
+
+/* ---------------- the node's pie (ADR-071) ---------------- */
+
+// The options by direction (up, then clockwise): each slot's candidates, the one the node has taking it. An action keeps its direction.
+static const uint8_t k_pie[PIE_SLOTS][4] = {
+    {MAP_EDIT}, {MAP_INSERT, MAP_MUTE}, {MAP_AUDIO}, {MAP_PASTE, MAP_INIT, MAP_LP, MAP_STACK},
+    {MAP_DELETE, MAP_REMOVE}, {MAP_CABLES}, {MAP_CONNECT, MAP_COPY}, {MAP_ADDMOD}};
+
+static bool pie_can(const ui_ctx_t *c, int arg) {
+    ui_ctx_t x = *c;
+    if (arg != MAP_CABLES) { x.arg = arg; return item_can(&x); }
+    for (int k = 0; k < OUT_MAX; k++) { x.arg = MAP_K0 + k; if (item_can(&x)) return true; }
+    x.arg = MAP_UNLINK;
+    return item_can(&x);
+}
+static unsigned pie_of(const ui_ctx_t *c, uint8_t arg[PIE_SLOTS]) {
+    unsigned mask = 0;
+    for (int s = 0; s < PIE_SLOTS; s++) {
+        arg[s] = 0;
+        for (int k = 0; k < 4 && k_pie[s][k] && !arg[s]; k++) if (pie_can(c, k_pie[s][k])) { arg[s] = k_pie[s][k]; mask |= 1u << s; }
+    }
+    return mask;
+}
+
+bool scr_map_pie_open(const synth_ui_t *ui) {   // (in_rack and the map tab: the caller has seen to)
+    return !ui->menu_list && ui->rack_menu && ui->map_menu && !ui->map_at && ui->map_act == MAP_ACT_MENU && ui->map_view == MAP_VIEW_PIE;
+}
+
+bool scr_map_pie_event(const ui_ctx_t *c, ui_event_t e) {
+    synth_ui_t *ui = c->ui;
+    uint8_t arg[PIE_SLOTS];
+    const unsigned mask = pie_of(c, arg);
+    int at = ui->map_slot % PIE_SLOTS;
+    if (!(mask >> at & 1u)) at = pie_next(mask, at, 1);
+    ui->map_slot = (uint8_t)at;
+    const int point = e >= UI_POINT && e <= UI_POINT_LAST ? (int)(e - UI_POINT)
+                      : e == UI_NAV_UP ? 0 : e == UI_NAV_RIGHT ? 2 : e == UI_NAV_DOWN ? 4 : e == UI_NAV_LEFT ? 6 : -1;
+    const int turn = e == UI_DOWN || e == UI_RIGHT || e == UI_VALUE_INC ? 1 : e == UI_UP || e == UI_LEFT || e == UI_VALUE_DEC ? -1 : 0;
+    if (point >= 0) { if (mask >> point & 1u) ui->map_slot = (uint8_t)point; return false; }
+    if (turn) { ui->map_slot = (uint8_t)pie_next(mask, at, turn); return false; }
+    if (e == UI_BACK) { menu_close(c); return false; }
+    if (e != UI_LATCH && e != UI_SELECT) return false;
+    ui_ctx_t x = *c;
+    x.arg = arg[at];
+    switch (arg[at]) {
+        case MAP_INSERT: case MAP_ADDMOD:                       // its type first (left / right), a push adds it
+            ui->map_view = arg[at] == MAP_INSERT ? MAP_VIEW_INSERT : MAP_VIEW_ADDMOD;
+            ui->row = item_element(arg[at]) + 1;
+            return false;
+        case MAP_CABLES:
+            ui->map_view = MAP_VIEW_CABLES;
+            ui->row = first_item(c) + 1;
+            return false;
+        case MAP_STACK: stack_step(c, 1); return true;          // (the next ready-made one; the pie stays)
+        case 0: return false;
+        default: item_activate(&x); return false;               // (a structural edit: rack_dirty; the node's page, the picking ...)
+    }
+}
+
+static void pie_show(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area) {
+    uint8_t arg[PIE_SLOTS];
+    const unsigned mask = pie_of(c, arg);
+    char label[PIE_SLOTS][PIE_LABEL], title[24], node[8];
+    for (int s = 0; s < PIE_SLOTS; s++) {
+        const char *n = "";
+        switch (arg[s]) {
+            case MAP_EDIT: n = "Edit"; break;       case MAP_INSERT: n = "Insert"; break;    case MAP_AUDIO: n = "Audio to"; break;
+            case MAP_PASTE: n = "Paste"; break;     case MAP_INIT: n = "Init"; break;        case MAP_LP: n = "Lowpass"; break;
+            case MAP_STACK: n = "Stack"; break;     case MAP_DELETE: n = "Delete"; break;    case MAP_REMOVE: n = "Remove"; break;
+            case MAP_CABLES: n = "Cables"; break;   case MAP_CONNECT: n = "Mod to"; break;   case MAP_COPY: n = "Copy"; break;
+            case MAP_ADDMOD: n = "Add mod"; break;
+            case MAP_MUTE: {                         // (what a push does)
+                ui_ctx_t x = *c;
+                char v[8];
+                x.arg = MAP_MUTE;
+                item_value(&x, v, sizeof v);
+                n = strcmp(v, "On") ? "Mute" : "Unmute";
+                break;
+            }
+        }
+        snprintf(label[s], PIE_LABEL, "%s", n);
+    }
+    node_label(c, menu_node(c), node, sizeof node);
+    if (arg[3] == MAP_LP) snprintf(title, sizeof title, "%s: %s", node, str_of(c)->lp_on ? "On" : "Off");
+    else if (arg[3] == MAP_STACK) snprintf(title, sizeof title, "%s: %s", node, str_stack_name(str_stack_now(str_of(c))));
+    else snprintf(title, sizeof title, "%s", node);
+    const int at = mask >> (c->ui->map_slot % PIE_SLOTS) & 1u ? c->ui->map_slot % PIE_SLOTS : pie_next(mask, c->ui->map_slot % PIE_SLOTS, 1);
+    const ui_colour_t was = ui_accent();
+    ui_accent_set(node_family(c, menu_node(c)));                 // (in colour: the pie in its module's colour)
+    pie_draw(g, st, area, title, (const char (*)[PIE_LABEL])label, at);
+    ui_accent_set(was);
 }
 
 /* ---------------- layout ---------------- */
@@ -1904,6 +2037,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     g_map_y = top + 2;                                                             // (room for the cursor's outline)
     const int room = rect[E_INFO].y - 2 - g_map_y;                                 // the map's height on show (the outline under the lowest box)
     rect[E_COG] = gui_rect(area.x, area.y, COG_W, UI_MARKS_H);
+    g_pie_area = gui_rect(area.x, top, area.w, rect[E_INFO].y - top);
     force_update(c, &g_m);
     float at_x, at_y;
     if (keep && corner_of(c->rack, focus, &at_x, &at_y)) {

@@ -50,7 +50,13 @@ typedef struct {
     // Rack (module builder): horizontal slots.
     int rack_pitch;           // distance between slot origins (sprite width + gap)
     int rack_lane_gap;        // distance between the connection lanes under the slots
+
+    // Colour, for a display that has it: sets the colour of what u8g2 draws next, by role (GUI_INK_*). NULL (the default): one colour.
+    void (*ink)(u8g2_t *g, int role);
 } gui_style_t;
+
+enum { GUI_INK_TEXT, GUI_INK_ACCENT, GUI_INK_DIM };
+static inline void gui_ink(u8g2_t *g, const gui_style_t *st, int role) { if (st && st->ink) st->ink(g, role); }
 
 // The style used by default; screens may copy and tweak it.
 extern const gui_style_t gui_default_style;

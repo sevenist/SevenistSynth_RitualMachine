@@ -269,6 +269,8 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
                 snprintf(app->status, sizeof app->status, "Released %d", release_latched(app));
                 popup_info(&app->popup, "LATCH", app->status, 0, audio_millis(), LEARN_INFO_MS);
                 app->dirty = true;
+            } else if (app_pads_back_down(app, b->ctl)) {   // over the pads: with a pad, its tools (app_pads.c); alone, Back when let go
+                break;
             } else if (app_seq_erase_down(app, b->ctl)) {   // held while a live recording runs: the playhead erases (app_seq.c)
                 snprintf(app->status, sizeof app->status, "%s > Erase", control_name(b->ctl));
             } else app_ui_event(app, UI_BACK);

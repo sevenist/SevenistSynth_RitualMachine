@@ -696,3 +696,162 @@ TEST(the_column_knobs_set_the_samples_page_step_once_they_have_moved) {
     CHECK_STR(c.label, "Smp");
     CHECK_EQ(c.state, 1);
 }
+
+/* ---------------- the pattern tools and Undo ---------------- */
+
+// Back held, a pad pushed: that pad's track (the list opens at Back's release).
+static void back_pad(control_id_t pad) { ev_press(BACK); ev_tap(pad); ev_release(BACK); }
+// The pattern's tools: STEPS' settings, Tools.
+static void tools_field(void) { ui_app.ui.pseq_setup = true; ui_app.ui.pseq_song = false; ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW); }
+static bool tool(const char *name) { const bool ok = ui_list_pick(name); ev_idle(1); return ok; }
+static uint64_t track(int pad) { return pseq_track(pat(), pad); }
+
+TEST(pseq_tools_on_a_tracks_hits_and_on_the_patterns) {
+    pseq_pattern_t p;
+    pseq_clear(&p);
+    static pseq_clip_t c;
+    c.kind = PSC_NONE;
+    CHECK_EQ(pseq_paste(&p, 0, &c), PSW_NOTHING);
+    CHECK(pseq_put(&p, 0, 0, 16, 100, 1, 1) && pseq_put(&p, 0, 15, 8, 100, 1, 1) && pseq_put(&p, 5, 4, 16, 100, 1, 1));
+    pseq_copy(&p, 0, &c);
+    CHECK_EQ(c.p.n, 2); CHECK_EQ(c.kind, PSC_TRACK);
+    CHECK_EQ(pseq_paste(&p, -1, &c), PSW_TRACK);                         // a track cannot replace a pattern
+    CHECK_EQ(pseq_paste(&p, 7, &c), PSW_OK);                             // onto another pad
+    CHECK(pseq_track(&p, 7) == (1ull | 1ull << 15) && p.n == 5);
+    CHECK_EQ(p.hit[pseq_find(&p, 7, 15)].level, 7);
+    pseq_shift(&p, 7, 1);
+    CHECK(pseq_track(&p, 7) == (1ull << 1 | 1ull) && pseq_track(&p, 0) == (1ull | 1ull << 15));
+    pseq_shift(&p, -1, -1);
+    CHECK(pseq_track(&p, 5) == 1ull << 3 && pseq_track(&p, 0) == (1ull << 14 | 1ull << 15));
+    CHECK(pseq_double(&p));
+    CHECK(p.steps == 32 && p.n == 10 && pseq_track(&p, 5) == (1ull << 3 | 1ull << 19));
+    CHECK(pseq_double(&p) && p.steps == 64 && !pseq_double(&p));
+    pseq_wipe(&p, 5);
+    CHECK(pseq_track(&p, 5) == 0 && p.n == 16);
+    pseq_copy(&p, -1, &c);
+    pseq_wipe(&p, -1);
+    CHECK(p.n == 0 && p.steps == 64);
+    CHECK_EQ(pseq_paste(&p, -1, &c), PSW_OK);
+    CHECK_EQ(p.n, 16);
+    CHECK_EQ(pseq_paste(&p, 9, &c), PSW_OK);                             // from a copied pattern: that pad's own (it has none)
+    CHECK(pseq_track(&p, 9) == 0 && p.n == 16);
+    // no room: nothing changes
+    pseq_clear(&p);
+    for (int i = 0; i < PSEQ_HITS - 1; i++) CHECK(pseq_put(&p, i / 16, i % 16, 16, 100, 1, 1));
+    CHECK(!pseq_double(&p) && p.n == PSEQ_HITS - 1 && p.steps == 16);
+    pseq_copy(&p, 0, &c);
+    CHECK_EQ(pseq_paste(&p, 63, &c), PSW_FULL);
+    CHECK_EQ(p.n, PSEQ_HITS - 1);
+}
+
+TEST(pseq_back_and_a_pad_open_its_tools_and_back_alone_is_still_back) {
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(0)); ev_tap(PADK(5));                                    // pad A1: steps 1 and 6
+    back_pad(PADK(0));                                                   // ... its tools
+    CHECK(ui_app.ui.pad_steps);
+    CHECK_EQ(pat()->n, 2);                                               // (no step was set by that key)
+    CHECK(tool("Copy"));
+    back_pad(PADK(2));
+    CHECK_EQ(ui_app.ui.pad_cur, 2);
+    CHECK(tool("Paste"));
+    CHECK(track(2) == (1ull | 1ull << 5));
+    back_pad(PADK(2));
+    CHECK(tool("Shift >"));
+    CHECK(track(2) == (1ull << 1 | 1ull << 6));
+    back_pad(PADK(2));
+    CHECK(tool("Clear"));
+    CHECK(track(2) == 0 && track(0) != 0);
+    back_pad(PADK(0));
+    CHECK(!ui_list_pick("Double"));                                      // a track's list has no Double
+    ev_tap(BACK);                                                        // (the list closed)
+    CHECK(ui_app.ui.pad_steps);
+    // Back alone, let go: out of step mode
+    ev_press(BACK);
+    CHECK(ui_app.ui.pad_steps);
+    ev_release(BACK);
+    CHECK(!ui_app.ui.pad_steps);
+    // over the grid too
+    back_pad(PADK(0));
+    CHECK(tool("Clear"));
+    CHECK_EQ(pat()->n, 0);
+}
+
+TEST(pseq_the_patterns_tools_and_eight_levels_of_undo) {
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(0));
+    tools_field();
+    CHECK(tool("Double"));
+    CHECK_EQ(pat()->steps, 32); CHECK_EQ(pat()->n, 2);
+    tools_field(); CHECK(tool("Copy"));
+    ui_app.ui.pseq_setup = false;
+    field_turn(F_PAT, 1);
+    tools_field(); CHECK(tool("Paste"));
+    CHECK_EQ(pat()->steps, 32); CHECK_EQ(pat()->n, 2);
+    tools_field(); CHECK(tool("Undo"));                                  // the paste: the empty pattern of before, its length too
+    CHECK_EQ(pat()->n, 0); CHECK_EQ(pat()->steps, 16);
+    tools_field(); CHECK(tool("Undo"));                                  // the double, in pattern 1
+    CHECK_EQ(ui_app.pbank.pat[0].steps, 16); CHECK_EQ(ui_app.pbank.pat[0].n, 1);
+    tools_field(); CHECK(tool("Undo"));                                  // the hit
+    CHECK_EQ(ui_app.pbank.pat[0].n, 0);
+    tools_field(); CHECK(tool("Undo"));                                  // nothing left
+    CHECK_EQ(ui_app.pbank.pat[0].n, 0);
+    ui_app.ui.pseq_setup = false;
+    field_turn(F_PAT, -1);
+    // eight levels: ten hits, eight come back
+    for (int i = 0; i < 10; i++) ev_tap(PADK(i));
+    for (int i = 0; i < 9; i++) { tools_field(); CHECK(tool("Undo")); }
+    CHECK_EQ(pat()->n, 2);
+    ui_app.ui.pseq_setup = false;
+    // a value turned step by step is one level; another value another
+    ui_app.ui.pseq_step = 0;
+    for (int i = 0; i < 4; i++) field_turn(F_LVL, -1);
+    field_turn(F_PIT, 1);
+    tools_field(); CHECK(tool("Undo"));
+    CHECK_EQ(pat()->hit[pseq_find(pat(), 0, 0)].pitch, 0); CHECK_EQ(pat()->hit[pseq_find(pat(), 0, 0)].level, PSEQ_LEVEL_MAX - 4);
+    tools_field(); CHECK(tool("Undo"));
+    CHECK_EQ(pat()->hit[pseq_find(pat(), 0, 0)].level, PSEQ_LEVEL_MAX);
+    // a setting changed since stays when a hit edit is taken back
+    ui_app.ui.pseq_setup = false;
+    ev_tap(PADK(12));
+    field_turn(F_SWING, 2);
+    tools_field(); CHECK(tool("Undo"));
+    CHECK(pseq_find(pat(), 0, 12) < 0 && pat()->swing == 10);
+    CHECK_EQ(ui_stub_pseq.n, pat()->n);                                  // the engine has it too
+}
+
+TEST(pseq_a_take_is_one_undo_and_back_and_a_pad_erase_while_it_records) {
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(2));                                                     // a hit set by hand, step 3
+    ui_app.ui.pad_steps = false;
+    ev_press(SELECT); ev_tap(REC); ev_release(SELECT);
+    ev_tap(PLAY);
+    ui_stub_pseq_pos = 4; ui_stub_pseq_frac = 0; ui_stub_pseq_count = 4;
+    ev_tap(PADK(0)); ev_idle(1);
+    ui_stub_pseq_pos = 8; ui_stub_pseq_count = 8;
+    ev_tap(PADK(0)); ev_tap(PADK(1)); ev_idle(1);
+    CHECK_EQ(pat()->n, 4);
+    // Back held with pad A1: its hits go as the playhead passes them, and the pad stays silent
+    const int pushes = ui_stub_pad_pushes;
+    ui_stub_pseq_pos = 4; ui_stub_pseq_count = 20;                       // (the playhead on step 5)
+    ev_press(BACK); ev_press(PADK(0));
+    ev_idle(1);
+    CHECK(pseq_find(pat(), 0, 4) < 0 && pseq_find(pat(), 0, 8) >= 0);
+    ui_stub_pseq_pos = 8; ui_stub_pseq_count = 24; ev_idle(1);
+    CHECK(track(0) == 1ull << 2 && track(1) == 1ull << 8);                // (the hit set by hand: not passed; the other pad's: not held)
+    ev_release(PADK(0)); ev_release(BACK);
+    CHECK_EQ(ui_stub_pad_pushes, pushes);
+    CHECK(!ui_app.prec.erase && ui_app.prec.armed);
+    CHECK(!popup_modal(&ui_app.popup));                                  // (no list while it records)
+    // Undo: first the erasing, then the whole take; the hit set by hand stays
+    ev_press(SELECT); ev_tap(REC); ev_release(SELECT);
+    ev_tap(PLAY);
+    ui_stub_pseq_pos = -1;
+    back_pad(PADK(0)); CHECK(tool("Undo"));
+    CHECK_EQ(pat()->n, 4);
+    back_pad(PADK(0)); CHECK(tool("Undo"));
+    CHECK_EQ(pat()->n, 1);
+    CHECK(pseq_find(pat(), 0, 2) >= 0);
+}

@@ -47,6 +47,20 @@ typedef struct {
 // The settings of a pattern the UI edits generically (the PAD SEQ page).
 typedef enum { PSP_STEPS, PSP_SWING, PSP_RATE, PSP_DIR, PSP_COUNT } pseq_param_t;
 
+// Pattern tools (the STEPS screen's Tools and Back + pad): on one pad's track, or with pad -1 the whole pattern.
+typedef enum { PSC_NONE, PSC_TRACK, PSC_PATTERN } pseq_clip_kind_t;
+typedef struct { pseq_pattern_t p; uint8_t kind, pad; } pseq_clip_t;    // what Copy took: a track (its hits alone) or a pattern
+typedef enum { PSW_OK, PSW_NOTHING, PSW_TRACK, PSW_FULL } pseq_paste_t;  // done, nothing copied, a track cannot replace a pattern, no room
+
+#define PSEQ_UNDO 8                         // levels of Undo
+typedef struct { pseq_pattern_t p; uint8_t pat, settings; } pseq_undo_slot_t;
+typedef struct {
+    pseq_undo_slot_t slot[PSEQ_UNDO + 1];   // a ring of the patterns as they were; slot[head] holds the one of an edit under way
+    uint8_t  head, count;
+    uint16_t take;                          // bit k: the running take has its level for pattern k
+    uint32_t tag;                           // the last level's: a run of the same value's steps is one level
+} pseq_undo_t;
+
 typedef struct {                            // an entry of the song
     uint64_t mutes;                         // bit k = pad k is silent while it plays
     uint8_t  pat;                           // 0..PSEQ_PATTERNS-1
@@ -66,7 +80,23 @@ typedef struct {
     // of the run, not on the card:
     uint8_t pos, pass;                      // the entry that plays (PSEQ_NONE: none) and which time through it, from 0
     uint64_t flip;                          // pads whose mute the hand turned round while the song plays, until the next entry
+    pseq_undo_t *undo;                      // the application's (bulk memory; NULL: no Undo)
 } pseq_bank_t;
+
+void pseq_copy(const pseq_pattern_t *p, int pad, pseq_clip_t *c);
+pseq_paste_t pseq_paste(pseq_pattern_t *p, int pad, const pseq_clip_t *c);   // pad's track (from a pattern: that pad's) or the pattern
+void pseq_wipe(pseq_pattern_t *p, int pad);              // the track's hits, or all (the settings stay)
+void pseq_shift(pseq_pattern_t *p, int pad, int dir);    // the hits one step later (dir 1) or earlier, round the pattern's length
+bool pseq_double(pseq_pattern_t *p);                     // twice the length, the hits again; false: over 64 steps or no room
+
+// Undo. An edit of the pattern that plays: begin, change it, end (a change that changed nothing is not a level; tag != 0 and the
+// last level's: one level, that of the run's first step). A take of the live record: take, before each write, a level a pattern.
+void pseq_edit_begin(pseq_bank_t *b);
+void pseq_edit_end(pseq_bank_t *b, uint32_t tag);
+void pseq_take(pseq_bank_t *b);
+void pseq_take_end(pseq_bank_t *b);                      // the next write is a new take's
+int  pseq_undo(pseq_bank_t *b);                          // the latest level comes back: its pattern's number, -1 when there is none
+void pseq_undo_clear(pseq_bank_t *b);
 
 // The song. next: what follows the pass that plays (false: the song ends after it); with no entry playing: the selected one.
 bool pseq_song_next(const pseq_bank_t *b, int *pos, int *pass);

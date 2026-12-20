@@ -8,6 +8,8 @@
 // padpat1.cfg .. padpat16.cfg, written a moment after the last change, one file per pass.
 //
 // Step mode (Select + Play): the 16 pad keys are the selected pad's steps of the page shown (app_pads.c, scr_pads.c).
+// Tools: a list on one pad's track (Back + pad) or on the pattern (STEPS' settings, Tools); Undo takes back 8 levels of takes, tools
+// and hit edits (core/pad_seq.h). Back + pad while it records erases that pad's hits as the playhead passes.
 // Live record (Select + Rec, while it runs): a pad pushed goes to the step nearest to the push, a Gate / Toggle pad with the length
 // it was held for; it is written once the playhead is on that step, so the sequencer does not play it again under the finger.
 #include "app/app_internal.h"
@@ -22,6 +24,8 @@
 
 static pseq_pattern_t *s_patterns;              // the patterns and the song: bulk memory, taken once
 static pseq_entry_t   *s_song;
+static pseq_undo_t    *s_undo;                  // ... Undo's levels and the clipboard with them
+static pseq_clip_t    *s_clip;
 
 static bool running(const app_t *app) { return in_pads(app) && app->pads_run && app->pbank.on; }
 
@@ -121,6 +125,8 @@ static void mark_saved(app_t *app) {
 void app_pseq_init(app_t *app) {
     if (!s_patterns) s_patterns = (pseq_pattern_t *)mem_bulk_alloc(PSEQ_PATTERNS * sizeof(pseq_pattern_t));
     if (!s_song) s_song = (pseq_entry_t *)mem_bulk_alloc(PSEQ_SONG * sizeof(pseq_entry_t));
+    if (!s_undo) s_undo = (pseq_undo_t *)mem_bulk_alloc(sizeof(pseq_undo_t));
+    if (!s_clip) s_clip = (pseq_clip_t *)mem_bulk_alloc(sizeof(pseq_clip_t));
     memset(&app->pbank, 0, sizeof app->pbank);
     memset(&app->prec, 0, sizeof app->prec);
     app->pseq_queued = -1;
@@ -129,6 +135,9 @@ void app_pseq_init(app_t *app) {
     app->pseq_was_running = false;
     if (!s_patterns || !s_song) return;                     // no memory: the Pads section has no sequencer
     pseq_bank_init(&app->pbank, s_patterns, s_song);
+    app->pbank.undo = s_undo;                               // (no memory for it: no Undo, the rest works)
+    pseq_undo_clear(&app->pbank);
+    if (s_clip) s_clip->kind = PSC_NONE;
     mark_saved(app);
 }
 
@@ -151,6 +160,7 @@ static bool load(void *ctx) {
         if (storage_read(file, g_storage_buf, STORAGE_FILE_MAX) >= 0 && pseq_from_text(&app->pbank.pat[k], g_storage_buf)) any = true;
     }
     if (!any) return false;
+    pseq_undo_clear(&app->pbank);                           // (the patterns are the card's now: nothing to take back)
     mark_saved(app);
     app->dirty = true;
     return true;
@@ -202,7 +212,9 @@ void app_pseq_step_key(app_t *app, int k) {
     const int step = cursor / SEQ_PAGE * SEQ_PAGE + k;
     if (step >= p->steps) return;                           // past the pattern's end
     app->ui.pseq_step = (uint8_t)step;
+    pseq_edit_begin(b);
     if (!pseq_toggle(p, pads_ui_pad(&app->ui), step)) popup_info(&app->popup, "PADS", "The pattern is full", 0, audio_millis(), POPUP_INFO_MS);
+    pseq_edit_end(b, 0);
     app->dirty = true;
 }
 
@@ -211,6 +223,7 @@ void app_pseq_rec_set(app_t *app, bool on) {
     if (on == app->prec.armed) return;
     memset(&app->prec, 0, sizeof app->prec);
     memset(&app->srec, 0, sizeof app->srec);
+    pseq_take_end(&app->pbank);
     app->prec.armed = on;
     app->ui.pseq_rec = on;
     popup_info(&app->popup, "PADS", on ? "Pattern rec on: play the pads" : "Pattern rec off", 0, audio_millis(), POPUP_INFO_MS);
@@ -249,6 +262,116 @@ void app_pseq_pad_up(app_t *app, int pad) {
     }
 }
 
+// Back + pad while it records: the held pads' hits on the step the playhead is on go. A hold is one Undo level.
+static void erase_at(app_t *app, pseq_pattern_t *p, int step) {
+    pseq_rec_t *rc = &app->prec;
+    for (int pad = 0; pad < 64; pad++) {
+        if (!(rc->erase >> pad & 1)) continue;
+        const int at = pseq_find(p, pad, step);
+        if (at < 0) continue;
+        if (!(rc->erase_kept >> app->pbank.cur & 1)) {
+            pseq_edit_begin(&app->pbank);
+            pseq_remove(p, at);
+            pseq_edit_end(&app->pbank, 0);
+            rc->erase_kept |= (uint16_t)(1u << app->pbank.cur);
+        } else pseq_remove(p, at);
+        app->dirty = true;
+    }
+}
+
+bool app_pseq_erase_pad(app_t *app, int pad) {
+    if (!app->prec.armed || !running(app)) return false;
+    if (!app->prec.erase) app->prec.erase_kept = 0;
+    app->prec.erase |= 1ull << pad;
+    return true;
+}
+
+void app_pseq_erase_end(app_t *app, int pad) {
+    app->prec.erase = pad < 0 ? 0 : app->prec.erase & ~(1ull << pad);
+}
+
+/* ---------------- the tools ---------------- */
+
+enum { TOOL_COPY, TOOL_PASTE, TOOL_CLEAR, TOOL_LEFT, TOOL_RIGHT, TOOL_DOUBLE, TOOL_UNDO, TOOL_COUNT };
+static const char *const tool_name[TOOL_COUNT] = {"Copy", "Paste", "Clear", "Shift <", "Shift >", "Double", "Undo"};
+
+// The list's line i: a track's has no Double.
+static int tool_of(const app_t *app, int i) { return app->tools_pad >= 0 && i >= TOOL_DOUBLE ? i + 1 : i; }
+
+static bool tool_label(void *ctx, int i, char *out, int n) {
+    const int t = tool_of((const app_t *)ctx, i);
+    snprintf(out, (size_t)n, "%s", t >= 0 && t < TOOL_COUNT ? tool_name[t] : "");
+    return false;
+}
+
+static void on_tool(void *ctx, int choice) {
+    app_t *app = ctx;
+    pseq_bank_t *b = &app->pbank;
+    if (choice < 0 || !in_pads(app) || !b->pat) return;
+    const int tool = tool_of(app, choice), pad = app->tools_pad;
+    pseq_pattern_t *p = &b->pat[b->cur];
+    app->tools_choice = (uint8_t)tool;
+    char t[28], l[8] = "";
+    if (pad >= 0) pad_label(pad, l, sizeof l);
+    const char *what = pad >= 0 ? l : "the pattern";
+    switch (tool) {
+        case TOOL_COPY:
+            if (!s_clip) return;
+            pseq_copy(p, pad, s_clip);
+            snprintf(t, sizeof t, "Copied %s", what);
+            break;
+        case TOOL_PASTE: {
+            pseq_edit_begin(b);
+            const pseq_paste_t r = s_clip ? pseq_paste(p, pad, s_clip) : PSW_NOTHING;
+            pseq_edit_end(b, 0);
+            snprintf(t, sizeof t, "%s", r == PSW_NOTHING ? "Nothing copied" : r == PSW_TRACK ? "A track was copied" : r == PSW_FULL ? "The pattern is full" : "Pasted");
+            break;
+        }
+        case TOOL_CLEAR:
+            pseq_edit_begin(b);
+            pseq_wipe(p, pad);
+            pseq_edit_end(b, 0);
+            snprintf(t, sizeof t, "Cleared %s", what);
+            break;
+        case TOOL_LEFT: case TOOL_RIGHT:
+            pseq_edit_begin(b);
+            pseq_shift(p, pad, tool == TOOL_LEFT ? -1 : 1);
+            pseq_edit_end(b, 0);
+            snprintf(t, sizeof t, "Shifted %s", what);
+            break;
+        case TOOL_DOUBLE: {
+            pseq_edit_begin(b);
+            const bool ok = pseq_double(p);
+            pseq_edit_end(b, 0);
+            if (ok) snprintf(t, sizeof t, "Doubled: %d steps", p->steps);
+            else snprintf(t, sizeof t, "%s", p->steps * 2 > SEQ_MAX_STEPS ? "64 steps at most" : "The pattern is full");
+            break;
+        }
+        default: {
+            const int back = pseq_undo(b);
+            if (back < 0) snprintf(t, sizeof t, "Nothing to undo");
+            else if (back != b->cur) snprintf(t, sizeof t, "Undone in pattern %d", back + 1);
+            else snprintf(t, sizeof t, "Undone");
+            break;
+        }
+    }
+    popup_info(&app->popup, "TOOLS", t, 0, audio_millis(), POPUP_INFO_MS);
+    app->dirty = true;
+}
+
+void app_pseq_tools_open(app_t *app, int pad) {
+    if (!in_pads(app) || !app->pbank.pat) return;
+    app->tools_pad = (int8_t)pad;
+    char title[16], l[8];
+    if (pad >= 0) { pad_label(pad, l, sizeof l); snprintf(title, sizeof title, "%s TRACK", l); }
+    else snprintf(title, sizeof title, "PATTERN %d", app->pbank.cur + 1);
+    const int n = pad >= 0 ? TOOL_COUNT - 1 : TOOL_COUNT;
+    int at = app->tools_choice;                             // on the tool used last
+    if (pad >= 0 && at > TOOL_DOUBLE) at--;
+    popup_choose_labels(&app->popup, title, n, at < n ? at : 0, tool_label, on_tool, app);
+    app->dirty = true;
+}
+
 // Every step: the recorded pushes whose step the playhead has reached are written (at once when it has stopped).
 void app_pseq_poll(app_t *app) {
     pseq_rec_t *rc = &app->prec;
@@ -257,12 +380,15 @@ void app_pseq_poll(app_t *app) {
     int step = 0, frac = 0;
     uint32_t count = 0;
     const bool playing = running(app) && audio_pseq_where(&step, &frac, &count);
+    if (!running(app)) pseq_take_end(&app->pbank);          // (a stop ends the take: the next write is a new level)
+    if (rc->erase && playing) erase_at(app, p, step);
     for (int i = 0; i < PSEQ_REC_NOTES; i++) {
         pseq_rec_note_t *r = &rc->note[i];
         if (r->state == PSEQ_REC_DOWN && !playing) { r->len = 1; r->state = PSEQ_REC_WAIT; }
         if (r->state != PSEQ_REC_WAIT) continue;
         if (playing && (int32_t)(count - r->count) < 0) continue;       // its step has not started yet
         if (r->step < p->steps) {
+            pseq_take(&app->pbank);
             const int at = pseq_find(p, r->pad, r->step);
             if (at >= 0) p->hit[at].len = (uint32_t)(r->len - 1);        // a hit that is there keeps its level, chance and ratchet
             else if (!pseq_put(p, r->pad, r->step, PSEQ_LEVEL_MAX + 1, 100, 1, r->len))

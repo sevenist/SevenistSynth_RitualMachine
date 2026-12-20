@@ -1948,6 +1948,12 @@ list the pad keys play the pads; a hand mute during the song turns that pad roun
 mute holds in every entry; one entry plays at most 64 times; turning Song on while it runs starts at the selected entry after the
 playing pattern.
 
+**Built** (2026-12-20): the pattern tools (build order step 3): Copy, Paste, Clear, Shift, Double, Undo. **Chosen by me, to confirm:**
+the held key is **Back** (its own action waits for the release, on the Pads' grid and STEPS); Back + a pad is that pad's track, or the
+erase while recording; the whole pattern's tools are a Tools field behind STEPS' cog; Double is the pattern's only; a take is one Undo
+level a pattern it wrote into; turns of one value in a row are one level; no Redo; a track can be pasted from a copied pattern (that
+pad's own hits), a pattern only from a copied pattern.
+
 **Choices of mine, confirmed by the user** (2026-12-20): a song holds the Pads side only (pads, kit pages, FX chains, patterns, chain, tempo), no synth sound or
 pattern; the loaded song saves itself as it is changed, as pads.cfg does; today's pads become the first song; the backtrack loops.
 

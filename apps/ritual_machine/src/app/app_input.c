@@ -51,6 +51,7 @@ static void key_event(app_t *app, input_event_t e, int key, uint32_t now) {
         app_push_up(app, e.ctl);                            // (so does the push on a page's parameter row)
         app_note_off(app, e.ctl);
         app_pad_key_up(app, e.ctl);
+        app_pads_back_up(app, e.ctl);
         const key_fn_t rf = keymap_get(key);
         if (rf.act == ACT_PAD_SELECT) app->in.pad_select = false;
         if (rf.act == ACT_PAD_MUTE)   app->in.pad_mute = false;

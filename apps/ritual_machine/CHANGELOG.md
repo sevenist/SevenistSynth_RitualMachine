@@ -2,6 +2,19 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: tools for the pads' patterns, and Undo
+
+- **Hold Back and press a pad** for that pad's track: Copy, Paste, Clear, Shift earlier or later, Undo. Back alone does what it did, now
+  as you let it go.
+- **The whole pattern**: STEPS' cog > **Tools**: the same, plus **Double** (twice as long, the hits again).
+- **While recording, hold Back and a pad** to remove that pad's hits as the playhead passes them.
+- **Undo** holds 8 changes: a recording take, a tool, a step's edit. It is kept until the machine is off; there is no Redo.
+- **More memory free on HWV2**: about 91 KB after a start (it was 68 KB). The engine's memory is 10 KB smaller.
+- Checked by the UI and engine tests, and on HWV2 with injected keys. **The erase while recording was not tried on the board.**
+- **For developers**: `pseq_copy` / `paste` / `wipe` / `shift` / `double`, `pseq_edit_begin` / `end`, `pseq_take`, `pseq_undo`
+  (`core/pad_seq.h`). `audio_esp32.cpp` asks for the engine's bulk heap in the PSRAM allocator's 32 KB steps: until now the headroom's
+  192 and 204 KB left the same bytes free.
+
 ## 2026-12-20: a song in the Pads section, and a pitch on each hit
 
 - **16 pads patterns** instead of 8, and **the song**: a list of up to 64 entries, each a pattern, how many times it plays and the pads

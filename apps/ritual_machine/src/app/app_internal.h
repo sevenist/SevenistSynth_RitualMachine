@@ -166,6 +166,11 @@ void app_pseq_rec_set(app_t *app, bool on);                         // live reco
 void app_pseq_pad_down(app_t *app, int pad);                        // a pad was pushed / let go: into the pattern while it records
 void app_pseq_pad_up(app_t *app, int pad);
 void app_pseq_poll(app_t *app);                                     // every step: the recorded pushes whose step has come are written
+void app_pseq_tools_open(app_t *app, int pad);                      // the Tools list: that pad's track, -1 the pattern
+bool app_pseq_erase_pad(app_t *app, int pad);                       // Back + pad while it records: its hits go as the playhead passes
+void app_pseq_erase_end(app_t *app, int pad);                       // ... the pad let go (-1: Back)
+bool app_pads_back_down(app_t *app, control_id_t ctl);              // Back over the pads' screens: held, so that a pad can join it
+void app_pads_back_up(app_t *app, control_id_t ctl);
 
 /* ---------------- app_lists.c (ADR-044) ---------------- */
 

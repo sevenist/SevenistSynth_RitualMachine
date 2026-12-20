@@ -176,6 +176,122 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
     return is;
 }
 
+/* ---------------- the tools ---------------- */
+
+static bool of(int pad, const pseq_hit_t *h) { return pad < 0 || h->pad == (uint32_t)pad; }
+
+void pseq_wipe(pseq_pattern_t *p, int pad) {
+    for (int i = p->n - 1; i >= 0; i--) if (of(pad, &p->hit[i])) pseq_remove(p, i);
+}
+
+void pseq_copy(const pseq_pattern_t *p, int pad, pseq_clip_t *c) {
+    c->p = *p;
+    c->kind = pad < 0 ? PSC_PATTERN : PSC_TRACK;
+    c->pad = (uint8_t)(pad < 0 ? 0 : pad);
+    for (int i = c->p.n - 1; i >= 0; i--) if (!of(pad, &c->p.hit[i])) pseq_remove(&c->p, i);
+}
+
+pseq_paste_t pseq_paste(pseq_pattern_t *p, int pad, const pseq_clip_t *c) {
+    if (c->kind == PSC_NONE) return PSW_NOTHING;
+    if (pad < 0) {
+        if (c->kind != PSC_PATTERN) return PSW_TRACK;
+        *p = c->p;
+        return PSW_OK;
+    }
+    const int from = c->kind == PSC_TRACK ? c->pad : pad;
+    int add = 0, mine = 0;
+    for (int i = 0; i < c->p.n; i++) add += of(from, &c->p.hit[i]);
+    for (int i = 0; i < p->n; i++) mine += of(pad, &p->hit[i]);
+    if (p->n - mine + add > PSEQ_HITS) return PSW_FULL;
+    pseq_wipe(p, pad);
+    for (int i = 0; i < c->p.n; i++) {
+        if (!of(from, &c->p.hit[i])) continue;
+        p->hit[p->n] = c->p.hit[i];
+        p->hit[p->n++].pad = (uint32_t)pad;
+    }
+    return PSW_OK;
+}
+
+void pseq_shift(pseq_pattern_t *p, int pad, int dir) {
+    for (int i = 0; i < p->n; i++)
+        if (of(pad, &p->hit[i]) && p->hit[i].step < p->steps) p->hit[i].step = (uint32_t)((p->hit[i].step + p->steps + dir) % p->steps);
+}
+
+bool pseq_double(pseq_pattern_t *p) {
+    const int len = p->steps;
+    if (len * 2 > SEQ_MAX_STEPS) return false;
+    int first = 0, past = 0;
+    for (int i = 0; i < p->n; i++) {
+        first += p->hit[i].step < len;
+        past += p->hit[i].step >= len && p->hit[i].step < 2 * len;     // (left over from a longer length: the copies replace them)
+    }
+    if (p->n - past + first > PSEQ_HITS) return false;
+    for (int i = p->n - 1; i >= 0; i--) if (p->hit[i].step >= len && p->hit[i].step < 2 * len) pseq_remove(p, i);
+    for (int i = 0, n = p->n; i < n; i++) {
+        if (p->hit[i].step >= len) continue;
+        p->hit[p->n] = p->hit[i];
+        p->hit[p->n++].step = (uint32_t)(p->hit[i].step + len);
+    }
+    p->steps = (uint8_t)(2 * len);
+    return true;
+}
+
+/* ---------------- undo ---------------- */
+
+#define UNDO_SLOTS (PSEQ_UNDO + 1)
+
+static void undo_commit(pseq_undo_t *u) {
+    u->head = (uint8_t)((u->head + 1) % UNDO_SLOTS);
+    if (u->count < PSEQ_UNDO) u->count++;
+}
+
+void pseq_edit_begin(pseq_bank_t *b) {
+    if (!b->undo) return;
+    pseq_undo_slot_t *s = &b->undo->slot[b->undo->head];
+    s->p = b->pat[b->cur];
+    s->pat = b->cur;
+    s->settings = 0;
+}
+
+void pseq_edit_end(pseq_bank_t *b, uint32_t tag) {
+    pseq_undo_t *u = b->undo;
+    if (!u) return;
+    pseq_undo_slot_t *s = &u->slot[u->head];
+    const pseq_pattern_t *p = &b->pat[s->pat];
+    if (pseq_hash(p) == pseq_hash(&s->p)) return;
+    u->take = 0;                                            // (a take goes on in a level of its own)
+    if (tag && tag == u->tag && u->count) return;
+    s->settings = p->steps != s->p.steps || p->rate != s->p.rate || p->dir != s->p.dir || p->swing != s->p.swing;
+    u->tag = tag;
+    undo_commit(u);
+}
+
+void pseq_take(pseq_bank_t *b) {
+    pseq_undo_t *u = b->undo;
+    if (!u || (u->take >> b->cur & 1)) return;
+    pseq_edit_begin(b);
+    undo_commit(u);
+    u->take |= (uint16_t)(1u << b->cur);
+    u->tag = 0;
+}
+
+void pseq_take_end(pseq_bank_t *b) { if (b->undo) b->undo->take = 0; }
+
+int pseq_undo(pseq_bank_t *b) {
+    pseq_undo_t *u = b->undo;
+    if (!u || !u->count) return -1;
+    u->head = (uint8_t)((u->head + UNDO_SLOTS - 1) % UNDO_SLOTS);
+    u->count--;
+    u->take = 0; u->tag = 0;
+    const pseq_undo_slot_t *s = &u->slot[u->head];
+    pseq_pattern_t *p = &b->pat[s->pat];
+    if (s->settings) *p = s->p;
+    else { memcpy(p->hit, s->p.hit, sizeof p->hit); p->n = s->p.n; }
+    return s->pat;
+}
+
+void pseq_undo_clear(pseq_bank_t *b) { if (b->undo) { b->undo->head = b->undo->count = 0; b->undo->take = 0; b->undo->tag = 0; } }
+
 /* ---------------- the song ---------------- */
 
 bool pseq_song_next(const pseq_bank_t *b, int *pos, int *pass) {

@@ -194,6 +194,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
     if (app->ui.pad_chop_req) { app->ui.pad_chop_req = false; chop_ask(app); }
     if (app->ui.pad_clear_req) { app->ui.pad_clear_req = false; clear_ask(app); }
     if (app->ui.pseq_rec_req) { app->ui.pseq_rec_req = false; app_pseq_rec_set(app, !app->prec.armed); }   // the STEPS screen's Rec field
+    if (app->ui.pseq_tools_req) { app->ui.pseq_tools_req = false; app_pseq_tools_open(app, -1); }           // ... its Tools field
     if (app->ui.pad_render_req) {
         app->ui.pad_render_req = false;
         app_render_start(app, pads_ui_pad(&app->ui), app->ui.edit_op, app->ui.edit_amt[app->ui.edit_op % PAD_EDIT_OPS], false);
@@ -243,6 +244,24 @@ void app_set_section(app_t *app, bool pads) {
     app->dirty = true;
 }
 
+// Back over the grid and STEPS is a key to hold with a pad (the pattern's tools, or erasing while it records), so it acts when it is
+// let go, and only when no pad joined it.
+bool app_pads_back_down(app_t *app, control_id_t ctl) {
+    const synth_ui_t *ui = &app->ui;
+    if (!in_pads(app) || !app->pbank.pat || ui->in_rack || ui->pad_fx || ui->pad_edit || ui->pad_smp || ui->br_open || ui->qp_open) return false;
+    if (app->in.shift || app->in.mod) return false;
+    app->back_ctl = (uint8_t)ctl;
+    app->back_used = false;
+    return true;
+}
+
+void app_pads_back_up(app_t *app, control_id_t ctl) {
+    if (app->back_ctl != (uint8_t)ctl) return;
+    app->back_ctl = CTL_NONE;
+    app_pseq_erase_end(app, -1);
+    if (!app->back_used) app_ui_event(app, UI_BACK);
+}
+
 // A pad key (ACT_PAD, k = 0..15 of the bank shown): selects that pad; plays it, or with Mute held mutes / unmutes it, with Select held
 // opens its editor, with Shift held only selects it. Its release reaches the same pad (pad_held), so a gate pad stops even after a bank change.
 void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
@@ -257,6 +276,14 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
     const bool pick = app->in.pad_select || (app->in.shift && !app->in.mod);
     const bool song = pads_ui_song_shown(&app->ui);          // (the song list: the keys play the pads, Mute + pad is the entry's)
     const bool steps = (app->ui.pad_steps || app_sections_steps(app)) && !in_samples(app) && !song;
+    if (app->back_ctl != CTL_NONE) {                         // Back + pad: that pad's track
+        app->back_used = true;
+        app->ui.pad_cur = (uint8_t)k;
+        app->dirty = true;
+        if (app_pseq_erase_pad(app, pad)) app->in.pad_held[ctl] = (uint8_t)(pad + 1);
+        else { app_pseq_tools_open(app, pad); }
+        return;
+    }
     // Mute: the layout's key held, or (HWV2, whose Pads keys have none) Mod
     const bool mute = app->in.pad_mute || (app->sections && app->in.mod && !app->in.shift);
     if (steps && !pick && !mute) { app_pseq_step_key(app, k); return; }   // step mode: the pad keys are steps
@@ -282,6 +309,7 @@ void app_pad_key_down(app_t *app, control_id_t ctl, int k) {
 
 void app_pad_key_up(app_t *app, control_id_t ctl) {
     if (!app->in.pad_held[ctl]) return;
+    app_pseq_erase_end(app, app->in.pad_held[ctl] - 1);
     app_pseq_pad_up(app, app->in.pad_held[ctl] - 1);
     app_sseq_pad_up(app, app->in.pad_held[ctl] - 1);
     audio_pad_release(app->in.pad_held[ctl] - 1);

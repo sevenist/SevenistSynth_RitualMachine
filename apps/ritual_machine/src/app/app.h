@@ -100,7 +100,11 @@ typedef struct {
 #define PSEQ_REC_NOTES 8
 enum { PSEQ_REC_FREE, PSEQ_REC_DOWN, PSEQ_REC_WAIT };
 typedef struct { uint8_t state, pad, step, len; uint32_t count; } pseq_rec_note_t;
-typedef struct { bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES]; } pseq_rec_t;
+typedef struct {
+    bool armed; pseq_rec_note_t note[PSEQ_REC_NOTES];
+    uint64_t erase;             // Back + pad: the pads whose hits go as the playhead passes ...
+    uint16_t erase_kept;        // ... bit k: that hold has its Undo level of pattern k
+} pseq_rec_t;
 
 // The two workflows (ADR-041 decision 5): the synth, or the Pads section (an SP-404-style sampler). Shift + Menu switches.
 typedef enum { SECTION_SYNTH, SECTION_PADS } section_t;
@@ -131,6 +135,10 @@ typedef struct {
     int8_t         pseq_queued;
     uint8_t        pseq_next_pos, pseq_next_pass;      // Song on: the entry and the pass of the queued pattern
     uint32_t       pseq_queued_hash;
+    int8_t         tools_pad;                          // the Tools list: its pad's track (-1: the pattern), and the tool used last
+    uint8_t        tools_choice;
+    uint8_t        back_ctl;                           // Back held over the pads (it acts when let go): its control, CTL_NONE none ...
+    bool           back_used;                          // ... and a pad was pushed with it, so it does nothing more
     bool           pseq_was_running;
     uint32_t       ppat_saved[PSEQ_PATTERNS], pseq_cfg_saved;
     // The Pads section's sample sequencer (app_sseq.c; smpseq.cfg and smpseq_types.cfg on the card): a seq_t with samples = 1, the hashes of what

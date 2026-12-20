@@ -200,3 +200,20 @@ TEST(sections_mod_and_a_pad_mutes_it_and_on_the_song_list_in_the_entry) {
     CHECK(!pads_ui_song_shown(&ui_app.ui) && ui_app.ui.pseq_setup);
     done();
 }
+
+// ... and B3 (Back) held with a pad opens that pad's tools; let go alone it is Back.
+TEST(sections_back_and_a_pad_open_its_tools) {
+    hwv2();
+    shift_f(1);
+    ev_tap(F(2));                                                              // STEPS
+    CHECK(ui_app.ui.pad_steps);
+    ev_tap(CTL_KEY(1, 0));                                                     // a hit: the selected pad's step 1
+    with(CTL_BTN_3, CTL_KEY(1, 0));                                            // the first pad of the block: A1's tools
+    CHECK(ui_app.ui.pad_steps && popup_modal(&ui_app.popup));
+    CHECK(ui_list_pick("Clear"));
+    ev_idle(1);
+    CHECK_EQ(ui_app.pbank.pat[0].n, 0);
+    ev_tap(CTL_BTN_3);
+    CHECK(!ui_app.ui.pad_steps);
+    done();
+}

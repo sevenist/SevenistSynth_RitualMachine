@@ -9,7 +9,7 @@ are the ADRs.
 ## Session todo (updated 2026-12-20)
 
 **Start here:** a design round was held on 2026-12-20 (ADR-067 to 072) and its build order accepted: "Build order", below. **Of it,
-steps 1 and 2 are built.** Next for Claude: **step 3**. Step 0 is the user's (try the new navigation). Work is on branch
+steps 1 to 3 are built.** Next for Claude: **step 4**. Step 0 is the user's (try the new navigation). Work is on branch
 `nav-sections`, not merged into `main`.
 
 ### Next
@@ -36,9 +36,11 @@ The decisions are ADR-067 to 072. Sizes (S, M, L) are a judgement, not a measure
   pattern, times, muted pads), a pitch on each hit (STEPS' Pit). Play from the selected entry, stop at the end, loop an entry or a
   range; a mute by hand lasts until the next entry. On HWV2: built a three-entry song over serial, it played in order and stopped by
   itself (empty patterns, **not heard**). To try by ear (from: user): a song with sounding patterns, a muted pad at an entry change.
-- [ ] **3. M: pads pattern tools** (from: user): Copy, Paste, Clear, Shift, Double, Undo, on one pad's track or the whole pattern; a Tools
-  list behind STEPS' cog and a held key + a pad; while recording, a held Erase + a pad removes its hits as the playhead passes; Undo 8
-  levels deep (takes, tools, hit edits).
+- [x] **3. M: pads pattern tools** (2026-12-20; 443 UI, 206 engine tests): Copy, Paste, Clear, Shift, Double, Undo (8 levels: takes,
+  tools, hit edits). **Back held + a pad** = that pad's track tools, or while recording, erase its hits as the playhead passes; the
+  whole pattern's are the **Tools** field behind STEPS' cog. On HWV2: the two lists and a paste, from screenshots, with injected keys.
+  To try by hand (from: user): is Back the right key to hold, and the erase while recording. Found and fixed on the way: a bigger PSRAM
+  headroom had no effect (the allocator's 32 KB steps, `audio_esp32.cpp`); free after a start is now 91 372 bytes (was 68 564).
 - [ ] **4. M: songs saved by name** (pads, kit pages, FX chains, patterns, the sample sequencer's too, chain, tempo; today's pads become
   the first), and **Clean up** (ADR-067, 068).
 - [ ] **5. M: chromatic mode** (ADR-072): a fourth Pads layout, mono or poly a pad, recorded with its pitch.

@@ -251,9 +251,6 @@ TEST(sound_tab_holds_the_settings_then_the_sample_or_the_algorithm_by_synth_type
     char all[200];
     CHECK_EQ(tab_count(&ui_app.rack), 12);
     CHECK_EQ(tab_kind(&ui_app.rack, 1), TAB_SOUND);                    // the RACK view's second (ADR-046 phase 3)
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_GENERAL), 1);              // GENERAL, SAMPLES and ALGORITHM are SOUND
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_SAMPLES), 1);
-    CHECK_EQ(tab_index_of(&ui_app.rack, TAB_FM_ALGO), 1);
     CHECK_STR(tab_name(TAB_SOUND), "SOUND");
     shift_menu(); CHECK(ui_list_pick("Sound"));
     CHECK(on_tab(TAB_SOUND));

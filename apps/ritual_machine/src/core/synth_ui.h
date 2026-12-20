@@ -99,7 +99,6 @@ typedef struct {
     // where each stood then (-1: not seen yet), and bit k = knob k moved far enough and writes
     int16_t seq_knob_key, seq_knob_ref[SYNTH_UI_COL_KNOBS];
     uint8_t seq_knob_live;
-    int rack_cur;   // selected rack slot (== rack.count: the empty slot at the end)
     int rack_scroll; // first visible cell of the rack strip
     uint8_t seq_link;     // the sound's linked sequencer pattern, 1..SEQ_PATTERNS, 0 none: taken when the sound is loaded (app_seq_link). The patterns live apart: no preset holds one
     bool    seq_link_req; // the PRESETS tab changed it: the app takes that pattern now

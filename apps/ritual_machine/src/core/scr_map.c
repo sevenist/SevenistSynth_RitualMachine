@@ -171,8 +171,10 @@ static void pick_cancel(synth_ui_t *ui) {
 }
 
 static bool picking(const synth_ui_t *ui);
+// ui->menu_tab is a place in the tabs: which tab is there (every rack has the same ones).
+static bool on_map_tab(const synth_ui_t *ui) { return tab_kind(NULL, ui->menu_tab) == TAB_RACK; }
 static bool map_on_show(const synth_ui_t *ui) {
-    return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && !ui->rack_menu;
+    return ui->in_rack && on_map_tab(ui) && !ui->map_at && !ui->rack_menu;
 }
 
 bool synth_ui_map_can_zoom(const synth_ui_t *ui, int dir) {
@@ -374,11 +376,11 @@ static void force_update(const ui_ctx_t *c, const metrics_t *m) {
 static bool g_cam_moving;                // the view still gliding to its place
 void synth_ui_map_view(int *x, int *y) { *x = g_scroll_x; *y = g_scroll; }
 bool synth_ui_map_animating(const synth_ui_t *ui) {
-    return ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && g_force_set && (g_force.moving || g_cam_moving);
+    return ui->in_rack && on_map_tab(ui) && !ui->map_at && g_force_set && (g_force.moving || g_cam_moving);
 }
 
 bool synth_ui_map_info(synth_ui_t *ui, const char *name, const char *val, int arrow, uint32_t now_ms) {
-    if (!(ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->map_at && !ui->br_open)) return false;
+    if (!(ui->in_rack && on_map_tab(ui) && !ui->map_at && !ui->br_open)) return false;
     snprintf(ui->map_info[0], sizeof ui->map_info[0], "%s", name);
     snprintf(ui->map_info[1], sizeof ui->map_info[1], "%s", val);
     ui->map_info_arrow = (int8_t)(arrow < 0 ? -1 : arrow > 0 ? 1 : 0);
@@ -400,7 +402,6 @@ bool synth_ui_map_node_at(int node, float *x, float *y) {
 }
 
 static int item_arg(int e) { return e >= E_M0 && e < E_M0 + N_ITEMS ? k_items[e - E_M0] : 0; }
-static int item_index(int arg) { for (int i = 0; i < N_ITEMS; i++) if (k_items[i] == arg) return i; return 0; }
 static bool picking(const synth_ui_t *ui) { return ui->map_act == MAP_ACT_PICK || ui->map_act == MAP_ACT_PICK_AUDIO; }
 static bool placing(const synth_ui_t *ui) { return ui->map_act == MAP_ACT_PLACE; }
 
@@ -807,7 +808,7 @@ bool synth_ui_node_r_target(const rack_t *rack, int node, int k, macro_t *t) {
 // map is left, for R1..R3 on every other screen.
 int synth_ui_focus_slot(synth_ui_t *ui, const rack_t *rack) {
     int s = RACK_NONE;
-    if (ui->in_rack && (ui->menu_tab == TAB_RACK || ui->menu_tab == TAB_MAP) && !ui->rack_menu) {
+    if (ui->in_rack && on_map_tab(ui) && !ui->rack_menu) {
         if (ui->map_at) s = ui->map_at - 1;
         else if (ui->map_act == MAP_ACT_NONE) s = ui->row - 1;
     }

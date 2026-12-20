@@ -16,7 +16,6 @@ extern bool g_fine_step;
 
 // (the formulas are the library's: framework/control/param.h, pdesc_fine_lin / pdesc_fine_log; the tables' values step through pdesc_step)
 static inline float fine_lin_step(float step, int decimals) { return g_fine_step ? pdesc_fine_lin(step, decimals) : step; }
-static inline float fine_log_step(float factor) { return g_fine_step ? pdesc_fine_log(factor) : factor; }
 static inline int   fine_int_step(int step) { return g_fine_step ? (step / FINE_STEP_DIV > 0 ? step / FINE_STEP_DIV : 1) : step; }
 
 #ifdef __cplusplus

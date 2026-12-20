@@ -2,6 +2,10 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-20: old code removed
+
+- **For developers**: `scr_rack.c` is the Pads' FX chains alone (the synth's rack has been the map since ADR-054); gone: `uw_tile`, `uw_line`, `uw_wire`, `rack_move`, `fine_log_step`, `synth_ui_t.rack_cur`, the `tab_t` and `GP_*` values no screen showed (the others are renumbered: nothing saves them), the old `keys.cfg` in the app's folder. The map's tab is now found by its kind, not by comparing its place with a `tab_t`. Nothing changes on screen (the screenshots are pixel for pixel the same).
+
 ## 2026-12-20: a list on "+ add", and "To a key" in the menu (HWV2)
 
 - **Fixed: the LEDs under F1-F4** showed the old key layout's colours. They now light what is on show, dim the other keys that open something and stay dark on an empty one, with Shift and Mod too (the Section colour of the LEDS tab).

@@ -526,7 +526,7 @@ and small arrays, plus a few pointers to data the app owns. The fields by group:
 | The page list | `pg_def[]`, `page_count` | the main view's: SEQUENCER, SEQ SETUP, PATTERNS (section 4) |
 | The map and its node pages | `map_at`, `map_page`, `map_mpage`, `map_mpage_id`, `map_zoom`, `map_menu`, `map_act`, `map_src`, `map_after`, `map_cable`, `map_pick`, `focus_id` | the node page open (node + 1), its tab and page; the zoom; the node the menu is open on (+ 1); what a push is doing (`MAP_ACT_*`: the menu, a cable choosing its target, the cable just made, Insert placing the new module); the cable's source, or the node the new module is by and on which side; the cable just made; the PICK list; the focused module (R1..R3; `SYNTH_UI_FOCUS_VOICE` the voice) |
 | The rack's edits | `rack_type`, `mod_type`, `rack_menu`, `rack_msg`, `rack_dirty`, `rebuild` | the types Insert and Add mod put; a menu is open; what the map just did or refused (the app shows it); the structure was edited / the engine must be rebuilt |
-| The Pads FX strip | `rack_row`, `rack_col[]`, `rack_cur`, `rack_scroll` | its selected chain and each chain's cell; the selected module's slot; the scroll |
+| The Pads FX strip | `rack_row`, `rack_col[]`, `rack_scroll` | its selected chain and each chain's cell; the scroll |
 | Sequencer pages | `cursor`, `seq_voice`, `seq_tool`, `seq_scope`, `seq_msg`, `seq_knob_*`, `bank`, `seq_chain_cur`, `seq_rec` | the step and the note of its chord; the edit tool and what it just did; the step knobs' bookkeeping; the patterns (the app's); Rec armed |
 | Other pages | `fm_op`, `fm_pt`, `ms_lane`, `ms_step`, `eg_pt` | the sub-selection of the FM, motion and envelope pages (`fm_lat`: what a push on an operator's envelope took; `fm_from_list`: Back goes to OPERATORS) |
 | Menu tabs | `smp_cur`, `smp_tgt`, `key_cur`, `mods_layer`, `mods_ctl`, `macro_cur`, `macro_dest`, `macro_link`, `curve_cur`, `curve_pt`, `led_role`, `joy_tab`, `preset_name`, `preset_edited`, `preset_req` | each tab's own selection; the PRESETS tab's request to the app |
@@ -572,8 +572,8 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 
 The tables are at the top of `ui_pages.c` (`oc_pages[]`, `fl_pages[]`, `lf_pages[]`, `en_pages[]`, `eg_pages[]`,
 `sm_pages[]`, one per effect ...), tied to module types by `mod_pages[]`. Global pages use `gpage_def_t` in `global_pages[]`
-(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`; `GP_FM_ENV_BASE + k`, their old envelope page, now opens OPn on its envelope). **`GP_*` and `tab_t` values are saved in
-older files: append, never reorder.**
+(`GP_AMP_ENV`, `GP_SEQ` ...; the FM operators' are `GP_FM_OP_BASE + k`). No file holds a `GP_*` or `tab_t` number (the jump slots did, until
+ADR-066), so they may be renumbered.
 
 `get_page(ui, rack, idx, &page_t)` turns a main-view page into a `page_t`; `ui_module_page` / `ui_node_page` do it for a node's. Every
 page's rows go through the same code: `ui_page_row_text` (label and value), `ui_page_row_step` (one step), `ui_page_row_flips` (a
@@ -696,8 +696,8 @@ The three kinds, and what the controls do on them (`screen_event`):
 ### Adding a screen
 
 Write its element table, its `layout()` and, if it has a picture, a `draw_extra()` in a `scr_*.c`; export a `screen_def_t`
-and declare it in `ui_screen.h`. For a new menu tab: a value at the end of `tab_t`, its name and icon in `tab_name` /
-`tab_icon`, its place in `tab_kind` / `tab_count` (`ui_pages.c`) and a case in `screen_for_tab`. For a screen outside the
+and declare it in `ui_screen.h`. For a new menu tab: a value in `tab_t`, its name in `tab_name`, its place in
+`tab_order` / `view_tabs` (`ui_pages.c`) and a case in `screen_for_tab`. For a screen outside the
 menu, call `screen_event` and `screen_draw` yourself, as `scr_pads.c` does for the pad editor.
 
 ## 7. The menu and its tabs
@@ -722,8 +722,7 @@ order:
 
 RACK, SOUND | MACROS, JOY | PRESETS | KEYS, LEDS, MODIFIERS, CURVES, MACHINE
 
-`tab_t` keeps the old values (`TAB_GENERAL`, `TAB_SAMPLES`, `TAB_FM_ALGO`: older files saved them) and `tab_index_of` maps
-them onto SOUND; a new tab is appended (`TAB_MACHINE`).
+GENERAL, SAMPLES and ALGORITHM, tabs of their own before SOUND, are gone from `tab_t`.
 
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
@@ -1084,7 +1083,7 @@ Observations about the current structure, not decisions.
 6. **The pictures are sketches** drawn with u8g2 calls; they scale because they take the box rectangle. There is no shared
    helper for axes, grids or labels.
 7. **Small leftovers**: `in_rack` is the flag of the whole menu (home included), not of the rack; `needs_mod` in `mpage_def_t` is used by no
-   table; `TAB_FM_OP`, `TAB_FM_ENV` and `TAB_FX` stay in `tab_t` (append only);
+   table;
    `gui_style_t` (the library's) still carries this app's page metrics.
 
 ## 15. The rules every screen and board follows
@@ -1115,8 +1114,8 @@ new screen or board that breaks a rule needs a written exception.
   (the factory map): a section's screen or a quick page is one gesture, another section's screen two, a SETUP screen goes through the
   menu (Shift + Back, Setup >, the entry). **What F1..F4 open depends on the section alone**, never on what was visited before;
   Shift + F returns to the screen that section was left on.
-- **R5 Append-only addresses**: `tab_t`, `GP_*`, `SQP_*`, `pad_param_t`, `pseq_param_t`, parameter numbers are appended, never
-  renumbered (they are saved on the card).
+- **R5 Append-only addresses**: `SQP_*`, `pad_param_t`, `pseq_param_t` and parameter numbers are appended, never renumbered
+  (they are saved on the card). `tab_t` and `GP_*` are not saved.
 
 **B. Controls and verbs**
 - **R6 Verbs, not controls**: the UI never knows which control was used.

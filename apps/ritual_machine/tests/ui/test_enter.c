@@ -71,7 +71,7 @@ TEST(enter_short_push_latches_held_push_binds_the_joystick) {
 TEST(enter_flips_a_two_state_row) {
     ui_fresh();
     synth_ui_t *ui = &ui_app.ui;
-    ui->in_rack = false; ui->page = ui_find_page(GLOBAL_PAGE, 9);                            // PATTERNS (GP_SEQ_PAT)
+    ui->in_rack = false; ui->page = ui_find_page(GLOBAL_PAGE, 6);                            // PATTERNS (GP_SEQ_PAT)
     CHECK(ui->page >= 0);
     CHECK(ui_app.ui.bank != NULL);
     ui->row = PAT_ROW_CHAIN;

@@ -1,8 +1,7 @@
 #pragma once
 // HAL: the LEDs under the keys. One implementation per platform; the simulator's is a no-op.
 //
-// STUB: the API is final enough to code against, the ESP32 side keeps a frame buffer but does not drive the chain yet (see
-// boards/hwv1/leds_esp32.cpp for where FastLED goes). LEDs are addressed by the control they sit under (its id in the board's
+// On the ESP32 the chain is driven by boards/esp32/leds_esp32.cpp. LEDs are addressed by the control they sit under (its id in the board's
 // table, hal_input.h: the ones with `led` set), so the application never sees the chain order.
 #include <stdint.h>
 #include "hal/hal_input.h"

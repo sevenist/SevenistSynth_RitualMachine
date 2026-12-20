@@ -76,69 +76,6 @@ static bool pair_fits(u8g2_t *g, gui_rect_t r, const char *label, const char *va
 
 static int baseline_mid(u8g2_t *g, gui_rect_t r) { return r.y + (r.h - (u8g2_GetAscent(g) - u8g2_GetDescent(g))) / 2 + u8g2_GetAscent(g); }
 
-void uw_line(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k) {
-    const bool col = ui_colour(g);
-    int on = 1, off = 0;
-    if (k == UW_CABLE_MOD) { on = col ? 3 : 1; off = col ? 2 : 1; }
-    if (k == UW_CABLE_GATE) { on = 1; off = 2; }
-    if (!gui_clip_line_to(g, &x0, &y0, &x1, &y1)) return;      // (off the screen: no wrap-around in u8g2's unsigned coordinates)
-    ui_ink(g, k == UW_CABLE_MOD ? UC_MOD : k == UW_CABLE_GATE ? UC_GATE : UC_TEXT);
-    if (x0 > x1) { const int t = x0; x0 = x1; x1 = t; }
-    if (y0 > y1) { const int t = y0; y0 = y1; y1 = t; }
-    if (!off) {
-        if (y0 == y1) u8g2_DrawHLine(g, x0, y0, x1 - x0 + 1); else u8g2_DrawVLine(g, x0, y0, y1 - y0 + 1);
-    } else if (y0 == y1) {
-        for (int x = x0; x <= x1; x++) if ((x % (on + off)) < on) u8g2_DrawPixel(g, x, y0);     // (the pattern follows the screen, so crossings line up)
-    } else {
-        for (int y = y0; y <= y1; y++) if ((y % (on + off)) < on) u8g2_DrawPixel(g, x0, y);
-    }
-    ui_ink(g, UC_TEXT);
-}
-
-static void uw_tile_body(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator);
-void uw_tile(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator) {
-    if (r.w <= 0 || r.h <= 0) return;
-    const uint8_t *font = g->font;                             // a name wider than the tile ("13 EN"): the small font (put back below)
-    if (u8g2_GetStrWidth(g, name) > r.w - 6) u8g2_SetFont(g, SMALL);
-    uw_tile_body(g, r, name, family, bar, focused, modulator);
-    u8g2_SetFont(g, font);
-}
-
-static void uw_tile_body(u8g2_t *g, gui_rect_t r, const char *name, ui_colour_t family, float bar, bool focused, bool modulator) {
-    const int base = r.h >= 14 ? r.y + 9 : baseline_mid(g, r);
-    const int bw = bar >= 0 ? (int)((bar > 1 ? 1 : bar) * (float)(r.w - 10) + 0.5f) : -1;
-    if (ui_colour(g)) {
-        ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
-        ui_fill(g, r.x, r.y, 2, r.h, family);
-        uw_text(g, r.x + 5, base, name, UC_TEXT);
-        if (bw >= 0 && r.h >= 14) ui_fill(g, r.x + 5, r.y + 11, bw > 0 ? bw : 1, 2, family);
-        if (focused) {
-            ui_fill(g, r.x - 2, r.y - 2, r.w + 4, 2, UC_CURSOR); ui_fill(g, r.x - 2, r.y + r.h, r.w + 4, 2, UC_CURSOR);
-            ui_fill(g, r.x - 2, r.y, 2, r.h, UC_CURSOR);         ui_fill(g, r.x + r.w, r.y, 2, r.h, UC_CURSOR);
-        }
-        return;
-    }
-    if (focused) {
-        u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
-        u8g2_SetDrawColor(g, 0);
-    } else {
-        u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
-        if (modulator) {                                       // a modulator's tile: its corners cut, so it is not mistaken for a (dotted) cable
-            u8g2_SetDrawColor(g, 0);
-            u8g2_DrawPixel(g, r.x, r.y); u8g2_DrawPixel(g, r.x + r.w - 1, r.y);
-            u8g2_DrawPixel(g, r.x, r.y + r.h - 1); u8g2_DrawPixel(g, r.x + r.w - 1, r.y + r.h - 1);
-            u8g2_SetDrawColor(g, 1);
-        }
-    }
-    const int w = u8g2_GetStrWidth(g, name);
-    const uint8_t was = g->font_decode.is_transparent;
-    u8g2_SetFontMode(g, 1);
-    u8g2_DrawStr(g, r.x + (r.w - w) / 2, base, name);
-    u8g2_SetFontMode(g, was);
-    if (bw > 0 && r.h >= 14) u8g2_DrawHLine(g, r.x + 5, r.y + 11, bw);
-    u8g2_SetDrawColor(g, 1);
-}
-
 #define WIDE_TOP 11                         // a wide tile: its first value row, under the name
 #define WIDE_ROW 6                          // ... and the rows' pitch (the small font)
 
@@ -173,7 +110,7 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
     if (col) {
         ui_fill(g, r.x, r.y, r.w, r.h, UC_TILE);
         frame2(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, family);   // (1 px outside the tile, the cursor 1 px further)
-    } else if (modulator) {                                    // (one colour: the corners cut, as uw_tile does)
+    } else if (modulator) {                                    // (one colour: a modulator's corners cut, so it is not taken for a cable)
         u8g2_DrawFrame(g, r.x, r.y, r.w, r.h);
         u8g2_SetDrawColor(g, 0);
         u8g2_DrawPixel(g, r.x, r.y); u8g2_DrawPixel(g, r.x + r.w - 1, r.y);
@@ -215,28 +152,6 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
         if (col) cursor1(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4, UC_CURSOR);
         else u8g2_DrawFrame(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4);
     }
-}
-
-void uw_wire(u8g2_t *g, int x0, int y0, int x1, int y1, uw_cable_t k) {
-    const bool col = ui_colour(g), dashed = k != UW_CABLE_AUDIO;
-    const int on = col ? 3 : 1, off = col ? 2 : 1;
-    const int sx0 = x0, sy0 = y0;
-    if (!gui_clip_line_to(g, &x0, &y0, &x1, &y1)) return;      // cut where it crosses the window's borders (no wrap-around in u8g2)
-    const int ox = x0 - sx0, oy = y0 - sy0, skipped = (ox < 0 ? -ox : ox) > (oy < 0 ? -oy : oy) ? (ox < 0 ? -ox : ox) : (oy < 0 ? -oy : oy);
-    ui_ink(g, k == UW_CABLE_MOD ? UC_MOD : k == UW_CABLE_GATE ? UC_GATE : UC_DIM);
-    if (!dashed) u8g2_DrawLine(g, (u8g2_uint_t)x0, (u8g2_uint_t)y0, (u8g2_uint_t)x1, (u8g2_uint_t)y1);
-    else {                                                     // Bresenham, the dashes counted along the line from its real start
-        const int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = -(y1 > y0 ? y1 - y0 : y0 - y1), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy, x = x0, y = y0;
-        for (int i = skipped;; i++) {
-            if (i % (on + off) < on) u8g2_DrawPixel(g, (u8g2_uint_t)x, (u8g2_uint_t)y);
-            if (x == x1 && y == y1) break;
-            const int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x += sx; }
-            if (e2 <= dx) { err += dx; y += sy; }
-        }
-    }
-    ui_ink(g, UC_TEXT);
 }
 
 void uw_curve(u8g2_t *g, const int x[4], const int y[4], uw_cable_t k, bool bright) {

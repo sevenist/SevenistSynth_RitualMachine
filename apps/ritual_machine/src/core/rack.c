@@ -788,19 +788,6 @@ int rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_patter
     return pos;                                                              // (no cables yet: nothing the graph's rules could refuse)
 }
 
-// Module `slot` to place `pos` of the slot order (counted without it) on `row`. The synth: the order and the row are only where the map
-// draws it; the pads: its chain (RACK_FX_SLOTS at most). False: refused, nothing changed.
-bool rack_move(rack_t *r, int slot, int pos, int row) {
-    if (slot < 0 || slot >= r->count || pos < 0 || pos >= r->count || row < 0 || row >= RACK_ROWS) return false;
-    if (r->fx && slot_row_count(r, row, slot) >= RACK_FX_SLOTS) return false;
-    rack_slot_t s = r->slot[slot];
-    for (int i = slot; i < r->count - 1; i++) r->slot[i] = r->slot[i + 1];
-    for (int i = r->count - 1; i > pos; i--) r->slot[i] = r->slot[i - 1];
-    s.row = (uint8_t)row;
-    r->slot[pos] = s;
-    return true;
-}
-
 int rack_add(rack_t *r, module_type_t type) {
     if (type >= MOD_TYPE_COUNT) return RACK_NONE;
     return rack_insert_row(r, r->count, r->fx ? 0 : draw_row(type), type) ? r->count - 1 : RACK_NONE;

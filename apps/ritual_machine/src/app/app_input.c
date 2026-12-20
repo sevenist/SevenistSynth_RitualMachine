@@ -188,7 +188,7 @@ void app_input_event(app_t *app, input_event_t e, uint32_t now) {
     }
 }
 
-// Every step: the held joystick direction repeats, the key that resets the layout is watched, Menu held long opens the jump list.
+// Every step: the held joystick direction repeats, the key that resets the layout is watched, Menu held long opens the page list.
 void app_input_poll(app_t *app, uint32_t now) {
     if (gst_stick_repeat(&app->in.joy, now, JOY_REPEAT_MS)) joy_button(app, app->in.joy.dir, IN_PRESS);
     key_reset_check(app, now);

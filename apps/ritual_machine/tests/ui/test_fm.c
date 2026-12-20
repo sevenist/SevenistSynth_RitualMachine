@@ -53,9 +53,7 @@ TEST(fm_pages_the_sound_the_list_and_one_per_operator) {
 TEST(fm_menu_tabs_without_operator_and_envelope) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_ALGO) >= 0);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_OP) < 0);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FM_ENV) < 0);
+    CHECK(tab_index_of(&ui_app.rack, TAB_SOUND) >= 0);                      // the algorithm; the operators have their pages
     CHECK(tab_index_of(&ui_app.rack, TAB_MODS) >= 0);
 }
 
@@ -63,7 +61,7 @@ TEST(fm_tree_push_opens_the_operator_page) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
     ui_app.ui.in_rack = true;
-    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_FM_ALGO);          // (the SOUND tab now: ADR-044)
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_SOUND);
     ui_app.ui.row = 17;                                                     // Op
     ui_app.ui.fm_op = 0;
     ev_tap(CTL_JOY_RIGHT);                                                  // the selector: next operator

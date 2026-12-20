@@ -189,7 +189,6 @@ bool rack_insert(rack_t *r, int pos, module_type_t type);   // shifts slots >= p
 bool rack_insert_row(rack_t *r, int pos, int row, module_type_t type);    // the same on `row`, with the rules (rack_can_insert)
 bool rack_delete(rack_t *r, int pos);                       // its cables and the targets on it go; the synth: what fed it now feeds where it went
 bool rack_set_row(rack_t *r, int slot, int row);            // the pads: to another chain; the synth: where the map draws it
-bool rack_move(rack_t *r, int slot, int pos, int row);      // module `slot` to place `pos` of the order (counted without it) on `row`
 int  rack_insert_slot(rack_t *r, int pos, const rack_slot_t *src, const ms_pattern_t *ms);   // a copy of a module, a new id (see rack.c); its slot or RACK_NONE
 int  rack_add(rack_t *r, module_type_t type);               // a module at the end of the order, no cables (its drawing row from its type); its slot
 int  rack_append(rack_t *r, module_type_t type);            // the synth: a module at the end of the signal (what went into OUT goes into it, it

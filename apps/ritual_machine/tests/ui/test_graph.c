@@ -306,7 +306,6 @@ TEST(map_fm_draws_its_voice_into_the_effects) {
     ui_fresh();
     ui_set_type(SYNTH_FM);
     CHECK_EQ(tab_kind(&ui_app.rack, 0), TAB_RACK);
-    CHECK(tab_index_of(&ui_app.rack, TAB_FX) < 0);
     CHECK(open_rack_tab() >= 0);
     ev_idle(1);
     rack_t *r = &ui_app.rack;                                     // the start patch, now FM: its voice in the per-voice part's place

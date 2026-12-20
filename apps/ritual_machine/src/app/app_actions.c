@@ -239,7 +239,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_MENU:                                      // Shift + Menu (its Shift entry Default): the page list (app_lists.c, ADR-044)
             if (app->ui.br_open) app_browse_close(app, false);  // (the sample browser goes first, nothing chosen)
             if (app->in.shift && !app->in.mod) app_list_open(app, false);
-            else app_menu_down(app, b->ctl, audio_millis());    // a short press acts at the release, a long one is the jump list
+            else app_menu_down(app, b->ctl, audio_millis());    // a short press acts at the release, a long one is the page list
             break;
         case ACT_SECTION:      app_set_section(app, !in_pads(app)); break;
         case ACT_PAD:

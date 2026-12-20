@@ -297,12 +297,12 @@ const screen_def_t *screen_for_tab(tab_t t) {
         case TAB_JOY:     return &scr_joy_screen;
         case TAB_PRESET:  return &scr_preset_screen;
         case TAB_MACHINE: return &scr_machine_screen;
-        default:          return &scr_map_screen;          // RACK (and MAP, its name for a while): the rack as a map
+        default:          return &scr_map_screen;          // RACK: the rack as a map
     }
 }
 
 const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t t) {
-    if ((t != TAB_RACK && t != TAB_MAP) || !ui->map_at) return screen_for_tab(t);
+    if (t != TAB_RACK || !ui->map_at) return screen_for_tab(t);
     const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, the AMP, the voice
     if (!synth_ui_node_has_page(rack, node)) return &scr_map_screen;
     const bool str = node >= RACK_MAX && synth_type_is_strings(rack->cfg.type);

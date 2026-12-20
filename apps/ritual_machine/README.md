@@ -56,6 +56,7 @@ From the repo root (the requirements: [DEVELOPING.md](../../DEVELOPING.md), "Req
 
 | Document | What |
 | --- | --- |
+| [docs/manual/index.html](docs/manual/index.html) | the user manual (HWV2), open it in a browser |
 | [docs/DEVELOPING.md](docs/DEVELOPING.md) | the developer guide: the controls, the folder map, the architecture, where to make a change, the tools, the firmware's flags and serial log |
 | [docs/UI.md](docs/UI.md) | how the screens are built in the code, and where to cut before changing one |
 | [docs/SERIAL_COMMANDS.md](docs/SERIAL_COMMANDS.md) | the dev commands over the board's serial port, and the measuring tools |

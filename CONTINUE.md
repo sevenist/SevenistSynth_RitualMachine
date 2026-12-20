@@ -28,18 +28,6 @@ for the app is at the top of apps/ritual_machine/CONTINUE.md.
 - [ ] **On Linux**: the merged `main` was not built there, and Send was not tried with a real board.
 - [ ] **SynthLab**: the user plans to update it in the week of 2026-12-14; what exactly was not said (ask).
 
-### Done 2026-12-01
-
-- [x] **The steady crackle on every sound since the Input type** (commit 7933c2a): MCLK on the input's clock divider; tried by the user: clean.
-- [x] **The browser found no files, recording refused** (commit ee1e491): PSRAM headroom 128 -> 192 KB; tried by the user: both work.
-- [x] **Tried by the user on HWV2**: the card reader firmware (`hwv2_card_reader`); the codec's levels (headphones, CN2, speaker); the
-  VU meter (LEDs 5..10). The joystick push / Shift fault (U2 pins 4 / 5) **repaired on the board** with jumper wires and drilled holes.
-- [x] **QEMU installed** by the user (tools/module_bench/README.md): `tools/module_bench` can now run in it.
-- [x] **Listened to by the user**: the LP6 / Ladr / ChLP filters, the Strings type's level balance, the convolver (**it needs more
-  impulse responses**: a wanted item, not started).
-- [x] **The flaky pads test and the silent first visit to Pads** (8 .. 15 s while the samples load): the user's verdict, "just sample
-  load time, not problematic on normal use". Dropped from the todo; the two matrix-only failures stay in "Known debt".
-
 ### The second prototype (HWV2, GRV-mini)
 
 - [ ] **White screen at a start from the power switch: worked around, cause not known** (2026-11-25). The panel's setup at power-on

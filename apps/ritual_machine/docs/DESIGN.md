@@ -1280,7 +1280,7 @@ tests at 128 and 160 px (`legend_tick_follows_a_knob_that_has_not_caught` counts
 
 ### ADR-052: The rack map is the only editor; 16 macros on K1..K4; R1..R3 on the focus; key layouts with their layers (Accepted; user choices of 2026-11-27; built on branch `rack-only`, `83442d6` .. the docs commit; host-tested, NOT flashed)
 
-**Why.** Since the node GUI (its plan GUI_NODES.md, removed 2026-11-30: UI.md section 15 and the rework log) the rack map and its node pages edited the sound, while the main view's
+**Why.** Since the node GUI (its plan GUI_NODES.md, removed 2026-11-30: UI.md section 15; the rework log is now docs/archive/UI_REWORK_LOG.md) the rack map and its node pages edited the sound, while the main view's
 EDIT pages (ED) did the same in another way, and the two disagreed (the user, 2026-11-26: "inconsistencies between the rack view and edit
 view"). The user: "ditch the old edit menu ... port the FM and string machine to the new rack menu and more".
 
@@ -1846,7 +1846,7 @@ easy to predict: that is the generative part, and the drawn path shows only the 
 
 ### ADR-064: Sections with their own F keys, and a two-line header (user choices of 2026-12-19; HWV2; step 1 of the new navigation)
 
-**Context.** `docs/NAV_PROPOSAL.md`, tried in `docs/nav_demo.html`. What a key opened depended on what had been visited before, Synth or Pads was a hidden state, and there were four ways to move around.
+**Context.** `docs/archive/NAV_PROPOSAL.md`, tried in `docs/nav_demo.html`. What a key opened depended on what had been visited before, Synth or Pads was a hidden state, and there were four ways to move around.
 
 **Decision** (the user: "No key depends on what was visited before"):
 - **Three sections**, SYNTH, PADS, PERFORM. F1-F4 open the current section's screens; Shift+F1..F3 change section, back onto the screen it was left on.

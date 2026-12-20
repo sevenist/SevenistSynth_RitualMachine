@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ritual Machine: user manual</title>
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Contents">
+  <h1>The Ritual Machine</h1>
+  <div class="ver">User manual · draft 1 · firmware beta 2.1 · HWV2</div>
+  <ol>
+    <li class="part">First steps</li>
+    <li><a href="#c1"><b>1</b>Meet the machine</a></li>
+    <li><a href="#c2"><b>2</b>Power and card</a></li>
+    <li><a href="#c3"><b>3</b>Quick start</a></li>
+    <li class="part">How it works</li>
+    <li><a href="#c4"><b>4</b>Getting around</a></li>
+    <li><a href="#c5"><b>5</b>Turning knobs</a></li>
+    <li><a href="#c6"><b>6</b>What gets saved</a></li>
+    <li class="part">Synth</li>
+    <li><a href="#c7"><b>7</b>Sounds and presets</a></li>
+    <li><a href="#c8"><b>8</b>The modular rack</a></li>
+    <li><a href="#c9"><b>9</b>FM</a></li>
+    <li><a href="#c10"><b>10</b>Strings</a></li>
+    <li><a href="#c11"><b>11</b>Playing the keys</a></li>
+    <li><a href="#c12"><b>12</b>The sequencer</a></li>
+    <li class="part">Pads</li>
+    <li><a href="#c13"><b>13</b>The pads</a></li>
+    <li><a href="#c14"><b>14</b>Shaping a pad</a></li>
+    <li><a href="#c15"><b>15</b>Pad effects and punch</a></li>
+    <li><a href="#c16"><b>16</b>Sequencing the pads</a></li>
+    <li><a href="#c17"><b>17</b>Songs and the backtrack</a></li>
+    <li class="part">Samples</li>
+    <li><a href="#c18"><b>18</b>Getting sound in</a></li>
+    <li><a href="#c19"><b>19</b>Working on a sample</a></li>
+    <li class="part">Performing</li>
+    <li><a href="#c20"><b>20</b>Macros and the joystick</a></li>
+    <li><a href="#c21"><b>21</b>Quick pages</a></li>
+    <li><a href="#c22"><b>22</b>Playing live</a></li>
+    <li class="part">Setup and connections</li>
+    <li><a href="#c23"><b>23</b>Making it yours</a></li>
+    <li><a href="#c24"><b>24</b>MIDI</a></li>
+    <li><a href="#c25"><b>25</b>The computer</a></li>
+    <li class="part">Appendices</li>
+    <li><a href="#a-a"><b>A</b>Control chart</a></li>
+    <li><a href="#a-b"><b>B</b>Modules</a></li>
+    <li><a href="#a-c"><b>C</b>Limits</a></li>
+    <li><a href="#a-d"><b>D</b>The card's folders</a></li>
+    <li><a href="#a-e"><b>E</b>Messages</a></li>
+    <li><a href="#a-f"><b>F</b>Glossary</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="cover">
+  <div class="row">
+    <img class="scr" src="img/nav_synth_map.png" width="256" height="320" alt="The rack's map on the machine's screen">
+    <div>
+      <h1>The Ritual Machine</h1>
+      <p>A polyphonic synthesizer and sampler on one chip.</p>
+      <p>A modular rack, a six-operator FM synth and a 32-voice Strings synth in one section; 64 sample pads, a song and effects to play with in the other.</p>
+      <p style="margin-top:14px;font-size:14px">User manual · draft 1 · for the second prototype (HWV2, GRV-mini) · firmware beta 2.1</p>
+    </div>
+  </div>
+</header>
+
+<div class="draft">
+  <b>This is a first draft.</b> It was written from the project's design notes and changelog, and every screen in it is a picture
+  of the real program (<code>tools/host/build_manual_shots.ps1</code> redraws them, <code>make_diagrams.py</code> redraws the diagrams).
+  It has not been checked on the machine, line by line. Boxes marked <b>Beta</b> say a feature is built and tested on the desktop but
+  has not been tried by ear or by hand on the board yet; boxes marked <b>To check</b> are places where the notes were not clear.
+</div>
+
+<!-- =====================================================================================================  PART 1 -->
+<section class="part">
+<h2 class="part-title">Part 1 · First steps</h2>
+
+<h2 class="chapter" id="c1"><span class="n">1</span>Meet the machine</h2>
+<p>The Ritual Machine has <b>two instruments in one body</b>. The <span class="tag synth">SYNTH</span> section makes sounds: a free modular rack, a
+six-operator FM synth or a Strings machine, played from the keys or a sequencer. The <span class="tag pads">PADS</span> section plays 64
+samples from the card, with a pattern sequencer, a song and three effect chains. A third place, <span class="tag perf">PERFORM</span>, puts
+the macros and the joystick under your hands.</p>
+<p>The two sections work together. You make a sound in the synth, record it as a sample, put it on a pad, play and arrange it, and let a
+recording of the whole song play under the synth while you play over it.</p>
+
+<figure class="dia"><img src="img/workflow.svg" alt="Workflow: the synth records into the library, the pads play the samples, the song is captured as a backtrack that plays under the synth" width="900" height="330">
+<figcaption>The way the machine is meant to be used. You can enter anywhere: it is also a plain synth, and a plain sampler.</figcaption></figure>
+
+<h3>The front panel</h3>
+<figure class="dia"><img src="img/panel.svg" alt="The front panel: volume, encoders, play, four function keys, sixteen keys, knobs K1 to K4 and R1 to R3, joystick, screen, buttons B1 to B3" width="717" height="563">
+<figcaption>The front panel of the second prototype. The screen is 128 × 160 pixels in colour.</figcaption></figure>
+
+<table>
+<tr><th>Control</th><th>What it is for</th></tr>
+<tr><td><b>Screen</b></td><td>Shows the section's tabs, the page you are on and a legend that names what the knobs do.</td></tr>
+<tr><td><b>F1 .. F4</b></td><td>The four screens of the section you are in. The top line of the screen shows their names.</td></tr>
+<tr><td><b>16 keys</b></td><td>Notes in the synth, pads in Pads. Encoder A's click turns them into steps (and, in Pads, into a chromatic keyboard or effect switches). <a href="#c11">Chapter 11</a>.</td></tr>
+<tr><td><b>K1 .. K4</b></td><td>Four knobs, over the key columns. Macros, or the four values of a quick page.</td></tr>
+<tr><td><b>R1 .. R3</b></td><td>Three knobs by the joystick. The values of the module you are on.</td></tr>
+<tr><td><b>Joystick</b></td><td>Moves the cursor. Its push is Enter. In a pie menu it points at an item.</td></tr>
+<tr><td><b>Encoder A</b></td><td>Steps the focus (next row, next page). Its click changes what the 16 keys do.</td></tr>
+<tr><td><b>Encoder B</b></td><td>Changes the value under the cursor.</td></tr>
+<tr><td><b>B1 · Mod</b></td><td>A modifier. Hold it and the controls take your own layer (<a href="#c23">chapter 23</a>), and some keys do something else.</td></tr>
+<tr><td><b>B2 · Shift</b></td><td>A modifier. Hold it: the same controls do their second job.</td></tr>
+<tr><td><b>B3 · Back</b></td><td>One level up, never destroying anything.</td></tr>
+<tr><td><b>Play</b></td><td>Starts and stops the sequencer and the clock.</td></tr>
+<tr><td><b>Volume</b></td><td>The master volume.</td></tr>
+</table>
+
+<h2 class="chapter" id="c2"><span class="n">2</span>Power and card</h2>
+<p>Insert a TF card before switching on. The card holds the samples, the sounds you save, your songs and the machine's settings
+(<a href="#a-d">appendix D</a>). Without a card the machine plays, but nothing is saved and the pads have no samples.</p>
+<ul>
+  <li><b>Switching on.</b> The boot animation plays while the machine reads the card. The first visit to PADS after a start can stay silent
+  for 8 to 15 seconds while the pads' samples load.</li>
+  <li><b>Battery.</b> The header shows a battery symbol. <i>(Which levels give a warning is in the firmware, <code>app_power.c</code>: to copy here.)</i></li>
+  <li><b>Sound out.</b> Headphones and line out, and the built-in speaker: <span class="scrn">SETUP › MACHINE › Spk</span> sets its level (Off, 5 to 100 %).
+  <span class="scrn">Out</span> chooses Mono (left and right mixed) or Stereo.</li>
+  <li><b>Switching off.</b> Everything you changed is already on the card: a sound or a pad's setting is written about two seconds after the last change
+  (<a href="#c6">chapter 6</a>).</li>
+</ul>
+<div class="warn">Do not pull the card out while a sample is being written (a capture, an edit, an import). The screen says <span class="scrn">Busy</span> while it works.</div>
+
+<h2 class="chapter" id="c3"><span class="n">3</span>Quick start</h2>
+<p>Five minutes, from silence to a saved loop.</p>
+
+<h3>1. Play a sound</h3>
+<p>The machine starts in <span class="tag synth">SYNTH</span> with the sound it was left on. Press the sixteen keys: the bottom left key is C4 and the notes
+go up to the right and then up. Turn <b>Volume</b>.</p>
+<h3>2. Change it</h3>
+<div class="shots">
+<figure><img class="scr" src="img/synth_map.png" width="256" height="320" alt="The map"><figcaption>F1 · the map shows the sound as a graph of modules.</figcaption></figure>
+<figure><img class="scr" src="img/synth_node_filter.png" width="256" height="320" alt="A module's page"><figcaption>Push on a module, then Edit: its page. R1..R3 turn its values.</figcaption></figure>
+</div>
+<ol>
+  <li>Press <kbd>F1</kbd>. Move the joystick to the filter (<span class="scrn">FL</span>) and push.</li>
+  <li>A pie of actions opens; <span class="scrn">Edit</span> is at the top. Push again.</li>
+  <li>Turn <b>R1</b> (the cutoff) while you play. <b>Back</b> returns to the map.</li>
+</ol>
+<h3>3. Make a pattern</h3>
+<ol>
+  <li>Press <kbd>F3</kbd>: the sequencer. Press <b>Play</b> to hear the pattern, <b>Play</b> again to stop.</li>
+  <li>Click <b>encoder A</b>: the sixteen keys become steps. Press a key to put its step in or out of the pattern; <b>encoder B</b> changes the note.</li>
+</ol>
+<h3>4. Play a pad</h3>
+<ol>
+  <li>Hold <kbd>Shift</kbd> and press <kbd>F2</kbd>: the PADS section. Press a key to play the pad under it.</li>
+  <li>Move to an empty pad and push the joystick: the pad's editor. Push on <span class="scrn">Smp</span>: the sample browser. Choose a sample; push on it to hear it, <b>Back</b> to leave.</li>
+</ol>
+<h3>5. Save</h3>
+<p>In the synth press <kbd>F2</kbd> (Sound) and choose <span class="scrn">Save as</span>: the sound goes to the card as <code>Preset N</code>. Everything else saves itself.</p>
+<div class="check">Steps 3 and 4 follow the notes; walk through them on the board and fix the wording.</div>
+</section>
+
+<!-- =====================================================================================================  PART 2 -->
+<section class="part">
+<h2 class="part-title">Part 2 · How it works</h2>
+
+<h2 class="chapter" id="c4"><span class="n">4</span>Getting around</h2>
+<h3>Three sections</h3>
+<p>The machine is organised in three <b>sections</b>. The four function keys always open <i>the same screen</i> in a given section, whatever you did before.
+The top line of the screen names them, and the one you are on is filled in the section's colour.</p>
+
+<div class="shots">
+<figure><img class="scr" src="img/nav_synth_map.png" width="256" height="320" alt="SYNTH, MAP"><figcaption><span class="tag synth">SYNTH</span> F1 · MAP</figcaption></figure>
+<figure><img class="scr" src="img/nav_synth_sound.png" width="256" height="320" alt="SYNTH, SOUND"><figcaption>F2 · SOUND</figcaption></figure>
+<figure><img class="scr" src="img/nav_synth_seq.png" width="256" height="320" alt="SYNTH, SEQ"><figcaption>F3 · SEQ, the sequencer</figcaption></figure>
+<figure><img class="scr" src="img/nav_synth_patterns.png" width="256" height="320" alt="SYNTH, PAT"><figcaption>F4 · PAT, the patterns</figcaption></figure>
+</div>
+<div class="shots">
+<figure><img class="scr" src="img/nav_pads_grid.png" width="256" height="320" alt="PADS, GRID"><figcaption><span class="tag pads">PADS</span> F1 · GRID</figcaption></figure>
+<figure><img class="scr" src="img/nav_pads_fx.png" width="256" height="320" alt="PADS, FX"><figcaption>F2 · FX, the three effect chains</figcaption></figure>
+<figure><img class="scr" src="img/nav_pads_steps.png" width="256" height="320" alt="PADS, STEPS"><figcaption>F3 · STEPS</figcaption></figure>
+<figure><img class="scr" src="img/nav_pads_patterns.png" width="256" height="320" alt="PADS, PPAT"><figcaption>F4 · PPAT, the pattern's settings</figcaption></figure>
+</div>
+<div class="shots">
+<figure><img class="scr" src="img/nav_perform_macros.png" width="256" height="320" alt="PERFORM, MACRO"><figcaption><span class="tag perf">PERFORM</span> F1 · MACRO</figcaption></figure>
+<figure><img class="scr" src="img/nav_perform_joy.png" width="256" height="320" alt="PERFORM, JOY"><figcaption>F2 · JOY. F3 and F4 are the sound's and the kit's first quick page.</figcaption></figure>
+</div>
+
+<table>
+<tr><th></th><th><span class="tag synth">SYNTH</span></th><th><span class="tag pads">PADS</span></th><th><span class="tag perf">PERFORM</span></th></tr>
+<tr><td><kbd>F1</kbd></td><td>MAP</td><td>GRID</td><td>MACRO</td></tr>
+<tr><td><kbd>F2</kbd></td><td>SOUND</td><td>FX</td><td>JOY</td></tr>
+<tr><td><kbd>F3</kbd></td><td>SEQ</td><td>STEPS</td><td>PG1 (the sound's first quick page)</td></tr>
+<tr><td><kbd>F4</kbd></td><td>PAT</td><td>PPAT</td><td>KP1 (the kit's first quick page)</td></tr>
+<tr><td><kbd>Shift</kbd> + <kbd>F1</kbd> <kbd>F2</kbd> <kbd>F3</kbd></td><td colspan="3">Go to SYNTH, PADS, PERFORM, onto the screen you left there. Press it again: the section's first screen.</td></tr>
+<tr><td><kbd>Shift</kbd> + <kbd>F4</kbd></td><td>Presets</td><td>Sample files</td><td>(nothing)</td></tr>
+<tr><td><kbd>Mod</kbd> + <kbd>F1</kbd> <kbd>F2</kbd> <kbd>F3</kbd></td><td>The sound's quick pages 1 to 3</td><td>The kit's quick pages 1 to 3</td><td>The sound's quick pages</td></tr>
+<tr><td><kbd>Mod</kbd> + <kbd>F4</kbd></td><td colspan="3">The next page of the 16 keys' layout</td></tr>
+</table>
+<p>This is the factory map. You can change it: <a href="#c23">chapter 23</a>.</p>
+<div class="beta">Going to PERFORM from PADS loads the synth, because the engine holds one instrument at a time. A pattern running in PADS stops.</div>
+
+<h3>The screen</h3>
+<p>Two lines at the top. The first is the <b>tabs</b>: what F1 to F4 open here. The second is the <b>header</b>: the section's badge
+(<span class="scrn">SYN</span>, <span class="scrn">PAD</span>, <span class="scrn">PRF</span>, <span class="scrn">SET</span> on a setup screen), the page number, the page's name, the
+battery. A small <b>cog</b> next to the badge means the screen has settings of its own: <kbd>Mod</kbd> + <kbd>Back</kbd> opens them. The bottom of a tall screen is
+the <b>knob legend</b>: it names what each of K1 to K4 drives now, with a bar of the value.</p>
+
+<h3>Back, menu and settings</h3>
+<table>
+<tr><th>Press</th><th>Does</th></tr>
+<tr><td><kbd>Back</kbd></td><td>One level up: closes a latch, a popup, a menu, a page. Never deletes. Deleting is always an item you choose, or a hold with a message.</td></tr>
+<tr><td><kbd>Shift</kbd> + <kbd>Back</kbd></td><td>The <b>menu</b>: a pie with Rack, Sequencer, Pads, Presets, Setup, More, Synth, Sound. <span class="scrn">More</span> and <span class="scrn">Setup</span> reach every other screen.</td></tr>
+<tr><td><kbd>Mod</kbd> + <kbd>Back</kbd></td><td>The settings of the screen you are on (the cog).</td></tr>
+<tr><td><kbd>Menu</kbd> held <i>(other boards)</i></td><td>A list of the pages of the view on show. On this board use the tabs and encoder A.</td></tr>
+</table>
+<div class="shots">
+<figure><img class="scr" src="img/nav_menu_pie.png" width="256" height="320" alt="The menu pie"><figcaption>Shift + Back: the menu, a pie.</figcaption></figure>
+</div>
+
+<h3>Pie menus</h3>
+<p>Menus of actions are <b>pies</b>: an item in each of the joystick's eight directions, always in the same one, so your thumb learns them. Tilt the stick
+to point at an item and push; or push, keep it down, tilt, and let go. Encoder B goes round the items and <b>Back</b> leaves. When there are more than eight, the rest is
+behind <span class="scrn">More</span>.</p>
+<figure class="dia"><img src="img/pies.svg" alt="The directions of three pie menus" width="920" height="330"><figcaption>Where the items are. A Tree sequencer has nine actions, so Tools and Delete sit behind More.</figcaption></figure>
+<p>If you prefer lists, set <span class="scrn">SETUP › MACHINE › Menus: List</span>.</p>
+<div class="beta">The diagonals of the pie are tested with the stick's directions injected; they have not been tried by hand on the board's joystick.</div>
+
+<h3>Moving the focus</h3>
+<ul>
+  <li>The <b>joystick</b> moves the cursor between things (rows, tiles, steps). Its <b>push</b> is Enter: it opens, activates, or <i>latches</i> a value.</li>
+  <li><b>Encoder A</b> steps the focus down and up a screen; on a quick page it changes page.</li>
+  <li><b>Encoder B</b> changes the value under the cursor, with no latch needed.</li>
+  <li>A <b>latched</b> value is drawn filled with <code>&lt; &gt;</code> around it: the joystick (left and right, and up and down for bigger steps) edits it. Push or Back lets it go.</li>
+  <li><kbd>Shift</kbd> + joystick left/right: fine steps. <kbd>Shift</kbd> + joystick up/down: the octave of the keys.</li>
+</ul>
+
+<h2 class="chapter" id="c5"><span class="n">5</span>Turning knobs</h2>
+<h3>Which knob does what</h3>
+<table>
+<tr><th>Knob</th><th>Does</th></tr>
+<tr><td>K1 .. K4</td><td>Macros 1 to 4. With <kbd>Shift</kbd> held, 5 to 8; with <kbd>Mod</kbd>, 9 to 12; with both, 13 to 16. On a screen with its own values (the sequencer, a pad's tone, a curve) they drive those instead, and the legend says so. On a <a href="#c21">quick page</a> they play the page's four values.</td></tr>
+<tr><td>R1 .. R3</td><td>The module you selected on the map: its first three values, or the values under the cursor. In Pads they are macros 1 to 3.</td></tr>
+<tr><td>Volume</td><td>The master volume.</td></tr>
+</table>
+<p>The LED under each knob shows its state. A knob's colour is the macro's colour; dim means "away" and bright means "caught" (below).</p>
+
+<h3>Catch</h3>
+<p>The knobs are absolute: their position is not always the value they control. In <b>Catch</b> mode (the factory setting) a knob does nothing until you turn it
+past the current value, so a value never jumps. A small arrow on the legend shows which way to turn. In <b>Direct</b> mode the value follows the knob at once.
+<span class="scrn">SETUP › MACHINE › Knob</span> chooses.</p>
+<figure class="dia"><img src="img/catch.svg" alt="Catch: the knob marker moves toward the value; when they meet the value follows" width="900" height="250"></figure>
+
+<h3>The Shift and Mod layers</h3>
+<p>Hold <kbd>Shift</kbd> and every control does its <i>second job</i>; hold <kbd>Mod</kbd> and it does <i>your</i> job, assigned in <span class="scrn">SETUP › MODIFIERS</span>.
+While you hold one, the legend and the knob LEDs show the layer's jobs. A layer entry is a parameter, an action, a macro, or <span class="scrn">Default</span> (the control keeps its normal job).</p>
+
+<h2 class="chapter" id="c6"><span class="n">6</span>What gets saved</h2>
+<table>
+<tr><th>What</th><th>Where</th><th>When</th></tr>
+<tr><td>The sound you are working on (rack, voices, macros, quick pages)</td><td><code>system/config/synth.cfg</code></td><td>About 2 s after the last change; read at power-on</td></tr>
+<tr><td>A <b>preset</b> (a named sound)</td><td><code>presets/&lt;name&gt;.preset</code></td><td>Only when you choose <span class="scrn">Save</span> or <span class="scrn">Save as</span></td></tr>
+<tr><td>The synth's patterns</td><td><code>system/config</code></td><td>Automatically</td></tr>
+<tr><td>The pads (their settings, the kit's quick pages, the FX chains, the patterns, the song)</td><td>The loaded <b>song</b> (<a href="#c17">chapter 17</a>)</td><td>Automatically</td></tr>
+<tr><td>Samples and their versions</td><td><code>system/samples</code></td><td>When you record, import or <span class="scrn">Apply</span> an edit</td></tr>
+<tr><td>The machine's settings (volume, output, key layouts, LED colours, layers, F keys)</td><td><code>system/config</code></td><td>About 2 s after a change</td></tr>
+</table>
+<p>A mark <span class="scrn">*</span> after a sound's name means it differs from the saved preset.</p>
+<div class="tip">If a key layout leaves you locked out, hold <kbd>F1</kbd> for 2 seconds within 4 seconds of power-on: the factory layout comes back (your layouts stay on the card).</div>
+</section>
+
+<!-- =====================================================================================================  PART 3 -->
+<section class="part">
+<h2 class="part-title">Part 3 · Synth</h2>
+
+<h2 class="chapter" id="c7"><span class="n">7</span>Sounds and presets</h2>
+<p>A <b>sound</b> is one of four engines plus its settings. Choose it on <span class="tag synth">SYNTH</span> <kbd>F2</kbd> · <span class="scrn">SOUND</span>.</p>
+<div class="shots">
+<figure><img class="scr" src="img/synth_sound.png" width="256" height="320" alt="The SOUND screen"><figcaption>F2 · SOUND: the name card, four buttons, then the rows.</figcaption></figure>
+<figure><img class="scr" src="img/synth_presets.png" width="256" height="320" alt="The PRESETS screen"><figcaption>Shift + F4 · PRESETS.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Load</dt><dd>Opens the preset browser. The highlighted preset is put in place once the highlight rests, so you can play it; push keeps it, Back puts the old sound back.</dd>
+  <dt>Save</dt><dd>Writes over the preset the sound came from (asks first).</dd>
+  <dt>Save as</dt><dd>Writes a new file, <code>Preset N</code>. There is no text entry on the machine: rename files on a computer (<a href="#c25">chapter 25</a>).</dd>
+  <dt>Init</dt><dd>A new, plain sound (asks first).</dd>
+  <dt>Seq</dt><dd>The synth pattern linked to this sound: it comes with the sound.</dd>
+  <dt>Type</dt><dd>The engine: <b>Modular</b>, <b>FM</b>, <b>Strings</b> or <b>Input</b> (the microphone and line input through the rack).</dd>
+  <dt>Voices</dt><dd>1 is <b>mono</b> (last note wins). More: polyphonic, up to 8 (Strings: up to 32).</dd>
+  <dt>Glide, Legato</dt><dd>Shown with one voice: slide between notes, and do not retrigger the envelopes on a tied note.</dd>
+  <dt>Vol</dt><dd>The sound's level (the same as the Volume knob's master value).</dd>
+  <dt>File, Tgt</dt><dd>Modular only: the sample for a Sampler, and what the next cable goes to.</dd>
+  <dt>Patch, Algo, Fb, Op</dt><dd>FM only: see <a href="#c9">chapter 9</a>.</dd>
+</dl>
+<p>Each engine keeps <i>its own</i> sound: change the Type and the one you left comes back later as you left it.</p>
+<div class="shots">
+<figure><img class="scr" src="img/setup_presets.png" width="256" height="320" alt="PRESETS as a setup screen"><figcaption>The presets as seen from the menu.</figcaption></figure>
+</div>
+
+<h2 class="chapter" id="c8"><span class="n">8</span>The modular rack</h2>
+<p>The Modular engine is a rack of up to <b>24 modules</b> wired freely as a graph, with up to 48 cables. Any audio goes into any module. The <b>map</b> (<kbd>F1</kbd>) is where you build and edit it.</p>
+
+<figure class="dia"><img src="img/signal.svg" alt="A typical modular patch: oscillators and sampler into filter, saturation and gain once per voice, then delay, reverb and limiter once on the sum, with modulators on top" width="900" height="330"></figure>
+<p>Modules that act on each voice run once <i>per voice</i>. Effects run once on the <i>sum</i> of the voices. Where the two meet is a <b>Para</b> point: set <span class="scrn">Para</span> on a
+module to make a sound paraphonic (all voices share the module that follows).</p>
+
+<h3>Reading the map</h3>
+<div class="shots">
+<figure><img class="scr" src="img/synth_map_zoom1.png" width="256" height="320" alt="Zoom 1"><figcaption>Zoom 1: wide tiles with their values.</figcaption></figure>
+<figure><img class="scr" src="img/synth_map.png" width="256" height="320" alt="Zoom 0"><figcaption>Zoom 0: boxes. The number is the module's place.</figcaption></figure>
+<figure><img class="scr" src="img/synth_map_zoom-1.png" width="256" height="320" alt="Zoom -1"><figcaption>Zoom -1: the same, closer.</figcaption></figure>
+</div>
+<ul>
+  <li>The signal flows <b>down</b> to <span class="scrn">OUT</span>. Audio cables are solid; modulation cables are dashed and end in a dot on their target.</li>
+  <li>Colours: sources green, shapers violet, modulators amber, effects cyan, <span class="scrn">OUT</span> red.</li>
+  <li><kbd>Mod</kbd> + encoder A zooms. The graph floats into place by itself.</li>
+  <li>The strip under the map names the selected module, two of its values and where its cables go.</li>
+</ul>
+
+<h3>A module's menu</h3>
+<p>Push on a module: a pie opens (<a href="#c4">chapter 4</a>).</p>
+<div class="shots">
+<figure><img class="scr" src="img/synth_map_pie.png" width="256" height="320" alt="A modulator's pie"><figcaption>A modulator's pie.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Edit</dt><dd>The module's page.</dd>
+  <dt>Insert</dt><dd>Put a module of another type next to this one: choose the type, then place it with the joystick and push to keep.</dd>
+  <dt>Add mod</dt><dd>Add a modulator for this module (an LFO, an envelope ...).</dd>
+  <dt>Mod to / Audio to</dt><dd>Push, then push on the target node: a modulation or audio cable.</dd>
+  <dt>Cables</dt><dd>The module's cables: left and right change a cable's level or depth, a push removes it.</dd>
+  <dt>Paste / Init / Lowpass / Stack</dt><dd>What the module offers in that place: paste a copied operator or voice, reset a module, switch the Strings low-pass, take the next ready-made Strings stack.</dd>
+  <dt>Delete</dt><dd>Removes the module and keeps the path through it.</dd>
+</dl>
+
+<h3>A module's page</h3>
+<div class="shots">
+<figure><img class="scr" src="img/synth_node_filter.png" width="256" height="320" alt="A filter's page"><figcaption>VALUES: a picture, then rows. R1..R3 are tied to the first rows.</figcaption></figure>
+<figure><img class="scr" src="img/synth_node_ports.png" width="256" height="320" alt="A module's ports"><figcaption>PORTS: the cables in and out, and <span class="scrn">+ modulation</span>.</figcaption></figure>
+<figure><img class="scr" src="img/synth_node_osc.png" width="256" height="320" alt="An oscillator's page"><figcaption>An oscillator: its wave is drawn as it sounds.</figcaption></figure>
+</div>
+<ul>
+  <li>Left and right on the page's header: the module's other pages (<span class="scrn">1/3</span>).</li>
+  <li>The <b>cog</b> beside the title opens the module's hidden settings and <span class="scrn">Reset</span>.</li>
+  <li>A push on a value latches it. Hold the push 0.5 s on a value: it is bound to the joystick's XY axis.</li>
+  <li>The PORTS tab lists each cable with its level; a push follows a cable to the module at its other end. <span class="scrn">Para</span> and <span class="scrn">Env trig</span> live here.</li>
+</ul>
+
+<h3>What is in the rack</h3>
+<p>The full list with each module's modulation targets is in <a href="#a-b">appendix B</a>. In short:</p>
+<ul>
+  <li><b>Oscillators:</b> 6 classic waves, 21 engines of our own (Karplus string, modal, FM, wavefolder, supersaw, vowel, additive, dust, string machine, Gendy, chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned, wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.</li>
+  <li><b>Filters and shaping:</b> 9 filter types, 9 saturation modes (with bit crush and sample-rate reduction), a comb resonator.</li>
+  <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, an envelope follower on any audio.</li>
+  <li><b>Effects:</b> delay, plate and Hadamard reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, spectral (freeze, gate, pitch, robot, whisper), cabinet, glitch, gain, a four-input mixer, a limiter.</li>
+  <li><b>Sampler:</b> plays a file from the card, with loop points and slices. Its third page has <span class="scrn">Play: Song</span> (the backtrack, <a href="#c17">chapter 17</a>) and <span class="scrn">Edit</span> (<a href="#c19">chapter 19</a>).</li>
+</ul>
+
+<h2 class="chapter" id="c9"><span class="n">9</span>FM</h2>
+<p>Set <span class="scrn">Type</span> to <b>FM</b>: a DX7-style engine with six operators, 32 algorithms and 128 patches.</p>
+<div class="shots">
+<figure><img class="scr" src="img/fm_map.png" width="256" height="320" alt="The FM voice on the map"><figcaption>The voice is a block: the FM box over its six operators, wired as the algorithm. Green operators are heard; violet ones modulate.</figcaption></figure>
+<figure><img class="scr" src="img/fm_page.png" width="256" height="320" alt="The FM page"><figcaption>Push on the voice › Edit.</figcaption></figure>
+<figure><img class="scr" src="img/fm_sound.png" width="256" height="320" alt="SOUND with FM"><figcaption>SOUND shows <span class="scrn">Patch</span>, <span class="scrn">Algo</span>, <span class="scrn">Fb</span> and <span class="scrn">Op</span>.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Patch</dt><dd>One of 128 patches (left and right).</dd>
+  <dt>Algo</dt><dd>One of 32 algorithms: which operator modulates which.</dd>
+  <dt>FM SYNTH page</dt><dd>Patch, Algo, Vol, and three overall values: Bright, Time, Fb (feedback).</dd>
+  <dt>OPERATORS</dt><dd>A row for each of the six; left and right set its level, a push opens it.</dd>
+  <dt>An operator</dt><dd>Its envelope (choose a point, then its level and its time), then Lvl, Ratio, Fine, Vel, Key and Fix. Left and right on its header: the next operator.</dd>
+  <dt>On the map</dt><dd>An operator's menu has Edit, Mute, Copy, Paste and Add mod (on its level).</dd>
+</dl>
+<p>The effects after the voice are ordinary rack modules: Insert one from the voice's menu.</p>
+
+<h2 class="chapter" id="c10"><span class="n">10</span>Strings</h2>
+<p>Set <span class="scrn">Type</span> to <b>Strings</b>: up to 32 voices of detuned oscillator pairs, a key-tracked low-pass and a three-tap ensemble chorus on the bus.
+One key can play up to <b>four voices</b>, each with its own pitch, detune, low-pass offset, level and pan.</p>
+<div class="shots">
+<figure><img class="scr" src="img/strings_map.png" width="256" height="320" alt="The Strings voice on the map"><figcaption>The STR box, a key's voices (the dotted <span class="scrn">+</span> boxes are free), then the low-pass with its envelope.</figcaption></figure>
+<figure><img class="scr" src="img/strings_page.png" width="256" height="320" alt="Strings pages"><figcaption>Four pages: STRINGS, VOICES, LOWPASS, ENVELOPE.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>STRINGS</dt><dd>The STR box: Wav, Det, Mix, PW, Lvl, Osc.</dd>
+  <dt>VOICES</dt><dd>A line for each of a key's voices: Pit, Det, LP, Lvl, Pan. A push latches a cell; <span class="scrn">+ voice n</span> adds one.</dd>
+  <dt>LOWPASS</dt><dd>LP (on or off), Cut, Env, Key, Vel.</dd>
+  <dt>ENVELOPE</dt><dd>Choose a point, push to edit its value, then Atk, Dec, Sus, Rel.</dd>
+  <dt>Stack</dt><dd>In the voice's pie: ready-made voice sets: One, Unison, Octaves, Sub, Fifth, Organ.</dd>
+</dl>
+
+<h2 class="chapter" id="c11"><span class="n">11</span>Playing the keys</h2>
+<p>The sixteen keys have five <b>layouts</b>. <b>Encoder A's click</b> steps to the next layout the section has (Shift + click: the previous one). The header shows which one is on: <span class="scrn">ST</span> for steps,
+<span class="scrn">CH</span> for chromatic, <span class="scrn">PU</span> for punch.</p>
+<figure class="dia"><img src="img/layouts.svg" alt="The five layouts of the 16 keys" width="1030" height="252"></figure>
+<table>
+<tr><th>Layout</th><th>In</th><th>The keys</th></tr>
+<tr><td><b>NOTES</b></td><td>SYNTH, PERFORM</td><td>Notes. The bottom left key is C4 plus the octave. <kbd>Shift</kbd> + joystick up/down moves the octave (−5 to +4: every MIDI note is reachable).</td></tr>
+<tr><td><b>PADS</b></td><td>PADS</td><td>The 16 pads of the bank on show, pad 1 at the top left.</td></tr>
+<tr><td><b>STEPS</b></td><td>SYNTH, PADS</td><td>The 16 steps of the cursor's page. A key puts its step in or out; <kbd>Shift</kbd> + key only selects it. The LEDs show the steps.</td></tr>
+<tr><td><b>CHROMA</b></td><td>PADS</td><td>The selected pad played across the keys, in the keyboard's scale. <a href="#c13">Chapter 13</a>.</td></tr>
+<tr><td><b>PUNCH</b></td><td>PADS</td><td>Switches for the effect chains. <a href="#c15">Chapter 15</a>.</td></tr>
+</table>
+
+<h3>Scales</h3>
+<div class="shots">
+<figure><img class="scr" src="img/setup_keyboard.png" width="256" height="320" alt="SETUP KEYBOARD"><figcaption>SETUP › KEYBOARD.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Scale</dt><dd>Off (every semitone from C), or one of 13 scales.</dd>
+  <dt>Root</dt><dd>The scale's first note.</dd>
+  <dt>Mode</dt><dd><b>In key</b>: only the scale's notes, the first key being the root. <b>Chrom</b>: every semitone, the LEDs show the scale.</dd>
+  <dt>Dir</dt><dd>How the keys are numbered: <b>Straight</b> (from the bottom left, to the right, then up), <b>From top</b> (like reading) or <b>Vertical</b> (up each column).</dd>
+</dl>
+<p>The picture shows the page's keys with their notes. Key functions such as <span class="scrn">Keys +1</span> play the same notes an octave away.</p>
+<p>The wired MIDI input plays these keys too (<a href="#c24">chapter 24</a>). <kbd>Shift</kbd> + a note key latches the note; <kbd>Mod</kbd> + <kbd>Play</kbd> releases everything.</p>
+
+<h2 class="chapter" id="c12"><span class="n">12</span>The sequencer</h2>
+<p>The synth has a sequencer of up to <b>64 steps</b> with velocity, probability, ratchets and chords, <b>8 patterns</b> and a chain. It lives on <kbd>F3</kbd>, its settings behind its cog,
+and its patterns on <kbd>F4</kbd>.</p>
+
+<div class="shots">
+<figure><img class="scr" src="img/seq_poly.png" width="256" height="320" alt="The Poly sequencer"><figcaption>Poly: a piano roll (or lanes: <span class="scrn">View</span> in SEQ SETUP).</figcaption></figure>
+<figure><img class="scr" src="img/seq_step_pie.png" width="256" height="320" alt="A step's pie"><figcaption>A push on a step: its pie.</figcaption></figure>
+<figure><img class="scr" src="img/seq_chord.png" width="256" height="320" alt="The chord popup"><figcaption>Chord: Root, Type, Inversion.</figcaption></figure>
+<figure><img class="scr" src="img/seq_step_keys.png" width="256" height="320" alt="Steps on the keys"><figcaption>Encoder A's click: the keys are steps (<span class="scrn">ST</span>, top right).</figcaption></figure>
+</div>
+
+<h3>Running and recording</h3>
+<ul>
+  <li><b>Play</b> starts and stops the sequencer and the clock. The tempo is <span class="scrn">BPM</span> on <span class="scrn">SEQ SETUP</span>.</li>
+  <li><b>Putting notes in:</b> push on a step and choose <span class="scrn">Edit</span> or <span class="scrn">Note +/-</span>; or turn the keys into steps with encoder A's click.</li>
+  <li><b>Recording:</b> <kbd>Shift</kbd> + <b>Play</b> opens the <b>Rec list</b>.</li>
+</ul>
+<div class="shots">
+<figure><img class="scr" src="img/seq_rec_list.png" width="256" height="320" alt="The synth's Rec list"><figcaption>The synth's Rec list.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Notes</dt><dd>Record the notes you play into the pattern: stopped, one step at a time; running, live.</dd>
+  <dt>Playing ›</dt><dd>Record the <i>sound</i> of what you play as a sample: now, at the first sound, or for 1, 2, 4 or 8 bars. Then choose where it goes (<a href="#c18">chapter 18</a>).</dd>
+  <dt>Audio, stop / play on / + tail</dt><dd>Record the pattern's output as a sample, once through. <i>Stop</i> halts the sequencer at the end, <i>play on</i> lets it run; <i>+ tail</i> waits for the sound to die away.</dd>
+  <dt>Loop, stop / play on</dt><dd>The same, over two passes, keeping the second, so a loop has no gap at its seam.</dd>
+  <dt>Backtrack: On/Off</dt><dd>Whether the song's backtrack plays with the sequencer (<a href="#c17">chapter 17</a>). Shown when the song has one.</dd>
+  <dt>Click</dt><dd>The metronome, on or off.</dd>
+</dl>
+
+<h3>A step's values</h3>
+<p>A push on a step opens its pie. <span class="scrn">Edit</span> shows <span class="scrn">Note</span>, <span class="scrn">Len</span> (1/4 to 64), <span class="scrn">Vel</span>, <span class="scrn">Prob</span> (the chance it plays),
+<span class="scrn">Rtch</span> (ratchets: repeats inside the step) and <span class="scrn">Play</span> (every pass, or "1 of 2" ...). Add and remove notes to make a chord; <span class="scrn">Chord</span> fills the step
+from a <b>Root</b>, a <b>Type</b> (Maj, Min, Dim, Aug, Sus2, Sus4, 5, 6, Min6, 7, Maj7, Min7, m7b5, Dim7) and an <b>Inversion</b>: turn to write it, push or Back to close. Chords need a sound with more than one voice.</p>
+<p><span class="scrn">Copy</span>, <span class="scrn">Paste</span>, <span class="scrn">Clear</span> work on the step; <span class="scrn">Tools</span> works on the step, the page or all, one tool a push.</p>
+
+<h3>Types</h3>
+<p><span class="scrn">SEQ SETUP › Type</span> changes how the steps are arranged. Each type keeps its own notes, so you can go back.</p>
+<div class="shots">
+<figure><img class="scr" src="img/seq_setup.png" width="256" height="320" alt="SEQ SETUP"><figcaption>SEQ SETUP: Type, BPM, Trsp, Swing, Rate, Steps, Dir, View. Mod + Back from the sequencer.</figcaption></figure>
+<figure><img class="scr" src="img/seq_euclid.png" width="256" height="320" alt="Euclid"><figcaption><b>Euclid</b>: a ring of hits spread evenly; Color takes a note for each hit. Len, Hits, Rot, Bars.</figcaption></figure>
+<figure><img class="scr" src="img/seq_snake.png" width="256" height="320" alt="Snake"><figcaption><b>Snake</b>: a path through a grid of steps; Way chooses how it winds.</figcaption></figure>
+<figure><img class="scr" src="img/seq_bounce.png" width="256" height="320" alt="Bounce"><figcaption><b>Bounce</b>: a ball in a box; each wall is a note, every hit is a step. Walls, Cross, Angle, Bars.</figcaption></figure>
+<figure><img class="scr" src="img/seq_tree.png" width="256" height="320" alt="Tree"><figcaption><b>Tree</b>: a beat branches with a chance (Prob) and dies after <span class="scrn">Life</span> turns.</figcaption></figure>
+<figure><img class="scr" src="img/seq_classic.png" width="256" height="320" alt="Classic"><figcaption><b>Classic</b>: one note a step with accent and slide, up to 64 steps. Knobs: Note, Acc, Sld, Prob.</figcaption></figure>
+</div>
+<div class="beta"><b>Classic:</b> slide glides only on a one-voice sound (60 ms when the sound's Glide is off); on other sounds it ties the notes and the screen says "Ties". With Rec armed and the sequencer stopped, the joystick up ties a step and down leaves a rest. Built and tested on the desktop, not heard on the board.</div>
+
+<h3>Patterns and the chain</h3>
+<div class="shots">
+<figure><img class="scr" src="img/seq_patterns.png" width="256" height="320" alt="PATTERNS"><figcaption>PATTERNS: eight patterns (filled: the one in hand; dim: has notes), then Pat, Chain, Len, Slot, Is.</figcaption></figure>
+</div>
+<p>Pick a pattern with <span class="scrn">Pat</span>. A <b>chain</b> plays patterns one after another: <span class="scrn">Len</span> is the chain's length, <span class="scrn">Slot</span> chooses a place in it, <span class="scrn">Is</span> says which pattern is there.
+A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUND) so the pattern comes with it.</p>
+</section>
+
+<!-- =====================================================================================================  PART 4 -->
+<section class="part">
+<h2 class="part-title">Part 4 · Pads</h2>
+
+<h2 class="chapter" id="c13"><span class="n">13</span>The pads</h2>
+<p><kbd>Shift</kbd> + <kbd>F2</kbd> enters the <span class="tag pads">PADS</span> section: <b>64 pads in four banks (A to D)</b> of 16, streamed from the card, with up to 8 sounding at once.</p>
+<div class="shots">
+<figure><img class="scr" src="img/pads_grid.png" width="256" height="320" alt="The pad grid"><figcaption>The grid: the bank's 16 pads with their samples. <span class="scrn">G</span> marks a pad that plays while held; an empty pad is dim.</figcaption></figure>
+</div>
+<ul>
+  <li><b>Play</b> a pad with its key. The LED is amber while it sounds, red when muted; empty pads are dark.</li>
+  <li><b>Bank:</b> encoder B changes bank (<span class="scrn">BANK A</span> in the header).</li>
+  <li><b>Select</b> a pad without sound: <kbd>Shift</kbd> + its key, or move the cursor with the joystick or encoder A.</li>
+  <li><b>Mute:</b> <kbd>Mod</kbd> + the key.</li>
+  <li><b>Edit:</b> push the joystick on a pad.</li>
+  <li><b>Stop everything:</b> <kbd>Mod</kbd> + <b>Play</b>.</li>
+  <li>The header shows the <b>tempo</b> and the bar and beat while the clock runs. One clock serves both sections.</li>
+</ul>
+
+<h3>Chromatic mode</h3>
+<p>Click encoder A until the header shows <span class="scrn">CH</span>. The selected pad is played <b>across the 16 keys</b>, one semitone a key (or the notes of the keyboard's scale: <a href="#c11">chapter 11</a>).
+<kbd>Shift</kbd> + a key picks which pad is played; <kbd>Shift</kbd> + joystick up/down moves the octave (−4 to +3).</p>
+<div class="shots"><figure><img class="scr" src="img/pads_chroma.png" width="256" height="320" alt="Chromatic mode"><figcaption>CHROMA: <span class="scrn">CH</span> in the header. Looks like the grid; the keys play pitches.</figcaption></figure></div>
+<ul>
+  <li>A pad is <b>mono</b> unless its <span class="scrn">Poly</span> row (the last of the editor's PLAY page) is on: then notes at different pitches overlap.</li>
+  <li>The sample counts as a C. With a scale <i>in key</i> the lowest key is the root nearest the sample; with the scale Off, the lowest key is the sample as it is.</li>
+  <li>What you play while recording goes into the pattern <i>with its pitch</i>.</li>
+</ul>
+<div class="beta">Pitches were measured on the board (a quarter tone's resolution) but not listened to.</div>
+
+<h2 class="chapter" id="c14"><span class="n">14</span>Shaping a pad</h2>
+<p>Push on a pad to open its editor. Left and right on the header change the page: <b>PLAY</b>, <b>TONE</b>, <b>CHOP</b>, <b>EDIT</b>. Back returns to the grid. Column knobs (K1..K4) drive Start, End, Tune and Cut of the selected pad.</p>
+<div class="shots">
+<figure><img class="scr" src="img/pads_editor_play.png" width="256" height="320" alt="PLAY page"><figcaption>PLAY: the trim, the tail as a fade, the loop bracket with its crossfade.</figcaption></figure>
+<figure><img class="scr" src="img/pads_browser.png" width="256" height="320" alt="The sample browser"><figcaption>Push on <span class="scrn">Smp</span>: the sample browser. A push on encoder A auditions the highlighted sample.</figcaption></figure>
+<figure><img class="scr" src="img/pads_editor_tone.png" width="256" height="320" alt="TONE page"><figcaption>TONE: Lvl, Pan, Tune, Fine, Cut, Res and the filter's response.</figcaption></figure>
+</div>
+<h3>PLAY</h3>
+<dl class="params">
+  <dt>Smp</dt><dd>The sample. Push: the browser.</dd>
+  <dt>Mode</dt><dd><b>One</b>: plays to the end whatever you do. <b>Gate</b>: plays while the key is held. <b>Togl</b>: a press starts, the next stops.</dd>
+  <dt>Strt, End</dt><dd>The trim, in seconds or percent.</dd>
+  <dt>Loop</dt><dd>Off, <b>Trim</b> (loop the trimmed part) or <b>File</b> (the loop points stored in the file).</dd>
+  <dt>LStr, XFad, XPos</dt><dd>Loop start, the crossfade, and its position. Shown while the pad loops.</dd>
+  <dt>Tail</dt><dd>A fade after End.</dd>
+  <dt>Grid</dt><dd>Start on the beat: Off, Beat, 2Bt, Bar, 2Bar ... 8Bar. The start waits for the next such point of the clock, accurate to the audio block.</dd>
+  <dt>Sync, From, Snap</dt><dd>Sync to the clock; where it starts from; and how trim points snap: Off, Beat, 1/16, Atk (to an attack), Zero (to a zero crossing).</dd>
+  <dt>Next</dt><dd>When the pad ends, play the pad Up, Down, Left or Right of it.</dd>
+  <dt>Chok</dt><dd>A <b>choke group</b>: pads in the same group cut each other (a closed hat cuts an open one).</dd>
+  <dt>Mute</dt><dd>The pad's own mute, which holds in every song entry.</dd>
+  <dt>Bus</dt><dd>Where the pad goes: Dry, or into effect chain FXA, FXB or FXC.</dd>
+  <dt>Poly</dt><dd>Chromatic notes overlap.</dd>
+  <dt>Clear</dt><dd>Puts the pad back to its defaults (asks first).</dd>
+</dl>
+<h3>CHOP</h3>
+<div class="shots">
+<figure><img class="scr" src="img/pads_editor_chop.png" width="256" height="320" alt="CHOP page"><figcaption>CHOP: cut a sample into slices and put them on consecutive pads.</figcaption></figure>
+<figure><img class="scr" src="img/pads_editor_edit.png" width="256" height="320" alt="EDIT page"><figcaption>EDIT: process the sample; every Apply is a new version.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Mode</dt><dd><b>Equal</b> (N slices), <b>Trans</b> (at the attacks, sensitivity Sens), <b>Grid</b> (every 1/16 to a bar, at the clock's tempo), <b>Manual</b> (Pos, Add, Del).</dd>
+  <dt>To</dt><dd>The first pad the slices go to.</dd>
+  <dt>Chop to pads</dt><dd>Writes the slices on pads To, To+1 ...: each a copy of the pad (the same file) with its own start and end.</dd>
+</dl>
+<p>EDIT is described in <a href="#c19">chapter 19</a>.</p>
+
+<h2 class="chapter" id="c15"><span class="n">15</span>Pad effects and punch</h2>
+<p>Three chains of effects, <b>FXA</b>, <b>FXB</b> and <b>FXC</b>, with four places each. A pad goes into one by its <span class="scrn">Bus</span>. <kbd>F2</kbd> in PADS shows them.</p>
+<div class="shots">
+<figure><img class="scr" src="img/pads_fx_chains.png" width="256" height="320" alt="The FX chains"><figcaption>The chains, each module in its family's colour. The line under the header gives the routing; links down the left show which chain feeds which.</figcaption></figure>
+</div>
+<ul>
+  <li>Push on an empty place to add an effect; push on a module for its menu (<span class="scrn">Edit</span> shows its values).</li>
+  <li>The header shows the estimated load (<span class="scrn">FX 59%</span>). Four to six heavy effects fit next to eight pads; nothing is refused but the load tells you.</li>
+  <li>The <span class="scrn">&lt; A/B/C &gt;</span> line sets the routing: the chains in series or in parallel.</li>
+</ul>
+<h3>Punch</h3>
+<p>Click encoder A in PADS past CHROMA to <b>PUNCH</b> (<span class="scrn">PU</span> in the header). The 16 keys become effect switches.</p>
+<div class="shots"><figure><img class="scr" src="img/pads_punch.png" width="256" height="320" alt="The punch screen"><figcaption>Rows A, B, C: the four places of each chain. Last row: FXA, FXB, FXC and ALL.</figcaption></figure></div>
+<ul>
+  <li>A <b>tap</b> switches a module out or back in. A <b>hold</b> lasts until you let go (350 ms or more).</li>
+  <li>An effect that is switched out keeps running, so its tail is there when it comes back. Switching it out cuts the tail.</li>
+  <li>What is out stays out until you switch it back or change song. It is not saved.</li>
+  <li>K1..K4 play the kit's quick page you opened last (<a href="#c21">chapter 21</a>), so you can turn effect values too: on an effect's screen, <kbd>Mod</kbd> + push on a value adds it to a kit page.</li>
+</ul>
+<div class="beta">Built and measured on the board (a reverb's tail disappears and returns) but not heard. While PUNCH is on, the pads cannot be played by hand.</div>
+
+<h2 class="chapter" id="c16"><span class="n">16</span>Sequencing the pads</h2>
+<p>The pads have their own sequencer: <b>16 patterns</b> of up to 64 steps, each step able to hold a hit of any of the 64 pads, and a <b>song</b> (the next chapter). <kbd>F3</kbd> is STEPS; <kbd>F4</kbd> the pattern's settings.</p>
+<div class="shots">
+<figure><img class="scr" src="img/pads_steps.png" width="256" height="320" alt="STEPS"><figcaption>STEPS: the selected pad's steps.</figcaption></figure>
+<figure><img class="scr" src="img/pads_patterns.png" width="256" height="320" alt="The pattern's settings"><figcaption>PPAT: the pattern's settings.</figcaption></figure>
+</div>
+<h3>Putting hits in</h3>
+<ul>
+  <li>With the keys as steps (<span class="scrn">ST</span>; on this screen they always are), a key puts the selected pad's hit in or out.</li>
+  <li>Live: click <b>Rec</b> on STEPS (or Rec list › <span class="scrn">Pattern rec</span>), play the pads while the pattern runs.</li>
+  <li><b>Steps</b> values for the selected step: <span class="scrn">Lvl</span>, <span class="scrn">Prob</span>, <span class="scrn">Rtch</span> (ratchets), <span class="scrn">Len</span>, <span class="scrn">Pit</span> (pitch, −48 to +48 semitones over the pad's tune), <span class="scrn">Pat</span> (which of the 16 patterns).</li>
+</ul>
+<h3>Tools and undo</h3>
+<div class="shots"><figure><img class="scr" src="img/pads_tools.png" width="256" height="320" alt="Pattern tools"><figcaption>Tools: Copy, Paste, Clear, Shift earlier or later, Double, Undo.</figcaption></figure></div>
+<ul>
+  <li><b>Hold Back and press a pad:</b> that pad's track tools. Back alone still does what it did, now as you let go of it.</li>
+  <li><b>While recording, hold Back and a pad:</b> removes that pad's hits as the playhead passes them.</li>
+  <li><b>The whole pattern:</b> PPAT › <span class="scrn">Tools</span>: the same, plus <span class="scrn">Double</span> (twice as long, the hits again).</li>
+  <li><b>Undo</b> holds 8 changes (a recording take, a tool, a step's edit) until the machine is off. There is no Redo.</li>
+</ul>
+<h3>The pattern's settings (PPAT)</h3>
+<dl class="params">
+  <dt>Steps, Rate, Swing, Dir</dt><dd>Length, speed (1/16 ...), swing, and direction.</dd>
+  <dt>Seq</dt><dd>The pattern on or off.</dd>
+  <dt>List, Song</dt><dd>The song list, and whether Play follows it.</dd>
+  <dt>Songs</dt><dd>The songs on the card (<a href="#c17">chapter 17</a>).</dd>
+  <dt>Samples ›</dt><dd>The <b>sample sequencer</b>: the sequencer page of the synth, over 7 samples, one shot, with a pad's note for each step.</dd>
+</dl>
+
+<h2 class="chapter" id="c17"><span class="n">17</span>Songs and the backtrack</h2>
+<figure class="dia"><img src="img/song.svg" alt="Patterns, the song list of entries, and the backtrack captured from it" width="900" height="300"></figure>
+<h3>The song</h3>
+<p>A <b>song</b> is a list of up to <b>64 entries</b>. Each entry is a pattern, how many times it plays and which pads are muted in it. Open the list from PPAT › <span class="scrn">List</span> (or the pattern's cog).</p>
+<div class="shots"><figure><img class="scr" src="img/pads_song.png" width="256" height="320" alt="The song list"><figcaption>The song list: an entry a row.</figcaption></figure></div>
+<ul>
+  <li>With <span class="scrn">Song: On</span>, Play starts at the <b>selected entry</b> and stops after the last. One entry, or a range, can be looped.</li>
+  <li><kbd>Mod</kbd> + a pad mutes it; on the list that is the entry's mute. A mute made by hand during the song lasts until the next entry.</li>
+  <li>The song is the arrangement; the synth section makes the material.</li>
+</ul>
+<h3>Several songs</h3>
+<div class="shots"><figure><img class="scr" src="img/pads_songs.png" width="256" height="320" alt="The songs list"><figcaption>PPAT › Songs.</figcaption></figure></div>
+<ul>
+  <li>A song holds the pads' side: the pads and their settings, the kit's quick pages, the FX chains, the patterns, the song chain, the sample sequencer and the tempo. The <b>samples are shared</b>.</li>
+  <li><span class="scrn">New song</span> starts empty (the tempo stays). <span class="scrn">Save as new</span> copies the loaded one. Loading a song stops what plays.</li>
+  <li>What you had before is <b>Song 1</b>. The others are folders <code>Song 2</code>, <code>Song 3</code> ... in <code>system/songs/</code>; rename them on a computer.</li>
+  <li>The loaded song saves itself as you work, and it is the one you find after a restart. There is no delete on the machine.</li>
+  <li><span class="scrn">Clean up</span> deletes old sample versions (<code>name~n</code>) that no song and no saved sound uses. It says how many and asks first; the originals always stay.</li>
+</ul>
+<h3>The backtrack</h3>
+<p>When the synth has to play over a long arrangement, the pads are heard as a <b>recording</b> of the song, a <b>backtrack</b>, which costs the processor far less.</p>
+<ol>
+  <li>In PADS, <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Capture song</span>. The chain plays once from its first entry and is recorded. It takes as long as the song (5 minutes at most); stopped early, nothing is kept.</li>
+  <li>In SYNTH, <b>Play</b> starts the backtrack on bar 1 together with the sequencer, and it loops. <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Backtrack: On/Off</span> switches it. A recording of the synth leaves it out.</li>
+  <li>To put it <i>inside</i> the rack, add a Sampler with <span class="scrn">Play: Song</span> (its third page): it plays the backtrack where it sits, at its <span class="scrn">Lvl</span>, through what you cable after it. A sound without one sends it straight to OUT.</li>
+</ol>
+<div class="warn">The backtrack is silent at any tempo other than the one it was captured at (the screen says so). Capture again after changing the tempo.</div>
+<div class="beta">Songs, the song list and the backtrack work in the tests and on the board with silent patterns; they have not been heard on the board yet, so the loop's seam is unjudged.</div>
+</section>
+
+<!-- =====================================================================================================  PART 5 -->
+<section class="part">
+<h2 class="part-title">Part 5 · Samples</h2>
+
+<h2 class="chapter" id="c18"><span class="n">18</span>Getting sound in</h2>
+<h3>Your own files</h3>
+<p>Put <code>.wav</code> and <code>.mp3</code> files in the card's <code>import</code> folder (on a computer, <a href="#c25">chapter 25</a>). The machine converts them while you play, into the library, as <b>mono</b> files at the machine's rate.</p>
+<ul>
+  <li>The originals stay in <code>import/</code>, listed in <code>import/converted.txt</code>, so they are not converted twice.</li>
+  <li><span class="scrn">SETUP › MACHINE › Import</span> converts the folder now. A WAV's loop points and root note are kept; or put the note at the end of the name: <code>bass_fs2.wav</code>.</li>
+  <li>The library keeps folders: the sample browser shows them, with the samples in them.</li>
+</ul>
+<h3>Recording on the machine</h3>
+<table>
+<tr><th>Where</th><th>What</th><th>How</th></tr>
+<tr><td><span class="tag pads">PADS</span></td><td><b>Capture</b>: whatever the machine plays (the output before the volume, in mono), onto an empty pad.</td><td><kbd>Shift</kbd> + <b>Play</b> › Capture (until you ask again), 1, 2, 4 or 8 bars.</td></tr>
+<tr><td><span class="tag pads">PADS</span></td><td><b>Resampling</b> is the same capture: the pads, their effects and their edits, onto a new pad.</td><td>The same list.</td></tr>
+<tr><td><span class="tag synth">SYNTH</span></td><td><b>What you play</b>, as a sample.</td><td><kbd>Shift</kbd> + <b>Play</b> › Playing ›: now, at a sound, or 1 to 8 bars; then the pad or the library.</td></tr>
+<tr><td><span class="tag synth">SYNTH</span></td><td>The <b>pattern's output</b>, once or as a loop.</td><td>Rec list › Audio / Loop.</td></tr>
+<tr><td><span class="tag synth">SYNTH</span></td><td>The <b>microphone and line input</b>, on the Input sound type.</td><td>Rec list › the Record entries (now, at a sound, 1 to 8 bars).</td></tr>
+</table>
+<p>Recording a pattern of <i>notes</i> is not a capture: that is the Notes entry (<a href="#c12">chapter 12</a>).</p>
+<div class="shots"><figure><img class="scr" src="img/pads_rec_list.png" width="256" height="320" alt="The Pads Rec list"><figcaption>PADS: the Rec list.</figcaption></figure></div>
+<p>The screen shows progress while a file is written, and says <span class="scrn">No empty pad</span> when there is nowhere to put it.</p>
+
+<h2 class="chapter" id="c19"><span class="n">19</span>Working on a sample</h2>
+<p>Open a pad's editor › <b>EDIT</b> (or, in the synth, a Sampler's third page › <span class="scrn">Edit</span>: the new version plays on the Sampler).</p>
+<dl class="params">
+  <dt>Op</dt><dd>The operation. Level: Normalize, Gain, Fade in / out, Trim silence, Crop, Remove DC. Direction: Reverse. Time and pitch: Stretch, Pitch, Speed, Fit beats, Fit speed (the pad's loop or trim to N beats at the clock's tempo). Texture: Paulstretch, Lo-fi (rate, bits, drive), Low-pass, High-pass.</dd>
+  <dt>Algo</dt><dd>Beat or Tonal, for Stretch, Pitch and Fit beats.</dd>
+  <dt>(amount)</dt><dd>The operation's own value rows.</dd>
+  <dt>Apply</dt><dd>Writes a <b>new version</b> of the sample (<code>name~n</code>) in the background. The trim points are scaled with the result.</dd>
+  <dt>Ver, Undo, Redo</dt><dd>Walk through the versions. The history is kept per sample, also after a restart.</dd>
+</dl>
+<ul>
+  <li><b>Nothing is deleted by itself.</b> A sample holds 32 versions; after that <span class="scrn">Apply</span> says "Version history is full" until you run Clean up (<a href="#c17">chapter 17</a>).</li>
+  <li>Stretch and pitch run offline, in the background; you can keep playing.</li>
+  <li><b>The browser:</b> a push on encoder A plays the highlighted sample on its own, a move or Back stops it. Folders are amber, the waveform cyan.</li>
+</ul>
+<div class="tip">An edit never touches the original. Experiment, and use Undo.</div>
+</section>
+
+<!-- =====================================================================================================  PART 6 -->
+<section class="part">
+<h2 class="part-title">Part 6 · Performing</h2>
+
+<h2 class="chapter" id="c20"><span class="n">20</span>Macros and the joystick</h2>
+<h3>Macros</h3>
+<p>A <b>macro</b> is one control that moves up to 8 destinations, each through its own <b>Min</b>, <b>Max</b> and <b>Curve</b>. There are 16: <b>M1 to M12</b> belong to the sound (<kbd>F1</kbd> in PERFORM), <b>M13 to M16</b> are global (SETUP › GLOBAL).
+K1..K4 play macros 1 to 4; with Shift, 5 to 8; with Mod, 9 to 12; both, 13 to 16.</p>
+<div class="shots">
+<figure><img class="scr" src="img/nav_perform_macros.png" width="256" height="320" alt="MACROS"><figcaption>MACROS: the macro, its value and colour, then each destination.</figcaption></figure>
+<figure><img class="scr" src="img/setup_global_macros.png" width="256" height="320" alt="Global macros"><figcaption>GLOBAL: macros 13 to 16, which keep their destinations across sounds.</figcaption></figure>
+</div>
+<dl class="params">
+  <dt>Macro, Value, Color</dt><dd>Which, where it stands, and its colour (the LED of its knob).</dd>
+  <dt>Dest, Tgt</dt><dd>Which destination (<span class="scrn">1/1</span>), and what it moves.</dd>
+  <dt>Min, Max, Curve</dt><dd>The range (Min above Max inverts it) and the response: Lin, Exp, Log, S or one of your own curves.</dd>
+  <dt>Add</dt><dd><span class="scrn">Learn</span> (then move or push the value you want) or another macro: a macro can drive another macro.</dd>
+  <dt>Remove</dt><dd>Removes the destination.</dd>
+</dl>
+<h3>The joystick as an XY pad</h3>
+<div class="shots"><figure><img class="scr" src="img/nav_perform_joy.png" width="256" height="320" alt="JOY"><figcaption>JOY: Axis, Tgt, Min, Max, Curve, Clear; the pad shows the stick and what X and Y drive.</figcaption></figure></div>
+<ul>
+  <li><kbd>Shift</kbd> + joystick push: XY mode on. The stick then drives the two values it is bound to.</li>
+  <li>Bind a value to an axis: hold the push 0.5 s on the value (in XY mode a plain push does it), or choose it on the JOY screen.</li>
+</ul>
+
+<h2 class="chapter" id="c21"><span class="n">21</span>Quick pages</h2>
+<p>A <b>quick page</b> collects up to <b>8 values</b> you want near. Each sound has <b>three</b> of them and each kit has three. While one is open, K1..K4 play four of its values.</p>
+<div class="shots">
+<figure><img class="scr" src="img/page_sound.png" width="256" height="320" alt="A sound page"><figcaption>A sound page, half full. Each tile: the value, and its knob (K1..K4).</figcaption></figure>
+<figure><img class="scr" src="img/page_sound_latched.png" width="256" height="320" alt="A latched tile"><figcaption>A latched tile: the joystick edits it.</figcaption></figure>
+<figure><img class="scr" src="img/page_kit.png" width="256" height="320" alt="A kit page"><figcaption>A kit page: a pad's level, mode, the pattern's swing ...</figcaption></figure>
+</div>
+<ul>
+  <li><b>Open:</b> <kbd>Mod</kbd> + <kbd>F1</kbd>, <kbd>F2</kbd>, <kbd>F3</kbd>. In PADS they are the kit's; in SYNTH and PERFORM, the sound's. In PERFORM, F3 and F4 open sound page 1 and kit page 1.</li>
+  <li><b>Add a value:</b> <kbd>Mod</kbd> + push on any value, anywhere. Or the <span class="scrn">+ add</span> tile: a group (a module, General, Sequencer, Macros; a kit's: the selected pad, its tone, the pattern), then a value. A value already on the page has a cross at the end of its line.</li>
+  <li><b>On a page:</b> <b>encoder A</b> changes page, encoder B steps the value under the cursor, the push latches it. <kbd>Mod</kbd> + push on a tile: Remove, Move earlier, Move later. <b>Back</b>, or any F key, leaves.</li>
+  <li>K1..K4 drive the four tiles of the <b>half the cursor is in</b>, with their own catch.</li>
+  <li>A sound's pages are saved with the sound; a kit's in the song. Both start empty.</li>
+</ul>
+
+<h2 class="chapter" id="c22"><span class="n">22</span>Playing live</h2>
+<ul>
+  <li><b>Synth over the backtrack:</b> capture the song, go to SYNTH, press Play (<a href="#c17">chapter 17</a>).</li>
+  <li><b>One instrument at a time.</b> Going between PADS and SYNTH or PERFORM stops what plays. This is why the backtrack exists.</li>
+  <li><b>Punch the effects</b> over the song with the PUNCH layout, K1..K4 on a kit page for the values (<a href="#c15">chapter 15</a>).</li>
+  <li><b>Chromatic pads</b> for a melody from a sample; <b>chords</b> and Classic for the synth.</li>
+  <li><b>Everything silent:</b> <kbd>Mod</kbd> + <b>Play</b> stops every latched note and pad.</li>
+  <li><b>Tempo:</b> one clock for both sections. <span class="scrn">SETUP › MACHINE › Clock</span> can follow MIDI (<a href="#c24">chapter 24</a>).</li>
+</ul>
+<div class="check">A step-by-step "live set" recipe belongs here once it has been tried by ear.</div>
+</section>
+
+<!-- =====================================================================================================  PART 7 -->
+<section class="part">
+<h2 class="part-title">Part 7 · Setup and connections</h2>
+
+<h2 class="chapter" id="c23"><span class="n">23</span>Making it yours</h2>
+<p><kbd>Shift</kbd> + <kbd>Back</kbd> › <span class="scrn">Setup</span> opens the setup screens. In the header they wear the badge <span class="tag set">SET</span>.</p>
+<div class="shots">
+<figure><img class="scr" src="img/setup_keys.png" width="256" height="320" alt="KEYS"><figcaption>KEYS: layouts and what each key does.</figcaption></figure>
+<figure><img class="scr" src="img/setup_modifiers.png" width="256" height="320" alt="MODIFIERS"><figcaption>MODIFIERS: the Shift and Mod layers.</figcaption></figure>
+<figure><img class="scr" src="img/setup_fkeys.png" width="256" height="320" alt="F KEYS"><figcaption>F KEYS: what F1..F4 and the click do.</figcaption></figure>
+<figure><img class="scr" src="img/setup_leds.png" width="256" height="320" alt="LEDS"><figcaption>LEDS: the colours of the keys.</figcaption></figure>
+<figure><img class="scr" src="img/setup_curves.png" width="256" height="320" alt="CURVES"><figcaption>CURVES: your own response curves.</figcaption></figure>
+<figure><img class="scr" src="img/setup_machine.png" width="256" height="320" alt="MACHINE"><figcaption>MACHINE: the settings of the machine.</figcaption></figure>
+</div>
+
+<h3>F KEYS</h3>
+<p>What F1..F4 and encoder A's click do, <i>alone</i>, with <kbd>Shift</kbd> and with <kbd>Mod</kbd>, for <b>ALL</b> sections or for one (an <span class="scrn">=</span> means "as in ALL"). Press an F key on the screen to pick its row. Also the layouts each section has (so a section can
+have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens again.</p>
+<div class="shots"><figure><img class="scr" src="img/setup_fkeys_synth.png" width="256" height="320" alt="F KEYS for SYNTH"><figcaption>The synth's own entries.</figcaption></figure></div>
+<p><b>The quick way:</b> go to the screen you want, <kbd>Shift</kbd> + <kbd>Back</kbd> › <span class="scrn">This screen</span>, then press the key: it opens that screen from now on. Back cancels; it gives up after 8 seconds.</p>
+<p>Shift + Back itself is never part of the map, so the menu always stays reachable.</p>
+
+<h3>KEYS and layouts</h3>
+<ul>
+  <li>The 16 keys' layouts are <b>four pages</b> each. <span class="scrn">Default 1</span> and <span class="scrn">Default 2</span> are built in; <span class="scrn">User 1..4</span> are files on the card, made the first time you change a key on a Default layout (<span class="scrn">Copied to User N</span>).</li>
+  <li><b>Layout</b> picks one, <b>Page</b> a page, <b>Key</b> a key (or press it), <b>Func</b> gives it a function, <b>Erase</b> removes a User layout (asks).</li>
+  <li><span class="scrn">KPg 1..4</span> and <span class="scrn">KPg +</span> are key functions that go to a page.</li>
+</ul>
+<h3>MODIFIERS and CURVES</h3>
+<ul>
+  <li>Every control, keys included, has an entry per layer (<b>Shift</b>, <b>Mod</b>): <span class="scrn">Default</span>, an action, or (knobs, encoders) a parameter with Min, Max and Curve.</li>
+  <li><b>Learn:</b> choose <span class="scrn">Learn</span>, go to a value and push it: it is assigned to the control you selected. Back cancels.</li>
+  <li><b>Curves:</b> up to 8 curves of 2 to 16 points; each point's segment is linear or stepped.</li>
+</ul>
+<h3>LEDS</h3>
+<p>Every key has a <b>role</b> (Note, Sharp, Root, Off key, Shift, Mod, Back, Play, Octave, Nav, Pad, Bank ...). A role has an Idle and an Active colour, each one of 16 named colours at 0 to 100 %. Red is kept for recording and for things that destroy.</p>
+<h3>MACHINE</h3>
+<dl class="params">
+  <dt>Out</dt><dd><b>Mono</b>: left and right mixed, on both sides. <b>Stereo</b>: left and right apart.</dd>
+  <dt>Spk</dt><dd>The built-in speaker: Off, or 5 to 100 %.</dd>
+  <dt>Knob</dt><dd>Catch or Direct (<a href="#c5">chapter 5</a>).</dd>
+  <dt>LEDs</dt><dd>Brightness: eco 20 %, low 40, medium 60, high 100.</dd>
+  <dt>Limit</dt><dd>The output limiter's ceiling: Off, +3 to +12 dB (the factory setting is +6). It brings the line out up to the level of other synths.</dd>
+  <dt>Clock</dt><dd><b>Int</b> or <b>Ext</b> (<a href="#c24">chapter 24</a>).</dd>
+  <dt>Menus</dt><dd><b>Pie</b> or <b>List</b> (<a href="#c4">chapter 4</a>).</dd>
+  <dt>Import</dt><dd>Converts the card's <code>import/</code> folder now.</dd>
+  <dt>Storage</dt><dd>Restarts the machine as a USB card reader (asks first).</dd>
+</dl>
+
+<h2 class="chapter" id="c24"><span class="n">24</span>MIDI</h2>
+<p>The wired <b>MIDI IN and OUT</b> sockets work. (USB MIDI and MIDI learn are planned.)</p>
+<div class="warn">A board of the first revision (rev A) needs a 220 Ω resistor on MIDI IN before a 3.3 V sender is plugged in. See <code>REV-B-NOTES.md</code> with the board files.</div>
+<table>
+<tr><th></th><th>In</th><th>Out</th></tr>
+<tr><td>Notes</td><td>Notes with velocity, on any channel, play the section on show and are recorded like the keys.</td><td>The keys and the synth's sequencer, on channel 1.</td></tr>
+<tr><td>Pads</td><td>In PADS, notes 36 (C2) upwards are the pads from A1. A pad sounds while the note is held, at 16 levels of velocity.</td><td>Every pad that starts, on channel 10, note 36 upwards (A1 = 36), a 20 ms trigger at velocity 100.</td></tr>
+<tr><td>Controllers</td><td>Pitch bend: 2 semitones each way. Mod wheel: macro 1.</td><td></td></tr>
+<tr><td>Clock</td><td>With <span class="scrn">Clock: Ext</span>, tempo and place come from MIDI IN; its Start, Stop and Continue work Play.</td><td>The clock, with Start before and Stop after, while the machine runs, whatever the setting.</td></tr>
+</table>
+<p>On the external clock the machine takes up its place only within a beat of it. The tempo shown is the received one, rounded to a whole BPM. A backtrack within 0.5 % of it still plays.</p>
+<div class="beta">Checked on the desktop and on the board with bytes and a clock made on the board itself (95 and 140 BPM were followed). <b>Nothing has been sent through the sockets yet.</b></div>
+
+<h2 class="chapter" id="c25"><span class="n">25</span>The computer</h2>
+<ul>
+  <li><b>Card reader:</b> <span class="scrn">SETUP › MACHINE › Storage</span> restarts the machine as a USB card reader; switch it off and on to come back. Use it to copy samples in, back up the card, rename presets and songs.</li>
+  <li><b>Presets and songs</b> are plain files (<code>presets/*.preset</code>, <code>system/songs/Song N</code>). Rename them as you like.</li>
+  <li><b>Firmware</b> is flashed from the computer; releases are on the project's releases page (<code>tools/release/flasher</code>).</li>
+  <li><b>The simulator</b> (Windows) runs the same program in a window, drawn as the front panel. Every control works with the mouse; most with the PC keyboard (the parts show their keys). F11 is full screen, F12 takes the simulated card out and puts it back.</li>
+</ul>
+<div class="check">Describe the firmware update steps here once settled, and the simulator's key chart (<code>tools/release/README-simulator.txt</code>).</div>
+</section>
+
+<!-- =====================================================================================================  APPENDICES -->
+<section class="part">
+<h2 class="part-title">Appendices</h2>
+
+<h2 class="chapter" id="a-a"><span class="n">A</span>Control chart</h2>
+<div class="wide"><table>
+<tr><th>Control</th><th>Alone</th><th>With <kbd>Shift</kbd> (B2)</th><th>With <kbd>Mod</kbd> (B1)</th></tr>
+<tr><td>F1 .. F4</td><td>The section's screens</td><td>F1..F3: go to a section. F4: presets / sample files</td><td>F1..F3: quick pages. F4: the key layout's next page</td></tr>
+<tr><td>B3 · Back</td><td>Up one level</td><td>The menu</td><td>The screen's settings</td></tr>
+<tr><td>Play</td><td>Play / stop</td><td>The Rec list</td><td>Stop every latched note and pad</td></tr>
+<tr><td>Encoder A</td><td>Step the focus; on a quick page, the next page. In the map, <kbd>Mod</kbd> zooms.</td><td>(the Shift layer)</td><td>(the Mod layer)</td></tr>
+<tr><td>Encoder A click</td><td>The 16 keys' next layout</td><td>The previous layout</td><td>(nothing)</td></tr>
+<tr><td>Encoder B</td><td>The value under the cursor</td><td>(the Shift layer)</td><td>(the Mod layer)</td></tr>
+<tr><td>Joystick</td><td>Move the cursor; in a pie, point</td><td>Up/down: octave. Left/right: fine steps</td><td></td></tr>
+<tr><td>Joystick or encoder B push</td><td>Enter: open, activate, latch</td><td>XY mode, or Reset on a latched value</td><td>Add the value to a quick page</td></tr>
+<tr><td>K1 .. K4</td><td>Macros 1..4; on a quick page its four values</td><td>Macros 5..8</td><td>Macros 9..12 (Shift + Mod: 13..16)</td></tr>
+<tr><td>R1 .. R3</td><td>The module's values (PADS: macros 1..3)</td><td>Learn: adds the value under the cursor to macro 1..3</td><td></td></tr>
+<tr><td>A note key</td><td>Plays</td><td>Latches the note (PADS: selects the pad)</td><td>The key layout's Mod action (PADS: mutes)</td></tr>
+<tr><td>Back held + a pad</td><td colspan="3">That pad's track tools (PADS); while recording, erase its hits as the playhead passes</td></tr>
+</table></div>
+
+<h2 class="chapter" id="a-b"><span class="n">B</span>Modules</h2>
+<p>Each module has a two-letter code (as on the map), a type, and the values another module or a macro can modulate (its <i>targets</i>). Many have more values on their pages.</p>
+<div class="wide"><table>
+<tr><th>Code</th><th>Module</th><th>Kind</th><th>Modulation targets</th></tr>
+<tr><td>OC</td><td>Oscillator</td><td>source</td><td>Pitch, Level, Pulse width, Morph</td></tr>
+<tr><td>SM</td><td>Sampler</td><td>source</td><td>Pitch</td></tr>
+<tr><td>FL</td><td>Filter</td><td>shaper</td><td>Cutoff, Resonance</td></tr>
+<tr><td>SA</td><td>Saturation</td><td>shaper</td><td>Drive, Mix</td></tr>
+<tr><td>RS</td><td>Resonator</td><td>shaper</td><td>Mix</td></tr>
+<tr><td>GN</td><td>Gain</td><td>shaper / effect</td><td>Level</td></tr>
+<tr><td>MX</td><td>Mixer (four inputs)</td><td>shaper</td><td>Level 1..4</td></tr>
+<tr><td>LF</td><td>LFO</td><td>modulator</td><td>Rate, Depth</td></tr>
+<tr><td>EN</td><td>Envelope</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>EG</td><td>Multi Env</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>MS</td><td>Motion Seq (4 lanes)</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>VL</td><td>Velocity</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>EF</td><td>Follower (envelope follower)</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>DL</td><td>Delay</td><td>effect</td><td>Mix</td></tr>
+<tr><td>RV</td><td>Reverb (plate)</td><td>effect</td><td>Mix</td></tr>
+<tr><td>HD</td><td>Hadamard (8-line reverb)</td><td>effect</td><td>Mix</td></tr>
+<tr><td>CH</td><td>Chorus</td><td>effect</td><td>Mix</td></tr>
+<tr><td>ES</td><td>Ensemble</td><td>effect</td><td>Mix</td></tr>
+<tr><td>PH</td><td>Phaser</td><td>effect</td><td>Mix</td></tr>
+<tr><td>FG</td><td>Flanger</td><td>effect</td><td>Mix</td></tr>
+<tr><td>TR</td><td>Tremolo / Pan</td><td>effect</td><td>Depth</td></tr>
+<tr><td>EQ</td><td>EQ 3-band</td><td>effect</td><td>Mid gain</td></tr>
+<tr><td>CP</td><td>Compressor</td><td>effect</td><td>Threshold</td></tr>
+<tr><td>RG</td><td>Ring / Shift</td><td>effect</td><td>Frequency, Mix</td></tr>
+<tr><td>SP</td><td>Spectral (freeze, gate, pitch, robot, whisper)</td><td>effect</td><td>Mix</td></tr>
+<tr><td>CB</td><td>Cab / Body (convolver)</td><td>effect</td><td>Mix</td></tr>
+<tr><td>GL</td><td>Glitch (repeat, reverse, stop)</td><td>effect</td><td>Act, Mix</td></tr>
+<tr><td>LM</td><td>Limiter</td><td>effect</td><td>Drive</td></tr>
+</table></div>
+<p>Shared effects (always once on the sum): Delay, Reverb, Chorus, Spectral, Cab, Ensemble, Hadamard, Glitch. The others can run per voice or on the sum.</p>
+
+<h2 class="chapter" id="a-c"><span class="n">C</span>Limits</h2>
+<table>
+<tr><th>What</th><th>Limit</th></tr>
+<tr><td>Rack</td><td>24 modules, 48 cables</td></tr>
+<tr><td>Voices</td><td>Modular and FM: up to 8. Strings: up to 32 (up to 4 voices a key). Pads: 8 at once</td></tr>
+<tr><td>Synth sequencer</td><td>64 steps; 8 patterns and a chain</td></tr>
+<tr><td>Pads</td><td>64 pads in 4 banks; 16 patterns of up to 64 steps; a song of 64 entries; a pad's hit pitch −48 to +48 semitones</td></tr>
+<tr><td>Pattern undo</td><td>8 changes, until the machine is off</td></tr>
+<tr><td>Pad effects</td><td>3 chains of 4 places</td></tr>
+<tr><td>Quick pages</td><td>3 for a sound, 3 for a kit, 8 values a page</td></tr>
+<tr><td>Macros</td><td>16, up to 8 destinations each</td></tr>
+<tr><td>Sample versions</td><td>32 a sample; Clean up frees room</td></tr>
+<tr><td>Capture and backtrack</td><td>5 minutes at most. Samples are mono</td></tr>
+<tr><td>User curves</td><td>8, of 2 to 16 points</td></tr>
+<tr><td>Key layouts</td><td>2 built in, 4 of your own, 4 pages each</td></tr>
+</table>
+
+<h2 class="chapter" id="a-d"><span class="n">D</span>The card's folders</h2>
+<pre>
+import/                 your .wav and .mp3 files (kept; converted.txt lists what was done)
+presets/                the sounds you saved: Preset N.preset (sub-folders allowed)
+system/
+  samples/              the library: cooked .smp files, their versions (name~n) and .hist
+  songs/                Song 2, Song 3 ... (Song 1 is the files in config)
+  config/               the working sound (synth.cfg), the pads (pads.cfg, padpat1..16.cfg,
+                        padsfx.cfg), patterns (seq.cfg, pattern1..8.cfg), ui.cfg, curves.cfg,
+                        keys.cfg, layout1..4.cfg, sections.cfg, song.cfg, tempo.cfg
+</pre>
+<p>The files are text. You can read them on a computer; edit them only with the machine off and a copy of the card.</p>
+
+<h2 class="chapter" id="a-e"><span class="n">E</span>Messages</h2>
+<table>
+<tr><th>The screen says</th><th>Meaning, and what to do</th></tr>
+<tr><td>No card</td><td>No card, or it cannot be read. Insert one.</td></tr>
+<tr><td>Busy</td><td>A file is being written or a render is running. Wait.</td></tr>
+<tr><td>No empty pad</td><td>A capture needs an empty pad. Clear one.</td></tr>
+<tr><td>No pattern / The pattern is empty / The song is empty</td><td>Nothing to record yet.</td></tr>
+<tr><td>Song over 5 minutes</td><td>The chain is too long for a backtrack.</td></tr>
+<tr><td>Nothing recorded</td><td>No sound came (for "at a sound": none before you stopped).</td></tr>
+<tr><td>Stopped: no backtrack</td><td>A song capture was stopped early; nothing is kept.</td></tr>
+<tr><td>Version history is full</td><td>A sample holds 32 versions. Run Clean up (PPAT › Songs).</td></tr>
+<tr><td>Copied to User N</td><td>You changed a key on a Default layout; it was copied first.</td></tr>
+<tr><td>User 1-4 are all used</td><td>Erase a User layout first.</td></tr>
+<tr><td>No target</td><td>A column knob has nothing assigned in this layer (MODIFIERS).</td></tr>
+</table>
+
+<h2 class="chapter" id="a-f"><span class="n">F</span>Glossary</h2>
+<dl class="params" style="grid-template-columns: 9em 1fr">
+  <dt>Backtrack</dt><dd>A recording of one pass of the song, played by a Sampler under the synth, in time with the clock.</dd>
+  <dt>Capture</dt><dd>Audio recorded on the machine into a new sample. Resampling is a capture of the Pads output.</dd>
+  <dt>Catch</dt><dd>A knob writes no value until it has reached it. <b>Direct</b> writes at once. <b>Away</b> / <b>Caught</b>: the two shades of a knob's LED.</dd>
+  <dt>Chain</dt><dd>Patterns played one after the other.</dd>
+  <dt>Chromatic mode</dt><dd>One pad's sample played across the keys, a pitch a key.</dd>
+  <dt>Entry</dt><dd>One place in the song: a pattern, its repeats and its muted pads.</dd>
+  <dt>FX chain</dt><dd>One of the Pads section's three chains of effects, FXA, FXB and FXC.</dd>
+  <dt>Layer</dt><dd>What the controls do while Shift or Mod is held.</dd>
+  <dt>Layout</dt><dd>What the 16 keys do: notes, pads, steps, chromatic, punch.</dd>
+  <dt>Macro</dt><dd>One control that moves up to 8 destinations. It has a colour (its knob's LED).</dd>
+  <dt>Pattern</dt><dd>Up to 64 steps. The synth's holds notes; the pads' holds hits of all 64 pads.</dd>
+  <dt>Pie</dt><dd>A menu with an item in each of the joystick's eight directions.</dd>
+  <dt>Punch</dt><dd>Switching an effect in or out while the music plays.</dd>
+  <dt>Quick page</dt><dd>Up to 8 values, played by K1..K4.</dd>
+  <dt>Section</dt><dd>SYNTH, PADS or PERFORM, each with its own screens and keys.</dd>
+  <dt>Song</dt><dd>A full piece, saved by name: its pads, patterns and chain.</dd>
+  <dt>Track</dt><dd>One pad's row of hits in a pattern.</dd>
+  <dt>Version</dt><dd>A sample's earlier states: every Apply writes a new one. The original always stays.</dd>
+</dl>
+
+<hr style="margin-top:50px">
+<p style="color:var(--dim);font-size:13px">The Ritual Machine, user manual, draft 1 (2026-12-20). Pictures: <code>tools/host/build_manual_shots.ps1</code>. Diagrams: <code>docs/manual/make_diagrams.py</code>.
+The developer's documents are in <code>docs/</code>.</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

@@ -10,6 +10,9 @@ What changed for the player and, under "For developers", in the app's code. The 
 - **Popups, lists and pies** take the colour of the screen under them; a module's pie takes the module's.
 - **SETUP and PERFORM:** the pictures beside the rows are in the tab's colour. The file browser: folders amber, the waveform cyan.
 - HWV1 (one colour) looks as before.
+- **Long texts slide** where they were cut: the selected pad's sample name, the highlighted file in the browser, the selected line of
+  the KEYS and MODIFIERS lists, and MODIFIERS' two help lines (they ran into the picture). Sliding texts now move on the Pads screens,
+  the file browser and the knob pages too.
 - **For developers**: `gui_style_t.ink`, `ui_style_ink`.
 
 ## 2026-12-20: pie menus, optional

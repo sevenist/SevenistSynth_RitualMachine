@@ -146,6 +146,7 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
     const gui_style_t *st = &style;
     ui_clear(g);
     gui_begin(g, st);
+    uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
     gui_rect_t screen = gui_inset(gui_screen(g), st->margin);
     gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);
@@ -217,11 +218,8 @@ void browse_ui_draw(const synth_ui_t *ui, u8g2_t *g) {
         u8g2_SetDrawColor(g, sel ? 0 : 1);
         char line[PAD_NAME_MAX + 2];
         snprintf(line, sizeof line, en->dir ? "%s/" : "%s", en->name);
-        const int w = u8g2_GetStrWidth(g, line);
-        u8g2_SetClipWindow(g, r.x + 1, r.y, r.x + r.w - 1, r.y + r.h);
-        // a name too long for the row: the highlighted one shows its end (where such names differ), the others their start
-        u8g2_DrawStr(g, sel && w > r.w - 4 ? r.x + r.w - 2 - w : r.x + 2, gui_text_center(g, r, "B").y, line);
-        u8g2_SetMaxClipWindow(g);
+        // a name too long for the row: the highlighted one slides, the others are cut
+        uw_marquee(g, r.x + 2, gui_text_center(g, r, "B").y, r.w - 3, line, en->dir ? UC_MOD : UC_TEXT, sel);
         u8g2_SetDrawColor(g, 1);
         ui_ink(g, UC_TEXT);
     }

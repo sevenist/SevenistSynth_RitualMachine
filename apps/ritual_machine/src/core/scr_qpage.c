@@ -6,6 +6,7 @@
 #include "core/nav_graph.h"
 #include "core/ui_screen.h"
 #include "core/ui_theme.h"
+#include "core/ui_widgets.h"
 #include "core/audio.h"
 #include "hal/hal_input.h"
 #include "ui/gui.h"
@@ -343,6 +344,7 @@ void qpage_ui_draw(const synth_ui_t *ui_, const synth_params_t *params, const se
     const int content_h = u8g2_GetDisplayHeight(g) - ui_legend_h(g);
     gui_style_init(&style, u8g2_GetDisplayWidth(g), content_h);
     ui_clear(g);
+    uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
     gui_begin(g, &style);
     const uint8_t mode = g->font_decode.is_transparent;
     u8g2_SetFontMode(g, 1);                                               // (letters over the tiles' panel: their own pixels only)

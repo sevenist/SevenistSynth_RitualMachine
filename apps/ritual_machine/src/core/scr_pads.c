@@ -1130,8 +1130,7 @@ static void draw_cell_colour(u8g2_t *g, gui_rect_t r, int index, const pad_t *p,
     if (empty) return;
     snprintf(t, sizeof t, "%s%s", p->mode == PAD_GATE ? "G" : p->mode == PAD_TOGGLE ? "T" : "", p->loop ? "L" : "");
     uw_text(g, in.x + in.w - 2 - u8g2_GetStrWidth(g, t), in.y + 8, t, on ? UC_BG : UC_FX);
-    snprintf(t, sizeof t, "%.5s", pad_file_base(p->file));
-    uw_text(g, in.x + 2, in.y + 17, t, on ? UC_BG : UC_TEXT);
+    uw_marquee(g, in.x + 2, in.y + 17, in.w - 3, pad_file_base(p->file), on ? UC_BG : UC_TEXT, sel);   // (the selected one's slides)
     int x = in.x + 2;
     if (muted) { uw_text(g, x, in.y + 25, "M", on ? UC_BG : UC_OUT); x += 7; }
     if (p->choke) { snprintf(t, sizeof t, "c%d", p->choke); uw_text(g, x, in.y + 25, t, on ? UC_BG : UC_R2); }
@@ -1149,8 +1148,7 @@ static void draw_cell(u8g2_t *g, gui_rect_t r, int index, const pad_t *p, bool m
     if (!pad_empty(p)) {
         snprintf(t, sizeof t, "%s%s", p->mode == PAD_GATE ? "G" : p->mode == PAD_TOGGLE ? "T" : "", p->loop ? "L" : "");
         u8g2_DrawStr(g, in.x + in.w - 2 - u8g2_GetStrWidth(g, t), in.y + 8, t);
-        snprintf(t, sizeof t, "%.5s", pad_file_base(p->file));
-        u8g2_DrawStr(g, in.x + 2, in.y + 17, t);
+        uw_marquee(g, in.x + 2, in.y + 17, in.w - 3, pad_file_base(p->file), UC_TEXT, sel);
         int x = in.x + 2;
         if (muted) { u8g2_DrawStr(g, x, in.y + 25, "M"); x += 7; }
         if (p->choke) { snprintf(t, sizeof t, "c%d", p->choke); u8g2_DrawStr(g, x, in.y + 25, t); }
@@ -1215,6 +1213,7 @@ static void draw_pads(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g, uint6
     const gui_style_t *st = &style;
     ui_clear(g);
     gui_begin(g, st);
+    uw_frame_begin(ui->now_ms);                                       // (the sliding texts' clock)
     if (!ui->pads) return;
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), content_h), st->margin);
     gui_take_top(&screen, ui_tabs_h(ui));                                   // (the sections' tabs: everything below them)
@@ -1365,6 +1364,7 @@ void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g) 
     gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
     ui_clear(g);
     gui_begin(g, &st);
+    uw_frame_begin(ui->now_ms);
     gui_rect_t screen = gui_inset(gui_rect(0, 0, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g)), st.margin);
     gui_take_top(&screen, ui_tabs_h(ui));
     const gui_rect_t bar = gui_take_top(&screen, GUI_BAR_H);

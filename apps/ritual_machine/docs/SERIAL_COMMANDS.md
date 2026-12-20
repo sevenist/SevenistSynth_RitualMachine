@@ -89,6 +89,23 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `browse N [REST] [FIRST]` | drives the sample browser as a hand would (after `pad on`): opens it on the root folder for the selected pad, jumps FIRST rows down, then rests REST ms (default 400) on each of N rows (default 8) and goes Back. One line per row: the slowest UI step, the time the UI was held (steps over 30 ms), when the sample was shown (`state 1`; `state 0` = not yet), then the stream underruns of the whole run. `browse 6 1500 1750` = six auditions near the end of a long folder |
 | `dump N` | captures the next N output samples (1..16384, before the dev output gain) and prints them as `[DUMP] @index v v v ...` lines, 32 per line, between `[DUMP] begin` and `[DUMP] end`. For offline spectrum checks |
 
+### Driving the screens (a test without hands)
+
+| Command | Does |
+| --- | --- |
+| `ev list` | the board's controls by name (`[CMD] ev N NAME`): `PLAY`, `ENC A`, `ENC A SW`, `JOY SW`, `KEY 1.1`, `POT 1` ... |
+| `ev tap NAME`, `ev down NAME`, `ev up NAME` | a key or button, as if pushed: through the same path as the real one |
+| `ev turn N NAME`, `ev set N NAME` | N detents of an encoder; a knob or a joystick axis at position N (0..1023) |
+| `screen` | the frame on the display as `[SCREEN]` lines (palette mode): `tools/board/drive.py` writes it as a PNG |
+| `cat PATH` | a file of the card (`system/config/pads.cfg`, up to 4 KB) as `[CAT]` lines |
+| `rm PATH` | deletes a test's scratch file: `system/samples/zz*` only |
+
+`apps/ritual_machine/tools/board/drive.py` runs a list of steps (commands, `sleep S`, `screen FILE.png`) on one open port:
+
+```
+python drive.py --port /dev/ttyACM0 "ev tap F4" "sleep 0.3" "screen /tmp/page.png"
+```
+
 ### The Pads section
 
 | Command | What it does |
@@ -101,7 +118,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `pad clock 1` / `pad clock 0` | the clock in the Pads section (Play) |
 | `pad mem` | internal RAM and PSRAM free / largest block, the engine's heaps, the pads sounding |
 | `pad fx clear`, `pad fx route N`, `pad fx <A\|B\|C> <code> [values]` | the Pads section's FX chains: empty them, set the routing (0 A/B/C, 1 A+B/C, 2 A+B+C, 3 A+C/A+B), append a module to a chain (the codes of the RACK page: DL RV CH EQ CP PH FG TR FL SA ...; values in the module's units, missing = default). Not saved. A pad enters a chain with `pad def A1 bus a ...`. `apps/ritual_machine/tools/board/padsfx_test.py` measures a set of chains |
-| `pad rec S` | records what plays for S seconds (1..60, default 5) into a scratch file `zzrec.smp`, waits, and prints the frames recorded, the frames the card could not take in time and the stream underruns meanwhile. `apps/ritual_machine/tools/board/capture_test.py` runs a set |
+| `pad rec S`, `pad rec S keep` | records what plays for S seconds (1..60, default 5) into a scratch file `zzrec.smp` (`keep`: it stays, `rm` deletes it), waits, and prints the frames recorded, the frames the card could not take in time and the stream underruns meanwhile. `apps/ritual_machine/tools/board/capture_test.py` runs a set |
 | `pad verify 1` / `pad verify 0` | the card driver reads every sector it writes back and compares it (slow); prints the sectors compared and those that differed so far |
 | `pad edit F OP AMOUNT [AMOUNT2]` | runs one sample processing job (the EDIT page's) on catalog file F: OP is the engine operation number (0 Normalize, 5 Reverse, 8 Stretch, 9 Resample, 10 Pitch, 15 Low-pass, 17 Tonal stretch, 18 Tonal pitch, 19 Paulstretch...), waits for it and prints the time, the PSRAM it borrowed and the stream underruns meanwhile. Writes and deletes `zzedit.smp`. `apps/ritual_machine/tools/board/edit_test.py` runs the set |
 

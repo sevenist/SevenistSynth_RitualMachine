@@ -84,9 +84,17 @@ void ui_clear(u8g2_t *g) {
 
 // An indexed canvas of the screen's size is handed over without a copy (display_swap_indexed): every frame of this app starts with
 // ui_clear, so the buffer given back for the next one needs no content (20 KB less copied in PSRAM a frame on HWV2).
+static const uint8_t *g_sent;
+const uint8_t *ui_frame_sent(int *w, int *h) {
+    *w = DISPLAY_WIDTH;
+    *h = DISPLAY_HEIGHT;
+    return g_sent;
+}
+
 void ui_frame_send(u8g2_t *g) {
     if (!ui_colour(g)) { display_send(g); return; }
     if (g_canvas->idx && g_canvas->w == DISPLAY_WIDTH && g_canvas->h == DISPLAY_HEIGHT) {
+        g_sent = g_canvas->idx;
         uint8_t *next = display_swap_indexed(g_canvas->idx, g_canvas->palette);
         if (next) g_canvas->idx = next;
         return;

@@ -55,6 +55,9 @@ void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c);      // a fi
 // A frame: clear it (the background colour, or u8g2's buffer), and send it (the colour canvas, or display_send).
 void ui_clear(u8g2_t *g);
 void ui_frame_send(u8g2_t *g);
+// The last indexed frame handed to the display (w x h palette indexes), NULL before the first or without a palette canvas: for the
+// dev serial command `screen`. Good until two more frames have been sent.
+const uint8_t *ui_frame_sent(int *w, int *h);
 
 // The family of a module type: its node's colour (sources, shapers, modulators, effects).
 ui_colour_t ui_family(module_type_t t);

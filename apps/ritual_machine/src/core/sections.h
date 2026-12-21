@@ -28,6 +28,7 @@ typedef enum {
     TGT_KEYS1, TGT_KEYS2, TGT_KEYS3, TGT_KEYS4, TGT_KEYS_NEXT,      // a page of the key layout
     TGT_LAYOUT_NEXT, TGT_LAYOUT_PREV,                               // the 16 keys: the section's next / previous layout
     TGT_SEQ_SETUP, TGT_GLOBAL,                                      // pages of SEQ and MACROS (ADR-074)
+    TGT_PAD_JOY,                                                    // PADS 2: the joystick as an XY pad on the kit's values
     TGT_COUNT
 } sec_target_t;
 

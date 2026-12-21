@@ -191,7 +191,12 @@ static void pads_tab_event(app_t *app, ui_event_t ev) {
 void app_pads_event(app_t *app, ui_event_t ev) {
     app->ui.clock_bpm = app->seq.bpm;
     if (app->ui.view_sel && pads_view_sel_event(app, ev)) { app->dirty = true; return; }
-    if (app->ui.in_rack) { pads_tab_event(app, ev); app->dirty = true; return; }
+    if (app->ui.in_rack) {
+        pads_tab_event(app, ev);
+        if (synth_ui_where(&app->ui, &app->rack) == SYNTH_GO_JOY) persist_touch(&app->keep, KEEP_PADS, audio_millis());   // (the JOY tab edits the kit's bindings)
+        app->dirty = true;
+        return;
+    }
     if (pads_ui_handle(&app->ui, &app->rack, ev)) app_pad_changed(app, pads_ui_pad(&app->ui));
     if (app->ui.br_req) { app->ui.br_req = 0; app_browse_open(app, BROWSE_PAD); }   // the sample row: the browser
     if (app->ui.rack_dirty) app_fx_changed(app);                // the FX pages edited the chains
@@ -239,6 +244,7 @@ void app_set_section(app_t *app, bool pads) {
     if (app->prec.armed) { memset(&app->prec, 0, sizeof app->prec); memset(&app->srec, 0, sizeof app->srec); app->ui.pseq_rec = false; }
     if (app->capture.stage == 1) audio_capture_stop();      // (a recording ends with the section's music too)
     app_joy_xy_off(app);
+    synth_ui_joy_side(&app->ui, pads);                      // (the stick's two bindings: the sound's or the kit's)
     app->section = pads ? SECTION_PADS : SECTION_SYNTH;
     pads_ui_fx_open(&app->ui, false);                       // (the FX pages borrow the RACK page's selection: start clean on both sides)
     app->ui.rack_dirty = false;

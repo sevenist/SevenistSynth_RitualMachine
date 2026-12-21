@@ -35,7 +35,7 @@ static int page_of(sec_target_t key, sec_target_t shown, int *pages) {   // the 
 
 static sec_t section_now(const app_t *app) {
     if (app->ui.qp_open) return (sec_t)app->ui.qp_sec;            // a quick page lies over its section's screen
-    if (in_pads(app)) return SEC_PADS;
+    if (in_pads(app)) return app->ui.in_rack && synth_ui_where(&app->ui, &app->rack) == SYNTH_GO_JOY ? SEC_PADS2 : SEC_PADS;   // (the stick's XY pad over the pads)
     const synth_go_t w = synth_ui_where(&app->ui, &app->rack);
     return app->ui.in_rack && (w == SYNTH_GO_MACROS || w == SYNTH_GO_JOY || w == SYNTH_GO_GMACROS) ? SEC_SYNTH2 : SEC_SYNTH;
 }
@@ -47,7 +47,7 @@ static sec_target_t screen_now(const app_t *app) {
     if (ui->br_open) return in_pads(app) && ui->br_open == BROWSE_PAD ? TGT_FILES : TGT_NONE;
     if (ui->qp_open) return (sec_target_t)(TGT_SOUND_PAGE1 + ui->qp_open - 1);
     if (in_pads(app)) {
-        if (ui->in_rack) return TGT_NONE;
+        if (ui->in_rack) return synth_ui_where(ui, &app->rack) == SYNTH_GO_JOY ? TGT_PAD_JOY : TGT_NONE;
         if (ui->pad_fx) return TGT_PAD_FX;
         if (ui->pad_steps) return ui->pseq_setup ? TGT_PAD_PATTERNS : TGT_STEPS;
         return TGT_GRID;
@@ -146,6 +146,10 @@ static void go(app_t *app, sec_target_t t, sec_t in) {      // `in`: the section
             side(app, true);
             app_pads_view_go(app, VIEW_EDIT);
             app_browse_open(app, BROWSE_PAD);
+            break;
+        case TGT_PAD_JOY:                                             // the JOY tab over the pads: the kit's two bindings
+            side(app, true);
+            app_pads_tab(app, SYNTH_GO_JOY);
             break;
         default: notice(app, "KEYS", "Nothing on this key"); break;
     }
@@ -345,6 +349,17 @@ void app_sections_note(app_t *app) {
     if (ui->qp_open > QPAGES) app->punch_page = (uint8_t)(ui->qp_open - QPAGES - 1);   // (the punch layout's knobs: that page)
     ui->hdr_tab_on = -1;
     ui->hdr_pages = ui->hdr_page = 0;
+    ui->hdr_shift = layer_now(app) == SEC_SHIFT;                  // Shift held: the tabs are the sections (Shift + F), each in its own colour
+    if (ui->hdr_shift) {
+        for (int k = 0; k < SEC_FKEYS; k++) {
+            const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_SHIFT);
+            const bool go = key >= TGT_GO_SYNTH && key <= TGT_GO_PADS2;
+            ui->hdr_tab[k] = sections_tab(key);
+            ui->hdr_tab_sec[k] = go ? (uint8_t)(key - TGT_GO_SYNTH) : 255;
+            if (go && key - TGT_GO_SYNTH == (int)s) ui->hdr_tab_on = (int8_t)k;
+        }
+        return;
+    }
     for (int k = 0; k < SEC_FKEYS; k++) {
         const sec_target_t key = sections_resolve(&app->secmap, s, k, SEC_PLAIN);
         ui->hdr_tab[k] = sections_tab(key);

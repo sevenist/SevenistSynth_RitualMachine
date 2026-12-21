@@ -176,6 +176,13 @@ static int qp_set(qp_ctx_t *c, const ctl_target_t *t, float x) {
     return sound_flags(synth_ui_target_set(c->params, c->seq, c->rack, t, x));
 }
 
+float qpage_ui_norm(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t) { qp_ctx_t c = {ui, params, seq, rack}; return qp_norm(&c, t); }
+int   qpage_ui_set(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, float x) { qp_ctx_t c = {ui, params, seq, rack}; return qp_set(&c, t, x); }
+bool  qpage_ui_name(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, char *name, int nn, char *val, int nv) {
+    qp_ctx_t c = {ui, params, seq, rack};
+    return qp_name(&c, t, name, nn, val, nv);
+}
+
 static int qp_step(qp_ctx_t *c, const ctl_target_t *t, int dir) {
     if (t->kind == QP_KIND_PFX) { rack_slot_t *s = pfx_slot(c->ui, t); return s && rack_mparam_adjust(s, t->prm, dir) ? QP_FX : 0; }
     if (t->kind == QP_KIND_PAD) {

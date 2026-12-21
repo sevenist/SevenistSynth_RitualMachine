@@ -5,6 +5,7 @@
 #include "core/curves.h"
 #include "core/ui_settings.h"
 #include "core/card_layout.h"
+#include <stdio.h>
 #include <string.h>
 
 #define SETTINGS_SAVE_MS 2000           // after the first change: a few edits in a row make one write
@@ -34,14 +35,28 @@ static const persist_def_t ui_keep = {.load = ui_load, .save = ui_save, .changed
 // The pads (app_pad_changed). Not while the browser tries samples on a pad: that file is not the pad's yet, and each write held the card
 // and the UI for a moment (every two seconds).
 static int  pads_text(void *ctx, char *buf, int cap) {                 // ... and the kit's quick pages after the pads
-    const int n = qpages_to_text(&of(ctx)->ui.qp_kit, buf, cap, pads_to_text(&of(ctx)->pads, buf, cap));
+    int n = qpages_to_text(&of(ctx)->ui.qp_kit, buf, cap, pads_to_text(&of(ctx)->pads, buf, cap));
+    const mapping_t *joy = synth_ui_joy_get(&of(ctx)->ui, true);                  // ... and the stick's two bindings there
+    for (int a = 0; a < 2 && n < cap; a++) {
+        char t[64];
+        if (mapping_to_text(&joy[a], t, sizeof t)) n += snprintf(buf + n, (size_t)(cap - n), "joy %s %s\n", a ? "y" : "x", t);
+    }
     return n < cap ? n : cap - 1;
 }
 static bool pads_parse(void *ctx, const char *txt) {
     if (!pads_from_text(&of(ctx)->pads, txt)) return false;
     qpages_t *q = &of(ctx)->ui.qp_kit;
     memset(q, 0, sizeof *q);
-    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) qpages_from_line(q, line);
+    mapping_t *joy = synth_ui_joy_set(&of(ctx)->ui, true);
+    memset(joy, 0, 2 * sizeof *joy);
+    for (const char *line = txt; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
+        if (qpages_from_line(q, line)) continue;
+        char w[4];
+        int at = 0;
+        mapping_t mp;
+        if (!strncmp(line, "joy ", 4) && sscanf(line, "joy %3s %n", w, &at) == 1 && at && (!strcmp(w, "x") || !strcmp(w, "y")) && mapping_parse(line + at, &mp))
+            joy[w[0] == 'y'] = mp;
+    }
     return true;
 }
 static bool pads_hold(void *ctx)                     { return of(ctx)->ui.br_open == BROWSE_PAD; }

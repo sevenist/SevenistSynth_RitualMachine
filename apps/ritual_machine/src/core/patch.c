@@ -159,7 +159,7 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
     n = macros_to_text(ui->macro, 0, SYNTH_UI_SOUND_MACROS, buf, cap, n);
     for (int a = 0; a < 2; a++) {
         char t[64];
-        if (mapping_to_text(&ui->joy[a], t, sizeof t)) add(buf, cap, &n, "joy %s %s\n", a ? "y" : "x", t);
+        if (mapping_to_text(&synth_ui_joy_get(ui, false)[a], t, sizeof t)) add(buf, cap, &n, "joy %s %s\n", a ? "y" : "x", t);
     }
     if (ui->seq_link) add(buf, cap, &n, "pat %d\n", ui->seq_link);
     n = qpages_to_text(&ui->qp_sound, buf, cap, n);
@@ -461,7 +461,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
     *rack = r;
     *params = p;
     memcpy(ui->macro, macro, sizeof macro);
-    memcpy(ui->joy, joy, sizeof joy);
+    memcpy(synth_ui_joy_set(ui, false), joy, sizeof joy);
     ui->qp_sound = pages;
     ui->seq_link = (uint8_t)link;
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
@@ -524,7 +524,7 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     }
     const uint32_t mh = macros_hash(ui->macro, 0, SYNTH_UI_SOUND_MACROS);
     H(mh);
-    H(ui->joy); H(ui->seq_link); H(ui->qp_sound);
+    H(synth_ui_joy_get(ui, false)[0]); H(synth_ui_joy_get(ui, false)[1]); H(ui->seq_link); H(ui->qp_sound);
     return h;
 }
 

@@ -178,7 +178,12 @@ typedef struct {
     int     curve_cur, curve_pt;           // CURVES tab (scr_curves.c): the user curve (0..7) and its selected point
     int     led_role;                      // LEDS tab (scr_leds.c): the key role shown (led_role_t)
     // The joystick as an XY controller (synth_ui_joy_*): what X (0) and Y (1) drive, through a mapping (t.kind MACRO_NONE: nothing).
+    // ADR-074: the sound's two bindings and the kit's two (a pad, an FX value, a pattern field). `joy` is those of the side on show, `joy_alt` the
+    // other side's (swapped by synth_ui_joy_side when the machine changes section); a sound saves its own, the kit's go with the pads.
     mapping_t joy[2];
+    mapping_t joy_alt[2];
+    bool      joy_kit;                     // joy[] is the kit's
+    uint8_t   joy_apply;                   // what the stick changed on the pads (QP_PAD with qp_pad, QP_FX): the app tells the engine
     mapping_t joy_prev[2];                 // the bindings before the last new one (a second push on it moves it to the other axis and restores them)
     int8_t  joy_fresh;                     // the axis of the parameter just bound while a push on it moves it (-1: none)
     uint8_t joy_next;                      // the axis a new parameter replaces (the older binding)
@@ -205,6 +210,8 @@ typedef struct {
     const char *hdr_sec;                        // the badge: "SYN", "PAD", "PRF", "SET"
     const char *hdr_tab[4];                     // F1..F4
     int8_t      hdr_tab_on;                     // the tab of the screen on show, -1 none
+    bool        hdr_shift;                      // Shift held: the tabs name the sections (Shift + F1..F4), each in its colour: hdr_tab_sec (sec_t, 255 none)
+    uint8_t     hdr_tab_sec[4];
     uint8_t     hdr_pages, hdr_page;            // ... its pages (ADR-074: the same key again turns them) and the one on show
     uint8_t     hdr_colour;                     // the section, for its colour (sec_t)
     uint8_t     hdr_keys;                       // what the 16 keys are (LAY_*, core/sections.h): not the playing ones is marked in the header
@@ -425,6 +432,10 @@ bool qpage_ui_knob_text(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack
 // The quick pages (scr_qpage.c). An event or a knob answers with what changed: QP_SOUND (send the sound), QP_PAD (pad ui->qp_pad),
 // QP_PSEQ (the pattern), QP_FX (the pads' FX chains), QP_ADD (the "+" was pushed), QP_CLOSE (Back: leave the page).
 enum { QP_SOUND = 1, QP_PAD = 2, QP_PSEQ = 4, QP_ADD = 8, QP_CLOSE = 16, QP_FX = 32 };
+// A kit value (pages.h QP_KIND_*) as the XY pad drives it: 0..1 (-1: gone), set from a 0..1 (QP_* flags: what to tell the engine), its name.
+float qpage_ui_norm(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t);
+int   qpage_ui_set(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, float x);
+bool  qpage_ui_name(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, const ctl_target_t *t, char *name, int nn, char *val, int nv);
 void qpage_ui_open(synth_ui_t *ui, int open);
 void qpage_ui_close(synth_ui_t *ui);
 int  qpage_ui_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, ui_event_t e);
@@ -473,6 +484,9 @@ void synth_ui_macros_prune(synth_ui_t *ui, const rack_t *rack);               //
 #define JOY_POS_CENTRE  128
 typedef enum { JOY_CLICK_NONE, JOY_CLICK_BOUND, JOY_CLICK_MOVED, JOY_CLICK_SWAPPED } joy_click_t;
 joy_click_t synth_ui_joy_click(synth_ui_t *ui, const rack_t *rack, int *axis);
+void synth_ui_joy_side(synth_ui_t *ui, bool kit);                              // joy[] = that side's bindings (the other side's go to joy_alt)
+mapping_t       *synth_ui_joy_set(synth_ui_t *ui, bool kit);                   // a side's two bindings, wherever they are now
+const mapping_t *synth_ui_joy_get(const synth_ui_t *ui, bool kit);
 void synth_ui_joy_mode(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, bool on);
 bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int axis, int value);
 

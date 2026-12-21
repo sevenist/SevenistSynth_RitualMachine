@@ -2,6 +2,7 @@
 #include "core/curves.h"
 #include "core/dx7.h"
 #include "core/synth_config.h"
+#include "core/pages.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -37,6 +38,9 @@ static int target_to_text(void *ctx, const ctl_target_t *t, char *out, int n) {
         case MACRO_SEQ:    return snprintf(out, (size_t)n, "seq %d", t->prm);
         case MACRO_FM:     return snprintf(out, (size_t)n, "fm %d %d", t->id, t->prm);
         case MACRO_CFG: { char c[16]; cfg_token(t->prm, c, sizeof c); return snprintf(out, (size_t)n, "cfg %s", c); }
+        case QP_KIND_PAD:  return snprintf(out, (size_t)n, "pad %d %d", t->id, t->prm);       // (the kit's: the joystick's on the pads)
+        case QP_KIND_PSEQ: return snprintf(out, (size_t)n, "pseq %d", t->prm);
+        case QP_KIND_PFX:  return snprintf(out, (size_t)n, "pfx %d %d", t->id, t->prm);
         default: return 0;
     }
 }
@@ -48,6 +52,9 @@ static bool target_parse(void *ctx, const char *s, ctl_target_t *t) {
     if (sscanf(s, "%7s", kind) != 1) return false;
     if (!strcmp(kind, "mod") && sscanf(s, "%*s %d %d", &a, &b) == 2 && a > 0 && a < 256 && b >= 0 && b < 256) *t = (macro_t){MACRO_MODULE, (uint8_t)a, (uint8_t)b};
     else if (!strcmp(kind, "glob") && sscanf(s, "%*s %d", &a) == 1 && a >= 0 && a < P_COUNT) *t = (macro_t){MACRO_GLOBAL, 0, (uint8_t)a};
+    else if (!strcmp(kind, "pad") && sscanf(s, "%*s %d %d", &a, &b) == 2 && a >= 0 && a < 256 && b >= 0 && b < 256) *t = (ctl_target_t){QP_KIND_PAD, (uint8_t)a, (uint16_t)b};
+    else if (!strcmp(kind, "pseq") && sscanf(s, "%*s %d", &a) == 1 && a >= 0 && a < 256) *t = (ctl_target_t){QP_KIND_PSEQ, 0, (uint16_t)a};
+    else if (!strcmp(kind, "pfx") && sscanf(s, "%*s %d %d", &a, &b) == 2 && a >= 0 && a < 256 && b >= 0 && b < 256) *t = (ctl_target_t){QP_KIND_PFX, (uint8_t)a, (uint16_t)b};
     else if (!strcmp(kind, "seq") && sscanf(s, "%*s %d", &a) == 1 && a >= 0 && a < SQP_COUNT) *t = (macro_t){MACRO_SEQ, 0, (uint8_t)a};
     else if (!strcmp(kind, "fm") && sscanf(s, "%*s %d %d", &a, &b) == 2 && dx7_value_valid(a, b)) *t = (macro_t){MACRO_FM, (uint8_t)a, (uint8_t)b};
     else if (!strcmp(kind, "cfg") && sscanf(s, "%*s %15s", tok) == 1) {

@@ -203,10 +203,11 @@ void ui_marks_draw(u8g2_t *g, const synth_ui_t *ui, int dy) {
 
 /* ---------------- the sections' tabs and badge (HWV2, ADR-064) ---------------- */
 
-ui_colour_t ui_section_colour(const synth_ui_t *ui) {
+static ui_colour_t sec_colour(int s) {
     static const ui_colour_t c[] = {UC_SRC, UC_MOD, UC_FX, UC_OUT};          // SYNTH, SYNTH 2, PADS, PADS 2 (sec_t order)
-    return c[ui->hdr_colour % 4];
+    return c[s % 4];
 }
+ui_colour_t ui_section_colour(const synth_ui_t *ui) { return sec_colour(ui->hdr_colour); }
 
 int ui_tabs_h(const synth_ui_t *ui) { return ui->hdr_sec ? UI_TABS_H : 0; }
 
@@ -221,14 +222,16 @@ void ui_tabs_draw(u8g2_t *g, const synth_ui_t *ui) {
     u8g2_DrawBox(g, 0, 0, W, UI_TABS_H);
     for (int k = 0; k < 4; k++) {
         const gui_rect_t r = gui_rect(k * w, 0, w - 1, UI_TABS_H - 1);
+        // Shift held: each tab is a section in its own colour (the one you are in filled); else the screen's tabs in the section's
+        const ui_colour_t own = ui->hdr_shift ? (ui->hdr_tab_sec[k] < 4 ? sec_colour(ui->hdr_tab_sec[k]) : UC_DIM) : ui_section_colour(ui);
         u8g2_SetDrawColor(g, 1);
         if (k == ui->hdr_tab_on) {                                           // the screen on show: filled
-            ui_ink(g, ui_section_colour(ui));
+            ui_ink(g, own);
             u8g2_DrawBox(g, r.x, r.y, r.w, r.h);
             u8g2_SetDrawColor(g, 0);
         } else {
             ui_fill(g, r.x, r.y, r.w, r.h, UC_PANEL);
-            ui_ink(g, UC_DIM);
+            ui_ink(g, ui->hdr_shift ? own : UC_DIM);
         }
         gui_draw_text_centered(g, r, ui->hdr_tab[k]);
         if (k == ui->hdr_tab_on && ui->hdr_pages > 1) {                      // its pages (the same key again turns them): a mark each in the gap under the tab, the one on show lit

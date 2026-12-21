@@ -24,7 +24,7 @@ void sections_default(sec_map_t *m) {
         [SEC_SYNTH]  = {TGT_MAP, TGT_SOUND, TGT_SEQ, TGT_PATTERNS},
         [SEC_SYNTH2] = {TGT_MACROS, TGT_JOY, TGT_SOUND_PAGE1, TGT_NONE},
         [SEC_PADS]   = {TGT_GRID, TGT_PAD_FX, TGT_STEPS, TGT_PAD_PATTERNS},
-        [SEC_PADS2]  = {TGT_KIT_PAGE1, TGT_NONE, TGT_NONE, TGT_NONE},
+        [SEC_PADS2]  = {TGT_KIT_PAGE1, TGT_NONE, TGT_NONE, TGT_PAD_JOY},
     };
     for (int s = 0; s < SEC_COUNT; s++)
         for (int k = 0; k < SEC_FKEYS; k++) m->sec[s][K(SEC_PLAIN, k)] = plain[s][k];
@@ -42,6 +42,7 @@ int sections_of(sec_target_t t) {
     if ((t >= TGT_MAP && t <= TGT_PATTERNS) || t == TGT_PRESETS || t == TGT_SEQ_SETUP) return SEC_SYNTH;
     if ((t >= TGT_GRID && t <= TGT_PAD_PATTERNS) || t == TGT_FILES) return SEC_PADS;
     if (t == TGT_MACROS || t == TGT_JOY || t == TGT_GLOBAL) return SEC_SYNTH2;
+    if (t == TGT_PAD_JOY) return SEC_PADS2;
     return -1;
 }
 
@@ -61,7 +62,7 @@ const char *sections_tab(sec_target_t t) {
         "PG1", "PG2", "PG3", "KP1", "KP2", "KP3",
         "KB1", "KB2", "KB3", "KB4", "KB>",
         "LAY>", "<LAY",
-        "SSET", "GLOB",
+        "SSET", "GLOB", "JOY",
     };
     return (unsigned)t < TGT_COUNT ? s[t] : "-";
 }
@@ -76,7 +77,7 @@ const char *sections_target_name(sec_target_t t) {
         "Sound pg 1", "Sound pg 2", "Sound pg 3", "Kit pg 1", "Kit pg 2", "Kit pg 3",
         "Keys pg 1", "Keys pg 2", "Keys pg 3", "Keys pg 4", "Keys next",
         "Layout +", "Layout -",
-        "Seq setup", "Global mac.",
+        "Seq setup", "Global mac.", "Pad joy",
     };
     return (unsigned)t < TGT_COUNT ? s[t] : "-";
 }
@@ -110,7 +111,7 @@ static const char *const k_layer[SEC_LAYERS] = {"plain", "shift", "mod"};
 static const char *const k_slot[SEC_SLOTS] = {"f1", "f2", "f3", "f4", "enc"};
 static const char *const k_target[TGT_COUNT] = {
     "inherit", "none", "synth", "synth2", "pads", "pads2", "map", "sound", "seq", "patterns", "grid", "fx", "steps", "ppat", "macros", "joy",
-    "presets", "files", "sp1", "sp2", "sp3", "kp1", "kp2", "kp3", "kb1", "kb2", "kb3", "kb4", "kb+", "layout+", "layout-", "seqsetup", "global",
+    "presets", "files", "sp1", "sp2", "sp3", "kp1", "kp2", "kp3", "kb1", "kb2", "kb3", "kb4", "kb+", "layout+", "layout-", "seqsetup", "global", "padjoy",
 };
 
 static int word_of(const char *w, const char *const *list, int n) {

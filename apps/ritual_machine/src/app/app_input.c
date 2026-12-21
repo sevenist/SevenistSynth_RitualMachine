@@ -121,8 +121,24 @@ void app_push_down(app_t *app, control_id_t ctl, uint32_t now) {
     if (!was && pie_open(app)) { app->in.pie_push = (int16_t)ctl; app->in.pie_pointed = false; }
 }
 
+// What the stick changed on the pads goes to the engine (the kit's bindings, ui->joy_apply), and the kit's bindings are saved with the pads.
+static void joy_flush(app_t *app) {
+    const uint8_t f = app->ui.joy_apply;
+    if (!f) return;
+    app->ui.joy_apply = 0;
+    if (f & QP_PAD) app_pad_changed(app, app->ui.qp_pad);
+    if (f & QP_FX) app_fx_changed(app);
+}
+
 static void push_down(app_t *app, control_id_t ctl, uint32_t now) {
     macro_t m;
+    if (in_pads(app)) {                                 // the kit's bindings: a value of the pad editor, an FX module or the pattern's settings (not its Steps)
+        const bool value = !app->ui.smp_ed && pads_ui_target_at_cursor(&app->ui, &m) && !(m.kind == QP_KIND_PSEQ && m.prm == PSP_STEPS);
+        if (value && app->ui.joy_xy && app_joy_bind(app)) return;
+        if (value && !app->ui.joy_xy) { gst_down(&app->in.push, ctl, now); return; }
+        app_ui_event(app, UI_LATCH);
+        return;
+    }
     const bool pages = !in_pads(app) && !app->ui.smp_ed && (app->ui.in_rack ? synth_ui_node_target(&app->ui, &app->rack, &m) : !synth_ui_shows_seq(&app->ui));   // (a node page's value row)
     if (pages && app->ui.joy_xy && app_joy_bind(app)) return;
     if (pages && !app->ui.joy_xy && synth_ui_target_at_cursor(&app->ui, &app->rack, &m)) {
@@ -158,12 +174,15 @@ bool app_joy_bind(app_t *app) {
     snprintf(t, sizeof t, "%s %s%s", axis ? "Y" : "X", name, mapping_min(m) > mapping_max(m) ? " (inv)" : "");
     popup_info(&app->popup, r == JOY_CLICK_SWAPPED ? "JOY SWAP" : "JOY", t, 0, audio_millis(), JOY_INFO_MS);
     if (app->ui.joy_xy) synth_ui_joy_mode(&app->ui, &app->params, &app->seq, &app->rack, true);   // XY mode: the new binding rests where its value is
+    joy_flush(app);
+    if (app->ui.joy_kit) persist_touch(&app->keep, KEEP_PADS, audio_millis());
     app->dirty = true;
     return true;
 }
 
-void app_joy_xy_off(app_t *app) {                 // leaving the synth: XY mode off, its parameters back where they were
+void app_joy_xy_off(app_t *app) {                 // leaving the section: XY mode off, its parameters back where they were
     if (app->ui.joy_xy) synth_ui_joy_mode(&app->ui, &app->params, &app->seq, &app->rack, false);
+    joy_flush(app);
 }
 
 // The joystick's direction as a control: pressed (again: the repeat), let go.
@@ -178,6 +197,7 @@ void app_joy_mode(app_t *app, bool on) {
         app->in.joy.dir = GST_CENTRE;
     }
     synth_ui_joy_mode(&app->ui, &app->params, &app->seq, &app->rack, on);
+    joy_flush(app);
     popup_info(&app->popup, "JOY", on ? "XY mode" : "Navigation", 0, audio_millis(), JOY_INFO_MS);
     app->dirty = true;
 }
@@ -214,11 +234,11 @@ static bool joy_pie(app_t *app, uint32_t now) {
 
 static void joy_update(app_t *app, uint32_t now) {
     if (joy_pie(app, now)) return;
-    if (app->ui.joy_xy && !in_pads(app)) {              // XY mode: the axes drive the bound parameters, no navigation
+    if (app->ui.joy_xy) {                               // XY mode: the axes drive the bound parameters (the pads': the kit's), no navigation
         const int16_t lx = app->ui.joy_last[0], ly = app->ui.joy_last[1];
         bool changed = synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 0, app->in.axis_x);
         changed |= synth_ui_joy_axis(&app->ui, &app->params, &app->seq, &app->rack, 1, app->in.axis_y);
-        if (changed) { audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }
+        if (changed) { if (in_pads(app)) joy_flush(app); else audio_set_params(&app->rack, &app->params); app->dirty = true; app_catch_stale = true; }
         else if (lx != app->ui.joy_last[0] || ly != app->ui.joy_last[1]) app->dirty = true;   // the stick moved but wrote nothing (no target, back to centre): the XY pad still follows it
         return;
     }

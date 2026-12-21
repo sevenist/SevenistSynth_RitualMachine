@@ -4,6 +4,8 @@
 #include "core/curves.h"
 #include "core/controls.h"
 #include "core/nav_graph.h"
+#include "core/pages.h"
+#include "core/pad_seq.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -677,6 +679,17 @@ static knob_drv_t target_drv(macro_ctx_t *c, drv_ctx_t *dc) {
 
 static int target_key(const macro_t *m) { return 0x100000 | m->kind << 16 | m->id << 8 | m->prm; }   // never a page knob's key
 
+// A kit value (a pad's, an FX module's, a pattern's field) driven exactly through the quick pages' own get and set; what changed is left in
+// ui->joy_apply for the app to tell the engine (QP_PAD: the pad ui->qp_pad, QP_FX).
+typedef struct { synth_ui_t *ui; synth_params_t *params; seq_t *seq; rack_t *rack; ctl_target_t t; } kit_ctx_t;
+static float kit_get(void *c) { kit_ctx_t *x = c; const float n = qpage_ui_norm(x->ui, x->params, x->seq, x->rack, &x->t); return n < 0.0f ? 0.0f : n; }
+static bool kit_set(void *c, float n) {
+    kit_ctx_t *x = c;
+    const int flags = qpage_ui_set(x->ui, x->params, x->seq, x->rack, &x->t, n);
+    x->ui->joy_apply |= (uint8_t)(flags & (QP_PAD | QP_FX));
+    return flags != 0;
+}
+
 // Sets a driven value to n (0..1 of its range): exact values directly, walked ones to the nearest step from where they are.
 static void drv_set_norm(const knob_drv_t *d, float n) {
     if (n < 0.0f) n = 0.0f;
@@ -815,6 +828,10 @@ void synth_ui_target_short(const rack_t *rack, const macro_t *m, char *out, int 
 }
 
 bool synth_ui_target_describe(const synth_params_t *params, const seq_t *seq, const rack_t *rack, const macro_t *m, char *name, int nn, char *value, int nv) {
+    if (qpage_kit_kind(m->kind)) {                      // a kit value (the joystick's on the pads): the quick pages' own words
+        char v[24];
+        return s_ui && qpage_ui_name(s_ui, (synth_params_t *)params, (seq_t *)seq, (rack_t *)rack, m, name, nn, value ? value : v, value ? nv : (int)sizeof v);
+    }
     switch (m->kind) {
         case MACRO_MODULE: {
             const int slot = rack_find(rack, m->id);
@@ -994,7 +1011,8 @@ void synth_ui_macros_prune(synth_ui_t *ui, const rack_t *rack) {
 
 joy_click_t synth_ui_joy_click(synth_ui_t *ui, const rack_t *rack, int *axis) {
     macro_t t;
-    if (!synth_ui_target_at_cursor(ui, rack, &t)) return JOY_CLICK_NONE;
+    if (ui->joy_kit ? !pads_ui_target_at_cursor(ui, &t) : !synth_ui_target_at_cursor(ui, rack, &t)) return JOY_CLICK_NONE;
+    if (t.kind == QP_KIND_PSEQ && t.prm == PSP_STEPS) return JOY_CLICK_NONE;    // (the stick would change the pattern's length while it plays)
     const int f = ui->joy_fresh;
     if (f >= 0 && same_target(&ui->joy[f].t, &t)) {    // the parameter just bound, again: it goes to the other axis, the one it replaced comes back
         const mapping_t m = ui->joy[f];
@@ -1021,6 +1039,17 @@ joy_click_t synth_ui_joy_click(synth_ui_t *ui, const rack_t *rack, int *axis) {
     return JOY_CLICK_BOUND;
 }
 
+mapping_t *synth_ui_joy_set(synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
+const mapping_t *synth_ui_joy_get(const synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
+
+void synth_ui_joy_side(synth_ui_t *ui, bool kit) {
+    if (ui->joy_kit == kit) return;
+    for (int a = 0; a < 2; a++) { const mapping_t m = ui->joy[a]; ui->joy[a] = ui->joy_alt[a]; ui->joy_alt[a] = m; }
+    ui->joy_kit = kit;
+    memset(ui->joy_prev, 0, sizeof ui->joy_prev);
+    ui->joy_fresh = -1; ui->joy_next = 0;
+}
+
 void synth_ui_joy_mode(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, bool on) {
     if (ui->joy_xy)                                     // leaving (or restarting) XY mode: an axis away from its centre goes back to its value
         for (int a = 0; a < 2; a++) synth_ui_joy_axis(ui, params, seq, rack, a, INPUT_AXIS_CENTER);
@@ -1044,8 +1073,16 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
     ui->joy_last[axis] = (int16_t)pos;
     macro_ctx_t c;
     drv_ctx_t fc;
-    if (!target_ctx(params, seq, rack, &ui->joy[axis].t, &c)) return false;
-    const knob_drv_t drv = target_drv(&c, &fc);
+    kit_ctx_t kc = {ui, params, seq, rack, ui->joy[axis].t};
+    const bool kit = qpage_kit_kind(kc.t.kind);
+    knob_drv_t drv;
+    if (kit) {
+        if (qpage_ui_norm(ui, params, seq, rack, &kc.t) < 0.0f) return false;   // (the pad, the module or the pattern is gone)
+        drv = (knob_drv_t){NULL, &kc, kit_get, kit_set, KNOB_CONT_STEPS};
+    } else {
+        if (!target_ctx(params, seq, rack, &ui->joy[axis].t, &c)) return false;
+        drv = target_drv(&c, &fc);
+    }
     int total, cur;
     if (pos == JOY_POS_CENTRE) {                        // let go
         if (ui->joy_rest[axis] < 0.0f) return false;
@@ -1064,7 +1101,7 @@ bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_
     float n = mapping_apply(&ui->joy[axis], ctr + x * (x > 0.0f ? 1.0f - ctr : ctr));
     n = n < 0.0f ? 0.0f : n > 1.0f ? 1.0f : n;
     drv_set_norm(&drv, n);
-    ui->joy_wrote[axis] = n;
+    ui->joy_wrote[axis] = kit ? kit_get(&kc) : n;      // (a stepped kit value: the step it landed on)
     return true;
 }
 

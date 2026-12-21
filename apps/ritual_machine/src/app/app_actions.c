@@ -206,7 +206,7 @@ void app_run_action(app_t *app, const binding_t *b, input_event_t e) {
         case ACT_JOY_MODE:                                  // Shift + push: XY mode; with a value latched, the action Reset (ADR-046 phase 5)
             if (app->ui.qp_open || app->ui.smp_ed) break;    // (not the screen under the page)
             if (app->ui.latched && (!in_pads(app) || app->ui.in_rack)) app_run_action(app, &(binding_t){b->ctl, b->on, b->mods, ACT_VALUE_RESET, 0}, e);
-            else if (!in_pads(app)) app_joy_mode(app, !app->ui.joy_xy);
+            else if (!(in_pads(app) && app->ui.latched)) app_joy_mode(app, !app->ui.joy_xy);   // (the pads too: their own two bindings)
             break;
         case ACT_VALUE_RESET:  if (!app->ui.qp_open && !app->ui.smp_ed && (!in_pads(app) || app->ui.in_rack)) value_reset(app); break;
         case ACT_KEY_PAGE: {                                // another page of the key layout: its keys and its layers

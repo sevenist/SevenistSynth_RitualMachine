@@ -250,7 +250,8 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->learn_macro = -1; ui->macro_cur = 0; ui->macro_dest = 0; ui->macro_link = 0; ui->curve_cur = 0; ui->curve_pt = 0; ui->led_role = 0;
     ui->preset_req = PRESET_REQ_NONE;
     ui->scope_at = 0; ui->scope_n = 0; ui->scope_ms = 0; ui->scope_live = false;
-    memset(ui->joy, 0, sizeof ui->joy); memset(ui->joy_prev, 0, sizeof ui->joy_prev);
+    memset(ui->joy, 0, sizeof ui->joy); memset(ui->joy_alt, 0, sizeof ui->joy_alt); memset(ui->joy_prev, 0, sizeof ui->joy_prev);
+    ui->joy_kit = false; ui->joy_apply = 0;
     ui->joy_fresh = -1; ui->joy_next = 0; ui->joy_xy = false; ui->joy_tab = 0;
     for (int a = 0; a < 2; a++) { ui->joy_rest[a] = -1.0f; ui->joy_centre[a] = 0.5f; ui->joy_wrote[a] = 0.0f; ui->joy_last[a] = JOY_POS_CENTRE; }
     memset(&ui->qp_sound, 0, sizeof ui->qp_sound); memset(&ui->qp_kit, 0, sizeof ui->qp_kit);
@@ -281,7 +282,7 @@ void synth_ui_sound_loaded(synth_ui_t *ui, const rack_t *rack) {
 }
 
 void synth_ui_sound_new(synth_ui_t *ui, const rack_t *rack) {
-    memset(ui->joy, 0, sizeof ui->joy);
+    memset(synth_ui_joy_set(ui, false), 0, sizeof ui->joy);
     memset(ui->joy_prev, 0, sizeof ui->joy_prev);
     ui->seq_link = 0;
     memset(&ui->qp_sound, 0, sizeof ui->qp_sound);

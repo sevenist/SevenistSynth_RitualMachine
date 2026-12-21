@@ -2253,3 +2253,13 @@ needs no engine work.
   needs its own two and a line in pads.cfg or the song, or the section change would overwrite one set with the other.
 - *Decisions for the user:* separate kit bindings (recommended); whether Steps may be bound (the stick would change the pattern's length
   live; I would leave it out); stepped values (Mode, Rate, Dir) walk step by step under the stick.
+
+**Built** (2026-12-21): the joystick on the pads, PADS 2's F4 (`TGT_PAD_JOY`, the JOY tab over the pads; section PADS 2 while it is on show).
+The kit has its own two bindings (`ui->joy` is the side on show, `joy_alt` the other; `synth_ui_joy_side` swaps them with the section, a sound
+file keeps `synth_ui_joy_get(ui, false)`); the kit's are saved in pads.cfg as `joy x|y <mapping>` after the quick pages (`pad`, `pseq`,
+`pfx` target words in `curves.c`) and cleared with an empty song. XY mode works in both Pads sections (Shift + push; not with a value
+latched); a held push on a pad editor value, an FX module's value or a pattern field binds it; the pattern's **Steps is not bindable**.
+The stick drives the kit value through `qpage_ui_norm` / `qpage_ui_set` (a stepped value lands on its step and springs back to the one it
+had), the app tells the engine (`joy_flush`: `app_pad_changed`, `app_fx_changed`) and leaving the section ends XY mode. Not checked on
+the board (it was not connected). Shift held: the header's tabs name the sections, each in its colour, the one you are in filled
+(`hdr_shift`, `hdr_tab_sec`); with Mod too, the screen's tabs.

@@ -777,13 +777,13 @@ control with an LED takes its role colour.
 
 | Control | Alone | With Shift (B2) | With Mod (B1) |
 | --- | --- | --- | --- |
-| F1..F4 | the section's tabs; **the same key again: the tab's next page**, round to the first | the four sections: SYNTH, SYNTH 2, PADS, PADS 2 (the same key: its first screen) | F1..F3: quick pages (PADS, PADS 2: the kit's); F4: the key layout's next page |
+| F1..F4 | the section's tabs; **the same key again: the tab's next page**, round to the first | the four sections: SYNTH, SYNTH 2, PADS, PADS 2 (the same key: its first screen; the header's tabs show them, each in its colour, while Shift is held) | F1..F3: quick pages (PADS, PADS 2: the kit's); F4: the key layout's next page |
 | B3 (Back) | up one level | the menu | the screen's settings |
 | Play | play / stop | Rec (the record list) | stop every latched note and pad |
 | Encoder A | step the focus; a quick page: the next page | (the Shift layer) | (the Mod layer) |
 | Encoder A click | the 16 keys' next layout | the previous one | (nothing) |
 | Encoder B | the value under the cursor | (the Shift layer) | (the Mod layer) |
-| Push (joystick, encoder B) | Enter | joystick: XY mode, or Reset on a latched value | add the value to a quick page |
+| Push (joystick, encoder B) | Enter | joystick: XY mode (the pads too: the kit's own two bindings), or Reset on a latched value | add the value to a quick page |
 | K1..K4 | macros 1..4; a quick page: its four values | (the Shift layer) | (the Mod layer) |
 
 **Pages of a tab** (ADR-074; the header's tab names the page on show and a mark under it counts them): SOUND, PRE (presets); SEQ, SSET

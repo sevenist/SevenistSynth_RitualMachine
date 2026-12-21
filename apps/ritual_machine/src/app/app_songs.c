@@ -106,6 +106,7 @@ static bool write_all(app_t *app) {
 static void empty(app_t *app) {
     pads_init(&app->pads);
     memset(&app->ui.qp_kit, 0, sizeof app->ui.qp_kit);
+    memset(synth_ui_joy_set(&app->ui, true), 0, 2 * sizeof(mapping_t));        // (a song has its own kit's joystick)
     app_pseq_reset(app);
     app_sseq_init(app);
     memset(&app->track, 0, sizeof app->track);

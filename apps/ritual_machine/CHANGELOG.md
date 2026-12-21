@@ -2,6 +2,16 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-21: the joystick on the pads, and Shift names the sections in the header (HWV2)
+
+- **PADS 2, F4: JOY.** Shift + push turns the stick into an XY pad on the **kit's** values: a pad's setting (Level, Pan, Cut ...), an FX
+  module's value, or the pattern's Swing, Rate and Dir. Bind one by holding the push on it, as in SYNTH. The kit has its own two bindings,
+  saved with the pads; the sound's are kept apart. The pattern's Steps cannot be bound. XY mode works on every PADS screen and ends when
+  you leave the section; the values go back where they were.
+- **Holding Shift** turns the header's tabs into the four sections, each in its colour (the one you are in filled): Shift + F1..F4 go
+  there. Let go and the tabs are the screen's again.
+- **For developers**: `synth_ui_joy_side` / `_set` / `_get`, `qpage_ui_norm` / `_set` / `_name`, `joy_flush`, `hdr_shift`. ADR-074.
+
 ## 2026-12-20: four sections, and the same F key again turns a tab's pages (HWV2)
 
 - **Shift + F1..F4 are the four sections:** SYNTH, SYNTH 2 (macros, joystick, the sound's quick pages: the old PERFORM), PADS, PADS 2.

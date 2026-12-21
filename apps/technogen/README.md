@@ -1,6 +1,6 @@
 # TechnoGen
 
-A techno loop generator groovebox on the SevenSynthCore library, made for the second prototype (HWV2, GRV-mini: 128 x 160 colour
+A techno loop generator groovebox on the SevenCore library, made for the second prototype (HWV2, GRV-mini: 128 x 160 colour
 screen, 7 pots and a volume pot, two encoders, 4 function keys over 16 keys, a joystick, three buttons). Seven tracks, each with one
 fixed sound engine, sixteen steps, and a dice that rolls a track's sound and steps from a seed:
 

@@ -31,7 +31,7 @@ Principles:
 - **One adapter = a hypothetical seam, two = a real one**: a seam with one adapter is speculation (YAGNI); with two (board and simulator, board and test stub) it is justified.
 - **Design it twice**: before settling a deepened module's interface, sketch two or three really different ones and compare them.
 
-## This project (SevenSynthCore)
+## This project (SevenCore)
 
 - C (the apps' cores, the UI) and C++17 (the engine, `framework/`), one firmware per app on the ESP32-S3, the same code on the desktop simulator and the host tests. A suggestion must keep that: the board's code paths, the simulator's and the tests'.
 - **Real time**: nothing that allocates, locks or blocks in the audio path; per-block and per-sample costs matter (ADR-050). Don't propose an interface that hides a cost the audio thread would pay.

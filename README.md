@@ -1,14 +1,14 @@
-# SevenSynthCore
+# SevenCore
 
 *Custom hardware · Custom DSP engine*
 
 A from-scratch polyphonic synthesizer and sampler on a single microcontroller: its own audio engine, a modular signal
 graph, a UI on a 128×160 colour screen, and a surprisingly large palette of weird sounds.
 
-The instrument is the **Ritual Machine**. **SevenSynthCore** is the library under it (engine, drivers, drawing kit),
+The instrument is the **Ritual Machine**. **SevenCore** is the library under it (engine, drivers, drawing kit),
 which other synths can be built on.
 
-![SevenSynthCore](docs/images/hero.png)
+![SevenCore](docs/images/hero.png)
 
 **Status: beta 2.1** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
 [releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). Install the firmware on the machine from the
@@ -129,4 +129,4 @@ Where to read next:
 The Braids and Plaits oscillator models are the work of Émilie Gillet (Mutable Instruments), MIT licence.
 Everything this project builds on is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-*SevenSynthCore · by sevenist*
+*SevenCore · by sevenist*

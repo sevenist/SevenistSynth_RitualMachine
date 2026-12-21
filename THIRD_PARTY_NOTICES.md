@@ -1,6 +1,6 @@
 # Third-party code, data and credits
 
-SevenSynthCore contains or links code and data written by other people. This file lists each piece, its author, its licence
+SevenCore contains or links code and data written by other people. This file lists each piece, its author, its licence
 and where it lives in the tree. **Keep it current**: when code is copied, ported or generated from someone else's work, add an
 entry here and keep the original notice in the source files (a ported file keeps a header naming the author and the licence).
 A firmware or simulator binary is a copy too: the notices below must ship with any binary that is distributed.

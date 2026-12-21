@@ -139,7 +139,7 @@ static void full_name(const history_t *h, const char *s, char *out) {
 }
 
 int history_to_text(const history_t *h, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# SynthCore sample history: v <seq> |<name>|<parent or ->| <trim on the parent: 3> <trim on it: 3> <what>\nhistory %lu %s\n",
+    int n = snprintf(buf, (size_t)cap, "# SevenCore sample history: v <seq> |<name>|<parent or ->| <trim on the parent: 3> <trim on it: 3> <what>\nhistory %lu %s\n",
                      (unsigned long)h->seq, h->stem);
     for (int i = 0; i < h->n && n < cap; i++) {
         const hist_ver_t *v = &h->v[i];

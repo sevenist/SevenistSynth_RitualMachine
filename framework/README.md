@@ -1,4 +1,4 @@
-# The framework: SynthCore, the library
+# The framework: SevenCore, the library
 
 What every app of this repo is built on, in `framework/`: the DSP engine, the hardware abstraction layer (HAL) and one
 implementation of it per board, the drawing kit over u8g2, the desktop helpers and the library's own tests. An app (`apps/<name>/`)

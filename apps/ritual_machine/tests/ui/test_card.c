@@ -41,7 +41,7 @@ TEST(card_without_its_folders_asks_before_making_them) {
     card((storage_event_t){.kind = STORAGE_EV_INSERTED, .missing = 0x1f});
     CHECK_EQ(pop()->queue[0].kind, POPUP_ASK);
     CHECK_STR(pop()->queue[0].title, "SD CARD");
-    CHECK_STR(pop()->queue[0].text, "No SynthCore folders on this card. Create them?");
+    CHECK_STR(pop()->queue[0].text, "No SevenCore folders on this card. Create them?");
     ev_tap(CTL_JOY_SW);                                                  // No is focused
     CHECK(!popup_modal(pop()) && ui_stub_made_folders == made);
     card((storage_event_t){.kind = STORAGE_EV_INSERTED, .missing = 1u << 1 | 1u << 4});

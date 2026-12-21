@@ -45,7 +45,7 @@ static bool same(const saved_t *a, const saved_t *b) {
 }
 
 int ui_settings_to_text(const synth_ui_t *ui, const rack_t *rack, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# SynthCore UI settings (ui.cfg)\nknob %s\nvol %g\nout %s\nspk %d\nbright %d\nlimit %d\nclock %s\nmenus %s\n", rack->cfg.knob_mode ? "direct" : "catch",
+    int n = snprintf(buf, (size_t)cap, "# SevenCore UI settings (ui.cfg)\nknob %s\nvol %g\nout %s\nspk %d\nbright %d\nlimit %d\nclock %s\nmenus %s\n", rack->cfg.knob_mode ? "direct" : "catch",
                      (double)rack->cfg.volume, rack->cfg.mono ? "mono" : "stereo", rack->cfg.speaker, rack->cfg.led_pct, rack->cfg.limit_db,
                      rack->cfg.clock_ext ? "ext" : "int", rack->cfg.menu_list ? "list" : "pie");
     if (n < cap) n += scl_to_text(keyboard(), buf + n, cap - n);

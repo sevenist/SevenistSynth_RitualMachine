@@ -1,6 +1,6 @@
 ---
 name: session-start
-description: Start a SynthCore development session. Use at the beginning of a new session, or when the user says "start the session", "where are we", "what's next" or runs /session-start. Reviews the state and open items, talks through the engine features with the user, writes the agreed todo list into CONTINUE.md, then proposes options to start with.
+description: Start a SevenCore development session. Use at the beginning of a new session, or when the user says "start the session", "where are we", "what's next" or runs /session-start. Reviews the state and open items, talks through the engine features with the user, writes the agreed todo list into CONTINUE.md, then proposes options to start with.
 ---
 
 # Start a development session

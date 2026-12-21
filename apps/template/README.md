@@ -1,6 +1,6 @@
 # Starter app
 
-The smallest complete project on the SevenSynthCore library: a four-voice synth (saw oscillator, low-pass filter, one envelope)
+The smallest complete project on the SevenCore library: a four-voice synth (saw oscillator, low-pass filter, one envelope)
 with a screen and the board's keys, on the desktop and on the first prototype. Copy it to start your own:
 
 ```powershell

@@ -87,7 +87,7 @@ static inline void notice_card(popup_t *p, const storage_event_t *ev, const char
         }
         if (ev->missing) {                  // the card is not set up (or only partly): ask before writing to it
             const int all = (1 << count) - 1;
-            if ((ev->missing & all) == all) snprintf(t, sizeof t, "No SynthCore folders on this card. Create them?");
+            if ((ev->missing & all) == all) snprintf(t, sizeof t, "No SevenCore folders on this card. Create them?");
             else {
                 int n = snprintf(t, sizeof t, "Missing:");
                 for (int i = 0; i < count && n < (int)sizeof t; i++)

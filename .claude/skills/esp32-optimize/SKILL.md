@@ -1,6 +1,6 @@
 ---
 name: esp32-optimize
-description: Interactive CPU/memory optimization of the SynthCore engine on the real ESP32-S3 prototype. Use when the user asks to optimize, profile or reduce the cost of a module, an effect, the voice count, or to find out why the audio overruns on the board. Drives the measure -> locate -> change -> test -> user flashes -> re-measure loop with apps/ritual_machine/tools/board/serial_test.py.
+description: Interactive CPU/memory optimization of the SevenCore engine on the real ESP32-S3 prototype. Use when the user asks to optimize, profile or reduce the cost of a module, an effect, the voice count, or to find out why the audio overruns on the board. Drives the measure -> locate -> change -> test -> user flashes -> re-measure loop with apps/ritual_machine/tools/board/serial_test.py.
 ---
 
 # ESP32-S3 interactive optimization

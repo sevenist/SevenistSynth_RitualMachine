@@ -1,6 +1,6 @@
 # SynthLab
 
-A workbench for home-made synths and oscillator algorithms on the SevenSynthCore library. SynthLab is a collection of small, all-in-one
+A workbench for home-made synths and oscillator algorithms on the SevenCore library. SynthLab is a collection of small, all-in-one
 synths, each made for one kind of sound. Every synth is one file of plain float C++: a list of parameters and a voice. The screen is a list
 of the synth's parameters with their values. Encoder A picks a row and encoder B changes it.
 

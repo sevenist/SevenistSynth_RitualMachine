@@ -82,7 +82,7 @@ void     curve_user_set_mode(int k, int i, int mode) { crv_user_set_mode(&g_bank
 
 /* ---------------- curves.cfg (the library's text, framework/control/curve.h) ---------------- */
 
-int  curves_to_text(char *buf, int cap) { return crv_to_text(&g_bank, "# SynthCore user curves (curves.cfg)", buf, cap); }
+int  curves_to_text(char *buf, int cap) { return crv_to_text(&g_bank, "# SevenCore user curves (curves.cfg)", buf, cap); }
 bool curves_from_text(const char *txt) { return crv_from_text(&g_bank, txt); }
 
 unsigned curves_rev(void) { return g_bank.rev; }

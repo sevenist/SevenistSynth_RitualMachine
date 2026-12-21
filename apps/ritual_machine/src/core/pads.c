@@ -359,7 +359,7 @@ int pad_chop_apply(pads_t *ps, int src, const pad_chop_t *c, uint32_t frames) {
 int pads_to_text(const pads_t *ps, char *buf, int cap) {
     pad_t d;
     pad_default(&d);
-    int n = snprintf(buf, (size_t)cap, "# SynthCore pads (pads.cfg): one line per pad that differs from the defaults, the file name last\npads\n");
+    int n = snprintf(buf, (size_t)cap, "# SevenCore pads (pads.cfg): one line per pad that differs from the defaults, the file name last\npads\n");
     for (int i = 0; i < PAD_COUNT && n < cap; i++) {
         const pad_t *p = &ps->pad[i];
         if (!memcmp(p, &d, sizeof d)) continue;
@@ -479,7 +479,7 @@ bool pads_from_text(pads_t *ps, const char *txt) {
 /* ---------------- padsfx.cfg: the FX chains ---------------- */
 
 int pads_fx_to_text(const rack_t *fx, char *buf, int cap) {
-    int n = snprintf(buf, (size_t)cap, "# SynthCore pads FX: route, then per module: fx <chain> <code> <its values>\npadsfx\nroute %d \n", fx->fx_route);
+    int n = snprintf(buf, (size_t)cap, "# SevenCore pads FX: route, then per module: fx <chain> <code> <its values>\npadsfx\nroute %d \n", fx->fx_route);
     for (int i = 0; i < fx->count && n < cap; i++) {
         const rack_slot_t *s = &fx->slot[i];
         n += snprintf(buf + n, (size_t)(cap - n), "fx %c %s", 'A' + (s->row < RACK_ROWS ? s->row : 0), rack_type_code((module_type_t)s->type));

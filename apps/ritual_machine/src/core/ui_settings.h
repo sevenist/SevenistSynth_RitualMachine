@@ -4,7 +4,7 @@
 // M13..M16 and the key LED colours. The sound is not here, nor what belongs to it: the macros M1..M12, the joystick's bindings, the quick pages
 // (core/patch.h: synth.cfg and the presets); the key layouts with their Shift / Mod layers have their own files (core/keymap.h).
 // A text file, editable on a PC; lines that are not understood are skipped:
-//   # SynthCore UI settings (ui.cfg)
+//   # SevenCore UI settings (ui.cfg)
 //   knob catch                    catch | direct
 //   vol 1                         master volume 0..2        out mono | stereo        spk 20   speaker level 0..20 (5 % steps)
 //   bright 100                    the LEDs' brightness, % of the board's limit: 20 Eco, 40 Low, 60 Medium, 100 High (another number: the nearest)

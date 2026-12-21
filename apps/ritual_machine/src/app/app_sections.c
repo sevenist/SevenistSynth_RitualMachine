@@ -3,6 +3,8 @@
 // click changes what the 16 keys are (ADR-066): the section's playing keys, or the steps of its sequencer.
 #include "app/app_internal.h"
 #include "core/keymap.h"
+#include "core/led_roles.h"
+#include "core/led_palette.h"
 
 #define SEC_INFO_MS 1500
 #define ASSIGN_MS   8000         // "To a key": how long the next key is waited for
@@ -257,6 +259,21 @@ int app_sections_led(const app_t *app, int key) {
     if (t == TGT_LAYOUT_NEXT || t == TGT_LAYOUT_PREV) return app_sections_layout(app) != LAY_PLAY;
     int n;
     return layer == SEC_PLAIN ? page_of(t, screen_now(app), &n) >= 0 : screen_now(app) == t;
+}
+
+// F1..F4's colour as the header's tabs show it (ADR-074): the section's, bright for what is on show and dim for the rest; with Shift each key
+// in the colour of the section it goes to. Dark: nothing on the key. The Section role (LEDS tab) sets the two brightnesses; the hue is the section's.
+led_color_t app_sections_led_rgb(const app_t *app, int key) {
+    const int on = app_sections_led(app, key);
+    if (on < 0) return (led_color_t){0, 0, 0};
+    sec_t s = section_now(app);
+    if (layer_now(app) == SEC_SHIFT) {
+        const sec_target_t t = sections_resolve(&app->secmap, s, key, SEC_SHIFT);
+        if (t >= TGT_GO_SYNTH && t <= TGT_GO_PADS2) s = (sec_t)(t - TGT_GO_SYNTH);
+    }
+    static const uint8_t hue[SEC_COUNT] = {LP_GREEN, LP_AMBER, LP_SKY, LP_RED};     // (as the screens' SYNTH, SYNTH 2, PADS, PADS 2)
+    const led_role_def_t *d = led_role(LR_SECTION);
+    return led_shade_rgb((led_shade_t){hue[s], on ? d->active.pct : d->idle.pct});
 }
 
 // F1..F4 (key 0..3) and encoder A's click (SEC_PUSH): what the map has there. False: nothing.

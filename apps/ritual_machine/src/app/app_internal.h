@@ -225,6 +225,7 @@ void app_sections_settings(app_t *app);              // Mod + Back
 void app_sections_menu_open(app_t *app);                        // the map is about to open: what is on show, a quick page closed
 void app_sections_assign_start(app_t *app, bool global);        // "To a key": the next F key (or encoder A's click) takes that screen
 bool app_sections_assign_cancel(app_t *app);                    // Back while it waits; false: it was not waiting
+led_color_t app_sections_led_rgb(const app_t *app, int key);       // ... as a colour: the section's hue (Shift: the key's section), bright or dim, dark when nothing
 int  app_sections_led(const app_t *app, int key);              // F1..F4's LED: -1 dark, 0 idle, 1 what is on show
 bool app_sections_push(app_t *app);                             // encoder A's click; false: nothing on it
 bool app_sections_step_key(app_t *app, control_id_t ctl);       // one of the 16 keys as a step of the synth's sequencer

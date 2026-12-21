@@ -652,7 +652,7 @@ From the repo root unless said otherwise.
 - **The 16 keys' layouts and the F KEYS tab** (HWV2, ADR-066): `sec_map_t` (`core/sections.c`) is what F1..F4 and encoder A's click do,
   edited in `scr_fkeys.c` (a SETUP tab, there only with sections) and kept in `sections.cfg`. Layout STEPS: the keys are the
   sequencer's steps (`app_sections_step_key`; in Pads `app_pad_key_down`), "ST" in the header's marks. The jump slots are gone.
-  F1..F4's LEDs are `app_sections_led` (role Section: active for what is on show, dark for nothing), not the key layout's.
+  F1..F4's LEDs are `app_sections_led_rgb`, not the key layout's: they follow the header's tabs (ADR-074): the section's colour (SYNTH green, SYNTH 2 amber, PADS sky, PADS 2 red), bright for what is on show, dim for the others, dark for nothing; with Shift each key in the colour of the section it goes to. The Section role of the LEDS tab sets the two brightnesses; its colour is not used here.
   A Sampler's **Edit** (`PRM_EDIT`, its SLICE page) opens the pad editor's EDIT page over the synth (`synth_ui_t.smp_ed`, drawn by
   `pads_ui_smp_edit_draw`, Back closes); its "pad" is `smp_pad`.
   Layout PUNCH (Pads only, ADR-067): the keys switch the FX chains' modules out and in (`app_pads_punch`, `punch_down` / `punch_up` in

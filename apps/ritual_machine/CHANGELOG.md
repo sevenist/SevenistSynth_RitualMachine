@@ -10,6 +10,9 @@ What changed for the player and, under "For developers", in the app's code. The 
   you leave the section; the values go back where they were.
 - **Holding Shift** turns the header's tabs into the four sections, each in its colour (the one you are in filled): Shift + F1..F4 go
   there. Let go and the tabs are the screen's again.
+- **F1..F4's LEDs follow the header's tabs:** the section's colour (SYNTH green, SYNTH 2 amber, PADS blue, PADS 2 red), bright for the
+  tab on show, dim for the others; holding Shift, each key in the colour of the section it goes to. The Section role in the LEDS tab now
+  sets only the brightness of the two (the default idle is 25 %).
 - **For developers**: `synth_ui_joy_side` / `_set` / `_get`, `qpage_ui_norm` / `_set` / `_name`, `joy_flush`, `hdr_shift`. ADR-074.
 
 ## 2026-12-20: four sections, and the same F key again turns a tab's pages (HWV2)

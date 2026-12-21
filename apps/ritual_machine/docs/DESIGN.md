@@ -2263,3 +2263,6 @@ The stick drives the kit value through `qpage_ui_norm` / `qpage_ui_set` (a stepp
 had), the app tells the engine (`joy_flush`: `app_pad_changed`, `app_fx_changed`) and leaving the section ends XY mode. Not checked on
 the board (it was not connected). Shift held: the header's tabs name the sections, each in its colour, the one you are in filled
 (`hdr_shift`, `hdr_tab_sec`); with Mod too, the screen's tabs.
+**Built** (2026-12-21, later): F1..F4's LEDs follow the header's tabs (`app_sections_led_rgb`): the section's hue, bright for what is on show, dim
+else, each key in its section's hue while Shift is held. The Section role (LEDS tab) sets the brightness only (idle 25 %, active 100 %). Checked on
+the host only: the colours as the LED chain shows them were not seen.

@@ -2,6 +2,64 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-23: pies in rounded boxes, and the stick alone picks
+
+- **All the way out picks:** push the joystick to the end of its travel towards an item and it is picked, as its push did. Tilt part way to highlight only;
+  the push still works. After a pick the stick has to come back to the middle before it picks again.
+- **The nearest item is highlighted** (a direction without one no longer does nothing), and a ring in the middle shows where the stick is.
+- **See-through:** each item is in its own rounded box; the screen under the pie stays visible (no more menu background).
+- For developers: `pie_draw` takes the stick's position; `popup_stick`, `popup_point_near`, `pie_nearest` (framework); `JOY_PICK`, `JOY_PICK_MS`
+  (`core/bindings.h`); `joy_pie` / `joy_pie_poll` (`app/app_input.c`). ADR-079. Tests: `tests/ui/test_pie.c`.
+
+## 2026-12-23: the voice limiter, and Para on the SOUND tab
+
+- **The voice limiter:** the machine now keeps the voices that fit. When a sound takes too much of the audio time (a long chord on a heavy sound), it ends
+  the voice that has been released longest (else the oldest) and plays on with fewer; a new key past that takes the place of the oldest. It gives the voices
+  back after a second with room. No more audio tears from too many voices: **Voices** is now the most the sound may use (and 1 stays mono).
+- **Para on the SOUND tab:** a **Para** row after Voices picks the module the voices are summed in front of (Off, or a module that can run once: a filter...),
+  and **Trig** (Legato / Retrig) appears with it. The map's menu and the module's PORTS tab still have the same switch.
+- Serial: `limiter 0|1` (alone: the cap and the voices it ended); the [AUDIO] line has them too.
+- For developers: `Engine::feed_load`, `voice_limit`, `limit_sheds` (framework), `engine_synth_feed_load` (the app's bridge, called from audio_esp32.cpp's render);
+  the SOUND rows moved by two (tests that count rows). ADR-078. Tests: `framework/tests/test_voices.cpp`, `tests/ui/test_lists.c`.
+
+## 2026-12-23: Slew, Math, Func and Range: modulators with an input
+
+- **Four new modules that take a modulation IN** (the first the rack has): **Slew (SL)** a lag with Rise and Fall (0.1 to 10000 ms, Mode Exp or Lin),
+  **Math (MA)** A op B (A+B, A-B, AxB, Min, Max, Mean, |A-B|, A>B), **Func (FU)** (Abs, Neg, 1-x, x^2, x^3, Sqrt, Sign, Rect+, Rect-, Quant, Floor, Wrap;
+  Stp: the divisions of Quant and Floor), **Range (RA)** (In Lo / Hi onto Out Lo / Hi, a curve, Clmp), the catalog's modules of the same names.
+- **How to wire one:** the input is a value other modulators are aimed at. On a modulator's DEST page choose the Slew (Tgt) and its **In** (Prm); a Math has
+  **A** and **B**. Several sources into one input add up, and with none the input is the module's own base value (Math's A and B rows; the others: 0).
+  Then the module's own Tgt / Prm / Dpth send the result on, like an LFO. The depth into an input is 1.0 = the source as it is (up to 2.0). Chains of any
+  length work (Random into Slew into Func into the filter's cutoff); a loop between them is cut by a block of delay.
+- Where the end of a chain runs once (a reverb's Mix), the processors and their sources run once too; a processor that sends nowhere is not built.
+- For developers: `MOD_SLEW / MATH / FUNC / RANGE`, `MP_SL_* / MA_* / FU_* / RA_*`, engine `Slew`, `MathOp`, `Func`, `Range` (synth_modules.*), the mapper's
+  processor pass in rack_graph.cpp; tests `tests/engine/test_mod_processors.cpp`, `tests/ui/test_processors.c`, `framework/tests/test_math_mods.cpp`.
+
+## 2026-12-23: two modulators: Note Follow and Random
+
+- **Note Follow (NF)**: the key's pitch as a modulation, like a filter's key tracking. **Ctr** (C1 to C7, C4 by default) is the key where it is zero,
+  **Span** (1 to 8 octaves) the distance over which **Dpth** is reached; Dpth is in the target's unit and may be negative (closing on high notes).
+  Aimed at a filter's cutoff it is key tracking; at an oscillator's pitch it stretches or squeezes the keyboard (odd scales). It follows a glide.
+  Where its target runs once it follows the newest key.
+- **Random (RN)**: **Mode** Step (a new value Rate times a second, held), Smth (the same with a line from one to the next), Note (a new value on each
+  key, each voice its own) or Nois (a value every sample); **Rate** 0.05 to 30 Hz, **Slew** 0 to 1000 ms (rounds the steps, darkens the noise),
+  **Pol** Bi / Uni, **Dpth**. Every Random has its own sequence. Cost on the board: 3.3 to 5.5 k cycles for 4 voices (an LFO: 7.2 k), Note Follow 0.8 k.
+- Add them like any modulator (the map's + on a module, or the rack's). Manual: appendix B (modules). For developers: `MOD_NOTEFOL`, `MOD_RANDOM`,
+  `MP_NF_*`, `MP_RN_*`; engine `KeyMap` and `Random` (framework/engine/modules/synth_modules.*), `tests/engine/test_mod_sources.cpp`, `tests/ui/test_sources.c`.
+
+## 2026-12-23: play modes: arp, chord, harmonizer, echoes and a scale snap
+
+- **SOUND, under Op: Play** Off / Arp / Chord / Harm / Echo, **Snap** (a note out of the keyboard's scale moves into it: Near / Down / Up) and
+  **SeqIn** (the sequencer's notes too). Saved with the sound. Only the rows of the mode on show appear.
+- **Arp:** Up, Down, Up/Dn, Random, Played, Chords; 1 to 4 octaves; Rate, Gate, Swing; Latch. On the machine's clock, or its own with the
+  transport stopped. **Chord:** one key plays a chord (the 14 of the step entry, a Triad or 7th of the keyboard's scale), with inversions.
+  **Harm:** two notes added, in semitones or steps of the scale. **Echo:** 1 to 8 repeats, each quieter. Manual: chapter 11, Play modes.
+- MIDI OUT carries an arp's and echoes' notes (the raw keys are then not sent). Serial: `play` (SERIAL_COMMANDS.md).
+- Found on the board and fixed: an echo's end cut a key still held on the same pitch.
+- Built and host-tested only: not heard on the board.
+- **For developers**: `NoteFx` (framework/engine/core/note_fx.*), `Engine::set_note_fx`, `play_cfg_t`, `CFGP_PLAY..CFGP_ECHO_DECAY`,
+  `note_fx_of` / `send_note_fx` (engine_synth.cpp). Tests: framework/tests/test_note_fx.cpp, tests/engine/test_play_mode.cpp, tests/ui/test_play.c. ADR-075.
+
 ## 2026-12-21: the joystick on the pads, and Shift names the sections in the header (HWV2)
 
 - **PADS 2, F4: JOY.** Shift + push turns the stick into an XY pad on the **kit's** values: a pad's setting (Level, Pan, Cut ...), an FX

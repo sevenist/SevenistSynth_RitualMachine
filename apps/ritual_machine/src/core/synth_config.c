@@ -9,7 +9,22 @@ static const int glide_ms[] = {0, 25, 50, 100, 200, 400, 800};
 #define SPEAKER_STEPS 20                   // 5 % each
 #define VOLUME_STEPS_PER_UNIT 20           // 0.05 each
 
-static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs", "Limit", "Clock", "Menus"};
+static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs", "Limit", "Clock", "Menus",
+    "Play", "Snap", "SeqIn", "Order", "Oct", "Rate", "Gate", "Swing", "Latch", "Chord", "Inv", "Unit", "Add1", "Add2", "Echoes", "Decay"};
+
+static const char *const play_names[PLAY_MODES] = {"Off", "Arp", "Chord", "Harm", "Echo"};
+static const char *const snap_names[4] = {"Off", "Near", "Down", "Up"};
+static const char *const order_names[6] = {"Up", "Down", "Up/Dn", "Random", "Played", "Chords"};
+static const char *const rate_names[5] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
+static const char *const chord_names[PLAY_CHORDS] = {"Maj", "Min", "Dim", "Aug", "Sus2", "Sus4", "5", "6", "Min6", "7", "Maj7", "Min7", "m7b5", "Dim7", "Triad", "7th"};
+static const char *const inv_names[4] = {"Root", "1st", "2nd", "3rd"};
+static const char *const degree_names[8] = {"Off", "2nd", "3rd", "4th", "5th", "6th", "7th", "8ve"};
+static const uint8_t degree_semis[8] = {0, 2, 4, 5, 7, 9, 11, 12};              // (a step of the scale, in semitones, when no scale is set: C major)
+
+void synth_config_play_init(play_cfg_t *p) {
+    *p = (play_cfg_t){.mode = PLAY_OFF, .snap = 0, .seq = 0, .order = 0, .octaves = 1, .rate = 2, .gate = 70, .swing = 0, .latch = 0, .chord = 0,
+                      .inv = 0, .unit = 0, .add1 = 4, .add2 = 7, .echoes = 3, .decay = 30};
+}
 
 void synth_config_init(synth_config_t *c) {
     c->type = SYNTH_MODULAR;
@@ -25,6 +40,7 @@ void synth_config_init(synth_config_t *c) {
     c->limit_db = SYNTH_LIMIT_DEFAULT_DB;
     c->clock_ext = 0;
     c->menu_list = 0;
+    synth_config_play_init(&c->play);
 #ifdef DEV_SPEAKER_DEFAULT
     c->speaker = DEV_SPEAKER_DEFAULT;      // dev only (platformio.ini): 0 = the speaker starts off while testing with headphones
 #else
@@ -54,6 +70,61 @@ int synth_config_voices(const synth_config_t *c) { return synth_type_is_input(c-
 bool synth_config_is_mono(const synth_config_t *c) { return !synth_type_is_strings(c->type) && !synth_type_is_input(c->type) && c->voices <= 1; }
 int synth_config_speaker_pct(const synth_config_t *c) { return (c->speaker > SPEAKER_STEPS ? SPEAKER_STEPS : c->speaker) * 5; }
 int synth_config_glide_ms(const synth_config_t *c) { return synth_config_is_mono(c) ? glide_ms[c->glide < GLIDE_STEPS ? c->glide : 0] : 0; }
+
+// One step of a play setting: true when it changed. A value stops at its ends.
+static bool step_to(uint8_t *x, int dir, int lo, int hi, int step) {
+    const int v = *x + dir * step;
+    if (v < lo || v > hi) return false;
+    *x = (uint8_t)v;
+    return true;
+}
+static bool step_signed(int8_t *x, int dir, int lo, int hi) {
+    const int v = *x + dir;
+    if (v < lo || v > hi) return false;
+    *x = (int8_t)v;
+    return true;
+}
+static bool play_adjust(play_cfg_t *p, cfg_param_id_t id, int dir) {
+    switch (id) {
+    case CFGP_PLAY:        return step_to(&p->mode, dir, 0, PLAY_MODES - 1, 1);
+    case CFGP_SNAP:        return step_to(&p->snap, dir, 0, 3, 1);
+    case CFGP_PLAY_SEQ:    return step_to(&p->seq, dir, 0, 1, 1);
+    case CFGP_ARP_ORDER:   return step_to(&p->order, dir, 0, 5, 1);
+    case CFGP_ARP_OCT:     return step_to(&p->octaves, dir, 1, 4, 1);
+    case CFGP_PLAY_RATE:   return step_to(&p->rate, dir, 0, 4, 1);
+    case CFGP_PLAY_GATE:   return step_to(&p->gate, dir, 5, 100, 5);
+    case CFGP_ARP_SWING:   return step_to(&p->swing, dir, 0, 75, 5);
+    case CFGP_ARP_LATCH:   return step_to(&p->latch, dir, 0, 1, 1);
+    case CFGP_CHORD:       return step_to(&p->chord, dir, 0, PLAY_CHORDS - 1, 1);
+    case CFGP_CHORD_INV:   return step_to(&p->inv, dir, 0, 3, 1);
+    case CFGP_HARM_UNIT: {                                    // the notes added keep their place in the other unit
+        if (!step_to(&p->unit, dir, 0, 1, 1)) return false;
+        int8_t *a[2] = {&p->add1, &p->add2};
+        for (int k = 0; k < 2; k++) {
+            const int x = *a[k], m = x < 0 ? -x : x;
+            int out = m;
+            if (p->unit) {                                   // semitones -> the nearest step of the scale
+                int best = 0;
+                for (int d = 1; d < 8; d++) if (abs(degree_semis[d] - m) < abs(degree_semis[best] - m)) best = d;
+                out = best;
+            } else out = degree_semis[m & 7];                // steps -> semitones
+            *a[k] = (int8_t)(x < 0 ? -out : out);
+        }
+        return true;
+    }
+    case CFGP_HARM_1:      return step_signed(&p->add1, dir, p->unit ? -7 : -24, p->unit ? 7 : 24);
+    case CFGP_HARM_2:      return step_signed(&p->add2, dir, p->unit ? -7 : -24, p->unit ? 7 : 24);
+    case CFGP_ECHOES:      return step_to(&p->echoes, dir, 1, 8, 1);
+    case CFGP_ECHO_DECAY:  return step_to(&p->decay, dir, 0, 90, 5);
+    default:               return false;
+    }
+}
+
+static void interval_format(const play_cfg_t *p, int v, char *out, size_t n) {
+    if (v == 0) { snprintf(out, n, "Off"); return; }
+    if (p->unit) snprintf(out, n, "%s%s", v < 0 ? "-" : "", degree_names[(v < 0 ? -v : v) & 7]);
+    else snprintf(out, n, "%+d st", v);
+}
 
 cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) {
     int v;
@@ -128,7 +199,7 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
         if (v < 0 || v > 1) return CFG_UNCHANGED;
         c->clock_ext = (uint8_t)v;
         return CFG_LIVE;
-    default: return CFG_UNCHANGED;
+    default: return play_adjust(&c->play, id, dir) ? CFG_LIVE : CFG_UNCHANGED;
     }
 }
 
@@ -147,6 +218,34 @@ void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, 
     case CFGP_LIMIT: if (c->limit_db == 0) snprintf(out, n, "Off"); else snprintf(out, n, "+%d dB", c->limit_db); break;
     case CFGP_CLOCK: snprintf(out, n, "%s", c->clock_ext ? "Ext" : "Int"); break;
     case CFGP_MENUS: snprintf(out, n, "%s", c->menu_list ? "List" : "Pie"); break;
+    case CFGP_PLAY:  snprintf(out, n, "%s", play_names[c->play.mode % PLAY_MODES]); break;
+    case CFGP_SNAP:  snprintf(out, n, "%s", snap_names[c->play.snap & 3]); break;
+    case CFGP_PLAY_SEQ: snprintf(out, n, "%s", c->play.seq ? "On" : "Off"); break;
+    case CFGP_ARP_ORDER: snprintf(out, n, "%s", order_names[c->play.order % 6]); break;
+    case CFGP_ARP_OCT: snprintf(out, n, "%d", c->play.octaves); break;
+    case CFGP_PLAY_RATE: snprintf(out, n, "%s", rate_names[c->play.rate % 5]); break;
+    case CFGP_PLAY_GATE: snprintf(out, n, "%d%%", c->play.gate); break;
+    case CFGP_ARP_SWING: snprintf(out, n, "%d%%", c->play.swing); break;
+    case CFGP_ARP_LATCH: snprintf(out, n, "%s", c->play.latch ? "On" : "Off"); break;
+    case CFGP_CHORD: snprintf(out, n, "%s", chord_names[c->play.chord % PLAY_CHORDS]); break;
+    case CFGP_CHORD_INV: snprintf(out, n, "%s", inv_names[c->play.inv & 3]); break;
+    case CFGP_HARM_UNIT: snprintf(out, n, "%s", c->play.unit ? "In key" : "Semi"); break;
+    case CFGP_HARM_1: interval_format(&c->play, c->play.add1, out, n); break;
+    case CFGP_HARM_2: interval_format(&c->play, c->play.add2, out, n); break;
+    case CFGP_ECHOES: snprintf(out, n, "%d", c->play.echoes); break;
+    case CFGP_ECHO_DECAY: snprintf(out, n, "%d%%", c->play.decay); break;
     default: out[0] = 0;
+    }
+}
+
+const char *synth_config_play_hint(const synth_config_t *c, cfg_param_id_t id) {
+    switch (id) {
+    case CFGP_PLAY:       return c->play.mode == PLAY_ARP ? "held keys one after the other" : c->play.mode == PLAY_CHORD ? "one key plays a chord"
+                                : c->play.mode == PLAY_HARM ? "a key plus notes at intervals" : c->play.mode == PLAY_DELAY ? "each note repeats, quieter" : "keys play their own note";
+    case CFGP_SNAP:       return c->play.snap ? "notes move into the keyboard's scale" : "notes as played";
+    case CFGP_PLAY_SEQ:   return c->play.seq ? "the sequencer's notes too" : "the keys and MIDI only";
+    case CFGP_ARP_LATCH:  return c->play.latch ? "keys stay on until the next chord" : "stops when the keys go";
+    case CFGP_HARM_UNIT:  return c->play.unit ? "steps of the keyboard's scale" : "semitones";
+    default:              return "";
     }
 }

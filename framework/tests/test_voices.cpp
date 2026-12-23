@@ -308,3 +308,78 @@ TEST(copies_beyond_the_voice_count_are_cut) {
     CHECK_EQ(rig.eng.active_voices(), 2);
     CHECK(rig.eng.voice(0).copy + rig.eng.voice(1).copy == 1);
 }
+
+// ADR-078: the voice limiter. The board reports what each render took; the engine keeps fewer voices when it nears the budget.
+namespace {
+void hold(DspRig &rig, int n) { for (int i = 0; i < n; i++) rig.eng.note_on(48 + 2 * i); rig.run(2); }
+void feed(DspRig &rig, int times, uint32_t used) { for (int i = 0; i < times; i++) { rig.eng.feed_load(used, 1000); rig.run(1); } }
+}  // namespace
+
+TEST(the_limiter_does_nothing_while_the_render_has_room) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    hold(rig, 8);
+    CHECK_EQ(rig.eng.active_voices(), 8);
+    feed(rig, 400, 500);
+    CHECK_EQ(rig.eng.active_voices(), 8);
+    CHECK_EQ(rig.eng.voice_limit(), 8);
+    CHECK_EQ(static_cast<int>(rig.eng.limit_sheds()), 0);
+}
+
+TEST(the_limiter_ends_voices_when_the_render_nears_its_budget_and_keeps_the_cap) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    hold(rig, 8);
+    feed(rig, 40, 990);                                                     // 99 % of the budget with 8 voices: it sheds
+    CHECK(rig.eng.active_voices() < 8);
+    CHECK(rig.eng.voice_limit() < 8);
+    CHECK(rig.eng.voice_limit() >= 1);
+    CHECK(static_cast<int>(rig.eng.limit_sheds()) >= 1);
+    const int cap = rig.eng.voice_limit();
+    for (int i = 0; i < 6; i++) rig.eng.note_on(70 + i);                    // new keys steal inside the cap
+    rig.run(2);
+    CHECK(rig.eng.active_voices() <= cap);
+}
+
+TEST(the_limiter_raises_its_cap_again_when_there_is_room_and_never_goes_below_one) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    hold(rig, 8);
+    feed(rig, 400, 2000);                                                   // far over: down to one voice, not zero
+    CHECK_EQ(rig.eng.voice_limit(), 1);
+    CHECK_EQ(rig.eng.active_voices(), 1);
+    for (int i = 0; i < 4; i++) rig.eng.note_on(60 + i);                    // playing at the cap: the load is low now
+    rig.run(2);
+    feed(rig, 4000, 80);                                                    // and then light: it climbs one voice per second or so
+    CHECK(rig.eng.voice_limit() > 1);
+    const int up = rig.eng.voice_limit();
+    feed(rig, 4000, 80);
+    CHECK(rig.eng.voice_limit() >= up);
+}
+
+TEST(the_limiter_leaves_mono_alone_and_starts_over_with_a_new_sound) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    hold(rig, 8);
+    feed(rig, 100, 2000);
+    CHECK(rig.eng.voice_limit() < 8);
+    CHECK(rig.eng.load(g, 4) == Err::Ok);
+    rig.run(2);
+    CHECK_EQ(rig.eng.voice_limit(), 4);
+    CHECK(rig.eng.load(g, 1) == Err::Ok);
+    rig.run(2);
+    feed(rig, 100, 2000);
+    CHECK_EQ(rig.eng.voice_limit(), 1);
+}

@@ -29,7 +29,7 @@ static bool adjust(const ui_ctx_t *c, int dir) {
         default:       k.orient = (unsigned char)((k.orient + dir + SCL_ORIENTS) % SCL_ORIENTS); break;
     }
     keyboard_set(k);
-    return false;
+    return true;                                             // (the play mode's snap and steps read the scale: the audio layer hears it)
 }
 
 static bool scale_on(const ui_ctx_t *c) { (void)c; return keyboard()->scale != 0; }

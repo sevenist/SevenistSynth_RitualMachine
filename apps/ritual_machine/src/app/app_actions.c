@@ -69,7 +69,8 @@ static void note_on(app_t *app, control_id_t ctl, int semitones) {
     if (note < 0 || note > 127 || app->in.held[ctl]) return;
     app->in.held[ctl] = (uint8_t)(note + 1);
     audio_note_on(note);
-    audio_midi_send(MIDI_NOTE_ON, note, 100);                // the keys go out too (ADR-070), on channel 1
+    if (!synth_config_play_makes_notes(&app->rack.cfg)) audio_midi_send(MIDI_NOTE_ON, note, 100);   // the keys go out too (ADR-070), on channel 1
+                                                             // (an arp or an echo sends the notes it makes instead: engine MIDI sink)
     app_seq_note_down(app, ctl, note);
 }
 

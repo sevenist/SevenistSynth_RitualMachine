@@ -66,6 +66,32 @@ static const mpage_def_t ef_pages[] = {
     {"%d FOLLOW",      GRAPH_FX, 4, {MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH}},
     {"%d FOLLOW DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_EF_DEPTH}},
 };
+// note follower: where it is 0 and how far Dpth reaches, then its target; random: its kind, rate, slew, polarity and depth, then its target
+static const mpage_def_t nf_pages[] = {
+    {"%d NOTE FOL",      GRAPH_FX, 3, {MP_NF_CTR, MP_NF_SPAN, MP_NF_DEPTH}},
+    {"%d NOTE FOL DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_NF_DEPTH}},
+};
+static const mpage_def_t rn_pages[] = {
+    {"%d RANDOM",      GRAPH_FX, 5, {MP_RN_MODE, MP_RN_RATE, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH}},
+    {"%d RANDOM DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_RN_DEPTH}},
+};
+static const mpage_def_t sl_pages[] = {
+    {"%d SLEW",      GRAPH_FX, 4, {MP_SL_RISE, MP_SL_FALL, MP_SL_MODE, MP_SL_DEPTH}},
+    {"%d SLEW DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_SL_DEPTH}},
+};
+static const mpage_def_t ma_pages[] = {
+    {"%d MATH",      GRAPH_FX, 4, {MP_MA_OP, MP_MA_A, MP_MA_B, MP_MA_DEPTH}},
+    {"%d MATH DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_MA_DEPTH}},
+};
+static const mpage_def_t fu_pages[] = {
+    {"%d FUNC",      GRAPH_FX, 3, {MP_FU_FN, MP_FU_STEPS, MP_FU_DEPTH}},
+    {"%d FUNC DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_FU_DEPTH}},
+};
+static const mpage_def_t ra_pages[] = {
+    {"%d RANGE",      GRAPH_FX, 4, {MP_RA_INLO, MP_RA_INHI, MP_RA_OUTLO, MP_RA_OUTHI}},
+    {"%d RANGE CRV",  GRAPH_FX, 3, {MP_RA_CURVE, MP_RA_CLAMP, MP_RA_DEPTH}},
+    {"%d RANGE DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_RA_DEPTH}},
+};
 static const mpage_def_t gn_pages[] = {{"%d GAIN", GRAPH_FX, 2, {MP_GN_LVL, MP_GN_GAIN}}};
 static const mpage_def_t lm_pages[] = {{"%d LIMIT", GRAPH_FX, 3, {MP_LM_DRIVE, MP_LM_CEIL, MP_LM_REL}}};
 static const mpage_def_t gl_pages[] = {{"%d GLITCH", GRAPH_FX, 4, {MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX}}};
@@ -100,6 +126,12 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_LIMIT]    = {lm_pages, 1},
     [MOD_GLITCH]   = {gl_pages, 1},
     [MOD_MIXER]    = {mx_pages, 2},
+    [MOD_NOTEFOL]  = {nf_pages, 2},
+    [MOD_RANDOM]   = {rn_pages, 2},
+    [MOD_SLEW]     = {sl_pages, 2},
+    [MOD_MATH]     = {ma_pages, 2},
+    [MOD_FUNC]     = {fu_pages, 2},
+    [MOD_RANGE]    = {ra_pages, 3},
 };
 
 // The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has

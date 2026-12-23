@@ -125,6 +125,11 @@ int64_t engine_synth_sample_zero(int index, uint32_t frame, int dir);
 
 // [AUDIO THREAD] renders `frames` stereo frames of interleaved signed 16-bit samples (any frame count).
 void engine_synth_render(int16_t *stereo, int frames);
+// The voice limiter (ADR-078): the board says what a render took of its budget (any one unit), the engine keeps the voices it can afford.
+// budget 0: the limiter is off. Audio thread, after engine_synth_render. The two others are for the dev report.
+void engine_synth_feed_load(uint32_t used, uint32_t budget);
+int  engine_synth_voice_limit(void);
+unsigned engine_synth_limit_sheds(void);
 
 // Sample library (see core/audio.h). The platform attaches a storage device and the catalog (sample_catalog.h).
 int  engine_synth_sample_count(void);

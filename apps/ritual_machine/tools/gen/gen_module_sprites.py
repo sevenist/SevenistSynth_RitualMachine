@@ -14,7 +14,8 @@ ROWB = (W + 7) // 8      # bytes per row
 MODULES = [("osc", "OC"), ("filter", "FL"), ("sat", "SA"), ("lfo", "LF"), ("mseq", "MS"), ("env", "EN"), ("sampler", "SM"), ("eg", "EG"), ("comb", "RS"),
            ("trem", "TR"), ("eq", "EQ"), ("ring", "RG"), ("phaser", "PH"), ("flanger", "FG"), ("comp", "CP"),
            ("delay", "DL"), ("reverb", "RV"), ("chorus", "CH"), ("spectral", "SP"), ("cab", "CB"), ("ensemble", "ES"),
-           ("vel", "VL"), ("hadamard", "HD"), ("follow", "EF"), ("gain", "GN"), ("glitch", "GL"), ("mixer", "MX"), ("limit", "LM")]
+           ("vel", "VL"), ("hadamard", "HD"), ("follow", "EF"), ("gain", "GN"), ("glitch", "GL"), ("mixer", "MX"), ("limit", "LM"), ("notefol", "NF"), ("random", "RN"),
+           ("slew", "SL"), ("math", "MA"), ("func", "FU"), ("range", "RA")]
 
 # 5x7 glyphs, '#' = pixel on
 GLYPHS = {

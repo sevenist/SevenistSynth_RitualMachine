@@ -16,6 +16,7 @@
 #include "engine/core/graph.h"
 #include "engine/core/heap.h"
 #include "engine/core/module.h"
+#include "engine/core/note_fx.h"
 #include "engine/core/plan.h"
 #include "engine/core/sequencer.h"
 
@@ -42,6 +43,13 @@ public:
     // copies (Poly, 1 .. kMaxCopies): the voices one key starts, VoiceState::copy 0 .. copies - 1 (a module plays each copy its own way:
     // the Strings voice's offsets); they come from the voice pool, so `copies` keys' worth of voices sound for each key. Mono: one voice.
     bool set_voice_mode(VoiceMode mode, bool legato, int glide_ms, int max_voices = 0, int copies = 1);
+    // [AUDIO] the voice limiter (ADR-078): what the last render took of the time it had (cycles or microseconds, both in one unit), called after
+    // each render by the board that measures it. The engine then plays no more voices than the sound's CPU cost leaves room for: it
+    // lowers its own voice cap when the render nears the budget (and ends a voice), and raises it again after a second of headroom.
+    // Without these calls (hosts, tests) it never limits; a budget of 0 switches it off.
+    void feed_load(uint32_t used, uint32_t budget);
+    int voice_limit() const { return limit_.load(std::memory_order_relaxed); }       // [any thread] the cap now (<= the sound's voices)
+    uint32_t limit_sheds() const { return sheds_.load(std::memory_order_relaxed); }  // [any thread] voices ended by the limiter since the start
     bool gc();                                          // [CONTROL] false: not now (the audio thread was swapping plans), try again
     bool switching() const { return pending_.load(std::memory_order_acquire) != nullptr; }   // a loaded plan waits for the audio thread
 
@@ -58,6 +66,9 @@ public:
     void sync_clock(int mbpm, int32_t trim_ppm);
     // [CONTROL] a bend of the voices' pitch, in 1/256 semitone (MIDI pitch bend); a voice that reads its pitch once, at its start, keeps it.
     bool set_bend(int32_t pitch);
+    // [CONTROL] the note stage (note_fx.h): the play mode (arp, chord, harmonizer, echoes) and the scale snap between the notes played and the
+    // voices. Off by default: the notes then go to the voices as before.
+    bool set_note_fx(const NoteFxSetup &s);
     // [INIT] the step sequencer's notes as it plays them (on the audio thread): for MIDI OUT.
     void set_seq_note_sink(void (*fn)(void *ctx, int note, int velocity127, bool on), void *ctx) { sink_ = fn; sink_ctx_ = ctx; }
     uint64_t transport_beat() const { return tr_beat_.load(std::memory_order_relaxed); }    // [any thread] the position, beats Q32
@@ -162,11 +173,15 @@ private:
     void destroy_rec(Rec &r);
     void run(const Plan *pl, int first, int count, int voice, ProcessCtx &ctx);
     int alloc_voice(int note, int copy);
+    int limit_now() const { return lim_ > 0 && lim_ < nvoices_ ? lim_ : nvoices_; }   // [AUDIO] the limiter's cap
     void apply(const Command &c);                       // [AUDIO]
     void take_posted();                                 // [AUDIO] the plan that waits, then the commands
     void set_clock(bool running, int mbpm);             // [AUDIO]
     void do_note_on(int note, int velocity127, bool slide = false);   // slide: a sequencer's note slid into (SeqStep::slide)
     void do_note_off(int note);
+    void fx_note_on(int note, int velocity127, bool from_seq, bool slide);   // [AUDIO] a note played: through the note stage when it is on
+    void fx_note_off(int note, bool from_seq);
+    void fx_events(const NfxEvent *ev, int n);                       // [AUDIO] what the stage brings, to the voices (and MIDI OUT)
     void mono_play(int note, q15 velocity, bool slide = false);   // [AUDIO] start / retrigger / retarget the single voice
     void mono_remove(int note);
     void free_retired();
@@ -181,6 +196,12 @@ private:
     int32_t glide_k_ = 0;                               // q15 fraction of the distance covered per block (0 = jump)
     int voice_cap_ = 0;                                 // audio thread: Poly plays on the first voice_cap_ voices (0: all)
     int copies_ = 1;                                    // audio thread: the voices a key starts (Poly)
+    int lim_ = 0;                                       // audio thread: the limiter's cap (0: not set up for this plan: all voices)
+    int32_t lim_load_ = 0;                              // smoothed load, permille of the budget
+    int lim_cool_ = 0;                                  // buffers to wait after a shed
+    int lim_calm_ = 0;                                  // buffers in a row with room for one more voice
+    std::atomic<int> limit_{0};
+    std::atomic<uint32_t> sheds_{0};
     uint8_t stack_[kMonoStack] = {};                    // held keys, last on top (Mono)
     int stack_n_ = 0;
     Rec rec_[kMaxRecs] = {};
@@ -206,6 +227,7 @@ private:
     int32_t click_env_ = 0;                             // ... with a fast decay (q15)
     std::atomic<uint64_t> tr_beat_{0};
     std::atomic<bool> tr_run_{false};
+    NoteFx nfx_;                                        // audio thread: the note stage
     Sequencer seq_;                                     // audio thread
     std::atomic<int> seq_step_{-1};
     std::atomic<uint32_t> seq_nodes_{0};

@@ -58,6 +58,9 @@ typedef enum {
     MOD_GLITCH,                                                                               // FX, always shared: Repeat / Reverse / Stop while Act is on (2026-11-29)
     MOD_MIXER,                                                                                // four audio inputs, a level and a pan each (ADR-054)
     MOD_LIMIT,                                                                                // FX, cheap: drive, then peaks held under a ceiling (2026-12-08)
+    MOD_NOTEFOL,                                                                              // a modulator: the key's pitch (key tracking, stretched scales; 2026-12-23)
+    MOD_RANDOM,                                                                               // a modulator: stepped / smooth / per-note random and noise (2026-12-23)
+    MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE,                                                  // modulators with a signal IN: other modulators are aimed at their In / A / B (2026-12-23)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -75,6 +78,19 @@ enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S
 enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX, MP_SA_OUT, MP_SA_BITS, MP_SA_RATE };   // Drv / Out in dB; Bits 16 and Rate 48 kHz: off
 enum { MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH };
 enum { MP_VL_DEPTH };
+// NF (note follower): the key's pitch as a modulation: 0 at Ctr (C1 .. C7), the Dpth (in the target's unit) reached Span octaves above it,
+// the same below it with the other sign. Dpth < 0: closing on high notes. Per voice, or the newest key where its target runs once.
+enum { MP_NF_CTR, MP_NF_SPAN, MP_NF_DEPTH };
+// RN (random): Mode Step / Smooth / Note / Noise, Rate (Step and Smooth), Slew (ms, rounds the steps or darkens the noise), Pol Bi / Uni.
+enum { MP_RN_MODE, MP_RN_RATE, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH };
+// SL / MA / FU / RA: modulators that take a modulation IN. Their inputs are values you aim other modulators at (the target's Prm: SL / FU / RA "In",
+// MA "A" and "B"); the cables into one add up, and with none the input is the base value (MA's A and B; the others have none: 0). Their own
+// Tgt / Prm / Dpth send the result on. SL: Rise / Fall in ms (Mode Exp: the time to 99 %, Lin: the time a whole 1.0 takes); MA: Op, A, B;
+// FU: Fn, Stp (the divisions of Quant / Floor); RA: In Lo..Hi onto Out Lo..Hi, Crv (%), Clmp.
+enum { MP_SL_RISE, MP_SL_FALL, MP_SL_MODE, MP_SL_DEPTH };
+enum { MP_MA_OP, MP_MA_A, MP_MA_B, MP_MA_DEPTH };
+enum { MP_FU_FN, MP_FU_STEPS, MP_FU_DEPTH };
+enum { MP_RA_INLO, MP_RA_INHI, MP_RA_OUTLO, MP_RA_OUTHI, MP_RA_CURVE, MP_RA_CLAMP, MP_RA_DEPTH };
 enum { MP_EN_A, MP_EN_D, MP_EN_S, MP_EN_DEPTH, MP_EN_R, MP_EN_HOLD, MP_EN_START, MP_EN_ACV, MP_EN_DCV, MP_EN_RCV };
 // EG (four-point envelope): point i (0..3) = v[3 i] time ms (0 = unused), v[3 i + 1] level %, v[3 i + 2] curve %; then:
 enum { MP_EG_SUS = 12, MP_EG_REL, MP_EG_RCV, MP_EG_ONE, MP_EG_DEPTH };

@@ -35,6 +35,12 @@ typedef enum {
     CFGP_LIMIT,                                                                                            // MACHINE tab: the output limiter's drive
     CFGP_CLOCK,                                                                                            // MACHINE tab: the tempo from the machine or from MIDI IN
     CFGP_MENUS,                                                                                            // MACHINE tab: the action menus as pies or as lists
+    // The play mode (ADR-075): how the notes played reach the voices. Their rows are the SOUND screen's last part (scr_sound.c).
+    CFGP_PLAY, CFGP_SNAP, CFGP_PLAY_SEQ,                                                                   // mode, scale snap, the step sequencer's notes through it too
+    CFGP_ARP_ORDER, CFGP_ARP_OCT, CFGP_PLAY_RATE, CFGP_PLAY_GATE, CFGP_ARP_SWING, CFGP_ARP_LATCH,          // Arp (Rate and Gate: the echoes' too)
+    CFGP_CHORD, CFGP_CHORD_INV,                                                                            // Chord
+    CFGP_HARM_UNIT, CFGP_HARM_1, CFGP_HARM_2,                                                              // Harm
+    CFGP_ECHOES, CFGP_ECHO_DECAY,                                                                          // Delay
     CFGP_GENERAL_COUNT,
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
@@ -43,6 +49,27 @@ typedef enum {
 // start with the first key and keep running while keys are added; RETRIG = they restart their attack on every new key. (VOICE, every
 // voice through the old AMP's envelope before the shared part, went with the AMP: ADR-054. A Gain + an envelope before it does that.)
 typedef enum { PARA_ENV_LEGATO, PARA_ENV_RETRIG, PARA_ENV_COUNT } para_env_t;
+
+// The play mode (ADR-075; engine/core/note_fx.h): between the notes played and the voices. Saved with the sound.
+typedef enum { PLAY_OFF, PLAY_ARP, PLAY_CHORD, PLAY_HARM, PLAY_DELAY, PLAY_MODES } play_mode_t;     // = the engine's NfxMode
+#define PLAY_CHORDS 16          // the step entry's 14 chords, then a triad and a seventh of the keyboard's scale
+typedef struct {
+    uint8_t mode;        // play_mode_t
+    uint8_t snap;        // 0 Off, 1 Near, 2 Down, 3 Up: a note out of the keyboard's scale moves into it (SETUP > KEYBOARD)
+    uint8_t seq;         // 1: the step sequencer's notes go through the mode too
+    uint8_t order;       // Arp: Up, Down, Up / Down, Random, As played, Chords (engine NfxPattern)
+    uint8_t octaves;     // Arp: 1..4
+    uint8_t rate;        // Arp, Delay: SeqRate, 0..4
+    uint8_t gate;        // Arp, Delay: a note's length in % of its step, 5..100
+    uint8_t swing;       // Arp: 0..75 %
+    uint8_t latch;       // Arp
+    uint8_t chord;       // Chord: 0 .. PLAY_CHORDS - 1
+    uint8_t inv;         // Chord: 0..3
+    uint8_t unit;        // Harm: 0 = semitones, 1 = steps of the keyboard's scale
+    int8_t  add1, add2;  // Harm: the two notes added (0 = none), -24..24 semitones or -7..7 steps
+    uint8_t echoes;      // Delay: 1..8
+    uint8_t decay;       // Delay: % of the velocity lost at each echo, 0..90
+} play_cfg_t;
 
 typedef struct {
     uint8_t type;        // synth_type_t
@@ -60,6 +87,7 @@ typedef struct {
                          // SYNTH_LIMIT_MAX_DB). The line out was ~18 dB under other synths, 6 of them the voices' headroom (2026-12-07)
     uint8_t clock_ext;   // the clock (ADR-070): 0 = the machine's own, 1 = the one received on MIDI IN (Start and Stop followed)
     uint8_t menu_list;   // the action menus (ADR-071): 0 = pies, 1 = lists
+    play_cfg_t play;     // the play mode (ADR-075): a sound's, kept in its preset
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;
 
@@ -67,6 +95,10 @@ typedef struct {
 typedef enum { CFG_UNCHANGED, CFG_LIVE, CFG_REBUILD } cfg_effect_t;
 
 void synth_config_init(synth_config_t *c);
+void synth_config_play_init(play_cfg_t *p);
+// The mode makes notes of its own on the machine's clock (Arp, Delay): MIDI OUT then carries those, not the keys.
+static inline bool synth_config_play_makes_notes(const synth_config_t *c) { return c->play.mode == PLAY_ARP || c->play.mode == PLAY_DELAY; }
+const char *synth_config_play_hint(const synth_config_t *c, cfg_param_id_t id);   // a line about the row, for the info box
 // The machine's settings (volume, output, speaker, knob mode, LEDs, limiter) copied into c: a sound replaced as a whole keeps them.
 void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from);
 

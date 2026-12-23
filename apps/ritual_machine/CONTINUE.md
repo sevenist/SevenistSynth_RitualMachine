@@ -51,6 +51,63 @@ Finished items are not kept here: CHANGELOG.md and `git log -p apps/ritual_machi
 - The rack map half-hides OUT behind its bottom strip in some positions; the KEYS and MODIFIERS tabs' hint runs into the right
   column; the map's cog covers a module's title when zoomed in. At `-Height 160`, `test_legend.c:57` fails (16 checks).
 
+### Chosen on 2026-12-23 (a review of what the machine lacks; the user picked, no design round yet unless said)
+
+Modules, in the user's words where they gave them:
+- [x] **Arpeggiator / note FX** (arp, chord mode, harmonizer, echoes, scale snap): built 2026-12-23 as an engine note stage, a **play
+  mode** on SOUND (ADR-075), host-tested (library 268, engine 223, UI 506 tests green), flashed 2026-12-23 (RAM 49.2 %, flash 28.7 %).
+  **Probed on the board over serial** (`play ...`, `on`, with `ENGINE_PROFILE`): Arp with 3 keys sounds 1-2 voices, not 3; Chord 0 / 14 /
+  15 make 3 / 3 / 4 voices; Harm with two added notes 3; Latch keeps the arp after the keys go up and `play off` stops it; the stage
+  idle costs nothing measurable (render 541 us against 535 us); no DMA underruns. Found and fixed on the board: an echo's note-off cut a
+  key still held on the same pitch (it now leaves it). Arp at 4 octaves, 1/32 and a long release stacks 4 voices (render 1.16 ms of
+  1.45 ms, the worst block 1.9 ms): the voices' cost, not the stage's.
+  **Not heard**: the arp's first note against a running clock, Chords at 4 octaves, Echo's tails, Chord on a
+  mono sound (last note only), MIDI OUT with Arp / Echo (the keys are not sent then), the snap with a scale set on SETUP > KEYBOARD,
+  SeqIn with the synth sequencer. Ideas left: play modes
+  on the pads' chromatic keys, the rows on the GENERAL quick-page list, an arp "Sync" start on the grid.
+  **MIDI OUT with Arp / Echo to test later** (no MIDI device at hand, 2026-12-23): the generated notes reach the output, the raw keys do not.
+  **Serial on Linux**: the native port answers only with DTR held high; `framework/tools/board_serial.py` lowers it after opening, so
+  `serial_test.py` hears nothing there (to fix); the CH343 upload port was ttyACM0 and the native one ttyACM1 this time (they swap).
+- [x] **Chord mode on the keys** (high priority): done with the above (Play = Chord).
+- [x] **Random / Sample & Hold modulator** (Step, Smooth, Note, Noise; Slew, Pol): built 2026-12-23 as the rack module RN (engine `Random`), host-tested,
+  probed on the board (cost 3.3 to 5.5 k cycles for 4 voices). **Not heard.** Not done: a tempo sync for Rate, a Hold / retrigger input.
+- [x] **Slew, Math, Func, Range in the rack**: built 2026-12-23 (ADR-077), host-tested, firmware builds, **not flashed, not heard**. The input is a value other
+  modulators are aimed at (Prm In / A / B), no new cable kind. Not done: a cost row each
+  (module_costs.py has the four sounds); a Hold / Sample input (Math A>B makes a gate, nothing samples yet).
+- [ ] **Pitch quantizer** (snap a pitch CV to a scale and root). **Compressor sidechain input** ("necessary too": keyed by a pad bus or
+  the Input). **Transient shaper** ("a good dynamic tool"). **Live looper** (record / overdub the master or a bus on the clock).
+- [x] **Note follower modulator** (replaces the pitch tracker idea): built 2026-12-23 as the rack module NF (engine `KeyMap`): Ctr, Span, Dpth
+  (negative = closing on high notes), host-tested, on the board (0.8 k cycles for 4 voices). **Not heard.** Not done: a curve for odd scales
+  beyond what a pitch target's stretch gives; the cost table (rack_costs_table.h) has no KeyMap / Random rows yet (tools/board/module_costs.py: run it).
+- [ ] **Comparator / audio-to-gate**: the user asks whether the system is ready (answer 2026-12-23: the Follower's shape fits it, see
+  below). **Scope module** (a live view of a cable or the master): "cool and very useful". Not chosen: pitch tracker as first
+  described, wavetable oscillator (new oscillators only after a careful pick of the most versatile unique ones), stereo imager,
+  clock tools and logic (not for now).
+
+Features:
+- [ ] **Trig conditions** beyond "1 of N" (Fill / not Fill, first pass, previous step played, A:B): validated. **Nudge** (micro-timing)
+  on the synth sequencer and on the pads' sequencer: validated. **Polymeter** (a length or rate per lane / pad): validated.
+- [ ] **Note repeat on pads**, **latch and sustain** (keys, CC 64), **chord mode on the keys** (one key plays a chord): "ok", the chord
+  mode is **high priority**. **Velocity layers on a pad**; round-robin: to talk through with the user (what they imagine).
+- [ ] **Long recordings**: feasibility checked 2026-12-23, see the section below.
+- [ ] To consider: pattern randomize / euclid-fill for the pad lanes. To watch: redo and a longer undo (only if the workflow asks).
+- [ ] **Later (notes only):** MIDI aftertouch, bend range and program change in; MIDI CC and program change out.
+- [ ] **Out for now:** parameter locks and motion recording (the motion sequencer needs more features and parameters first: the user
+  wants it to grow, perhaps reachable from the sequencer), unison for Modular / FM, preset morph and A/B.
+
+Checked 2026-12-23 (code, not measured):
+- **Long recordings.** Memory is not the limit: the tap's ring is 16 384 frames (0.37 s), written to the card by chunks of 8 KB
+  (`capture_job.cpp`, 41 KB of PSRAM in all). The 5 minutes is a constant (`CAPTURE_MAX_S` in `app_capture.c`; `kMaxSeconds` in
+  `import_job.cpp`; the song's "over 5 minutes" check), the file's frame count is a u32 and a recording is ~5.3 MB a minute (an hour
+  ~318 MB, FAT32 file limit 4 GB). Unknown: (a) the card's stalls over minutes (the ring tolerates 0.37 s; tested on 6 s takes only,
+  0 frames lost; the simulator's card stalls 12 ms) and the ring cannot grow, since the synth section has only ~47 KB of PSRAM free;
+  (b) what the sample's tools (Edit, 32 versions each a full copy, WSOLA / Tonal stretch, Clean up) do with a file of many minutes.
+  Next step: a 10-minute take on the board (`tools/board/capture_test.py`) watching `dropped()`, and an Edit job on it.
+- **Comparator.** The rack's modulators send to values; the Follower is the one that takes audio cables in. A Comparator built the
+  same way (audio in, a 0 / 1 out to a value such as the Glitch's Act, a Gain, a macro) fits. Not ready: firing a pad or retriggering
+  an envelope from it (the Pads module takes hits from its sequencer and keys only; envelopes take the note's gate); that needs a
+  trigger input on those. The module limit is 24.
+
 ### Wanted, not started
 
 - [ ] Notes entered into the sequencers to fill their steps and note pools.
@@ -144,3 +201,9 @@ The user decides and I record the reasoning and move on, without re-litigating:
 - Rebuilding keeps held notes (state by node id), but removing the module a note uses silences it. Mapper limits: no modulation of
   resonance or of other modulators; MS has no sound.
 - `samples/` holds the generated demo files (`framework/tools/make_demo_samples.py`); `lib/minimp3` is not versioned like the other libs.
+
+## 2026-12-23: voice limiter, Para row, processors' cost (flashed; the board runs the plain build)
+- Voice limiter (ADR-078): probed. Off: 387 DMA underruns a second on `patch startup` x 8 voices; on: 0, cap 2. NOT heard by ear (a shed voice is cut, a click on a held note: listen).
+- Para row + Trig on the SOUND tab: host-tested only, not looked at on the screen.
+- Processors' cost per block (4 voices): Slew ~7400 (as an LFO; the loop is not cheaper), Math 1220, Func 2100 .. 2350, Range bent 2370 (was 13100 before fast exp2/log2). rack_costs_table.h still lacks them (the Studio does not link: synth_ui_joy_get).
+- A boot loop (RTC watchdog, the app never started) happened once after a profile flash and ended with a plain reflash: cause unknown. `pput` of a NEW preset name says NOT loaded (an existing name loads, with its OLD content?): not looked at.

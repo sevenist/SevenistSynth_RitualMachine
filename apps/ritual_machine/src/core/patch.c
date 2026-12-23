@@ -83,6 +83,13 @@ int patch_to_text(const rack_t *rack, const synth_params_t *params, const synth_
     add(buf, cap, &n, "# Ritual Machine %s\npatch 3\n", state ? "working state (synth.cfg): the sound as it was left, saved by itself" : "preset");
     if (state) add(buf, cap, &n, "from %d %s\n", edited ? 1 : 0, preset ? preset : "");
     add(buf, cap, &n, "type %d voices %d strvoices %d glide %d legato %d fmpatch %d\n", c->type, c->voices, c->str_voices, c->glide, c->legato, c->fm_patch);
+    play_cfg_t play_default;
+    synth_config_play_init(&play_default);
+    if (memcmp(&play_default, &c->play, sizeof play_default) != 0) {   // the play mode (ADR-075); a sound with the default one has no line
+        const play_cfg_t *pl = &c->play;
+        add(buf, cap, &n, "play %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", pl->mode, pl->snap, pl->seq, pl->order, pl->octaves, pl->rate, pl->gate, pl->swing,
+            pl->latch, pl->chord, pl->inv, pl->unit, pl->add1, pl->add2, pl->echoes, pl->decay);
+    }
     {
         const str_params_t *st = &params->str;
         const float par[7] = {(float)params->wave, params->pulse_width, params->volume, (float)params->filter_type, params->cutoff_hz, params->resonance,
@@ -302,6 +309,19 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
         r.cfg.fm_patch = (uint8_t)clampi_(f, 0, DX7_INIT);
         break;
     }
+    EACH_LINE(line, txt) {                                    // the play mode (ADR-075): each value brought into its range
+        int v[16];
+        if (!word(line, "play") || sscanf(line, "play %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7],
+                                          &v[8], &v[9], &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]) != 16) continue;
+        play_cfg_t *pl = &r.cfg.play;
+        pl->mode = (uint8_t)clampi_(v[0], 0, PLAY_MODES - 1); pl->snap = (uint8_t)clampi_(v[1], 0, 3); pl->seq = v[2] ? 1 : 0;
+        pl->order = (uint8_t)clampi_(v[3], 0, 5); pl->octaves = (uint8_t)clampi_(v[4], 1, 4); pl->rate = (uint8_t)clampi_(v[5], 0, 4);
+        pl->gate = (uint8_t)clampi_(v[6], 5, 100); pl->swing = (uint8_t)clampi_(v[7], 0, 75); pl->latch = v[8] ? 1 : 0;
+        pl->chord = (uint8_t)clampi_(v[9], 0, PLAY_CHORDS - 1); pl->inv = (uint8_t)clampi_(v[10], 0, 3); pl->unit = v[11] ? 1 : 0;
+        pl->add1 = (int8_t)clampi_(v[12], pl->unit ? -7 : -24, pl->unit ? 7 : 24); pl->add2 = (int8_t)clampi_(v[13], pl->unit ? -7 : -24, pl->unit ? 7 : 24);
+        pl->echoes = (uint8_t)clampi_(v[14], 1, 8); pl->decay = (uint8_t)clampi_(v[15], 0, 90);
+        break;
+    }
     dx7_load_factory(&r.cfg.fm, r.cfg.fm_patch);              // (the FM lines below replace it)
     // The modules are put back as in a modular rack, whatever the type: an FM or Strings sound keeps the branches it does not play
     // (they come back with the Modular type), and the row rules are the modular ones.
@@ -494,6 +514,8 @@ uint32_t patch_hash(const rack_t *rack, const synth_params_t *params, const synt
     uint32_t h = 2166136261u;
     const synth_config_t *c = &rack->cfg;
     H(c->type); H(c->voices); H(c->str_voices); H(c->glide); H(c->legato); H(c->fm_patch);
+    H(c->play.mode); H(c->play.snap); H(c->play.seq); H(c->play.order); H(c->play.octaves); H(c->play.rate); H(c->play.gate); H(c->play.swing);
+    H(c->play.latch); H(c->play.chord); H(c->play.inv); H(c->play.unit); H(c->play.add1); H(c->play.add2); H(c->play.echoes); H(c->play.decay);
     H(params->wave); H(params->pulse_width); H(params->volume); H(params->filter_type); H(params->cutoff_hz); H(params->resonance);
     H(params->filter_env_amt); H(params->amp_env); H(params->filter_env); H(params->str);
     H(params->in.jack); H(params->in.chan); H(params->in.rec); H(params->in.gain); H(params->in.level);   // (by field: the struct has a hole)

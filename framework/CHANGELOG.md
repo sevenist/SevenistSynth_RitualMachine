@@ -2,6 +2,35 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-23: see-through pies
+
+- **`ui/popup`:** a pie's options are rounded boxes drawn over the screen (the area is no longer cleared) round a ring with a dot at the joystick's
+  position. `pie_draw` takes that position; `popup_stick`, `popup_point_near`, `pie_nearest`.
+
+## 2026-12-23: the voice limiter
+
+- **`Engine::feed_load(used, budget)`**, `voice_limit()`, `limit_sheds()`: the board reports each render's time and the engine plays no more voices than fit (ends the
+  released-longest, else oldest voice over 88 % smoothed load; one more voice back after about a second under 70 % predicted). The allocator counts the voices
+  playing against the cap and steals. Never active unless fed (hosts, tests); budget 0 switches it off. Tests: `framework/tests/test_voices.cpp`.
+
+## 2026-12-23: Slew, Math, Func and Range
+
+- **`Slew`, `MathOp`, `Func`, `Range`** (`T_SLEW_V / _G` ... `T_RANGE_V / _G`, synth_modules.h): the modular catalog's math modules as engine nodes. Their
+  inputs are parameters with a base value (Q12) that cables add to (a cable's range is 2.0), so several sources sum; the output is a +-1 control signal,
+  fast when a wired input is. Tests: `framework/tests/test_math_mods.cpp`.
+
+## 2026-12-23: KeyMap and Random
+
+- **`KeyMap`** (`T_KEYMAP_V / _G`, synth_modules.h): a pitch CV in, `(key - centre) / span` out, -1 to +1; the note follower's engine module.
+- **`Random`** (`T_RANDOM_V / _G`): Step, Smooth, Note (a new value on each gate edge) and Noise, with a Slew and a unipolar option; each instance seeds
+  its own sequence. Tests: `framework/tests/test_sources.cpp`.
+
+## 2026-12-23: the note stage
+
+- **`engine/core/note_fx.h`**: `NoteFx`, between the notes played and the voices: an arpeggiator (six orders, octaves, rate, gate, swing, latch),
+  chords, a harmonizer, echoes and a scale snap. `Engine::set_note_fx` (`Cmd::NoteFxSetup`); off, notes go to the voices as before. The sequencer's
+  notes go through it when `NoteFxSetup::seq` is set. `SeqEvent` consumers: the MIDI sink hears the sequencer's and the stage's own-clock notes.
+
 ## 2026-12-20: colour in popups
 
 - **`ui/gui.h`**: `gui_style_t.ink(g, GUI_INK_*)`, an optional hook that colours what popups and pies draw (NULL: one colour, as before).

@@ -26,6 +26,9 @@
 #include "engine/modules/synth_modules.h"
 #include "platform/engine/rack_graph.h"
 #include "platform/engine/sample_catalog.h"
+extern "C" {
+#include "core/keyboard.h"
+}
 
 using namespace sc;
 
@@ -74,6 +77,8 @@ struct Synth {
     uint64_t pads_flip = 0;                   // ... and the hand's turns of the song's mutes the pads player has
     int pseq_run = 0;
     bool click = false;                       // the metronome (the transport's click)
+    NoteFxSetup last_nfx;                     // the note stage as the engine has it (nfx_sent: it was sent once since the graph was loaded)
+    bool nfx_sent = false;
     int last_nv = 0, last_glide = 0, last_legato = 0;      // voice count / note handling of the loaded graph (a different count is a rebuild)
     bool last_mono = false;
     int last_copies = 1;
@@ -137,6 +142,31 @@ bool same_structure(const GraphDesc &a, const GraphDesc &b) {
             x.dst_kind != y.dst_kind || x.delayed != y.delayed) return false;
     }
     return true;
+}
+
+// The play mode of the sound and the keyboard's scale as the engine's note stage takes them (ADR-075). The Input type plays no notes.
+NoteFxSetup note_fx_of(const rack_t &rack) {
+    NoteFxSetup n;
+    if (synth_type_is_input(rack.cfg.type)) return n;
+    const play_cfg_t &p = rack.cfg.play;
+    const scl_keys_t *k = keyboard();
+    n.mode = p.mode; n.seq = p.seq; n.snap = p.snap;
+    n.root = k->root;
+    n.scale = k->scale ? scl_scale(k->scale)->notes : 0xFFF;
+    n.rate = p.rate; n.gate = p.gate;
+    n.pattern = p.order; n.octaves = p.octaves; n.swing = p.swing; n.latch = p.latch;
+    n.chord = p.chord; n.inversion = p.inv;
+    n.h1 = p.add1; n.h2 = p.add2; n.h_key = p.unit;
+    n.repeats = p.echoes; n.decay = p.decay;
+    return n;
+}
+
+// Sent when it differs from what the engine has (cheap enough to look at on every set_params).
+void send_note_fx(const rack_t &rack) {
+    Synth &s = s_synth;
+    const NoteFxSetup n = note_fx_of(rack);
+    if (s.nfx_sent && std::memcmp(&n, &s.last_nfx, sizeof n) == 0) return;
+    if (s.eng.set_note_fx(n)) { s.last_nfx = n; s.nfx_sent = true; }
 }
 
 // Note handling of the synth type: Mono (one voice, last-note priority, legato, glide) or Poly. Posted like a note; cheap enough to resend.
@@ -467,6 +497,8 @@ void build(const rack_t *rack, const synth_params_t *params, bool patch) {
     s.gc_due = true;
     s.last_nv = nv;
     send_voice_mode(*rack);
+    s.nfx_sent = false;                                      // (a new graph: the stage is told again)
+    send_note_fx(*rack);
     send_blob(*s.cur);
     *s.last = *s.cur;
     s.have_last = true;
@@ -510,6 +542,7 @@ void engine_synth_set_params(const rack_t *rack, const synth_params_t *params) {
     if (s.cur->str && std::memcmp(&s.cur->pans, &s.last->pans, sizeof(VoicePans)) != 0) s.eng.set_blob(RN_VOICE_OUT, &s.cur->pans, sizeof(VoicePans));
     if (synth_config_is_mono(&rack->cfg) != s.last_mono || synth_config_glide_ms(&rack->cfg) != s.last_glide ||
         (s.last_mono && (rack->cfg.legato ? 1 : 0) != s.last_legato) || (s.cur->str ? s.cur->copies.n : 1) != s.last_copies) send_voice_mode(*rack);
+    send_note_fx(*rack);
     for (int i = 0; i < s.cur->ms_count; i++)
         if (std::memcmp(&s.cur->ms_blob[i], &s.last->ms_blob[i], sizeof(MotionBlob)) != 0) s.eng.set_blob(s.cur->ms_node[i], &s.cur->ms_blob[i], sizeof(MotionBlob));
     for (int k = 0; k < s.cur->conv_count; k++)                         // (same graph: the same Convolver nodes in the same order)
@@ -785,6 +818,7 @@ void engine_synth_pads_build(const pads_t *pads, const rack_t *rack) {
     s.gc_due = true;
     s.pads_mode = true;
     s.pads_flip = ~0ull;                                    // (the next engine_synth_pads_flip sends them)
+    if (s.eng.set_note_fx(NoteFxSetup{})) { s.last_nfx = NoteFxSetup{}; s.nfx_sent = true; }   // (the pads play no notes: the stage is off, what it holds let go)
     s.have_last = false;                                    // the synth's graph is gone: the next set_params is a build
     s.last_nv = 1;
     for (int k = 0; k < s.cur->conv_count; k++) send_conv(*s.cur, k);
@@ -1080,6 +1114,9 @@ void engine_synth_render(int16_t *stereo, int frames) {
     s_synth.host.render(stereo, frames);
     if (ready()) midi_after(frames);
 }
+void engine_synth_feed_load(uint32_t used, uint32_t budget) { if (ready()) s_synth.host.engine.feed_load(used, budget); }
+int engine_synth_voice_limit(void) { return ready() ? s_synth.host.engine.voice_limit() : 0; }
+unsigned engine_synth_limit_sheds(void) { return ready() ? s_synth.host.engine.limit_sheds() : 0; }
 void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }
 int engine_synth_input_peak(void) { return sc::audio_in_peak(); }
 

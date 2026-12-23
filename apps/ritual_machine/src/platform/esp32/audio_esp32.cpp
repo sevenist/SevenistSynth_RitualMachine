@@ -88,6 +88,8 @@ void midi_dev_in(int frames) {
 }
 #endif
 
+std::atomic<bool> g_limiter_on{true};                        // dev: `limiter 0` switches the voice limiter off
+
 // What the board's audio task calls for every buffer.
 void render(int16_t *buf, int frames) {
     uint8_t midi[32];                                        // what came in since the last block (ADR-070)
@@ -98,6 +100,7 @@ void render(int16_t *buf, int frames) {
 #ifdef DEV_SERIAL_CMD
     midi_dev_in(frames);
 #endif
+    const uint32_t t0 = ESP.getCycleCount();
 #ifdef DEV_PERF_STREAM
     perf_render_begin();
     engine_synth_render(buf, frames);
@@ -105,6 +108,11 @@ void render(int16_t *buf, int frames) {
 #else
     engine_synth_render(buf, frames);
 #endif
+    {   // the voice limiter (ADR-078): what this render took of the time the buffer plays
+        static uint32_t budget = 0;
+        if (!budget) budget = static_cast<uint32_t>(static_cast<uint64_t>(ESP.getCpuFreqMHz()) * 1000000u * static_cast<uint32_t>(frames) / static_cast<uint32_t>(engine_synth_sample_rate()));
+        engine_synth_feed_load(ESP.getCycleCount() - t0, g_limiter_on.load(std::memory_order_relaxed) ? budget : 0);
+    }
 #ifdef DEV_SERIAL_CMD
     capture(buf, frames);
 #endif
@@ -117,7 +125,7 @@ void report(const audio_out_stats_t *s) {
         {
             Serial.printf("[AUDIO] render avg %u us, worst %u us, budget %u us per %d frames, %u blocks over budget of %u, graph builds %u (last: %s)\n", (unsigned)s->avg_us,
                           (unsigned)s->worst_us, (unsigned)s->budget_us, (int)s->frames, (unsigned)s->late, (unsigned)s->blocks, engine_synth_build_count(), engine_synth_build_reason());
-            Serial.printf("[AUDIO] DMA underruns %u in the last second\n", (unsigned)s->underruns);
+            Serial.printf("[AUDIO] DMA underruns %u in the last second, voice limit %d, voices ended by it %u\n", (unsigned)s->underruns, engine_synth_voice_limit(), engine_synth_limit_sheds());
 #if defined(ENGINE_PROFILE) && !defined(DEV_PERF_STREAM)     // (the perf stream takes the profile itself: both would get half of it)
             {   // CPU cycles per rendered block, per module type; the block budget is cpu_hz * block / sample_rate
                 struct Row { const char *name; uint32_t cyc, calls; };
@@ -248,6 +256,7 @@ extern "C" void audio_dev_midi_in(const uint8_t *b, int n) {
     memcpy(g_midi_in, b, n);
     g_midi_in_n.store(n, std::memory_order_release);
 }
+extern "C" void audio_dev_limiter(int on) { g_limiter_on.store(on != 0); }
 extern "C" void audio_dev_midi_clock(int bpm) { g_midi_clock_bpm.store(bpm < 0 ? 0 : bpm > 400 ? 400 : bpm); }
 extern "C" void audio_dev_midi_report(void) {
     const uint32_t outs = g_midi_outs.load(std::memory_order_acquire);

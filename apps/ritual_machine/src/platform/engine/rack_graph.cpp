@@ -115,6 +115,11 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_GLITCH:  out = DepthTarget{GLT_ACT, 100.0}; return param == 0;
         case MOD_LIMIT:   out = DepthTarget{LIM_DRIVE, static_cast<double>(kLimiterModDb)}; return param == 0;   // Drv: dB (a full cable 24 dB)
         case MOD_MIXER:   out = DepthTarget{param, 100.0}; return param >= 0 && param < MX_INPUTS;   // an input's level (Mix4 lvl1..4)
+        // The processors' inputs (a value: its base plus the cables): a full cable is 2.0 (the node's convention), so a Dpth of 1 passes the source
+        case MOD_SLEW:    out = DepthTarget{SLW_IN, 2.0}; return param == 0;
+        case MOD_MATH:    out = DepthTarget{param == 0 ? static_cast<int>(MTH_A) : static_cast<int>(MTH_B), 2.0}; return param == 0 || param == 1;
+        case MOD_FUNC:    out = DepthTarget{FNC_IN, 2.0}; return param == 0;
+        case MOD_RANGE:   out = DepthTarget{RNG_IN, 2.0}; return param == 0;
         default:          return false;
     }
 }
@@ -864,6 +869,67 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         return nt;
     };
 
+    // ---- the processors (Slew, Math, Func, Range): modulators with an input (the others aim at it: a value that adds the cables up). A processor
+    //      runs once when a target of it does (a chain of them, to the end), else per voice; one with nothing to send to is not built (and nothing
+    //      may be aimed at it); a cable that closes a loop between them is one block late. Their nodes come first: a source's cable lands on them.
+    auto is_proc = [&](int i) { const int t = rack.slot[i].type; return t == MOD_SLEW || t == MOD_MATH || t == MOD_FUNC || t == MOD_RANGE; };
+    bool proc_late[RACK_MAX][RACK_MAX] = {};                         // [from][to]: that cable of a processor to another is a delayed one
+    {
+        for (int i = 0; i < count; i++) if (is_proc(i)) tgt[i] = Target{node_of(rack.slot[i].id), 0, true};
+        ModT tg[RACK_MOD_MAX];
+        bool changed = true;
+        for (int pass = 0; changed && pass < RACK_MAX; pass++) {          // alive: it reaches a target that is realised
+            changed = false;
+            for (int i = 0; i < count; i++)
+                if (is_proc(i) && tgt[i].supported && mod_targets(i, tg) == 0) { tgt[i].supported = false; changed = true; }
+        }
+        changed = true;
+        for (int pass = 0; changed && pass < RACK_MAX; pass++) {          // once: a target that runs once makes it run once
+            changed = false;
+            for (int i = 0; i < count; i++) {
+                if (!is_proc(i) || !tgt[i].supported || tgt_global[i]) continue;
+                const int nt = mod_targets(i, tg);
+                for (int k = 0; k < nt; k++) if (tg[k].ti != kVoiceT && tgt_global[tg[k].ti]) { tgt_global[i] = changed = true; break; }
+            }
+        }
+        bool reach[RACK_MAX][RACK_MAX] = {};
+        for (int i = 0; i < count; i++) {
+            if (!is_proc(i) || !tgt[i].supported) continue;
+            const int nt = mod_targets(i, tg);
+            for (int k = 0; k < nt; k++) if (tg[k].ti != kVoiceT && is_proc(tg[k].ti)) reach[i][tg[k].ti] = true;
+        }
+        for (int m = 0; m < count; m++) for (int a = 0; a < count; a++) if (reach[a][m]) for (int c = 0; c < count; c++) if (reach[m][c]) reach[a][c] = true;
+        for (int a = 0; a < count; a++) for (int c = 0; c < count; c++) proc_late[a][c] = reach[c][a];      // c leads back to a: this edge closes a loop
+        for (int i = 0; i < count; i++) {
+            if (!is_proc(i) || !tgt[i].supported) continue;
+            const rack_slot_t &s = rack.slot[i];
+            const bool g = tgt_global[i];
+            const int id = node_of(s.id);
+            NodeDesc *n = nullptr;
+            const auto q12 = [](double v) { return static_cast<int32_t>(std::lround(v * 4096.0)); };
+            if (s.type == MOD_SLEW) {
+                n = b.add(id, g ? T_SLEW_G : T_SLEW_V);
+                if (!n) break;
+                n->param[SLW_RISE] = static_cast<int32_t>(std::lround(s.v[MP_SL_RISE] * 10.0)); n->param[SLW_FALL] = static_cast<int32_t>(std::lround(s.v[MP_SL_FALL] * 10.0));
+                n->param[SLW_MODE] = s.v[MP_SL_MODE] > 0.5f ? 1 : 0;
+            } else if (s.type == MOD_MATH) {
+                n = b.add(id, g ? T_MATH_G : T_MATH_V);
+                if (!n) break;
+                n->param[MTH_OP] = static_cast<int32_t>(s.v[MP_MA_OP]); n->param[MTH_A] = q12(s.v[MP_MA_A]); n->param[MTH_B] = q12(s.v[MP_MA_B]);
+            } else if (s.type == MOD_FUNC) {
+                n = b.add(id, g ? T_FUNC_G : T_FUNC_V);
+                if (!n) break;
+                n->param[FNC_FN] = static_cast<int32_t>(s.v[MP_FU_FN]); n->param[FNC_STEPS] = static_cast<int32_t>(s.v[MP_FU_STEPS]);
+            } else {
+                n = b.add(id, g ? T_RANGE_G : T_RANGE_V);
+                if (!n) break;
+                n->param[RNG_INLO] = q12(s.v[MP_RA_INLO]); n->param[RNG_INHI] = q12(s.v[MP_RA_INHI]);
+                n->param[RNG_OUTLO] = q12(s.v[MP_RA_OUTLO]); n->param[RNG_OUTHI] = q12(s.v[MP_RA_OUTHI]);
+                n->param[RNG_CURVE] = static_cast<int32_t>(std::lround(s.v[MP_RA_CURVE])); n->param[RNG_CLAMP] = s.v[MP_RA_CLAMP] > 0.5f ? 1 : 0;
+            }
+        }
+    }
+
     // ---- the envelope followers (EF): one runs once (global) when a source or a target of it runs once (its per-voice sources then come
     //      summed on a voice bus), else per voice. Not built without a cable in or a target that can be realised.
     bool ef_global[RACK_MAX] = {};
@@ -916,13 +982,31 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             continue;
         }
         bool reach = false;                                          // (a node only when some target can be reached from it)
-        for (int k = 0; k < nt; k++) reach |= !tgt_global[tg[k].ti] || (s.type == MOD_LFO || s.type == MOD_ENV || s.type == MOD_FOLLOW);
+        for (int k = 0; k < nt; k++) reach |= !tgt_global[tg[k].ti] || (s.type == MOD_LFO || s.type == MOD_ENV || s.type == MOD_FOLLOW || s.type == MOD_NOTEFOL || s.type == MOD_RANDOM || is_proc(i));
         if (!reach) continue;
         if (s.type == MOD_LFO) {
             NodeDesc *l = b.add(id, to_global ? T_LFO_G : T_LFO_V);
             if (!l) break;
             l->param[LFO_SHAPE] = lfo_shape(static_cast<int>(s.v[MP_LF_SHAPE]));
             l->param[LFO_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_LF_RATE])));
+        } else if (s.type == MOD_NOTEFOL) {                          // the key's pitch: the voice's, or the newest key's where a target runs once
+            NodeDesc *k = b.add(id, to_global ? T_KEYMAP_G : T_KEYMAP_V);
+            if (!k) break;
+            k->param[KEY_CENTRE] = 12 * (static_cast<int32_t>(s.v[MP_NF_CTR]) + 1);          // C1 .. C7 = notes 24 .. 96
+            k->param[KEY_SPAN] = 12 * static_cast<int32_t>(s.v[MP_NF_SPAN]);
+            if (to_global) { ensure_gate_in(); b.cable(RN_GATE_IN, 2, id, Dst::In, 0); } else b.cable(RN_NOTE, 0, id, Dst::In, 0);
+        } else if (s.type == MOD_RANDOM) {
+            NodeDesc *r = b.add(id, to_global ? T_RANDOM_G : T_RANDOM_V);
+            if (!r) break;
+            r->param[RND_MODE] = static_cast<int32_t>(s.v[MP_RN_MODE]);
+            r->param[RND_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_RN_RATE])));
+            r->param[RND_SLEW] = static_cast<int32_t>(std::lround(s.v[MP_RN_SLEW]));
+            r->param[RND_UNIPOLAR] = s.v[MP_RN_POL] > 0.5f ? 1 : 0;
+            if (static_cast<int>(s.v[MP_RN_MODE]) == RNDM_NOTE) {                           // a new value on each key: the voice's gate, or GateIn's retrigger
+                if (to_global) { ensure_gate_in(); b.cable(RN_GATE_IN, 1, id, Dst::In, 0); } else b.cable(RN_NOTE, 1, id, Dst::In, 0);
+            }
+        } else if (is_proc(i)) {
+            if (!tgt[i].supported) continue;                         // (nothing to send to: no node)
         } else if (s.type == MOD_OSC) {
             per_voice = true;                                        // the node already exists: it is the oscillator (a voice cannot reach what runs once)
         } else if (s.type == MOD_ENV) {
@@ -970,7 +1054,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             if (per_voice && tgt_global[tg[k].ti]) continue;
             const Target &tt = tgt[tg[k].ti];
             const q15 d = qd(tg[k].depth / tg[k].dt.range);          // Dpth is in the target's unit
-            const bool late = ef_late(tg[k].ti);
+            const bool late = ef_late(tg[k].ti) || (is_proc(i) && tg[k].ti != kVoiceT && is_proc(tg[k].ti) && proc_late[i][tg[k].ti]);
             b.cable(id, 0, tt.node, Dst::Param, tg[k].dt.dst, d, late);
             if (tt.node2) b.cable(id, 0, tt.node2, Dst::Param, tg[k].dt.dst, d, late);
         }

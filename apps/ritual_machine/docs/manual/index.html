@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Ritual Machine: user manual</title>
 <link rel="stylesheet" href="manual.css">
+<script>
+/* applied before the page paints, so a dark page never flashes white */
+(function(){var t=null;try{t=localStorage.getItem('manual-theme');}catch(e){}
+if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;})();
+</script>
 </head>
 <body>
 <div class="layout">
@@ -12,6 +17,7 @@
 <nav class="toc" aria-label="Contents">
   <h1>The Ritual Machine</h1>
   <div class="ver">User manual · draft 1 · firmware beta 2.1 · HWV2</div>
+  <button id="theme" type="button" class="theme" aria-label="Switch between light and dark theme">Theme: auto</button>
   <ol>
     <li class="part">First steps</li>
     <li><a href="#c1"><b>1</b>Meet the machine</a></li>
@@ -58,14 +64,12 @@
 <main>
 
 <header class="cover">
-  <div class="row">
-    <img class="scr" src="img/nav_synth_map.png" width="256" height="320" alt="The rack's map on the machine's screen">
-    <div>
-      <h1>The Ritual Machine</h1>
-      <p>A polyphonic synthesizer and sampler on one chip.</p>
-      <p>A modular rack, a six-operator FM synth and a 32-voice Strings synth in one section; 64 sample pads, a song and effects to play with in the other.</p>
-      <p style="margin-top:14px;font-size:14px">User manual · draft 1 · for the second prototype (HWV2, GRV-mini) · firmware beta 2.1</p>
-    </div>
+  <img class="render" src="img/machine_render.jpg" width="1920" height="1080" alt="3D render of the Ritual Machine: a frosted case with sixteen lit keys, knobs, a joystick, three buttons and a small screen">
+  <div class="cover-text">
+    <h1>The Ritual Machine</h1>
+    <p>A polyphonic synthesizer and sampler on one chip.</p>
+    <p>A modular rack, a six-operator FM synth and a 32-voice Strings synth in one section; 64 sample pads, a song and effects to play with in the other.</p>
+    <p class="ver">User manual · draft 1 · for the second prototype (HWV2, GRV-mini) · firmware beta 2.1</p>
   </div>
 </header>
 
@@ -102,7 +106,7 @@ recording of the whole song play under the synth while you play over it.</p>
 <tr><td><b>16 keys</b></td><td>Notes in the synth, pads in Pads. Encoder A's click turns them into steps (and, in Pads, into a chromatic keyboard or effect switches). <a href="#c11">Chapter 11</a>.</td></tr>
 <tr><td><b>K1 .. K4</b></td><td>Four knobs, over the key columns. Macros, or the four values of a quick page.</td></tr>
 <tr><td><b>R1 .. R3</b></td><td>Three knobs by the joystick. The values of the module you are on.</td></tr>
-<tr><td><b>Joystick</b></td><td>Moves the cursor. Its push is Enter. In a pie menu it points at an item.</td></tr>
+<tr><td><b>Joystick</b></td><td>Moves the cursor. Its push is Enter. In a pie menu it points at an item; all the way out picks it.</td></tr>
 <tr><td><b>Encoder A</b></td><td>Steps the focus (next row, next page). Its click changes what the 16 keys do.</td></tr>
 <tr><td><b>Encoder B</b></td><td>Changes the value under the cursor.</td></tr>
 <tr><td><b>B1 · Mod</b></td><td>A modifier. Hold it and the controls take your own layer (<a href="#c23">chapter 23</a>), and some keys do something else.</td></tr>
@@ -219,7 +223,8 @@ the <b>knob legend</b>: it names what each of K1 to K4 drives now, with a bar of
 
 <h3>Pie menus</h3>
 <p>Menus of actions are <b>pies</b>: an item in each of the joystick's eight directions, always in the same one, so your thumb learns them. Tilt the stick
-to point at an item and push; or push, keep it down, tilt, and let go. Encoder B goes round the items and <b>Back</b> leaves. When there are more than eight, the rest is
+to point at an item (the nearest one is highlighted, the dot in the ring shows the stick), and <b>push it all the way</b> to pick it. Let it come back to the middle
+before the next pick. Its push picks too (or push, keep it down, tilt, and let go). Encoder B goes round the items and <b>Back</b> leaves. When there are more than eight, the rest is
 behind <span class="scrn">More</span>.</p>
 <figure class="dia"><img src="img/pies.svg" alt="The directions of three pie menus" width="920" height="330"><figcaption>Where the items are. A Tree sequencer has nine actions, so Tools and Delete sit behind More.</figcaption></figure>
 <p>If you prefer lists, set <span class="scrn">SETUP › MACHINE › Menus: List</span>.</p>
@@ -285,7 +290,12 @@ While you hold one, the legend and the knob LEDs show the layer's jobs. A layer 
   <dt>Init</dt><dd>A new, plain sound (asks first).</dd>
   <dt>Seq</dt><dd>The synth pattern linked to this sound: it comes with the sound.</dd>
   <dt>Type</dt><dd>The engine: <b>Modular</b>, <b>FM</b>, <b>Strings</b> or <b>Input</b> (the microphone and line input through the rack).</dd>
-  <dt>Voices</dt><dd>1 is <b>mono</b> (last note wins). More: polyphonic, up to 8 (Strings: up to 32).</dd>
+  <dt>Voices</dt><dd>1 is <b>mono</b> (last note wins). More: polyphonic, up to 8 (Strings: up to 32). It is the most voices the sound may use: the machine watches how much of its time
+  the sound takes and keeps fewer voices by itself when a heavy sound or a thick chord would make the audio drop out (the <b>voice limiter</b>: the oldest voice ends, the new keys take its place, and
+  it gives the voices back after a second of room). So set it high, or to 1 for a bass or a lead.</dd>
+  <dt>Para, Trig</dt><dd>Paraphonic: the module the voices are summed in front of (<b>Off</b>, or any module that can run once: the filter, a saturator...). Everything after it is shared by
+  all the voices, which is much cheaper; <b>Trig</b> (shown with a Para point) says whether the envelopes after it Legato (keep going on a new key while another is held) or Retrig (start again on every key).
+  The same switch is on the map's menu and on a module's PORTS tab.</dd>
   <dt>Glide, Legato</dt><dd>Shown with one voice: slide between notes, and do not retrigger the envelopes on a tied note.</dd>
   <dt>Vol</dt><dd>The sound's level (the same as the Volume knob's master value).</dd>
   <dt>File, Tgt</dt><dd>Modular only: the sample for a Sampler, and what the next cable goes to.</dd>
@@ -301,7 +311,7 @@ While you hold one, the legend and the knob LEDs show the layer's jobs. A layer 
 
 <figure class="dia"><img src="img/signal.svg" alt="A typical modular patch: oscillators and sampler into filter, saturation and gain once per voice, then delay, reverb and limiter once on the sum, with modulators on top" width="900" height="330"></figure>
 <p>Modules that act on each voice run once <i>per voice</i>. Effects run once on the <i>sum</i> of the voices. Where the two meet is a <b>Para</b> point: set <span class="scrn">Para</span> on a
-module to make a sound paraphonic (all voices share the module that follows).</p>
+module to make a sound paraphonic (all voices share the module that follows). The quickest way is the <span class="scrn">Para</span> row of the SOUND tab.</p>
 
 <h3>Reading the map</h3>
 <div class="shots">
@@ -349,7 +359,7 @@ module to make a sound paraphonic (all voices share the module that follows).</p
 <ul>
   <li><b>Oscillators:</b> 6 classic waves, 21 engines of our own (Karplus string, modal, FM, wavefolder, supersaw, vowel, additive, dust, string machine, Gendy, chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned, wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.</li>
   <li><b>Filters and shaping:</b> 9 filter types, 9 saturation modes (with bit crush and sample-rate reduction), a comb resonator.</li>
-  <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, an envelope follower on any audio.</li>
+  <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, the key's pitch, random values, an envelope follower on any audio.</li>
   <li><b>Effects:</b> delay, plate and Hadamard reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, spectral (freeze, gate, pitch, robot, whisper), cabinet, glitch, gain, a four-input mixer, a limiter.</li>
   <li><b>Sampler:</b> plays a file from the card, with loop points and slices. Its third page has <span class="scrn">Play: Song</span> (the backtrack, <a href="#c17">chapter 17</a>) and <span class="scrn">Edit</span> (<a href="#c19">chapter 19</a>).</li>
 </ul>
@@ -411,6 +421,25 @@ One key can play up to <b>four voices</b>, each with its own pitch, detune, low-
 </dl>
 <p>The picture shows the page's keys with their notes. Key functions such as <span class="scrn">Keys +1</span> play the same notes an octave away.</p>
 <p>The wired MIDI input plays these keys too (<a href="#c24">chapter 24</a>). <kbd>Shift</kbd> + a note key latches the note; <kbd>Mod</kbd> + <kbd>Play</kbd> releases everything.</p>
+
+<h3>Play modes</h3>
+<p>A sound can change how its notes reach the voices. The setting is on <span class="scrn">SOUND</span>, under the Op row (not on the Input type), and is saved with the sound. It works on the keys, on MIDI in and, with <b>SeqIn</b>, on the sequencer's notes. Only the rows of the mode on show appear.</p>
+<dl class="params">
+  <dt>Play</dt><dd><b>Off</b>, <b>Arp</b>, <b>Chord</b>, <b>Harm</b> or <b>Echo</b>.</dd>
+  <dt>Snap</dt><dd>Works with every mode. A note out of the keyboard's scale (SETUP › KEYBOARD) moves into it: <b>Near</b> (the closest note, the lower one on a tie), <b>Down</b> or <b>Up</b>. With the scale Off nothing moves.</dd>
+  <dt>SeqIn</dt><dd>The synth sequencer's notes go through the mode too.</dd>
+</dl>
+<p><b>Arp</b> plays the held keys one after the other, on the machine's clock (with the transport stopped it keeps a clock of its own at the same tempo). The first note sounds at once, then the grid carries on. One note sounds at a time: the next one takes the place of the last.</p>
+<dl class="params">
+  <dt>Order</dt><dd>Up, Down, Up/Dn (the ends are not played twice), Random (never the same note twice running), Played (the order you pressed the keys) or Chords (all the held keys at once).</dd>
+  <dt>Oct</dt><dd>1 to 4 octaves: the pattern goes through them. With Chords, the chord moves up an octave at a time.</dd>
+  <dt>Rate, Gate, Swing</dt><dd>1/8 to 1/32 (with triplets), how long a note lasts in % of its step (5 to 100), and the swing of every second step.</dd>
+  <dt>Latch</dt><dd>On: the notes stay when you let go of the keys, until you press the next chord.</dd>
+</dl>
+<p><b>Chord</b>: one key plays a chord, whose notes are those of the step entry's chords (Maj ... Dim7), or <b>Triad</b> / <b>7th</b>, built on the keyboard's scale (C major when the scale is Off). <b>Inv</b> turns it over (Root, 1st, 2nd, 3rd). On a sound with one voice only the last note is heard.</p>
+<p><b>Harm</b>: the key plus up to two notes, <b>Add1</b> and <b>Add2</b>, in semitones or, with <b>Unit</b> In key, in steps of the keyboard's scale (3rd, 5th ...); negative ones sound below.</p>
+<p><b>Echo</b>: the note, then <b>Echoes</b> (1 to 8) repeats at <b>Rate</b>, each one quieter by <b>Decay</b> %. The echoes go on after the key is let go.</p>
+<p>The modes use the sound's voices: a chord or a harmony takes one voice a note, and when they run out the one that has been released longest goes first. MIDI OUT carries what an arp or an echo plays, and not the keys then.</p>
 
 <h2 class="chapter" id="c12"><span class="n">12</span>The sequencer</h2>
 <p>The synth has a sequencer of up to <b>64 steps</b> with velocity, probability, ratchets and chords, <b>8 patterns</b> and a chain. It lives on <kbd>F3</kbd>, its settings behind its cog,
@@ -802,38 +831,45 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 </table></div>
 
 <h2 class="chapter" id="a-b"><span class="n">B</span>Modules</h2>
-<p>Each module has a two-letter code (as on the map), a type, and the values another module or a macro can modulate (its <i>targets</i>). Many have more values on their pages.</p>
-<div class="wide"><table>
-<tr><th>Code</th><th>Module</th><th>Kind</th><th>Modulation targets</th></tr>
-<tr><td>OC</td><td>Oscillator</td><td>source</td><td>Pitch, Level, Pulse width, Morph</td></tr>
-<tr><td>SM</td><td>Sampler</td><td>source</td><td>Pitch</td></tr>
-<tr><td>FL</td><td>Filter</td><td>shaper</td><td>Cutoff, Resonance</td></tr>
-<tr><td>SA</td><td>Saturation</td><td>shaper</td><td>Drive, Mix</td></tr>
-<tr><td>RS</td><td>Resonator</td><td>shaper</td><td>Mix</td></tr>
-<tr><td>GN</td><td>Gain</td><td>shaper / effect</td><td>Level</td></tr>
-<tr><td>MX</td><td>Mixer (four inputs)</td><td>shaper</td><td>Level 1..4</td></tr>
-<tr><td>LF</td><td>LFO</td><td>modulator</td><td>Rate, Depth</td></tr>
-<tr><td>EN</td><td>Envelope</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>EG</td><td>Multi Env</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>MS</td><td>Motion Seq (4 lanes)</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>VL</td><td>Velocity</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>EF</td><td>Follower (envelope follower)</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>DL</td><td>Delay</td><td>effect</td><td>Mix</td></tr>
-<tr><td>RV</td><td>Reverb (plate)</td><td>effect</td><td>Mix</td></tr>
-<tr><td>HD</td><td>Hadamard (8-line reverb)</td><td>effect</td><td>Mix</td></tr>
-<tr><td>CH</td><td>Chorus</td><td>effect</td><td>Mix</td></tr>
-<tr><td>ES</td><td>Ensemble</td><td>effect</td><td>Mix</td></tr>
-<tr><td>PH</td><td>Phaser</td><td>effect</td><td>Mix</td></tr>
-<tr><td>FG</td><td>Flanger</td><td>effect</td><td>Mix</td></tr>
-<tr><td>TR</td><td>Tremolo / Pan</td><td>effect</td><td>Depth</td></tr>
-<tr><td>EQ</td><td>EQ 3-band</td><td>effect</td><td>Mid gain</td></tr>
-<tr><td>CP</td><td>Compressor</td><td>effect</td><td>Threshold</td></tr>
-<tr><td>RG</td><td>Ring / Shift</td><td>effect</td><td>Frequency, Mix</td></tr>
-<tr><td>SP</td><td>Spectral (freeze, gate, pitch, robot, whisper)</td><td>effect</td><td>Mix</td></tr>
-<tr><td>CB</td><td>Cab / Body (convolver)</td><td>effect</td><td>Mix</td></tr>
-<tr><td>GL</td><td>Glitch (repeat, reverse, stop)</td><td>effect</td><td>Act, Mix</td></tr>
-<tr><td>LM</td><td>Limiter</td><td>effect</td><td>Drive</td></tr>
-</table></div>
+<p>Click a column heading to sort the list. Each module has a type, a two-letter code (as on the map), and the values another module or a macro can modulate (its <i>targets</i>). Many have more values on their pages.</p>
+<div class="wide"><table class="sortable">
+<thead><tr><th>Module</th><th>Code</th><th>Kind</th><th>Modulation targets</th></tr></thead>
+<tbody>
+<tr><td>Oscillator</td><td>OC</td><td>source</td><td>Pitch, Level, Pulse width, Morph</td></tr>
+<tr><td>Sampler</td><td>SM</td><td>source</td><td>Pitch</td></tr>
+<tr><td>Filter</td><td>FL</td><td>shaper</td><td>Cutoff, Resonance</td></tr>
+<tr><td>Saturation</td><td>SA</td><td>shaper</td><td>Drive, Mix</td></tr>
+<tr><td>Resonator</td><td>RS</td><td>shaper</td><td>Mix</td></tr>
+<tr><td>Gain</td><td>GN</td><td>shaper / effect</td><td>Level</td></tr>
+<tr><td>Mixer (four inputs)</td><td>MX</td><td>shaper</td><td>Level 1..4</td></tr>
+<tr><td>LFO</td><td>LF</td><td>modulator</td><td>Rate, Depth</td></tr>
+<tr><td>Envelope</td><td>EN</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Multi Env</td><td>EG</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Motion Seq (4 lanes)</td><td>MS</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Velocity</td><td>VL</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Follower (envelope follower)</td><td>EF</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Note Follow (the key's pitch)</td><td>NF</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Random (steps, lines, per key, noise)</td><td>RN</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Slew (a lag)</td><td>SL</td><td>modulator with an input</td><td>In</td></tr>
+<tr><td>Math (A op B)</td><td>MA</td><td>modulator with an input</td><td>A, B</td></tr>
+<tr><td>Func (abs, x&sup2;, quantize ...)</td><td>FU</td><td>modulator with an input</td><td>In</td></tr>
+<tr><td>Range (a range converter)</td><td>RA</td><td>modulator with an input</td><td>In</td></tr>
+<tr><td>Delay</td><td>DL</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Reverb (plate)</td><td>RV</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Hadamard (8-line reverb)</td><td>HD</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Chorus</td><td>CH</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Ensemble</td><td>ES</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Phaser</td><td>PH</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Flanger</td><td>FG</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Tremolo / Pan</td><td>TR</td><td>effect</td><td>Depth</td></tr>
+<tr><td>EQ 3-band</td><td>EQ</td><td>effect</td><td>Mid gain</td></tr>
+<tr><td>Compressor</td><td>CP</td><td>effect</td><td>Threshold</td></tr>
+<tr><td>Ring / Shift</td><td>RG</td><td>effect</td><td>Frequency, Mix</td></tr>
+<tr><td>Spectral (freeze, gate, pitch, robot, whisper)</td><td>SP</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Cab / Body (convolver)</td><td>CB</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Glitch (repeat, reverse, stop)</td><td>GL</td><td>effect</td><td>Act, Mix</td></tr>
+<tr><td>Limiter</td><td>LM</td><td>effect</td><td>Drive</td></tr>
+</tbody></table></div>
 <p>Shared effects (always once on the sum): Delay, Reverb, Chorus, Spectral, Cab, Ensemble, Hadamard, Glitch. The others can run per voice or on the sum.</p>
 
 <h2 class="chapter" id="a-c"><span class="n">C</span>Limits</h2>
@@ -911,5 +947,42 @@ The developer's documents are in <code>docs/</code>.</p>
 
 </main>
 </div>
+<script>
+(function(){
+  /* theme: auto (follows the system) -> dark -> light */
+  var root=document.documentElement, btn=document.getElementById('theme');
+  function label(){var t=root.dataset.theme;btn.textContent='Theme: '+(t||'auto');}
+  btn.addEventListener('click',function(){
+    var t=root.dataset.theme, n=!t?'dark':(t==='dark'?'light':null);
+    if(n)root.dataset.theme=n;else delete root.dataset.theme;
+    try{if(n)localStorage.setItem('manual-theme',n);else localStorage.removeItem('manual-theme');}catch(e){}
+    label();
+  });
+  label();
+  /* sortable tables: click a heading: ascending, descending, back to the book's order */
+  document.querySelectorAll('table.sortable').forEach(function(tb){
+    var body=tb.tBodies[0], rows=[].slice.call(body.rows);
+    rows.forEach(function(r,i){r.dataset.i=i;});
+    [].forEach.call(tb.tHead.rows[0].cells,function(th,col){
+      th.tabIndex=0; th.setAttribute('role','button');
+      function go(){
+        var cur=th.getAttribute('aria-sort'), dir=cur==='ascending'?'descending':(cur==='descending'?'none':'ascending');
+        [].forEach.call(tb.tHead.rows[0].cells,function(o){o.removeAttribute('aria-sort');});
+        if(dir!=='none')th.setAttribute('aria-sort',dir);
+        var list=rows.slice();
+        if(dir==='none')list.sort(function(a,b){return a.dataset.i-b.dataset.i;});
+        else list.sort(function(a,b){
+          var x=a.cells[col].textContent.trim(), y=b.cells[col].textContent.trim();
+          var c=x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});
+          return (dir==='ascending'?c:-c)||(a.dataset.i-b.dataset.i);
+        });
+        list.forEach(function(r){body.appendChild(r);});
+      }
+      th.addEventListener('click',go);
+      th.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+    });
+  });
+})();
+</script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 #include "engine/modules/synth_modules.h"
 #include <cmath>
+#include <cstring>
 #include "engine/dsp/block.h"
 #include "engine/dsp/curve.h"
 #include "engine/dsp/interp.h"
@@ -1083,6 +1084,313 @@ private:
     int32_t env_ = 0, ca_ = coef(5), cr_ = coef(150), gain_ = 256;
 };
 
+/* ------------------------------------------------------------------ KeyMap */
+
+template <Scope S>
+class KeyMap : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"KeyMap", S, 1, 1, KEY_N, false, {"pitch"}, {"out"}, {{"centre", 60, 0, 127}, {"span", 60, 6, 120}}, Rate::Control};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        if (idx == KEY_CENTRE) centre_ = clamp_i32(v, 0, 127) * 256;
+        else if (idx == KEY_SPAN) span_ = clamp_i32(v, 6, 120) * 256;
+    }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const int32_t st = (static_cast<int32_t>(p.in[0][ctx.frames - 1]) * 18432) >> 15;          // 1/256 semitone from C4 (1.0 = 72 semitones)
+        const int32_t d = st - (centre_ - 60 * 256);
+        block_fill(p.out[0], static_cast<q15>(clamp_i32(static_cast<int32_t>((static_cast<int64_t>(d) * 32767) / span_), -32767, 32767)), ctx.frames);
+    }
+private:
+    int32_t centre_ = 60 * 256, span_ = 60 * 256;
+};
+
+/* ------------------------------------------------------------------ Random */
+
+template <Scope S>
+class Random : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Random", S, 1, 1, RND_N, false, {"gate"}, {"out"},
+            {{"mode", RNDM_STEP, 0, 3}, {"rate", 2 * 12 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"slew", 0, 0, 2000}, {"unipolar", 0, 0, 1}}, Rate::Dynamic};
+        return i;
+    }
+    bool init(Memory &) override { one_hz_ = hz_to_inc(1.0f); return true; }
+    void reset() override {
+        ph_ = 0; gate_ = false;
+        prev_ = next_ = cur_ = static_cast<q15>(noise_.next());                 // a voice starts on a value of its own, not on 0
+        next_ = static_cast<q15>(noise_.next());
+        y_ = static_cast<int32_t>(cur_) << 15;
+    }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case RND_MODE: mode_ = clamp_i32(v, 0, 3); break;
+            case RND_RATE: rate_ = v; break;
+            case RND_SLEW: slew_ = v <= 0 ? 0 : coef(v); break;
+            case RND_UNIPOLAR: uni_ = v != 0; break;
+        }
+    }
+    bool fast_out() const override { return mode_ == RNDM_NOISE; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        const uint32_t inc = exp2_scale(one_hz_, clamp_i32(rate_, -12 * 12 * kSemi, 12 * 12 * kSemi) * 256 / 12);
+        const q15 *g = p.in[0];
+        for (int i = 0; i < ctx.frames; i++) {
+            int32_t t;                                                          // the value before the slew
+            switch (mode_) {
+                case RNDM_NOISE: t = noise_.next(); break;
+                case RNDM_NOTE: {
+                    const bool on = g[i] > 16384;
+                    if (on && !gate_) cur_ = static_cast<q15>(noise_.next());
+                    gate_ = on;
+                    t = cur_;
+                    break;
+                }
+                default: {
+                    const uint32_t before = ph_;
+                    ph_ += inc;
+                    if (ph_ < before) { prev_ = next_; next_ = static_cast<q15>(noise_.next()); }
+                    t = mode_ == RNDM_STEP ? prev_ : prev_ + static_cast<int32_t>((static_cast<int64_t>(next_ - prev_) * (ph_ >> 16)) >> 16);
+                    break;
+                }
+            }
+            int32_t v = t;
+            if (slew_) { const int32_t d = (t << 15) - y_; y_ += mulh(d, slew_) * 2; v = y_ >> 15; }
+            if (uni_) v = (v + 32768) >> 1;
+            p.out[0][i] = sat16(v);
+        }
+    }
+private:
+    // the one-pole's step for a time in ms: 1 - exp(-1 / (ms x fs / 1000)), Q31 (control rate: float)
+    static int32_t coef(int32_t ms) {
+        const float n = static_cast<float>(clamp_i32(ms, 1, 2000)) * (static_cast<float>(kSampleRate) / 1000.0f);
+        return q31_from_f(-std::expm1f(-1.0f / n));
+    }
+    static uint32_t next_seed() { static uint32_t n = 0; return 0x9E3779B1u * (++n) + 0x7F4A7C15u; }     // each instance its own sequence
+    int32_t mode_ = RNDM_STEP, rate_ = 2 * 12 * kSemi, slew_ = 0, y_ = 0;
+    bool uni_ = false, gate_ = false;
+    q15 prev_ = 0, next_ = 0, cur_ = 0;
+    uint32_t ph_ = 0, one_hz_ = 0;
+    Noise noise_{next_seed()};
+};
+
+/* ------------------------------------------------------------------ Slew / Math / Func / Range */
+
+// 2^x and log2(x) from the float's bits and a polynomial (modular/mdsp.h's, 5e-6 and 3e-5 relative error): about 20 cycles where powf costs
+// thousands on the S3. x^y = fast_exp2(y * fast_log2(x)).
+inline float fast_exp2(float x) {
+    x = x < -126.f ? -126.f : (x > 126.f ? 126.f : x);
+    int i = static_cast<int>(x);
+    if (x < static_cast<float>(i)) i--;
+    const float f = x - static_cast<float>(i);
+    const float p = 1.f + f * (0.693018631f + f * (0.241404768f + f * (0.0520739356f + f * 0.0134934755f)));
+    int32_t bits;
+    std::memcpy(&bits, &p, 4);
+    bits += i * (1 << 23);
+    float y;
+    std::memcpy(&y, &bits, 4);
+    return y;
+}
+inline float fast_log2(float x) {
+    if (!(x > 1e-37f)) return -126.f;
+    int32_t bits;
+    std::memcpy(&bits, &x, 4);
+    const int e = ((bits >> 23) & 255) - 127;
+    bits = (bits & 0x007FFFFF) | (127 << 23);
+    float m;
+    std::memcpy(&m, &bits, 4);
+    const float u = m - 1.f;
+    return static_cast<float>(e) + u * (1.4418255f + u * (-0.708678912f + u * (0.415411186f + u * (-0.194408323f + u * 0.0458789501f))));
+}
+
+// An input as a value: its base (Q12) plus the cables into it (a modulator's +-1 at depth 1 is +-2 here: the cable's range is 2). Without
+// a cable, the base.
+inline float in_value(const Ports &p, int j, int i, float base) {
+    const q15 *m = p.mod[j];
+    return m ? base + static_cast<float>(m[i]) * (2.0f / 32768.0f) : base;
+}
+inline float q12(int32_t v) { return static_cast<float>(v) * (1.0f / 4096.0f); }
+inline q15 out_q15(float y) {
+    y *= 32768.0f;
+    return y >= 32767.0f ? static_cast<q15>(32767) : (y <= -32768.0f ? static_cast<q15>(-32768) : static_cast<q15>(static_cast<int32_t>(y + (y >= 0.0f ? 0.5f : -0.5f))));
+}
+// is a wired input fast (read per sample)? one that is not wired is a constant
+inline bool wired_fast(const Ports &p, int j) { return p.mod[j] && !slow_mod(p, j); }
+
+template <Scope S>
+class Slew : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Slew", S, 0, 1, SLW_N, false, {}, {"out"},
+            {{"in", 0, -8 * 4096, 8 * 4096}, {"rise", 500, 1, 100000}, {"fall", 500, 1, 100000}, {"mode", 0, 0, 1}}, Rate::Dynamic};
+        return i;
+    }
+    void reset() override { primed_ = false; }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case SLW_IN: in_ = q12(v); break;
+            case SLW_RISE: rise_ = clamp_i32(v, 1, 100000); break;
+            case SLW_FALL: fall_ = clamp_i32(v, 1, 100000); break;
+            case SLW_MODE: lin_ = v != 0; break;
+        }
+        const float spms = static_cast<float>(kSampleRate) * 0.0001f;                  // samples in 0.1 ms
+        ku_ = lin_ ? 1.0f / (static_cast<float>(rise_) * spms) : 1.0f - std::exp2(-6.644f / (static_cast<float>(rise_) * spms));
+        kd_ = lin_ ? 1.0f / (static_cast<float>(fall_) * spms) : 1.0f - std::exp2(-6.644f / (static_cast<float>(fall_) * spms));
+    }
+    bool fast_out() const override { return fast_; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        fast_ = wired_fast(p, SLW_IN);
+        float y = y_;
+        const q15 *m = p.mod[SLW_IN];
+        const float k = 2.0f / 32768.0f, base = in_, ku = ku_, kd = kd_;
+        if (!primed_) { y = m ? base + static_cast<float>(m[0]) * k : base; primed_ = true; }   // (no glide from 0 at the first block)
+        q15 *out = p.out[0];
+        const int n = ctx.frames;
+        if (lin_) {
+            for (int i = 0; i < n; i++) {
+                const float d = (m ? base + static_cast<float>(m[i]) * k : base) - y;
+                const float s = d > 0.0f ? ku : kd;
+                y += d > s ? s : (d < -s ? -s : d);
+                out[i] = out_q15(y);
+            }
+        } else {
+            for (int i = 0; i < n; i++) {
+                const float d = (m ? base + static_cast<float>(m[i]) * k : base) - y;
+                y += d * (d > 0.0f ? ku : kd);
+                out[i] = out_q15(y);
+            }
+        }
+        y_ = y;
+    }
+private:
+    float in_ = 0, ku_ = 0.01f, kd_ = 0.01f, y_ = 0;
+    int32_t rise_ = 500, fall_ = 500;
+    bool lin_ = false, primed_ = false, fast_ = false;
+};
+
+template <Scope S>
+class MathOp : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Math", S, 0, 1, MTH_N, false, {}, {"out"},
+            {{"op", 0, 0, MTHO_N - 1}, {"a", 0, -8 * 4096, 8 * 4096}, {"b", 0, -8 * 4096, 8 * 4096}}, Rate::Dynamic};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case MTH_OP: op_ = clamp_i32(v, 0, MTHO_N - 1); break;
+            case MTH_A: a_ = q12(v); break;
+            case MTH_B: b_ = q12(v); break;
+        }
+    }
+    bool fast_out() const override { return fast_; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        fast_ = wired_fast(p, MTH_A) || wired_fast(p, MTH_B);
+        if (!fast_) { block_fill(p.out[0], out_q15(calc(in_value(p, MTH_A, ctx.frames - 1, a_), in_value(p, MTH_B, ctx.frames - 1, b_))), ctx.frames); return; }
+        for (int i = 0; i < ctx.frames; i++) p.out[0][i] = out_q15(calc(in_value(p, MTH_A, i, a_), in_value(p, MTH_B, i, b_)));
+    }
+private:
+    float calc(float a, float b) const {
+        switch (op_) {
+            case MTHO_SUB: return a - b;
+            case MTHO_MUL: return a * b;
+            case MTHO_MIN: return a < b ? a : b;
+            case MTHO_MAX: return a > b ? a : b;
+            case MTHO_MEAN: return (a + b) * 0.5f;
+            case MTHO_DIFF: return std::fabs(a - b);
+            case MTHO_GT: return a > b ? 1.0f : 0.0f;
+            default: return a + b;
+        }
+    }
+    float a_ = 0, b_ = 0;
+    int32_t op_ = 0;
+    bool fast_ = false;
+};
+
+template <Scope S>
+class Func : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Func", S, 0, 1, FNC_N, false, {}, {"out"},
+            {{"fn", 0, 0, FNCF_N - 1}, {"steps", 12, 1, 48}, {"in", 0, -8 * 4096, 8 * 4096}}, Rate::Dynamic};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case FNC_FN: fn_ = clamp_i32(v, 0, FNCF_N - 1); break;
+            case FNC_STEPS: steps_ = static_cast<float>(clamp_i32(v, 1, 48)); inv_steps_ = 1.0f / steps_; break;
+            case FNC_IN: in_ = q12(v); break;
+        }
+    }
+    bool fast_out() const override { return fast_; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        fast_ = wired_fast(p, FNC_IN);
+        if (!fast_) { block_fill(p.out[0], out_q15(calc(in_value(p, FNC_IN, ctx.frames - 1, in_))), ctx.frames); return; }
+        for (int i = 0; i < ctx.frames; i++) p.out[0][i] = out_q15(calc(in_value(p, FNC_IN, i, in_)));
+    }
+private:
+    float calc(float v) const {
+        switch (fn_) {
+            case FNCF_NEG: return -v;
+            case FNCF_INV: return 1.0f - v;
+            case FNCF_SQUARE: return v * v;
+            case FNCF_CUBE: return v * v * v;
+            case FNCF_SQRT: return v < 0.0f ? -std::sqrt(-v) : std::sqrt(v);
+            case FNCF_SIGN: return v > 0.0f ? 1.0f : (v < 0.0f ? -1.0f : 0.0f);
+            case FNCF_RECT_POS: return v > 0.0f ? v : 0.0f;
+            case FNCF_RECT_NEG: return v < 0.0f ? v : 0.0f;
+            case FNCF_QUANT: return std::floor(v * steps_ + 0.5f) * inv_steps_;
+            case FNCF_FLOOR: return std::floor(v * steps_) * inv_steps_;
+            case FNCF_WRAP: return v - std::floor(v);
+            default: return std::fabs(v);
+        }
+    }
+    float in_ = 0, steps_ = 12, inv_steps_ = 1.0f / 12.0f;
+    int32_t fn_ = 0;
+    bool fast_ = false;
+};
+
+template <Scope S>
+class Range : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Range", S, 0, 1, RNG_N, false, {}, {"out"},
+            {{"in_lo", -4096, -8 * 4096, 8 * 4096}, {"in_hi", 4096, -8 * 4096, 8 * 4096}, {"out_lo", 0, -8 * 4096, 8 * 4096}, {"out_hi", 4096, -8 * 4096, 8 * 4096},
+             {"curve", 0, -100, 100}, {"clamp", 1, 0, 1}, {"in", 0, -8 * 4096, 8 * 4096}}, Rate::Dynamic};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case RNG_INLO: ilo_ = q12(v); break;
+            case RNG_INHI: ihi_ = q12(v); break;
+            case RNG_OUTLO: olo_ = q12(v); break;
+            case RNG_OUTHI: ohi_ = q12(v); break;
+            case RNG_CURVE: curve_ = static_cast<float>(clamp_i32(v, -100, 100)) * 0.01f; break;
+            case RNG_CLAMP: clamp_ = v != 0; break;
+            case RNG_IN: in_ = q12(v); break;
+        }
+        const float span = ihi_ - ilo_;
+        k_ = std::fabs(span) < 1e-6f ? 0.0f : 1.0f / span;
+        e_ = curve_ >= 0.0f ? 1.0f + 3.0f * curve_ : 1.0f / (1.0f - 3.0f * curve_);
+        bent_ = std::fabs(curve_) > 0.005f;
+    }
+    bool fast_out() const override { return fast_; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        fast_ = wired_fast(p, RNG_IN);
+        if (!fast_) { block_fill(p.out[0], out_q15(calc(in_value(p, RNG_IN, ctx.frames - 1, in_))), ctx.frames); return; }
+        for (int i = 0; i < ctx.frames; i++) p.out[0][i] = out_q15(calc(in_value(p, RNG_IN, i, in_)));
+    }
+private:
+    float calc(float x) const {
+        float t = (x - ilo_) * k_;
+        if (clamp_ || bent_) t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);               // (a curve only bends 0..1)
+        if (bent_) t = fast_exp2(e_ * fast_log2(t));                                      // (t = 0: 2^-126 x e, nothing)
+        return olo_ + t * (ohi_ - olo_);
+    }
+    float ilo_ = -1, ihi_ = 1, olo_ = 0, ohi_ = 1, curve_ = 0, k_ = 0.5f, e_ = 1, in_ = 0;
+    bool clamp_ = true, bent_ = false, fast_ = false;
+};
+
 template <typename T>
 ModuleType type_of() { return module_type_of<T>(); }
 
@@ -1110,6 +1418,18 @@ void register_synth_modules(Registry &r) {
     r.add(T_CONST_G, type_of<Const<Scope::Global>>());
     r.add(T_FOLLOW_V, type_of<Follower<Scope::Voice>>());
     r.add(T_FOLLOW_G, type_of<Follower<Scope::Global>>());
+    r.add(T_KEYMAP_V, type_of<KeyMap<Scope::Voice>>());
+    r.add(T_KEYMAP_G, type_of<KeyMap<Scope::Global>>());
+    r.add(T_RANDOM_V, type_of<Random<Scope::Voice>>());
+    r.add(T_RANDOM_G, type_of<Random<Scope::Global>>());
+    r.add(T_SLEW_V, type_of<Slew<Scope::Voice>>());
+    r.add(T_SLEW_G, type_of<Slew<Scope::Global>>());
+    r.add(T_MATH_V, type_of<MathOp<Scope::Voice>>());
+    r.add(T_MATH_G, type_of<MathOp<Scope::Global>>());
+    r.add(T_FUNC_V, type_of<Func<Scope::Voice>>());
+    r.add(T_FUNC_G, type_of<Func<Scope::Global>>());
+    r.add(T_RANGE_V, type_of<Range<Scope::Voice>>());
+    r.add(T_RANGE_G, type_of<Range<Scope::Global>>());
 }
 
 }  // namespace sc

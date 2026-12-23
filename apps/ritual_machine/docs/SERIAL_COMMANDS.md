@@ -60,6 +60,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `mode mono [G] [L]` | Voices 1 = mono (Modular or FM, ADR-041). G = glide index 0..6 (Off, 25, 50, 100, 200, 400, 800 ms), L = legato 0 / 1. Omitted values stay as they are |
 | `mode poly` | 8 voices when the synth was mono (a voice count above 1 stays) |
 | `mode para [E]` | Para on the first filter (8 voices if it was mono). E = how the envelopes that run once after it follow the keys: 0 Legato, 1 Retrig (one amp per voice: a Gain and an envelope before the Para filter, ADR-054) |
+| `play off`, `play arp [order oct rate gate swing latch]`, `play chord [type inv]`, `play harm [add1 add2 unit]`, `play echo [n decay rate gate]`, `play snap 0-3`, `play seq 0\|1`, `play key SCALE ROOT` | the play mode (ADR-075), live, no rebuild: a value left out stays. `key` sets the keyboard's scale (0 Off, 1 Major ...) and root the snap and the in-key steps read. Replies `[CMD] play mode ...` with all the values. Play notes with `on N` / `chord K` |
 | `voices N` | voice count of Modular / FM, 1..8 (1 = mono; Strings has its own 1..32, set on its GENERAL page) |
 
 ### Sound settings (live, no rebuild unless noted)
@@ -77,6 +78,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | Command | Does |
 | --- | --- |
 | `ping` | answers `[CMD] pong`: the board runs a firmware with commands |
+| `limiter 1`, `limiter 0`, `limiter` | the voice limiter (ADR-078): 0 switches it off (every voice the sound has, to see the tears), 1 on (the default); alone: prints the voice cap now and the voices it has ended since the start |
 | `nosave 1`, `nosave 0`, `nosave` | 1: nothing is written to the card any more (the settings files: pads, sounds, patterns; the app believes they were saved), 0: back to normal; alone: prints the state. For tests that change the pads or the sound (`pads_test.py` sends `nosave 1` first): restart the board afterwards to have the card's settings back |
 | `status` | notes held by `chord`, uptime, free heap |
 | `midi`, `midi HH HH ..`, `midi clock N` | MIDI without anything connected: bytes (hex) as if they had come in on MIDI IN; a received clock made on the board at N BPM (0: none). Each one, and `midi` alone, prints the clock ticks and the other messages sent out since the start, the received clock's tempo and the last 12 messages out. `midi 90 3C 64` / `midi 80 3C 00` = a note; `midi FA` / `FC` = Start / Stop (followed with SETUP > Machine > Clock = Ext) |

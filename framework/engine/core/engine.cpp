@@ -59,6 +59,8 @@ bool Engine::init(Memory mem, int nvoices) {
     nvoices_ = default_nv_ = nvoices < 1 ? 1 : (nvoices > kMaxVoices ? kMaxVoices : nvoices);
     if (!cmd_.attach(mem.bulk ? *mem.bulk : *mem.fast)) return false;    // (the bulk heap: the ring is large and read a few slots a block)
     register_builtin_modules(reg_);
+    nfx_.clear();
+    nfx_.setup(NoteFxSetup{});
     seq_.clear();
     seq_step_.store(-1, std::memory_order_relaxed);
     seq_nodes_.store(0, std::memory_order_relaxed);
@@ -250,13 +252,17 @@ int Engine::alloc_voice(int note, int copy) {
     const int n = voice_cap_ > 0 && voice_cap_ < nvoices_ ? voice_cap_ : nvoices_;     // (a synth's own voice count)
     for (int v = 0; v < n; v++)                                         // same note (and copy): retrigger that voice
         if (voices_[v].active && voices_[v].note == note && voices_[v].copy == copy) return v;
-    for (int v = 0; v < n; v++) if (!voices_[v].active) return v;
+    int playing = 0;                                                    // (the limiter: a free voice only while fewer than its cap sound)
+    for (int v = 0; v < n; v++) playing += voices_[v].active;
+    if (playing < limit_now())
+        for (int v = 0; v < n; v++) if (!voices_[v].active) return v;
     // (a copy never steals one of its own key's copies started with it)
     auto mine = [&](int v) { return copy > 0 && voices_[v].started && voices_[v].note == note && voices_[v].copy < copy; };
     for (int v = 0; v < n; v++)                                         // steal: longest-released, else oldest
-        if (!voices_[v].gate && !mine(v) && (best < 0 || voices_[v].release_age > voices_[best].release_age)) best = v;
+        if (voices_[v].active && !voices_[v].gate && !mine(v) && (best < 0 || voices_[v].release_age > voices_[best].release_age)) best = v;
     if (best >= 0) return best;
-    for (int v = 0; v < n; v++) if (!mine(v) && (best < 0 || voices_[v].age > voices_[best].age)) best = v;
+    for (int v = 0; v < n; v++) if (voices_[v].active && !mine(v) && (best < 0 || voices_[v].age > voices_[best].age)) best = v;
+    if (best < 0) for (int v = 0; v < n; v++) if (!voices_[v].active) return v;     // (nothing to steal: the cap is above the voices there are)
     return best < 0 ? 0 : best;
 }
 
@@ -368,6 +374,13 @@ bool Engine::set_transport(int bpm, bool running, bool click) {
     c.node = running ? 1 : 0;
     c.idx = click ? 1 : 0;
     c.value = bpm < 20 ? 20 : bpm > 400 ? 400 : bpm;
+    return cmd_.push(c);
+}
+
+bool Engine::set_note_fx(const NoteFxSetup &s) {
+    Command c;
+    c.type = Cmd::NoteFxSetup; c.size = sizeof s;
+    std::memcpy(c.blob, &s, sizeof s);
     return cmd_.push(c);
 }
 
@@ -523,9 +536,10 @@ void Engine::apply(const Command &c) {
     case Cmd::PadSeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); pseq_.setup(s); pseq_node_ = c.node; break; }
     case Cmd::PadSeqHits: { PadHitChunk k; std::memcpy(&k, c.blob, sizeof k); pseq_.chunk(k); break; }
     case Cmd::PadSeqRoute: pseq_routed_ = c.size == kPadSeqGroups; if (pseq_routed_) std::memcpy(pseq_route_, c.blob, kPadSeqGroups); break;
-    case Cmd::NoteOn: do_note_on(c.note, c.value); break;
-    case Cmd::NoteOff: do_note_off(c.note); break;
-    case Cmd::AllNotesOff: for (auto &v : voices_) v = VoiceState{}; stack_n_ = 0; break;
+    case Cmd::NoteOn: fx_note_on(c.note, c.value, false, false); break;
+    case Cmd::NoteOff: fx_note_off(c.note, false); break;
+    case Cmd::NoteFxSetup: { NoteFxSetup s; std::memcpy(&s, c.blob, sizeof s); nfx_.setup(s); break; }
+    case Cmd::AllNotesOff: for (auto &v : voices_) v = VoiceState{}; stack_n_ = 0; nfx_.clear(); break;
     case Cmd::VoiceMode:
         mode_ = c.node == static_cast<uint8_t>(VoiceMode::Mono) ? VoiceMode::Mono : VoiceMode::Poly;
         legato_ = c.idx != 0;
@@ -558,6 +572,43 @@ void Engine::apply(const Command &c) {
     }
     default: break;
     }
+}
+
+// The voice limiter (ADR-078). Every buffer: load = what the render took / what it had. A smoothed load over kHigh ends one voice and
+// lowers the cap to the voices left; kCalm buffers in a row in which one more voice would still sit under kLow (the load scaled up
+// by playing+1 / playing) raise the cap by one. It acts only where the cap binds: while fewer voices sound than the cap nothing changes.
+void Engine::feed_load(uint32_t used, uint32_t budget) {
+    if (!budget || nvoices_ <= 1 || mode_ == VoiceMode::Mono) {                // (no budget: the limiter is off: every voice again)
+        lim_ = 0; lim_load_ = 0; lim_cool_ = 0; lim_calm_ = 0;
+        limit_.store(nvoices_, std::memory_order_relaxed);
+        return;
+    }
+    constexpr int kHigh = 880, kLow = 700, kCalm = 700, kCool = 24;
+    const int32_t ratio = static_cast<int32_t>((static_cast<uint64_t>(used) * 1000u) / budget);
+    lim_load_ += (ratio - lim_load_) / 4;
+    int playing = 0;
+    for (int v = 0; v < nvoices_; v++) playing += voices_[v].active;
+    if (lim_ == 0) lim_ = nvoices_;
+    if (lim_cool_ > 0) lim_cool_--;
+    if (lim_load_ > kHigh && lim_cool_ == 0 && playing > 1) {
+        int victim = -1;                                                // the voice that has been released longest, else the oldest held one
+        for (int v = 0; v < nvoices_; v++)
+            if (voices_[v].active && !voices_[v].gate && (victim < 0 || voices_[v].release_age > voices_[victim].release_age)) victim = v;
+        if (victim < 0)
+            for (int v = 0; v < nvoices_; v++)
+                if (voices_[v].active && (victim < 0 || voices_[v].age > voices_[victim].age)) victim = v;
+        if (victim >= 0) { voices_[victim] = VoiceState{}; playing--; }
+        lim_ = playing < 1 ? 1 : playing;
+        lim_load_ = lim_load_ * playing / (playing + 1);                    // (what the load will be without it)
+        lim_cool_ = kCool;
+        lim_calm_ = 0;
+        sheds_.fetch_add(1, std::memory_order_relaxed);
+    } else if (lim_ < nvoices_ && playing >= lim_ && lim_load_ * (playing + 1) / (playing > 0 ? playing : 1) < kLow) {
+        if (++lim_calm_ >= kCalm) { lim_++; lim_calm_ = 0; lim_cool_ = kCool; }
+    } else {
+        lim_calm_ = 0;
+    }
+    limit_.store(lim_, std::memory_order_relaxed);
 }
 
 int Engine::active_voices() const {
@@ -743,6 +794,8 @@ SC_INLINE void Engine::take_posted() {
                 for (auto &v : voices_) v = VoiceState{};
                 stack_n_ = 0;
                 nvoices_ = np->nvoices;
+                lim_ = 0; lim_load_ = 0; lim_cool_ = 0; lim_calm_ = 0;                  // (a new sound: the limiter starts over)
+                limit_.store(nvoices_, std::memory_order_relaxed);
             }
             Plan *prev = active_.exchange(np, std::memory_order_acq_rel);
             if (prev) {                                                          // hand the old plan to gc(): push on the retired stack (only this thread pushes)
@@ -756,14 +809,33 @@ SC_INLINE void Engine::take_posted() {
     while (cmd_.pop(c)) apply(c);
 }
 
+// A note played goes to the voices at once, or through the note stage (note_fx.h) when it is on (the sequencer's notes only when the stage
+// takes them). The MIDI sink hears the sequencer's notes as before, and what the stage makes on the clock.
+void Engine::fx_note_on(int note, int velocity127, bool from_seq, bool slide) {
+    if (nfx_.active() && (!from_seq || nfx_.takes_seq())) { nfx_.note_on(note, velocity127, from_seq); return; }
+    do_note_on(note, velocity127, slide);
+    if (from_seq && sink_) sink_(sink_ctx_, note, velocity127, true);
+}
+void Engine::fx_note_off(int note, bool from_seq) {
+    if (nfx_.active() && (!from_seq || nfx_.takes_seq())) { nfx_.note_off(note); return; }
+    do_note_off(note);
+    if (from_seq && sink_) sink_(sink_ctx_, note, 0, false);
+}
+void Engine::fx_events(const NfxEvent *ev, int n) {
+    for (int i = 0; i < n; i++) {
+        if (ev[i].on) do_note_on(ev[i].note, ev[i].vel); else do_note_off(ev[i].note);
+        if (ev[i].sink && sink_) sink_(sink_ctx_, ev[i].note, ev[i].vel, ev[i].on != 0);
+    }
+}
+
 void Engine::play_note_on(int note, int velocity127) {
     if (note < 0 || note > 127) return;
     take_posted();
-    do_note_on(note, velocity127);
+    fx_note_on(note, velocity127, false, false);
 }
 void Engine::play_note_off(int note) {
     take_posted();
-    do_note_off(note);
+    fx_note_off(note, false);
 }
 void Engine::play_all_off() {
     take_posted();
@@ -804,9 +876,10 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         SeqEvent ev[kSeqEvents];
         const int n = seq_.advance(tr_, kBlock, ev, kSeqEvents);
         for (int i = 0; i < n; i++) {
-            if (ev[i].on) do_note_on(ev[i].note, ev[i].vel, ev[i].slide != 0); else do_note_off(ev[i].note);
-            if (sink_) sink_(sink_ctx_, ev[i].note, ev[i].vel, ev[i].on);
+            if (ev[i].on) fx_note_on(ev[i].note, ev[i].vel, true, ev[i].slide != 0); else fx_note_off(ev[i].note, true);
         }
+        NfxEvent fe[kSeqEvents];                                                     // the note stage: what its clock brings, and what waited
+        fx_events(fe, nfx_.advance(tr_, kBlock, fe, kSeqEvents));
         seq_step_.store(seq_.step(), std::memory_order_relaxed);
         seq_nodes_.store(seq_.nodes(), std::memory_order_relaxed);
         seq_taken_.store(seq_.taken(), std::memory_order_relaxed);

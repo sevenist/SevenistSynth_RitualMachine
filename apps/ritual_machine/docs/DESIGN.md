@@ -2124,6 +2124,22 @@ no PORTS tab: their route levels are under Cables only.
 - The pads' FX cell menu and the pads' tool lists stay lists.
 - The list of pages on Menu held stays a list (it is a jump list, not actions).
 
+### ADR-079: A pie is see-through, and the stick alone picks (user choices of 2026-12-23; built)
+
+**Context.** The user wants a pie used without the joystick's push, and the screen visible behind it.
+
+**Decision.** Each entry is a rounded box drawn over the screen (nothing is cleared). A ring in the middle shows the stick's position. The
+entry nearest the stick's direction is highlighted; the stick all the way out picks it. Replaces ADR-071's "tilt to highlight, push to
+pick" (the push still works) and its "the pie covers the screen under the header".
+
+**Chosen by me, to confirm:**
+- "All the way" is 420 of 512 from the centre (`JOY_PICK`), held 50 ms (`JOY_PICK_MS`): the two axes arrive one at a time, so a diagonal
+  would otherwise pick the entry beside it.
+- After a pick (or with the stick already out when the pie opens) nothing more is picked until the stick is back in the middle.
+- Lists (SETUP > Machine > Menus: List) are unchanged.
+
+**Consequences.** A hard flick picks at once, Delete and Clear included. Not tried on the board's joystick: `JOY_PICK` may need tuning.
+
 ### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; built)
 
 **Context.** The user: "samples in pad mode can be played in chromatic mode (like in the 404 workflow)". A pads hit is 32 bits with 4
@@ -2266,3 +2282,104 @@ the board (it was not connected). Shift held: the header's tabs name the section
 **Built** (2026-12-21, later): F1..F4's LEDs follow the header's tabs (`app_sections_led_rgb`): the section's hue, bright for what is on show, dim
 else, each key in its section's hue while Shift is held. The Section role (LEDS tab) sets the brightness only (idle 25 %, active 100 %). Checked on
 the host only: the colours as the LED chain shows them were not seen.
+
+### ADR-075: The play mode, an engine note stage: arp, chord, harmonizer, echoes and a scale snap (user choices of 2026-12-23; built, host-tested and probed on the board over serial, NOT heard)
+
+**Context.** The 2026-12-23 review of what the machine lacked: an arpeggiator "needed but put aside too long", chord mode on the keys
+"high priority", a harmonizer and a scale snap added the same day. The user's choices: the arp is **not a module but a play mode** for now
+(the rack has no note cable), all of it in one stage; the arp may take the sequencer's notes too (optional); voices stay voices, the oldest
+released voice is stolen when they run out.
+
+**Decisions.**
+1. **One stage in the engine** (`framework/engine/core/note_fx.*`, `NoteFx`), between every note source (the keys and MIDI by `Cmd::NoteOn`,
+   the plugin host's `play_note_on`, the step sequencer's events) and `do_note_on`. Off, the engine's note path is as before. A mode change
+   (or a snap change) lets go of what the stage holds. One audio thread, no allocation, events leave in `advance()` once a block.
+2. **Snap is apart from the mode**: Off / Near / Down / Up against the keyboard's scale and root (SETUP > KEYBOARD, passed as a 12-bit mask),
+   so it works with every mode and on MIDI in. Harm in key and the Triad / 7th chords read the same key (scale Off: C major).
+3. **Arp**: Up, Down, Up/Down, Random, As played, Chords; 1..4 octaves; rate (the sequencer's five), gate 5..100 %, swing, latch. One note
+   sounds at a time (the next takes its place). It follows the machine clock when it runs, else a clock of its own at the tempo; the first
+   note sounds at once (my choice: a quantized start would lag a key by up to a step), then the grid. A clock start, stop or jump back
+   restarts it on the new timeline, without a hung note.
+4. **Chord**: the 14 chords of the step entry (same order, a test holds them to `seq_chord_notes`) plus a diatonic triad and seventh; four
+   inversions. **Harm**: two added notes, semitones or steps of the key. **Echo**: 1..8 repeats at a rate, each quieter by a decay.
+5. **Per sound**: `play_cfg_t` in `synth_config_t`, a `play ...` line in the preset text only when it is not the default, in the patch hash.
+   Rows: the SOUND screen's last part (SeqIn, Order, Oct, Rate, Gate, Swing, Latch, Chord, Inv, Unit, Add1, Add2, Echoes, Decay), shown by
+   mode. `CFGP_*` ids, so macros and quick pages can reach them later (they are not on the GENERAL list yet).
+6. **MIDI OUT** carries what the machine makes on its clock (an arp's notes, echoes, the sequencer's); in Arp and Echo the app stops
+   sending the raw keys. Chord, Harm and Snap send the keys as before.
+7. **The sequencer's notes** go through the stage only with SeqIn on; its slide flag is dropped there.
+
+**Risks / not done.** A chord or a fast arp with long release tails uses voices (a mono sound plays the last note only). The stage looks
+at its tables every block while on (about 50 comparisons), nothing when off; on the board, idle with the stage on, the render time did not move (541 us against 535 us). The pads section's
+chromatic keys do not go through it. A latch holds the arp, not the sound: the keys' own latch (Shift + key) still works under it.
+Flashed 2026-12-23 and probed over serial (voice counts of Arp / Chord / Harm, Latch); found there: an echo's end released a key still held on the same pitch (fixed).
+Not heard: the first note's timing against a running clock, the Echo's tails, Chords at 4 octaves.
+
+### ADR-076: Two modulators: Note Follow and Random (user picks of 2026-12-23; built, host-tested, probed on the board, NOT heard)
+
+**Context.** From the same review: "a note follower modulator (like in filters, opening on higher notes, closing on low ones, can be used to
+create weird pitch scales)" replacing a pitch tracker, and a random / sample-and-hold source, "an absolute necessity". The LFO already had a
+sample-and-hold shape; this one adds the smooth, per-note and noise kinds, a slew, and per-instance seeds.
+
+**Decisions.**
+1. **Both are rack modulators** (`MOD_NOTEFOL` "NF", `MOD_RANDOM` "RN"): Tgt / Prm / Dpth like an LFO, so the map, the pages, the patch text and the
+   Studio's palette take them with the same code. Each is one engine node per voice, or one for the newest key where a target runs once
+   (`T_KEYMAP_V / _G`, `T_RANDOM_V / _G`).
+2. **Note Follow is a map, not a bare cable** (Velocity is a bare cable from the note): `KeyMap` turns NoteIn's pitch CV (1.0 = 72 semitones) into
+   `(key - centre) / span`, so Ctr (a key) and Span (octaves) are the user's, and Dpth (in the target's unit, signed) is what Span octaves give.
+   At a filter's cutoff, Dpth = Span octaves is 100 % key tracking. It reads the CV at the end of each block, so it follows a glide.
+3. **Random**: Step, Smooth (a straight line to the next value), Note (a value on each gate edge: the voice's gate, or GateIn's retrigger when a
+   target runs once) and Noise (one value a sample; the node is marked fast, so a target reads it per sample); Slew is a one-pole after any of them.
+   A voice starts on a random value of its own (not on 0). Seeds come from a counter, so two instances never repeat each other.
+4. Not done: Rate in note lengths at the tempo, a hold or retrigger input for Step / Smooth, a curve on Note Follow, a cost row for the two in
+   `rack_costs_table.h` (the table is written by `tools/board/module_costs.py`; its list has the two sounds now).
+
+**Measured** (4 voices, cycles a block, HWV2): Note Follow 771, Random 3319 (noise) to 5498 (smooth with slew); an LFO 7215.
+
+### ADR-078: the voice limiter, and Para on the SOUND tab (user request of 2026-12-23; built, host-tested, probed on the board)
+
+**Context.** A thick chord on a heavy sound (8 voices of an expensive oscillator, filter and effects) can take more than one buffer's time, and the audio
+drops out ("tears"). The Voices setting was the player's guard against it, set by ear and per sound. "Make a voice limiter to avoid audio tears
+automatically (makes the voices parameter useless though, except for mono voicing)". Para (paraphonic) was reachable only from the map's menu and a module's
+PORTS tab, which nobody finds.
+
+**Decision.** `Engine::feed_load(used, budget)` (framework/engine/core/engine.cpp), called by the board after each render with the cycles it took and the
+buffer's budget (audio_esp32.cpp; a host or a test never calls it, so it never limits there). A smoothed load (1/4 per buffer) over 88 % ends one voice (the
+one released longest, else the oldest) and sets the cap to the voices left; after 24 buffers it may do it again. 700 buffers (about a second) in a row in
+which one more voice would still sit under 70 % (the load scaled by (playing+1)/playing) raise the cap by one, only while the cap is the limit (playing >= cap).
+The allocator plays on at most the cap: a new key past it steals as it did at the voice count (longest-released, else the oldest). A new plan resets it to the
+sound's voices. Mono (Voices = 1) is left alone. Voices stays: it is the ceiling (and the memory: each voice is a copy of the voice modules), and 1 is mono.
+`limiter 0|1` on the serial port switches it off for a test; the [AUDIO] line shows the cap and the voices ended.
+
+**Board (2026-12-23, `patch startup` with 8 voices, 8 notes held):** limiter off: render avg 3256 us of 1451 (every buffer late), 387 DMA underruns a second
+(the tears). Limiter on: cap 8 -> 2 within a second, avg 1170 us, worst 1.5 .. 1.6 ms, 0 underruns, 23 .. 34 of 690 buffers a little over (the ring absorbs
+them). A light sound (the default, 4 voices) is never limited. The cap stays at 2 while 3 would not fit (the climb needs a predicted load under 70 %).
+
+**Choices recorded.** The shed voice is cut (no fade: a click on a held note), because the alternative is a dropout of everything. The limit reacts to the
+render alone, so the other core's work (screen, card) is not counted; the margin (88 %) covers a little of it. The smoothing and the thresholds were
+chosen, not tuned against a patch library.
+
+**Para.** SOUND gets a **Para** row (after Voices): Off, or each module that can run once, in rack order; it sets exactly one module's switch (clearing the
+others), and **Trig** (Legato / Retrig) when there is one. It is a view of `rack_slot_t.para` / `penv`: patches, presets and the map's menu are unchanged. A patch
+with several Para points shows the first one; the row's next step leaves one.
+
+### ADR-077: Slew, Math, Func and Range: modulators with an input, as targets with a value (user pick of 2026-12-23; built, host-tested, NOT flashed, NOT heard)
+
+**Context.** "Slew/Math/Func/Range implemented inside ritual machine" (the modular catalog already had them). A rack modulator until now only *sent*
+to a target; these four take a modulation in. The rack has audio cables and parameter cables (a modulator's Tgt / Prm and its extra cables) but no cable
+for a modulation signal into a module.
+
+**Decision.** No new cable kind: the **input is a value that other modulators are aimed at**. The four types are modulators (Tgt / Prm / Dpth send their
+result on) that also list their inputs as modulation targets (SL / FU / RA: In; MA: A and B). The engine modules read an input as the parameter's base plus
+the cables into it, so several sources add and nothing wired is a constant (Math's A and B bases; the catalog's "B value"). A cable's range is 2.0, so a
+Dpth of 1 passes the source as it is; the sum may reach +-2 inside, the output is clamped at +-1. The UI needs nothing new: the DEST pages, the map, the
+patch text and the Studio's palette treat them as the other modulators.
+
+**The mapper** (rack_graph.cpp, "the processors"): their nodes are built before any source is wired; a processor that reaches no realised target is not built
+(and is not a target); a processor runs once when a target of it does (through chains), per voice else, and a source of a global processor runs once
+(an LFO, an envelope, Note Follow, Random) or is skipped (EG, MS, an oscillator: per voice only); a cable that closes a loop between processors is a delayed one
+(one block late), so a loop builds and runs.
+
+**Risks / not done.** Per-voice-only sources into a processor that runs once are skipped silently. The cost rows are missing (module_costs.py has the sounds).
+A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
+but on an LFO per block. Measured on the board: not yet.

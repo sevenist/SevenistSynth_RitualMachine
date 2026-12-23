@@ -63,6 +63,7 @@ MODULES = {
     "vel": ("VL", "o"),      # the Velocity modulator (ADR-042)
     "follow": ("EF", "io"),  # the envelope follower: audio in, modulation out
     "gain": ("GN", "io"), "glitch": ("GL", "io"), "mixer": ("MX", "io"), "limit": ("LM", "io"),
+    "notefol": ("NF", "o"), "random": ("RN", "o"), "slew": ("SL", "o"), "math": ("MA", "o"), "func": ("FU", "o"), "range": ("RA", "o"),   # modulators: a mod out (2026-12-23)
 }
 
 

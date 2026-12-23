@@ -11,6 +11,7 @@
 #include <esp_cpu.h>
 #include <esp_heap_caps.h>
 #include "core/ui_settings.h"
+#include "core/keyboard.h"
 #include "core/patch.h"
 #include "core/nav_force.h"
 #include "core/pads.h"
@@ -45,6 +46,7 @@ void display_esp32_setup_again(bool reset);
 extern "C" void audio_dev_dump(int n);
 extern "C" void audio_dev_midi_in(const uint8_t *b, int n);
 extern "C" void audio_dev_midi_clock(int bpm);
+extern "C" void audio_dev_limiter(int on);
 extern "C" void audio_dev_midi_report(void);
 #ifdef DEV_PERF_STREAM
 extern "C" uint64_t g_draw_cycles[4];                              // app.c: the parts of the frames drawn since the last report
@@ -307,6 +309,11 @@ void run(char *line) {
         Serial.printf("[CMD] nosave %d\n", card_task_dev_is_readonly() ? 1 : 0);
         return;
     }
+    if (!strcmp(line, "limiter")) {                       // limiter 1|0: the voice limiter (ADR-078); alone: its cap now and the voices it has ended
+        if (arg) audio_dev_limiter(v != 0);
+        Serial.printf("[CMD] limiter cap %d, ended %u\n", engine_synth_voice_limit(), engine_synth_limit_sheds());
+        return;
+    }
     if (!strcmp(line, "midi")) {                          // midi HH HH ..: bytes as from MIDI IN; midi clock N: a received clock at N BPM (0 stops); alone: what went out
         if (arg && !strncmp(arg, "clock ", 6)) audio_dev_midi_clock(atoi(arg + 6));
         else if (arg) {
@@ -546,6 +553,34 @@ void run(char *line) {
         g_app->rack.cfg.voices = (uint8_t)(v < 1 ? 1 : (v > SYNTH_MAX_VOICES ? SYNTH_MAX_VOICES : v));
         use_rack();
         Serial.printf("[CMD] voices %d\n", g_app->rack.cfg.voices);
+        return;
+    }
+    // play off | arp [order oct rate gate swing latch] | chord [type inv] | harm [add1 add2 unit] | echo [echoes decay rate gate] | snap N | seq 0|1 |
+    // key SCALE ROOT: the play mode (ADR-075, live, no rebuild) and the keyboard's scale it reads. A value left out stays as it was.
+    if (!strcmp(line, "play") && g_app) {
+        play_cfg_t &p = g_app->rack.cfg.play;
+        char what[8] = {};
+        int a = 999, b = 999, c = 999, d = 999, e = 999, f = 999;      // (999: not given)
+        sscanf(arg ? arg : "", "%7s %d %d %d %d %d %d", what, &a, &b, &c, &d, &e, &f);
+        auto put = [](uint8_t &x, int v, int lo, int hi) { if (v >= lo && v <= hi) x = (uint8_t)v; };
+        if (!strcmp(what, "off")) p.mode = PLAY_OFF;
+        else if (!strcmp(what, "arp")) { p.mode = PLAY_ARP; put(p.order, a, 0, 5); put(p.octaves, b, 1, 4); put(p.rate, c, 0, 4); put(p.gate, d, 5, 100); put(p.swing, e, 0, 75); put(p.latch, f, 0, 1); }
+        else if (!strcmp(what, "chord")) { p.mode = PLAY_CHORD; put(p.chord, a, 0, PLAY_CHORDS - 1); put(p.inv, b, 0, 3); }
+        else if (!strcmp(what, "harm")) {
+            p.mode = PLAY_HARM; put(p.unit, c, 0, 1);
+            if (a >= -24 && a <= 24) p.add1 = (int8_t)a;
+            if (b >= -24 && b <= 24) p.add2 = (int8_t)b;
+        }
+        else if (!strcmp(what, "echo")) { p.mode = PLAY_DELAY; put(p.echoes, a, 1, 8); put(p.decay, b, 0, 90); put(p.rate, c, 0, 4); put(p.gate, d, 5, 100); }
+        else if (!strcmp(what, "snap")) put(p.snap, a, 0, 3);
+        else if (!strcmp(what, "seq")) put(p.seq, a, 0, 1);
+        else if (!strcmp(what, "key")) { scl_keys_t k = *keyboard(); if (a >= 0 && a < SCL_SCALES) k.scale = (uint8_t)a; if (b >= 0 && b < 12) k.root = (uint8_t)b; keyboard_set(k); }
+        else { Serial.println("[CMD] play off | arp [order oct rate gate swing latch] | chord [type inv] | harm [add1 add2 unit] | echo [n decay rate gate] | snap 0-3 | seq 0|1 | key SCALE ROOT"); return; }
+        audio_set_params(&g_app->rack, &g_app->params);
+        g_app->dirty = true;
+        Serial.printf("[CMD] play mode %d snap %d seq %d | arp order %d oct %d rate %d gate %d swing %d latch %d | chord %d inv %d | harm %d %d unit %d | echo %d decay %d | key %d root %d\n",
+                      p.mode, p.snap, p.seq, p.order, p.octaves, p.rate, p.gate, p.swing, p.latch, p.chord, p.inv, p.add1, p.add2, p.unit, p.echoes, p.decay,
+                      keyboard()->scale, keyboard()->root);
         return;
     }
     if (!strcmp(line, "popup") && g_app) {                // popup info | error | ask: raises a test popup (ui/popup.h); the answer is printed

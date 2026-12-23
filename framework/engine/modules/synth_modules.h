@@ -70,6 +70,36 @@ enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_LOFI, SHPM_TUBE, SHPM_TAPE, SHPM_DI
 constexpr int T_FOLLOW_V = 82, T_FOLLOW_G = 83;
 enum { FOL_ATTACK, FOL_RELEASE, FOL_GAIN, FOL_N };
 
+// KeyMap (the note follower): in 0 a pitch CV (NoteIn's, or GateIn's for the newest key), out 0 = (key - centre) / span, -1 .. +1 (bipolar:
+// the keys under the centre go negative), a control signal read where the CV ends the block, so a glide is followed. centre: a note (0 .. 127,
+// 60 = C4), span: the semitones from the centre to full scale (6 .. 120). A cable's depth then says how far a target moves over that span.
+constexpr int T_KEYMAP_V = 91, T_KEYMAP_G = 92;
+enum { KEY_CENTRE, KEY_SPAN, KEY_N };
+
+// Random: in 0 a gate (Note: a new value on each rising edge; Step / Smooth: unused, the voice starts on a new value), out 0 -1 .. +1 (or 0 .. 1).
+//   STEP    a new random value `rate` times a second, held            SMOOTH  the same, with a straight line from one value to the next
+//   NOTE    a new value on every key (per voice: each voice its own)   NOISE   white noise, a new value every sample (rate unused)
+// slew: a one-pole low-pass of the result (ms, 0 = off): rounds the steps, or darkens the noise. Each instance has its own seed.
+constexpr int T_RANDOM_V = 93, T_RANDOM_G = 94;
+enum { RND_MODE, RND_RATE, RND_SLEW, RND_UNIPOLAR, RND_N };
+enum { RNDM_STEP, RNDM_SMOOTH, RNDM_NOTE, RNDM_NOISE };
+
+// Slew / Math / Func / Range: modulation in, modulation out, a lag and three bits of arithmetic (the modular catalog's modules of the same names,
+// framework/modular/modules.h). Their inputs are VALUES: each input is a parameter's base plus whatever cables add to it (a modulator aimed
+// at it), so several sources sum and nothing wired is a constant. Signals are +-1.0 (q15 full scale); a cable's depth up to +-2 (the sum
+// may go to +-2 inside, the output is clamped at +-1). All the base values are Q12 (4096 = 1.0). The output is fast when a wired input is.
+//   Slew   in: IN. rise / fall: 0.1 ms units (1 .. 100000). mode: 0 Exp (rise / fall = the time to 99 % there), 1 Lin (the time a whole 1.0 takes).
+//   Math   in: A, B. op: A+B, A-B, AxB, Min, Max, Mean, |A-B|, A>B (1 or 0).
+//   Func   in: IN. fn: Abs, Neg, 1-x, x^2, x^3, Sqrt (sign kept), Sign, Rect+, Rect-, Quant (nearest), Floor, Wrap (into 0..1); steps: a unit's divisions.
+//   Range  in: IN. InLo..InHi onto OutLo..OutHi, curve -100 .. 100 % (0 a line; + slow then fast), clamp 0 / 1 (inside OutLo..OutHi).
+constexpr int T_SLEW_V = 97, T_SLEW_G = 98, T_MATH_V = 99, T_MATH_G = 100, T_FUNC_V = 101, T_FUNC_G = 102, T_RANGE_V = 103, T_RANGE_G = 104;
+enum { SLW_IN, SLW_RISE, SLW_FALL, SLW_MODE, SLW_N };
+enum { MTH_OP, MTH_A, MTH_B, MTH_N };
+enum { MTHO_ADD, MTHO_SUB, MTHO_MUL, MTHO_MIN, MTHO_MAX, MTHO_MEAN, MTHO_DIFF, MTHO_GT, MTHO_N };
+enum { FNC_FN, FNC_STEPS, FNC_IN, FNC_N };
+enum { FNCF_ABS, FNCF_NEG, FNCF_INV, FNCF_SQUARE, FNCF_CUBE, FNCF_SQRT, FNCF_SIGN, FNCF_RECT_POS, FNCF_RECT_NEG, FNCF_QUANT, FNCF_FLOOR, FNCF_WRAP, FNCF_N };
+enum { RNG_INLO, RNG_INHI, RNG_OUTLO, RNG_OUTHI, RNG_CURVE, RNG_CLAMP, RNG_IN, RNG_N };
+
 // Vca: in 0, out 0 = in * (level + mod[0]).   Const: out 0 = value.   Mult: out = in0 * in1.   Mix4: sum of 4 weighted ins
 enum { VCA_LEVEL };
 enum { CONST_VALUE };

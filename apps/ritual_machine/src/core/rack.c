@@ -29,6 +29,13 @@ static const char *const smode_names[]  = {"On", "Stop"};
 static const char *const splay_names[]  = {"Keys", "Song"};
 static const char *const out_names[]    = {"On", "Mute"};
 static const char *const lfo_names[]    = {"Sine", "Tri", "SawDn", "Pulse"};
+static const char *const rn_modes[]     = {"Step", "Smth", "Note", "Nois"};
+static const char *const rn_pols[]      = {"Bi", "Uni"};
+static const char *const sl_modes[]     = {"Exp", "Lin"};
+static const char *const ma_ops[]       = {"A+B", "A-B", "AxB", "Min", "Max", "Mean", "|A-B|", "A>B"};
+static const char *const fu_fns[]       = {"Abs", "Neg", "1-x", "x^2", "x^3", "Sqrt", "Sign", "Rect+", "Rect-", "Quant", "Floor", "Wrap"};
+static const char *const ra_clamps[]    = {"Off", "On"};
+static const char *const nf_ctrs[]      = {"C1", "C2", "C3", "C4", "C5", "C6", "C7"};
 static const char *const hml_names[]    = {"Hi", "Mid", "Lo"};
 static const char *const clip_names[]   = {"Hard", "Soft", "Room"};
 static const char *const hl_names[]     = {"Hi", "Lo"};
@@ -243,6 +250,44 @@ static const mp_t gl_mp[] = {
 static const mp_t vel_mp[] = {
     [MP_VL_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
+static const mp_t nf_mp[] = {
+    [MP_NF_CTR]   = {"Ctr", 1, 7, 4, "", PARAM_INT, nf_ctrs, 1, 0, PARAM_TEXT_FIXED},                // the key where it is 0 (C4 = middle C; labels from C1)
+    [MP_NF_SPAN]  = {"Span", 1, 8, 4, "oct", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED},              // the octaves over which Dpth is reached
+    [MP_NF_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t rn_mp[] = {
+    [MP_RN_MODE]  = {"Mode", 0, 3, 0, "", PARAM_ENUM, rn_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_RN_RATE]  = {"Rate", 0.05f, 30, 4, "Hz", PARAM_LOG, NULL, 1.2f, 2, PARAM_TEXT_FIXED},
+    [MP_RN_SLEW]  = {"Slew", 0, 1000, 0, "ms", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},           // 0: off
+    [MP_RN_POL]   = {"Pol", 0, 1, 0, "", PARAM_ENUM, rn_pols, 1, 0, PARAM_TEXT_FIXED},
+    [MP_RN_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t sl_mp[] = {
+    [MP_SL_RISE]  = {"Rise", 0.1f, 10000, 50, "ms", PARAM_LOG, NULL, 1.2f, 1, PARAM_TEXT_FIXED},
+    [MP_SL_FALL]  = {"Fall", 0.1f, 10000, 50, "ms", PARAM_LOG, NULL, 1.2f, 1, PARAM_TEXT_FIXED},
+    [MP_SL_MODE]  = {"Mode", 0, 1, 0, "", PARAM_ENUM, sl_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_SL_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t ma_mp[] = {
+    [MP_MA_OP]    = {"Op", 0, 7, 0, "", PARAM_ENUM, ma_ops, 1, 0, PARAM_TEXT_FIXED},
+    [MP_MA_A]     = {"A", -2, 2, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},         // the input's base: what it is with nothing aimed at it
+    [MP_MA_B]     = {"B", -2, 2, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_MA_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t fu_mp[] = {
+    [MP_FU_FN]    = {"Fn", 0, 11, 0, "", PARAM_ENUM, fu_fns, 1, 0, PARAM_TEXT_FIXED},
+    [MP_FU_STEPS] = {"Stp", 1, 48, 12, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED},          // Quant / Floor: the divisions of a unit (12: semitones of an octave)
+    [MP_FU_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const mp_t ra_mp[] = {
+    [MP_RA_INLO]  = {"InLo", -2, 2, -1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_RA_INHI]  = {"InHi", -2, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_RA_OUTLO] = {"OutLo", -1, 1, 0, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_RA_OUTHI] = {"OutHi", -1, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_RA_CURVE] = {"Crv", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
+    [MP_RA_CLAMP] = {"Clmp", 0, 1, 1, "", PARAM_ENUM, ra_clamps, 1, 0, PARAM_TEXT_FIXED},
+    [MP_RA_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
 static const mp_t mx_mp[] = {
     [MP_MX_L1] = {"L1", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L2] = {"L2", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_MX_L3] = {"L3", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L4] = {"L4", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
@@ -297,6 +342,14 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_MIXER]    = {"MX", "Mixer",       true, false, 4, {"L1", "L2", "L3", "L4"}, {"Level 1", "Level 2", "Level 3", "Level 4"}, mx_mp, NMP(mx_mp)},
     // Drive, then the peaks held under a ceiling, no latency (engine Limiter): per voice, shared, or in a pads FX chain (2026-12-08)
     [MOD_LIMIT]    = {"LM", "Limiter",     true, false, 1, {"Drv"},         {"Drive"}, lm_mp, NMP(lm_mp)},
+    // The key's pitch as a source, and random values as a source (engine KeyMap, Random): Tgt / Prm / Dpth like an LFO (2026-12-23)
+    [MOD_NOTEFOL]  = {"NF", "Note Follow", false, true, 1, {"Dpth"},        {"Depth"}, nf_mp, NMP(nf_mp)},
+    [MOD_RANDOM]   = {"RN", "Random",      false, true, 1, {"Dpth"},        {"Depth"}, rn_mp, NMP(rn_mp)},
+    // Modulators with an input: the target's Prm is what the others aim at (their values add up), Tgt / Prm / Dpth send the result on (2026-12-23)
+    [MOD_SLEW]     = {"SL", "Slew",        false, true, 1, {"In"},          {"Input"}, sl_mp, NMP(sl_mp)},
+    [MOD_MATH]     = {"MA", "Math",        false, true, 2, {"A", "B"},      {"Input A", "Input B"}, ma_mp, NMP(ma_mp)},
+    [MOD_FUNC]     = {"FU", "Func",        false, true, 1, {"In"},          {"Input"}, fu_mp, NMP(fu_mp)},
+    [MOD_RANGE]    = {"RA", "Range",       false, true, 1, {"In"},          {"Input"}, ra_mp, NMP(ra_mp)},
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -1090,6 +1143,12 @@ int rack_depth_index(module_type_t t) {
         case MOD_EG:  return MP_EG_DEPTH;
         case MOD_VEL: return MP_VL_DEPTH;
         case MOD_FOLLOW: return MP_EF_DEPTH;
+        case MOD_NOTEFOL: return MP_NF_DEPTH;
+        case MOD_RANDOM: return MP_RN_DEPTH;
+        case MOD_SLEW: return MP_SL_DEPTH;
+        case MOD_MATH: return MP_MA_DEPTH;
+        case MOD_FUNC: return MP_FU_DEPTH;
+        case MOD_RANGE: return MP_RA_DEPTH;
         default:      return -1;
     }
 }

@@ -269,3 +269,36 @@ TEST(pie_the_strings_stack_cycles_and_the_pie_stays) {
     ev_tap(BACK);
     CHECK(!ui_app.ui.rack_menu);
 }
+
+TEST(pie_para_is_in_a_modules_pie_and_a_push_steps_off_legato_retrig) {
+    ui_fresh();
+    const int fl = slot_of(MOD_FILTER), oc = slot_of(MOD_OSC);
+    CHECK(fl >= 0 && oc >= 0);
+    rack_slot_t *s = &ui_app.rack.slot[fl];
+    CHECK(rack_can_para(&ui_app.rack, fl) && !rack_can_para(&ui_app.rack, oc));
+    CHECK_EQ(s->para, 0);
+    on_node(fl);
+    ev_tap(CTL_JOY_SW);
+    CHECK(pie_up());
+    flick(1, 1);                                                          // down-right, where the voice's Stack is: Para
+    CHECK_EQ(ui_app.ui.map_slot, 3);
+    ev_tap(CTL_JOY_SW);
+    CHECK(s->para == 1 && s->penv == PARA_ENV_LEGATO);
+    CHECK(pie_up());                                                      // (the pie stays)
+    ev_tap(CTL_JOY_SW);
+    CHECK(s->para == 1 && s->penv == PARA_ENV_RETRIG);
+    ev_tap(CTL_JOY_SW);
+    CHECK(s->para == 0 && s->penv == PARA_ENV_LEGATO);
+    CHECK(pie_up());
+    ev_tap(BACK);
+    on_node(oc);                                                          // a source has no Para: nothing down-right
+    ev_tap(CTL_JOY_SW);
+    CHECK(pie_up());
+    uint8_t seen = 0;
+    flick(1, 1);
+    seen = (uint8_t)ui_app.ui.map_slot;
+    CHECK(seen != 3);
+    ev_tap(BACK);
+}
+
+/* ---- all the way out picks ---- */

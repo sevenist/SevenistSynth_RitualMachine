@@ -11,6 +11,13 @@ What changed for the player and, under "For developers", in the app's code. The 
 - For developers: `pie_draw` takes the stick's position; `popup_stick`, `popup_point_near`, `pie_nearest` (framework); `JOY_PICK`, `JOY_PICK_MS`
   (`core/bindings.h`); `joy_pie` / `joy_pie_poll` (`app/app_input.c`). ADR-079. Tests: `tests/ui/test_pie.c`.
 
+## 2026-12-24: Para is in the module's pie, not on the SOUND tab
+
+- **Para** is an entry of a module's pie (down-right, where the voice has Stack) for every module that can run once: a push steps **off, legato, retrig, off**;
+  the pie stays open and its title says which ("FL: Para retrig"). The list menu (Menus: List) and the PORTS tab have it as before. The SOUND tab's Para and Trig
+  rows (2026-12-23) are gone: it was not the place anyone looked.
+- For developers: `para_cycle`, `PIE_CAND` (`scr_map.c`); the SOUND rows are back where they were before ADR-078 (tests that count rows). ADR-082. Tests: `tests/ui/test_pie.c`.
+
 ## 2026-12-23: a Fine target and a Qnt option for the oscillator's pitch modulation
 
 - **Fine** is a new modulation target of the oscillator (in cents): a modulator can now move the fine tune, apart from Pit (semitones).
@@ -19,16 +26,14 @@ What changed for the player and, under "For developers", in the app's code. The 
 - For developers: `OSC_FINE`, `OSC_PSNAP` (and the OSCX_ and MI_ ones), `pitch_mod_read` (builtin.h), `MP_OC_PSNAP`; ADR-081.
   Tests: `framework/tests/test_math_mods.cpp`, `tests/engine/test_pitch_mod.cpp`.
 
-## 2026-12-23: the voice limiter, and Para on the SOUND tab
+## 2026-12-23: the voice limiter
 
 - **The voice limiter:** the machine now keeps the voices that fit. When a sound takes too much of the audio time (a long chord on a heavy sound), it ends
   the voice that has been released longest (else the oldest) and plays on with fewer; a new key past that takes the place of the oldest. It gives the voices
   back after a second with room. No more audio tears from too many voices: **Voices** is now the most the sound may use (and 1 stays mono).
-- **Para on the SOUND tab:** a **Para** row after Voices picks the module the voices are summed in front of (Off, or a module that can run once: a filter...),
-  and **Trig** (Legato / Retrig) appears with it. The map's menu and the module's PORTS tab still have the same switch.
 - Serial: `limiter 0|1` (alone: the cap and the voices it ended); the [AUDIO] line has them too.
 - For developers: `Engine::feed_load`, `voice_limit`, `limit_sheds` (framework), `engine_synth_feed_load` (the app's bridge, called from audio_esp32.cpp's render);
-  the SOUND rows moved by two (tests that count rows). ADR-078. Tests: `framework/tests/test_voices.cpp`, `tests/ui/test_lists.c`.
+  ADR-078. Tests: `framework/tests/test_voices.cpp`.
 
 ## 2026-12-23: Slew, Math, Func and Range: modulators with an input
 

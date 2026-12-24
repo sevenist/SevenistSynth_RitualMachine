@@ -2336,6 +2336,19 @@ sample-and-hold shape; this one adds the smooth, per-note and noise kinds, a sle
 
 **Measured** (4 voices, cycles a block, HWV2): Note Follow 771, Random 3319 (noise) to 5498 (smooth with slew); an LFO 7215.
 
+### ADR-082: Para is in a module's pie, not on the SOUND tab (user request of 2026-12-24; host-tested, not flashed)
+
+**Context.** "The Para in the SOUND tab is pretty bad choice, let's add it to the module menu (or pie menu, when on)." The list menu already had Para and Env trig
+(rows after the cables); the pie had neither, so with pies on, Para was only on the PORTS tab.
+
+**Decision.** The SOUND rows are removed (SOUND is as before ADR-078, plus the play mode). In the node's pie Para takes the down-right slot, where Paste / Init /
+Lowpass / Stack are for the voice node: they never apply to a module, Para only to a module that `rack_can_para`, so the slot has one owner per node. A push
+steps **off, on with the envelopes Legato, on with them Retrig, off** (`para_cycle`), so Env trig is in the pie too without a ninth slot; the pie stays open and
+its title says the state ("FL: Para retrig"). A refusal (a resonator after it takes the audio, or no voice bus is left) shows the popup the list's row shows.
+The list menu and the PORTS tab are unchanged.
+
+**Chosen by me, to confirm.** One slot for both switches (the cycle) instead of Para here and Env trig behind a More; the slot (down-right).
+
 ### ADR-081: the oscillator's Fine target and the Qnt option (user request of 2026-12-23; host-tested, not flashed)
 
 **Context.** "Only coarse is modulable, fine tune should be too, and pitch should have an unquantized option for modulation." Pit already moves the pitch
@@ -2369,9 +2382,7 @@ them). A light sound (the default, 4 voices) is never limited. The cap stays at 
 render alone, so the other core's work (screen, card) is not counted; the margin (88 %) covers a little of it. The smoothing and the thresholds were
 chosen, not tuned against a patch library.
 
-**Para.** SOUND gets a **Para** row (after Voices): Off, or each module that can run once, in rack order; it sets exactly one module's switch (clearing the
-others), and **Trig** (Legato / Retrig) when there is one. It is a view of `rack_slot_t.para` / `penv`: patches, presets and the map's menu are unchanged. A patch
-with several Para points shows the first one; the row's next step leaves one.
+**Para.** SOUND got a **Para** row and a **Trig** row; the user found it a bad place (2026-12-24) and they were removed: see ADR-082.
 
 ### ADR-077: Slew, Math, Func and Range: modulators with an input, as targets with a value (user pick of 2026-12-23; built, host-tested, NOT flashed, NOT heard)
 

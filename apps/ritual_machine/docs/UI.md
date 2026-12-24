@@ -415,7 +415,7 @@ then at the zoom last used, the cursor where it was left).
   List the items are stacked in a box over the map, as below. On **Pie** the actions are the eight directions (`k_pie`): Edit up,
   Insert or Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete or Remove down, Cables down-left, Mod to
   or Copy left, Add mod up-left. Insert and Add mod then show their type row, Cables the cable rows, In rows and Disconnect all (the
-  same rows as the list; Back returns to the pie). Para, Env trig, a level and a Mixer's input are on the module's PORTS tab; FM's
+  same rows as the list; Back returns to the pie). Para (a push steps off / legato / retrig; the pie stays, its title says which; ADR-082) is down-right where a module has no Stack. Env trig, a level and a Mixer's input are on the module's PORTS tab; FM's
   Patch and Algo on the SOUND tab.
 
   | Node | Items |

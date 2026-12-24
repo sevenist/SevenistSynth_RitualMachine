@@ -1879,9 +1879,22 @@ static void item_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
 /* ---------------- the node's pie (ADR-071) ---------------- */
 
 // The options by direction (up, then clockwise): each slot's candidates, the one the node has taking it. An action keeps its direction.
-static const uint8_t k_pie[PIE_SLOTS][4] = {
-    {MAP_EDIT}, {MAP_INSERT, MAP_MUTE}, {MAP_AUDIO}, {MAP_PASTE, MAP_INIT, MAP_LP, MAP_STACK},
+#define PIE_CAND 5
+static const uint8_t k_pie[PIE_SLOTS][PIE_CAND] = {
+    {MAP_EDIT}, {MAP_INSERT, MAP_MUTE}, {MAP_AUDIO}, {MAP_PASTE, MAP_INIT, MAP_LP, MAP_STACK, MAP_PARA},
     {MAP_DELETE, MAP_REMOVE}, {MAP_CABLES}, {MAP_CONNECT, MAP_COPY}, {MAP_ADDMOD}};
+
+// Para in the pie (ADR-082): a push steps Off, on with the envelopes Legato, on with them Retrig, Off. Refused, the popup says why.
+static void para_cycle(const ui_ctx_t *c) {
+    rack_t *r = c->rack;
+    const int slot = menu_slot(c);
+    if (slot < 0) return;
+    rack_slot_t *s = &r->slot[slot];
+    if (s->para && s->penv != PARA_ENV_RETRIG) s->penv = PARA_ENV_RETRIG;
+    else if (s->para) { rack_set_para(r, slot, false); s->penv = PARA_ENV_LEGATO; }
+    else if (!rack_set_para(r, slot, true)) { snprintf(c->ui->rack_msg, sizeof c->ui->rack_msg, "Para: a module after it runs per voice"); return; }
+    c->ui->rack_dirty = true;
+}
 
 static bool pie_can(const ui_ctx_t *c, int arg) {
     ui_ctx_t x = *c;
@@ -1894,7 +1907,7 @@ static unsigned pie_of(const ui_ctx_t *c, uint8_t arg[PIE_SLOTS]) {
     unsigned mask = 0;
     for (int s = 0; s < PIE_SLOTS; s++) {
         arg[s] = 0;
-        for (int k = 0; k < 4 && k_pie[s][k] && !arg[s]; k++) if (pie_can(c, k_pie[s][k])) { arg[s] = k_pie[s][k]; mask |= 1u << s; }
+        for (int k = 0; k < PIE_CAND && k_pie[s][k] && !arg[s]; k++) if (pie_can(c, k_pie[s][k])) { arg[s] = k_pie[s][k]; mask |= 1u << s; }
     }
     return mask;
 }
@@ -1929,6 +1942,7 @@ bool scr_map_pie_event(const ui_ctx_t *c, ui_event_t e) {
             ui->row = first_item(c) + 1;
             return false;
         case MAP_STACK: stack_step(c, 1); return true;          // (the next ready-made one; the pie stays)
+        case MAP_PARA: para_cycle(c); return false;             // (the pie stays: its title says how it runs)
         case 0: return false;
         default: item_activate(&x); return false;               // (a structural edit: rack_dirty; the node's page, the picking ...)
     }
@@ -1945,7 +1959,7 @@ static void pie_show(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
             case MAP_PASTE: n = "Paste"; break;     case MAP_INIT: n = "Init"; break;        case MAP_LP: n = "Lowpass"; break;
             case MAP_STACK: n = "Stack"; break;     case MAP_DELETE: n = "Delete"; break;    case MAP_REMOVE: n = "Remove"; break;
             case MAP_CABLES: n = "Cables"; break;   case MAP_CONNECT: n = "Mod to"; break;   case MAP_COPY: n = "Copy"; break;
-            case MAP_ADDMOD: n = "Add mod"; break;
+            case MAP_ADDMOD: n = "Add mod"; break;  case MAP_PARA: n = "Para"; break;
             case MAP_MUTE: {                         // (what a push does)
                 ui_ctx_t x = *c;
                 char v[8];
@@ -1960,6 +1974,10 @@ static void pie_show(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_re
     node_label(c, menu_node(c), node, sizeof node);
     if (arg[3] == MAP_LP) snprintf(title, sizeof title, "%s: %s", node, str_of(c)->lp_on ? "On" : "Off");
     else if (arg[3] == MAP_STACK) snprintf(title, sizeof title, "%s: %s", node, str_stack_name(str_stack_now(str_of(c))));
+    else if (arg[3] == MAP_PARA) {
+        const rack_slot_t *ps = &c->rack->slot[menu_slot(c)];
+        snprintf(title, sizeof title, "%s: Para %s", node, !ps->para ? "off" : ps->penv == PARA_ENV_RETRIG ? "retrig" : "legato");
+    }
     else snprintf(title, sizeof title, "%s", node);
     const int at = mask >> (c->ui->map_slot % PIE_SLOTS) & 1u ? c->ui->map_slot % PIE_SLOTS : pie_next(mask, c->ui->map_slot % PIE_SLOTS, 1);
     const ui_colour_t was = ui_accent();

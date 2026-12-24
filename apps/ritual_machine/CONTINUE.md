@@ -204,6 +204,6 @@ The user decides and I record the reasoning and move on, without re-litigating:
 
 ## 2026-12-23: voice limiter, Para row, processors' cost (flashed; the board runs the plain build)
 - Voice limiter (ADR-078): probed. Off: 387 DMA underruns a second on `patch startup` x 8 voices; on: 0, cap 2. NOT heard by ear (a shed voice is cut, a click on a held note: listen).
-- Para row + Trig on the SOUND tab: host-tested only, not looked at on the screen.
+- Para row + Trig on the SOUND tab: MOVED on 2026-12-24 (the user: a bad place) to the module's pie, down-right (ADR-082); host-tested only, not looked at on the screen.
 - Processors' cost per block (4 voices): Slew ~7400 (as an LFO; the loop is not cheaper), Math 1220, Func 2100 .. 2350, Range bent 2370 (was 13100 before fast exp2/log2). rack_costs_table.h still lacks them (the Studio does not link: synth_ui_joy_get).
 - A boot loop (RTC watchdog, the app never started) happened once after a profile flash and ended with a plain reflash: cause unknown. `pput` of a NEW preset name says NOT loaded (an existing name loads, with its OLD content?): not looked at.

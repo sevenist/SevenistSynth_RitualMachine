@@ -357,6 +357,7 @@ module to make a sound paraphonic (all voices share the module that follows). Th
 <h3>What is in the rack</h3>
 <p>The full list with each module's modulation targets is in <a href="#a-b">appendix B</a>. In short:</p>
 <ul>
+  <li><b>Oscillator pitch modulation:</b> a modulator aimed at <span class="scrn">Pit</span> moves the pitch smoothly, between the semitones (its depth in semitones); aimed at <span class="scrn">Fine</span> it moves it in cents (a vibrato that does not touch the coarse tuning). On the oscillator's TUNE page, <span class="scrn">Qnt</span> = <b>Semi</b> makes a Pit modulation step in whole semitones instead (a random or LFO source then plays scale steps); Fine always stays smooth.</li>
   <li><b>Oscillators:</b> 6 classic waves, 21 engines of our own (Karplus string, modal, FM, wavefolder, supersaw, vowel, additive, dust, string machine, Gendy, chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned, wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.</li>
   <li><b>Filters and shaping:</b> 9 filter types, 9 saturation modes (with bit crush and sample-rate reduction), a comb resonator.</li>
   <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, the key's pitch, random values, an envelope follower on any audio.</li>
@@ -835,7 +836,7 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <div class="wide"><table class="sortable">
 <thead><tr><th>Module</th><th>Code</th><th>Kind</th><th>Modulation targets</th></tr></thead>
 <tbody>
-<tr><td>Oscillator</td><td>OC</td><td>source</td><td>Pitch, Level, Pulse width, Morph</td></tr>
+<tr><td>Oscillator</td><td>OC</td><td>source</td><td>Pitch, Level, Pulse width, Morph, Fine</td></tr>
 <tr><td>Sampler</td><td>SM</td><td>source</td><td>Pitch</td></tr>
 <tr><td>Filter</td><td>FL</td><td>shaper</td><td>Cutoff, Resonance</td></tr>
 <tr><td>Saturation</td><td>SA</td><td>shaper</td><td>Drive, Mix</td></tr>

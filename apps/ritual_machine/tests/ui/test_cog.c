@@ -18,8 +18,9 @@ TEST(set_page_holds_the_hidden_settings_then_reset) {
     CHECK_EQ(pg.params[1], MP_OC_MUTE);
     CHECK_EQ(pg.params[2], MP_OC_HARM);                       // the MI models' third control
     CHECK_EQ(pg.params[3], PRM_RESET);                        // then Reset (ADR-046 phase 5)
-    ui_module_page(&ui_app.rack, osc, 1, &pg);                 // OSC TUNE: Crs, Fine (Q is on SET)
-    CHECK_EQ(pg.count, 2);
+    ui_module_page(&ui_app.rack, osc, 1, &pg);                 // OSC TUNE: Crs, Fine, Qnt (Q is on SET)
+    CHECK_EQ(pg.count, 3);
+    CHECK_EQ(pg.params[2], MP_OC_PSNAP);
     for (int k = 0; k < n - 1; k++) {                          // the hidden settings are on no other page
         ui_module_page(&ui_app.rack, osc, defs[k], &pg);
         for (int i = 0; i < pg.count; i++) CHECK(pg.params[i] != MP_OC_MUTE);

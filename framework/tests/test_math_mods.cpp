@@ -114,3 +114,45 @@ TEST(slew_lin_moves_at_a_steady_rate_and_starts_where_the_input_is) {
     Bench start(T_SLEW_G, {{SLW_RISE, 5000}}, 16384, SLW_IN);                            // an input that is there from the start: no glide from 0
     CHECK(start.run(0.01).front() > 15000.0);
 }
+
+// The oscillators' pitch modulation: the Fine input (cents, never snapped) and the Pit option that snaps the modulation to semitones.
+namespace {
+double osc_hz_with(int coarse_q15_depth, int fine_q15_depth, bool snap, int wave_type = T_OSC) {
+    DspRig rig;
+    GraphDesc g;
+    NodeDesc *o = rig.add(g, 1, wave_type);
+    o->param[OSC_WAVE] = WAVE_SINE_; o->param[OSC_PITCH] = hz_to_pitch(440.0);
+    o->param[OSC_PITCH_MOD] = 96 * 256; o->param[OSC_PSNAP] = snap ? 1 : 0;
+    rig.add(g, 2, T_CONST_V)->param[CONST_VALUE] = 32767;
+    rig.add(g, 3, T_VOICE_OUT);
+    g.connect(1, 0, 3, Dst::In, 0);
+    if (coarse_q15_depth) g.connect(2, 0, 1, Dst::Param, OSC_PITCH, coarse_q15_depth);
+    if (fine_q15_depth) g.connect(2, 0, 1, Dst::Param, OSC_FINE, fine_q15_depth);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    rig.eng.note_on(60);
+    rig.run(DspRig::blocks_for(0.05));
+    std::vector<double> y;
+    const double seconds = 1.0;
+    rig.run(DspRig::blocks_for(seconds), &y);
+    int c = 0;
+    for (size_t i = 1; i < y.size(); i++) if (y[i - 1] < 0 && y[i] >= 0) c++;
+    return c / seconds;
+}
+double st_to_hz(double st) { return 440.0 * std::pow(2.0, st / 12.0); }
+}  // namespace
+
+TEST(osc_pitch_modulation_is_continuous_and_snaps_to_semitones_on_request) {
+    const int d15 = static_cast<int>(std::lround(1.5 / 96.0 * 32767.0));       // 1.5 semitones of a 96 semitone cable
+    CHECK_NEAR(osc_hz_with(d15, 0, false), st_to_hz(1.5), 2.0);                // between the semitones
+    CHECK_NEAR(osc_hz_with(d15, 0, true), st_to_hz(2.0), 2.0);                 // snapped (1.5 rounds up)
+    const int dm = static_cast<int>(std::lround(-1.4 / 96.0 * 32767.0));
+    CHECK_NEAR(osc_hz_with(dm, 0, true), st_to_hz(-1.0), 2.0);
+}
+
+TEST(osc_fine_modulation_is_in_cents_and_never_snapped) {
+    const int half = 16384;                                                    // half a cable = 50 cents
+    CHECK_NEAR(osc_hz_with(0, half, false), st_to_hz(0.5), 1.5);
+    CHECK_NEAR(osc_hz_with(0, half, true), st_to_hz(0.5), 1.5);                // the snap option is the Pit cable's only
+    const int d15 = static_cast<int>(std::lround(1.5 / 96.0 * 32767.0));
+    CHECK_NEAR(osc_hz_with(d15, half, true), st_to_hz(2.5), 2.5);              // 2 snapped + 0.5 fine
+}

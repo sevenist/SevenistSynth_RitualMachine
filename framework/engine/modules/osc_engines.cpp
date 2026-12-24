@@ -73,7 +73,7 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"OscEngines", Scope::Voice, 2, 1, OSCX_N, false, {"pitch", "gate"}, {"out"},
             {{"engine", OSCX_KARP, 0, OSCX_ENGINES - 1}, {"pitch", 60 * kSemi, 0, 127 * kSemi}, {"timbre", 16384, 0, kUnity},
-             {"morph", 16384, 0, kUnity}, {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}}};
+             {"morph", 16384, 0, kUnity}, {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}, {"fine", 0, 0, 0}, {"pitch_snap", 0, 0, 1}}};
         return i;
     }
 
@@ -113,6 +113,7 @@ public:
             case OSCX_LEVEL: level_ = static_cast<q15>(v); break;
             case OSCX_PITCH_MOD: pmod_ = v; break;
             case OSCX_QUAL: qual_ = v; prep_ok_ = false; break;
+            case OSCX_PSNAP: snap_ = v != 0; break;
         }
     }
 
@@ -121,7 +122,7 @@ public:
         const uint32_t prof_t0 = esp_cpu_get_cycle_count();
 #endif
         const int n = ctx.frames;
-        const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[OSCX_PITCH];
+        const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[OSCX_PITCH], *mf = p.mod[OSCX_FINE];
         const q15 *mt = p.mod[OSCX_TIMBRE], *mm = p.mod[OSCX_MORPH];
         // Timbre and Morph glide (about 3 ms, dsp/smooth.h BlockGlide): a knob's steps and a modulation read once a block jumped the waveform,
         // clicks (the user, 2026-12-09). The engines that read them every sample run a line from the last block's value to this one's.
@@ -129,16 +130,16 @@ public:
         // ADR-050: a pitch that only slow sources move (the note and its glide, envelopes, LFOs under 100 Hz) is one increment a block,
         // the mean of its line over the block (dsp/phase.h pitch_line: the phase lands where the per-sample reading puts it), and the block
         // takes the fast path below
-        const bool slow = n > 1 && slow_in(p, 0) && (!mp || slow_mod(p, OSCX_PITCH));
-        const bool varying = !slow && (mp || cv[0] != cv[n - 1]);
+        const bool slow = n > 1 && slow_in(p, 0) && (!mp || slow_mod(p, OSCX_PITCH)) && (!mf || slow_mod(p, OSCX_FINE));
+        const bool varying = !slow && (mp || mf || cv[0] != cv[n - 1]);
         uint32_t inc;
         if (slow) {
-            auto at = [&](int i) { return pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0); };
+            auto at = [&](int i) { return pitch_ + scaled(cv[i], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf, i); };
             int32_t d;
             pitch_line(at(0), (at(n / 2 - 1) + at(n / 2)) / 2, at(n - 1), n, a4_, &inc, &d);
             inc += static_cast<uint32_t>(d * ((n - 1) / 2) + (((n - 1) & 1) ? d / 2 : 0));     // (the line's middle: its mean)
         } else {
-            inc = pitch_to_inc(pitch_ + scaled(cv[0], kPitchCvSpan) + (mp ? scaled(mp[0], pmod_) : 0), a4_);
+            inc = pitch_to_inc(pitch_ + scaled(cv[0], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf, 0), a4_);
         }
         if (live_engine_ != engine_) { live_engine_ = engine_; init_engine(inc); }       // (a switch of engine: the new one's state starts from its seed)
         // The per-block setup is a pure function of these four values: with a held note and no modulation it runs once, not every block
@@ -202,7 +203,7 @@ public:
         }
         auto tl = tg_.line(n), ml_ = mg_.line(n);
         for (int i = 0; i < n; i++) {
-            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
+            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf, i), a4_);
             const bool g = gate[i] > 16384;
             if (g && !gate_) trigger(inc, timbre);
             gate_ = g;
@@ -1051,6 +1052,7 @@ private:
     int16_t *ks_ = nullptr;
     uint32_t a4_ = 0, one_hz_ = 0;
     int32_t engine_ = OSCX_KARP, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi;
+    bool snap_ = false;                                       // the Pitch modulation snaps to whole semitones
     q15 timbre_ = 16384, morph_ = 16384, level_ = kUnity;
     bool gate_ = false;
     Noise noise_{0xA11CE5u};

@@ -15,7 +15,7 @@ typedef struct { const char *fmt; graph_t graph; int count; int p[6]; bool needs
 
 static const mpage_def_t oc_pages[] = {
     {"%d OSC",      GRAPH_WAVE,   4, {MP_OC_WAVE, MP_OC_PW, MP_OC_MORPH, MP_OC_LEVEL}},
-    {"%d OSC TUNE", GRAPH_WAVE,   2, {MP_OC_COARSE, MP_OC_FINE}},
+    {"%d OSC TUNE", GRAPH_WAVE,   3, {MP_OC_COARSE, MP_OC_FINE, MP_OC_PSNAP}},
     {"%d OSC DEST", GRAPH_WAVE,   3, {PRM_TGT, PRM_TPRM, MP_OC_DEPTH}},   // Tgt "--" = a plain oscillator
 };
 static const mpage_def_t fl_pages[] = {

@@ -96,6 +96,11 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
     }
     switch (t.type) {
         case MOD_OSC:
+            if (param == 4) {                                                                      // Fine: cents (a full cable = 100)
+                const int w = rack_wave_id(static_cast<int>(t.v[MP_OC_WAVE]));
+                out = DepthTarget{w >= OC_FIRST_MI ? static_cast<int>(MI_FINE) : (w >= OC_FIRST_ENGINE ? static_cast<int>(OSCX_FINE) : static_cast<int>(OSC_FINE)), 100.0};
+                return true;
+            }
             if (rack_wave_id(static_cast<int>(t.v[MP_OC_WAVE])) >= OC_FIRST_MI) {                  // a Mutable Instruments model: the same four
                 static const int dst[4] = {MI_PITCH, MI_LEVEL, MI_TIMBRE, MI_MORPH_P};
                 out = DepthTarget{dst[param & 3], param == 0 ? 96.0 : 100.0};
@@ -696,6 +701,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
                 o->param[MI_MORPH_P] = q(s.v[MP_OC_MORPH]);
                 o->param[MI_HARM] = q(s.v[MP_OC_HARM]);
                 o->param[MI_PITCH_MOD] = 96 * kSemi;
+                o->param[MI_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
                 lvl_idx = MI_LEVEL;
                 b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the percussive models
             } else if (eng) {
@@ -704,6 +710,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
                 o->param[OSCX_TIMBRE] = q(s.v[MP_OC_PW]);
                 o->param[OSCX_MORPH] = q(s.v[MP_OC_MORPH]);
                 o->param[OSCX_PITCH_MOD] = 96 * kSemi;
+                o->param[OSCX_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
                 o->param[OSCX_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
                 lvl_idx = OSCX_LEVEL;
                 b.cable(RN_NOTE, 1, id, Dst::In, 1);                 // the gate strikes the string / modes
@@ -712,6 +719,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
                 o->param[OSC_PITCH] = tune;
                 o->param[OSC_PW] = q(s.v[MP_OC_PW]);
                 o->param[OSC_PITCH_MOD] = 96 * kSemi;                // cable depth = semitones / 96
+                o->param[OSC_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
                 o->param[OSC_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
                 lvl_idx = OSC_LEVEL;
             }

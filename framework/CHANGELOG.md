@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-23: the oscillators' Fine input and semitone snap
+
+- `Osc`, `OscX` and `MiOsc` get a modulation input **Fine** (`OSC_FINE`, `OSCX_FINE`, `MI_FINE`: a full cable = 1 semitone) and a parameter **pitch_snap**
+  (`OSC_PSNAP`...: the Pitch cable rounded to whole semitones). `pitch_mod_read` in builtin.h. Tests: `framework/tests/test_math_mods.cpp`.
+
 ## 2026-12-23: see-through pies
 
 - **`ui/popup`:** a pie's options are rounded boxes drawn over the screen (the area is no longer cleared) round a ring with a dot at the joystick's

@@ -2336,6 +2336,16 @@ sample-and-hold shape; this one adds the smooth, per-note and noise kinds, a sle
 
 **Measured** (4 voices, cycles a block, HWV2): Note Follow 771, Random 3319 (noise) to 5498 (smooth with slew); an LFO 7215.
 
+### ADR-081: the oscillator's Fine target and the Qnt option (user request of 2026-12-23; host-tested, not flashed)
+
+**Context.** "Only coarse is modulable, fine tune should be too, and pitch should have an unquantized option for modulation." Pit already moves the pitch
+continuously (the engine's pitch unit is 1/256 semitone and nothing snapped it); the player wanted to choose between that and steps.
+
+**Decision.** Fine is a modulation target of the oscillator (rack param 4, unit cents, a full cable = 100): its own engine input (OSC_FINE / OSCX_FINE /
+MI_FINE), added to the pitch after Pit, never snapped. **Qnt** (MP_OC_PSNAP, on the OSC TUNE page; Off by default, so every patch sounds as before): Semi
+rounds the Pit cable's contribution to whole semitones in the three oscillator modules (`pitch_mod_read`, builtin.h; OSC_PSNAP / OSCX_PSNAP / MI_PSNAP).
+It is a property of the oscillator's Pit input (the sum of its Pit cables is snapped), not of one modulator. Old presets read the new value as 0.
+
 ### ADR-078: the voice limiter, and Para on the SOUND tab (user request of 2026-12-23; built, host-tested, probed on the board)
 
 **Context.** A thick chord on a heavy sound (8 voices of an expensive oscillator, filter and effects) can take more than one buffer's time, and the audio

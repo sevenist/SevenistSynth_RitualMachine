@@ -43,20 +43,22 @@ public:
             case OSC_LEVEL: level_ = static_cast<q15>(v); break;
             case OSC_PITCH_MOD: pmod_ = v; break;
             case OSC_QUAL: qual_ = v; break;
+            case OSC_PSNAP: snap_ = v != 0; break;
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const int n = ctx.frames;
         const q15 *cv = p.in[0], *mp = p.mod[OSC_PITCH], *mw = p.mod[OSC_PW], *ml = p.mod[OSC_LEVEL];
+        mf_ = p.mod[OSC_FINE];
         // ADR-050: a pitch that only slow sources move (the note and its glide, envelopes, LFOs under 100 Hz) follows a straight line of
         // the increment over the block (dsp/phase.h pitch_line): three pitch_to_inc a block instead of one a sample. A steady pitch gives
         // the same increment as before, bit for bit (its line's step is 0).
-        const bool slow = n > 1 && slow_in(p, 0) && (!mp || slow_mod(p, OSC_PITCH));
-        const bool varying = !slow && (mp || cv[0] != cv[n - 1]);
+        const bool slow = n > 1 && slow_in(p, 0) && (!mp || slow_mod(p, OSC_PITCH)) && (!mf_ || slow_mod(p, OSC_FINE));
+        const bool varying = !slow && (mp || mf_ || cv[0] != cv[n - 1]);
         uint32_t inc = pitch_to_inc(pitch_ + scaled(cv[0], kPitchCvSpan), a4_);
         uint32_t dinc = 0;
         if (slow) {
-            auto at = [&](int i) { return pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0); };
+            auto at = [&](int i) { return pitch_ + scaled(cv[i], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf_, i); };
             int32_t d;
             pitch_line(at(0), (at(n / 2 - 1) + at(n / 2)) / 2, at(n - 1), n, a4_, &inc, &d);
             dinc = static_cast<uint32_t>(d);
@@ -163,7 +165,7 @@ private:
         const int w = wave == WAVE_PULSE_ ? WT_PULSE : (wave == WAVE_TRI_ ? WT_TRI : WT_SAW);
         const int16_t *tab = table && mip ? wt_table(w, inc) : nullptr;
         for (int i = 0; i < n; i++) {
-            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + (mp ? scaled(mp[i], pmod_) : 0), a4_);
+            if (varying) inc = pitch_to_inc(pitch_ + scaled(cv[i], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf_, i), a4_);
             const uint32_t pw17 = width(mw ? sat16(pw0 + mw[i]) : pw0);
             q15 s;
             if (table) {
@@ -189,6 +191,8 @@ private:
     }
     static SC_INLINE uint32_t width(q15 pw) { return static_cast<uint32_t>(pw < 1024 ? q15(1024) : pw) << 17; }    // the falling edge's phase
     int32_t wave_ = WAVE_SAW_, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi, qual_ = 0;
+    bool snap_ = false;                                  // the Pitch modulation snaps to whole semitones
+    const q15 *mf_ = nullptr;                            // the Fine cable of this block
     q15 pw_ = 16384, pwv_ = 16384, level_ = kUnity;     // (pwv_: the PW the loops play, gliding to pw_)
     BlockGlide pwg_;
     uint32_t ph_ = 0, a4_ = 0;
@@ -201,7 +205,7 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Osc", S, 1, 1, OSC_N, false, {"pitch"}, {"out"},
             {{"wave", WAVE_SAW_, 0, 5}, {"pitch", 60 * kSemi, 0, 127 * kSemi}, {"pw", 16384, 1024, 31744},
-             {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}}};
+             {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}, {"quality", 0, 0, 2}, {"fine", 0, 0, 0}, {"pitch_snap", 0, 0, 1}}};
         return i;
     }
 };

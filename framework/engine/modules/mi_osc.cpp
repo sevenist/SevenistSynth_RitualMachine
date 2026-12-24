@@ -108,7 +108,8 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"MiOsc", Scope::Voice, 2, 1, MI_N, false, {"pitch", "gate"}, {"out"},
             {{"model", MI_CSAW, 0, MI_MODELS - 1}, {"pitch", 60 * kSemi, 0, 127 * kSemi}, {"timbre", 16384, 0, kUnity},
-             {"morph", 16384, 0, kUnity}, {"harm", 16384, 0, kUnity}, {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi}}};
+             {"morph", 16384, 0, kUnity}, {"harm", 16384, 0, kUnity}, {"level", kUnity, 0, kUnity}, {"pitch_mod", 12 * kSemi, 0, 96 * kSemi},
+             {"fine", 0, 0, 0}, {"pitch_snap", 0, 0, 1}}};
         return i;
     }
     bool init(Memory &) override { build(model_ < 0 ? MI_CSAW : model_); return true; }
@@ -122,6 +123,7 @@ public:
             case MI_HARM: harm_ = static_cast<q15>(v); break;
             case MI_LEVEL: level_ = static_cast<q15>(v); break;
             case MI_PITCH_MOD: pmod_ = v; break;
+            case MI_PSNAP: snap_ = v != 0; break;
         }
     }
 
@@ -164,6 +166,7 @@ private:
     alignas(8) unsigned char scratch_[kScratch];
     uint8_t sync_[kChunk] = {};                         // Braids' hard-sync input: never used here
     int32_t model_ = -1, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi;
+    bool snap_ = false;
     q15 timbre_ = 16384, morph_ = 16384, harm_ = 16384, level_ = kUnity;
     bool gate_ = false;
     BlockGlide tg_, mg_, hg_;                           // Timbre, Morph, Harm (with their modulation)
@@ -185,7 +188,7 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
     const uint32_t prof_t0 = esp_cpu_get_cycle_count();
 #endif
     const int n = ctx.frames;
-    const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[MI_PITCH];
+    const q15 *cv = p.in[0], *gate = p.in[1], *mp = p.mod[MI_PITCH], *mf = p.mod[MI_FINE];
     const q15 *mt = p.mod[MI_TIMBRE], *mm = p.mod[MI_MORPH_P], *mh = p.mod[MI_HARM];
     // Timbre, Morph and Harm glide (about 3 ms, dsp/smooth.h BlockGlide), each chunk on the line from the last block's value to this one's:
     // a knob's steps and a modulation read once a block jumped the waveform, clicks (the user, 2026-12-09: Buzz timbre, Terrn morph)
@@ -198,7 +201,7 @@ SC_HOT void MiOsc::process(const ProcessCtx &ctx, const Ports &p) {
     for (int c = 0; c < n; c += kChunk) {
         const int len = n - c < kChunk ? n - c : kChunk;
         const q15 timbre = at(tg_, c + len, n), morph = at(mg_, c + len, n), harm = at(hg_, c + len, n);
-        const int32_t pitch = pitch_ + scaled(cv[c], kPitchCvSpan) + (mp ? scaled(mp[c], pmod_) : 0);   // ours: 1/256 semitone, MIDI note * 256
+        const int32_t pitch = pitch_ + scaled(cv[c], kPitchCvSpan) + pitch_mod_read(mp, pmod_, snap_, mf, c);   // ours: 1/256 semitone, MIDI note * 256
         bool rise = false;                                                  // (only a percussive model is struck)
         if (d.perc) for (int i = c; i < c + len; i++) { const bool g = gate[i] > 16384; rise |= g && !gate_; gate_ = g; }
         else gate_ = gate[c + len - 1] > 16384;

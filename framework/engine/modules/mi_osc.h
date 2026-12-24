@@ -26,7 +26,7 @@ enum MiModel : int {
     MI_P_VA, MI_P_VA_VCF, MI_P_GRAIN, MI_P_TERRAIN, MI_P_BASS_DRUM, MI_P_BASS_SYN, MI_P_SNARE, MI_P_SNARE_SYN, MI_P_HIHAT, MI_P_HIHAT_2,
     MI_MODELS
 };
-enum { MI_MODEL, MI_PITCH, MI_TIMBRE, MI_MORPH_P, MI_HARM, MI_LEVEL, MI_PITCH_MOD, MI_N };
+enum { MI_MODEL, MI_PITCH, MI_TIMBRE, MI_MORPH_P, MI_HARM, MI_LEVEL, MI_PITCH_MOD, MI_FINE, MI_PSNAP, MI_N };   // FINE: a modulation input (cents); PSNAP: the Pitch modulation snaps to semitones
 
 constexpr int T_MIOSC = 96;                 // (61..68: the Fx2 effects; the registry refuses a duplicate id silently)
 

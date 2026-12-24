@@ -38,6 +38,7 @@ static const char *const ra_clamps[]    = {"Off", "On"};
 static const char *const nf_ctrs[]      = {"C1", "C2", "C3", "C4", "C5", "C6", "C7"};
 static const char *const hml_names[]    = {"Hi", "Mid", "Lo"};
 static const char *const clip_names[]   = {"Hard", "Soft", "Room"};
+static const char *const psnap_names[] = {"Off", "Semi"};
 static const char *const hl_names[]     = {"Hi", "Lo"};
 static const char *const mst_names[]    = {"Mono", "Stereo"};
 
@@ -52,6 +53,7 @@ static const mp_t osc_mp[] = {
     [MP_OC_MORPH]  = {"Mrph", 0, 1, 0.5f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},         // engines only
     [MP_OC_QUAL]   = {"Q", 0, 2, 0, "", PARAM_ENUM, qual_names, 1, 0, PARAM_TEXT_FIXED},     // Saw / Pulse / Tri and Strng: PolyBLEP, mipmap table, naive
     [MP_OC_HARM]   = {"Harm", 0, 1, 0.5f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},         // MI models: Plaits' harmonics (Braids ignores it)
+    [MP_OC_PSNAP]  = {"Qnt", 0, 1, 0, "", PARAM_ENUM, psnap_names, 1, 0, PARAM_TEXT_FIXED},         // a modulator on Pit: Off = between the semitones, Semi = in whole semitones         // MI models: Plaits' harmonics (Braids ignores it)
 };
 _Static_assert(sizeof wave_names / sizeof wave_names[0] == OC_WAVE_COUNT, "wave_names: one name per Wav value (rack.h OC_WAVE_COUNT)");
 _Static_assert(sizeof wave_id / sizeof wave_id[0] == OC_WAVE_COUNT && sizeof wave_class == OC_WAVE_COUNT + 1, "wave_id, wave_class: one each per Wav value");
@@ -300,12 +302,12 @@ typedef struct {
     const char *code, *name;
     bool audio, modulator;
     int nparams;
-    const char *pshort[4], *plong[4];   // modulation targets (see rack_param_name)
+    const char *pshort[5], *plong[5];   // modulation targets (see rack_param_name)
     const mp_t *mp; int nmp;            // module's own parameters
 } type_info_t;
 
 static const type_info_t info[MOD_TYPE_COUNT] = {
-    [MOD_OSC]    = {"OC", "Oscillator", true,  false, 4, {"Pit", "Lvl", "PW", "Mrph"},   {"Pitch", "Level", "Pulse width", "Morph"}, osc_mp, (int)(sizeof osc_mp / sizeof osc_mp[0])},
+    [MOD_OSC]    = {"OC", "Oscillator", true,  false, 5, {"Pit", "Lvl", "PW", "Mrph", "Fine"},   {"Pitch", "Level", "Pulse width", "Morph", "Fine tune"}, osc_mp, (int)(sizeof osc_mp / sizeof osc_mp[0])},
     [MOD_FILTER] = {"FL", "Filter",     true,  false, 2, {"Cut", "Res"},         {"Cutoff", "Resonance"}, flt_mp, NMP(flt_mp)},
     [MOD_SAT]    = {"SA", "Saturation", true,  false, 2, {"Drv", "Mix"},         {"Drive", "Mix"}, sat_mp, NMP(sat_mp)},
     [MOD_LFO]    = {"LF", "LFO",        false, true,  2, {"Rate", "Dpth"},       {"Rate", "Depth"}, lfo_mp, 3},
@@ -1123,7 +1125,7 @@ int rack_mix_param(module_type_t t) {
 const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
     if (param == rack_mix_param(t)) return &du_pct;                       // a Mix: % of its whole range
     switch (t) {
-        case MOD_OSC:     return param == 0 ? &du_pitch : &du_pct;     // (Mrph only exists on the engines: the mapper checks)
+        case MOD_OSC:     return param == 0 ? &du_pitch : param == 4 ? &du_cents : &du_pct;     // (Mrph only exists on the engines: the mapper checks)
         case MOD_SAMPLER: return param == 0 ? &du_pitch : NULL;
         case MOD_FILTER:  return param == 0 ? &du_oct : NULL;
         case MOD_SAT:     return param == 0 ? &du_drive : NULL;

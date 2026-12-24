@@ -19,7 +19,7 @@ enum SynthType : int {
 
 // Osc: in 0 pitch CV (added to `pitch`), out 0.   mod: pitch (+-pitch_mod), pw, level
 // quality (saw / pulse / triangle only): 0 = PolyBLEP (dsp/osc.h), 1 = Mip (band-limited tables, dsp/wavetables.h: the cleanest at high notes, a little dearer), 2 = Naive (cheapest, aliases)
-enum { OSC_WAVE, OSC_PITCH, OSC_PW, OSC_LEVEL, OSC_PITCH_MOD, OSC_QUAL, OSC_N };
+enum { OSC_WAVE, OSC_PITCH, OSC_PW, OSC_LEVEL, OSC_PITCH_MOD, OSC_QUAL, OSC_FINE, OSC_PSNAP, OSC_N };   // OSC_FINE: a modulation input only (cents); OSC_PSNAP: 1 = the Pitch modulation snaps to semitones
 enum { WAVE_SINE_, WAVE_SAW_, WAVE_PULSE_, WAVE_TRI_, WAVE_NOISE_, WAVE_SAW_DOWN_ };
 
 // Env (ADSR with hold, start level and curves): in 0 gate, out 0 in 0..1.   times in ms, sustain / start q15, curves q15 (-1..+1, see dsp/curve.h:

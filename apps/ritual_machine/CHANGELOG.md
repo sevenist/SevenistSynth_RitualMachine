@@ -11,6 +11,14 @@ What changed for the player and, under "For developers", in the app's code. The 
 - For developers: `pie_draw` takes the stick's position; `popup_stick`, `popup_point_near`, `pie_nearest` (framework); `JOY_PICK`, `JOY_PICK_MS`
   (`core/bindings.h`); `joy_pie` / `joy_pie_poll` (`app/app_input.c`). ADR-079. Tests: `tests/ui/test_pie.c`.
 
+## 2026-12-23: a Fine target and a Qnt option for the oscillator's pitch modulation
+
+- **Fine** is a new modulation target of the oscillator (in cents): a modulator can now move the fine tune, apart from Pit (semitones).
+- **Qnt** on the oscillator's TUNE page: **Off** (the default; as before) a Pit modulation glides between the semitones, **Semi** it steps in whole semitones
+  (a Random or an LFO then plays scale steps). Fine is always smooth.
+- For developers: `OSC_FINE`, `OSC_PSNAP` (and the OSCX_ and MI_ ones), `pitch_mod_read` (builtin.h), `MP_OC_PSNAP`; ADR-081.
+  Tests: `framework/tests/test_math_mods.cpp`, `tests/engine/test_pitch_mod.cpp`.
+
 ## 2026-12-23: the voice limiter, and Para on the SOUND tab
 
 - **The voice limiter:** the machine now keeps the voices that fit. When a sound takes too much of the audio time (a long chord on a heavy sound), it ends

@@ -29,6 +29,20 @@ constexpr q15 pitch_to_cv(int32_t pitch) {
     return sat16(static_cast<int32_t>(v));
 }
 
+// The oscillators' pitch modulation (Osc, the engines, MiOsc), one sample: the cable `mp` (a full cable = `range` pitch units), snapped to whole
+// semitones when `snap` (the Pit target's Qnt option: the modulator then plays scale steps instead of gliding), plus the Fine cable `mf` (a
+// full cable = 1 semitone: its depth is in cents, never snapped). Either cable may be null.
+constexpr int32_t kFineSpan = 256;
+inline int32_t pitch_mod_read(const q15 *mp, int32_t range, bool snap, const q15 *mf, int i) {
+    int32_t m = 0;
+    if (mp) {
+        m = static_cast<int32_t>((static_cast<int64_t>(mp[i]) * range) >> 15);
+        if (snap) m = ((m + 128) >> 8) << 8;
+    }
+    if (mf) m += static_cast<int32_t>((static_cast<int64_t>(mf[i]) * kFineSpan) >> 15);
+    return m;
+}
+
 // A voice's place by its copy (VoiceState::copy: the voices one key starts), added to Pan; set_blob.
 struct VoicePans { q15 pan[4] = {}; };
 enum { VO_LEVEL, VO_PAN, VO_TAIL_MS, VO_IN2, VO_IN3, VO_IN4 };   // in3 / in4: into the send buses (ProcessCtx.send_l / send_r)

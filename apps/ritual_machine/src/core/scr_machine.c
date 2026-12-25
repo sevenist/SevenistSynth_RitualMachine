@@ -1,5 +1,5 @@
 // The MACHINE tab (SETUP view; apps/ritual_machine/docs/DESIGN.md ADR-046 decision 4: Out, Spk and Knob came from SOUND): the machine's own settings, the
-// output, the speaker, the knobs' mode, the LEDs' brightness, the output limiter (Limit: Off, +3 .. +12 dB), the clock (Int, or Ext: MIDI IN), the action menus (Pie or List), Import (the card's import folder: converts what is in it, app_import.c; Stop while it
+// output, the speaker, the knobs' mode, the LEDs' brightness, the output limiter (Limit: Off, +3 .. +12 dB), the clock (Int, or Ext: MIDI IN), the action menus (Pie or List), Sleep (the idle time until sleep mode, app_sleep.c) and Sleep now, Import (the card's import folder: converts what is in it, app_import.c; Stop while it
 // runs) and Storage (the USB card reader: the app asks, saves everything, then restarts). A tall screen: rows of the full width, under
 // them a card that says what the focused row does (ui_card) and the battery; a short one: the list on the left, on the right the battery,
 // on the buttons what they do. A declarative screen (see ui_screen.h).
@@ -16,6 +16,7 @@ static bool cfg_adjust(const ui_ctx_t *c, int dir) { return synth_config_adjust(
 static const char *import_label(const ui_ctx_t *c) { return c->ui->import_n ? "Stop" : "Import"; }
 static void import_activate(const ui_ctx_t *c) { c->ui->import_req = true; }
 static void storage_activate(const ui_ctx_t *c) { c->ui->storage_req = true; }
+static void sleep_activate(const ui_ctx_t *c) { c->ui->sleep_req = true; }
 
 static const el_def_t elements[] = {
     {"Out",     EL_VALUE,  0, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_OUTPUT, 0},
@@ -25,8 +26,10 @@ static const el_def_t elements[] = {
     {"Limit",   EL_VALUE,  4, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_LIMIT, 0},
     {"Clock",   EL_VALUE,  5, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_CLOCK, 0},
     {"Menus",   EL_VALUE,  6, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_MENUS, 0},
-    {"Import",  EL_BUTTON, 7, 0, 1, NULL,      NULL,       import_activate,  NULL, NULL, import_label, 0, 0},
-    {"Storage", EL_BUTTON, 8, 0, 1, NULL,      NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
+    {"Sleep",   EL_VALUE,  7, 0, 1, cfg_value, cfg_adjust, NULL, NULL, NULL, cfg_label, CFGP_SLEEP, 0},
+    {"Sleep now", EL_BUTTON, 8, 0, 1, NULL,    NULL,       sleep_activate,   NULL, NULL, NULL, 0, 0},
+    {"Import",  EL_BUTTON, 9, 0, 1, NULL,      NULL,       import_activate,  NULL, NULL, import_label, 0, 0},
+    {"Storage", EL_BUTTON, 10, 0, 1, NULL,     NULL,       storage_activate, NULL, NULL, NULL, 0, 0},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
 
@@ -42,6 +45,7 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
 static const char *help(const ui_ctx_t *c, int i, char *buf, int n) {
     const synth_config_t *cfg = &c->rack->cfg;
     if (i == N_ELEMENTS - 1) return "USB card reader";
+    if (i == N_ELEMENTS - 3) return "the logo and the lights, now";
     if (i == N_ELEMENTS - 2) {
         if (c->ui->import_n) snprintf(buf, (size_t)n, "converting %d / %d", c->ui->import_at, c->ui->import_n);
         else if (c->ui->import_new) snprintf(buf, (size_t)n, "%d new to convert", c->ui->import_new);
@@ -55,6 +59,7 @@ static const char *help(const ui_ctx_t *c, int i, char *buf, int n) {
         case CFGP_LEDS:      return "the LEDs' brightness";
         case CFGP_LIMIT:     return cfg->limit_db ? "louder, peaks held down" : "no output limiter";
         case CFGP_CLOCK:     return cfg->clock_ext ? "follows MIDI IN" : "the machine's own tempo";
+        case CFGP_SLEEP:     return cfg->sleep_min ? "idle: codec and speaker off" : "never goes to sleep";
         default:             return cfg->menu_list ? "actions in a list" : "actions in a pie";
     }
 }

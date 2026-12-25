@@ -82,6 +82,7 @@ void board_audio_started(int) {}               // (the card reader plays nothing
 bool board_audio_in(bool, int, int) { return false; }
 void board_audio_off(void) { speaker_pin(kSpkShutdown); }
 void board_speaker_on(bool on) { g_speaker_on = on; }
+void board_audio_sleep(bool) {}
 #else
 bool g_audio_open = false;                     // board_audio_open was called: the start is over
 
@@ -111,6 +112,23 @@ void board_audio_off(void) {
 void board_speaker_on(bool on) {
     g_speaker_on = on;
     if (g_audio_open) speaker_pin(on ? kSpkOn : kSpkShutdown);
+}
+
+// Sleep mode (hal_power.h power_audio_sleep): muted and the amplifier shut first, then the codec powered down. Waking sets the codec up again
+// muted (its VMID charges, which thumps), waits for that, then unmutes and lets the speaker play as it was set. Blocks about half a second.
+constexpr int kWakeSettleMs = 450;
+void board_audio_sleep(bool sleep) {
+    if (!g_audio_open) return;
+    if (sleep) {
+        codec_es8388_mute(true);
+        speaker_pin(kSpkShutdown);
+        codec_es8388_sleep(true);
+    } else {
+        codec_es8388_sleep(false);
+        delay(kWakeSettleMs);
+        codec_es8388_mute(false);
+        speaker_pin(g_speaker_on ? kSpkOn : kSpkShutdown);
+    }
 }
 #endif
 

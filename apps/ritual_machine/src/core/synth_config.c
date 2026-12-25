@@ -10,7 +10,7 @@ static const int glide_ms[] = {0, 25, 50, 100, 200, 400, 800};
 #define VOLUME_STEPS_PER_UNIT 20           // 0.05 each
 
 static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices", "Glide", "Legato", "Vol", "Out", "Spk", "Knob", "LEDs", "Limit", "Clock", "Menus",
-    "Play", "Snap", "SeqIn", "Order", "Oct", "Rate", "Gate", "Swing", "Latch", "Chord", "Inv", "Unit", "Add1", "Add2", "Echoes", "Decay"};
+    "Play", "Snap", "SeqIn", "Order", "Oct", "Rate", "Gate", "Swing", "Latch", "Chord", "Inv", "Unit", "Add1", "Add2", "Echoes", "Decay", "Sleep"};
 
 static const char *const play_names[PLAY_MODES] = {"Off", "Arp", "Chord", "Harm", "Echo"};
 static const char *const snap_names[4] = {"Off", "Near", "Down", "Up"};
@@ -42,6 +42,7 @@ void synth_config_init(synth_config_t *c) {
     c->limit_db = SYNTH_LIMIT_DEFAULT_DB;
     c->clock_ext = 0;
     c->menu_list = 0;
+    c->sleep_min = SYNTH_SLEEP_DEFAULT_MIN;
     synth_config_play_init(&c->play);
 #ifdef DEV_SPEAKER_DEFAULT
     c->speaker = DEV_SPEAKER_DEFAULT;      // dev only (platformio.ini): 0 = the speaker starts off while testing with headphones
@@ -62,7 +63,16 @@ int synth_config_led_level(int pct) { return led_levels[led_index(pct)].pct; }
 
 void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from) {
     c->volume = from->volume; c->mono = from->mono; c->speaker = from->speaker; c->knob_mode = from->knob_mode; c->led_pct = from->led_pct;
-    c->limit_db = from->limit_db; c->clock_ext = from->clock_ext; c->menu_list = from->menu_list;
+    c->limit_db = from->limit_db; c->clock_ext = from->clock_ext; c->menu_list = from->menu_list; c->sleep_min = from->sleep_min;
+}
+
+static const uint8_t sleep_mins[] = {0, 1, 2, 5, 10, 15, 30, 60};
+#define SLEEP_STEPS ((int)(sizeof sleep_mins / sizeof sleep_mins[0]))
+int synth_config_sleep_step(int minutes, int dir) {
+    int at = 0;
+    for (int i = 0; i < SLEEP_STEPS; i++) if (sleep_mins[i] <= minutes) at = i;       // (a value between two steps counts as the lower)
+    at += dir;
+    return at < 0 || at >= SLEEP_STEPS ? minutes : sleep_mins[at];
 }
 
 const char *synth_type_name(synth_type_t t) { return type_names[t]; }
@@ -204,6 +214,11 @@ cfg_effect_t synth_config_adjust(synth_config_t *c, cfg_param_id_t id, int dir) 
         if (v < 0 || v > 1) return CFG_UNCHANGED;
         c->menu_list = (uint8_t)v;
         return CFG_LIVE;
+    case CFGP_SLEEP:
+        v = synth_config_sleep_step(c->sleep_min, dir);
+        if (v == c->sleep_min) return CFG_UNCHANGED;
+        c->sleep_min = (uint8_t)v;
+        return CFG_LIVE;
     case CFGP_CLOCK:
         v = c->clock_ext + dir;
         if (v < 0 || v > 1) return CFG_UNCHANGED;
@@ -228,6 +243,7 @@ void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, 
     case CFGP_LIMIT: if (c->limit_db == 0) snprintf(out, n, "Off"); else snprintf(out, n, "+%d dB", c->limit_db); break;
     case CFGP_CLOCK: snprintf(out, n, "%s", c->clock_ext ? "Ext" : "Int"); break;
     case CFGP_MENUS: snprintf(out, n, "%s", c->menu_list ? "List" : "Pie"); break;
+    case CFGP_SLEEP: if (c->sleep_min == 0) snprintf(out, n, "Off"); else snprintf(out, n, "%d min", c->sleep_min); break;
     case CFGP_PLAY:  snprintf(out, n, "%s", play_names[c->play.mode % PLAY_MODES]); break;
     case CFGP_SNAP:  snprintf(out, n, "%s", snap_names[c->play.snap & 3]); break;
     case CFGP_PLAY_SEQ: snprintf(out, n, "%s", c->play.seq ? "On" : "Off"); break;

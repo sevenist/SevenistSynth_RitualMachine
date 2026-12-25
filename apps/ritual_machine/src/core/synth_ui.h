@@ -161,6 +161,7 @@ typedef struct {
     bool sound_from_cog;   // SOUND was opened by the map's cog: Back goes straight back to the map (its cursor on the cog)
     bool storage_req;      // the MACHINE tab's Storage button was pushed: the app asks, then restarts as the card reader
     bool import_req;       // ... its Import / Stop (app_import.c)
+    bool sleep_req;        // ... its Sleep now: the app goes to sleep mode (app_sleep.c)
     int  import_new;       // the files of the card's import folder that wait ...
     int  import_at, import_n;   // ... and while they are converted: how many are through, of how many (import_n 0: nothing runs)
     char    del_ask[12];   // a Delete was picked: what it would delete ("" none); the app asks, and on Yes picks it again with ...

@@ -120,6 +120,7 @@ static key_fn_t key_fn_now(const app_t *app, control_id_t ctl, key_fn_t f) {
 }
 
 void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
+    if (app->asleep) { app_sleep_leds(app, now_ms); return; }       // sleep mode's light show
     static uint32_t last_ms;
     static unsigned last_rev;
     const bool edited = led_roles_rev() != last_rev;          // a colour edited in the LEDS tab shows at once

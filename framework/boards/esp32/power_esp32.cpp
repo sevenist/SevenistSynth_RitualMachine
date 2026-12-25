@@ -122,6 +122,8 @@ void board_battery_sample(int raw, int pin_mv) {
 
 void board_battery_debug(int *raw, int *pin_mv) { *raw = g_batt_raw; *pin_mv = g_batt_pin_mv; }
 
+extern "C" void power_audio_sleep(bool sleep) { board_audio_sleep(sleep); }
+
 extern "C" int power_battery_mv(void) { return g_batt_n >= kBattSettle ? g_batt_mv : 0; }
 
 extern "C" int power_battery_percent(void) {

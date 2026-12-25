@@ -13,6 +13,7 @@ void board_audio_open(void);      // the loading screen has ended: the DAC is un
 bool display_esp32_loading(void); // the loading screen is still up (the key LEDs stay dark meanwhile: leds_esp32.cpp)
 void board_audio_off(void);       // DAC muted, speaker amplifier in shutdown (before the power goes, and in the card reader)
 void board_speaker_on(bool on);   // false = speaker amplifier in shutdown (the DAC / headphone output is not affected)
+void board_audio_sleep(bool sleep);   // sleep mode (hal_power.h power_audio_sleep): the codec powered down and the speaker shut, or back as they were (blocks ~0.5 s)
 void board_speaker_level(int pct);    // the built-in loudspeaker's level, 0..100 (0 = off): a gain on its channel of the output (audio_out_esp32.cpp)
 int  board_led_of_control(int ctl);   // where the LED under a control of the board's table sits in the chain, -1 = it has none
 void board_leds_refresh(void);        // called before each show of the chain: the LEDs that are the board's own (HW_LED_NOT_APP), through leds_esp32_put

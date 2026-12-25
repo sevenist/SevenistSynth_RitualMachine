@@ -339,6 +339,9 @@ bool controls_present(control_id_t c) {
 bool input_boot_reset(void) { return false; }
 int ui_stub_battery = -1;                                             // the battery's charge the tests set (-1: none, as the simulator)
 int power_battery_percent(void) { return ui_stub_battery; }
+bool ui_stub_audio_asleep;          // power_audio_sleep: the last call's argument ...
+int ui_stub_sleep_calls;             // ... and how many calls there were (tests/ui/test_sleep.c)
+void power_audio_sleep(bool sleep) { ui_stub_audio_asleep = sleep; ui_stub_sleep_calls++; }
 int power_battery_mv(void) { return ui_stub_battery < 0 ? 0 : 6000 + 24 * ui_stub_battery; }
 // No card by default (the dump starts from the built-in layout). ui_stub_ramcard(true): a card in RAM that keeps what is written (the UI
 // tests save and load ui.cfg / keys.cfg with it); false empties it and takes it out.

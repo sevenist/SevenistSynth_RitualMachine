@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-25: sleep mode
+
+- **Sleep mode:** SETUP > MACHINE > **Sleep** is the idle time (Off, 1, 2, 5, 10, 15, 30, 60 min; 10 until you change it), **Sleep now** goes at once. Asleep, the codec is
+  powered down and the speaker shut off, the screen shows the logo (the boot image, its colour moving on) with twinkles, and the LEDs run a slow colour wave. A key, push,
+  encoder step, a knob you move, or MIDI wakes it; that touch is not acted on, and the sound is back after about half a second. Nothing playing, no held note, no recording and
+  no question on the screen: only then does the idle time count.
+- For developers: `app_sleep.c`, `power_audio_sleep` (hal_power.h), `codec_es8388_sleep`, `board_audio_sleep`; serial `sleep` / `wake`; `cfg.sleep_min`, `ui->sleep_req`. ADR-086.
+  Tests: `tests/ui/test_sleep.c`.
+
 ## 2026-12-25: the click 100 to 200 ms after a note
 
 - The board's output no longer rests on digital zero: a silent buffer goes out as a constant +1 LSB (inaudible), which stops the click the ES8388 made once its

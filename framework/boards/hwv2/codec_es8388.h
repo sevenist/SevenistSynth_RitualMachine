@@ -8,6 +8,9 @@ void codec_es8388_mute(bool mute);
 // The ADC, after the start: input 1 = jack CN3 (LIN1 / RIN1), 2 = jack CN4 (LIN2 / RIN2); the mic amplifier at gain_db (0 .. 24, 3 dB a
 // step). The first call powers the ADC up; later ones only change the jack and the gain. Its data comes on PIN_I2S_DIN. false: no answer.
 bool codec_es8388_input(int input, int gain_db);
+// Sleep mode: true = muted already, the DAC, its outputs and the ADC powered down and the chip stopped; false = the setup again from the start, still muted
+// (the caller unmutes after the outputs settled), the input back on if it was. A start that does not answer leaves it off.
+void codec_es8388_sleep(bool sleep);
 void codec_es8388_input_off(void);            // the ADC powered down again (a later codec_es8388_input sets it up whole)
 #ifdef DEV_SERIAL_CMD
 void codec_es8388_diag(void);                 // dev (serial `diag`): how the start went, and the registers now

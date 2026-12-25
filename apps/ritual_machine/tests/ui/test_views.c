@@ -139,9 +139,9 @@ TEST(views_machine_tab_holds_out_spk_knob_leds_limit_clock_menus_import_and_stor
     synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_MACHINE);
     CHECK(on_tab(TAB_MACHINE) && ui_app.ui.row == 1);
     const screen_def_t *s = screen_for_tab(TAB_MACHINE);
-    CHECK_EQ(s->n, 9);
+    CHECK_EQ(s->n, 11);
     CHECK_STR(s->el[0].label, "Out"); CHECK_STR(s->el[1].label, "Spk"); CHECK_STR(s->el[2].label, "Knob"); 
-    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Limit"); CHECK_STR(s->el[5].label, "Clock"); CHECK_STR(s->el[6].label, "Menus"); CHECK_STR(s->el[7].label, "Import"); CHECK_STR(s->el[8].label, "Storage");
+    CHECK_STR(s->el[3].label, "LEDs"); CHECK_STR(s->el[4].label, "Limit"); CHECK_STR(s->el[5].label, "Clock"); CHECK_STR(s->el[6].label, "Menus"); CHECK_STR(s->el[7].label, "Sleep"); CHECK_STR(s->el[8].label, "Sleep now"); CHECK_STR(s->el[9].label, "Import"); CHECK_STR(s->el[10].label, "Storage");
     const int knob = ui_app.rack.cfg.knob_mode;
     ui_app.ui.row = 3;
     ev_turn(CTL_ENC_B, 1);                                              // Knob: Catch <-> Direct
@@ -155,14 +155,16 @@ TEST(views_machine_tab_holds_out_spk_knob_leds_limit_clock_menus_import_and_stor
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_CLOCK);
     ui_app.ui.row = 7;
     CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_MENUS);
-    ui_app.ui.row = 9;
+    ui_app.ui.row = 8;
+    CHECK(synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m) && m.kind == MACRO_CFG && m.prm == CFGP_SLEEP);
+    ui_app.ui.row = 11;
     CHECK(!synth_ui_target_at_cursor(&ui_app.ui, &ui_app.rack, &m));
     const int calls = ui_stub_card_reader;
     ev_tap(CTL_JOY_SW);                                                 // Storage: asked, No first
     CHECK(popup_modal(&ui_app.popup) && ui_app.popup.queue[0].kind == POPUP_ASK && !ui_app.popup.queue[0].yes);
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_stub_card_reader, calls);
-    for (int row = 1; row <= 8; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }   // drawn on every row without trouble
+    for (int row = 1; row <= 11; row++) { ui_app.ui.row = row; ui_app.dirty = true; ev_idle(1); }  // drawn on every row without trouble
 }
 
 /* ---------------- the Pads section's views ---------------- */

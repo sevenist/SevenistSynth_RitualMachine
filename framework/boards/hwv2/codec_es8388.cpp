@@ -45,6 +45,10 @@ bool g_started = false;
 bool g_muted = true;
 bool g_double = false;                         // the start's speed (the ADC is set to the same)
 bool g_input_on = false;
+bool g_asleep = false;                         // codec_es8388_sleep(true) was called, the setup not yet run again
+bool g_wake_input = false;                     // ... with the input on (what the wake sets up again)
+int g_in_input = 1, g_in_gain = 0;             // the last codec_es8388_input's jack and gain
+int g_start_rate = 0;                          // the last start's sample rate (the wake's)
 #ifdef DEV_SERIAL_CMD
 int g_rate = 0;                                // dev (serial `diag`, `codec start`): the last start's rate, how many, at what time, what stopped it
 int g_tries = 0;
@@ -84,6 +88,7 @@ constexpr int kAttempts = 5, kRetryMs = 100;
 
 bool codec_es8388_start(int sample_rate) {
     if (g_started) return true;
+    g_start_rate = sample_rate;
 #ifdef DEV_SERIAL_CMD
     g_rate = sample_rate;
     g_tries++;
@@ -164,6 +169,8 @@ void codec_es8388_mute(bool mute) {
 bool codec_es8388_input(int input, int gain_db) {
     if (!g_started) return false;
     const int step = (gain_db < 0 ? 0 : gain_db > 24 ? 24 : gain_db) / 3;       // the mic amplifier: 0 .. +24 dB, 3 dB a step
+    g_in_input = input;
+    g_in_gain = gain_db;
     const uint8_t amp = static_cast<uint8_t>(step << 4 | step), sel = input == 2 ? 0x50 : 0x00;   // LINSEL / RINSEL: 00 = IN1, 01 = IN2
     if (g_input_on) return put(ADCCONTROL1, amp) && put(ADCCONTROL2, sel);
     const struct { uint8_t reg, v; } seq[] = {   // Espressif's ADC sequence (esp-adf, es8388.c), in Philips I2S
@@ -184,6 +191,29 @@ bool codec_es8388_input(int input, int gain_db) {
     Serial.printf("[CODEC] input on: IN%d (%s), mic amp +%d dB (read back: format 0x%02X, select 0x%02X, power 0x%02X)\n", input == 2 ? 2 : 1,
                   input == 2 ? "jack CN4, LIN2 / RIN2" : "jack CN3, LIN1 / RIN1", step * 3, get(ADCCONTROL4), get(ADCCONTROL2), get(ADCPOWER));
     return true;
+}
+
+void codec_es8388_sleep(bool sleep) {
+    if (sleep) {
+        if (!g_started || g_asleep) return;
+        put(DACCONTROL3, kMuted);
+        g_wake_input = g_input_on;
+        put(ADCPOWER, 0xFF);                        // as Espressif's stop / deinit: the ADC and the DAC and its outputs off, then the whole chip
+        put(DACPOWER, 0xC0);
+        put(CHIPPOWER, 0xFF);
+        g_started = false;
+        g_input_on = false;
+        g_asleep = true;
+        g_muted = true;
+        Serial.println("[CODEC] asleep");
+        return;
+    }
+    if (!g_asleep) return;
+    g_asleep = false;
+    g_muted = true;                                 // the start leaves it muted: the caller unmutes after the outputs settled
+    if (!codec_es8388_start(g_start_rate)) return;  // (it says why)
+    if (g_wake_input) codec_es8388_input(g_in_input, g_in_gain);
+    Serial.println("[CODEC] awake");
 }
 
 void codec_es8388_input_off(void) {

@@ -2426,6 +2426,28 @@ patch text and the Studio's palette treat them as the other modulators.
 A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
 but on an LFO per block. Measured on the board: not yet.
 
+### ADR-086: Sleep mode: the codec and the speaker off, a logo and a light show (user request of 2026-12-25; host-tested, flashed, the codec registers read back)
+
+**Context.** The machine idles with the codec powered, the speaker amplifier on, the screen showing the last page and the LEDs lit. The user asked for a
+sleep mode with an idle time or off, that lets the codec go off, turns the speaker off, and shows a simple light show and the logo on the screen.
+
+**Decision.** MACHINE has **Sleep** (a machine setting like Limit: not in a preset, saved in ui.cfg as `sleep N`; Off, 1, 2, 5, 10, 15, 30, 60 minutes;
+default 10) and **Sleep now**. `app_sleep.c`: the idle time counts from the last key, push, encoder step, knob or stick that moved 2.5 % of its
+travel from where it was seen last (the ADC's noise is not activity), or MIDI message, and is held back while something runs by itself: the
+sequencer, the pads' clock, a held note, a capture, an import, a processing, a modal popup. At the end of it the app calls `power_audio_sleep(true)`
+(hal_power.h): on the HWV2, the codec muted and then powered down as Espressif's stop does it (`DACPOWER` 0xC0, `ADCPOWER` 0xFF, `CHIPPOWER` 0xFF),
+and the LM4871's shutdown pin driven; the I2S clocks keep running. The screen shows the boot image (`64/boot`) looping in a colour that moves
+through the families' colours every two seconds, the name and the version as at the start, 16 twinkles and a dim "any key wakes me"; the LEDs run a
+hue wave along the keys, each breathing, the knobs and the encoder following, at a few percent (nothing that lights a room). Nothing reaches the UI
+while it sleeps: a waking event is dropped (the first 800 ms nothing wakes it, so the release of the push on Sleep now does not). On waking the frame
+is drawn first, then `power_audio_sleep(false)` sets the codec up again muted (its VMID charging would thump), waits 450 ms and unmutes, then the
+speaker is let on as the Spk setting says. The screen's backlight is wired to 3.3 V (JP2, board_pins.h): it cannot be dimmed, so the logo is on a
+black screen. A note on the MIDI keyboard that wakes it is played into a muted codec: its first moments are lost.
+
+**Consequences.** The 450 ms of the wake blocks the UI loop. A sound the sequencer plays by itself never lets the machine sleep; "Sleep now" does
+sleep with it running (it plays on, silently). The dev serial commands `sleep` and `wake` do the same from a script. Not measured: the current the
+machine saves (the board has no current measurement), and whether the wake still thumps with a cold chip (the first wake after a long sleep).
+
 ### ADR-085: The bug-hunt fixes of 2026-12-24, and what the reverb's noise is (host-tested, not flashed)
 
 **Context.** The user's list after bug hunting: Edit in rack with a filter and an amp; Arp rates down to a half note; the tempo's step; a click at note off

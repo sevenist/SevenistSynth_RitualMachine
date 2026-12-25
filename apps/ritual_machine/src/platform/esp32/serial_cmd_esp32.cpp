@@ -890,6 +890,17 @@ void run(char *line) {
         return;
     }
 #endif
+    if (!strcmp(line, "sleep")) {                          // sleep: sleep mode at once (MACHINE > Sleep now); alone it also says the state. `wake` wakes it
+        if (!g_app) return;
+        if (!arg) g_app->ui.sleep_req = true;
+        Serial.printf("[CMD] sleep: %s, idle time %d min\n", g_app->asleep ? "asleep" : "awake (going to sleep)", g_app->rack.cfg.sleep_min);
+        return;
+    }
+    if (!strcmp(line, "wake")) {                           // wake: the same as a key (after the first 0.8 s of sleep)
+        if (g_app) app_activity(g_app);
+        Serial.printf("[CMD] wake: %s\n", g_app && g_app->asleep ? "still asleep (the first 0.8 s)" : "awake");
+        return;
+    }
     if (!strcmp(line, "status")) { Serial.printf("[CMD] status chord %d, uptime %lu ms, free heap %u\n", chord_held, (unsigned long)millis(), (unsigned)ESP.getFreeHeap()); return; }
     Serial.printf("[CMD] unknown '%s'\n", line);
 }

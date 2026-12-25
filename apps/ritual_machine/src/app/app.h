@@ -225,6 +225,12 @@ typedef struct {
     bool           menu_open;   // the KEYS or MODIFIERS tab was on show at the previous step (leaving it saves the key layouts: keys.cfg)
     uint32_t       boot_ms;     // when app_init ran: the key-layout reset only works in the first seconds
     int            boot_anim;   // the boot animation while it plays over the UI (app_boot_animation), else GUI_ANIM_INVALID
+    // Sleep mode (app_sleep.c, ADR-086)
+    bool           asleep;      // the logo and the light show are up, the codec and the speaker are off
+    bool           wake_audio;  // it just woke: the codec is set up again after this step's frame
+    uint32_t       act_ms;      // the last key, knob, note or other doing (the idle time counts from here)
+    uint32_t       sleep_ms, sleep_frame_ms;   // when it went to sleep, and when the screen last moved
+    int            sleep_anim;  // the logo's animation while it sleeps, else GUI_ANIM_INVALID
     bool           started;     // the start is over (the card read, the pads' samples in): the platform was told (display_boot_end)
     uint8_t        start_pct;   // ... and how far it is until then, as last reported (display_boot_progress)
     persist_t      keep;        // what the card keeps (KEEP_*): what changed and waits to be saved
@@ -266,6 +272,9 @@ void app_init(app_t *app, u8g2_t *display);
 #define START_CARD_WAIT_MS 1500
 #define START_MAX_MS 8000
 void app_boot_animation(app_t *app);
+
+// Sleep mode (app_sleep.c, ADR-086): something happened that is not an input event (MIDI in, the serial `wake`): the idle time starts over, and a sleeping machine wakes.
+void app_activity(app_t *app);
 
 // The words of the boot screen: the machine's name above the animation, the version at the bottom. Drawn into the buffer as it is
 // (no clear, no send); nothing on a screen too short to hold them beside the image (64 pixels). The board's own boot animation

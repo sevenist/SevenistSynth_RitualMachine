@@ -96,5 +96,11 @@ void board_speaker_on(bool on) {
     g_speaker_on = on;
     speaker_pin(on ? kSpkOn : kSpkShutdown);
 }
+
+// Sleep mode: the PCM5102A has no power-down of its own here, so the soft mute and the amplifier's shutdown (as before the power goes).
+void board_audio_sleep(bool sleep) {
+    if (sleep) board_audio_off();
+    else power_audio_resume();
+}
 #endif // HWV1
 #endif // ARDUINO_ARCH_ESP32

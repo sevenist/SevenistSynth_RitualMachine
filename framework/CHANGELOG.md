@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-25: sleep mode's hooks
+- `hal/hal_power.h`: `power_audio_sleep(bool)` (the application's sleep mode: the audio outputs off, or back; the simulator does nothing). ESP32: `board_audio_sleep`
+  (`board_esp32.h`); HWV2: the DAC muted and the speaker shut, `codec_es8388_sleep(true)` powers the ES8388 down, `(false)` sets it up again muted (the board waits 450 ms,
+  then unmutes and lets the speaker on); HWV1: the PCM5102A's mute and the amplifier's shutdown, as before the power goes.
+
 ## 2026-12-25: the HWV2 output never rests on digital zero
 - `audio_out_esp32.cpp` (HWV2): a channel that is all zero for a whole buffer goes to the I2S as a constant +1 LSB. After a note ended, the ES8388 clicked
   100 to 200 ms later, once its input had been digital silence for a while; the engine's stream had no step there and the codec's registers did not change

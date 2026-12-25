@@ -64,6 +64,7 @@ void app_midi_poll(app_t *app) {
     audio_midi_clock_ext(app->rack.cfg.clock_ext);
     midi_msg_t m;
     while (audio_midi_take(&m)) {
+        app_activity(app);
         switch (m.status) {
             case MIDI_NOTE_ON:  note_in(app, m.d1, m.d2, m.d2 > 0); break;
             case MIDI_NOTE_OFF: note_in(app, m.d1, 0, false); break;

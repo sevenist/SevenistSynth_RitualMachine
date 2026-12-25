@@ -27,6 +27,8 @@ int synth_config_led_level(int pct);   // the LEDs' level nearest to a brightnes
 #define SYNTH_STR_MAX_VOICES 32 // Strings (the engine's ceiling, ENGINE_MAX_VOICES)
 #define SYNTH_LIMIT_MAX_DB 12   // the output limiter's drive: Off, +3 .. +12 dB (MasterOut's Limit)
 #define SYNTH_LIMIT_DEFAULT_DB 6
+#define SYNTH_SLEEP_DEFAULT_MIN 10   // sleep mode's idle time until the user sets it (MACHINE > Sleep)
+int synth_config_sleep_step(int minutes, int dir);   // the idle time `dir` steps on in Off, 1, 2, 5, 10, 15, 30, 60 min; the same if there is no such step
 
 typedef enum {
     CFGP_TYPE, CFGP_PATCH, CFGP_VOICES, CFGP_GLIDE, CFGP_LEGATO, CFGP_VOLUME, CFGP_OUTPUT, CFGP_SPEAKER,    // GENERAL tab
@@ -41,6 +43,7 @@ typedef enum {
     CFGP_CHORD, CFGP_CHORD_INV,                                                                            // Chord
     CFGP_HARM_UNIT, CFGP_HARM_1, CFGP_HARM_2,                                                              // Harm
     CFGP_ECHOES, CFGP_ECHO_DECAY,                                                                          // Delay
+    CFGP_SLEEP,                                                                                            // MACHINE tab: minutes of idle before sleep mode (0 = never)
     CFGP_GENERAL_COUNT,
     CFGP_COUNT = CFGP_GENERAL_COUNT
 } cfg_param_id_t;
@@ -88,6 +91,7 @@ typedef struct {
                          // SYNTH_LIMIT_MAX_DB). The line out was ~18 dB under other synths, 6 of them the voices' headroom (2026-12-07)
     uint8_t clock_ext;   // the clock (ADR-070): 0 = the machine's own, 1 = the one received on MIDI IN (Start and Stop followed)
     uint8_t menu_list;   // the action menus (ADR-071): 0 = pies, 1 = lists
+    uint8_t sleep_min;   // sleep mode (ADR-086): the minutes without a key, knob or note before it starts (SLEEP_MIN_* steps; 0 = never)
     play_cfg_t play;     // the play mode (ADR-075): a sound's, kept in its preset
     dx7_patch_t fm;      // the FM patch being played / edited (a copy: factory edits do not change the bank)
 } synth_config_t;

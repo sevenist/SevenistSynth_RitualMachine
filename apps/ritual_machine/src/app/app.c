@@ -28,6 +28,9 @@ void app_init(app_t *app, u8g2_t *display) {
     app->keys_notice = false;
     app->menu_open = false;
     app->boot_ms = audio_millis();
+    app->act_ms = app->boot_ms;
+    app->asleep = app->wake_audio = false;
+    app->sleep_anim = GUI_ANIM_INVALID;
     app->boot_anim = GUI_ANIM_INVALID;
     app->started = false;
     app->start_pct = 0;
@@ -223,7 +226,8 @@ void app_draw_frame(app_t *app) {
     uint32_t draw_t = dev_cycles();
     g_draw_frames++;
 #endif
-    if (app->keys_notice) draw_keys_notice(app);   // the full-screen notice hides the popups until it goes (they wait in their queue)
+    if (app->asleep) app_sleep_draw(app, g);       // sleep mode: the logo alone
+    else if (app->keys_notice) draw_keys_notice(app);   // the full-screen notice hides the popups until it goes (they wait in their queue)
     else if (app->boot_anim != GUI_ANIM_INVALID) {  // the boot animation, alone on the screen (popups wait too)
         ui_clear(g);
         gui_anim_draw_centered(g, app->boot_anim, gui_rect(0, 0, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g)));
@@ -284,6 +288,7 @@ bool app_step(app_t *app, input_event_t e) {
     app->dirty = false;
     const uint32_t now = audio_millis();
 
+    app_sleep_step(app, &e, now);
     app_check_sd(app);
     app_card_events(app);
     if (app->keys_notice && (e.kind == IN_PRESS || e.kind == IN_RELEASE || now - app->keys_notice_ms > KEYS_NOTICE_MS)) {
@@ -394,5 +399,6 @@ bool app_step(app_t *app, input_event_t e) {
         app_draw_frame(app);
     }
     key_leds_update(app, e.kind != IN_NONE, now);
+    app_sleep_after_frame(app);
     return true;
 }

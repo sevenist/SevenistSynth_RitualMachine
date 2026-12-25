@@ -268,4 +268,8 @@ void app_preset_browse_end(app_t *app, const char *chosen);         // it closes
 
 /* ---------------- app_power.c ---------------- */
 
+void app_sleep_step(app_t *app, input_event_t *e, uint32_t now);   // every step, before the event is handled: the idle time, sleep and wake (app_sleep.c)
+void app_sleep_after_frame(app_t *app);                             // after the frame: the codec back once it woke
+void app_sleep_draw(app_t *app, u8g2_t *g);                         // the logo and twinkles that replace the screen while it sleeps
+void app_sleep_leds(app_t *app, uint32_t now);                      // ... and the light show of the LEDs (key_leds_update)
 void app_power_poll(app_t *app, uint32_t now);                      // every step: the battery, looked at now and then

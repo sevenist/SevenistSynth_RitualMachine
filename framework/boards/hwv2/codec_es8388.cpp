@@ -200,6 +200,16 @@ void codec_es8388_diag(void) {
                   g_started ? "started" : "NOT STARTED", g_tries, (unsigned)g_try_ms, g_rate, g_why, digitalRead(PIN_I2C_SDA) ? "high" : "LOW",
                   digitalRead(PIN_I2C_SCL) ? "high" : "LOW", power, mute);
 }
+int codec_es8388_dev_get(int reg) {                                 // dev (serial `codec reg R`): a register, -1 = no answer. The key scanner shares the bus
+    int a = get(static_cast<uint8_t>(reg));                          // and a read can land in the middle of its transfer (0xFF at random): the value two reads agree on
+    for (int i = 0; i < 6; i++) {
+        const int b = get(static_cast<uint8_t>(reg));
+        if (a == b) return a;
+        a = b;
+    }
+    return a;
+}
+bool codec_es8388_dev_put(int reg, int v) { return put(static_cast<uint8_t>(reg), static_cast<uint8_t>(v)); }   // dev (serial `codec reg R V`)
 bool codec_es8388_start_again(void) {
     if (!g_rate) return false;
     g_started = false;

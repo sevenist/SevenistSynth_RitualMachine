@@ -12,5 +12,7 @@ void codec_es8388_input_off(void);            // the ADC powered down again (a l
 #ifdef DEV_SERIAL_CMD
 void codec_es8388_diag(void);                 // dev (serial `diag`): how the start went, and the registers now
 bool codec_es8388_start_again(void);          // dev (serial `codec start`): its setup again (once a start has given its rate)
+int codec_es8388_dev_get(int reg);            // dev (serial `codec reg R`, `codec regs`): one register read, -1 = no answer
+bool codec_es8388_dev_put(int reg, int v);    // dev (serial `codec reg R V`): one register written
 #endif
 #endif

@@ -2,6 +2,12 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-25: the click 100 to 200 ms after a note
+
+- The board's output no longer rests on digital zero: a silent buffer goes out as a constant +1 LSB (inaudible), which stops the click the ES8388 made once its
+  input had been silent for a while (the engine's stream had no step; found with the scope, the dump and the codec's registers). Library: framework/CHANGELOG.md.
+- For developers: serial `codec regs`, `codec reg R [V]` read and write the ES8388's registers (SERIAL_COMMANDS.md).
+
 ## 2026-12-24: Edit in rack on a pad's EDIT page, and a 303 for a new Modular sound
 
 - **Edit in rack** (a pad editor's EDIT page, the last row): the pad's sample goes to the synth on a **Sampler** of a new sound, through a **filter** (open) and the **amp**

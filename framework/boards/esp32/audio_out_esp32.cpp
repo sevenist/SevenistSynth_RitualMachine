@@ -171,6 +171,18 @@ void audio_task_main(void *) {
                 }
             m_prev = m_new;
         }
+#ifdef HWV2
+        // A channel that is all zero for a whole buffer goes out as a constant +1 LSB. The ES8388's output makes a click some 100 to 200 ms
+        // after a note ends, once its input has been digital silence for a while (the user's scope, 2026-12-25: the engine's stream has no
+        // step there, the codec's registers do not change, and +-1 LSB noise or a constant +1 in the silent blocks removed it; the constant
+        // is inaudible: one step of DC, no noise). Left in blocks with sound, so the music is untouched.
+        for (int ch = 0; ch < 2; ch++) {
+            int i = ch;
+            while (i < kFrames * 2 && buf[i] == 0) i += 2;
+            if (i >= kFrames * 2)
+                for (int k = ch; k < kFrames * 2; k += 2) buf[k] = 1;
+        }
+#endif
         size_t written = 0;
         i2s_channel_write(tx, buf, sizeof buf, &written, portMAX_DELAY);     // blocks until the DMA ring has room: this paces the task
 #ifdef HWV1_DEBUG_AUDIO

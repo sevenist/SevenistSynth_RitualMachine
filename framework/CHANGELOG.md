@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-25: the HWV2 output never rests on digital zero
+- `audio_out_esp32.cpp` (HWV2): a channel that is all zero for a whole buffer goes to the I2S as a constant +1 LSB. After a note ended, the ES8388 clicked
+  100 to 200 ms later, once its input had been digital silence for a while; the engine's stream had no step there and the codec's registers did not change
+  (read with the new dev command `codec reg` / `codec regs`, `codec_es8388_dev_get`). ±1 LSB noise and a constant +1 both removed it; the constant is
+  inaudible (one step of DC). Blocks with sound are untouched.
+
 ## 2026-12-24: slow step rates; the ladder, EQ3 fixed
 - `SeqRate` has four slower rates after the old ones (`SEQ_RATE_2`, `_2T`, `_4`, `_4T`: a step every 2, 4/3, 1, 2/3 beats). A rate is counted in steps per 12 beats
   (`seq_rate_units`, `seq_slot_time_units`); `seq_steps_per_beat` is 0 for the slow ones. NoteFx (Arp, echoes) and StepSeq take them.

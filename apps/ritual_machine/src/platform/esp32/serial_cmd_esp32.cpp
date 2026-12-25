@@ -865,6 +865,23 @@ void run(char *line) {
         Serial.printf("[CMD] lcd %s: asked of the display task\n", arg);
         return;
     }
+    if (!strcmp(line, "codec") && arg && !strncmp(arg, "reg", 3)) {   // codec regs | codec reg R | codec reg R V: the ES8388's registers (R, V: decimal or 0x..)
+        if (!strcmp(arg, "regs")) {
+            for (int r = 0; r <= 0x34; r += 8) {
+                char row[96];
+                int n = snprintf(row, sizeof row, "[CMD] codec regs 0x%02X:", r);
+                for (int k = r; k < r + 8 && k <= 0x34; k++) n += snprintf(row + n, sizeof row - n, " %02X", codec_es8388_dev_get(k) & 0xFF);
+                Serial.println(row);
+            }
+            return;
+        }
+        int r = -1, val = -1;
+        const int got = sscanf(arg + 3, "%i %i", &r, &val);
+        if (got < 1 || r < 0 || r > 0x3F) { Serial.println("[CMD] codec reg R [V] | codec regs"); return; }
+        if (got >= 2) Serial.printf("[CMD] codec reg 0x%02X <- 0x%02X: %s\n", r, val & 0xFF, codec_es8388_dev_put(r, val) ? "ok" : "no answer");
+        Serial.printf("[CMD] codec reg 0x%02X = 0x%02X\n", r, codec_es8388_dev_get(r) & 0xFF);
+        return;
+    }
     if (!strcmp(line, "codec") && arg && !strcmp(arg, "start")) {   // codec start: the ES8388's setup again (then unmuted if the loading screen is over)
         const bool ok = codec_es8388_start_again();
         if (ok) power_audio_resume();

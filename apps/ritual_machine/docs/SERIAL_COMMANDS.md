@@ -91,6 +91,7 @@ C:/.platformio/penv/Scripts/python.exe apps/ritual_machine/tools/board/serial_te
 | `use NAME`, `use #N` | takes a sample into the catalog by name (`#N`: entry N of the list `dir` keeps) (its path below the samples folder, no extension: `use Drums/kick 01`) and prints its index and the time (`-1` no such sample, `-2` the catalog is full). `use` alone prints the catalog (an empty name = an entry that left) |
 | `browse N [REST] [FIRST]` | drives the sample browser as a hand would (after `pad on`): opens it on the root folder for the selected pad, jumps FIRST rows down, then rests REST ms (default 400) on each of N rows (default 8) and goes Back. One line per row: the slowest UI step, the time the UI was held (steps over 30 ms), when the sample was shown (`state 1`; `state 0` = not yet), then the stream underruns of the whole run. `browse 6 1500 1750` = six auditions near the end of a long folder |
 | `dump N` | captures the next N output samples (1..16384, before the dev output gain) and prints them as `[DUMP] @index v v v ...` lines, 32 per line, between `[DUMP] begin` and `[DUMP] end`. For offline spectrum checks |
+| `codec regs`, `codec reg R`, `codec reg R V` | the ES8388's registers over I2C (HWV2): all of 0x00..0x34 in rows, one register, or one written (R, V decimal or `0x..`). A read is repeated until two agree (the key scanner shares the bus) |
 
 ### Driving the screens (a test without hands)
 

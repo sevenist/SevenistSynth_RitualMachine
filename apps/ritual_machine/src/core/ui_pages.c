@@ -148,6 +148,7 @@ static const struct { int n; int p[4]; } mod_hidden[MOD_TYPE_COUNT] = {
     [MOD_FILTER] = {2, {MP_FL_FMQ, MP_FL_CLIP}},              // its cost under audio-rate cutoff FM, what it does above full scale
     [MOD_REVERB] = {2, {MP_RV_QUAL, MP_RV_OUT}},              // its cost: the tank's rate, one side or both
     [MOD_GLITCH] = {1, {MP_GL_DEC}},                          // each repeat quieter
+    [MOD_COMP] = {2, {MP_CP_KHP, MP_CP_KEY}},                 // ADR-088: the sidechain key's high-pass, and (Pads FX chains) where the key comes from
 };
 
 int module_hidden_count(int type) { return type >= 0 && type < MOD_TYPE_COUNT ? mod_hidden[type].n : 0; }
@@ -238,10 +239,13 @@ void ui_module_page(const rack_t *rack, int slot, int def, page_t *out) {
     out->graph = m->graph; out->count = m->count;
     for (int i = 0; i < 6; i++) out->params[i] = m->p[i];
     if (set) {
-        const int n = mod_hidden[type].n;
+        int n = 0;
+        int p[4];
+        for (int i = 0; i < mod_hidden[type].n; i++)
+            if (!(type == MOD_COMP && mod_hidden[type].p[i] == MP_CP_KEY && !rack->fx)) p[n++] = mod_hidden[type].p[i];   // (Key: the Pads FX chains' only; a rack has the key cable)
         out->count = n + 1;
         strncat(out->title, " SET", sizeof out->title - strlen(out->title) - 1);
-        for (int i = 0; i < 6; i++) out->params[i] = i < n ? mod_hidden[type].p[i] : i == n ? PRM_RESET : 0;
+        for (int i = 0; i < 6; i++) out->params[i] = i < n ? p[i] : i == n ? PRM_RESET : 0;
     }
 }
 

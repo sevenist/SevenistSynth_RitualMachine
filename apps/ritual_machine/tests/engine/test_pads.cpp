@@ -788,6 +788,33 @@ TEST(pads_fx_a_pad_sent_to_a_chain_goes_through_its_effect) {
     CHECK(w_note > 2000.0 && w_after > 2000.0);                              // the other one: the echo sounds after the sample ended
 }
 
+// A compressor in a chain keyed by a pad bus (ADR-088): a loud pad on Dry ducks a quiet one in FXA when FXA's compressor has Key = Dry.
+TEST(pads_fx_a_compressor_can_be_keyed_by_the_dry_bus) {
+    double level[2] = {0, 0};
+    for (int keyed = 0; keyed < 2; keyed++) {
+        PadsApp a;
+        a.add("quiet", sine(440.0, 1.5));
+        a.add("loud", sine(880.0, 1.5));
+        pad_t &q = a.pad(1, "quiet");
+        q.level = 100; q.bus = 1; q.loop = PAD_LOOP_TRIM; q.mode = PAD_TOGGLE;                      // FXA
+        pad_t &l = a.pad(0, "loud");
+        l.level = 100; l.loop = PAD_LOOP_TRIM; l.mode = PAD_TOGGLE;                                // Dry
+        a.pads.pad[1].level = 12;
+        CHECK(rack_insert_row(&a.pads.fx, 0, 0, MOD_COMP));
+        rack_slot_t &c = a.pads.fx.slot[0];
+        c.v[MP_CP_THR] = -20; c.v[MP_CP_RATIO] = 20; c.v[MP_CP_REL] = 50; c.v[MP_CP_GAIN] = 0;
+        c.v[MP_CP_KEY] = keyed ? 1.0f : 0.0f;                                                         // Own, or Dry
+        a.build();
+        engine_synth_pad_push(0);
+        engine_synth_pad_push(1);
+        a.run(0.25);
+        level[keyed] = std::sqrt(power_at(a.run(0.3).l, 440.0));
+    }
+    std::printf("    the quiet pad on FXA: %.0f with its own key, %.0f keyed by the loud pad on Dry\n", level[0], level[1]);
+    CHECK(level[0] > 100.0);
+    CHECK(level[1] < 0.35 * level[0]);
+}
+
 TEST(pads_fx_the_four_routings) {
     PadsApp a;
     a.add("hi", sine(3000.0, 0.5));

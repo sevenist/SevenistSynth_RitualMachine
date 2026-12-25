@@ -222,12 +222,14 @@ template <int CH>
 class Compressor : public Module {
 public:
     const ModuleInfo &info() const override {
-        static const ModuleInfo i = {CH == 2 ? "Compressor" : "CompressorV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, CMP_N, false, {"L", "R"}, {"L", "R"},
-            {{"threshold", -18, -60, 0}, {"ratio", 40, 10, 200}, {"attack", 8, 1, 200}, {"release", 150, 10, 2000}, {"makeup", 6, 0, 24}, {"mix", kUnity, 0, kUnity}}};
+        static const ModuleInfo i = {CH == 2 ? "Compressor" : "CompressorV", CH == 2 ? Scope::Global : Scope::Voice, 2 * CH, CH, CMP_N, false,
+            {CH == 2 ? "L" : "in", CH == 2 ? "R" : "key", "keyL", "keyR"}, {"L", "R"},
+            {{"threshold", -18, -60, 0}, {"ratio", 40, 10, 200}, {"attack", 8, 1, 200}, {"release", 150, 10, 2000}, {"makeup", 6, 0, 24}, {"mix", kUnity, 0, kUnity},
+             {"keyhp", 0, 0, 500}}};
         return i;
     }
     bool init(Memory &) override { update(); return true; }
-    void reset() override { env_ = 0; }
+    void reset() override { env_ = 0; hl_ = hr_ = 0; }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case CMP_THRESH: thr_db_ = v; break;
@@ -236,13 +238,23 @@ public:
             case CMP_RELEASE: rel_ms_ = v; break;
             case CMP_MAKEUP: mk_db_ = v; break;
             case CMP_MIX: mix_ = static_cast<q15>(v); break;
+            case CMP_KEYHP: keyhp_ = v; break;
         }
         update();
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
+        // the key: what is plugged into the key input, else the signal (an unplugged input reads ctx.silence)
+        const q15 *const kl_in = CH == 2 ? p.in[2] : p.in[1], *const kr_in = CH == 2 ? p.in[3] : nullptr;
+        const bool ext = ctx.silence && kl_in != ctx.silence;
         for (int i = 0; i < ctx.frames; i++) {
             const q15 l = p.in[0][i], r = CH == 2 ? p.in[1][i] : l;
-            const int32_t a = (l < 0 ? -static_cast<int32_t>(l) : l), b = (r < 0 ? -static_cast<int32_t>(r) : r);
+            int32_t kl = ext ? kl_in[i] : l, kr = ext ? (CH == 2 ? kr_in[i] : kl) : r;
+            if (hpk_) {                                                                         // the key's one-pole high-pass: the input less its low-pass
+                hl_ += ((static_cast<int64_t>(kl) * 256 - hl_) * hpk_) >> 15; kl = static_cast<int32_t>((static_cast<int64_t>(kl) * 256 - hl_) >> 8);
+                if (CH == 2) { hr_ += ((static_cast<int64_t>(kr) * 256 - hr_) * hpk_) >> 15; kr = static_cast<int32_t>((static_cast<int64_t>(kr) * 256 - hr_) >> 8); }
+                else kr = kl;
+            }
+            const int32_t a = (kl < 0 ? -kl : kl), b = (kr < 0 ? -kr : kr);
             const int64_t x = static_cast<int64_t>(a > b ? a : b) << 16;                       // Q31 peak
             env_ += ((x - env_) * (x > env_ ? ka_ : kr_)) >> 31;
             const int32_t lv = lg_.at(static_cast<uint32_t>(env_));                            // Q16 octaves, 2^31 = 31
@@ -264,10 +276,12 @@ private:
         auto k = [](int32_t ms) { return static_cast<int64_t>(q31_from_f(-std::expm1f(-1.0f / (static_cast<float>(ms) * 0.001f * static_cast<float>(kSampleRate))))); };
         ka_ = k(att_ms_ < 1 ? 1 : att_ms_); kr_ = k(rel_ms_ < 1 ? 1 : rel_ms_);
         makeup_ = static_cast<int32_t>(std::lroundf(std::pow(10.0f, static_cast<float>(mk_db_) * 0.05f) * 4096.0f));
+        hpk_ = keyhp_ <= 0 ? 0 : static_cast<int32_t>(std::lroundf(-std::expm1f(-6.2831853f * static_cast<float>(keyhp_) / static_cast<float>(kSampleRate)) * 32768.0f));
     }
     Log2Table lg_;
     int64_t env_ = 0, ka_ = 0, kr_ = 0;
-    int32_t thr_db_ = -18, ratio10_ = 40, att_ms_ = 8, rel_ms_ = 150, mk_db_ = 6, thr_ = 0, slope_ = 0, makeup_ = 4096;
+    int32_t thr_db_ = -18, ratio10_ = 40, att_ms_ = 8, rel_ms_ = 150, mk_db_ = 6, thr_ = 0, slope_ = 0, makeup_ = 4096, keyhp_ = 0, hpk_ = 0;
+    int64_t hl_ = 0, hr_ = 0;                                                    // the key high-pass's low-pass states (Q8)
     q15 mix_ = kUnity;
 };
 

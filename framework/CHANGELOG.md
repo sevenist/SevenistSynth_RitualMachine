@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-25: the compressor's sidechain
+
+- **`Compressor`** (fx2_modules.h, both the stereo and the per-voice one): a key input after the signal's (stereo: in 2 and 3; per voice: in 1). With something plugged in
+  (anything but `ctx.silence`) the detector follows the key and the gain it finds goes on the signal; unplugged it follows the signal, as before. `CMP_KEYHP`: Hz, 0 = off,
+  a one-pole high-pass on the detector's input (key or signal). Tests: `compressor_key_*` in tests/test_fx_effects.cpp.
+
 ## 2026-12-25: the pitch quantizer
 
 - **`Quant`** (`T_QUANT_V / _G`, `QNT_SCALE / ROOT / MODE / SPAN / IN`, synth_modules.h): modulation in, the same snapped to the semitones of a scale. The input's +-1.0 is

@@ -92,3 +92,32 @@ TEST(value_reset_on_shift_push_while_latched_and_as_a_mappable_action) {
     CHECK(s->v[MP_FL_CUT] == fresh.slot[0].v[MP_FL_CUT]);
     modifiers_reset();
 }
+
+// A compressor's sidechain (ADR-088): the key's high-pass is behind its cog; where the key comes from (a pads bus) only in the Pads FX chains, since
+// the synth rack has the key as a cable (its second audio input, "key").
+TEST(compressor_cog_holds_the_key_high_pass_and_the_pads_key_only_in_the_fx_chains) {
+    rack_t fx;
+    rack_init_fx(&fx);
+    CHECK(fx.fx);
+    CHECK(rack_insert(&fx, 0, MOD_COMP));
+    page_t pg;
+    ui_module_page(&fx, 0, UI_PAGE_SET, &pg);
+    CHECK_EQ(pg.count, 3);
+    CHECK_EQ(pg.params[0], MP_CP_KHP); CHECK_EQ(pg.params[1], MP_CP_KEY); CHECK_EQ(pg.params[2], PRM_RESET);
+    rack_t r;
+    rack_clear(&r);
+    const int cp = rack_add(&r, MOD_COMP);
+    CHECK(cp != RACK_NONE);
+    ui_module_page(&r, cp, UI_PAGE_SET, &pg);
+    CHECK_EQ(pg.count, 2);
+    CHECK_EQ(pg.params[0], MP_CP_KHP); CHECK_EQ(pg.params[1], PRM_RESET);
+    char v[16];
+    r.slot[cp].v[MP_CP_KHP] = 3;
+    rack_mparam_format(&r.slot[cp], MP_CP_KHP, v, sizeof v);
+    CHECK_STR(v, "150Hz");
+    fx.slot[0].v[MP_CP_KEY] = 2;
+    rack_mparam_format(&fx.slot[0], MP_CP_KEY, v, sizeof v);
+    CHECK_STR(v, "A");
+    CHECK_EQ(rack_audio_inputs(MOD_COMP), 2);
+    CHECK_EQ(rack_audio_inputs(MOD_FILTER), 1);
+}

@@ -35,6 +35,9 @@ static const char *const sl_modes[]     = {"Exp", "Lin"};
 static const char *const ma_ops[]       = {"A+B", "A-B", "AxB", "Min", "Max", "Mean", "|A-B|", "A>B"};
 static const char *const fu_fns[]       = {"Abs", "Neg", "1-x", "x^2", "x^3", "Sqrt", "Sign", "Rect+", "Rect-", "Quant", "Floor", "Wrap"};
 static const char *const ra_clamps[]    = {"Off", "On"};
+static const char *const cp_khps[]      = {"Off", "60Hz", "100Hz", "150Hz", "250Hz", "400Hz"};
+static const char *const cp_keys[]      = {"Own", "Dry", "A", "B", "C"};
+int rack_comp_keyhp(int choice) { static const int hz[CP_KEYHPS] = {0, 60, 100, 150, 250, 400}; return hz[choice >= 0 && choice < CP_KEYHPS ? choice : 0]; }
 static const char *const qn_scales[]    = {"Chrom", "Major", "Minor", "Dorian", "Phryg", "Lydia", "Mixol", "Locr", "HarmM", "MelM", "MajP", "MinP", "Blues", "Whole"};   // = scl_scale (control/scale.h), Off first as Chrom
 static const char *const qn_roots[]     = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const qn_modes[]     = {"Near", "Down", "Up"};
@@ -184,6 +187,8 @@ static const mp_t cp_mp[] = {
     [MP_CP_RATIO] = {"Rat", 1, 20, 4, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
     [MP_CP_REL]   = {"Rel", 10, 1000, 150, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
     [MP_CP_GAIN]  = {"Gain", 0, 24, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
+    [MP_CP_KHP]   = {"KeyHP", 0, CP_KEYHPS - 1, 0, "", PARAM_ENUM, cp_khps, 1, 0, PARAM_TEXT_FIXED},                 // behind the cog: the key's high-pass
+    [MP_CP_KEY]   = {"Key", 0, CP_KEYS - 1, 0, "", PARAM_ENUM, cp_keys, 1, 0, PARAM_TEXT_FIXED},                      // Pads FX chains only: where the key comes from
 };
 static const mp_t lm_mp[] = {
     [MP_LM_DRIVE] = {"Drv", 0, 24, 6, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
@@ -653,7 +658,12 @@ bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= M
 bool rack_type_voice_only(module_type_t t)    { return is_source(t) || t == MOD_COMB; }
 bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && info[t].audio && !is_source(t); }
 bool rack_takes_audio(module_type_t t)        { return rack_is_processor(t) || t == MOD_FOLLOW; }
-int  rack_audio_inputs(module_type_t t)       { return t == MOD_MIXER ? MX_INPUTS : rack_takes_audio(t) ? 1 : 0; }
+int  rack_audio_inputs(module_type_t t)       { return t == MOD_MIXER ? MX_INPUTS : t == MOD_COMP ? 2 : rack_takes_audio(t) ? 1 : 0; }   // (a compressor's second: its sidechain key)
+const char *rack_audio_input_name(module_type_t t, int port, char *buf, int n) {
+    if (t == MOD_COMP) snprintf(buf, (size_t)n, "%s", port == 1 ? "key" : "in");
+    else snprintf(buf, (size_t)n, "in%d", port + 1);
+    return buf;
+}
 
 bool rack_slot_is_track(const rack_slot_t *s) { return s->type == MOD_SAMPLER && s->v[MP_SM_PLAY] > 0.5f; }
 

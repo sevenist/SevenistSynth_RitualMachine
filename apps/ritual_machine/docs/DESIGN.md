@@ -2426,6 +2426,29 @@ patch text and the Studio's palette treat them as the other modulators.
 A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
 but on an LFO per block. Measured on the board: not yet.
 
+### ADR-088: The compressor's sidechain: a key cable in the rack, a pad bus in the Pads FX chains (user pick of 2026-12-23: "keyed by a pad bus or the Input"; host-tested, not flashed)
+
+**Context.** The review's pick: a compressor that can be keyed by another signal ("necessary too"). The synth rack's audio is cables (ADR-054) with several inputs on a module
+(the Mixer's four); the Pads FX chains have no cables, a pad is sent to a bus (Dry, A, B, C) and each chain starts at its bus (ADR-041). The two graphs are separate: a pad's audio
+is not in the synth's graph, nor the other way round.
+
+**Decision.** The engine's Compressor (stereo and per voice) gets a **key input** after its signal. Plugged (not `ctx.silence`, which the planner gives an unplugged input) the detector
+listens to it; the gain goes on the signal. That is the only mode switch: no "external" parameter, a cable is the choice.
+- **Synth rack:** the compressor is a module of two audio inputs (`rack_audio_inputs` = 2, port 1 named "key", port 0 "in"). `rack_audio_port` picks the first input with no cable, so
+  the second cable to a compressor lands on the key without a menu. A key from a per-voice source into a compressor that runs once is summed on its own voice bus like any input
+  (ADR-054); a key from something that runs once into a per-voice compressor is refused by the existing rule.
+- **Pads FX chains:** a param **Key** (Own, Dry, A, B, C) on the cog: the chain's compressor takes the player's bus as its key. It is the raw bus (what the pads sent there), not
+  what the chain before it made of it, so a kick on Dry keys all three chains. Dry is also heard as it is: the kick plays, the rest pumps. Key is on the cog of the Pads FX only (the synth rack's page
+  does not list it: the cable is the key there).
+- **KeyHP** (Off, 60, 100, 150, 250, 400 Hz): a one-pole high-pass on what the detector hears, key or own signal. It is a detector filter only; the signal passes whole. It is the
+  usual way to keep a bass from keying itself, so it is here, cheap (a few integer operations per sample, none when Off).
+- **Not done** (a pad bus into the *synth's* compressor, the synth's sound into the pads', a Listen-to-the-key switch, an external-key level meter): the pads' graph and the synth's graph are
+  separate engines' graphs; the cross-feed needs a bus between them, which is more than a key input. Left until the user asks for it.
+
+**Consequences.** Old sounds and presets load as they were (the new values default to Own and Off; an input with no cable reads as before). One more value per compressor, two inputs
+more per node (the planner gives unplugged ones the shared silence block). Tested alone (framework: the key ducks, the high-pass lets a low key through less), in the rack (per voice and once;
+the key is not heard) and in the pads (Key = Dry ducks a quiet pad on A). Not flashed, not heard; the cost of the compressor is not re-measured.
+
 ### ADR-087: Pitch Quant: a modulation snapped to a scale (user pick of 2026-12-23; host-tested, not flashed)
 
 **Context.** The review's pick: "snap a pitch CV to a scale and root". The rack's modulators (ADR-076, 077) move a pitch by cables in semitones; Func's Quant only divides a

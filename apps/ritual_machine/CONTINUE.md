@@ -76,8 +76,9 @@ Modules, in the user's words where they gave them:
   (module_costs.py has the four sounds); a Hold / Sample input (Math A>B makes a gate, nothing samples yet).
 - [x] **Pitch quantizer** (snap a pitch CV to a scale and root): built 2026-12-25 as the rack module QN "Pitch Quant" (engine `Quant`, ADR-087), host-tested, **not flashed, not heard**.
   Not done: a key-relative scale (the keyboard's key as a second input), a cost row run on the board (module_costs.py has "QN voice").
-- [ ] **Compressor sidechain input** ("necessary too": keyed by a pad bus or
-  the Input). **Transient shaper** ("a good dynamic tool"). **Live looper** (record / overdub the master or a bus on the clock).
+- [x] **Compressor sidechain input**: built 2026-12-25 (ADR-088): a key cable (the compressor's second audio input) in the synth rack, Key = Dry / A / B / C and KeyHP on the cog in the Pads FX
+  chains; host-tested, **not flashed, not heard**. Not done: a pad bus into the synth's compressor (the two graphs are separate), the cost row.
+- [ ] **Transient shaper** ("a good dynamic tool"). **Live looper** (record / overdub the master or a bus on the clock).
 - [x] **Note follower modulator** (replaces the pitch tracker idea): built 2026-12-23 as the rack module NF (engine `KeyMap`): Ctr, Span, Dpth
   (negative = closing on high notes), host-tested, on the board (0.8 k cycles for 4 voices). **Not heard.** Not done: a curve for odd scales
   beyond what a pitch target's stretch gives; the cost table (rack_costs_table.h) has no KeyMap / Random rows yet (tools/board/module_costs.py: run it).

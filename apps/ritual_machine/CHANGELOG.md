@@ -2,6 +2,21 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-25: the compressor's sidechain
+
+- **The Compressor takes a key.** In the synth rack it has a **second audio input, "key"**: cable a module's audio to it (the second cable into a compressor goes to
+  the key by itself; Audio to > the compressor > its input shows `in` / `key`). With the key cabled, the compressor listens to that instead of its own signal and ducks
+  its signal by what it hears: a kick (a Sampler on a track, the Input, an oscillator) pumps a bass or a pad. With nothing on the key it works as before. The key
+  can come from a voice or from a module that runs once (Para); the compressor can run either way.
+- **In the Pads FX chains**, where there are no cables, the compressor's cog has **Key**: Own (as before), or **Dry / A / B / C**, the pads' bus: send the kick pad to Dry
+  and the pad you want pumped to A, put a Compressor in FXA with Key = Dry.
+- **KeyHP** (the cog, both places): a high-pass on what the detector hears (Off, 60, 100, 150, 250, 400 Hz), so the key's lows (or a bass on its own) do not drive
+  the gain. It also works without a key cable.
+- For developers: engine `Compressor` has 2 x CH inputs now (the key after the signal; unplugged = `ctx.silence`) and `CMP_KEYHP`; `MP_CP_KHP` / `MP_CP_KEY`,
+  `rack_audio_input_name`, `rack_comp_keyhp`; rack_graph.cpp feeds port 1 to the key, and the Pads chain takes the bus. ADR-088. Tests: `compressor_key_*` (framework/tests/test_fx_effects.cpp),
+  `a_compressors_key_cable_*` (tests/engine/test_graph_engine.cpp), `pads_fx_a_compressor_can_be_keyed_by_the_dry_bus` (test_pads.cpp), `compressor_cog_*` (tests/ui/test_cog.c).
+  Not flashed, not heard; the cost of the key (a few more integer operations per sample) is not measured.
+
 ## 2026-12-25: the pitch quantizer
 
 - **Pitch Quant** (code QN, in Add mod > Math): a modulator with an input, like Slew, Math, Func and Range. Aim a modulator (a Random, a Note Follow, an LFO) at its **In**,

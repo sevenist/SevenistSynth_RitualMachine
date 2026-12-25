@@ -512,7 +512,8 @@ static int ports(const ui_ctx_t *c, port_t *p) {
             n++;
             if (cb >= 0 && to < r->count && rack_audio_inputs((module_type_t)r->slot[to].type) > 1 && n < PORTS - 1) {
                 p[n] = (port_t){PORT_OUT_IN, to, node, "  input", "", UC_TEXT, cb + 1};
-                snprintf(p[n].right, sizeof p[n].right, "in%d", r->cable[cb].param + 1);
+                char pn[8];
+                snprintf(p[n].right, sizeof p[n].right, "%s", rack_audio_input_name((module_type_t)r->slot[to].type, r->cable[cb].param, pn, sizeof pn));
                 n++;
             }
         }

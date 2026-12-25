@@ -107,7 +107,13 @@ enum { MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE };
 enum { MP_EQ_LOW, MP_EQ_MID, MP_EQ_MIDF, MP_EQ_HIGH };
 enum { MP_RG_MODE, MP_RG_FREQ, MP_RG_MIX };
 enum { MP_PH_RATE, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX };                     // also the flanger (MP_PH_* = MP_FG_*)
-enum { MP_CP_THR, MP_CP_RATIO, MP_CP_REL, MP_CP_GAIN };
+enum { MP_CP_THR, MP_CP_RATIO, MP_CP_REL, MP_CP_GAIN, MP_CP_KHP, MP_CP_KEY };
+// CP's sidechain (ADR-088): the key is what the detector hears. In the synth rack the compressor's second audio input (an audio cable on port 1, "key") is the
+// key; with none it listens to its own signal. In the Pads FX chains (no cables) Key says: Own, or the pads' Dry / A / B / C bus. KHP: a high-pass on the key
+// (Off, 60, 100, 150, 250, 400 Hz; rack_comp_keyhp), so a bass does not drive the gain by itself. Both rows are behind the cog.
+#define CP_KEYHPS 6
+#define CP_KEYS 5
+int rack_comp_keyhp(int choice);            // the Hz of a KHP choice; 0 = Off
 enum { MP_DL_TIME, MP_DL_FB, MP_DL_MIX, MP_DL_PONG };
 enum { MP_RV_MIX, MP_RV_DEC, MP_RV_SIZE, MP_RV_DAMP, MP_RV_QUAL, MP_RV_OUT };   // its cog: Qual Hi / Lo (the tank at 24 / 12 kHz), Out Mono / Stereo
 enum { MP_CH_MODE, MP_CH_MIX };
@@ -242,6 +248,7 @@ bool rack_type_shared_only(module_type_t t);     // the heavy FX: always run onc
 bool rack_type_voice_only(module_type_t t);      // follows the key, so per voice only: the sources and the resonator
 bool rack_is_processor(module_type_t t);         // an audio module that processes what comes in (not a source)
 bool rack_takes_audio(module_type_t t);          // audio cables may come into it: a processor, or the envelope follower
+const char *rack_audio_input_name(module_type_t t, int port, char *buf, int n);   // an audio input's name for a screen: "in" / "key", or "in1" .. (more than one)
 int  rack_audio_inputs(module_type_t t);         // its audio inputs (a cable's `param`): a Mixer 4, a module that takes audio 1, else 0
 bool rack_can_para(const rack_t *r, int slot);   // a synth processor that may carry the Para switch (not a heavy FX: always once)
 const char *rack_penv_name(int penv);               // a para_env_t's name ("Legato", "Retrig"): the Env trig setting of a Para module

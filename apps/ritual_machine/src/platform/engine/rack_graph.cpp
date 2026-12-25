@@ -208,6 +208,7 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
             n->param[CMP_THRESH] = static_cast<int32_t>(std::lround(v[MP_CP_THR])); n->param[CMP_RATIO] = static_cast<int32_t>(std::lround(v[MP_CP_RATIO] * 10.0));
             n->param[CMP_ATTACK] = 5; n->param[CMP_RELEASE] = static_cast<int32_t>(std::lround(v[MP_CP_REL]));
             n->param[CMP_MAKEUP] = static_cast<int32_t>(std::lround(v[MP_CP_GAIN]));
+            n->param[CMP_KEYHP] = rack_comp_keyhp(static_cast<int>(v[MP_CP_KHP]));
             break;
         case MOD_EQ:
             n->param[EQ_LOW] = static_cast<int32_t>(std::lround(v[MP_EQ_LOW] * 10.0)); n->param[EQ_MID] = static_cast<int32_t>(std::lround(v[MP_EQ_MID] * 10.0));
@@ -336,6 +337,11 @@ bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registr
             }
             take(in.L, in.n, id, 0);
             take(in.R, in.n, id, 1);
+            if (s.type == MOD_COMP && s.v[MP_CP_KEY] > 0.5f) {                 // a sidechain: the Dry / A / B / C bus the pads send to is the key
+                const Sig k = bus(static_cast<int>(s.v[MP_CP_KEY]) - 1);
+                take(k.L, k.n, id, 2);
+                take(k.R, k.n, id, 3);
+            }
             in.L[0] = Src{id, 0, kUnity}; in.R[0] = Src{id, 1, kUnity}; in.n = 1;
             punch(row, place, dry, in);
         }
@@ -841,6 +847,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
                 out.conv_count++;
             }
             if (once) feed_all(0, id, 0, id, 1); else feed_all(0, id, 0, -1, 0);
+            if (s.type == MOD_COMP && n_in[1] > 0) { if (once) feed_all(1, id, 2, id, 3); else feed_all(1, id, 1, -1, 0); }   // the sidechain key (port 1)
             tgt[i] = Target{id, 0, true};                                // (its Mix: depth_target; one node)
             outp[i] = once ? stereo(id, 0, id, 1) : mono(id, 0);
         }

@@ -3,6 +3,7 @@
 // through the production path (rack_t -> the bridge -> the engine -> stereo samples).
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 #include "rig.h"
 #include "rack_m.h"
@@ -387,4 +388,42 @@ TEST(the_fm_voice_plays_at_its_cables_levels) {
         std::printf("    two routes at 0.25 each: rms %.0f (%.2f of it)\n", both, both / full);
         CHECK(both > full * 0.4 && both < full * 0.6);                     // (a Gain at its default 0 dB: 0.25 + 0.25)
     }
+}
+
+// A compressor's sidechain (ADR-088): its second audio input is the key. A quiet tone through it, a loud tone of another pitch into the key: the quiet
+// one is pushed down while the key plays; the key itself is not heard (it only goes to the detector). Per voice, and once (Para on).
+TEST(a_compressors_key_cable_ducks_the_signal_under_another_oscillator) {
+    for (int shared = 0; shared < 2; shared++) {
+        double level[2] = {0, 0};
+        for (int keyed = 0; keyed < 2; keyed++) {
+            GApp a;
+            const int o1 = rack_add(&a.rack, MOD_OSC), o2 = rack_add(&a.rack, MOD_OSC), cp = rack_add(&a.rack, MOD_COMP);
+            a.rack.slot[o1].v[MP_OC_WAVE] = 0; a.rack.slot[o1].v[MP_OC_LEVEL] = 0.1f;
+            a.rack.slot[o2].v[MP_OC_WAVE] = 0; a.rack.slot[o2].v[MP_OC_COARSE] = 12; a.rack.slot[o2].v[MP_OC_LEVEL] = 0.9f;
+            a.rack.slot[cp].v[MP_CP_THR] = -20; a.rack.slot[cp].v[MP_CP_RATIO] = 20; a.rack.slot[cp].v[MP_CP_REL] = 50; a.rack.slot[cp].v[MP_CP_GAIN] = 0;
+            CHECK(rack_audio_connect(&a.rack, o1, cp, 0));
+            if (keyed) {
+                CHECK_EQ(rack_audio_port(&a.rack, o2, cp), 1);                    // the first free input: the key
+                CHECK(rack_audio_connect(&a.rack, o2, cp, 1));
+            }
+            a.out(cp);
+            if (shared) CHECK(rack_set_para(&a.rack, cp, true));
+            a.build();
+            engine_synth_note_on(57);
+            a.run(0.2);
+            level[keyed] = tone(a.run(0.3), hz(57));
+        }
+        std::printf("    comp %s: A3 %.0f alone, %.0f with the key (A4 at 90 %%)\n", shared ? "once  " : "voice ", level[0], level[1]);
+        CHECK(level[0] > 100.0);
+        CHECK(level[1] < 0.35 * level[0]);                                        // -9 dB or more
+    }
+}
+
+TEST(a_compressors_second_audio_input_is_named_key) {
+    char b[8];
+    CHECK_EQ(rack_audio_inputs(MOD_COMP), 2);
+    CHECK(std::string(rack_audio_input_name(MOD_COMP, 0, b, sizeof b)) == "in");
+    CHECK(std::string(rack_audio_input_name(MOD_COMP, 1, b, sizeof b)) == "key");
+    CHECK(std::string(rack_audio_input_name(MOD_MIXER, 2, b, sizeof b)) == "in3");
+    CHECK_EQ(rack_comp_keyhp(0), 0); CHECK_EQ(rack_comp_keyhp(5), 400);
 }

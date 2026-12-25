@@ -23,8 +23,10 @@ enum { FLG_RATE, FLG_DEPTH, FLG_DELAY, FLG_FEEDBACK, FLG_MIX, FLG_N };
 enum { TRM_RATE, TRM_DEPTH, TRM_SHAPE, TRM_MODE, TRM_N };
 
 // Compressor (stereo linked, feed-forward peak detector).   threshold dB (-60 .. 0)   ratio x10 (10 .. 200)   attack ms   release ms
-//   makeup dB (0 .. 24)   mix q15 (parallel compression)
-enum { CMP_THRESH, CMP_RATIO, CMP_ATTACK, CMP_RELEASE, CMP_MAKEUP, CMP_MIX, CMP_N };
+//   makeup dB (0 .. 24)   mix q15 (parallel compression)   keyhp Hz (0 = off; a one-pole high-pass on what the detector hears)
+// A sidechain: the Compressor has a key input after the signal's (stereo: in 2, 3; per voice: in 1). With something plugged into it the detector
+// listens to that and the gain it finds is applied to the signal (a kick ducks a bass); unplugged, to the signal itself, as before.
+enum { CMP_THRESH, CMP_RATIO, CMP_ATTACK, CMP_RELEASE, CMP_MAKEUP, CMP_MIX, CMP_KEYHP, CMP_N };
 
 // 3-band EQ: low shelf (150 Hz), peaking mid, high shelf (6 kHz).   gains in 1/10 dB (+-15 dB)   midf pitch units
 enum { EQ_LOW, EQ_MID, EQ_MIDF, EQ_HIGH, EQ_N };

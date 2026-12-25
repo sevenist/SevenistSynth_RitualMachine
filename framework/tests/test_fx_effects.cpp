@@ -105,6 +105,44 @@ TEST(compressor_reduces_loud_signals_by_the_ratio_and_leaves_quiet_ones) {
     CHECK_NEAR(made - loud, 6.0, 1.0);
 }
 
+// A sidechain: a quiet 1 kHz tone through the compressor, a loud 100 Hz tone as its key (or none). The level of the 1 kHz tone out, in dB of what went in.
+static double sidechain_db(bool keyed, double key_hz, int keyhp) {
+    DspRig rig;
+    GraphDesc g;
+    NodeDesc *o = rig.add(g, 1, T_OSC_G);
+    o->param[OSC_WAVE] = WAVE_SINE_; o->param[OSC_PITCH] = hz_to_pitch(1000.0); o->param[OSC_LEVEL] = static_cast<int32_t>(0.1 * 32767);
+    NodeDesc *k = rig.add(g, 4, T_OSC_G);
+    k->param[OSC_WAVE] = WAVE_SINE_; k->param[OSC_PITCH] = hz_to_pitch(key_hz); k->param[OSC_LEVEL] = static_cast<int32_t>(0.9 * 32767);
+    NodeDesc *c = rig.add(g, 2, T_COMP);
+    c->param[CMP_THRESH] = -20; c->param[CMP_RATIO] = 100; c->param[CMP_ATTACK] = 1; c->param[CMP_RELEASE] = 50; c->param[CMP_MAKEUP] = 0; c->param[CMP_MIX] = 32767;
+    c->param[CMP_KEYHP] = keyhp;
+    rig.add(g, 3, T_MASTER_OUT);
+    g.connect(1, 0, 2, Dst::In, 0); g.connect(1, 0, 2, Dst::In, 1);
+    if (keyed) { g.connect(4, 0, 2, Dst::In, 2); g.connect(4, 0, 2, Dst::In, 3); }
+    g.connect(2, 0, 3, Dst::In, 0); g.connect(2, 1, 3, Dst::In, 1);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    std::vector<double> l;
+    rig.run2(DspRig::blocks_for(0.8), &l, nullptr);
+    std::vector<double> w(l.begin() + static_cast<long>(S(0.5)), l.begin() + static_cast<long>(S(0.7)));
+    // (the key's own 100 Hz goes nowhere: only the 1 kHz tone reaches the output; the key is not in the signal)
+    return 20.0 * std::log10(rms(w) / (0.1 * 32767.0 / std::sqrt(2.0)));
+}
+
+TEST(compressor_key_input_ducks_the_signal_under_another_one) {
+    const double own = sidechain_db(false, 100.0, 0), keyed = sidechain_db(true, 100.0, 0);
+    // the 1 kHz tone is at -20 dB: at the threshold, so alone it is hardly touched; the 100 Hz key at -0.9 dB is 19 dB over it, 100:1: about -19 dB on the tone
+    std::printf("    compressor: the tone alone %.1f dB, keyed by a loud 100 Hz tone %.1f dB\n", own, keyed);
+    CHECK(own > -2.0);
+    CHECK(keyed < -12.0);
+}
+
+TEST(compressor_key_high_pass_lets_the_lows_of_the_key_through_less) {
+    const double flat = sidechain_db(true, 100.0, 0), filtered = sidechain_db(true, 100.0, 2000);      // a 2 kHz high-pass takes the 100 Hz key down 26 dB
+    std::printf("    compressor keyed by 100 Hz: no filter %.1f dB, key high-pass 2 kHz %.1f dB\n", flat, filtered);
+    CHECK(flat < -12.0);
+    CHECK(filtered > flat + 8.0);
+}
+
 TEST(eq3_shelves_and_peak_move_the_bands) {
     // level change of a sine at `hz` for an EQ setting, in dB
     auto gain_db = [](double hz, int low, int mid, int midf, int high) {

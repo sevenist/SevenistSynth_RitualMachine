@@ -1627,7 +1627,8 @@ static void out_label(const ui_ctx_t *c, int end, out_t o, char *out, int n) {
     if (ti == RACK_OUT) snprintf(to, sizeof to, "OUT");
     else if (ti >= 0) rack_slot_name(r, ti, to, sizeof to);
     if (audio) {
-        if (ti >= 0 && rack_audio_inputs((module_type_t)r->slot[ti].type) > 1) snprintf(out, (size_t)n, ">%s in%d", to, port + 1);
+        char pn[8];
+        if (ti >= 0 && rack_audio_inputs((module_type_t)r->slot[ti].type) > 1) snprintf(out, (size_t)n, ">%s %s", to, rack_audio_input_name((module_type_t)r->slot[ti].type, port, pn, sizeof pn));
         else snprintf(out, (size_t)n, ">%s", to);
         return;
     }

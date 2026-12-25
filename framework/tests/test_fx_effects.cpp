@@ -126,6 +126,37 @@ TEST(eq3_shelves_and_peak_move_the_bands) {
     CHECK(std::fabs(flat) < 0.3);
 }
 
+// A band's gain changed while a tone plays: the filter's coefficients changed in one step, and the output jumped (a click). The coefficients now
+// move over the next few milliseconds; the largest step between two samples stays about a sine's own.
+TEST(eq3_a_gain_change_does_not_click) {
+    // (a low tone through the shelf and the bell: a tone is a smooth wave, so what the filter adds when its coefficients jump shows as a step)
+    struct Case { double hz; int param; int from, to; int midf; const char *what; };
+    const Case cases[] = {
+        {100.0, EQ_LOW, 0, 90, 84 * 256, "low shelf 0 -> +9 dB on 100 Hz"},
+        {100.0, EQ_LOW, 120, -120, 84 * 256, "low shelf +12 -> -12 dB on 100 Hz"},
+        {110.0, EQ_MID, 0, 90, 45 * 256, "peak 0 -> +9 dB on its 110 Hz"},
+        {110.0, EQ_MID, -150, 150, 45 * 256, "peak -15 -> +15 dB on its 110 Hz"},
+        {300.0, EQ_HIGH, 0, 90, 84 * 256, "high shelf 0 -> +9 dB on 300 Hz"},
+        {300.0, EQ_HIGH, 150, -150, 84 * 256, "high shelf +15 -> -15 dB on 300 Hz"},
+    };
+    for (const Case &c : cases) {
+        FxBench b(T_EQ3, false, c.hz, 0.25);
+        b.set(c.param, c.from);
+        b.set(EQ_MIDF, c.midf);
+        std::vector<double> l;
+        b.run(0.3, &l);
+        const size_t at = l.size();
+        b.set(c.param, c.to);
+        b.run(0.2, &l);
+        double jump = 0, steady = 0;
+        for (size_t i = at; i < at + S(0.02); i++) jump = std::max(jump, std::fabs(l[i] - l[i - 1]));                     // the first 20 ms after it
+        for (size_t i = l.size() - S(0.05); i < l.size(); i++) steady = std::max(steady, std::fabs(l[i] - l[i - 1]));     // what the louder (or quieter) tone steps by
+        std::printf("    eq, %s: largest step %.0f after the change, %.0f in a steady tone\n", c.what, jump, steady);
+        const double before = [&] { double m = 0; for (size_t i = at - S(0.05); i < at; i++) m = std::max(m, std::fabs(l[i] - l[i - 1])); return m; }();
+        CHECK(jump < 1.25 * std::max(steady, before) + 8.0);                    // (the tone's own steps, the louder of the two levels)
+    }
+}
+
 TEST(shifter_moves_a_sine_by_the_shift_and_rings_at_the_carrier) {
     for (int mode = 1; mode <= 2; mode++) {                                      // 100 Hz up: 1000 -> 1100 Hz, down: 900 Hz
         FxBench b(T_SHIFTER, false, 1000.0, 0.5);

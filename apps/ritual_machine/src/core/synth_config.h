@@ -52,6 +52,7 @@ typedef enum { PARA_ENV_LEGATO, PARA_ENV_RETRIG, PARA_ENV_COUNT } para_env_t;
 
 // The play mode (ADR-075; engine/core/note_fx.h): between the notes played and the voices. Saved with the sound.
 typedef enum { PLAY_OFF, PLAY_ARP, PLAY_CHORD, PLAY_HARM, PLAY_DELAY, PLAY_MODES } play_mode_t;     // = the engine's NfxMode
+#define PLAY_RATES 9            // the Arp's and echoes' rate: the engine's SeqRate (a number saved in a sound): 0..4 an 8th .. a 32nd, 5..8 the slow ones
 #define PLAY_CHORDS 16          // the step entry's 14 chords, then a triad and a seventh of the keyboard's scale
 typedef struct {
     uint8_t mode;        // play_mode_t

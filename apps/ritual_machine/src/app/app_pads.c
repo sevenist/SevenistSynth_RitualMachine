@@ -210,6 +210,7 @@ void app_pads_event(app_t *app, ui_event_t ev) {
         app_render_start(app, pads_ui_pad(&app->ui), app->ui.edit_op, app->ui.edit_amt[app->ui.edit_op % PAD_EDIT_OPS], false);
     }
     if (app->ui.pad_ver_changed) { app->ui.pad_ver_changed = false; app_pad_changed(app, pads_ui_pad(&app->ui)); }
+    if (app->ui.pad_rack_req) { app->ui.pad_rack_req = false; app_sample_to_rack(app, app->pads.pad[pads_ui_pad(&app->ui)].file); }
     app->dirty = true;
 }
 

@@ -451,8 +451,49 @@ void rack_init_startup(rack_t *r) {
     add_delay_reverb(r);
 }
 
+// A new Modular sound (Init, or the first time Modular is chosen; the user, 2026-12-24): a simple 303. One saw, a resonant ladder low-pass that a short
+// decaying envelope opens (the filter's own), the amp, played mono with a short glide and legato: a note held while another is played slides.
+// (rack_init_startup stays what the device starts with, and what the load tests use.)
+void rack_init_303(rack_t *r) {
+    rack_clear(r);
+    rack_insert(r, 0, MOD_OSC);                                      // (its default wave is the descending saw)
+    r->slot[0].v[MP_OC_COARSE] = -12;
+    rack_insert(r, 1, MOD_FILTER);
+    rack_slot_t *f = &r->slot[1];
+    f->v[MP_FL_TYPE] = 7;                                            // Ladr
+    f->v[MP_FL_CUT] = 500;
+    f->v[MP_FL_RES] = 4.5f;
+    f->v[MP_FL_ENVAMT] = 3.2f;                                       // octaves
+    f->v[MP_FL_A] = 1;
+    f->v[MP_FL_D] = 220;
+    f->v[MP_FL_S] = 0;
+    rack_cables_from_rows(r);
+    const int g = rack_append_amp(r);
+    if (g != RACK_NONE) {
+        rack_slot_t *e = &r->slot[r->count - 1];                     // (the amp's envelope: the one just after the Gain)
+        if (e->type == MOD_ENV) { e->v[MP_EN_A] = 1; e->v[MP_EN_D] = 300; e->v[MP_EN_S] = 0.8f; e->v[MP_EN_R] = 60; }
+    }
+    r->cfg.voices = 1;
+    r->cfg.legato = 1;
+    r->cfg.glide = 2;                                                // 50 ms
+}
+
+// One Sampler on `file` (a catalog index) through a filter (wide open) and an amp (a Gain and its envelope) to the output: the pad's "Edit in rack"
+// (the user, 2026-12-24; the filter and the amp the same day). Whatever else it needs is added by hand.
+void rack_init_sample(rack_t *r, int file) {
+    rack_clear(r);
+    rack_insert(r, 0, MOD_SAMPLER);
+    r->slot[0].v[MP_SM_FILE] = (float)(file + 1);
+    rack_insert(r, 1, MOD_FILTER);
+    rack_cables_from_rows(r);
+    if (rack_append_amp(r) != RACK_NONE) {
+        rack_slot_t *e = &r->slot[r->count - 1];                     // (the amp's envelope: the one just after the Gain)
+        if (e->type == MOD_ENV) { e->v[MP_EN_A] = 1; e->v[MP_EN_D] = 300; e->v[MP_EN_S] = 1.0f; e->v[MP_EN_R] = 150; }
+    }
+}
+
 void rack_init_engine(rack_t *r, synth_type_t type) {
-    if (type == SYNTH_MODULAR) { rack_init_startup(r); return; }
+    if (type == SYNTH_MODULAR) { rack_init_303(r); return; }
     rack_clear(r);
     r->cfg.type = (uint8_t)type;
     if (type == SYNTH_STRINGS) r->slot[rack_append(r, MOD_FILTER)].v[MP_FL_CUT] = 6000;

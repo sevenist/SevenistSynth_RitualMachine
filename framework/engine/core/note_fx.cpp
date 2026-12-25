@@ -161,12 +161,12 @@ void NoteFx::relock() {                       // the clock the stage follows cha
 
 /* ---------------- the notes played ---------------- */
 
-uint64_t NoteFx::step_len() const { return (1ull << 32) / static_cast<uint64_t>(seq_steps_per_beat(set_.rate)); }
-uint64_t NoteFx::slot_time(uint32_t k) const { return seq_slot_time(0, k, seq_steps_per_beat(set_.rate), set_.swing); }
+uint64_t NoteFx::step_len() const { return (static_cast<uint64_t>(kSeqRateSpan) << 32) / static_cast<uint64_t>(seq_rate_units(set_.rate)); }
+uint64_t NoteFx::slot_time(uint32_t k) const { return seq_slot_time_units(0, k, seq_rate_units(set_.rate), set_.swing); }
 
 uint32_t NoteFx::first_slot_after(uint64_t t) const {
-    const uint64_t spb = static_cast<uint64_t>(seq_steps_per_beat(set_.rate));
-    uint32_t k = static_cast<uint32_t>(((t >> 16) * spb) >> 16);
+    const uint64_t u = static_cast<uint64_t>(seq_rate_units(set_.rate));
+    uint32_t k = static_cast<uint32_t>(((t >> 16) * u / kSeqRateSpan) >> 16);
     k = k > 1 ? k - 2 : 0;
     while (slot_time(k) <= t) k++;
     return k;

@@ -2,6 +2,12 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-24: slow step rates; the ladder, EQ3 fixed
+- `SeqRate` has four slower rates after the old ones (`SEQ_RATE_2`, `_2T`, `_4`, `_4T`: a step every 2, 4/3, 1, 2/3 beats). A rate is counted in steps per 12 beats
+  (`seq_rate_units`, `seq_slot_time_units`); `seq_steps_per_beat` is 0 for the slow ones. NoteFx (Arp, echoes) and StepSeq take them.
+- The Filter's ladder (`FLTA_LADDER`): at a cutoff above 13 kHz the feedback is capped under the loop's stability limit (it oscillated at fs / 2).
+- EQ3: the three sections move to a new setting over 10 ms (a step of the coefficients clicked).
+
 ## 2026-12-23: the oscillators' Fine input and semitone snap
 
 - `Osc`, `OscX` and `MiOsc` get a modulation input **Fine** (`OSC_FINE`, `OSCX_FINE`, `MI_FINE`: a full cable = 1 semitone) and a parameter **pitch_snap**

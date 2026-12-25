@@ -316,18 +316,36 @@ struct Biquad {                                                              // 
 #ifndef ENGINE_EQ_EXACT
 #define ENGINE_EQ_EXACT 0
 #endif
+// A new setting does not jump: g, k, m1 and m2 move to it over kEqRamp samples (a step of the coefficients under a signal is a click: the
+// output is b0 x + the state, and the state was made with the old b0). `to` is where they are going, `step` per sample while `left` > 0.
+constexpr int kEqRamp = kSampleRate / 100;                                  // 10 ms
 struct EqSvf {
     float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f, m1 = 0.0f, m2 = 0.0f, ic1 = 0.0f, ic2 = 0.0f;
+    float g = 0.0f, k = 0.0f, to[4] = {}, step[4] = {};
+    int left = 0;
+    bool fresh = true;                                                      // (the first setting is the starting one)
     float tick(float x) {
         const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
         ic1 = 2.0f * v1 - ic1;
         ic2 = 2.0f * v2 - ic2;
         return x + m1 * v1 + m2 * v2;
     }
-    void set(float g, float k, float M1, float M2) {
-        const float A1 = 1.0f / (1.0f + g * (g + k));
-        a1 = A1; a2 = g * A1; a3 = g * g * A1;
-        m1 = M1; m2 = M2;
+    void coefs(float G, float K, float M1, float M2) {
+        const float A1 = 1.0f / (1.0f + G * (G + K));
+        a1 = A1; a2 = G * A1; a3 = G * G * A1;
+        g = G; k = K; m1 = M1; m2 = M2;
+    }
+    void set(float G, float K, float M1, float M2) {
+        if (fresh) { fresh = false; left = 0; coefs(G, K, M1, M2); return; }
+        const float now[4] = {g, k, m1, m2}, goal[4] = {G, K, M1, M2};
+        for (int i = 0; i < 4; i++) { to[i] = goal[i]; step[i] = (goal[i] - now[i]) * (1.0f / static_cast<float>(kEqRamp)); }
+        left = kEqRamp;
+    }
+    // one sample's move toward the setting (before the tick)
+    void glide() {
+        if (!left) return;
+        if (--left) coefs(g + step[0], k + step[1], m1 + step[2], m2 + step[3]);
+        else coefs(to[0], to[1], to[2], to[3]);
     }
     // the cookbook's low shelf (slope 1, as Biquad::low_shelf) and peak (as Biquad::peak): A = 10^(dB / 40)
     void low_shelf(float f, float gain_db) {
@@ -346,25 +364,36 @@ struct EqSvf {
 };
 struct BiquadF {
     float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f, z1 = 0.0f, z2 = 0.0f;
+    float to[5] = {}, step[5] = {};                                         // as EqSvf's: the coefficients move to a new setting over kEqRamp samples
+    int left = 0;
+    bool fresh = true;
     float tick(float x) {
         const float y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;
         z2 = b2 * x - a2 * y;
         return y;
     }
-    void from(const Biquad &q) {                                            // (the Q32 coefficients: exact in a double, then the nearest float)
-        const double k = 1.0 / 4294967296.0;
-        b0 = static_cast<float>(static_cast<double>(q.b0) * k); b1 = static_cast<float>(static_cast<double>(q.b1) * k);
-        b2 = static_cast<float>(static_cast<double>(q.b2) * k); a1 = static_cast<float>(static_cast<double>(q.a1) * k);
-        a2 = static_cast<float>(static_cast<double>(q.a2) * k);
+    // the coefficients of a setting (a stable pair of poles stays stable on the straight line to another: the stability triangle is convex)
+    void aim(const float n[5]) {
+        float *const c[5] = {&b0, &b1, &b2, &a1, &a2};
+        if (fresh) { fresh = false; left = 0; for (int i = 0; i < 5; i++) *c[i] = n[i]; return; }
+        for (int i = 0; i < 5; i++) { to[i] = n[i]; step[i] = (n[i] - *c[i]) * (1.0f / static_cast<float>(kEqRamp)); }
+        left = kEqRamp;
+    }
+    void glide() {                                                          // one sample's move toward the setting (before the tick)
+        if (!left) return;
+        float *const c[5] = {&b0, &b1, &b2, &a1, &a2};
+        if (--left) for (int i = 0; i < 5; i++) *c[i] += step[i];
+        else for (int i = 0; i < 5; i++) *c[i] = to[i];
     }
     // the cookbook's high shelf (slope 1, as Biquad::high_shelf), designed in single precision: at 6 kHz its poles are far from z = 1
     void high_shelf(float f, float gain_db) {
         const float A = std::pow(10.0f, gain_db * 0.025f), w = 2.0f * kPiF * f / static_cast<float>(kSampleRate), c = std::cos(w);
         const float al = std::sin(w) * 0.5f * 1.41421356f, sA = 2.0f * std::sqrt(A) * al;
         const float n = 1.0f / ((A + 1.0f) - (A - 1.0f) * c + sA);
-        b0 = A * ((A + 1.0f) + (A - 1.0f) * c + sA) * n; b1 = -2.0f * A * ((A - 1.0f) + (A + 1.0f) * c) * n; b2 = A * ((A + 1.0f) + (A - 1.0f) * c - sA) * n;
-        a1 = 2.0f * ((A - 1.0f) - (A + 1.0f) * c) * n; a2 = ((A + 1.0f) - (A - 1.0f) * c - sA) * n;
+        const float v[5] = {A * ((A + 1.0f) + (A - 1.0f) * c + sA) * n, -2.0f * A * ((A - 1.0f) + (A + 1.0f) * c) * n, A * ((A + 1.0f) + (A - 1.0f) * c - sA) * n,
+                            2.0f * ((A - 1.0f) - (A + 1.0f) * c) * n, ((A + 1.0f) - (A - 1.0f) * c - sA) * n};
+        aim(v);
     }
     void settle() {
         if (z1 < 1e-15f && z1 > -1e-15f) z1 = 0.0f;
@@ -411,9 +440,13 @@ public:
         }
 #else
         if constexpr (CH == 1) {
-            for (int i = 0; i < ctx.frames; i++) p.out[0][i] = eq_out(hi_[0].tick(pk_[0].tick(lo_[0].tick(static_cast<float>(p.in[0][i])))));
+            for (int i = 0; i < ctx.frames; i++) {
+                if (moving()) glide();
+                p.out[0][i] = eq_out(hi_[0].tick(pk_[0].tick(lo_[0].tick(static_cast<float>(p.in[0][i])))));
+            }
         } else {
             for (int i = 0; i < ctx.frames; i++) {                            // the two channels side by side: their chains do not wait on each other
+                if (moving()) glide();
                 float l = static_cast<float>(p.in[0][i]), r = static_cast<float>(p.in[1][i]);
                 l = lo_[0].tick(l); r = lo_[1].tick(r);
                 l = pk_[0].tick(l); r = pk_[1].tick(r);
@@ -426,6 +459,11 @@ public:
 #endif
     }
 private:
+    // a setting changed lately: its coefficients are still on the way (the channels' are the same: the first one's say)
+    bool moving() const { return lo_[0].left || pk_[0].left || hi_[0].left; }
+    void glide() {
+        for (int c = 0; c < CH; c++) { lo_[c].glide(); pk_[c].glide(); hi_[c].glide(); }
+    }
     void update() {
 #if ENGINE_EQ_EXACT
         const double fm = 440.0 * std::pow(2.0, (midf_ / 256.0 - 69.0) / 12.0);

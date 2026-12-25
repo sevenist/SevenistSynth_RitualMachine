@@ -725,7 +725,12 @@ private:
             for (int i = 0; i < frames; i++) { y += c * (get(i) - y); put(i, y); c += dc; }
             lp6_ = y;
         } else if (algo_ == FLTA_LADDER) {
-            const float k = 3.9f * r, comp = 1.0f + 0.5f * k;                     // feedback near self-oscillation at full resonance; level partly restored
+            // Feedback near self-oscillation at full resonance; level partly restored. The loop has one sample of delay: at a high cutoff it
+            // turns unstable at the Nyquist frequency once k > ((2 - c) / c)^4 (above 13 kHz at the full 3.9), a loud fizz the clip only bounds.
+            // So the resonance gives way there, to 90 % of the limit (the larger of the block's two coefficients).
+            const float cm = c > c + dc * static_cast<float>(frames - 1) ? c : c + dc * static_cast<float>(frames - 1);
+            const float ratio = (2.0f - cm) / cm, k_lim = 0.9f * ratio * ratio * ratio * ratio;
+            const float k = 3.9f * r < k_lim ? 3.9f * r : k_lim, comp = 1.0f + 0.5f * k;
             float s0 = lad_[0], s1 = lad_[1], s2 = lad_[2], s3 = lad_[3];
             for (int i = 0; i < frames; i++) {
                 float u = get(i) - k * s3;

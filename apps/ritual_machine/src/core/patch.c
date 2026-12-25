@@ -315,7 +315,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
                                           &v[8], &v[9], &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]) != 16) continue;
         play_cfg_t *pl = &r.cfg.play;
         pl->mode = (uint8_t)clampi_(v[0], 0, PLAY_MODES - 1); pl->snap = (uint8_t)clampi_(v[1], 0, 3); pl->seq = v[2] ? 1 : 0;
-        pl->order = (uint8_t)clampi_(v[3], 0, 5); pl->octaves = (uint8_t)clampi_(v[4], 1, 4); pl->rate = (uint8_t)clampi_(v[5], 0, 4);
+        pl->order = (uint8_t)clampi_(v[3], 0, 5); pl->octaves = (uint8_t)clampi_(v[4], 1, 4); pl->rate = (uint8_t)clampi_(v[5], 0, PLAY_RATES - 1);
         pl->gate = (uint8_t)clampi_(v[6], 5, 100); pl->swing = (uint8_t)clampi_(v[7], 0, 75); pl->latch = v[8] ? 1 : 0;
         pl->chord = (uint8_t)clampi_(v[9], 0, PLAY_CHORDS - 1); pl->inv = (uint8_t)clampi_(v[10], 0, 3); pl->unit = v[11] ? 1 : 0;
         pl->add1 = (int8_t)clampi_(v[12], pl->unit ? -7 : -24, pl->unit ? 7 : 24); pl->add2 = (int8_t)clampi_(v[13], pl->unit ? -7 : -24, pl->unit ? 7 : 24);

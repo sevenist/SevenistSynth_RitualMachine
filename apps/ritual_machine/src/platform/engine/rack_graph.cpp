@@ -20,7 +20,7 @@ namespace sc {
 namespace {
 
 constexpr int kSemi = 256;
-constexpr int kFadeMs = 8;      // the release fade of a voice path with no amplitude envelope of its own (ADR-054)
+constexpr int kFadeMs = 20;     // the release fade of a voice path with no amplitude envelope of its own (ADR-054; 8 ms ticked on a bass note, 2026-12-24)
 
 q15 q(double x) { return static_cast<q15>(std::lround(std::fmax(-1.0, std::fmin(1.0, x)) * 32767.0)); }
 // A modulation cable's depth. Full scale is nudged to 32766: an exactly unity cable is wired straight through with no gain stage, so moving the

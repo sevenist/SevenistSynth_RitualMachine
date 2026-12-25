@@ -15,7 +15,9 @@ static const char *const labels[CFGP_GENERAL_COUNT] = {"Type", "Patch", "Voices"
 static const char *const play_names[PLAY_MODES] = {"Off", "Arp", "Chord", "Harm", "Echo"};
 static const char *const snap_names[4] = {"Off", "Near", "Down", "Up"};
 static const char *const order_names[6] = {"Up", "Down", "Up/Dn", "Random", "Played", "Chords"};
-static const char *const rate_names[5] = {"1/8", "1/8T", "1/16", "1/16T", "1/32"};
+// By the engine's number (SeqRate); the Rate row steps through them by length (the saved numbers are older than the slow rates)
+static const char *const rate_names[PLAY_RATES] = {"1/8", "1/8T", "1/16", "1/16T", "1/32", "1/2", "1/2T", "1/4", "1/4T"};
+static const uint8_t rate_slow_to_fast[PLAY_RATES] = {5, 6, 7, 8, 0, 1, 2, 3, 4};
 static const char *const chord_names[PLAY_CHORDS] = {"Maj", "Min", "Dim", "Aug", "Sus2", "Sus4", "5", "6", "Min6", "7", "Maj7", "Min7", "m7b5", "Dim7", "Triad", "7th"};
 static const char *const inv_names[4] = {"Root", "1st", "2nd", "3rd"};
 static const char *const degree_names[8] = {"Off", "2nd", "3rd", "4th", "5th", "6th", "7th", "8ve"};
@@ -84,6 +86,14 @@ static bool step_signed(int8_t *x, int dir, int lo, int hi) {
     *x = (int8_t)v;
     return true;
 }
+static bool step_rate(uint8_t *x, int dir) {
+    int at = 0;
+    for (int i = 0; i < PLAY_RATES; i++) if (rate_slow_to_fast[i] == *x) at = i;
+    const int to = at + dir;
+    if (to < 0 || to >= PLAY_RATES) return false;
+    *x = rate_slow_to_fast[to];
+    return true;
+}
 static bool play_adjust(play_cfg_t *p, cfg_param_id_t id, int dir) {
     switch (id) {
     case CFGP_PLAY:        return step_to(&p->mode, dir, 0, PLAY_MODES - 1, 1);
@@ -91,7 +101,7 @@ static bool play_adjust(play_cfg_t *p, cfg_param_id_t id, int dir) {
     case CFGP_PLAY_SEQ:    return step_to(&p->seq, dir, 0, 1, 1);
     case CFGP_ARP_ORDER:   return step_to(&p->order, dir, 0, 5, 1);
     case CFGP_ARP_OCT:     return step_to(&p->octaves, dir, 1, 4, 1);
-    case CFGP_PLAY_RATE:   return step_to(&p->rate, dir, 0, 4, 1);
+    case CFGP_PLAY_RATE:   return step_rate(&p->rate, dir);
     case CFGP_PLAY_GATE:   return step_to(&p->gate, dir, 5, 100, 5);
     case CFGP_ARP_SWING:   return step_to(&p->swing, dir, 0, 75, 5);
     case CFGP_ARP_LATCH:   return step_to(&p->latch, dir, 0, 1, 1);
@@ -223,7 +233,7 @@ void synth_config_format(const synth_config_t *c, cfg_param_id_t id, char *out, 
     case CFGP_PLAY_SEQ: snprintf(out, n, "%s", c->play.seq ? "On" : "Off"); break;
     case CFGP_ARP_ORDER: snprintf(out, n, "%s", order_names[c->play.order % 6]); break;
     case CFGP_ARP_OCT: snprintf(out, n, "%d", c->play.octaves); break;
-    case CFGP_PLAY_RATE: snprintf(out, n, "%s", rate_names[c->play.rate % 5]); break;
+    case CFGP_PLAY_RATE: snprintf(out, n, "%s", rate_names[c->play.rate % PLAY_RATES]); break;
     case CFGP_PLAY_GATE: snprintf(out, n, "%d%%", c->play.gate); break;
     case CFGP_ARP_SWING: snprintf(out, n, "%d%%", c->play.swing); break;
     case CFGP_ARP_LATCH: snprintf(out, n, "%s", c->play.latch ? "On" : "Off"); break;

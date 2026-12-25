@@ -42,6 +42,11 @@ TEST(play_defaults_are_off_and_every_value_steps_inside_its_range) {
     CHECK_EQ(p->decay, 90);
     for (int i = 0; i < 40; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, 1);
     fmt(CFGP_PLAY_RATE, v, sizeof v); CHECK_STR(v, "1/32");
+    for (int i = 0; i < 40; i++) synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, -1);   // the slowest: a half note (the slow ones are saved after the old ones)
+    fmt(CFGP_PLAY_RATE, v, sizeof v); CHECK_STR(v, "1/2");
+    synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, 1); fmt(CFGP_PLAY_RATE, v, sizeof v); CHECK_STR(v, "1/2T");
+    synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, 1); synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, 1); synth_config_adjust(&ui_app.rack.cfg, CFGP_PLAY_RATE, 1);
+    fmt(CFGP_PLAY_RATE, v, sizeof v); CHECK_STR(v, "1/8");
     fmt(CFGP_ARP_ORDER, v, sizeof v); CHECK_STR(v, "Up");
     CHECK_STR(synth_config_label(CFGP_PLAY), "Play");
     CHECK_STR(synth_config_label(CFGP_ECHO_DECAY), "Decay");
@@ -124,7 +129,7 @@ TEST(play_a_sound_keeps_its_mode_in_its_preset_text) {
     CHECK(patch_from_text(&ui_app.rack, &ui_app.params, &ui_app.ui, NULL, NULL,   // values out of range come back into it
           "patch 3\ntype 0 voices 1 strvoices 32 glide 0 legato 0 fmpatch 0\nplay 9 9 5 99 9 9 1 200 3 99 9 5 99 -99 0 255\n"));
     const play_cfg_t *p = &ui_app.rack.cfg.play;
-    CHECK(p->mode < PLAY_MODES && p->snap <= 3 && p->order <= 5 && p->octaves >= 1 && p->octaves <= 4 && p->rate <= 4);
+    CHECK(p->mode < PLAY_MODES && p->snap <= 3 && p->order <= 5 && p->octaves >= 1 && p->octaves <= 4 && p->rate < PLAY_RATES);
     CHECK(p->gate >= 5 && p->swing <= 75 && p->chord < PLAY_CHORDS && p->inv <= 3 && p->add1 >= -7 && p->add1 <= 7 && p->add2 >= -7);
     CHECK(p->echoes >= 1 && p->echoes <= 8 && p->decay <= 90);
 }

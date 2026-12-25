@@ -257,6 +257,7 @@ void app_sections_note(app_t *app);                  // every step and frame: th
 
 void app_state_init(app_t *app);                                    // app_init: no preset, what plays is the reference
 extern const persist_def_t app_state_keep;                          // KEEP_STATE: synth.cfg (after a load the caller builds the audio)
+void app_sample_to_rack(app_t *app, const char *file);              // a pad's sample on a Sampler of a minimal new sound, the synth's map on it (asks first if a sound would be lost)
 void app_engine_switch(app_t *app, int type);                       // another engine (synth_type_t), with the sound it had
 void app_engines_save(app_t *app);                                  // the sounds of the engines not playing that the card does not have yet
 void app_engines_card(app_t *app);                                  // a card showed up: those go to it, the others are read from it when wanted

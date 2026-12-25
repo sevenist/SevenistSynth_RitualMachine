@@ -2,6 +2,21 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-24: Edit in rack on a pad's EDIT page, and a 303 for a new Modular sound
+
+- **Edit in rack** (a pad editor's EDIT page, the last row): the pad's sample goes to the synth on a **Sampler** of a new sound, through a **filter** (open) and the **amp**
+  (a Gain and its envelope) to the output, the map on it: no searching the folders to resample it through the rack. It asks first unless nothing is lost (a preset
+  you have not changed); a sound that is such a Sampler already takes the next sample on it and keeps its filter and amp as set.
+- **Init** on the Modular engine (and the first Modular sound of an engine) is now **a simple 303**: a saw (down an octave), a resonant ladder low-pass opened by its own
+  decaying envelope, the amp; mono with a 50 ms glide and legato, so a held note slides. The device still starts with the four-engine patch.
+- **Slower Arp / echo rates**: the Rate row goes down to 1/2, 1/2T, 1/4 and 1/4T (a note every two beats .. every two thirds of a beat), in order of length. Saved sounds keep their rate.
+- **Tempo** steps by 1 BPM (was 5) on the SEQ SETUP page and the macros.
+- **A note let go on a patch with no amp** (no Gain and envelope) fades out over 20 ms instead of 8: the 8 ms fade ticked on bass notes.
+- **Ladr filter** no longer breaks into a loud fizz with a high Res above about 13 kHz: the resonance gives way there (it was unstable at fs / 2).
+- **EQ3** no longer clicks when a dB value changes: the filters move to the new setting over 10 ms.
+- For developers: `rack_init_303`, `rack_init_sample` (`rack.c`), `app_sample_to_rack` (`app_preset.c`), `ui->pad_rack_req`. ADR-084.
+  Tests: `tests/engine/test_init_303.cpp`, `tests/ui/test_pads.c`, `tests/ui/test_preset.c`.
+
 ## 2026-12-23: pies in rounded boxes, and the stick alone picks
 
 - **All the way out picks:** push the joystick to the end of its travel towards an item and it is picked, as its push did. Tilt part way to highlight only;

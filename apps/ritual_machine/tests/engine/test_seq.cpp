@@ -73,7 +73,7 @@ struct SeqBench {
     std::vector<Ev> ons() const { std::vector<Ev> o; for (const Ev &e : ev) if (e.on) o.push_back(e); return o; }
 };
 
-double slot_beat(uint32_t k, int rate, int swing) { return static_cast<double>(seq_slot_time(0, k, seq_steps_per_beat(rate), swing)) / 4294967296.0; }
+double slot_beat(uint32_t k, int rate, int swing) { return static_cast<double>(seq_slot_time_units(0, k, seq_rate_units(rate), swing)) / 4294967296.0; }
 
 }  // namespace
 
@@ -85,7 +85,7 @@ TEST(seq_steps_land_on_the_clock_at_every_rate_and_swing) {
         b.start();
         b.run_beats(12.0);
         const std::vector<Ev> on = b.ons();
-        CHECK(on.size() > 20);
+        CHECK(static_cast<int>(on.size()) > seq_rate_units(rate) - 4);                  // (12 beats: a step every 12 / units of a beat)
         int bad = 0;
         for (size_t i = 0; i < on.size(); i++) {
             const double want = slot_beat(static_cast<uint32_t>(i), rate, swing);

@@ -707,6 +707,53 @@ TEST(pads_edit_page_renders_a_version_and_undo_goes_back) {
     CHECK(strchr(ui_app.pads.pad[0].file, '~') == NULL);
 }
 
+void app_sample_to_rack(app_t *app, const char *file);                // (app_internal.h)
+
+TEST(pads_edit_page_edit_in_rack_puts_the_sample_on_a_sampler_of_a_minimal_sound) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
+    ui_fresh();
+    snprintf(ui_app.pads.pad[0].file, PAD_NAME_MAX, "demo0");
+    shift_menu();
+    ev_tap(CTL_JOY_SW);
+    ui_app.ui.pad_row = 0;
+    ev_tap(CTL_JOY_LEFT);                                                // the header: PLAY <- EDIT
+    CHECK_EQ(ui_app.ui.pad_page, 3);
+    CHECK((ui_app.section == SECTION_PADS));
+    ui_app.ui.pad_row = 8;                                               // Edit in rack (after Redo)
+    const int count = ui_app.rack.count;
+    ev_tap(CTL_JOY_SW);
+    CHECK(popup_modal(&ui_app.popup));                                   // the sound that plays is not saved: asked first
+    CHECK_EQ(ui_app.rack.count, count);
+    ev_tap(CTL_JOY_RIGHT);                                               // No
+    ev_tap(CTL_JOY_SW);
+    CHECK((ui_app.section == SECTION_PADS) && ui_app.rack.count == count);
+    ui_app.ui.pad_row = 8;
+    ev_tap(CTL_JOY_SW);
+    ev_tap(CTL_JOY_LEFT);                                                // Yes
+    ev_tap(CTL_JOY_SW);
+    ev_idle(3);
+    rack_t *r = &ui_app.rack;
+    CHECK(!(ui_app.section == SECTION_PADS));                                            // the synth, on the rack's map
+    CHECK_EQ(r->count, 4);                                               // the Sampler, a filter, the amp (Gain and its Env)
+    CHECK_EQ(r->slot[0].type, MOD_SAMPLER);
+    CHECK_EQ(r->slot[1].type, MOD_FILTER);
+    CHECK_EQ(r->slot[2].type, MOD_GAIN);
+    CHECK_EQ(r->slot[3].type, MOD_ENV);
+    CHECK(rack_audio_cable(r, 0, 1, 0) >= 0 && rack_audio_cable(r, 1, 2, 0) >= 0 && rack_audio_cable(r, 2, RACK_OUT, 0) >= 0);
+    audio_sample_info_t in;
+    CHECK(audio_sample_info((int)r->slot[0].v[MP_SM_FILE] - 1, &in));
+    CHECK_STR(in.name, "demo0");                                         // no browsing for it
+    CHECK(ui_app.ui.in_rack && ui_app.ui.row == 1);
+    CHECK_STR(ui_app.pads.pad[0].file, "demo0");                         // the pad is as it was
+    // such a sound already: another sample goes on its Sampler with no question, and what was set on the filter stays
+    r->slot[1].v[MP_FL_CUT] = 1234;
+    app_sample_to_rack(&ui_app, "demo0");
+    CHECK(!popup_modal(&ui_app.popup));
+    CHECK_EQ(r->count, 4);
+    CHECK(r->slot[1].v[MP_FL_CUT] > 1233.5f && r->slot[1].v[MP_FL_CUT] < 1234.5f);
+    ui_stub_ramcard(false);
+}
+
 TEST(pads_edit_undo_reaches_a_version_the_catalog_does_not_hold) {
     ui_stub_ramcard(false); ui_stub_ramcard(true);
     ui_fresh();

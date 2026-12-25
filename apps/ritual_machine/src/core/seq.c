@@ -16,7 +16,7 @@ typedef struct {
 #define F(field) offsetof(seq_t, field)
 
 static const seq_desc_t table[SQP_COUNT] = {
-    [SQP_BPM]       = {{"BPM", 40, 240, 0, "", PARAM_INT, NULL, 5, 0, PARAM_TEXT_FIXED}, F(bpm)},
+    [SQP_BPM]       = {{"BPM", 40, 240, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(bpm)},
     [SQP_STEPS]     = {{"Steps", 1, SEQ_MAX_STEPS, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(steps)},
     [SQP_TRANSPOSE] = {{"Trsp", -24, 24, 0, "st", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(transpose)},
     [SQP_SWING]     = {{"Swing", 0, 50, 0, "%", PARAM_INT, NULL, 5, 0, PARAM_TEXT_FIXED}, F(swing)},

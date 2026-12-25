@@ -532,6 +532,10 @@ static void ed_redo(const ui_ctx_t *c) {
     if (to[0]) { set_version(c, to); c->ui->pad_ver_changed = true; }
 }
 
+// Edit in rack (the user, 2026-12-24): the pad's sample on a Sampler of the synth's rack, for resampling it through the sound. Not on a Sampler's own EDIT page.
+static bool en_to_rack(const ui_ctx_t *c) { return !c->ui->smp_ed && cur_pad(c)->file[0]; }
+static void ed_to_rack(const ui_ctx_t *c) { c->ui->pad_rack_req = true; }
+
 static const el_def_t edit_elements[] = {
     {"Op",    EL_VALUE,  0, 0, 2, ed_op_value, ed_op_adjust, NULL, NULL, NULL, NULL, 0, 0},
     {"",      EL_VALUE,  1, 0, 2, ed_amt_value, ed_amt_adjust, NULL, NULL, en_amt, ed_amt_label, 0, EF_HIDE_WHEN_DISABLED},
@@ -540,6 +544,7 @@ static const el_def_t edit_elements[] = {
     {"Ver",   EL_VALUE,  4, 0, 2, ed_ver_value, ed_ver_adjust, NULL, NULL, NULL, NULL, 0, 0},
     {"Undo",  EL_BUTTON, 5, 0, 1, NULL, NULL, ed_undo, NULL, NULL, NULL, 0, 0},
     {"Redo",  EL_BUTTON, 5, 1, 1, NULL, NULL, ed_redo, NULL, NULL, NULL, 0, 0},
+    {"Edit in rack", EL_BUTTON, 6, 0, 2, NULL, NULL, ed_to_rack, NULL, en_to_rack, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 #define N_EDIT ((int)(sizeof edit_elements / sizeof edit_elements[0]))
 

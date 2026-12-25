@@ -269,6 +269,7 @@ typedef struct {
     // The Pads section's sequencer (core/pad_seq.h, scr_pads.c): its patterns and chain (the app's), step mode (the STEPS screen; the
     // pad keys are the selected pad's steps), the step and the field its screen has selected, the chain entry shown, and from the
     // app: it runs, the step that plays (-1: none), live record is armed
+    bool    pad_rack_req;      // the EDIT page's "Edit in rack": the app puts the pad's sample on a Sampler (app_sample_to_rack)
     pseq_bank_t *pbank;
     bool    pad_steps;
     // The sample sequencer (ADR-060 stage 3; the app's seq_t with samples = 1): its page inside STEPS (pad_smp), and that page's own view of the

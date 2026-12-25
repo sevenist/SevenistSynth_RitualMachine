@@ -60,9 +60,14 @@ struct SeqStep {
     uint8_t slide = 0;                  // 1: it is held into the next step, whose notes are slid into (one voice: no new attack, the pitch
 };                                      // glides; several voices: the two overlap; the same pitch: one long note). No ratchet then.
 
-enum SeqRate : uint8_t { SEQ_RATE_8, SEQ_RATE_8T, SEQ_RATE_16, SEQ_RATE_16T, SEQ_RATE_32, SEQ_RATES };   // 2, 3, 4, 6, 8 steps per beat
+// A rate is how many steps a beat (a stored number: the new ones come after the old). The slow ones are less than one a beat: seq_rate_units
+// counts steps in 12 beats (24, 36, 48, 72, 96; 6, 9, 12, 18), so every rate is a whole number of them.
+enum SeqRate : uint8_t { SEQ_RATE_8, SEQ_RATE_8T, SEQ_RATE_16, SEQ_RATE_16T, SEQ_RATE_32,
+                         SEQ_RATE_2, SEQ_RATE_2T, SEQ_RATE_4, SEQ_RATE_4T, SEQ_RATES };
 enum SeqDir : uint8_t { SEQ_FORWARD, SEQ_REVERSE, SEQ_PINGPONG, SEQ_RANDOM, SEQ_DIRS };
-int seq_steps_per_beat(int rate);
+int seq_steps_per_beat(int rate);       // (0 for a rate slower than a beat: use seq_rate_units)
+constexpr int kSeqRateSpan = 12;        // beats
+int seq_rate_units(int rate);           // the steps in kSeqRateSpan beats
 
 struct SeqSetup {
     uint8_t run = 0;                    // 1: it plays while the clock runs
@@ -126,6 +131,7 @@ struct PadSeqEvent { uint8_t pad, level, release; int8_t pitch; };
 
 // The time of step slot k of a run that started at `base` (beats Q32): k steps later, the odd ones late by the swing.
 uint64_t seq_slot_time(uint64_t base, uint32_t k, int steps_per_beat, int swing);
+uint64_t seq_slot_time_units(uint64_t base, uint32_t k, int units, int swing);   // the same, the rate as seq_rate_units
 
 // Where a pattern of 16 steps of a 16th, forward, that began on beat 0 is at the end of this block of `tr`: computed from the clock's place
 // alone, so the clock may jump. What the modules that follow the step sequencer follow in a host (Engine::play_clock).
@@ -158,7 +164,7 @@ protected:
         const int most = set_.mode == SEQ_MODE_LIST || set_.mode == SEQ_MODE_EUCLID ? kSeqSteps : SEQ_BOARD;
         return set_.steps < 1 ? 1 : (set_.steps > most ? most : set_.steps);
     }
-    uint64_t slot_time(uint32_t k) const { return seq_slot_time(base_, k, seq_steps_per_beat(set_.rate), set_.swing); }
+    uint64_t slot_time(uint32_t k) const { return seq_slot_time_units(base_, k, seq_rate_units(set_.rate), set_.swing); }
     uint32_t rnd() { return seq_rnd(&rng_); }
 
     virtual bool room() const = 0;                      // the block's output can take what one more step or pending event may emit

@@ -176,7 +176,7 @@ TEST(preset_save_as_save_and_init) {
     CHECK(!ui_app.ui.preset_edited);
     const int count = ui_app.rack.count;
     rack_delete(&ui_app.rack, ui_app.rack.count - 1);
-    preset_button(4);                                                    // Init: asks, No is the focus; Yes starts the start sound again
+    preset_button(4);                                                    // Init: asks, No is the focus; Yes starts the new sound (the 303)
     CHECK(popup_modal(&ui_app.popup));
     ev_tap(CTL_JOY_SW);
     CHECK(!popup_modal(&ui_app.popup));
@@ -184,7 +184,8 @@ TEST(preset_save_as_save_and_init) {
     preset_button(4);
     ev_turn(CTL_ENC_B, -1);                                              // to Yes
     ev_tap(CTL_JOY_SW);
-    CHECK_EQ(ui_app.rack.count, count);
+    CHECK_EQ(ui_app.rack.count, 4);                                      // the new sound: a 303 (oscillator, filter, the amp's Gain and envelope)
+    CHECK_EQ(ui_app.rack.cfg.voices, 1);
     CHECK_STR(ui_app.preset, "");
 }
 

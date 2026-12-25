@@ -271,9 +271,9 @@ TEST(seq_euclid_pulse_wanders_free_or_starts_again_on_the_bar) {
         b.set.mode = SEQ_MODE_EUCLID; b.set.pulse = 7; b.set.hits = 1; b.set.bars = static_cast<uint8_t>(bars); b.set.rate = static_cast<uint8_t>(rate);
         b.start();
         b.run_to(64.0 - 0.02);
-        const int spb = seq_steps_per_beat(rate), pass = bars * 4 * spb;
+        const int u = seq_rate_units(rate), pass = bars * 4 * u / kSeqRateSpan;          // (the slow rates too: a step every 2 beats ..)
         std::vector<double> want;
-        for (int s = 0; s < 64 * spb; s++) if (s % pass % 7 == 0) want.push_back(static_cast<double>(s) / spb);
+        for (int s = 0; s < 64 * u / kSeqRateSpan; s++) if (s % pass % 7 == 0) want.push_back(static_cast<double>(s) * kSeqRateSpan / u);
         CHECK_EQ(b.on.size(), want.size());
         for (size_t i = 0; i < want.size() && i < b.on.size(); i++) if (std::fabs(b.on[i].beat - want[i]) > b.tol()) bad++;
         CHECK_EQ(bad, 0);

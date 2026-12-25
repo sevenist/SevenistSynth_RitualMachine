@@ -235,6 +235,58 @@ static void init_answer(void *ctx, bool yes) {
     set_preset(app, "", false);
 }
 
+/* ---------------- a pad's sample on a Sampler ("Edit in rack", the user, 2026-12-24) ---------------- */
+
+// The sound becomes a Sampler on the file through a filter and an amp (rack_init_sample), and the synth's map is on it. The sound that plays is
+// asked about first unless nothing is lost by it: a preset, unchanged since it was loaded (or saved); or a sound that is such a Sampler already
+// (it keeps its filter and amp as they are: only the file changes, the next sample in the same sound).
+static char g_rack_file[PAD_NAME_MAX];
+
+static bool rack_is_sample_sound(const rack_t *r) {
+    static const uint8_t want[4] = {MOD_SAMPLER, MOD_FILTER, MOD_GAIN, MOD_ENV};
+    if (r->cfg.type != SYNTH_MODULAR || r->count != 4) return false;
+    for (int i = 0; i < 4; i++) if (r->slot[i].type != want[i]) return false;
+    return true;
+}
+
+static void rack_on_show(app_t *app) {
+    synth_ui_go(&app->ui, &app->rack, SYNTH_GO_RACK);
+    app->ui.row = 1;                                         // (the Sampler's node)
+}
+
+static void sample_to_rack_now(app_t *app) {
+    if (in_pads(app)) app_set_section(app, false);
+    if (app->rack.cfg.type != SYNTH_MODULAR) app_engine_switch(app, SYNTH_MODULAR);
+    if (app->rack.cfg.type != SYNTH_MODULAR) return;         // (refused: its popup says why)
+    const synth_config_t machine = app->rack.cfg;
+    rack_init_sample(&app->rack, 0);
+    synth_config_keep_machine(&app->rack.cfg, &machine);
+    synth_params_default(&app->params);
+    sound_replaced(app, true);
+    set_preset(app, "", false);
+    app_seq_link(app);
+    if (app_sampler_take(app, app->rack.slot[0].id, g_rack_file)) rack_on_show(app);
+    app->dirty = true;
+}
+
+static void sample_to_rack_answer(void *ctx, bool yes) { if (yes) sample_to_rack_now((app_t *)ctx); }
+
+void app_sample_to_rack(app_t *app, const char *file) {
+    if (!file[0]) return;
+    snprintf(g_rack_file, sizeof g_rack_file, "%s", file);
+    const rack_t *r = &app->rack;
+    if (rack_is_sample_sound(r)) {                           // (its Sampler takes the file; the rest stays)
+        if (in_pads(app)) app_set_section(app, false);
+        if (app_sampler_take(app, r->slot[0].id, g_rack_file)) rack_on_show(app);
+        app->dirty = true;
+        return;
+    }
+    const bool kept = r->cfg.type == SYNTH_MODULAR && app->preset[0] && !edited(app);
+    if (kept) { sample_to_rack_now(app); return; }
+    popup_ask(&app->popup, "EDIT IN RACK", "Put this sample on a new sound? What is not saved is lost.", false, sample_to_rack_answer, app);
+    app->dirty = true;
+}
+
 static int g_try_type;                                       // the engine that played when the browser opened
 
 bool app_preset_browse_begin(app_t *app) {

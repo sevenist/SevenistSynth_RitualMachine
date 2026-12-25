@@ -153,6 +153,21 @@ TEST(light_filters_lp6_ladder_and_chamberlin) {
     }
 }
 
+// The ladder's loop has a sample of delay: with the cutoff above 13 kHz and a high resonance it broke into a loud oscillation at fs / 2. The
+// resonance gives way there: a low note through it comes out at about the level it has at 10 kHz (the ladder's bass loss at resonance, -4 dB), not
+// 6 .. 9 dB louder with the fizz.
+TEST(ladder_stays_clean_at_a_high_cutoff_and_a_high_resonance) {
+    FilterBench b;
+    b.rig.eng.set_param(2, FLT_ALGO, FLTA_LADDER);
+    for (const double fc : {10000.0, 13000.0, 14500.0, 16000.0, 18000.0, 0.45 * kSampleRate})
+        for (const int res : {20000, 29490, 32767}) {
+            b.filter(FLTM_LP, 1, fc, res);
+            const double g = b.gain_db(300.0);
+            if (!(g > -6.0 && g < -1.0)) std::printf("    ladder %.0f Hz res %d: 300 Hz comes out at %.1f dB\n", fc, res, g);
+            CHECK(g > -6.0 && g < -1.0);
+        }
+}
+
 // The all-pass (FLTM_AP, x - 2k bp of the SVF): the level stays flat at every frequency, with or without resonance, for 1 and 2 sections.
 TEST(filter_allpass_is_flat) {
     FilterBench b;

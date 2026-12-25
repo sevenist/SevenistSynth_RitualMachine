@@ -2,16 +2,23 @@
 
 namespace sc {
 
-int seq_steps_per_beat(int rate) {
-    static const uint8_t spb[SEQ_RATES] = {2, 3, 4, 6, 8};
-    return spb[rate >= 0 && rate < SEQ_RATES ? rate : SEQ_RATE_16];
+int seq_rate_units(int rate) {
+    static const uint8_t units[SEQ_RATES] = {24, 36, 48, 72, 96, 6, 9, 12, 18};
+    return units[rate >= 0 && rate < SEQ_RATES ? rate : SEQ_RATE_16];
+}
+
+int seq_steps_per_beat(int rate) { return seq_rate_units(rate) / kSeqRateSpan; }
+
+// Step k starts at k * 12 / units beats: whole spans first, then the rest (no overflow however long it runs).
+uint64_t seq_slot_time_units(uint64_t base, uint32_t k, int units, int swing) {
+    const uint64_t u = static_cast<uint64_t>(units > 0 ? units : 1), span = kSeqRateSpan;
+    uint64_t t = base + ((k / u) * span << 32) + (((k % u) * span << 32) / u);
+    if (k & 1u) t += (((span << 32) / u) * static_cast<uint64_t>(swing < 0 ? 0 : swing)) / 100;
+    return t;
 }
 
 uint64_t seq_slot_time(uint64_t base, uint32_t k, int steps_per_beat, int swing) {
-    const uint64_t spb = static_cast<uint64_t>(steps_per_beat);
-    uint64_t t = base + (static_cast<uint64_t>(k) << 32) / spb;
-    if (k & 1u) t += ((1ull << 32) / spb) * static_cast<uint64_t>(swing < 0 ? 0 : swing) / 100;
-    return t;
+    return seq_slot_time_units(base, k, steps_per_beat * kSeqRateSpan, swing);
 }
 
 // (StepSeq::run's own arithmetic at that rate: a step due before the middle of the block starts with it)
@@ -70,7 +77,7 @@ void StepSeq::setup(const SeqSetup &from) {
 }
 
 int StepSeq::pass_slots() const {
-    if (barred()) return set_.bars * 4 * seq_steps_per_beat(set_.rate);
+    if (barred()) return set_.bars * 4 * seq_rate_units(set_.rate) / kSeqRateSpan;
     if (set_.mode == SEQ_MODE_BOUNCE) return SEQ_BOARD;                 // (the ball never starts again: a pass is 16 steps)
     if (!pulsed()) return steps();
     return set_.pulse < 1 ? 1 : (set_.pulse > kSeqSteps ? kSeqSteps : set_.pulse);
@@ -79,9 +86,9 @@ int StepSeq::pass_slots() const {
 // From the clock, not from a count: a rate, a number of bars or a pattern changed while it plays does not move the pulse off the bar. (The
 // swing is left out; the small allowance: a run that goes on from a triplet's time, which is rounded down.)
 int StepSeq::bar_slot(uint32_t k) const {
-    const uint64_t spb = static_cast<uint64_t>(seq_steps_per_beat(set_.rate)), pass = static_cast<uint64_t>(set_.bars) * 4u << 32;
-    const uint64_t at = base_ + (static_cast<uint64_t>(k) << 32) / spb + (1u << 16) - bar_from_;
-    return static_cast<int>((at % pass * spb) >> 32);
+    const uint64_t u = static_cast<uint64_t>(seq_rate_units(set_.rate)), pass = static_cast<uint64_t>(set_.bars) * 4u << 32;
+    const uint64_t at = seq_slot_time_units(base_, k, static_cast<int>(u), 0) + (1u << 16) - bar_from_;
+    return static_cast<int>((at % pass * u / kSeqRateSpan) >> 32);
 }
 
 // A tree, slot by slot: what the nodes of the slot before send on while their beat lives, and the root when the pulse hits. Beats that meet on a

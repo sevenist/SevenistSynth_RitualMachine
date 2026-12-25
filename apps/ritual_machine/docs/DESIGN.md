@@ -2404,3 +2404,43 @@ patch text and the Studio's palette treat them as the other modulators.
 **Risks / not done.** Per-voice-only sources into a processor that runs once are skipped silently. The cost rows are missing (module_costs.py has the sounds).
 A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
 but on an LFO per block. Measured on the board: not yet.
+
+### ADR-085: The bug-hunt fixes of 2026-12-24, and what the reverb's noise is (host-tested, not flashed)
+
+**Context.** The user's list after bug hunting: Edit in rack with a filter and an amp; Arp rates down to a half note; the tempo's step; a click at note off
+on a patch with no amp; the Ladr filter breaking up with a high Res above 13 kHz; EQ3 clicking when a dB value changes; why the reverb is so noisy.
+
+**Done.**
+1. `rack_init_sample`: Sampler -> Filter (open) -> Gain + Env (A 1, D 300, S 1, R 150) -> OUT. A sound of that shape takes the next sample on its Sampler and keeps its settings.
+2. Rates: `SeqRate` + `SEQ_RATE_2`, `_2T`, `_4`, `_4T` (stored numbers 5..8, so saved sounds keep theirs); the engine counts steps in 12 beats (`seq_rate_units`)
+   so a rate can be slower than a beat; the Play Rate row steps by length (1/2, 1/2T, 1/4, 1/4T, 1/8 .. 1/32). The sequencer's own Rate row still has the five (the engine takes the others).
+3. Tempo: the SEQ SETUP / macro step is 1 BPM (was 5; fine steps are not defined for an integer, and the keys' BPM +-1 / +-5 stay).
+4. No-amp note off: the release fade (ADR-054) is 20 ms (8): the fade's high-frequency energy on a bass sine was 2.3x the sine's own at 8 ms, the sine's own at 16 and over.
+   **Not heard:** there was no step to measure, the cause is the fade's speed; confirm on the board.
+5. Ladr: the loop has a sample of delay, unstable at fs / 2 once k > ((2 - c) / c)^4 (13.5 kHz at Res 1); the feedback is capped at 90 % of that. Below 13 kHz the filter is as it was.
+6. EQ3: the SVF (g, k, m1, m2) and the high shelf's coefficients move to a new setting over 10 ms; the click was a jump of b0 under a state made with the old one (steps of 3 000 .. 25 000 on a 300-step tone).
+
+**The reverb (investigated, not changed: each fix costs processor time or headroom, so it is the user's call).**
+- Idle: after a burst the tail falls to 0.6 LSB rms and stays there (-94 dBFS): not it.
+- **Aliasing**: the firmware's half-rate tank (`ENGINE_REVERB_HALF`) decimates with a 5-tap half-band (-10 dB at 14 kHz, -20 dB at 17 kHz): a bright input (hats, saw tops, noise) folds into 5..12 kHz as inharmonic hiss;
+  measured, a 14 kHz sine comes out with a 9.9 kHz alias 7 dB LOUDER than the sine itself (quality 1, quarter rate, worse). The Bandwidth control sits after the decimator, so it cannot help.
+  Options: a longer half-band (about 11 taps) or a one-pole at fs / 4 before it: some cycles per sample.
+- **Internal clipping on sustained tones**: the tank's resonant gain at a tone near a comb peak is up to ~14 dB; a steady sine at -9 dBFS already distorts (-45 dB), at -6 dBFS the harmonics are -19 dB.
+  A chord or bass held through the reverb at a high level crackles. Options: 6 dB more input headroom (costs 6 dB of the 16-bit floor), or a float tank.
+
+### ADR-084: Edit in rack on a pad's EDIT page, and a 303 as the Modular engine's new sound (user requests of 2026-12-24; host-tested, not flashed)
+
+**Context.** "In the pad sample edit page add an Edit in rack option that loads the sample in a sampler module with minimal setup, for rapid resampling (so no
+need to search for the sample in the folders)." And: "modify the modular synth default patch (when choosing Init) to a simple 303 style patch".
+
+**Decision (Edit in rack).** A button on the EDIT page (hidden on a Sampler's own EDIT page and when the pad is empty) raises `ui->pad_rack_req`; the app
+(`app_sample_to_rack`) makes the sound a **Sampler on the pad's file into a filter (open) and the amp (Gain + Env, A 1, D 300, S 1, R 150) to the output** (`rack_init_sample`), goes to the synth section and puts the
+map's cursor on it. Replaced: the Modular sound that plays, with the machine's settings kept (as Init does); another engine is switched away with its sound kept
+(`app_engine_switch`), as Type does. **Chosen by me, to confirm:** it asks first ("Put this sample on a new sound?") unless nothing is lost: a Modular preset
+unchanged since it was loaded or saved, or a sound that already has that shape (Sampler, filter, Gain, Env: only the file changes, the filter and amp keep their settings). The alternative, adding a Sampler to the sound that
+plays, would leave the cable routing to guess and a patch full of leftovers.
+
+**Decision (303).** `rack_init_engine(MODULAR)` is `rack_init_303`: Osc (descending saw, -12 st) -> Filter (Ladr, 500 Hz, Res 4.5, Env 3.2 oct, A 1 ms,
+D 220 ms, S 0) -> the amp (Gain + Env: A 1, D 300, S 0.8, R 60 ms); Voices 1, Legato on, Glide 50 ms. No effects: it is the starting point. **Chosen by me, to
+hear:** the ladder rather than LP24 (a 303's resonance), and the numbers. `rack_init_startup` stays what the device starts with and what the load tests use
+(four engines, delay, reverb); only the new-sound path changed (Init, the first time an engine is chosen).

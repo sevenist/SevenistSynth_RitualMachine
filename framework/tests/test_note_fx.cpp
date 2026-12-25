@@ -190,6 +190,29 @@ TEST(note_fx_delay_repeats_the_note_quieter_on_the_beat_grid) {
     CHECK(b.sounding().empty());                                                   // each echo is let go
 }
 
+TEST(note_fx_the_slow_rates_are_half_and_quarter_notes_and_their_triplets) {
+    CHECK_EQ(seq_rate_units(SEQ_RATE_2), 6);                                       // a step every two beats: 6 steps in 12 beats
+    CHECK_EQ(seq_rate_units(SEQ_RATE_4T), 18);
+    CHECK_EQ(seq_steps_per_beat(SEQ_RATE_16), 4);
+    for (const int rate : {static_cast<int>(SEQ_RATE_2), static_cast<int>(SEQ_RATE_2T), static_cast<int>(SEQ_RATE_4), static_cast<int>(SEQ_RATE_4T)}) {
+        Bench b(120, true);
+        b.s.mode = NFX_DELAY; b.s.rate = static_cast<uint8_t>(rate); b.s.repeats = 3; b.s.decay = 50; b.s.gate = 50; b.apply();
+        b.fx.note_on(60, 100); b.block();
+        b.fx.note_off(60); b.block();
+        b.run_beats(12);
+        std::vector<Ev> on;
+        for (const auto &e : b.ev) if (e.on) on.push_back(e);
+        CHECK_EQ(on.size(), 4u);
+        const double beats = 12.0 / seq_rate_units(rate);                          // the step in beats: 2, 1.33, 1, 0.67
+        if (on.size() == 4) {
+            CHECK_NEAR(on[1].beat - on[0].beat, beats, 0.05);
+            CHECK_NEAR(on[3].beat - on[2].beat, beats, 0.05);
+        }
+    }
+    CHECK_EQ(seq_slot_time(0, 3, 2, 0), seq_slot_time_units(0, 3, 24, 0));         // the old call is the same at a whole number of steps a beat
+    CHECK_EQ(seq_slot_time_units(0, 6, 6, 0), 12ull << 32);                        // six half notes: twelve beats
+}
+
 TEST(note_fx_echoes_do_not_cut_a_key_that_is_still_down) {
     Bench b(120, true);
     b.s.mode = NFX_DELAY; b.s.rate = SEQ_RATE_8; b.s.repeats = 3; b.s.decay = 50; b.s.gate = 50; b.apply();

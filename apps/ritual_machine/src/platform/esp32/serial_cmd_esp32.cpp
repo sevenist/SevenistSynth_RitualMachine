@@ -564,14 +564,14 @@ void run(char *line) {
         sscanf(arg ? arg : "", "%7s %d %d %d %d %d %d", what, &a, &b, &c, &d, &e, &f);
         auto put = [](uint8_t &x, int v, int lo, int hi) { if (v >= lo && v <= hi) x = (uint8_t)v; };
         if (!strcmp(what, "off")) p.mode = PLAY_OFF;
-        else if (!strcmp(what, "arp")) { p.mode = PLAY_ARP; put(p.order, a, 0, 5); put(p.octaves, b, 1, 4); put(p.rate, c, 0, 4); put(p.gate, d, 5, 100); put(p.swing, e, 0, 75); put(p.latch, f, 0, 1); }
+        else if (!strcmp(what, "arp")) { p.mode = PLAY_ARP; put(p.order, a, 0, 5); put(p.octaves, b, 1, 4); put(p.rate, c, 0, PLAY_RATES - 1); put(p.gate, d, 5, 100); put(p.swing, e, 0, 75); put(p.latch, f, 0, 1); }
         else if (!strcmp(what, "chord")) { p.mode = PLAY_CHORD; put(p.chord, a, 0, PLAY_CHORDS - 1); put(p.inv, b, 0, 3); }
         else if (!strcmp(what, "harm")) {
             p.mode = PLAY_HARM; put(p.unit, c, 0, 1);
             if (a >= -24 && a <= 24) p.add1 = (int8_t)a;
             if (b >= -24 && b <= 24) p.add2 = (int8_t)b;
         }
-        else if (!strcmp(what, "echo")) { p.mode = PLAY_DELAY; put(p.echoes, a, 1, 8); put(p.decay, b, 0, 90); put(p.rate, c, 0, 4); put(p.gate, d, 5, 100); }
+        else if (!strcmp(what, "echo")) { p.mode = PLAY_DELAY; put(p.echoes, a, 1, 8); put(p.decay, b, 0, 90); put(p.rate, c, 0, PLAY_RATES - 1); put(p.gate, d, 5, 100); }
         else if (!strcmp(what, "snap")) put(p.snap, a, 0, 3);
         else if (!strcmp(what, "seq")) put(p.seq, a, 0, 1);
         else if (!strcmp(what, "key")) { scl_keys_t k = *keyboard(); if (a >= 0 && a < SCL_SCALES) k.scale = (uint8_t)a; if (b >= 0 && b < 12) k.root = (uint8_t)b; keyboard_set(k); }

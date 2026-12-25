@@ -43,7 +43,7 @@ struct NoteFxSetup {
     uint8_t root = 0;                    // 0 C .. 11 B
     uint16_t scale = 0xFFF;              // the key: a bit a semitone above the root (bit 0 = the root); 0xFFF = every note (the steps then
                                          // count in a C major scale: Harm in key, the diatonic chords)
-    uint8_t rate = SEQ_RATE_16;      // steps a beat: SeqRate (sequencer.h: 8th, 8th triplet, 16th, 16th triplet, 32nd)
+    uint8_t rate = SEQ_RATE_16;      // SeqRate (sequencer.h: 8th .. 32nd, triplets, and the slow ones: half, quarter)
     uint8_t gate = 70;                   // a note's length, % of its step (5..100): the arp's and the echoes'
     // Arp
     uint8_t pattern = NFX_UP;

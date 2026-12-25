@@ -74,7 +74,9 @@ Modules, in the user's words where they gave them:
 - [x] **Slew, Math, Func, Range in the rack**: built 2026-12-23 (ADR-077), host-tested, firmware builds, **not flashed, not heard**. The input is a value other
   modulators are aimed at (Prm In / A / B), no new cable kind. Not done: a cost row each
   (module_costs.py has the four sounds); a Hold / Sample input (Math A>B makes a gate, nothing samples yet).
-- [ ] **Pitch quantizer** (snap a pitch CV to a scale and root). **Compressor sidechain input** ("necessary too": keyed by a pad bus or
+- [x] **Pitch quantizer** (snap a pitch CV to a scale and root): built 2026-12-25 as the rack module QN "Pitch Quant" (engine `Quant`, ADR-087), host-tested, **not flashed, not heard**.
+  Not done: a key-relative scale (the keyboard's key as a second input), a cost row run on the board (module_costs.py has "QN voice").
+- [ ] **Compressor sidechain input** ("necessary too": keyed by a pad bus or
   the Input). **Transient shaper** ("a good dynamic tool"). **Live looper** (record / overdub the master or a bus on the clock).
 - [x] **Note follower modulator** (replaces the pitch tracker idea): built 2026-12-23 as the rack module NF (engine `KeyMap`): Ctr, Span, Dpth
   (negative = closing on high notes), host-tested, on the board (0.8 k cycles for 4 voices). **Not heard.** Not done: a curve for odd scales

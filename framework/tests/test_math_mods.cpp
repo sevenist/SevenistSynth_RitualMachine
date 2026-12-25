@@ -156,3 +156,44 @@ TEST(osc_fine_modulation_is_in_cents_and_never_snapped) {
     const int d15 = static_cast<int>(std::lround(1.5 / 96.0 * 32767.0));
     CHECK_NEAR(osc_hz_with(d15, half, true), st_to_hz(2.5), 2.5);              // 2 snapped + 0.5 fine
 }
+
+TEST(quant_snaps_the_input_to_the_notes_of_a_scale) {
+    // span 12 st: an input of 1/12 is one semitone. C major (0xAB5): 0 2 4 5 7 9 11
+    struct C { int semis10; int mode; double want; };      // the input in tenths of a semitone, the notes it should give
+    const C cases[] = {{36, QNTM_NEAR, 4}, {26, QNTM_NEAR, 2}, {31, QNTM_NEAR, 4}, {29, QNTM_NEAR, 2}, {46, QNTM_NEAR, 5}, {44, QNTM_NEAR, 4}, {-10, QNTM_NEAR, -1},
+                       {-21, QNTM_NEAR, -3}, {36, QNTM_DOWN, 2}, {36, QNTM_UP, 4}, {41, QNTM_DOWN, 4}, {39, QNTM_UP, 4}, {10, QNTM_UP, 2}, {5, QNTM_DOWN, 0},
+                       {-5, QNTM_UP, 0}, {-5, QNTM_DOWN, -1}};     // (a value on a note stays on it; a tie is not tested: the input is rounded to q15)
+    for (const C &c : cases) {
+        Bench b(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_MODE, c.mode}}, static_cast<int>(std::lround(c.semis10 / 10.0 / 12.0 * 32768.0)), QNT_IN);
+        const double y = b.last() / 32768.0 * 12.0;
+        if (std::fabs(y - c.want) > 0.02) std::printf("    quant %.1f st mode %d: %.3f, wanted %.0f\n", c.semis10 / 10.0, c.mode, y, c.want);
+        CHECK_NEAR(y, c.want, 0.02);
+    }
+}
+
+TEST(quant_root_span_and_the_chromatic_scale) {
+    // D major = C major on root 2: 2 4 6 7 9 11 13 (1): 0.9 st is nearest to 1 (C#, in D major), 3.2 st to 4 (E)
+    Bench d(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_ROOT, 2}}, static_cast<int>(std::lround(0.9 / 12.0 * 32768.0)), QNT_IN);
+    CHECK_NEAR(d.last() / 32768.0 * 12.0, 1.0, 0.02);
+    Bench e(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_ROOT, 2}}, static_cast<int>(std::lround(3.2 / 12.0 * 32768.0)), QNT_IN);
+    CHECK_NEAR(e.last() / 32768.0 * 12.0, 4.0, 0.02);
+    // chromatic: every semitone, 2.6 st -> 3
+    Bench c(T_QUANT_G, {}, static_cast<int>(std::lround(2.6 / 12.0 * 32768.0)), QNT_IN);
+    CHECK_NEAR(c.last() / 32768.0 * 12.0, 3.0, 0.02);
+    // two octaves up and down (span 24): 13.4 st -> 14 (D), -13.4 st -> -13 (B)
+    Bench hi(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_SPAN, 24 * kQ12}}, static_cast<int>(std::lround(13.4 / 24.0 * 32768.0)), QNT_IN);
+    CHECK_NEAR(hi.last() / 32768.0 * 24.0, 14.0, 0.02);
+    Bench lo(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_SPAN, 24 * kQ12}}, static_cast<int>(std::lround(-13.4 / 24.0 * 32768.0)), QNT_IN);
+    CHECK_NEAR(lo.last() / 32768.0 * 24.0, -13.0, 0.02);
+    // span 24 st: an input of 0.5 is 12 st (the octave), 0.3 is 7.2 st -> 7 in C major; out = 7 / 24
+    Bench s(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_SPAN, 24 * kQ12}}, static_cast<int>(std::lround(0.3 * 32768.0)), QNT_IN);
+    CHECK_NEAR(s.last() / 32768.0 * 24.0, 7.0, 0.02);
+    // a scale of one note (the root): 3.6 st is nearest to 0
+    Bench one(T_QUANT_G, {{QNT_SCALE, 1}}, static_cast<int>(std::lround(0.3 * 32768.0)), QNT_IN);
+    CHECK_NEAR(one.last() / 32768.0 * 12.0, 0.0, 0.02);
+}
+
+TEST(quant_with_nothing_wired_snaps_its_base_value) {
+    Bench b(T_QUANT_G, {{QNT_SCALE, 0xAB5}, {QNT_IN, kQ12 / 4}});      // 0.25 = 3 st, between 2 and 4: a tie goes down
+    CHECK_NEAR(b.last() / 32768.0 * 12.0, 2.0, 0.02);
+}

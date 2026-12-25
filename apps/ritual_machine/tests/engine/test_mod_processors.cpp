@@ -212,3 +212,44 @@ TEST(a_processor_with_no_target_is_not_built_and_nothing_aimed_at_it_breaks_the_
     CHECK(rig.eng.load(rg.g, 2) == Err::Ok);
     for (int i = 0; i < rg.g.n_nodes; i++) CHECK(rg.g.node[i].type != T_SLEW_V && rg.g.node[i].type != T_SLEW_G);
 }
+
+// ---- the pitch quantizer (MOD_QUANT "QN"): the key's pitch through it onto the oscillator's pitch
+
+namespace {
+// the pitch heard (Hz) of a held key: the rising zero crossings of the left channel over 0.4 s
+double heard_hz(Chain &a, int key) {
+    const int sr = engine_synth_sample_rate();
+    engine_synth_note_on(key);
+    a.rms(0.1);
+    int16_t buf[2 * 64];
+    long crossings = 0, n = 0;
+    int16_t last = 0;
+    for (const long end = static_cast<long>(0.4 * sr); n < end; n += 64) {
+        engine_synth_render(buf, 64);
+        for (int i = 0; i < 64; i++) { crossings += last < 0 && buf[2 * i] >= 0; last = buf[2 * i]; }
+    }
+    engine_synth_note_off(key);
+    a.rms(0.3);
+    return static_cast<double>(crossings) / (static_cast<double>(n) / sr);
+}
+}  // namespace
+
+TEST(quantizer_puts_the_followed_key_s_pitch_modulation_onto_the_scale_s_notes) {
+    // Note Follow (1 octave = its full Dpth) into a Pitch Quant (Span Auto) at 12 st into the oscillator's pitch at 12 st: key 65 is F4 and the
+    // modulation 5 st, so it sounds 65 + 5 = 70. In a major pentatonic (0 2 4 7 9) the 5 st go to the nearest note, 4 (a 7 is two away): 69;
+    // Down 69; Up 72; every note (Chrom) 70
+    struct C { int scale, mode; double want; };
+    const C cases[] = {{0, 0, 70}, {10, 0, 69}, {10, 1, 69}, {10, 2, 72}};
+    for (const C &c : cases) {
+        Chain a;
+        const int qn = a.add(MOD_QUANT, 0, 0, 12.0f);
+        a.rack.slot[qn].v[MP_QN_SCALE] = static_cast<float>(c.scale); a.rack.slot[qn].v[MP_QN_MODE] = static_cast<float>(c.mode);
+        const int nf = a.add(MOD_NOTEFOL, qn, 0, 1.0f);
+        a.rack.slot[nf].v[MP_NF_CTR] = 4; a.rack.slot[nf].v[MP_NF_SPAN] = 1;
+        a.build();
+        const double hz = heard_hz(a, 65);
+        const double semis = 69.0 + 12.0 * std::log2(hz / 440.0);
+        std::printf("    scale %d mode %d: %.2f Hz (note %.2f), wanted %.0f\n", c.scale, c.mode, hz, semis, c.want);
+        CHECK(std::fabs(semis - c.want) < 0.25);
+    }
+}

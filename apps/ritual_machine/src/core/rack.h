@@ -60,7 +60,7 @@ typedef enum {
     MOD_LIMIT,                                                                                // FX, cheap: drive, then peaks held under a ceiling (2026-12-08)
     MOD_NOTEFOL,                                                                              // a modulator: the key's pitch (key tracking, stretched scales; 2026-12-23)
     MOD_RANDOM,                                                                               // a modulator: stepped / smooth / per-note random and noise (2026-12-23)
-    MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE,                                                  // modulators with a signal IN: other modulators are aimed at their In / A / B (2026-12-23)
+    MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE, MOD_QUANT,                                                  // modulators with a signal IN: other modulators are aimed at their In / A / B (2026-12-23)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -91,6 +91,12 @@ enum { MP_SL_RISE, MP_SL_FALL, MP_SL_MODE, MP_SL_DEPTH };
 enum { MP_MA_OP, MP_MA_A, MP_MA_B, MP_MA_DEPTH };
 enum { MP_FU_FN, MP_FU_STEPS, MP_FU_DEPTH };
 enum { MP_RA_INLO, MP_RA_INHI, MP_RA_OUTLO, MP_RA_OUTHI, MP_RA_CURVE, MP_RA_CLAMP, MP_RA_DEPTH };
+// QN (pitch quantizer; a modulator with an IN like the four above): the input, as semitones, snapped to the notes of Scl on Root, Near / Down / Up. Span:
+// the semitones a full +-1 of the input stands for: Auto = the Dpth it sends on (semitones, or octaves x 12), or 12 / 24 / 36 / 48 / 96. The target is
+// then in key as long as the cable is as wide as Span (Auto: always).
+enum { MP_QN_SCALE, MP_QN_ROOT, MP_QN_MODE, MP_QN_SPAN, MP_QN_DEPTH };
+#define QN_SPANS 6      // Auto, 12, 24, 36, 48, 96 st (rack_quant_span)
+int rack_quant_span(int choice);       // the semitones of a Span choice; 0 = Auto
 enum { MP_EN_A, MP_EN_D, MP_EN_S, MP_EN_DEPTH, MP_EN_R, MP_EN_HOLD, MP_EN_START, MP_EN_ACV, MP_EN_DCV, MP_EN_RCV };
 // EG (four-point envelope): point i (0..3) = v[3 i] time ms (0 = unused), v[3 i + 1] level %, v[3 i + 2] curve %; then:
 enum { MP_EG_SUS = 12, MP_EG_REL, MP_EG_RCV, MP_EG_ONE, MP_EG_DEPTH };

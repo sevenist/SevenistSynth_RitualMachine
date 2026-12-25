@@ -84,3 +84,44 @@ TEST(slew_math_func_range_go_with_the_sound) {
     CHECK_EQ((int)r->slot[b[2]].v[MP_FU_FN], 9); CHECK_EQ((int)r->slot[b[2]].v[MP_FU_STEPS], 7);
     CHECK(r->slot[b[3]].v[MP_RA_INLO] < -0.499f && r->slot[b[3]].v[MP_RA_OUTHI] > 0.749f && (int)r->slot[b[3]].v[MP_RA_CURVE] == 30 && (int)r->slot[b[3]].v[MP_RA_CLAMP] == 0);
 }
+
+TEST(pitch_quant_is_a_modulator_with_an_input_a_page_of_its_own_and_goes_with_the_sound) {
+    ui_fresh();
+    ui_set_type(SYNTH_MODULAR);
+    rack_t *r = &ui_app.rack;
+    CHECK_STR(rack_type_code(MOD_QUANT), "QN");
+    CHECK(rack_is_modulator(MOD_QUANT) && rack_can_target(MOD_QUANT) && !rack_is_audio(MOD_QUANT) && !rack_is_fx(MOD_QUANT));
+    CHECK_EQ(rack_param_count(MOD_QUANT), 1);
+    CHECK_STR(rack_param_name(MOD_QUANT, 0), "In");
+    CHECK(rack_depth_index(MOD_QUANT) == MP_QN_DEPTH);
+    CHECK_EQ(rack_quant_span(0), 0); CHECK_EQ(rack_quant_span(1), 12); CHECK_EQ(rack_quant_span(5), 96);
+    int osc = -1;
+    for (int i = 0; i < r->count && osc < 0; i++) if (r->slot[i].type == MOD_OSC) osc = i;
+    CHECK(osc >= 0);
+    if (osc < 0) return;
+    CHECK(rack_can_insert(r, r->count, ROW_M, MOD_QUANT));
+    CHECK(rack_insert_row(r, r->count, r->slot[osc].row, MOD_QUANT));
+    const int qn = r->count - 1;
+    CHECK_EQ((int)r->slot[qn].v[MP_QN_SCALE], 1);                                         // Major
+    CHECK_EQ((int)r->slot[qn].v[MP_QN_SPAN], 0);                                          // Auto
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, qn, 0));
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK_EQ(pg.count, 4);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, qn, 1));
+    ui_node_page_now(&pg);
+    CHECK_EQ(pg.params[0], PRM_TGT);
+    ev_idle(2);
+    r->slot[qn].tgt_id = r->slot[osc].id; r->slot[qn].tgt_param = 0;
+    r->slot[qn].v[MP_QN_SCALE] = 11; r->slot[qn].v[MP_QN_ROOT] = 9; r->slot[qn].v[MP_QN_MODE] = 2; r->slot[qn].v[MP_QN_SPAN] = 3;
+    CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, " QN "));
+    rack_clear(r);
+    CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    int b = -1;
+    for (int i = 0; i < r->count; i++) if (r->slot[i].type == MOD_QUANT) b = i;
+    CHECK(b >= 0);
+    if (b < 0) return;
+    CHECK((int)r->slot[b].v[MP_QN_SCALE] == 11 && (int)r->slot[b].v[MP_QN_ROOT] == 9 && (int)r->slot[b].v[MP_QN_MODE] == 2 && (int)r->slot[b].v[MP_QN_SPAN] == 3);
+}

@@ -1400,6 +1400,56 @@ private:
     bool clamp_ = true, bent_ = false, fast_ = false;
 };
 
+template <Scope S>
+class Quant : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Quant", S, 0, 1, QNT_N, false, {}, {"out"},
+            {{"scale", 0xFFF, 1, 0xFFF}, {"root", 0, 0, 11}, {"mode", QNTM_NEAR, 0, QNTM_N - 1}, {"span", 12 * 4096, 4096, 96 * 4096},
+             {"in", 0, -8 * 4096, 8 * 4096}}, Rate::Dynamic};
+        return i;
+    }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case QNT_SCALE: scale_ = static_cast<uint32_t>(clamp_i32(v, 1, 0xFFF)); break;
+            case QNT_ROOT: root_ = clamp_i32(v, 0, 11); break;
+            case QNT_MODE: mode_ = clamp_i32(v, 0, QNTM_N - 1); break;
+            case QNT_SPAN: span_ = q12(clamp_i32(v, 4096, 96 * 4096)); inv_span_ = 1.0f / span_; break;
+            case QNT_IN: in_ = q12(v); break;
+        }
+    }
+    bool fast_out() const override { return fast_; }
+    SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        fast_ = wired_fast(p, QNT_IN);
+        if (!fast_) { block_fill(p.out[0], out_q15(calc(in_value(p, QNT_IN, ctx.frames - 1, in_))), ctx.frames); return; }
+        for (int i = 0; i < ctx.frames; i++) p.out[0][i] = out_q15(calc(in_value(p, QNT_IN, i, in_)));
+    }
+private:
+    // is the semitone n (0 = the note played) in the scale on the root?
+    bool allowed(int n) const {
+        int d = (n - root_) % 12;
+        if (d < 0) d += 12;
+        return (scale_ >> d) & 1u;
+    }
+    float calc(float x) const {
+        const float s = x * span_;                                                  // semitones
+        const int lo0 = static_cast<int>(std::floor(s));
+        int lo = lo0, hi = lo0 + 1;                                                 // the nearest allowed one below (or at) s, and above it
+        if (static_cast<float>(lo0) == s) hi = lo0;
+        for (int k = 0; k < 12 && !allowed(lo); k++) lo--;
+        for (int k = 0; k < 12 && !allowed(hi); k++) hi++;
+        int n;
+        if (mode_ == QNTM_DOWN) n = lo;
+        else if (mode_ == QNTM_UP) n = hi;
+        else n = (s - static_cast<float>(lo) <= static_cast<float>(hi) - s) ? lo : hi;
+        return static_cast<float>(n) * inv_span_;
+    }
+    uint32_t scale_ = 0xFFF;
+    int32_t root_ = 0, mode_ = QNTM_NEAR;
+    float span_ = 12.0f, inv_span_ = 1.0f / 12.0f, in_ = 0;
+    bool fast_ = false;
+};
+
 template <typename T>
 ModuleType type_of() { return module_type_of<T>(); }
 
@@ -1439,6 +1489,8 @@ void register_synth_modules(Registry &r) {
     r.add(T_FUNC_G, type_of<Func<Scope::Global>>());
     r.add(T_RANGE_V, type_of<Range<Scope::Voice>>());
     r.add(T_RANGE_G, type_of<Range<Scope::Global>>());
+    r.add(T_QUANT_V, type_of<Quant<Scope::Voice>>());
+    r.add(T_QUANT_G, type_of<Quant<Scope::Global>>());
 }
 
 }  // namespace sc

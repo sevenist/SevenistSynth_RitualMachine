@@ -2,6 +2,13 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-25: the pitch quantizer
+
+- **`Quant`** (`T_QUANT_V / _G`, `QNT_SCALE / ROOT / MODE / SPAN / IN`, synth_modules.h): modulation in, the same snapped to the semitones of a scale. The input's +-1.0 is
+  +-SPAN semitones (Q12, 1 .. 96); the nearest allowed semitone (the scale's 12 bits from the root, moved by ROOT) below and above is found, Near takes the closer (a tie
+  goes down), Down and Up the one below or above; the output is that over SPAN, clamped at +-1. A chain of 12 bit tests per sample at most, a block's last value when nothing
+  fast is wired. Tests: `quant_*` in tests/test_math_mods.cpp.
+
 ## 2026-12-25: sleep mode's hooks
 - `hal/hal_power.h`: `power_audio_sleep(bool)` (the application's sleep mode: the audio outputs off, or back; the simulator does nothing). ESP32: `board_audio_sleep`
   (`board_esp32.h`); HWV2: the DAC muted and the speaker shut, `codec_es8388_sleep(true)` powers the ES8388 down, `(false)` sets it up again muted (the board waits 450 ms,

@@ -15,7 +15,7 @@ MODULES = [("osc", "OC"), ("filter", "FL"), ("sat", "SA"), ("lfo", "LF"), ("mseq
            ("trem", "TR"), ("eq", "EQ"), ("ring", "RG"), ("phaser", "PH"), ("flanger", "FG"), ("comp", "CP"),
            ("delay", "DL"), ("reverb", "RV"), ("chorus", "CH"), ("spectral", "SP"), ("cab", "CB"), ("ensemble", "ES"),
            ("vel", "VL"), ("hadamard", "HD"), ("follow", "EF"), ("gain", "GN"), ("glitch", "GL"), ("mixer", "MX"), ("limit", "LM"), ("notefol", "NF"), ("random", "RN"),
-           ("slew", "SL"), ("math", "MA"), ("func", "FU"), ("range", "RA")]
+           ("slew", "SL"), ("math", "MA"), ("func", "FU"), ("range", "RA"), ("quant", "QN")]
 
 # 5x7 glyphs, '#' = pixel on
 GLYPHS = {

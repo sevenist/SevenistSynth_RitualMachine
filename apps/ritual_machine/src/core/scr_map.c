@@ -1953,7 +1953,7 @@ static const cat_t k_cats[2][PIE_SLOTS] = {
     {   // Add mod
         [0] = CAT("Generate", MOD_LFO, MOD_ENV, MOD_EG, MOD_MSEQ, MOD_RANDOM),
         [2] = CAT("Follow", MOD_VEL, MOD_NOTEFOL, MOD_FOLLOW),
-        [6] = CAT("Math", MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE),
+        [6] = CAT("Math", MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE, MOD_QUANT),
         [CAT_OTHER] = {"Other", 0, {0}},
     },
 };

@@ -29,6 +29,7 @@ extern const gui_sprite_t spr24_mod_mseq;
 extern const gui_sprite_t spr24_mod_notefol;
 extern const gui_sprite_t spr24_mod_osc;
 extern const gui_sprite_t spr24_mod_phaser;
+extern const gui_sprite_t spr24_mod_quant;
 extern const gui_sprite_t spr24_mod_random;
 extern const gui_sprite_t spr24_mod_range;
 extern const gui_sprite_t spr24_mod_reverb;

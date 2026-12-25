@@ -35,6 +35,11 @@ static const char *const sl_modes[]     = {"Exp", "Lin"};
 static const char *const ma_ops[]       = {"A+B", "A-B", "AxB", "Min", "Max", "Mean", "|A-B|", "A>B"};
 static const char *const fu_fns[]       = {"Abs", "Neg", "1-x", "x^2", "x^3", "Sqrt", "Sign", "Rect+", "Rect-", "Quant", "Floor", "Wrap"};
 static const char *const ra_clamps[]    = {"Off", "On"};
+static const char *const qn_scales[]    = {"Chrom", "Major", "Minor", "Dorian", "Phryg", "Lydia", "Mixol", "Locr", "HarmM", "MelM", "MajP", "MinP", "Blues", "Whole"};   // = scl_scale (control/scale.h), Off first as Chrom
+static const char *const qn_roots[]     = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char *const qn_modes[]     = {"Near", "Down", "Up"};
+static const char *const qn_spans[]     = {"Auto", "12st", "24st", "36st", "48st", "96st"};
+int rack_quant_span(int choice) { static const int s[QN_SPANS] = {0, 12, 24, 36, 48, 96}; return s[choice >= 0 && choice < QN_SPANS ? choice : 0]; }
 static const char *const nf_ctrs[]      = {"C1", "C2", "C3", "C4", "C5", "C6", "C7"};
 static const char *const hml_names[]    = {"Hi", "Mid", "Lo"};
 static const char *const clip_names[]   = {"Hard", "Soft", "Room"};
@@ -290,6 +295,13 @@ static const mp_t ra_mp[] = {
     [MP_RA_CLAMP] = {"Clmp", 0, 1, 1, "", PARAM_ENUM, ra_clamps, 1, 0, PARAM_TEXT_FIXED},
     [MP_RA_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
+static const mp_t qn_mp[] = {
+    [MP_QN_SCALE] = {"Scl", 0, 13, 1, "", PARAM_ENUM, qn_scales, 1, 0, PARAM_TEXT_FIXED},          // scl_scale (control/scale.h) 0..13; the default: Major
+    [MP_QN_ROOT]  = {"Root", 0, 11, 0, "", PARAM_ENUM, qn_roots, 1, 0, PARAM_TEXT_FIXED},
+    [MP_QN_MODE]  = {"Mode", 0, 2, 0, "", PARAM_ENUM, qn_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_QN_SPAN]  = {"Span", 0, QN_SPANS - 1, 0, "", PARAM_ENUM, qn_spans, 1, 0, PARAM_TEXT_FIXED},
+    [MP_QN_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
 static const mp_t mx_mp[] = {
     [MP_MX_L1] = {"L1", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L2] = {"L2", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_MX_L3] = {"L3", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED}, [MP_MX_L4] = {"L4", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
@@ -352,6 +364,7 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_MATH]     = {"MA", "Math",        false, true, 2, {"A", "B"},      {"Input A", "Input B"}, ma_mp, NMP(ma_mp)},
     [MOD_FUNC]     = {"FU", "Func",        false, true, 1, {"In"},          {"Input"}, fu_mp, NMP(fu_mp)},
     [MOD_RANGE]    = {"RA", "Range",       false, true, 1, {"In"},          {"Input"}, ra_mp, NMP(ra_mp)},
+    [MOD_QUANT]    = {"QN", "Pitch Quant", false, true, 1, {"In"},          {"Input"}, qn_mp, NMP(qn_mp)},
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -1192,6 +1205,7 @@ int rack_depth_index(module_type_t t) {
         case MOD_MATH: return MP_MA_DEPTH;
         case MOD_FUNC: return MP_FU_DEPTH;
         case MOD_RANGE: return MP_RA_DEPTH;
+        case MOD_QUANT: return MP_QN_DEPTH;
         default:      return -1;
     }
 }

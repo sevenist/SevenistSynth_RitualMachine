@@ -100,6 +100,15 @@ enum { FNC_FN, FNC_STEPS, FNC_IN, FNC_N };
 enum { FNCF_ABS, FNCF_NEG, FNCF_INV, FNCF_SQUARE, FNCF_CUBE, FNCF_SQRT, FNCF_SIGN, FNCF_RECT_POS, FNCF_RECT_NEG, FNCF_QUANT, FNCF_FLOOR, FNCF_WRAP, FNCF_N };
 enum { RNG_INLO, RNG_INHI, RNG_OUTLO, RNG_OUTHI, RNG_CURVE, RNG_CLAMP, RNG_IN, RNG_N };
 
+// Quant (a pitch quantizer): modulation in, the same snapped to the notes of a scale. The input +-1.0 stands for +-SPAN semitones (a cable's
+// +-2 sum too); the nearest allowed semitone is found, the output is that over SPAN again. So the target must be driven at SPAN semitones for
+// the notes to come out in key (the rack feeds it the Dpth of its target when the app's Span is Auto).
+//   in: IN. scale: the notes as bits (bit 0 = the root; 0xFFF every semitone). root: 0..11 semitones the scale is moved up. mode: 0 Near (a tie goes
+//   down), 1 Down, 2 Up. span: Q12 semitones (4096 = 1 st, 1 .. 96 st).
+constexpr int T_QUANT_V = 105, T_QUANT_G = 106;
+enum { QNT_SCALE, QNT_ROOT, QNT_MODE, QNT_SPAN, QNT_IN, QNT_N };
+enum { QNTM_NEAR, QNTM_DOWN, QNTM_UP, QNTM_N };
+
 // Vca: in 0, out 0 = in * (level + mod[0]).   Const: out 0 = value.   Mult: out = in0 * in1.   Mix4: sum of 4 weighted ins
 enum { VCA_LEVEL };
 enum { CONST_VALUE };

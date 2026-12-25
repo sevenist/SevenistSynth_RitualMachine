@@ -95,6 +95,7 @@ def tests():
     t.append(("MA voice", sound(mods=[("MA", "osc", 1, "0 0 0 1")]), (4,)))
     t.append(("FU voice", sound(mods=[("FU", "osc", 1, "0 12 1")]), (4,)))
     t.append(("RA voice", sound(mods=[("RA", "osc", 1, "-1 1 0 1 0 1 1")]), (4,)))
+    t.append(("QN voice", sound(mods=[("QN", "osc", 1, "1 0 0 0 1")]), (4,)))
     t.append(("MS voice", sound(mods=[("MS", "osc", 0, "")]), (4,)))
     t.append(("EF voice", sound(pre=[("FL", "1 1200 0.7 0")], mods=[("EF", 0, 0, "")]), (4,)))
     t.append(("FM", sound(typ=1), (4,)))

@@ -2,6 +2,19 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-25: the pitch quantizer
+
+- **Pitch Quant** (code QN, in Add mod > Math): a modulator with an input, like Slew, Math, Func and Range. Aim a modulator (a Random, a Note Follow, an LFO) at its **In**,
+  aim the Pitch Quant at an oscillator's pitch, and the pitch it adds lands on the notes of a scale. Its page: **Scl** (Chrom = every semitone, Major, Minor, Dorian, Phryg,
+  Lydia, Mixol, Locr, HarmM, MelM, MajP, MinP, Blues, Whole), **Root** (C .. B, moves the scale up), **Mode** (Near, Down or Up when the pitch is between two notes; a tie
+  goes down), **Span**; its DEST page is the usual Tgt / Prm / Dpth.
+- The modulation is an offset from the key you play, so the scale is counted from the played note (Root C: the key itself, a major second, a major third ...), not from a C.
+  **Span** is how many semitones the input's full +-1 stands for. **Auto** takes it from the Dpth of the Pitch Quant's target (a pitch in st, a cutoff in octaves x 12), so a Random
+  at depth 1 into a Pitch Quant at Dpth 12 st plays whole notes of the scale across one octave up and down; 12, 24, 36, 48 and 96 st fix it (then keep the Dpth the same).
+- For developers: engine `Quant` (`T_QUANT_V / _G`, `QNT_*`, synth_modules.h), `MOD_QUANT` / `MP_QN_*` (rack.h), `rack_quant_span`; Auto is worked out in
+  rack_graph.cpp from the first target's cable. ADR-087. Tests: `quant_*` (framework/tests/test_math_mods.cpp), `quantizer_puts_...` (tests/engine/test_mod_processors.cpp),
+  `pitch_quant_is_a_modulator...` (tests/ui/test_processors.c). Not flashed, not heard; the cost row is in module_costs.py ("QN voice").
+
 ## 2026-12-25: sleep mode
 
 - **Sleep mode:** SETUP > MACHINE > **Sleep** is the idle time (Off, 1, 2, 5, 10, 15, 30, 60 min; 10 until you change it), **Sleep now** goes at once. Asleep, the codec is

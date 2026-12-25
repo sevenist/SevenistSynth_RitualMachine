@@ -2426,6 +2426,27 @@ patch text and the Studio's palette treat them as the other modulators.
 A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
 but on an LFO per block. Measured on the board: not yet.
 
+### ADR-087: Pitch Quant: a modulation snapped to a scale (user pick of 2026-12-23; host-tested, not flashed)
+
+**Context.** The review's pick: "snap a pitch CV to a scale and root". The rack's modulators (ADR-076, 077) move a pitch by cables in semitones; Func's Quant only divides a
+unit evenly. Play mode's Snap (ADR-075) moves the notes played, not what a modulator adds to them.
+
+**Decision.** One more module of the ADR-077 family: engine `Quant` (a modulation in, the semitones of the input snapped to a scale, out), rack module `MOD_QUANT` ("QN",
+"Pitch Quant", in Add mod > Math), Scl / Root / Mode / Span on its page and Tgt / Prm / Dpth on its DEST page.
+- The signal has no unit, only a +-1 that the cable out multiplies into the target's (st for a pitch, 96 st at full depth). So the node needs a **Span**: how many semitones
+  +-1 stands for. It must equal what the cable out makes of it, or the notes come out out of key. **Auto** (the default) is that: the rack takes the first target's Dpth (st; a
+  cutoff in octaves x 12; 12 for anything else, where semitones mean nothing) when it builds the node. A fixed Span (12 .. 96) is for chains where the Quant's output goes through
+  a Math or a Range first.
+- The modulation is **relative to the key played** (it is added to it), so the scale is counted from the played note: Root 0 puts the scale's notes at its intervals. A key-relative
+  scale (the keyboard's own key, "in key whatever I play") would need the key as a second input; not done.
+- The scale is the library's (control/scale.h: 14 scales, "Off" = every semitone, shown as Chrom): a mask of 12 bits, the same as the Play mode's snap and the keyboard's.
+- Near's tie goes down. No hysteresis: a noisy input right on a boundary flips between two notes (a Slew before it, or a Random's Slew, smooths that; a glide *after* it
+  needs a Slew, which then rounds the steps, which is the glide users ask for).
+
+**Consequences.** One node, no state, a few integer tests per sample. Tested alone (framework/tests/test_math_mods.cpp: the scales, modes, root, span, base value), in the rack through the engine
+(a Note Follow into it into the oscillator, the frequency heard: 69, 70, 72 for 5 st of modulation in a pentatonic, chromatic and Up) and in the UI (type, pages, save / load). Not
+flashed, not heard; module_costs.py has its row.
+
 ### ADR-086: Sleep mode: the codec and the speaker off, a logo and a light show (user request of 2026-12-25; host-tested, flashed, the codec registers read back)
 
 **Context.** The machine idles with the codec powered, the speaker amplifier on, the screen showing the last page and the LEDs lit. The user asked for a

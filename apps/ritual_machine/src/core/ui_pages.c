@@ -87,6 +87,10 @@ static const mpage_def_t fu_pages[] = {
     {"%d FUNC",      GRAPH_FX, 3, {MP_FU_FN, MP_FU_STEPS, MP_FU_DEPTH}},
     {"%d FUNC DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_FU_DEPTH}},
 };
+static const mpage_def_t qn_pages[] = {
+    {"%d PITCH QUANT",      GRAPH_FX, 4, {MP_QN_SCALE, MP_QN_ROOT, MP_QN_MODE, MP_QN_SPAN}},
+    {"%d PITCH QUANT DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_QN_DEPTH}},
+};
 static const mpage_def_t ra_pages[] = {
     {"%d RANGE",      GRAPH_FX, 4, {MP_RA_INLO, MP_RA_INHI, MP_RA_OUTLO, MP_RA_OUTHI}},
     {"%d RANGE CRV",  GRAPH_FX, 3, {MP_RA_CURVE, MP_RA_CLAMP, MP_RA_DEPTH}},
@@ -132,6 +136,7 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_MATH]     = {ma_pages, 2},
     [MOD_FUNC]     = {fu_pages, 2},
     [MOD_RANGE]    = {ra_pages, 3},
+    [MOD_QUANT]    = {qn_pages, 2},
 };
 
 // The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has

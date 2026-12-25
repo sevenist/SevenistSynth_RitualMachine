@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include "control/scale.h"
 #include "engine/core/engine.h"
 #include "engine/modules/builtin.h"
 #include "engine/modules/fx_modules.h"
@@ -125,6 +126,7 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_MATH:    out = DepthTarget{param == 0 ? static_cast<int>(MTH_A) : static_cast<int>(MTH_B), 2.0}; return param == 0 || param == 1;
         case MOD_FUNC:    out = DepthTarget{FNC_IN, 2.0}; return param == 0;
         case MOD_RANGE:   out = DepthTarget{RNG_IN, 2.0}; return param == 0;
+        case MOD_QUANT:   out = DepthTarget{QNT_IN, 2.0}; return param == 0;
         default:          return false;
     }
 }
@@ -880,7 +882,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     // ---- the processors (Slew, Math, Func, Range): modulators with an input (the others aim at it: a value that adds the cables up). A processor
     //      runs once when a target of it does (a chain of them, to the end), else per voice; one with nothing to send to is not built (and nothing
     //      may be aimed at it); a cable that closes a loop between them is one block late. Their nodes come first: a source's cable lands on them.
-    auto is_proc = [&](int i) { const int t = rack.slot[i].type; return t == MOD_SLEW || t == MOD_MATH || t == MOD_FUNC || t == MOD_RANGE; };
+    auto is_proc = [&](int i) { const int t = rack.slot[i].type; return t == MOD_SLEW || t == MOD_MATH || t == MOD_FUNC || t == MOD_RANGE || t == MOD_QUANT; };
     bool proc_late[RACK_MAX][RACK_MAX] = {};                         // [from][to]: that cable of a processor to another is a delayed one
     {
         for (int i = 0; i < count; i++) if (is_proc(i)) tgt[i] = Target{node_of(rack.slot[i].id), 0, true};
@@ -928,6 +930,24 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
                 n = b.add(id, g ? T_FUNC_G : T_FUNC_V);
                 if (!n) break;
                 n->param[FNC_FN] = static_cast<int32_t>(s.v[MP_FU_FN]); n->param[FNC_STEPS] = static_cast<int32_t>(s.v[MP_FU_STEPS]);
+            } else if (s.type == MOD_QUANT) {
+                n = b.add(id, g ? T_QUANT_G : T_QUANT_V);
+                if (!n) break;
+                // Span Auto: the semitones the cable to its first target makes of a full +-1 (st; octaves x 12; any other unit: an octave), so the
+                // target's own pitch lands on the scale's notes. A set Span: that many.
+                double span = rack_quant_span(static_cast<int>(s.v[MP_QN_SPAN]));
+                if (span <= 0.0) {
+                    span = 12.0;
+                    ModT tq[RACK_MOD_MAX];
+                    if (mod_targets(i, tq) > 0) {
+                        const double d = std::fabs(tq[0].depth);
+                        if (tq[0].dt.range == 96.0 && d >= 1.0) span = d;
+                        else if (tq[0].dt.range == 8.0 && d > 0.0) span = d * 12.0;
+                    }
+                }
+                n->param[QNT_SCALE] = scl_scale(static_cast<int>(s.v[MP_QN_SCALE]))->notes;      // (the pitch classes of the library's scales; Off: every one)
+                n->param[QNT_ROOT] = static_cast<int32_t>(s.v[MP_QN_ROOT]); n->param[QNT_MODE] = static_cast<int32_t>(s.v[MP_QN_MODE]);
+                n->param[QNT_SPAN] = static_cast<int32_t>(std::lround(std::min(96.0, std::max(1.0, span)) * 4096.0));
             } else {
                 n = b.add(id, g ? T_RANGE_G : T_RANGE_V);
                 if (!n) break;

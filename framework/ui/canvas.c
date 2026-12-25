@@ -87,6 +87,26 @@ void canvas_fill(canvas_t *c, int x, int y, int w, int h, uint16_t color) {
     }
 }
 
+void canvas_remap(canvas_t *c, const uint8_t *map) {
+    if (!c->idx) return;
+    const size_t n = (size_t)c->w * (size_t)c->h;
+    for (size_t i = 0; i < n; i++) c->idx[i] = map[c->idx[i]];
+}
+
+void canvas_scale(canvas_t *c, int k) {
+    if (!c->px) return;
+    const size_t n = (size_t)c->w * (size_t)c->h;
+    uint16_t from = 0, to = 0;                                      // (a frame has long runs of one colour)
+    for (size_t i = 0; i < n; i++) {
+        const uint16_t v = c->px[i];
+        if (v != from) {
+            from = v;
+            to = (uint16_t)(((((v >> 11) * k) >> 8) << 11) | (((((v >> 5) & 0x3F) * k) >> 8) << 5) | (((v & 0x1F) * k) >> 8));
+        }
+        c->px[i] = to;
+    }
+}
+
 uint16_t canvas_get(const canvas_t *c, int x, int y) {
     if (x < 0 || y < 0 || x >= c->w || y >= c->h) return 0;
     if (c->idx) return c->palette[c->idx[(size_t)y * (size_t)c->w + x]];

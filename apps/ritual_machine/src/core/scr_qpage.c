@@ -436,6 +436,8 @@ int qpage_ui_values(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *
                 const int id = scr_general_setting(r);
                 if (id >= 0 && id != CFGP_TYPE && id != CFGP_VOICES && id != CFGP_PATCH) offer(&l, (ctl_target_t){MACRO_CFG, 0, (uint8_t)id});
             }
+            offer(&l, (ctl_target_t){MACRO_CFG, 0, CFGP_GLIDE});        // (the VOICES tab's two that change live)
+            offer(&l, (ctl_target_t){MACRO_CFG, 0, CFGP_LEGATO});
             break;
         case QG_SEQ:
             for (int i = 0; i < ui->page_count; i++) {

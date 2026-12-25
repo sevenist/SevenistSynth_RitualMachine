@@ -1022,6 +1022,14 @@ enum { MI_EDIT, MI_PATCH, MI_ALGO, MI_INIT, MI_STACK, MI_LP, MI_MUTE, MI_COPY, M
 #define MI_KIN(k) (MI_K0 + 2 * (k) + 1)
 static void push_on(int node) { ui_app.ui.row = node + 1; frame(); ev(UI_LATCH); frame(); }
 static void focus_item(int i) { ui_app.ui.row = MENU_ROW(i); }
+// A push on Delete / Remove, and the Yes to the app's question (here without the app: ui->del_ask / del_ok).
+static bool ev_delete(void) {
+    ev(UI_LATCH);
+    CHECK(ui_app.ui.del_ask[0]);
+    ui_app.ui.del_ask[0] = 0;
+    ui_app.ui.del_ok = true;
+    return ev(UI_LATCH);
+}
 // The menu's rows as the joystick walks down them from the first (ui->row values), and their count.
 static int walk_menu(int *rows) {
     int n = 0;
@@ -1131,7 +1139,7 @@ TEST(mod_to_disconnect_all_and_delete_at_every_zoom) {
         const int count = ui_app.rack.count;                                       // Delete
         push_on(2);
         focus_item(MI_DELETE);
-        ev(UI_LATCH);
+        ev_delete();
         CHECK_EQ(ui_app.rack.count, count - 1);
         CHECK_EQ(ui_app.rack.slot[2].tgt_id, 0);                                   // (the LFO, now slot 2, lost its target with it)
         CHECK_EQ(ui_app.ui.map_act, 0);
@@ -1381,7 +1389,7 @@ TEST(insert_places_the_new_module_by_the_joystick) {
 
         push_on(sa);                                                               // Delete: the path whole again
         focus_item(MI_DELETE);
-        ev(UI_LATCH);
+        ev_delete();
         CHECK(find_slot(MOD_SAT, 0) < 0);
         CHECK(wired(4, 5));
     }
@@ -2035,7 +2043,7 @@ TEST(a_free_voice_is_added_and_a_voices_menu_mutes_copies_and_removes) {
     s->cp_pit[2] = 12;
     push_on(NAV_OP0 + 1);
     focus_item(MI_REMOVE);
-    CHECK(ev(UI_LATCH));
+    CHECK(ev_delete());
     CHECK(str_voices(s) == 2 && s->cp_pit[1] == 12 && s->mute == 0 && !ui_app.ui.rack_menu);   // the third is the second now, the muted one is gone
     push_on(NAV_OP0 + 2);
     CHECK(str_voices(s) == 3 && s->cp_pit[2] == 7);                                  // added again: the one removed

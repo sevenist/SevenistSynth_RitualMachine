@@ -53,6 +53,8 @@ typedef struct {
 
     // Colour, for a display that has it: sets the colour of what u8g2 draws next, by role (GUI_INK_*). NULL (the default): one colour.
     void (*ink)(u8g2_t *g, int role);
+    // Darkens everything drawn so far: what a pie calls before it draws itself (ui/popup.h). NULL (the default): the screen stays as it is.
+    void (*shade)(u8g2_t *g);
 } gui_style_t;
 
 enum { GUI_INK_TEXT, GUI_INK_ACCENT, GUI_INK_DIM };

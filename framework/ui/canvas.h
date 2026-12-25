@@ -56,6 +56,10 @@ static inline void canvas_color(canvas_t *c, uint16_t fg, uint16_t bg) { c->fg =
 
 void canvas_clear(canvas_t *c, uint16_t color);                                 // the whole frame
 void canvas_fill(canvas_t *c, int x, int y, int w, int h, uint16_t color);      // a rectangle, clipped to the frame
+// The frame as drawn so far, through a filter: every pixel becomes map[its value]. An indexed canvas only (`map`: 256 indexes).
+void canvas_remap(canvas_t *c, const uint8_t *map);
+// The same for an RGB565 canvas: every pixel's red, green and blue times k / 256 (k < 256: darker).
+void canvas_scale(canvas_t *c, int k);
 uint16_t canvas_get(const canvas_t *c, int x, int y);                           // a pixel's colour, RGB565 (0 outside the frame): for tests
 void canvas_send(const canvas_t *c);                                            // display_send_rgb565 of the frame
 

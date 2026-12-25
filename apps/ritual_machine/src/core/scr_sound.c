@@ -1,6 +1,6 @@
 // The SOUND tab of the menu (apps/ritual_machine/docs/DESIGN.md ADR-044: GENERAL, SAMPLES and ALGORITHM in one screen): first the preset's rows,
 // as on the PRESETS tab (Load, Save, Save as, Init, Seq: scr_preset.c; the user, 2026-12-05: the map's cog opens this page, the sound and
-// its preset in one place; Back then goes straight back to the map); then synth type, FM patch, voices,
+// its preset in one place; Back then goes straight back to the map); then synth type, FM patch,
 // master volume (output, speaker and knob mode: SETUP > MACHINE since ADR-046, scr_machine.c); then, Modular only, a sample for the rack (File opens the browser, scr_browse.c, Tgt is
 // the sampler it goes to, New = a new sampler at the end of the rack, Assign does it); then, FM only, the DX7 patch's Algo and Fb and
 // the Op row (left / right pick an operator in the tree, a push opens its page in the main view: OPn, then OPn ENV; ui_pages.c,
@@ -28,20 +28,10 @@ static bool cfg_adjust(const ui_ctx_t *c, int dir) {
     return fx == CFG_LIVE;
 }
 
-// Only the rows that apply are shown: Patch, Algo, Fb, Op for FM; Glide and Legato when it plays mono (Voices = 1, ADR-041); the
-// sample rows for a Modular synth.
+// Only the rows that apply are shown: Patch, Algo, Fb, Op for FM; the sample rows for a Modular synth. (Voices, mono and the play mode:
+// the VOICES tab, scr_play.c.)
 static bool en_fm(const ui_ctx_t *c)      { return synth_type_is_fm(c->rack->cfg.type); }
-static bool en_mono(const ui_ctx_t *c)    { return synth_config_is_mono(&c->rack->cfg); }
 static bool en_modular(const ui_ctx_t *c) { return synth_type_is_rack(c->rack->cfg.type); }
-static bool en_voices(const ui_ctx_t *c)  { return !synth_type_is_input(c->rack->cfg.type); }   // (the Input type has none)
-// The play mode's rows (ADR-075): the mode and the snap for every type that plays notes, the rest by the mode.
-static bool en_play(const ui_ctx_t *c)    { return !synth_type_is_input(c->rack->cfg.type); }
-static bool en_play_on(const ui_ctx_t *c) { return en_play(c) && (c->rack->cfg.play.mode != PLAY_OFF || c->rack->cfg.play.snap != 0); }
-static bool en_arp(const ui_ctx_t *c)     { return en_play(c) && c->rack->cfg.play.mode == PLAY_ARP; }
-static bool en_timed(const ui_ctx_t *c)   { return en_play(c) && (c->rack->cfg.play.mode == PLAY_ARP || c->rack->cfg.play.mode == PLAY_DELAY); }
-static bool en_chord(const ui_ctx_t *c)   { return en_play(c) && c->rack->cfg.play.mode == PLAY_CHORD; }
-static bool en_harm(const ui_ctx_t *c)    { return en_play(c) && c->rack->cfg.play.mode == PLAY_HARM; }
-static bool en_echo(const ui_ctx_t *c)    { return en_play(c) && c->rack->cfg.play.mode == PLAY_DELAY; }
 
 /* ---------------- a sample for the rack (SAMPLES) ---------------- */
 
@@ -90,46 +80,26 @@ static void op_value(const ui_ctx_t *c, char *out, int n) { snprintf(out, (size_
 static bool op_adjust(const ui_ctx_t *c, int dir) { c->ui->fm_op = (c->ui->fm_op + dir + DX7_OPS) % DX7_OPS; return false; }
 static void op_activate(const ui_ctx_t *c) { synth_ui_open_page(c->ui, c->rack, GLOBAL_PAGE, GP_FM_OP_BASE + c->ui->fm_op); }
 
-enum { EL_GENERAL = 5, EL_SAMPLES = 11, EL_ALGO = 14, EL_PLAY = 17 };     // the first element of each part after the preset's (the picture follows them)
+enum { EL_GENERAL = 5, EL_SAMPLES = 8, EL_ALGO = 11 };     // the first element of each part after the preset's (the picture follows them)
 
 static const el_def_t elements[] = {
     {"Load",    EL_BUTTON,  0, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_LOAD,    0},
     {"Save",    EL_BUTTON,  0, 1, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE,    0},
     {"Save as", EL_BUTTON,  1, 0, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_SAVE_AS, 0},
     {"Init",    EL_BUTTON,  1, 1, 1, NULL, NULL, scr_preset_request, NULL, NULL, NULL, PRESET_REQ_INIT,    0},
-    {"Seq",     EL_VALUE,   2, 0, 2, scr_preset_seq_value, scr_preset_seq_adjust, NULL, NULL, NULL, NULL, 0, 0},
-    {"Type",   EL_VALUE,   3, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
-    {"Patch",  EL_VALUE,   4, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
-    {"Voices", EL_VALUE,   5, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_voices,  cfg_label, CFGP_VOICES, EF_HIDE_WHEN_DISABLED},
-    {"Glide",  EL_VALUE,   6, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_GLIDE,  EF_HIDE_WHEN_DISABLED},
-    {"Legato", EL_VALUE,   7, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_mono,    cfg_label, CFGP_LEGATO, EF_HIDE_WHEN_DISABLED},
-    {"Vol",    EL_VALUE,  8, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
-    {"File",   EL_VALUE,  9, 0, 2, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Tgt",    EL_VALUE, 10, 0, 2, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Assign", EL_BUTTON,11, 0, 2, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Algo",   EL_VALUE, 12, 0, 2, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Fb",     EL_VALUE, 13, 0, 2, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
-    {"Op",     EL_DIRECT,14, 0, 2, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
-    // The play mode (ADR-075): how the notes played reach the voices; the rows after the mode follow it.
-    {"Play",   EL_VALUE, 15, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_play,    cfg_label, CFGP_PLAY,        EF_HIDE_WHEN_DISABLED},
-    {"Snap",   EL_VALUE, 16, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_play,    cfg_label, CFGP_SNAP,        EF_HIDE_WHEN_DISABLED},
-    {"Order",  EL_VALUE, 17, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_arp,     cfg_label, CFGP_ARP_ORDER,   EF_HIDE_WHEN_DISABLED},
-    {"Oct",    EL_VALUE, 18, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_arp,     cfg_label, CFGP_ARP_OCT,     EF_HIDE_WHEN_DISABLED},
-    {"Rate",   EL_VALUE, 19, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_timed,   cfg_label, CFGP_PLAY_RATE,   EF_HIDE_WHEN_DISABLED},
-    {"Gate",   EL_VALUE, 20, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_timed,   cfg_label, CFGP_PLAY_GATE,   EF_HIDE_WHEN_DISABLED},
-    {"Swing",  EL_VALUE, 21, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_arp,     cfg_label, CFGP_ARP_SWING,   EF_HIDE_WHEN_DISABLED},
-    {"Latch",  EL_VALUE, 22, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_arp,     cfg_label, CFGP_ARP_LATCH,   EF_HIDE_WHEN_DISABLED},
-    {"Chord",  EL_VALUE, 23, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_chord,   cfg_label, CFGP_CHORD,       EF_HIDE_WHEN_DISABLED},
-    {"Inv",    EL_VALUE, 24, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_chord,   cfg_label, CFGP_CHORD_INV,   EF_HIDE_WHEN_DISABLED},
-    {"Unit",   EL_VALUE, 25, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_harm,    cfg_label, CFGP_HARM_UNIT,   EF_HIDE_WHEN_DISABLED},
-    {"Add1",   EL_VALUE, 26, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_harm,    cfg_label, CFGP_HARM_1,      EF_HIDE_WHEN_DISABLED},
-    {"Add2",   EL_VALUE, 27, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_harm,    cfg_label, CFGP_HARM_2,      EF_HIDE_WHEN_DISABLED},
-    {"Echoes", EL_VALUE, 28, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_echo,    cfg_label, CFGP_ECHOES,      EF_HIDE_WHEN_DISABLED},
-    {"Decay",  EL_VALUE, 29, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_echo,    cfg_label, CFGP_ECHO_DECAY,  EF_HIDE_WHEN_DISABLED},
-    {"SeqIn",  EL_VALUE, 30, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_play_on, cfg_label, CFGP_PLAY_SEQ,    EF_HIDE_WHEN_DISABLED},
+    {"Seq",     EL_VALUE, 2, 0, 2, scr_preset_seq_value, scr_preset_seq_adjust, NULL, NULL, NULL, NULL, 0, 0},
+    {"Type",   EL_VALUE, 3, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_TYPE,   0},
+    {"Patch",  EL_VALUE, 4, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, en_fm,      cfg_label, CFGP_PATCH,  EF_HIDE_WHEN_DISABLED},
+    {"Vol",    EL_VALUE, 5, 0, 2, cfg_value,  cfg_adjust,  NULL, NULL, NULL,       cfg_label, CFGP_VOLUME, 0},
+    {"File",   EL_VALUE, 6, 0, 2, file_value, file_adjust, NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Tgt",    EL_VALUE, 7, 0, 2, tgt_value,  tgt_adjust,  NULL, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Assign", EL_BUTTON, 8, 0, 2, NULL,       NULL,        assign_activate, NULL, en_modular, NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Algo",   EL_VALUE, 9, 0, 2, algo_value, algo_adjust, NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Fb",     EL_VALUE, 10, 0, 2, fb_value,   fb_adjust,   NULL, NULL, en_fm,      NULL, 0, EF_HIDE_WHEN_DISABLED},
+    {"Op",     EL_DIRECT, 11, 0, 2, op_value,   op_adjust,   op_activate, NULL, en_fm, NULL, 0, EF_HIDE_WHEN_DISABLED},
 };
 #define N_ELEMENTS ((int)(sizeof elements / sizeof elements[0]))
-_Static_assert(N_ELEMENTS == EL_PLAY + 16, "the parts: the preset (5), the settings (6), the sample (3), the algorithm (3), the play mode (16)");
+_Static_assert(N_ELEMENTS == EL_ALGO + 3, "the parts: the preset (5), the settings (3), the sample (3), the algorithm (3)");
 
 int scr_general_setting(int row) { return row > EL_GENERAL && row <= EL_SAMPLES ? elements[row - 1].arg : -1; }
 
@@ -182,28 +152,11 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
     }
 }
 
-// The play mode's part: the mode and the focused row's value, with a line about it (the card on a tall screen, the picture's box on a short one).
-static void play_picture(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, gui_rect_t box, bool tall) {
-    const synth_config_t *cfg = &c->rack->cfg;
-    const int id = elements[c->ui->row - 1].arg;
-    char mode[16], val[24], line[40];
-    synth_config_format(cfg, CFGP_PLAY, mode, sizeof mode);
-    synth_config_format(cfg, (cfg_param_id_t)id, val, sizeof val);
-    snprintf(line, sizeof line, "%s: %s", synth_config_label((cfg_param_id_t)id), val);
-    const char *hint = synth_config_play_hint(cfg, (cfg_param_id_t)id);
-    if (tall) { ui_card(g, gui_rect(area.x, area.y, area.w, 20), line, hint[0] ? hint : mode); return; }
-    const int rh = gui_row_h(g, st);
-    uw_box(g, box);
-    gui_draw_text_centered(g, gui_rect(box.x, box.y + 2, box.w, rh), mode);
-    gui_draw_text_centered(g, gui_rect(box.x, box.y + 2 + rh, box.w, rh), val);
-}
-
 static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t area, const gui_rect_t *rect) {
     (void)rect;
     const bool tall = ui_tall(g);
     const gui_rect_t box = tall ? gui_rect(area.x, area.y, area.w, HEAD_H) : ui_picture_box(st);
     const int el = c->ui->row - 1;
-    if (el >= EL_PLAY) { play_picture(g, st, c, area, box, tall); return; }
     if (el >= EL_ALGO) { draw_algo(g, box, patch(c), c->ui->fm_op); return; }
     if (el >= EL_SAMPLES) {
         audio_sample_info_t in;

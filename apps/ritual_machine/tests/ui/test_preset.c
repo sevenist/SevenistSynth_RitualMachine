@@ -1,5 +1,5 @@
 // The sound's working state and the presets (core/patch.h, app/app_preset.c, scr_preset.c): the text of a patch, the sound that comes
-// back after a restart, Save as / Save / Load / Init in the PRESETS tab, the browser that tries a preset before it is kept.
+// back after a restart, Save as / Save / Load / Init on the SOUND tab, the browser that tries a preset before it is kept.
 #include "ui_test.h"
 #include "app/app_internal.h"
 #include "core/patch.h"
@@ -12,10 +12,10 @@ static int ui_stub_builds_count(void) { return ui_stub_builds; }
 
 static uint32_t sound(void) { return patch_hash(&ui_app.rack, &ui_app.params, &ui_app.ui); }
 
-// The menu on the PRESETS tab, then a push on its row `row` (1 Load, 2 Save, 3 Save as, 4 Init).
+// The menu on the SOUND tab, then a push on its row `row` (1 Load, 2 Save, 3 Save as, 4 Init).
 static void preset_button(int row) {
     if (!ui_app.ui.in_rack) ui_app.ui.in_rack = true;
-    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_PRESET);
+    ui_app.ui.menu_tab = tab_index_of(&ui_app.rack, TAB_SOUND);
     ui_app.ui.row = row;
     ev_tap(CTL_JOY_SW);
 }

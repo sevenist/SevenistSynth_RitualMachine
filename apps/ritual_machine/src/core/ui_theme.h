@@ -38,7 +38,10 @@ typedef enum {
     UC_COUNT
 } ui_colour_t;
 
-const uint16_t *ui_palette(void);             // the theme's colours, RGB565, UC_COUNT of them: an indexed canvas's palette
+// The palette holds the theme's colours twice: UC_* and, UC_COUNT further, the same darkened (ui_style_shade, behind a pie).
+#define UI_PALETTE_N (2 * UC_COUNT)
+
+const uint16_t *ui_palette(void);             // the theme's colours, RGB565, UI_PALETTE_N of them: an indexed canvas's palette
 
 void     ui_colour_attach(canvas_t *c);       // the canvas the app draws into (RGB565 or indexed); NULL: one colour
 bool     ui_colour(const u8g2_t *g);          // g draws in colour
@@ -51,6 +54,7 @@ ui_colour_t ui_accent(void);
 
 void ui_ink(u8g2_t *g, ui_colour_t c);                           // the colour of what u8g2 draws next (colour index 1); one colour: nothing
 void ui_style_ink(u8g2_t *g, int role);                          // gui_style_t.ink: popups and pies in the screen's accent (GUI_INK_*)
+void ui_style_shade(u8g2_t *g);                                  // gui_style_t.shade: the frame so far darkened (one colour: a checkerboard)
 void ui_fill(u8g2_t *g, int x, int y, int w, int h, ui_colour_t c);      // a filled rectangle in that colour; one colour: nothing
 
 // A frame: clear it (the background colour, or u8g2's buffer), and send it (the colour canvas, or display_send).

@@ -395,19 +395,19 @@ tab_t tab_kind(const rack_t *r, int idx) {
 }
 
 const char *tab_name(tab_t t) {
-    static const char *const n[] = {"RACK", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "PRESETS", "SOUND", "MACHINE", "GLOBAL", "KEYBOARD", "F KEYS"};
+    static const char *const n[] = {"RACK", "KEYS", "MODIFIERS", "MACROS", "CURVES", "LEDS", "JOY", "VOICES", "SOUND", "MACHINE", "GLOBAL", "KEYBOARD", "F KEYS"};
     return n[t];
 }
 
 /* ---------------- views (ADR-046 phase 3) ---------------- */
 
 const char *synth_ui_view_name(view_t v) {
-    static const char *const n[VIEW_COUNT] = {"Edit", "Seq", "Rack", "Perform", "Presets", "Setup"};
+    static const char *const n[VIEW_COUNT] = {"Edit", "Seq", "Rack", "Perform", "Voices", "Setup"};
     return v >= 0 && v < VIEW_COUNT ? n[v] : "";
 }
 
 const char *synth_ui_view_abbr(view_t v) {
-    static const char *const n[VIEW_COUNT] = {"ED", "SQ", "RK", "PF", "PR", "ST"};
+    static const char *const n[VIEW_COUNT] = {"ED", "SQ", "RK", "PF", "VC", "ST"};
     return v >= 0 && v < VIEW_COUNT ? n[v] : "";
 }
 

@@ -48,6 +48,7 @@ public:
     // lowers its own voice cap when the render nears the budget (and ends a voice), and raises it again after a second of headroom.
     // Without these calls (hosts, tests) it never limits; a budget of 0 switches it off.
     void feed_load(uint32_t used, uint32_t budget);
+    int load_permille() const { return load_.load(std::memory_order_relaxed); }     // [any thread] the render's share of its time, smoothed
     int voice_limit() const { return limit_.load(std::memory_order_relaxed); }       // [any thread] the cap now (<= the sound's voices)
     uint32_t limit_sheds() const { return sheds_.load(std::memory_order_relaxed); }  // [any thread] voices ended by the limiter since the start
     bool gc();                                          // [CONTROL] false: not now (the audio thread was swapping plans), try again
@@ -197,6 +198,10 @@ private:
     int voice_cap_ = 0;                                 // audio thread: Poly plays on the first voice_cap_ voices (0: all)
     int copies_ = 1;                                    // audio thread: the voices a key starts (Poly)
     int lim_ = 0;                                       // audio thread: the limiter's cap (0: not set up for this plan: all voices)
+    int lim_steady_ = 0, lim_playing_ = 0;              // ... buffers this many voices have played
+    int32_t lim_base_ = 0, lim_per_ = -1;               // ... the load learnt: with no voice, and a voice's (-1: not yet)
+    std::atomic<int> load_{0};
+    void limiter_reset();
     int32_t lim_load_ = 0;                              // smoothed load, permille of the budget
     int lim_cool_ = 0;                                  // buffers to wait after a shed
     int lim_calm_ = 0;                                  // buffers in a row with room for one more voice

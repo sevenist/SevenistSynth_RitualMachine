@@ -129,6 +129,9 @@ void engine_synth_render(int16_t *stereo, int frames);
 // budget 0: the limiter is off. Audio thread, after engine_synth_render. The two others are for the dev report.
 void engine_synth_feed_load(uint32_t used, uint32_t budget);
 int  engine_synth_voice_limit(void);
+// The VOICES tab (audio.h): the estimate (rack_cost.h) and the live load and cap.
+void engine_synth_cpu_estimate(const rack_t *rack, const synth_params_t *params, audio_cpu_t *out);
+void engine_synth_cpu_live(audio_cpu_t *out);
 unsigned engine_synth_limit_sheds(void);
 
 // Sample library (see core/audio.h). The platform attaches a storage device and the catalog (sample_catalog.h).

@@ -190,7 +190,7 @@ The top line of the screen names them, and the one you are on is filled in the s
 <table>
 <tr><th></th><th><span class="tag synth">SYNTH</span></th><th><span class="tag perf">SYNTH 2</span></th><th><span class="tag pads">PADS</span></th><th><span class="tag pads">PADS 2</span></th></tr>
 <tr><td><kbd>F1</kbd></td><td>MAP</td><td>MACRO, then GLOB (the global macros)</td><td>GRID, then FILES (the samples)</td><td>KP1 to KP3 (the kit's quick pages)</td></tr>
-<tr><td><kbd>F2</kbd></td><td>SOUND, then PRE (presets)</td><td>JOY</td><td>FX</td><td>(nothing yet)</td></tr>
+<tr><td><kbd>F2</kbd></td><td>SOUND, then VOX (voices)</td><td>JOY</td><td>FX</td><td>(nothing yet)</td></tr>
 <tr><td><kbd>F3</kbd></td><td>SEQ, then SSET (seq setup)</td><td>PG1 to PG3 (the sound's quick pages)</td><td>STEPS (16 steps a page)</td><td>(nothing yet)</td></tr>
 <tr><td><kbd>F4</kbd></td><td>PAT</td><td>(nothing yet)</td><td>PPAT</td><td>JOY (the stick on the kit's values)</td></tr>
 <tr><td><kbd>Shift</kbd> + <kbd>F1</kbd> <kbd>F2</kbd> <kbd>F3</kbd> <kbd>F4</kbd></td><td colspan="4">Go to SYNTH, SYNTH 2, PADS, PADS 2, onto the screen you left there. Press it again: the section's first screen. While <kbd>Shift</kbd> is held, the tabs at the top name the four sections, each in its own colour.</td></tr>
@@ -213,7 +213,7 @@ the <b>knob legend</b>: it names what each of K1 to K4 drives now, with a bar of
 <table>
 <tr><th>Press</th><th>Does</th></tr>
 <tr><td><kbd>Back</kbd></td><td>One level up: closes a latch, a popup, a menu, a page. Never deletes. Deleting is always an item you choose, or a hold with a message.</td></tr>
-<tr><td><kbd>Shift</kbd> + <kbd>Back</kbd></td><td>The <b>menu</b>: a pie with Rack, Sequencer, Pads, Presets, Setup, More, Synth, Sound. <span class="scrn">More</span> and <span class="scrn">Setup</span> reach every other screen.</td></tr>
+<tr><td><kbd>Shift</kbd> + <kbd>Back</kbd></td><td>The <b>menu</b>: a pie with Rack, Sequencer, Pads, Voices, Setup, More, Synth, Sound. <span class="scrn">More</span> and <span class="scrn">Setup</span> reach every other screen.</td></tr>
 <tr><td><kbd>Mod</kbd> + <kbd>Back</kbd></td><td>The settings of the screen you are on (the cog).</td></tr>
 <tr><td><kbd>Menu</kbd> held <i>(other boards)</i></td><td>A list of the pages of the view on show. On this board use the tabs and encoder A.</td></tr>
 </table>
@@ -222,9 +222,10 @@ the <b>knob legend</b>: it names what each of K1 to K4 drives now, with a bar of
 </div>
 
 <h3>Pie menus</h3>
-<p>Menus of actions are <b>pies</b>: an item in each of the joystick's eight directions, always in the same one, so your thumb learns them. Tilt the stick
-to point at an item (the nearest one is highlighted, the dot in the ring shows the stick), and <b>push it all the way</b> to pick it. Let it come back to the middle
-before the next pick. Its push picks too (or push, keep it down, tilt, and let go). Encoder B goes round the items and <b>Back</b> leaves. When there are more than eight, the rest is
+<p>Menus of actions are <b>pies</b>: an item in each of the joystick's eight directions, always in the same one, so your thumb learns them. The screen behind a pie is darkened. Tilt the stick
+to point at an item (the dot in the ring shows the stick), and <b>push it all the way</b> and hold it there to pick it: the box fills up. Let go before it is full to pick nothing. Let it come back to the middle
+before the next pick. Its push picks too (or push, keep it down, tilt, and let go).
+<span class="scrn">Delete</span>, a voice's <span class="scrn">Remove</span> and <span class="scrn">Delete node</span> ask first. Encoder B goes round the items and <b>Back</b> leaves. When there are more than eight, the rest is
 behind <span class="scrn">More</span>.</p>
 <figure class="dia"><img src="img/pies.svg" alt="The directions of three pie menus" width="920" height="330"><figcaption>Where the items are. A Tree sequencer has nine actions, so Tools and Delete sit behind More.</figcaption></figure>
 <p>If you prefer lists, set <span class="scrn">SETUP › MACHINE › Menus: List</span>.</p>
@@ -281,27 +282,30 @@ While you hold one, the legend and the knob LEDs show the layer's jobs. A layer 
 <p>A <b>sound</b> is one of four engines plus its settings. Choose it on <span class="tag synth">SYNTH</span> <kbd>F2</kbd> · <span class="scrn">SOUND</span>.</p>
 <div class="shots">
 <figure><img class="scr" src="img/synth_sound.png" width="256" height="320" alt="The SOUND screen"><figcaption>F2 · SOUND: the name card, four buttons, then the rows.</figcaption></figure>
-<figure><img class="scr" src="img/synth_presets.png" width="256" height="320" alt="The PRESETS screen"><figcaption>Shift + F4 · PRESETS.</figcaption></figure>
+<figure><img class="scr" src="img/synth_voices.png" width="256" height="320" alt="The VOICES screen"><figcaption>F2 again · VOICES (example numbers).</figcaption></figure>
 </div>
 <dl class="params">
   <dt>Load</dt><dd>Opens the preset browser. The highlighted preset is put in place once the highlight rests, so you can play it; push keeps it, Back puts the old sound back.</dd>
   <dt>Save</dt><dd>Writes over the preset the sound came from (asks first).</dd>
   <dt>Save as</dt><dd>Writes a new file, <code>Preset N</code>. There is no text entry on the machine: rename files on a computer (<a href="#c25">chapter 25</a>).</dd>
-  <dt>Init</dt><dd>A new, plain sound (asks first).</dd>
+  <dt>Init</dt><dd>A new sound (asks first). On the Modular engine it is a simple 303: a saw, a resonant ladder low-pass that its own envelope opens on every note, and the amp, played mono with a short glide, so a note played while another is held slides. The other engines start from their voice into a delay and reverb.</dd>
   <dt>Seq</dt><dd>The synth pattern linked to this sound: it comes with the sound.</dd>
   <dt>Type</dt><dd>The engine: <b>Modular</b>, <b>FM</b>, <b>Strings</b> or <b>Input</b> (the microphone and line input through the rack).</dd>
-  <dt>Voices</dt><dd>1 is <b>mono</b> (last note wins). More: polyphonic, up to 8 (Strings: up to 32). It is the most voices the sound may use: the machine watches how much of its time
-  the sound takes and keeps fewer voices by itself when a heavy sound or a thick chord would make the audio drop out (the <b>voice limiter</b>: the oldest voice ends, the new keys take its place, and
-  it gives the voices back after a second of room). So set it high, or to 1 for a bass or a lead.</dd>
-  <dt>Glide, Legato</dt><dd>Shown with one voice: slide between notes, and do not retrigger the envelopes on a tied note.</dd>
   <dt>Vol</dt><dd>The sound's level (the same as the Volume knob's master value).</dd>
   <dt>File, Tgt</dt><dd>Modular only: the sample for a Sampler, and what the next cable goes to.</dd>
   <dt>Patch, Algo, Fb, Op</dt><dd>FM only: see <a href="#c9">chapter 9</a>.</dd>
 </dl>
 <p>Each engine keeps <i>its own</i> sound: change the Type and the one you left comes back later as you left it.</p>
-<div class="shots">
-<figure><img class="scr" src="img/setup_presets.png" width="256" height="320" alt="PRESETS as a setup screen"><figcaption>The presets as seen from the menu.</figcaption></figure>
-</div>
+<h3>Voices and processor</h3>
+<p><kbd>F2</kbd> a second time (or <span class="scrn">Voices</span> in the menu) shows how the sound is played and what it costs.</p>
+<dl class="params">
+  <dt>CPU</dt><dd>The share of the sound engine's time the sound takes with <i>every</i> voice sounding (an estimate; <code>~</code>: a module of it has no measured cost),
+  then how many voices fit, and the load measured <i>now</i>. <span class="scrn">limit 5 of 8</span>: the voice limiter is keeping fewer voices.</dd>
+  <dt>Voices</dt><dd>1 is <b>mono</b> (last note wins). More: polyphonic, up to 8 (Strings: up to 32). It is the most voices the sound may use: the machine keeps fewer by itself
+  when a heavy sound or a thick chord would make the audio drop out (the <b>voice limiter</b>: the oldest voice ends and the new keys take its place). It gives the voices back within a second of there being room for them.</dd>
+  <dt>Glide, Legato</dt><dd>Shown with one voice: slide between notes, and do not retrigger the envelopes on a tied note.</dd>
+  <dt>Play, Snap, …</dt><dd>The play mode (arp, chord, harmony, echoes) and the scale snap.</dd>
+</dl>
 
 <h2 class="chapter" id="c8"><span class="n">8</span>The modular rack</h2>
 <p>The Modular engine is a rack of up to <b>24 modules</b> wired freely as a graph, with up to 48 cables. Any audio goes into any module. The <b>map</b> (<kbd>F1</kbd>) is where you build and edit it.</p>
@@ -327,11 +331,14 @@ module to make a sound paraphonic (all voices share the module that follows). Th
 <p>Push on a module: a pie opens (<a href="#c4">chapter 4</a>).</p>
 <div class="shots">
 <figure><img class="scr" src="img/synth_map_pie.png" width="256" height="320" alt="A modulator's pie"><figcaption>A modulator's pie.</figcaption></figure>
+<figure><img class="scr" src="img/synth_insert_cats.png" width="256" height="320" alt="The Insert categories"><figcaption>Insert: a category ...</figcaption></figure>
+<figure><img class="scr" src="img/synth_insert_list.png" width="256" height="320" alt="The list of Mod FX modules"><figcaption>... then the module.</figcaption></figure>
 </div>
 <dl class="params">
   <dt>Edit</dt><dd>The module's page.</dd>
-  <dt>Insert</dt><dd>Put a module of another type next to this one: choose the type, then place it with the joystick and push to keep.</dd>
-  <dt>Add mod</dt><dd>Add a modulator for this module (an LFO, an envelope ...).</dd>
+  <dt>Insert</dt><dd>Put a module of another type next to this one: pick a category in a pie (Source, Filter, Drive, Level, Mod FX, Glitch, Space), then the module in its list (up and down, push),
+  then place it with the joystick and push to keep. <b>Back</b> goes back a step.</dd>
+  <dt>Add mod</dt><dd>Add a modulator for this module, picked the same way: Generate (LFO, envelopes, motion sequencer, random), Follow (velocity, note, envelope follower) or Math.</dd>
   <dt>Mod to / Audio to</dt><dd>Push, then push on the target node: a modulation or audio cable.</dd>
   <dt>Cables</dt><dd>The module's cables: left and right change a cable's level or depth, a push removes it.</dd>
   <dt>Paste / Init / Lowpass / Stack / Para</dt><dd>What the module offers in that place: paste a copied operator or voice, reset a module, switch the Strings low-pass, take the next ready-made Strings stack, or make a module paraphonic (Para: the voices are summed in front of it, which is much cheaper). A push on <span class="scrn">Para</span> steps off, legato, retrig; the pie stays open and its title says which.</dd>
@@ -421,7 +428,7 @@ One key can play up to <b>four voices</b>, each with its own pitch, detune, low-
 <p>The wired MIDI input plays these keys too (<a href="#c24">chapter 24</a>). <kbd>Shift</kbd> + a note key latches the note; <kbd>Mod</kbd> + <kbd>Play</kbd> releases everything.</p>
 
 <h3>Play modes</h3>
-<p>A sound can change how its notes reach the voices. The setting is on <span class="scrn">SOUND</span>, under the Op row (not on the Input type), and is saved with the sound. It works on the keys, on MIDI in and, with <b>SeqIn</b>, on the sequencer's notes. Only the rows of the mode on show appear.</p>
+<p>A sound can change how its notes reach the voices. The setting is on <span class="scrn">VOICES</span>, under Voices (not on the Input type), and is saved with the sound. It works on the keys, on MIDI in and, with <b>SeqIn</b>, on the sequencer's notes. Only the rows of the mode on show appear.</p>
 <dl class="params">
   <dt>Play</dt><dd><b>Off</b>, <b>Arp</b>, <b>Chord</b>, <b>Harm</b> or <b>Echo</b>.</dd>
   <dt>Snap</dt><dd>Works with every mode. A note out of the keyboard's scale (SETUP › KEYBOARD) moves into it: <b>Near</b> (the closest note, the lower one on a tie), <b>Down</b> or <b>Up</b>. With the scale Off nothing moves.</dd>
@@ -673,6 +680,7 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
   <dt>(amount)</dt><dd>The operation's own value rows.</dd>
   <dt>Apply</dt><dd>Writes a <b>new version</b> of the sample (<code>name~n</code>) in the background. The trim points are scaled with the result.</dd>
   <dt>Ver, Undo, Redo</dt><dd>Walk through the versions. The history is kept per sample, also after a restart.</dd>
+  <dt>Edit in rack</dt><dd>(A pad's editor only.) Takes the pad's sample, the version on show, to the synth: a new sound of a <b>Sampler</b> on that sample, a filter (open) and the amp (a Gain with its envelope) to the output, with the map on it, ready to play and to add modules to, so you can resample it through a filter or effects without searching for the file. If the sound that plays has changes you have not saved it asks first; a preset you have not changed is replaced without asking, and a sound that is already such a Sampler just takes the new sample and keeps its filter and amp.</dd>
 </dl>
 <ul>
   <li><b>Nothing is deleted by itself.</b> A sample holds 32 versions; after that <span class="scrn">Apply</span> says "Version history is full" until you run Clean up (<a href="#c17">chapter 17</a>).</li>
@@ -680,7 +688,6 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
   <li><b>The browser:</b> a push on encoder A plays the highlighted sample on its own, a move or Back stops it. Folders are amber, the waveform cyan.</li>
 </ul>
 <div class="tip">An edit never touches the original. Experiment, and use Undo.</div>
-  <dt>Edit in rack</dt><dd>(A pad's editor only.) Takes the pad's sample, the version on show, to the synth: a new sound of a <b>Sampler</b> on that sample, a filter (open) and the amp (a Gain with its envelope) to the output, with the map on it, ready to play and to add modules to, so you can resample it through a filter or effects without searching for the file. If the sound that plays has changes you have not saved it asks first; a preset you have not changed is replaced without asking, and a sound that is already such a Sampler just takes the new sample and keeps its filter and amp.</dd>
 </section>
 
 <!-- =====================================================================================================  PART 6 -->

@@ -203,6 +203,9 @@ int main(int argc, char **argv) {
     app.ui.map_zoom = 0;
     map_home(2);                    shot("synth_map");
     map_home(4);  tap(CTL_JOY_SW);  shot("synth_map_pie");          // a module's pie
+    map_home(2);  tap(CTL_JOY_SW);  app.ui.map_slot = 1; tap(CTL_JOY_SW); shot("synth_insert_cats");   // Insert: the categories
+    app.ui.map_cat = 4;             tap(CTL_JOY_SW);             shot("synth_insert_list");   // ... Mod FX, its modules
+    tap(BACK); tap(BACK); tap(BACK);
     tap(BACK);
     map_home(4);  tap(CTL_JOY_SW);  tap(CTL_JOY_SW); idle(2);  shot("synth_node_values");
     app.ui.map_page = 1;            shot("synth_node_ports");
@@ -214,7 +217,7 @@ int main(int argc, char **argv) {
 
     /* ===== Synth: sound, presets ===== */
     go(SYNTH_GO_SOUND);             shot("synth_sound");
-    go(SYNTH_GO_PRESETS);           shot("synth_presets");
+    go(SYNTH_GO_PRESETS);           shot("synth_voices");
 
     /* ===== Synth: FM and Strings ===== */
     app.rack.cfg.type = 1; synth_ui_rebuild_pages(&app.ui, &app.rack); idle(2);

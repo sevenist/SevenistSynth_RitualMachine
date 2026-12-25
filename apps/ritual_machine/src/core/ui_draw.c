@@ -328,6 +328,7 @@ static void draw_screen(const synth_ui_t *ui, const synth_params_t *p, const seq
     const int content_h = u8g2_GetDisplayHeight(g) - (ui_legend_shown(ui, rack, false) ? ui_legend_h(g) : 0);   // the knob legend's zone: the app draws it
     gui_style_init(&style, u8g2_GetDisplayWidth(g), content_h);
     style.ink = ui_style_ink;                                               // (the pies drawn by a screen)
+    style.shade = ui_style_shade;
     const int tabs = ui_tabs_h(ui);                                         // (the sections' tabs: everything below them)
     style.graph.y += tabs; style.graph.h -= tabs;
     const gui_style_t *st = &style;

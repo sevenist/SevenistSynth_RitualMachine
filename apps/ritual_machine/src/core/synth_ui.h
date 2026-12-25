@@ -99,6 +99,10 @@ typedef struct {
     uint8_t map_view, map_slot;   // the map's node menu as a pie: what it shows (scr_map.c MAP_VIEW_*), the option highlighted
     uint8_t chord_root, chord_type, chord_inv;   // ... the Chord entry's values while it is open (ADR-069)
     bool    seq_poly;              // the sound plays more than one voice (the app's): a Classic slide only ties there
+    uint8_t map_cat;               // ... Insert / Add mod: the category chosen (a pie's direction)
+    bool    map_add;               // ... it is Add mod's
+    int8_t  pie_x, pie_y;          // a pie: where the joystick is, -100..100 (right / down positive)
+    int8_t  pie_fx;                // ... its highlighted box: its charge (popup_fx)
     bool    menu_list;             // the action menus as lists, not pies (the machine's setting; the app's copy)
     bool    seq_classic;           // the synth's pattern is a Classic one (the app's: the knobs' legend)
     uint8_t seq_tool, seq_scope;   // SEQUENCER page: the quick edit tool and its scope (core/seq.h seq_tool_t / seq_scope_t)
@@ -159,6 +163,8 @@ typedef struct {
     bool import_req;       // ... its Import / Stop (app_import.c)
     int  import_new;       // the files of the card's import folder that wait ...
     int  import_at, import_n;   // ... and while they are converted: how many are through, of how many (import_n 0: nothing runs)
+    char    del_ask[12];   // a Delete was picked: what it would delete ("" none); the app asks, and on Yes picks it again with ...
+    bool    del_ok;        // ... this set
     uint8_t reset_id;      // a cog's Reset was pushed: that module's id (0: none); the app asks, then puts its values back to their defaults
     // The pad editor's EDIT page on a Sampler's file (ADR-067): the module's Edit button asks for it, the app opens it.
     uint8_t     smp_edit_req;                   // the Edit pushed: that module's id + 1 (0: none)
@@ -231,6 +237,8 @@ typedef struct {
     // preset_req (PRESET_REQ_*: a button of the tab was pushed).
     char    preset_name[PAD_NAME_MAX];
     bool    preset_edited;
+    audio_cpu_t cpu;       // the VOICES tab's processor numbers, filled by the app while it is on show
+    uint32_t cpu_ms;       // ... when last (app.c)
     uint8_t preset_req;
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
     // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,

@@ -102,7 +102,11 @@ void NoteFx::setup(const NoteFxSetup &from) {
     s.decay = static_cast<uint8_t>(clampi(s.decay, 0, 90));
     bool any_down = false;
     for (const auto &h : held_) if (h.used && h.down) any_down = true;
-    if (s.mode != set_.mode || s.snap != set_.snap || (set_.latch && !s.latch && !any_down)) release_all();
+    // (seq too: a sequencer note that is sounding would get its note-off on the other path, and its chord would hang)
+    if (s.mode != set_.mode || s.snap != set_.snap || s.seq != set_.seq || (set_.latch && !s.latch && !any_down)) release_all();
+    else if (set_.latch && !s.latch) {                          // latch off with keys still down: the latched ones let go
+        for (int i = 0; i < kNfxHeld; i++) if (held_[i].used && !held_[i].down) drop(i);
+    }
     set_ = s;
 }
 

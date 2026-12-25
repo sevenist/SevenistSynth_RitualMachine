@@ -383,3 +383,35 @@ TEST(the_limiter_leaves_mono_alone_and_starts_over_with_a_new_sound) {
     feed(rig, 100, 2000);
     CHECK_EQ(rig.eng.voice_limit(), 1);
 }
+
+TEST(the_limiter_gives_the_voices_back_between_chords) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    feed(rig, 40, 100);                                                     // idle: the load with no voice
+    hold(rig, 8);
+    feed(rig, 40, 990);
+    const int cap = rig.eng.voice_limit();
+    CHECK(cap < 8);
+    feed(rig, 40, 500);                                                     // lighter now (a knob of the sound), the voices held
+    for (int i = 0; i < 8; i++) rig.eng.note_off(48 + 2 * i);
+    rig.run(4000);                                                          // silence
+    feed(rig, 2000, 100);
+    CHECK_EQ(rig.eng.voice_limit(), 8);                                     // nothing had to be played at the cap
+}
+
+TEST(the_limiter_starts_over_with_another_graph_of_the_same_voice_count) {
+    DspRig rig(8);
+    GraphDesc g;
+    sine_patch(rig, g, 400);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    hold(rig, 8);
+    feed(rig, 100, 2000);
+    CHECK(rig.eng.voice_limit() < 8);
+    CHECK(rig.eng.load(g, 8) == Err::Ok);
+    rig.run(2);
+    CHECK_EQ(rig.eng.voice_limit(), 8);
+}

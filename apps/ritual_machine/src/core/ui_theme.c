@@ -18,7 +18,7 @@ static canvas_t *g_canvas;
 #define R2 0xFF008C                     // the LED of the knob that drives it are the same colour
 #define R3 0x3C78FF
 
-static const uint16_t palette[UC_COUNT] = {
+static uint16_t palette[UI_PALETTE_N] = {       // (the second half is made by ui_palette)
     [UC_BG] = CANVAS_HEX(0x000000), [UC_PANEL] = CANVAS_HEX(0x141A24), [UC_TILE] = CANVAS_HEX(TILE),
     [UC_TEXT] = CANVAS_HEX(0xE8ECF2), [UC_DIM] = CANVAS_HEX(0x5A6272), [UC_CURSOR] = CANVAS_HEX(0xFFFFFF), [UC_HILITE] = CANVAS_HEX(0x2A2410),
     [UC_SRC] = CANVAS_HEX(SRC), [UC_SHP] = CANVAS_HEX(SHP), [UC_MOD] = CANVAS_HEX(MOD), [UC_FX] = CANVAS_HEX(FX),
@@ -29,7 +29,15 @@ static const uint16_t palette[UC_COUNT] = {
     [UC_R1_DIM] = DIM(R1, TILE), [UC_R2_DIM] = DIM(R2, TILE), [UC_R3_DIM] = DIM(R3, TILE),
 };
 
-const uint16_t *ui_palette(void) { return palette; }
+#define SHADE 50                       // what is left of a colour behind a pie, of 256
+
+const uint16_t *ui_palette(void) {
+    for (int i = 0; i < UC_COUNT; i++) {
+        const uint16_t v = palette[i];
+        palette[UC_COUNT + i] = (uint16_t)(((((v >> 11) * SHADE) >> 8) << 11) | (((((v >> 5) & 0x3F) * SHADE) >> 8) << 5) | (((v & 0x1F) * SHADE) >> 8));
+    }
+    return palette;
+}
 
 // What the canvas is given for a theme colour: its palette index on an indexed canvas, the colour itself on an RGB565 one.
 static uint16_t value(ui_colour_t c) { return g_canvas->idx ? (uint16_t)c : palette[c]; }
@@ -67,6 +75,21 @@ void ui_ink(u8g2_t *g, ui_colour_t c) { if (ui_colour(g)) canvas_color(g_canvas,
 // (a screen with the neutral accent keeps its popups white: grey would read as switched off)
 void ui_style_ink(u8g2_t *g, int role) {
     ui_ink(g, role == GUI_INK_ACCENT && ui_accent() != UC_UTL ? ui_accent() : role == GUI_INK_DIM ? UC_DIM : UC_TEXT);
+}
+
+void ui_style_shade(u8g2_t *g) {
+    if (!ui_colour(g)) {                                            // one colour: every other pixel off
+        const int w = u8g2_GetDisplayWidth(g), h = u8g2_GetDisplayHeight(g);
+        u8g2_SetDrawColor(g, 0);
+        for (int y = 0; y < h; y++)
+            for (int x = y & 1; x < w; x += 2) u8g2_DrawPixel(g, x, y);
+        u8g2_SetDrawColor(g, 1);
+        return;
+    }
+    if (!g_canvas->idx) { canvas_scale(g_canvas, SHADE); return; }
+    static uint8_t map[256];                                        // a colour to its darkened twin; the twins stay
+    for (int i = 0; i < 256; i++) map[i] = (uint8_t)(i < UC_COUNT ? i + UC_COUNT : i);
+    canvas_remap(g_canvas, map);
 }
 
 // (inside u8g2's clip window, as its own drawing: a box and its text are cut on the same line)

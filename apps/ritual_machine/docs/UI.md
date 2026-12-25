@@ -11,6 +11,10 @@ Paths without a prefix are inside `apps/ritual_machine/src/` (`core/...`, `app/.
 The record of the rework (2026-11-16 to 2026-12-04) is in [archive/UI_REWORK_LOG.md](archive/UI_REWORK_LOG.md).
 Since then: sections and F keys (ADR-064 to 066), pie menus (ADR-071), full-width lists (ADR-073); see DESIGN.md.
 
+**The whole chain in pictures** (a control, the routing, the actions, the screen state, the redraw policy, the drawing kit, u8g2, the
+display, and the sections): [UI_ARCHITECTURE.html](UI_ARCHITECTURE.html) (open it in a browser). Read it first; the rest of this guide is
+the detail.
+
 The UI has **two ways of writing a screen**, and knowing which one a screen uses is the first thing to find out:
 
 - **Declarative** (the newer one): the screen is a table of elements, and one generic piece of code draws it, moves the focus
@@ -306,8 +310,8 @@ GENERAL, SAMPLES and ALGORITHM, tabs of their own before SOUND, are gone from `t
 | Tab | File | Elements | Picture / extra |
 | --- | --- | --- | --- |
 | RACK | `scr_map.c` (the map and its node menu), `scr_node.c` (a node's page, the PICK list) | the nodes, the node menu | the cables, the strip naming the selection and its cables |
-| PRESETS | `scr_preset.c` | Load, Save, Save as, Init: each only raises `ui->preset_req`, the app does the work; Seq: the linked pattern (`ui->seq_link`, `app_seq_link`) | the preset's name, `edited` or `saved` |
-| SOUND | `scr_sound.c` | Load, Save, Save as, Init, Seq (the PRESETS tab's rows, `scr_preset_*`; the map's cog opens this tab on Load and Back goes back to the map: `sound_from_cog`), Type (raises `ui->engine_req`: the app puts the sound away and brings the other engine's, `app_engine_switch`), Patch (FM), Voices, Glide and Legato (Voices 1), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the preset's box, the info box (`draw_synth_info`), the file's overview, or the operator tree |
+| VOICES | `scr_play.c` | Voices, Glide and Legato (Voices 1), then the play mode's rows (ADR-075, ADR-083); it took the PRESETS tab's place (the tab is still `TAB_PRESET` in the code) | the processor: estimate with every voice, voices that fit, load now, the limiter's cap (`ui->cpu`, filled by `app.c`) |
+| SOUND | `scr_sound.c` | Load, Save, Save as, Init (each only raises `ui->preset_req`, the app does the work), Seq (the linked pattern; `scr_preset.c`; the map's cog opens this tab on Load and Back goes back to the map: `sound_from_cog`), Type (raises `ui->engine_req`: the app puts the sound away and brings the other engine's, `app_engine_switch`), Patch (FM), Vol; then Modular: File (a push opens the browser), Tgt, Assign; FM: Algo, Fb, Op (left / right pick an operator, a push opens its OPn page). The rows that do not apply are hidden; the list scrolls | the part the focus is in: the preset's box, the info box (`draw_synth_info`), the file's overview, or the operator tree |
 | KEYBOARD | `scr_keyboard.c` | Scale, Root, Mode, Dir (`framework/control/scale.h`) | the page's keys with the note each plays |
 | KEYS | `scr_keys.c` | Layout (Default 1, 2, User 1..4), Page, Key, Func (a Default layout edited becomes the first free User one: `keymap_own`, a popup says which), Erase (raises `ui->key_erase`: the app asks) | the keys with their functions |
 | LEDS | `scr_leds.c` | Role, Idle, Idle %, Active, Act %, Value (the pots' roles), Reset; for Knob the shades read Away / Caught, for Enc A Synth / Pads (ADR-045) | the keys of that role filled, or which pots / encoder A |
@@ -332,7 +336,9 @@ that are live (volume, an effect's value, a cable's level or depth, FM operator 
 
 Both come two ways, by SETUP > Machine > Menus (`cfg.menu_list`; ADR-071). **Pie** (at first): `popup_pie` (`ui/popup.h`), an entry
 in each of the joystick's eight directions, the rest under More; SETUP is a pie of its own. **List**: `popup_choose_labels` (the labels
-are asked as they are drawn, a heading is skipped by the focus, a long list scrolls), as below. The step's menu and Tools on the
+are asked as they are drawn, a heading is skipped by the focus, a long list scrolls), as below. A pie is see-through: rounded boxes over
+the darkened screen (`ui_style_shade`), a ring with the stick's position in the middle (`pie_draw`; ADR-079). The stick points at the nearest entry (not highlighted), and all the way out
+(`JOY_PICK`, held `JOY_PICK_MS`, the box charging up) picks it. The step's menu and Tools on the
 SEQUENCER page follow the same setting (`seq_menu_pie` / `seq_tools_pie`, or `seq_menu_items`). While a pie is up the joystick's axes
 point in it instead of navigating (`joy_pie`, `app_input.c`).
 
@@ -414,7 +420,8 @@ then at the zoom last used, the cursor where it was left).
 - **A push on a node opens its menu**, the same at every zoom (`k_items`, items `MAP_*`, only the ones that apply). With Menus on
   List the items are stacked in a box over the map, as below. On **Pie** the actions are the eight directions (`k_pie`): Edit up,
   Insert or Mute up-right, Audio to right, Paste / Init / Lowpass / Stack down-right, Delete or Remove down, Cables down-left, Mod to
-  or Copy left, Add mod up-left. Insert and Add mod then show their type row, Cables the cable rows, In rows and Disconnect all (the
+  or Copy left, Add mod up-left. Insert and Add mod then show a pie of categories (`k_cats`, `cats_event`) and the category's modules as a scrolling list (`list_event`;
+  `ui->map_cat`, `map_add`), Cables the cable rows, In rows and Disconnect all (the
   same rows as the list; Back returns to the pie). Para (a push steps off / legato / retrig; the pie stays, its title says which; ADR-082) is down-right where a module has no Stack. Env trig, a level and a Mixer's input are on the module's PORTS tab; FM's
   Patch and Algo on the SOUND tab.
 

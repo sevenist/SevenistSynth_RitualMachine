@@ -72,40 +72,15 @@ TEST(an_element_without_a_box_keeps_the_rectangle_the_layout_gave_it) {
     CHECK(same(r[1], gui_rect(1, 2, 0, 3)));
 }
 
-// On a short screen the PRESETS tab is the column on the left and the box on the right; on a tall one (ADR-073) the card on top, the
-// buttons two by two, Seq across.
-static void preset_layout(u8g2_t *g) {
-    const gui_style_t st = style_of(g);
-    const gui_rect_t area = gui_rect(0, GUI_BAR_H, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g) - GUI_BAR_H);
-    const screen_def_t *s = &scr_preset_screen;
-    gui_rect_t r[8] = {{0}}, col[8];
-    const ui_ctx_t c = {&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq};
-    s->layout(g, &st, &c, area, r);
-    if (!ui_tall(g)) {
-        ui_layout_column(g, &st, area, 5, col);
-        for (int i = 0; i < 5; i++) CHECK(same(r[i], col[i]));
-        CHECK(same(r[5], ui_picture_box(&st)));
-        return;
-    }
-    CHECK_EQ(r[0].y, r[1].y);                                   // Load | Save
-    CHECK_EQ(r[2].y, r[3].y);                                   // Save as | Init
-    CHECK(r[1].x > r[0].x + r[0].w - 1);
-    CHECK_EQ(r[4].w, area.w);                                   // Seq: the full width, under them
-    CHECK(r[4].y >= r[2].y + r[2].h);
-    CHECK(r[5].y + r[5].h <= r[0].y);                           // the card above
-}
-
-TEST(the_presets_tab_has_a_column_when_short_and_a_card_when_tall) {
-    ui_fresh();
-    preset_layout(ui_app.display);
-    u8g2_t small;
-    u8g2_Setup_ssd1306_i2c_128x64_noname_f(&small, U8G2_R0, u8x8_byte_empty, u8x8_dummy_cb);
-    preset_layout(&small);
-}
-
 TEST(a_static_widget_is_skipped_by_the_focus) {
     ui_fresh();
-    const screen_def_t *s = &scr_preset_screen;
+    static const el_def_t el[] = {
+        {"a", EL_BUTTON, 0, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0},
+        {"b", EL_BUTTON, 1, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0},
+        {"",  EL_VALUE,  0, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, 0, EF_STATIC},
+    };
+    static const screen_def_t scr = {el, 3, true, false, NULL, NULL, NULL, NULL, NULL};
+    const screen_def_t *s = &scr;
     CHECK(s->el[s->n - 1].flags & EF_STATIC);
     const ui_ctx_t c = {&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq};
     ui_app.ui.row = s->n - 1;                                            // the last button
@@ -118,10 +93,10 @@ TEST(a_static_widget_is_skipped_by_the_focus) {
     CHECK_EQ(ui_app.ui.row, s->n - 1);
 }
 
-// ADR-073: on a tall screen the four preset buttons are two by two, on SOUND as on PRESETS; on a short one the stick goes down the column.
+// ADR-073: on a tall screen the four preset buttons of SOUND are two by two; on a short one the stick goes down the column.
 TEST(the_preset_buttons_are_two_by_two_on_a_tall_screen) {
     ui_fresh();
-    const screen_def_t *const screens[2] = {&scr_sound_screen, &scr_preset_screen};
+    const screen_def_t *const screens[1] = {&scr_sound_screen};
     const ui_ctx_t c = {&ui_app.ui, &ui_app.rack, 0, &ui_app.params, &ui_app.seq};
     for (int i = 0; i < 2; i++) {
         const screen_def_t *s = screens[i];

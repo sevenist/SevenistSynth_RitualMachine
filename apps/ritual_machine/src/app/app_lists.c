@@ -25,9 +25,9 @@ static bool is_heading(list_entry_t e) { return e > LE_NONE && e <= LE_HEAD_SETU
 static const char *entry_name(const app_t *app, list_entry_t e) {
     static const char *const n[LE_COUNT] = {
         [LE_NONE] = "", [LE_HEAD_MODES] = "MODES", [LE_HEAD_EDIT] = "EDIT", [LE_HEAD_SEQ] = "SEQ", [LE_HEAD_RACK] = "RACK",
-        [LE_HEAD_PERFORM] = "PERFORM", [LE_HEAD_PRESETS] = "PRESETS", [LE_HEAD_ASSIGN] = "THIS SCREEN", [LE_HEAD_SETUP] = "SETUP",
+        [LE_HEAD_PERFORM] = "PERFORM", [LE_HEAD_PRESETS] = "VOICES", [LE_HEAD_ASSIGN] = "THIS SCREEN", [LE_HEAD_SETUP] = "SETUP",
         [LE_SYNTH] = "Synth", [LE_PADS] = "Pads", [LE_EDIT] = "Grid", [LE_SEQ] = "Sequencer", [LE_SEQ_SETUP] = "Seq setup",
-        [LE_PATTERNS] = "Patterns", [LE_RACK] = "Rack", [LE_SOUND] = "Sound", [LE_MACROS] = "Macros", [LE_JOY] = "Joy", [LE_PRESETS] = "Presets",
+        [LE_PATTERNS] = "Patterns", [LE_RACK] = "Rack", [LE_SOUND] = "Sound", [LE_MACROS] = "Macros", [LE_JOY] = "Joy", [LE_PRESETS] = "Voices",
         [LE_SETUP] = "Setup", [LE_MORE] = "More", [LE_BACK] = "Back", [LE_TO_GLOBAL] = "To global",
         [LE_KEYBOARD] = "Keyboard", [LE_KEYS] = "Keys", [LE_GMACROS] = "G.macros", [LE_LEDS] = "LEDs", [LE_MODS] = "Modifiers",
         [LE_CURVES] = "Curves", [LE_MACHINE] = "Machine", [LE_STORAGE] = "Storage", [LE_FKEYS] = "F keys",

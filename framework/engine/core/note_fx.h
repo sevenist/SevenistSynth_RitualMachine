@@ -32,7 +32,7 @@ constexpr int kNfxChordDiatonic = 14;
 constexpr int kNfxHeld = 16;             // keys held at once
 constexpr int kNfxOut = 4;               // notes one key plays (a chord, a harmony)
 constexpr int kNfxEchoes = 16;           // echoes waiting
-constexpr int kNfxQueue = 64;            // events waiting
+constexpr int kNfxQueue = 128;           // events waiting (all held keys' chords, the echoes and the arp let go at once)
 constexpr int kNfxMaxOctaves = 4;
 constexpr int kNfxMaxRepeats = 8;
 

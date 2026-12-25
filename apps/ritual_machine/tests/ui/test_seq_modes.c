@@ -25,7 +25,11 @@ static void menu(int which) {
         uint8_t slot[PIE_SLOTS];
         seq_menu_pie(&ui_app.seq, more, slot);
         for (int k = 0; k < PIE_SLOTS; k++)
-            if (slot[k] == which) { ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW); return; }
+            if (slot[k] == which) {
+                ui_app.ui.pie_more = (uint8_t)more; ui_app.ui.seq_item = (uint8_t)k; ev_tap(CTL_JOY_SW);
+                if (popup_modal(&ui_app.popup)) { ev_tap(CTL_JOY_LEFT); ev_tap(CTL_JOY_SW); }   // (Delete node asks: Yes)
+                return;
+            }
     }
     CHECK(0);
 }

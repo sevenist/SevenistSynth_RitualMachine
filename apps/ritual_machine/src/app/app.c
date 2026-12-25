@@ -253,6 +253,7 @@ void app_draw_frame(app_t *app) {
         gui_style_t st;
         gui_style_init(&st, u8g2_GetDisplayWidth(g), u8g2_GetDisplayHeight(g));
         st.ink = ui_style_ink;
+        st.shade = ui_style_shade;
         popup_draw(&app->popup, g, &st);
         DRAW_MARK(2);
     }
@@ -261,6 +262,19 @@ void app_draw_frame(app_t *app) {
 }
 
 /* ---------------- the step ---------------- */
+
+// The VOICES tab's processor numbers: while it is on show, twice a second (the live load, the sound's edits) and at once for another
+// voice count.
+static void cpu_poll(app_t *app, uint32_t now) {
+    synth_ui_t *ui = &app->ui;
+    if (!ui->in_rack || in_pads(app) || synth_ui_where(ui, &app->rack) != SYNTH_GO_PRESETS) { ui->cpu_ms = 0; return; }
+    if (ui->cpu_ms && now - ui->cpu_ms < 500 && ui->cpu.voices == synth_config_voices(&app->rack.cfg)) return;
+    ui->cpu_ms = now ? now : 1;
+    audio_cpu_t c = ui->cpu;
+    audio_cpu_estimate(&app->rack, &app->params, &c);
+    audio_cpu_live(&c);
+    if (memcmp(&c, &ui->cpu, sizeof c)) { ui->cpu = c; app->dirty = true; }
+}
 
 // The machine clock (ADR-041 decision 24) runs with the Pads section's Play, or with the synth's sequencer.
 static bool clock_running(const app_t *app) { return in_pads(app) ? app->pads_run : app->seq.running; }
@@ -323,6 +337,7 @@ bool app_step(app_t *app, input_event_t e) {
     app_learn_poll(app, now);
     app_catch_poll(app);
     if (popup_tick(&app->popup, now)) app->dirty = true;
+    cpu_poll(app, now);
     if (synth_ui_map_info_tick(&app->ui, now)) app->dirty = true;        // a knob's value in the map's strip: the cables again
 
     audio_update();
@@ -370,7 +385,8 @@ bool app_step(app_t *app, input_event_t e) {
     // At most a frame every APP_FRAME_MIN_MS: a control turned fast (the volume knob, a detent every few ms) asked for a redraw at every
     // step, and on HWV2 a redraw is 25 ms of core 0 whose PSRAM traffic slows the audio core (+20k cycles a block, measured 2026-11-19).
     // The first frame after a pause is drawn at once; what changes meanwhile is drawn by the next frame.
-    if (want && (input_pending() || now - app->frame_ms < APP_FRAME_MIN_MS)) {
+    // Queued input is waited for only so long: a knob that keeps turning keeps the queue from ever running empty (the screen then froze).
+    if (want && (now - app->frame_ms < APP_FRAME_MIN_MS || (input_pending() && now - app->frame_ms < APP_FRAME_DEFER_MS))) {
         app->redraw_owed = true;
     } else if (want) {
         app->redraw_owed = false;

@@ -94,7 +94,7 @@ TEST(sections_the_same_f_key_again_turns_the_pages_of_its_tab) {
     ev_tap(F(1)); CHECK_EQ(where(), SYNTH_GO_SOUND);
     CHECK_EQ(ui_app.ui.hdr_tab_on, 1); CHECK_EQ(ui_app.ui.hdr_pages, 2); CHECK_EQ(ui_app.ui.hdr_page, 0);
     ev_tap(F(1)); CHECK_EQ(where(), SYNTH_GO_PRESETS);
-    CHECK_EQ(ui_app.ui.hdr_tab_on, 1); CHECK_EQ(ui_app.ui.hdr_page, 1); CHECK_STR(ui_app.ui.hdr_tab[1], "PRE");
+    CHECK_EQ(ui_app.ui.hdr_tab_on, 1); CHECK_EQ(ui_app.ui.hdr_page, 1); CHECK_STR(ui_app.ui.hdr_tab[1], "VOX");
     ev_tap(F(1)); CHECK_EQ(where(), SYNTH_GO_SOUND);                           // round
     ev_tap(F(2)); CHECK_EQ(where(), SYNTH_GO_SEQ);
     ev_tap(F(2)); CHECK_EQ(where(), SYNTH_GO_SEQ_SETUP); CHECK_EQ(ui_app.ui.hdr_tab_on, 2); CHECK_STR(ui_app.ui.hdr_tab[2], "SSET");

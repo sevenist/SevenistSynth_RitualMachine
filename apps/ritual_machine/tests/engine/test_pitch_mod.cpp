@@ -78,3 +78,18 @@ TEST(the_qnt_option_sets_the_oscillators_semitone_snap) {
         { PitchApp on(wave, 0, 3.0f, true); CHECK(on.osc(type) != nullptr && on.osc(type)->param[ps] == 1); }
     }
 }
+
+// ADR-083: the VOICES tab's estimate, from the engine's own registry: more voices cost more, and a fit comes out of it.
+TEST(the_cpu_estimate_grows_with_the_voices) {
+    PitchApp a(1, 0, 0.0f, false);
+    audio_cpu_t two{}, eight{};
+    engine_synth_cpu_estimate(&a.rack, &a.params, &two);
+    CHECK(two.ok);
+    CHECK_EQ(static_cast<int>(two.voices), 2);
+    a.rack.cfg.voices = 8;
+    engine_synth_cpu_estimate(&a.rack, &a.params, &eight);
+    CHECK(eight.all_pct > two.all_pct);
+    CHECK(two.all_pct > 0 && two.all_pct < 100);
+    CHECK_EQ(static_cast<int>(eight.fit), static_cast<int>(two.fit));
+    std::printf("    estimate: 2 voices %d %%, 8 voices %d %%, fit %d, rough %d\n", two.all_pct, eight.all_pct, two.fit, two.rough);
+}

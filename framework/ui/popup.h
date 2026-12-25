@@ -9,8 +9,8 @@
 //          list longer than the screen scrolls around the focus. Its options are the caller's strings, or are asked from a label
 //          callback as they are drawn (no copy: a list of 69 names costs nothing); a label may be a heading, which the focus skips.
 //
-//   PIE    up to 8 options round a disc, one in each of the joystick's directions (0 = up, then clockwise; diagonals are the odd
-//          ones). Modal. popup_point highlights the option in a direction (an empty one: nothing), popup_move goes round the options;
+//   PIE    up to 8 options in rounded boxes round a ring, one in each of the joystick's directions (0 = up, then clockwise; diagonals are the odd
+//          ones); what is on the screen shows between the boxes. In the ring, a dot where the joystick is. Modal. popup_point highlights the option in a direction (an empty one: nothing), popup_move goes round the options;
 //          a push picks, Back closes. The choice callback gets the direction (-1: Back).
 //
 // A CHOOSE option may carry a mark: what follows a '\t' in its text is drawn at the row's right end ("Cutoff  1.2k\tx").
@@ -68,6 +68,8 @@ typedef struct {
     uint32_t    info_until;        // ... and when it goes
     popup_msg_t queue[POPUP_QUEUE];// modal popups, queue[0] is the one on screen
     int         count;
+    int8_t      stick_x, stick_y;  // PIE: where the joystick is (popup_stick)
+    int8_t fx;                                      // popup_fx
 } popup_t;
 
 void popup_init(popup_t *p);
@@ -87,9 +89,20 @@ bool popup_choose_labels(popup_t *p, const char *title, int count, int focus, po
 bool popup_pie(popup_t *p, const char *title, popup_label_fn label, int focus, popup_choice_fn choose, void *ctx);
 void popup_point(popup_t *p, int slot);            // the pie on screen: highlight the option in direction `slot`, if there is one
 bool popup_pie_open(const popup_t *p);             // the popup on screen is a pie
+void popup_stick(popup_t *p, int x, int y);        // where the joystick is, -100..100 an axis (right / down positive): the pie's dot
+void popup_point_near(popup_t *p, int x, int y);   // ... and the option nearest to where it points, highlighted
+// What the highlighted box shows besides the highlight (`fx`): PIE_FX_NONE; 1..100, a charge: that much of the box filled from the left
+// (the stick held on it, not yet picked).
+#define PIE_FX_NONE   0
+#define PIE_FX_PLAIN (-1)          // no box highlighted: the stick points, the charge alone says what it will pick
+void popup_fx(popup_t *p, int fx);
 
-// The pie by itself, for a screen with a menu of its own: the box `area` cleared and drawn, labels[slot] ("" none), `focus` highlighted.
-void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus);
+// The pie by itself, for a screen with a menu of its own: drawn over `area` (not cleared), labels[slot] ("" none), `focus` highlighted,
+// the dot at the joystick's (stick_x, stick_y) (popup_stick), `fx` on the highlighted box (popup_fx).
+void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus,
+              int stick_x, int stick_y, int fx);
+// The slot with an option nearest to the direction (x, y), right / down positive; -1 with no direction or no option. mask: bit per slot.
+int  pie_nearest(unsigned mask, int x, int y);
 // The next direction with an option from `from`, `dir` = +1 clockwise, -1 the other way; `from` when there is none. mask: bit per slot.
 int  pie_next(unsigned mask, int from, int dir);
 

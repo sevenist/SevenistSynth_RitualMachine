@@ -362,6 +362,8 @@ extern "C" void audio_set_clock(int bpm, int running)                      { eng
 extern "C" void audio_set_metronome(bool on)                                { engine_synth_set_metronome(on); }
 extern "C" bool audio_transport(int *bar, int *beat, int *frac)             { return engine_synth_transport(bar, beat, frac) != 0; }
 extern "C" void audio_note_on(int midi_note)                               { engine_synth_note_on(midi_note); }
+extern "C" void audio_cpu_estimate(const rack_t *r, const synth_params_t *p, audio_cpu_t *out) { engine_synth_cpu_estimate(r, p, out); }
+extern "C" void audio_cpu_live(audio_cpu_t *out) { engine_synth_cpu_live(out); }
 extern "C" void audio_note_off(int midi_note)                              { engine_synth_note_off(midi_note); }
 extern "C" void audio_pads_build(const pads_t *p, const rack_t *r)          { apply_speaker(r); audio_in_set(false, 0, 0); engine_synth_pads_build(p, r); }
 extern "C" void audio_pad_set(int pad, const pad_t *p)                      { engine_synth_pad_set(pad, p); }

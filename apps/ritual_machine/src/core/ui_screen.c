@@ -316,7 +316,7 @@ const screen_def_t *screen_for_tab(tab_t t) {
         case TAB_CURVES:  return &scr_curves_screen;
         case TAB_LEDS:    return &scr_leds_screen;
         case TAB_JOY:     return &scr_joy_screen;
-        case TAB_PRESET:  return &scr_preset_screen;
+        case TAB_PRESET:  return &scr_play_screen;       // (the VOICES tab: ADR-083)
         case TAB_MACHINE: return &scr_machine_screen;
         default:          return &scr_map_screen;          // RACK: the rack as a map
     }

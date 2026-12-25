@@ -246,7 +246,7 @@ static void seq_open_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, con
         }
         if (tools) snprintf(title, sizeof title, "TOOLS"); else snprintf(title, sizeof title, "%s %d", what[q->how.mode], cursor + 1);
         const int focus = label[ui->seq_item % PIE_SLOTS][0] ? ui->seq_item % PIE_SLOTS : 0;
-        pie_draw(g, st, area, title, (const char (*)[PIE_LABEL])label, focus);
+        pie_draw(g, st, area, title, (const char (*)[PIE_LABEL])label, focus, ui->pie_x, ui->pie_y, ui->pie_fx);
         return;
     }
     uint8_t item[SQM_COUNT];

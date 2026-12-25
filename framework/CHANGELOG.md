@@ -14,15 +14,23 @@ What changed in the library (`framework/`) and in the repo as a whole. Each app 
 - The Filter's ladder (`FLTA_LADDER`): at a cutoff above 13 kHz the feedback is capped under the loop's stability limit (it oscillated at fs / 2).
 - EQ3: the three sections move to a new setting over 10 ms (a step of the coefficients clicked).
 
-## 2026-12-23: the oscillators' Fine input and semitone snap
+## 2026-12-24: the voice limiter recovers; note stage fixes
+The limiter learns the load with no voice and per voice, and raises its cap by that, whether or not voices are playing; any new graph resets it.
+`Engine::load_permille()`. NoteFx: a change of `seq` releases everything, latch off drops the latched keys, the queue holds 128.
 
-- `Osc`, `OscX` and `MiOsc` get a modulation input **Fine** (`OSC_FINE`, `OSCX_FINE`, `MI_FINE`: a full cable = 1 semitone) and a parameter **pitch_snap**
-  (`OSC_PSNAP`...: the Pitch cable rounded to whole semitones). `pitch_mod_read` in builtin.h. Tests: `framework/tests/test_math_mods.cpp`.
+## 2026-12-24: darkening behind a pie
+`pie_draw` takes `fx` (charge-up of the highlighted box; `popup_fx` for a popup's pie).
+`gui_style_t.shade` (NULL by default): `pie_draw` calls it before drawing. Canvas: `canvas_remap` (indexed), `canvas_scale` (RGB565).
 
 ## 2026-12-23: see-through pies
 
 - **`ui/popup`:** a pie's options are rounded boxes drawn over the screen (the area is no longer cleared) round a ring with a dot at the joystick's
   position. `pie_draw` takes that position; `popup_stick`, `popup_point_near`, `pie_nearest`.
+
+## 2026-12-23: the oscillators' Fine input and semitone snap
+
+- `Osc`, `OscX` and `MiOsc` get a modulation input **Fine** (`OSC_FINE`, `OSCX_FINE`, `MI_FINE`: a full cable = 1 semitone) and a parameter **pitch_snap**
+  (`OSC_PSNAP`...: the Pitch cable rounded to whole semitones). `pitch_mod_read` in builtin.h. Tests: `framework/tests/test_math_mods.cpp`.
 
 ## 2026-12-23: the voice limiter
 

@@ -26,6 +26,9 @@ void audio_build_patch(const rack_t *rack, const synth_params_t *params);
 
 // Applies the full sound definition (oscillator, envelopes, filter) to the synth.
 void audio_set_params(const rack_t *rack, const synth_params_t *params);
+// The VOICES tab: what the sound would cost with every voice sounding (builds its graph: not for every frame), and what it takes now.
+void audio_cpu_estimate(const rack_t *rack, const synth_params_t *params, audio_cpu_t *out);   // ok, rough, voices, fit, all_pct
+void audio_cpu_live(audio_cpu_t *out);                                                         // now_pct, cap
 // The backtrack (ADR-067): the song's captured sample (catalog index, -1 = none), its loop in 1/96 beats and its tempo; on: heard.
 // The synth plays it on its clock, where a Sampler with Play = Song sits, else straight to OUT. It takes effect at the next
 // audio_set_params / audio_build.

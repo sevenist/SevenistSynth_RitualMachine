@@ -2,6 +2,7 @@
 // eight directions, its push picks, or the push held: tilt, let go.
 #include "ui_test.h"
 #include "core/ui_internal.h"
+#include "core/ui_screen.h"
 #include "core/ui_settings.h"
 #include "core/nav_graph.h"
 #include "control/gesture.h"
@@ -199,6 +200,17 @@ TEST(pie_a_modules_menu_is_pointed_at) {
     CHECK_EQ(ui_app.ui.map_slot, 0);                                      // opened again: at the top
     flick(0, 1);
     const int count = ui_app.rack.count;
+    ev_tap(CTL_JOY_SW);                                                   // Delete asks first, No focused
+    CHECK(popup_modal(&ui_app.popup));
+    ev_tap(CTL_JOY_SW);                                                   // No: still there, the pie too
+    CHECK_EQ(ui_app.rack.count, count);
+    CHECK(pie_up());
+    stick(0, 1, 100);                                                     // all the way down asks too
+    ev_idle(100);
+    stick(0, 0, 0);
+    CHECK(popup_modal(&ui_app.popup));
+    CHECK_EQ(ui_app.rack.count, count);
+    ev_tap(CTL_JOY_LEFT);                                                 // Yes
     ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.rack.count, count - 1);
     CHECK(!ui_app.ui.rack_menu);
@@ -216,14 +228,27 @@ TEST(pie_a_modules_menu_takes_the_push_held_and_let_go) {
     CHECK_EQ(ui_app.ui.map_at, fl + 1);                                   // its page
 }
 
-TEST(pie_insert_takes_a_type_first_and_back_returns_to_the_pie) {
+TEST(pie_insert_takes_a_category_then_a_module_from_a_list) {
     ui_fresh();
     on_node(slot_of(MOD_FILTER));
     ev_tap(CTL_JOY_SW);
     flick(1, -1);                                                         // up-right: Insert
     ev_tap(CTL_JOY_SW);
     CHECK(ui_app.ui.rack_menu);
-    CHECK(!pie_up());                                                     // its type's row
+    CHECK(pie_up());                                                      // the categories
+    flick(-1, 0);                                                         // left: Space
+    CHECK_EQ(ui_app.ui.map_cat, 6);
+    ev_tap(CTL_JOY_SW);
+    CHECK(!pie_up());                                                     // the list
+    CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
+    flick(0, 1);                                                          // the stick walks it
+    CHECK_EQ(ui_app.ui.rack_type, MOD_REVERB);
+    ev_turn(CTL_ENC_B, -1);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
+    ev_turn(CTL_ENC_B, -1);                                               // (round its ends)
+    CHECK_EQ(ui_app.ui.rack_type, MOD_HADAMARD);
+    ev_tap(BACK);
+    CHECK(pie_up());                                                      // the categories again, then the node's pie
     ev_tap(BACK);
     CHECK(pie_up());
     ev_tap(BACK);
@@ -231,8 +256,50 @@ TEST(pie_insert_takes_a_type_first_and_back_returns_to_the_pie) {
     ev_tap(CTL_JOY_SW);
     flick(1, -1);
     ev_tap(CTL_JOY_SW);
+    stick(1, -1, 100);                                                    // all the way: Filter, and nothing more while held
+    ev_idle(200);
+    CHECK_EQ(ui_app.ui.map_cat, 1);
+    CHECK(!pie_up());
+    stick(0, 0, 0);
     const int count = ui_app.rack.count;
-    ev_tap(CTL_JOY_SW);                                                   // adds it
+    ev_tap(CTL_JOY_SW);                                                   // takes it: on the map, to be placed
+    CHECK_EQ(ui_app.rack.count, count + 1);
+}
+
+TEST(pie_the_module_list_goes_up_and_down_with_every_control) {
+    ui_fresh();
+    on_node(slot_of(MOD_FILTER));
+    ev_tap(CTL_JOY_SW);
+    flick(1, -1);                                                         // Insert
+    ev_tap(CTL_JOY_SW);
+    flick(-1, 0);                                                         // Space
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
+    flick(0, 1); flick(0, 1);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_HADAMARD);
+    flick(0, -1);                                                         // the stick up
+    CHECK_EQ(ui_app.ui.rack_type, MOD_REVERB);
+    ev_tap(CTL_JOY_UP);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
+    ev_tap(CTL_JOY_DOWN);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_REVERB);
+    stick(0, -1, 100);                                                    // all the way up: up, nothing picked
+    ev_idle(200);
+    CHECK(scr_map_list_open(&ui_app.ui));
+    stick(0, 0, 0);
+}
+
+TEST(pie_add_mod_has_its_own_categories) {
+    ui_fresh();
+    on_node(slot_of(MOD_FILTER));
+    ev_tap(CTL_JOY_SW);
+    flick(-1, -1);                                                        // up-left: Add mod
+    ev_tap(CTL_JOY_SW);
+    flick(0, -1);                                                         // Generate
+    ev_tap(CTL_JOY_SW);
+    CHECK_EQ(ui_app.ui.mod_type, MOD_LFO);
+    const int count = ui_app.rack.count;
+    ev_tap(CTL_JOY_SW);
     CHECK_EQ(ui_app.rack.count, count + 1);
 }
 
@@ -302,3 +369,92 @@ TEST(pie_para_is_in_a_modules_pie_and_a_push_steps_off_legato_retrig) {
 }
 
 /* ---- all the way out picks ---- */
+
+TEST(pie_all_the_way_out_picks_without_a_push) {
+    walk_on_the_picture();
+    seq_t *q = &ui_app.seq;
+    ev_tap(CTL_JOY_SW);
+    stick(1, 1, 100);                                                     // down-right: Clear
+    ev_idle(100);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_WALK);
+    CHECK(seq_step_is_rest(&q->step[0]));
+    stick(0, 0, 0);
+}
+
+TEST(pie_the_held_box_charges_until_the_pick) {
+    walk_on_the_picture();
+    ev_tap(CTL_JOY_SW);
+    stick(1, 1, 100);                                                     // down-right: Clear
+    ev_idle(1);
+    int was = ui_app.ui.pie_fx;
+    CHECK(was > 0);
+    for (int i = 0; i < 200 && ui_app.ui.seq_open == SEQ_MENU; i++) {
+        CHECK(ui_app.ui.pie_fx >= was);
+        was = ui_app.ui.pie_fx;
+        ev_idle(1);
+    }
+    CHECK(was > 90);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_WALK);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_NONE);
+    stick(0, 0, 0);
+}
+
+TEST(pie_the_stick_highlights_nothing_only_the_charge_shows) {
+    walk_on_the_picture();
+    ev_tap(CTL_JOY_SW);
+    ev_idle(1);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_NONE);                              // (opened: what a push would pick)
+    stick(1, 1, 50);                                                      // pointing, not all the way
+    ev_idle(1);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_PLAIN);
+    stick(0, 0, 0);
+    ev_idle(1);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_PLAIN);
+    ev_turn(CTL_ENC_B, 1);                                                // the encoder: its highlight shows
+    ev_idle(1);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_NONE);
+}
+
+TEST(pie_letting_go_before_the_charge_is_full_picks_nothing) {
+    walk_on_the_picture();
+    ev_tap(CTL_JOY_SW);
+    stick(1, 1, 100);
+    ev_idle(3);
+    CHECK(ui_app.ui.pie_fx > 0);
+    stick(0, 0, 0);
+    ev_idle(100);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);
+    CHECK_EQ(ui_app.ui.pie_fx, PIE_FX_PLAIN);
+}
+
+TEST(pie_one_axis_arriving_first_does_not_pick_beside_the_diagonal) {
+    walk_on_the_picture();
+    ev_tap(CTL_JOY_SW);
+    ev_knob(CTL_JOY_X, INPUT_VALUE_MAX);                                  // X is read before Y: "right" for a moment
+    ev_knob(CTL_JOY_Y, INPUT_VALUE_MAX);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_MENU);                               // (not there long enough yet)
+    CHECK_EQ(ui_app.ui.seq_item, 3);
+    ev_idle(100);
+    CHECK_EQ(ui_app.ui.seq_open, SEQ_WALK);
+    stick(0, 0, 0);
+}
+
+TEST(pie_the_next_pie_waits_for_the_stick_to_come_back) {
+    ui_fresh();
+    ev_press(SHIFT); ev_tap(MENU); ev_release(SHIFT);
+    stick(-1, 1, 100);                                                    // down-left: More
+    ev_idle(100);
+    CHECK(popup_pie_open(&ui_app.popup));
+    CHECK_STR(ui_app.popup.queue[0].title, "MAP: MORE");
+    stick(-1, 0, 100);                                                    // still out: it points, it picks nothing
+    ev_idle(100);
+    CHECK_STR(ui_app.popup.queue[0].title, "MAP: MORE");
+    stick(0, 0, 0);
+}
+
+TEST(pie_an_empty_direction_highlights_the_nearest_option) {
+    CHECK_EQ(pie_nearest(1u << 0 | 1u << 4, 30, -90), 0);
+    CHECK_EQ(pie_nearest(1u << 0 | 1u << 4, 90, 30), 4);
+    CHECK_EQ(pie_nearest(0, 1, 1), -1);
+    CHECK_EQ(pie_nearest(0xFF, 0, 0), -1);
+}

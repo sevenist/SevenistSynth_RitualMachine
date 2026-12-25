@@ -233,7 +233,7 @@ void dev_screen() {
     const DevDump dump;
     Serial.printf("[SCREEN] begin %d %d\n", w, h);
     int len = snprintf(line, sizeof line, "[SCREEN] pal");
-    for (int i = 0; i < UC_COUNT && len < static_cast<int>(sizeof line) - 6; i++) len += snprintf(line + len, sizeof line - len, " %04x", ui_palette()[i]);
+    for (int i = 0; i < UI_PALETTE_N && len < static_cast<int>(sizeof line) - 6; i++) len += snprintf(line + len, sizeof line - len, " %04x", ui_palette()[i]);
     Serial.println(line);
     for (int y = 0; y < h; y++) {
         len = snprintf(line, sizeof line, "[SCREEN] %d ", y);

@@ -2131,14 +2131,35 @@ no PORTS tab: their route levels are under Cables only.
 **Decision.** Each entry is a rounded box drawn over the screen (nothing is cleared). A ring in the middle shows the stick's position. The
 entry nearest the stick's direction is highlighted; the stick all the way out picks it. Replaces ADR-071's "tilt to highlight, push to
 pick" (the push still works) and its "the pie covers the screen under the header".
+The screen behind is darkened (the user, 2026-12-24): `gui_style_t.shade`, called by `pie_draw`. With the palette canvas this is a remap of each
+pixel to a darkened twin of its colour (the palette holds the theme's colours twice); in one colour it is a checkerboard.
 
 **Chosen by me, to confirm:**
-- "All the way" is 420 of 512 from the centre (`JOY_PICK`), held 50 ms (`JOY_PICK_MS`): the two axes arrive one at a time, so a diagonal
+- "All the way" is 420 of 512 from the centre (`JOY_PICK`), held 350 ms (`JOY_PICK_MS`; 50 at first, then 200, raised by the user 2026-12-24): the two axes arrive one at a time, so a diagonal
   would otherwise pick the entry beside it.
 - After a pick (or with the stick already out when the pie opens) nothing more is picked until the stick is back in the middle.
-- Lists (SETUP > Machine > Menus: List) are unchanged.
+- Lists (SETUP > Machine > Menus: List) pick as before.
+- Feedback (the user, 2026-12-24): the box charges up while the stick is held. A blink after the pick was tried and removed.
+- The stick highlights no entry (the user, 2026-12-24: the charge already says what is selected). The highlight shows when a pie opens, on the
+  encoder, and while the push that opened the pie is held (letting it go picks what is pointed at).
 
-**Consequences.** A hard flick picks at once, Delete and Clear included. Not tried on the board's joystick: `JOY_PICK` may need tuning.
+**Delete asks first** (the user, 2026-12-23): a module's Delete, a Strings voice's Remove, a Tree's Delete node, from a pie or a list, No
+focused. Clear and Remove note do not ask (Undo brings them back).
+
+**Consequences.** A hard flick picks at once, Clear included. Not tried on the board's joystick: `JOY_PICK` may need tuning.
+
+### ADR-080: Insert and Add mod choose a category, then a module (user choices of 2026-12-23; built)
+
+**Context.** Turning left and right through every module type is slow.
+
+**Decision.** With the menus as pies, Insert and Add mod open a pie of categories, then the category's modules as a scrolling list.
+Back goes one step back. With Menus on List, the type is still turned on the row.
+
+**Chosen by me, to confirm.** Insert: Source (OC, SM), Filter (FL, RS, EQ), Drive (SA, RG, CB), Level (GN, MX, CP, LM), Mod FX (TR, PH,
+FG, CH, ES), Glitch (SP, GL), Space (DL, RV, HD). Add mod: Generate (LF, EN, EG, MS, RN), Follow (VL, NF, EF), Math (SL, MA, FU, RA). A
+category keeps its direction; one with nothing that fits the node is left blank.
+
+**Consequences.** A new module type has to be named in `k_cats`; until then it is under Other.
 
 ### ADR-072: Pads play chromatically, and a pattern's hit keeps its pitch (user choices of 2026-12-20; built)
 
@@ -2444,3 +2465,18 @@ plays, would leave the cable routing to guess and a patch full of leftovers.
 D 220 ms, S 0) -> the amp (Gain + Env: A 1, D 300, S 0.8, R 60 ms); Voices 1, Legato on, Glide 50 ms. No effects: it is the starting point. **Chosen by me, to
 hear:** the ladder rather than LP24 (a 303's resonance), and the numbers. `rack_init_startup` stays what the device starts with and what the load tests use
 (four engines, delay, reverb); only the new-sound path changed (Init, the first time an engine is chosen).
+
+### ADR-083: a VOICES page in the PRESETS page's place; the limiter gives voices back (user request of 2026-12-24; host-tested, not flashed)
+
+**Context.** Voices "did not close": after heavy playing, full chords needed the voice count changed. No CPU figure anywhere. The presets are on SOUND
+already, so a page of their own was a repeat.
+
+**Decision.** The tab is VOICES (voices, mono, play mode, processor). The estimate is `rack_cost` (measured costs, every voice sounding) at 88 % of the
+budget, the limiter's threshold; the live figure is the limiter's own measurement. The limiter learns the load without voices and per voice and raises
+its cap from those (it used to need the cap's voices held for a second, with no plan change that kept the voice count resetting it).
+
+**Chosen by me, to confirm.** The cap climbs one voice per 200 buffers (0.3 s) while the prediction is under 82 %. The header's second page of SOUND reads
+VOX. The code keeps the old identifiers (`TAB_PRESET`, `SYNTH_GO_PRESETS`, the key files' `presets`), so saved F keys still work.
+
+**Not checked.** On the board: the limiter's new recovery, the estimate against the measured load, the frame rate under a turning knob. The cost table
+has no rows for Slew, Math, Func, Range (marked `~`).

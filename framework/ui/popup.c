@@ -122,61 +122,127 @@ void popup_point(popup_t *p, int slot) {
 
 bool popup_pie_open(const popup_t *p) { return p->count > 0 && p->queue[0].kind == POPUP_PIE; }
 
-void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus) {
-    u8g2_SetDrawColor(g, 0);
-    u8g2_DrawBox(g, area.x, area.y, area.w, area.h);
-    u8g2_SetDrawColor(g, 1);
-    gui_ink(g, st, GUI_INK_ACCENT);
-    u8g2_DrawFrame(g, area.x, area.y, area.w, area.h);
-    const int text_h = gui_text_h(g);
-    const int bar_h = title && title[0] && area.h >= 6 * text_h + 8 ? text_h + 2 : 0;   // (a low box: the five rows come first)
-    if (bar_h) {
-        const gui_rect_t bar = gui_rect(area.x, area.y, area.w, bar_h);
-        u8g2_DrawBox(g, bar.x, bar.y, bar.w, bar.h);
-        u8g2_SetDrawColor(g, 0);
-        gui_draw_text_centered(g, bar, title);
-        u8g2_SetDrawColor(g, 1);
+// The eight directions, ten long.
+static const int8_t k_ux[PIE_SLOTS] = {0, 7, 10, 7, 0, -7, -10, -7}, k_uy[PIE_SLOTS] = {-10, -7, 0, 7, 10, 7, 0, -7};
+
+int pie_nearest(unsigned mask, int x, int y) {
+    int best = -1, most = 0;
+    if (!x && !y) return -1;
+    for (int i = 0; i < PIE_SLOTS; i++) {
+        if (!(mask >> i & 1u)) continue;
+        const int d = x * k_ux[i] + y * k_uy[i];
+        if (best < 0 || d > most) { best = i; most = d; }
     }
-    gui_ink(g, st, GUI_INK_DIM);
-    // five rows: up; up-left and up-right; left, the disc, right; down-left and down-right; down
-    const int tile_h = text_h + 2, top = area.y + bar_h + 1, room = area.y + area.h - 1 - top;
+    return best;
+}
+
+void popup_stick(popup_t *p, int x, int y) { p->stick_x = (int8_t)x; p->stick_y = (int8_t)y; }
+
+void popup_fx(popup_t *p, int fx) { p->fx = (int8_t)fx; }
+
+void popup_point_near(popup_t *p, int x, int y) {
+    if (!popup_pie_open(p)) return;
+    const int slot = pie_nearest(pie_mask(&p->queue[0]), x, y);
+    if (slot >= 0) p->queue[0].focus = (uint8_t)slot;
+}
+
+// A rounded box: its inside the background, or filled with the ink; a border in the ink.
+static void pie_box(u8g2_t *g, int x, int y, int w, int h, int r, bool filled) {
+    u8g2_SetDrawColor(g, filled ? 1 : 0);
+    u8g2_DrawRBox(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)w, (u8g2_uint_t)h, (u8g2_uint_t)r);
+    u8g2_SetDrawColor(g, 1);
+    u8g2_DrawRFrame(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)w, (u8g2_uint_t)h, (u8g2_uint_t)r);
+}
+
+void pie_draw(u8g2_t *g, const gui_style_t *st, gui_rect_t area, const char *title, const char labels[PIE_SLOTS][PIE_LABEL], int focus,
+              int stick_x, int stick_y, int fx) {
+    if (fx == PIE_FX_PLAIN) focus = -1;
+    if (st && st->shade) st->shade(g);                           // the screen behind, darker: the whole of it, not only `area`
+    const int text_h = gui_text_h(g);
+    int tile_h = (area.h - 4) / 6;                               // the boxes: roomy, less on a low screen
+    if (tile_h > text_h + 8) tile_h = text_h + 8;
+    if (tile_h < text_h + 2) tile_h = text_h + 2;
+    const int bar_h = title && title[0] && area.h >= 5 * tile_h + text_h + 8 ? tile_h + 1 : 0;   // (a low box: the five rows come first)
+    // five rows: up; up-left and up-right; left, the ring, right; down-left and down-right; down
+    const int top = area.y + bar_h + 1, room = area.y + area.h - 1 - top;
     int pitch = (room - tile_h) / 4;
     if (pitch > 3 * text_h) pitch = 3 * text_h;                  // (a tall screen: still round)
     const int cx = area.x + area.w / 2, cy = top + room / 2;
     static const int8_t row[PIE_SLOTS] = {-2, -1, 0, 1, 2, 1, 0, -1};
     static const int8_t side[PIE_SLOTS] = {0, 1, 2, 1, 0, -1, -2, -1};
-    static const int8_t ux[PIE_SLOTS] = {0, 7, 10, 7, 0, -7, -10, -7}, uy[PIE_SLOTS] = {-10, -7, 0, 7, 10, 7, 0, -7};
-    int r = pitch - 1;
-    if (r > 14) r = 14;
-    if (r < 4) r = 4;
-    u8g2_DrawCircle(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy, (u8g2_uint_t)r, U8G2_DRAW_ALL);
-    gui_ink(g, st, GUI_INK_ACCENT);
-    if (focus >= 0 && focus < PIE_SLOTS) {                       // the wedge towards the highlighted option
-        const int a = (focus + PIE_SLOTS - 1) % PIE_SLOTS, b = (focus + 1) % PIE_SLOTS;
-        const int mx0 = cx + (ux[a] + ux[focus]) * r / 20, my0 = cy + (uy[a] + uy[focus]) * r / 20;
-        const int mx1 = cx + (ux[b] + ux[focus]) * r / 20, my1 = cy + (uy[b] + uy[focus]) * r / 20;
-        const int ex = cx + ux[focus] * r / 10, ey = cy + uy[focus] * r / 10;
-        u8g2_DrawTriangle(g, cx, cy, mx0, my0, ex, ey);
-        u8g2_DrawTriangle(g, cx, cy, ex, ey, mx1, my1);
-    }
+    int box_x[PIE_SLOTS] = {0}, box_w[PIE_SLOTS] = {0};
     for (int i = 0; i < PIE_SLOTS; i++) {
         if (!labels[i][0]) continue;
-        const int tw = gui_text_w(g, labels[i]) + 4, y = cy + row[i] * pitch - tile_h / 2;
+        const int need = gui_text_w(g, labels[i]);
+        int tw = need + 14;
+        // (no wider than its half: the left and right ones also leave the ring its room in the middle)
+        const int most = side[i] == 2 || side[i] == -2 ? area.w / 2 - 12 : side[i] ? area.w / 2 - 1 : area.w - 2;
+        if (tw > most) tw = most > need + 6 ? most : need + 6;
         int x;
-        if (side[i] == 2) x = area.x + area.w - 2 - tw;
-        else if (side[i] == -2) x = area.x + 2;
-        else x = cx + side[i] * (area.w / 4 + 2) - tw / 2;
-        if (x + tw > area.x + area.w - 2) x = area.x + area.w - 2 - tw;
-        if (x < area.x + 2) x = area.x + 2;
-        gui_ink(g, st, i == focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
-        if (i == focus) { u8g2_DrawBox(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)tw, (u8g2_uint_t)tile_h); u8g2_SetDrawColor(g, 0); }
-        u8g2_DrawStr(g, (u8g2_uint_t)(x + 2), (u8g2_uint_t)(y + 1 + u8g2_GetAscent(g)), labels[i]);
+        if (side[i] == 2) x = area.x + area.w - 1 - tw;
+        else if (side[i] == -2) x = area.x + 1;
+        else x = cx + side[i] * (area.w / 4 + 1) - tw / 2;
+        if (side[i] == 1 && x < cx + 1) x = cx + 1;              // (the two of a row stay apart)
+        if (side[i] == -1 && x + tw > cx - 1) x = cx - 1 - tw;
+        if (x + tw > area.x + area.w - 1) x = area.x + area.w - 1 - tw;
+        if (x < area.x + 1) x = area.x + 1;
+        box_x[i] = x;
+        box_w[i] = tw;
+    }
+    int r = pitch - 1;                                           // the ring: the stick's room, between the left and right boxes
+    if (r > 14) r = 14;
+    if (box_w[2] && r > box_x[2] - cx - 2) r = box_x[2] - cx - 2;
+    if (box_w[6] && r > cx - (box_x[6] + box_w[6]) - 2) r = cx - (box_x[6] + box_w[6]) - 2;
+    if (r < 6) r = 6;
+    if (bar_h) {
+        const int tw = gui_text_w(g, title) + 14;
+        const gui_rect_t bar = gui_rect(cx - tw / 2, area.y, tw, tile_h);
+        gui_ink(g, st, GUI_INK_DIM);
+        pie_box(g, bar.x, bar.y, bar.w, bar.h, 4, false);
+        gui_ink(g, st, GUI_INK_ACCENT);
+        gui_draw_text_centered(g, bar, title);
+    }
+    u8g2_SetDrawColor(g, 0);
+    u8g2_DrawDisc(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy, (u8g2_uint_t)r, U8G2_DRAW_ALL);
+    u8g2_SetDrawColor(g, 1);
+    gui_ink(g, st, GUI_INK_DIM);
+    u8g2_DrawCircle(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy, (u8g2_uint_t)r, U8G2_DRAW_ALL);
+    u8g2_DrawPixel(g, (u8g2_uint_t)cx, (u8g2_uint_t)cy);
+    {   // the joystick where it is: the ring is its full throw
+        int x = stick_x, y = stick_y;
+        while (x * x + y * y > 100 * 100) { x = x * 7 / 8; y = y * 7 / 8; }      // (a corner: kept in the ring)
+        gui_ink(g, st, GUI_INK_ACCENT);
+        u8g2_DrawDisc(g, (u8g2_uint_t)(cx + x * (r - 2) / 100), (u8g2_uint_t)(cy + y * (r - 2) / 100), 2, U8G2_DRAW_ALL);
+    }
+    for (int i = 0; i < PIE_SLOTS; i++) {
+        if (!box_w[i]) continue;
+        const int x = box_x[i], y = cy + row[i] * pitch - tile_h / 2;
+        if (i == focus) {                                        // (a black edge round the filled box: it stands off what is under it)
+            u8g2_SetDrawColor(g, 0);
+            u8g2_DrawRBox(g, (u8g2_uint_t)(x - 1), (u8g2_uint_t)(y - 1), (u8g2_uint_t)(box_w[i] + 2), (u8g2_uint_t)(tile_h + 2), 5);
+            u8g2_SetDrawColor(g, 1);
+        }
+        const bool lit = i == focus && fx == PIE_FX_NONE;        // (a charge starts from the unlit box)
+        const int tx = x + (box_w[i] - gui_text_w(g, labels[i])) / 2, ty = y + (tile_h - text_h + 1) / 2 + u8g2_GetAscent(g);   // (centred)
+        gui_ink(g, st, i == focus ? GUI_INK_ACCENT : GUI_INK_DIM);
+        pie_box(g, x, y, box_w[i], tile_h, 4, lit);
+        if (lit) u8g2_SetDrawColor(g, 0);
+        else gui_ink(g, st, i == focus ? GUI_INK_ACCENT : GUI_INK_TEXT);
+        u8g2_DrawStr(g, (u8g2_uint_t)tx, (u8g2_uint_t)ty, labels[i]);
+        if (i == focus && fx > 0) {                              // the charge: the lit box, as far as it has come
+            u8g2_SetClipWindow(g, (u8g2_uint_t)x, (u8g2_uint_t)y, (u8g2_uint_t)(x + box_w[i] * (fx > 100 ? 100 : fx) / 100), (u8g2_uint_t)(y + tile_h));
+            gui_ink(g, st, GUI_INK_ACCENT);
+            pie_box(g, x, y, box_w[i], tile_h, 4, true);
+            u8g2_SetDrawColor(g, 0);
+            u8g2_DrawStr(g, (u8g2_uint_t)tx, (u8g2_uint_t)ty, labels[i]);
+            u8g2_SetMaxClipWindow(g);
+        }
         u8g2_SetDrawColor(g, 1);
     }
     gui_ink(g, st, GUI_INK_TEXT);
 }
 
-static void draw_pie(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) {
+static void draw_pie(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st, int stick_x, int stick_y, int fx) {
     const gui_rect_t scr = gui_screen(g);
     char labels[PIE_SLOTS][PIE_LABEL];
     for (int i = 0; i < PIE_SLOTS; i++) {
@@ -185,7 +251,7 @@ static void draw_pie(const popup_msg_t *m, u8g2_t *g, const gui_style_t *st) {
         snprintf(labels[i], PIE_LABEL, "%.*s", PIE_LABEL - 1, t);
     }
     const int h = scr.h - 4 > 128 ? 128 : scr.h - 2;
-    pie_draw(g, st, gui_center_box(scr, scr.w - 2, h), m->title, (const char (*)[PIE_LABEL])labels, m->focus);
+    pie_draw(g, st, gui_center_box(scr, scr.w - 2, h), m->title, (const char (*)[PIE_LABEL])labels, m->focus, stick_x, stick_y, fx);
 }
 
 bool popup_modal(const popup_t *p) { return p->count > 0; }
@@ -323,7 +389,7 @@ void popup_draw(const popup_t *p, u8g2_t *g, const gui_style_t *st) {
     if (!m) return;
     gui_begin(g, st);
     if (m->kind == POPUP_CHOOSE) { draw_choose(m, g, st); return; }
-    if (m->kind == POPUP_PIE) { draw_pie(m, g, st); return; }
+    if (m->kind == POPUP_PIE) { draw_pie(m, g, st, p->stick_x, p->stick_y, p->fx); return; }
     const gui_rect_t scr = gui_screen(g);
     const int row_h = gui_row_h(g, st);
     const int line_h = gui_text_h(g) + 1;

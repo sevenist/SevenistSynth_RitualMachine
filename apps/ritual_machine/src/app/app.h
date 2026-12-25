@@ -40,6 +40,11 @@ typedef struct {
     bool         pie_pointed;           // ... it has, since the push that opened the pie
     int16_t      pie_push;              // ... that push while it is down (0: none): let go after pointing, it picks
     int32_t      pie_far;               // ... how far out it was for the highlight (squared): on its way back it changes nothing
+    bool         pie_spent;             // ... it has picked (or was already out): nothing more until it is back in the middle
+    uint8_t      pie_full_oct;          // ... it is all the way out, towards this direction
+    uint32_t     pie_full_ms;           // ... since then (0: it is not): JOY_PICK_MS later it picks
+    bool         pie_plain;             // ... it pointed last (no key or encoder since): the pie highlights nothing
+    bool         joy_out;               // ... it was out of the middle at its last move
     gst_press_t  reset;                 // the reset key pressed in the first seconds, held KEYMAP_RESET_HOLD_MS: back to Default 1
     uint8_t      pad_held[CTL_COUNT];   // pad + 1 a key pushed (0 = none), so its release reaches the same pad after a bank change
     uint8_t      pad_note[CTL_COUNT];   // chromatic mode: the note a key holds, semitones + CHROMA_BIAS (0 = it holds the pad itself)
@@ -256,6 +261,7 @@ void app_init(app_t *app, u8g2_t *display);
 // app_step reports once (display_boot_end): the card was read and the pads' files are in the catalog, or no card showed up within
 // START_CARD_WAIT_MS of app_init; after START_MAX_MS whatever is still going on.
 #define APP_FRAME_MIN_MS 40             // the shortest time between two frames (25 a second while something keeps changing)
+#define APP_FRAME_DEFER_MS 60           // ... and the longest a redraw waits for the input queue to empty
 #define BOOT_FRAME_MS 50
 #define START_CARD_WAIT_MS 1500
 #define START_MAX_MS 8000

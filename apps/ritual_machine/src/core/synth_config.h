@@ -99,6 +99,17 @@ void synth_config_init(synth_config_t *c);
 void synth_config_play_init(play_cfg_t *p);
 // The mode makes notes of its own on the machine's clock (Arp, Delay): MIDI OUT then carries those, not the keys.
 static inline bool synth_config_play_makes_notes(const synth_config_t *c) { return c->play.mode == PLAY_ARP || c->play.mode == PLAY_DELAY; }
+// What the sound costs the audio core, for the VOICES tab (audio.h: audio_cpu_estimate / audio_cpu_live).
+typedef struct {
+    bool     ok;          // the estimate could be made
+    bool     rough;       // a module of the sound has no measured cost of its own
+    uint8_t  voices;      // the sound's voices
+    uint8_t  fit;         // the most that stay under the limiter's threshold
+    uint16_t all_pct;     // the estimate with every voice sounding, % of the core's time
+    uint16_t now_pct;     // measured now (0: not known: no board)
+    uint8_t  cap;         // the voice limiter's cap now (0: not known)
+} audio_cpu_t;
+
 const char *synth_config_play_hint(const synth_config_t *c, cfg_param_id_t id);   // a line about the row, for the info box
 // The machine's settings (volume, output, speaker, knob mode, LEDs, limiter) copied into c: a sound replaced as a whole keeps them.
 void synth_config_keep_machine(synth_config_t *c, const synth_config_t *from);

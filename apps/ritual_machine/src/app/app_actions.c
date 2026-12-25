@@ -24,6 +24,23 @@ static void ui_messages(app_t *app) {
     }
 }
 
+// A Delete picked (ui->del_ask): asked (No focused); Yes picks it again, the menu being as it was under the question.
+static void on_delete(void *ctx, bool yes) {
+    app_t *app = ctx;
+    if (!yes) return;
+    app->ui.del_ok = true;
+    app_ui_event(app, UI_LATCH);
+    app->ui.del_ok = false;
+}
+static void delete_asked(app_t *app) {
+    if (!app->ui.del_ask[0]) return;
+    char t[40];
+    snprintf(t, sizeof t, "Delete %s?", app->ui.del_ask);
+    app->ui.del_ask[0] = 0;
+    popup_ask(&app->popup, "DELETE", t, false, on_delete, app);
+    app->dirty = true;
+}
+
 // Gives the UI one event; pushes the sound to the audio side when a value changed.
 void app_ui_event(app_t *app, ui_event_t ev) {
     if (app->ui.br_open) {                                                                                   // the sample browser is on top
@@ -35,13 +52,14 @@ void app_ui_event(app_t *app, ui_event_t ev) {
     }
     if (app->ui.qp_open && ev != UI_PLAY) { app_qpage_event(app, ev); return; }                              // a quick page is on top
     if (app->ui.smp_ed && ev != UI_PLAY) { app_smp_edit_event(app, ev); return; }                            // ... a Sampler's EDIT page
-    if (in_pads(app)) { app_pads_event(app, ev); return; }
+    if (in_pads(app)) { app_pads_event(app, ev); delete_asked(app); return; }
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
     if (app->ui.smp_edit_req) { const int id = app->ui.smp_edit_req - 1; app->ui.smp_edit_req = 0; app_smp_edit_open(app, id); }   // ... its Edit
     if (app->ui.storage_req) { app->ui.storage_req = false; app_storage_ask(app); }                            // the MACHINE tab's Storage
     if (app->ui.import_req) { app->ui.import_req = false; app_import_key(app); }                               // ... its Import
     if (app->ui.reset_id) { const uint8_t id = app->ui.reset_id; app->ui.reset_id = 0; app_module_reset_ask(app, id); }   // a cog's Reset
+    delete_asked(app);
     ui_messages(app);
     app->dirty = true;
     app_catch_stale = true;

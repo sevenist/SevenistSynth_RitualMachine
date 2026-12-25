@@ -140,6 +140,8 @@ static void seq_menu_run(synth_ui_t *ui, seq_t *seq, rack_t *rack, int item) {
             break;
         }
         case SQM_DEL_NODE: {
+            if (!ui->del_ok) { snprintf(ui->del_ask, sizeof ui->del_ask, "this node"); ui->seq_open = SEQ_MENU; break; }   // (asked first: the app)
+            ui->del_ok = false;
             const int k = seq_tree_remove(seq, ui->cursor);
             if (k < 0) { snprintf(ui->seq_msg, sizeof ui->seq_msg, "The first node stays"); break; }
             ui->cursor = k; ui->seq_touch++;
@@ -213,6 +215,10 @@ static void seq_nav(synth_ui_t *ui, seq_t *seq, ui_event_t e) {
 
 // The rack's map is what is on screen, with a node's pie up.
 static bool map_pie_up(const synth_ui_t *ui, const rack_t *rack) { return ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && scr_map_pie_open(ui); }
+// ... or anything of a node's menu that takes its own events: its pie, the list of modules.
+static bool map_menu_over(const synth_ui_t *ui, const rack_t *rack) {
+    return map_pie_up(ui, rack) || (ui->in_rack && tab_kind(rack, ui->menu_tab) == TAB_RACK && scr_map_list_open(ui));
+}
 
 bool synth_ui_pie_open(const synth_ui_t *ui, const rack_t *rack) {
     if (map_pie_up(ui, rack)) return true;
@@ -232,7 +238,11 @@ static void seq_pie_event(synth_ui_t *ui, seq_t *seq, rack_t *rack, ui_event_t e
                       : e == UI_NAV_UP ? 0 : e == UI_NAV_RIGHT ? 2 : e == UI_NAV_DOWN ? 4 : e == UI_NAV_LEFT ? 6 : -1;
     const int turn = e == UI_DOWN || e == UI_RIGHT || e == UI_VALUE_INC ? 1 : e == UI_UP || e == UI_LEFT || e == UI_VALUE_DEC ? -1 : 0;
     ui->seq_item = (uint8_t)at;
-    if (point >= 0) { if (mask >> point & 1u) ui->seq_item = (uint8_t)point; return; }
+    if (point >= 0) {                                       // (the stick towards no option: the nearest one)
+        const int near = mask >> point & 1u ? point : e >= UI_POINT ? pie_nearest(mask, ui->pie_x, ui->pie_y) : -1;
+        if (near >= 0) ui->seq_item = (uint8_t)near;
+        return;
+    }
     if (turn) { ui->seq_item = (uint8_t)pie_next(mask, at, turn); return; }
     if (e == UI_BACK) {
         if (ui->pie_more) { ui->pie_more = 0; ui->seq_item = tools ? 4 : 5; }                       // (back on More)
@@ -881,8 +891,8 @@ bool synth_ui_target_at_cursor(const synth_ui_t *ui, const rack_t *rack, macro_t
     if (ui->in_rack) {                                  // the SOUND / MACHINE tab's settings: one that changes live (not Type, Voices: they rebuild)
         const tab_t t = tab_kind(rack, ui->menu_tab);
         if (t == TAB_RACK) return synth_ui_node_target(ui, rack, out);   // ... the map: a node page's value row
-        if (t != TAB_SOUND && t != TAB_MACHINE) return false;
-        const int id = t == TAB_SOUND ? scr_general_setting(ui->row) : scr_machine_setting(ui->row);
+        if (t != TAB_SOUND && t != TAB_MACHINE && t != TAB_PRESET) return false;
+        const int id = t == TAB_SOUND ? scr_general_setting(ui->row) : t == TAB_PRESET ? scr_play_setting(ui->row) : scr_machine_setting(ui->row);
         if (id < 0 || id == CFGP_TYPE || id == CFGP_VOICES) return false;
         *out = (macro_t){MACRO_CFG, 0, (uint8_t)id};
         return true;
@@ -1300,7 +1310,7 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
         }
     }
     if (ui->view_sel && ui->row == 0 && view_sel_event(ui, params, seq, rack, e)) return false;
-    if (ui->row == 0 && e == UI_NAV_UP) {                        // up from the page selector: the cog of a screen that has one, else the badge
+    if (ui->row == 0 && e == UI_NAV_UP && !map_menu_over(ui, rack)) {   // up from the page selector: the cog of a screen that has one, else the badge
         if (synth_ui_shows_seq(ui)) ui->cog_sel = true; else if (!ui->hdr_sec) ui->view_sel = true;
         ui->latched = false;
         return false;
@@ -1367,7 +1377,8 @@ static bool handle_event(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rac
     if (ui->in_rack) {
         const ui_ctx_t ctx = {ui, rack, 0, params, seq};
         const screen_def_t *s = screen_shown(ui, rack, tab_kind(rack, ui->menu_tab));
-        if (e != UI_PLAY && map_pie_up(ui, rack)) return scr_map_pie_event(&ctx, e);   // (a node's pie: its events are its own)
+        if (e != UI_PLAY && map_menu_over(ui, rack))
+            return scr_map_pie_event(&ctx, e);                   // (a node's pie, its list of modules: their events are their own)
         if (e == UI_BACK) {                                      // Back goes up one level and never destroys (ADR-046 rule R10): a latch, the
             if (ui->latched) { ui->latched = false; return false; }          // screen's own (RACK: its cell menu), the focus to the header, then
             if (s->back && s->back(&ctx)) { if (s->after_edit) s->after_edit(&ctx); return false; }   // home (the map)

@@ -574,22 +574,30 @@ void Engine::apply(const Command &c) {
     }
 }
 
-// The voice limiter (ADR-078). Every buffer: load = what the render took / what it had. A smoothed load over kHigh ends one voice and
-// lowers the cap to the voices left; kCalm buffers in a row in which one more voice would still sit under kLow (the load scaled up
-// by playing+1 / playing) raise the cap by one. It acts only where the cap binds: while fewer voices sound than the cap nothing changes.
+// The voice limiter (ADR-078). Every buffer: load = what the render took / what it had, smoothed. Over kHigh it ends one voice and
+// lowers the cap to the voices left. What the load is made of is learnt while the voice count holds still: the part with no voice
+// (the effects) and the part a voice adds. The cap goes up by one when, by those two, one more voice than it would still sit under
+// kLow for kCalm buffers: whether or not the cap's voices are playing, so it comes back between chords (ADR-083).
 void Engine::feed_load(uint32_t used, uint32_t budget) {
+    const int32_t ratio = budget ? static_cast<int32_t>((static_cast<uint64_t>(used) * 1000u) / budget) : 0;
+    const int shown = load_.load(std::memory_order_relaxed);             // (for the screen: kept also when nothing is limited)
+    load_.store(budget ? shown + (ratio - shown) / 4 : 0, std::memory_order_relaxed);
     if (!budget || nvoices_ <= 1 || mode_ == VoiceMode::Mono) {                // (no budget: the limiter is off: every voice again)
-        lim_ = 0; lim_load_ = 0; lim_cool_ = 0; lim_calm_ = 0;
-        limit_.store(nvoices_, std::memory_order_relaxed);
+        limiter_reset();
         return;
     }
-    constexpr int kHigh = 880, kLow = 700, kCalm = 700, kCool = 24;
-    const int32_t ratio = static_cast<int32_t>((static_cast<uint64_t>(used) * 1000u) / budget);
+    constexpr int kHigh = 880, kLow = 820, kCalm = 200, kCool = 24, kSettle = 16;
     lim_load_ += (ratio - lim_load_) / 4;
     int playing = 0;
     for (int v = 0; v < nvoices_; v++) playing += voices_[v].active;
     if (lim_ == 0) lim_ = nvoices_;
     if (lim_cool_ > 0) lim_cool_--;
+    if (playing != lim_playing_) { lim_playing_ = playing; lim_steady_ = 0; }
+    else if (lim_steady_ < kSettle) lim_steady_++;
+    if (lim_steady_ >= kSettle) {                                       // the smoothed load has caught up with this voice count
+        if (!playing) lim_base_ = lim_load_;
+        else lim_per_ = lim_load_ > lim_base_ ? (lim_load_ - lim_base_) / playing : 0;
+    }
     if (lim_load_ > kHigh && lim_cool_ == 0 && playing > 1) {
         int victim = -1;                                                // the voice that has been released longest, else the oldest held one
         for (int v = 0; v < nvoices_; v++)
@@ -603,12 +611,21 @@ void Engine::feed_load(uint32_t used, uint32_t budget) {
         lim_cool_ = kCool;
         lim_calm_ = 0;
         sheds_.fetch_add(1, std::memory_order_relaxed);
-    } else if (lim_ < nvoices_ && playing >= lim_ && lim_load_ * (playing + 1) / (playing > 0 ? playing : 1) < kLow) {
-        if (++lim_calm_ >= kCalm) { lim_++; lim_calm_ = 0; lim_cool_ = kCool; }
-    } else {
-        lim_calm_ = 0;
+    } else if (lim_ < nvoices_) {
+        // one more than the cap: by what was learnt, else (nothing learnt yet) as if every part of the load were the voices'
+        const int32_t next = lim_per_ >= 0 ? lim_base_ + lim_per_ * (lim_ + 1) : playing ? lim_load_ * (lim_ + 1) / playing : lim_load_;
+        if (next < kLow && lim_load_ < kLow) {
+            if (++lim_calm_ >= kCalm) { lim_++; lim_calm_ = 0; lim_cool_ = kCool; }
+        } else {
+            lim_calm_ = 0;
+        }
     }
     limit_.store(lim_, std::memory_order_relaxed);
+}
+
+void Engine::limiter_reset() {
+    lim_ = 0; lim_load_ = 0; lim_cool_ = 0; lim_calm_ = 0; lim_steady_ = 0; lim_playing_ = 0; lim_base_ = 0; lim_per_ = -1;
+    limit_.store(nvoices_, std::memory_order_relaxed);
 }
 
 int Engine::active_voices() const {
@@ -794,9 +811,8 @@ SC_INLINE void Engine::take_posted() {
                 for (auto &v : voices_) v = VoiceState{};
                 stack_n_ = 0;
                 nvoices_ = np->nvoices;
-                lim_ = 0; lim_load_ = 0; lim_cool_ = 0; lim_calm_ = 0;                  // (a new sound: the limiter starts over)
-                limit_.store(nvoices_, std::memory_order_relaxed);
             }
+            limiter_reset();                                                    // (another graph, another cost: whatever its voice count)
             Plan *prev = active_.exchange(np, std::memory_order_acq_rel);
             if (prev) {                                                          // hand the old plan to gc(): push on the retired stack (only this thread pushes)
                 prev->next_retired = retired_.load(std::memory_order_relaxed);

@@ -139,7 +139,7 @@ const screen_def_t *screen_for_tab(tab_t t);
 const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t t);
 
 extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
-                          scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_preset_screen,
+                          scr_mods_screen, scr_macros_screen, scr_curves_screen, scr_leds_screen, scr_joy_screen, scr_play_screen,
                           scr_machine_screen, scr_keyboard_screen, scr_map_screen, scr_node_screen, scr_pick_screen, scr_op_screen, scr_ops_screen,
                           scr_voices_screen, scr_fkeys_screen;
 
@@ -147,10 +147,12 @@ extern const screen_def_t scr_rack_screen, scr_sound_screen, scr_keys_screen,
 ui_colour_t scr_str_family(const synth_params_t *p, int node);
 // scr_map.c, the menus as pies (ADR-071): a node's pie is up; an event on it (true: a value of the sound changed).
 bool scr_map_pie_open(const synth_ui_t *ui);
+bool scr_map_list_open(const synth_ui_t *ui);      // Insert's / Add mod's list of modules (its events: scr_map_pie_event)
 bool scr_map_pie_event(const ui_ctx_t *c, ui_event_t e);
 
 // The SOUND tab's synth setting (cfg_param_id_t, the rows that were GENERAL) on focus row `row` (ui->row), -1 for none.
 int scr_general_setting(int row);
+int scr_play_setting(int row);           // the same for the VOICES tab (scr_play.c)
 // The PRESETS tab's pieces, which the SOUND tab shows too (its first rows, the map's cog: the user, 2026-12-05): a button's push (the
 // element's arg: PRESET_REQ_*), the Seq row, the box that names the preset.
 void scr_preset_request(const ui_ctx_t *c);

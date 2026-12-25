@@ -103,6 +103,7 @@ static void key_reset_check(app_t *app, uint32_t now) {
 }
 
 static bool pie_open(const app_t *app);
+static void pie_pick(app_t *app);
 
 /* ---------------- the joystick as an XY controller (synth_ui.h: synth_ui_joy_*) ---------------- */
 
@@ -156,8 +157,7 @@ void app_push_up(app_t *app, control_id_t ctl) {
     if (app->in.pie_push == (int16_t)ctl) {                     // the push that opened a pie, held, the stick pointed: let go, it picks
         app->in.pie_push = 0;
         if (app->in.pie_pointed && pie_open(app)) {
-            if (popup_modal(&app->popup)) { popup_confirm(&app->popup); app->dirty = true; }
-            else app_ui_event(app, UI_LATCH);
+            pie_pick(app);
         }
     }
     if (gst_up(&app->in.push, ctl) == GST_SHORT) app_ui_event(app, UI_LATCH);
@@ -211,25 +211,71 @@ static bool pie_open(const app_t *app) {
     return in_pads(app) ? pads_ui_pie_open(&app->ui) : synth_ui_pie_open(&app->ui, &app->rack);
 }
 
-// The joystick in a pie: eight directions, pointing; no navigation until it is back in the middle. False: the stick is not a pie's.
+// Picks what the pie on screen has highlighted.
+static void pie_pick(app_t *app) {
+    if (popup_modal(&app->popup)) popup_confirm(&app->popup);
+    else app_ui_event(app, UI_LATCH);
+    app->dirty = true;
+}
+
+// Where the stick is, for the pie's dot: -100..100 an axis, 0 around the centre (its noise).
+static int pie_axis(int d) {
+    const int v = d * 100 / (INPUT_AXIS_CENTER - 1);
+    return v > 100 ? 100 : v < -100 ? -100 : v > -5 && v < 5 ? 0 : v;
+}
+
+// The joystick in a pie: it points (the nearest option), all the way out it picks; no navigation until it is back in the middle.
+// False: the stick is not a pie's.
 static bool joy_pie(app_t *app, uint32_t now) {
     const int dx = app->in.axis_x - INPUT_AXIS_CENTER, dy = app->in.axis_y - INPUT_AXIS_CENTER;
     const int oct = gst_stick_oct(dx, dy, JOY_OUT);
-    const bool open = pie_open(app);
+    const bool open = pie_open(app), was_out = app->in.joy_out;
+    app->in.joy_out = oct >= 0;
+    const int x = pie_axis(dx), y = pie_axis(dy);
+    if (open && (x != app->ui.pie_x || y != app->ui.pie_y)) app->dirty = true;
+    app->ui.pie_x = (int8_t)x;
+    app->ui.pie_y = (int8_t)y;
+    popup_stick(&app->popup, x, y);
+    if (oct < 0) app->in.pie_full_ms = 0;
     if (!open && !app->in.pie_stick) return false;
-    if (oct < 0) { app->in.pie_stick = false; app->in.pie_far = 0; return true; }
-    if (!open) return true;                                                     // (closed with the stick still out)
-    const int32_t far = (int32_t)dx * dx + (int32_t)dy * dy;
-    if (far < app->in.pie_far / 16 * 9) return true;                            // (springing back: under 3/4 of where it was)
+    if (oct < 0) { app->in.pie_stick = app->in.pie_spent = false; app->in.pie_far = 0; return true; }
     if (!app->in.pie_stick) {                                                   // a direction held from before is let go
         gst_stick_move(&app->in.joy, GST_CENTRE, now, JOY_REPEAT_FIRST_MS);
         app->in.pie_stick = true;
+        app->in.pie_spent = was_out;                                            // (out before the pie: it picks nothing by itself)
     }
+    if (!open) return true;                                                     // (closed with the stick still out)
+    const int32_t far = (int32_t)dx * dx + (int32_t)dy * dy;
+    if (far < (int32_t)JOY_PICK * JOY_PICK) app->in.pie_full_ms = 0;
+    if (far < app->in.pie_far / 16 * 9) return true;                            // (springing back: under 3/4 of where it was)
     app->in.pie_far = far;
-    app->in.pie_pointed = true;
-    if (popup_modal(&app->popup)) { popup_point(&app->popup, oct); app->dirty = true; }
+    app->in.pie_pointed = app->in.pie_plain = true;
+    if (popup_modal(&app->popup)) popup_point_near(&app->popup, x, y);
     else app_ui_event(app, (ui_event_t)(UI_POINT + oct));
+    app->dirty = true;
+    if (far >= (int32_t)JOY_PICK * JOY_PICK && !app->in.pie_spent && (!app->in.pie_full_ms || app->in.pie_full_oct != oct)) {
+        app->in.pie_full_ms = now ? now : 1;
+        app->in.pie_full_oct = (uint8_t)oct;
+    }
     return true;
+}
+
+// Every step: the stick held all the way out picks; the highlighted box shows how far that is.
+static void pie_step(app_t *app, uint32_t now) {
+    if (app->in.pie_full_ms && now - app->in.pie_full_ms >= JOY_PICK_MS) {
+        app->in.pie_full_ms = 0;
+        if (pie_open(app)) {
+            app->in.pie_spent = true;
+            app->in.pie_push = 0;               // (the push that opened the pie, still held: let go, nothing more)
+            pie_pick(app);
+        }
+    }
+    // (the push that opened the pie, still held: letting it go picks what is pointed at, so that shows)
+    int fx = app->in.pie_plain && !app->in.pie_push && pie_open(app) ? PIE_FX_PLAIN : PIE_FX_NONE;
+    if (app->in.pie_full_ms && pie_open(app)) fx = 1 + (int)((now - app->in.pie_full_ms) * 99 / JOY_PICK_MS);
+    if (fx != app->ui.pie_fx) app->dirty = true;
+    app->ui.pie_fx = (int8_t)fx;
+    popup_fx(&app->popup, fx);
 }
 
 static void joy_update(app_t *app, uint32_t now) {
@@ -256,7 +302,10 @@ void app_input_event(app_t *app, input_event_t e, uint32_t now) {
     if (e.ctl == CTL_JOY_X || e.ctl == CTL_JOY_Y) {
         if (e.ctl == CTL_JOY_X) app->in.axis_x = e.value; else app->in.axis_y = e.value;
         joy_update(app, now);
-    } else if (key >= 0) {
+        return;
+    }
+    if (e.ctl != CTL_NONE) app->in.pie_plain = false;       // (a key or an encoder: the highlight is theirs again)
+    if (key >= 0) {
         key_event(app, e, key, now);
     } else {
         control_event(app, e);
@@ -269,4 +318,5 @@ void app_input_poll(app_t *app, uint32_t now) {
     key_reset_check(app, now);
     app_menu_poll(app, now);
     app_push_poll(app, now);
+    pie_step(app, now);
 }

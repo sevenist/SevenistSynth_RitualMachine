@@ -16,6 +16,13 @@ void audio_init(void) {}
 void audio_shutdown(void) {}
 int ui_stub_builds;                                                  // audio_build calls (the UI tests check the section switch)
 void audio_build(const rack_t *r, const synth_params_t *p) { (void)r; (void)p; ui_stub_builds++; }
+void audio_cpu_estimate(const rack_t *r, const synth_params_t *p, audio_cpu_t *out) {
+    (void)p;
+    out->ok = true; out->rough = false;
+    out->voices = (uint8_t)synth_config_voices(&r->cfg);
+    out->fit = 6; out->all_pct = (uint16_t)(out->voices * 12 + 8);
+}
+void audio_cpu_live(audio_cpu_t *out) { out->now_pct = 35; out->cap = out->voices; }
 void audio_set_params(const rack_t *r, const synth_params_t *p) { (void)r; (void)p; }
 void audio_set_master(const rack_t *r) { (void)r; }
 void audio_build_patch(const rack_t *r, const synth_params_t *p) { (void)r; (void)p; ui_stub_builds++; }
@@ -463,7 +470,8 @@ int ui_stub_boot_ends;                       // the application said its start i
 void display_boot_end(void) { ui_stub_boot_ends++; }
 int ui_stub_boot_progress = -1, ui_stub_boot_progress_back;   // the last progress reported, and how often it went back
 void display_boot_progress(int percent) { if (percent < ui_stub_boot_progress) ui_stub_boot_progress_back++; ui_stub_boot_progress = percent; }
-bool input_pending(void) { return false; }
+bool ui_stub_input_pending;
+bool input_pending(void) { return ui_stub_input_pending; }
 led_color_t ui_stub_led[CTL_COUNT];                                  // the last colour each role's LED was given (the UI tests read it)
 void controls_led(control_id_t ctl, led_color_t color) { if (ctl > CTL_NONE && ctl < CTL_COUNT) ui_stub_led[ctl] = color; }
 int ui_stub_led_pct = -1;                                            // the brightness last set

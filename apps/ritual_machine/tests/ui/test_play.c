@@ -77,11 +77,11 @@ TEST(play_harmonizer_intervals_follow_the_unit) {
     CHECK_EQ(p->add2, 24);                                                       // two octaves in semitones
 }
 
-// The SOUND screen's play rows that are shown now: the mode and the snap always, the rest by the mode.
+// The VOICES screen's play rows that are shown now: the mode and the snap always, the rest by the mode.
 static int shown(void) {
     int n = 0;
-    for (int i = 0; i < scr_sound_screen.n; i++) {
-        const el_def_t *e = &scr_sound_screen.el[i];
+    for (int i = 0; i < scr_play_screen.n; i++) {
+        const el_def_t *e = &scr_play_screen.el[i];
         ui_ctx_t c = {&ui_app.ui, &ui_app.rack, e->arg, &ui_app.params, &ui_app.seq};
         if (e->kind == EL_VALUE && e->arg >= CFGP_PLAY && e->arg < CFGP_GENERAL_COUNT && (!e->enabled || e->enabled(&c))) n++;
     }
@@ -93,7 +93,7 @@ static int shown_in(int mode) {
     return shown();
 }
 
-TEST(play_rows_on_the_sound_screen_follow_the_mode) {
+TEST(play_rows_on_the_voices_screen_follow_the_mode) {
     CHECK_EQ(shown_in(PLAY_OFF), 2);                  // Play, Snap
     CHECK_EQ(shown_in(PLAY_ARP), 2 + 6 + 1);          // + Order Oct Rate Gate Swing Latch, + SeqIn
     CHECK_EQ(shown_in(PLAY_CHORD), 2 + 2 + 1);        // + Chord Inv
@@ -142,4 +142,32 @@ TEST(play_only_arp_and_echo_send_their_own_notes_to_midi) {
     p->mode = PLAY_DELAY; CHECK(synth_config_play_makes_notes(&ui_app.rack.cfg));
     p->mode = PLAY_CHORD; CHECK(!synth_config_play_makes_notes(&ui_app.rack.cfg));
     p->mode = PLAY_HARM;  CHECK(!synth_config_play_makes_notes(&ui_app.rack.cfg));
+}
+
+// ADR-083: the VOICES tab (in the PRESETS tab's place) holds the voices and the processor's numbers.
+TEST(the_voices_tab_sets_the_voices_and_shows_the_cpu) {
+    ui_fresh();
+    synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_PRESETS);
+    ev_idle(1);
+    CHECK_STR(tab_name(tab_kind(&ui_app.rack, ui_app.ui.menu_tab)), "VOICES");
+    const int v = synth_config_voices(&ui_app.rack.cfg);
+    CHECK(ui_app.ui.cpu.ok);
+    CHECK_EQ(ui_app.ui.cpu.voices, v);
+    CHECK_EQ(ui_app.ui.cpu.all_pct, v * 12 + 8);                            // (the stub's estimate)
+    CHECK_EQ(ui_app.ui.row, 1);                                             // Voices
+    ev_turn(CTL_ENC_B, 1);
+    ev_idle(1);
+    CHECK_EQ(synth_config_voices(&ui_app.rack.cfg), v + 1);
+    CHECK_EQ(ui_app.ui.cpu.voices, v + 1);                                  // at once, not at the next half second
+}
+
+extern bool ui_stub_input_pending;
+TEST(a_knob_that_keeps_the_queue_full_does_not_freeze_the_screen) {
+    ui_fresh();
+    ui_stub_input_pending = true;
+    const uint32_t was = ui_app.frame_ms;
+    ui_app.dirty = false;
+    for (int i = 0; i < 100 && ui_app.frame_ms == was; i++) ev_turn(CTL_ENC_A, 1);
+    CHECK(ui_app.frame_ms != was);
+    ui_stub_input_pending = false;
 }

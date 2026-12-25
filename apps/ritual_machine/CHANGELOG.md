@@ -23,14 +23,31 @@ What changed for the player and, under "For developers", in the app's code. The 
 - For developers: `rack_init_303`, `rack_init_sample` (`rack.c`), `app_sample_to_rack` (`app_preset.c`), `ui->pad_rack_req`. ADR-084.
   Tests: `tests/engine/test_init_303.cpp`, `tests/ui/test_pads.c`, `tests/ui/test_preset.c`.
 
+## 2026-12-24: the Voices page, voices that come back, a screen that keeps up
+
+- **Voices page** where the Presets page was (F2 again, or Voices in the menu): Voices, Glide, Legato and the play mode, with the processor's estimate, the
+  voices that fit and the load now. The presets stay on SOUND.
+- Fixed: after the voice limiter had cut voices, full chords often stayed cut until the voice count was changed.
+- Fixed: hanging notes when SeqIn was switched while the sequencer played, or Latch switched off with keys down.
+- Fixed: the screen hardly moved while a knob was being turned.
+- For developers: ADR-083; `audio_cpu_estimate` / `audio_cpu_live`; `scr_play.c`; `APP_FRAME_DEFER_MS`.
+
 ## 2026-12-23: pies in rounded boxes, and the stick alone picks
 
 - **All the way out picks:** push the joystick to the end of its travel towards an item and it is picked, as its push did. Tilt part way to highlight only;
   the push still works. After a pick the stick has to come back to the middle before it picks again.
-- **The nearest item is highlighted** (a direction without one no longer does nothing), and a ring in the middle shows where the stick is.
-- **See-through:** each item is in its own rounded box; the screen under the pie stays visible (no more menu background).
+- **The stick takes the nearest item** (a direction without one no longer does nothing), and a ring in the middle shows where the stick is.
+- **Insert and Add mod by category:** a pie of categories, then a scrolling list of that category's modules (up and down, push). Back goes a step back.
+  With Menus on List it is as before (left / right the type).
+- **Bigger boxes** in the pies, their text centred. Fixed: up did nothing in the list of modules.
+- **The stick highlights nothing:** only the charge-up shows what it picks. The highlight is for a push and the encoder.
+- **Charge-up:** holding the stick all the way fills the box over 0.35 s; let go sooner and nothing is picked.
+- **Delete asks first:** a module's Delete, a Strings voice's Remove and a Tree's Delete node ask "Delete ...?" with No focused. No goes back to the menu.
+- **See-through:** each item is in its own rounded box; the screen under the pie stays visible (no more menu background), darkened so the boxes stand out.
 - For developers: `pie_draw` takes the stick's position; `popup_stick`, `popup_point_near`, `pie_nearest` (framework); `JOY_PICK`, `JOY_PICK_MS`
-  (`core/bindings.h`); `joy_pie` / `joy_pie_poll` (`app/app_input.c`). ADR-079. Tests: `tests/ui/test_pie.c`.
+  (`core/bindings.h`); `joy_pie` / `joy_pie_poll` (`app/app_input.c`); `ui->del_ask`, `ui->del_ok`, `delete_asked` (`app/app_actions.c`). The highlighted box has a black edge. ADR-079, ADR-080.
+  A new module type goes into a category in `k_cats` (`scr_map.c`); left out, it is under Other.
+  Tests: `tests/ui/test_pie.c`.
 
 ## 2026-12-24: Para is in the module's pie, not on the SOUND tab
 

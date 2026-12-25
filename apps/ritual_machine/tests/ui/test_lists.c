@@ -34,7 +34,7 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(popup_modal(&ui_app.popup));
     CHECK_STR(ui_app.popup.queue[0].title, "MAP");
     entries(all, (int)sizeof all);
-    CHECK_STR(all, "Rack|Sequencer|Pads|Presets|Setup|More|Synth|Sound");   // (from the top, clockwise; no EDIT: the synth's sound is Rack)
+    CHECK_STR(all, "Rack|Sequencer|Pads|Voices|Setup|More|Synth|Sound");   // (from the top, clockwise; no EDIT: the synth's sound is Rack)
     focused(t, (int)sizeof t);
     CHECK_STR(t, "Rack");                                               // it opens on the screen on show: home, the map
     CHECK(ui_list_pick("Rack"));
@@ -45,7 +45,7 @@ TEST(map_goes_to_the_synths_screens_grouped_by_view_and_opens_on_the_one_on_show
     CHECK(on_tab(TAB_MACROS));
     shift_menu(); CHECK(ui_list_pick("Joy"));                           // JOY: PERFORM, beside MACROS (ADR-046 decision 3)
     CHECK(on_tab(TAB_JOY));
-    shift_menu(); CHECK(ui_list_pick("Presets"));
+    shift_menu(); CHECK(ui_list_pick("Voices"));
     CHECK(on_tab(TAB_PRESET));
     shift_menu(); CHECK(ui_list_pick("Sequencer"));
     CHECK(!ui_app.ui.in_rack && synth_ui_shows_seq(&ui_app.ui));

@@ -1,9 +1,11 @@
 #if defined(PLATFORM_SIM) || defined(ARDUINO_ARCH_ESP32)
 #include "platform/engine/engine_synth.h"
+#include "platform/engine/rack_cost.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <new>
 #if defined(ARDUINO_ARCH_ESP32)
@@ -1115,6 +1117,21 @@ void engine_synth_render(int16_t *stereo, int frames) {
     if (ready()) midi_after(frames);
 }
 void engine_synth_feed_load(uint32_t used, uint32_t budget) { if (ready()) s_synth.host.engine.feed_load(used, budget); }
+void engine_synth_cpu_live(audio_cpu_t *out) {
+    const int permille = ready() ? s_synth.host.engine.load_permille() : 0;
+    out->now_pct = static_cast<uint16_t>((permille + 5) / 10);
+    out->cap = static_cast<uint8_t>(permille ? s_synth.host.engine.voice_limit() : 0);
+}
+void engine_synth_cpu_estimate(const rack_t *rack, const synth_params_t *params, audio_cpu_t *out) {
+    std::unique_ptr<RackCost> c(new RackCost);                          // (some 2 KB: not on the UI task's stack)
+    out->ok = ready() && rack_cost(*rack, *params, *c) && c->budget && c->measured;
+    if (!out->ok) return;
+    const int fit = rack_cost_voices_fit(*c, 0.88f);                    // (the limiter's threshold: engine.cpp kHigh)
+    out->rough = c->unmeasured > 0;
+    out->voices = static_cast<uint8_t>(c->voices);
+    out->fit = static_cast<uint8_t>(fit > 255 ? 255 : fit);
+    out->all_pct = static_cast<uint16_t>((static_cast<uint64_t>(c->total) * 100 + c->budget / 2) / c->budget);
+}
 int engine_synth_voice_limit(void) { return ready() ? s_synth.host.engine.voice_limit() : 0; }
 unsigned engine_synth_limit_sheds(void) { return ready() ? s_synth.host.engine.limit_sheds() : 0; }
 void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }

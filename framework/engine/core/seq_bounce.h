@@ -82,8 +82,8 @@ static inline void seq_flight(const seq_box_t *b, const seq_wall_t *wall, int at
         if (towards <= 16) continue;
         int32_t gap = seq_cos((uint16_t)(b->arc[k] / 2u)) - ((x * nx + y * ny) >> 14);
         if (gap < 0) gap = 0;                                          // (in a corner)
-        const int64_t far = (int64_t)gap * 16384 / towards;
-        if (to < 0 || far < t) { to = k; t = far; }
+        const int64_t ahead = (int64_t)gap * 16384 / towards;         // (not "far": a macro in the Windows headers)
+        if (to < 0 || ahead < t) { to = k; t = ahead; }
     }
     if (to < 0) to = (at + 1) % b->n;                                  // (no wall ahead: not in a box that is one)
     if (t > 2 * SEQ_BOX_R) t = 2 * SEQ_BOX_R;

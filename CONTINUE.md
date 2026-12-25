@@ -42,8 +42,10 @@ for the app is at the top of apps/ritual_machine/CONTINUE.md.
 
 ### The first prototype (HWV1)
 
-- [ ] **Not tried since its input and power code moved to the shared files** (2026-11-08), nor with the fast heap's new 16 KB minimum
-  (2026-11-19: its largest block was 73 KB, so a ~57 KB internal fast heap): flash `hwv1`, try the keys, pots, switch-off, the sound.
+- [x] **Tried on the tag `hwv1-final`** (2026-12-25, the user: "board working fine"), so with the shared input and power code
+  (2026-11-08) and the fast heap's 16 KB minimum (2026-11-19). Built from a worktree at the tag (`../hwv1-final`, `lib/` and
+  `.pio/libdeps/hwv1` copied in), `.\upload.ps1 -Board hwv1`. Commits after the tag are not tried on HWV1 (the new navigation is
+  HWV2's only, ADR-066).
 
 ### The engine and its performance
 

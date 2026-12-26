@@ -2,6 +2,41 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-26: step conditions, nudge, the follower as a comparator, the scope
+
+- **More conditions on a step** (the step's **Play** field, after "k of n"): **1st** / **Not 1st** (the first pass of the run), **Pre** / **Not pre** (the step before it played, or did not: a step
+  that a chance or a condition skipped did not), **Fill** / **Not fill**. **Fill** is a setting of the sequencer's setup list (last line): while it is On the Fill steps play and the Not fill ones do
+  not, a fill you switch on in the middle of a loop. The sample sequencer reads the same flag.
+- **Nudge** (the step's field after Play, on every type but the Tree): the step is late by 0 .. 50 % of a step, in fives ("On time" at 0): a lazy snare, a hat behind the beat. The note keeps its length, a
+  ratchet moves with it. Not earlier than the step, and not on a slide or a tie. Saved with the pattern (older patterns read as before).
+- **The Looper** (module **LP**, Space; one shared module, 576 KB of PSRAM: a loop of 3 s at the most, so a bar at 80 BPM or more, two bars at 160 or more; a longer one is cut to 3 s and runs off the bars): Mode Clear / Rec / Play / Dub, Len (half a bar .. 4 bars), Lvl, Fb. **Rec** waits for the next bar line when the clock runs (at once when it is stopped), records Len, then plays the loop over the sound by itself; **Dub** adds the sound to the loop (Fb of the old loop stays); **Play** plays it as it is; **Clear** forgets it. On the bars it follows the clock (a stop and start lands where the clock is). The loop belongs to the module: a rebuild that keeps the Looper keeps its loop; a new one is empty. The page's picture shows what it is doing (WAIT for the bar line, REC, PLAY, DUB) and where it is in the loop.
+- **Note repeat on the pads** (TONE page, **Rpt**): Off, 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32. Held by hand, the pad starts again on the clock's lines (the push is the first start; the first line is not within half a step of it), and stops with the key. The clock stopped: at the tempo from the push. Not on a Toggle pad, a grid or Sync pad, or the sequencers' hits. Saved with the pad (`repeat 16t`).
+- **Nudge on the pads' sequencer** (a hit's field after Pit, 0 .. 45 % of a step in threes, "On time" at 0): the hit and its ratchet are late; the pad's length follows it. Saved as the hit's last number
+  (`hit .. <pitch> <nudge>`); a file of before reads as on time. A full pattern of 160 hits with every value at its extreme no longer fits the card file (27 characters a hit): a nudge on every hit of it needs a smaller pattern.
+- **The Follower's Mode: Gate** (a comparator): the follower's level against **Thr** (on above it, off under 70 % of it), the output a gate that drives any parameter: an audio-to-gate. Its Atk / Rel set how
+  fast it answers and how long it holds. Env mode is as before.
+- **Scope** (code SC, Add / Insert > Level): a module that passes the sound through untouched and draws what plays through it, live, on its page (Cyc: how many cycles). A flat line while silent.
+
+## 2026-12-26: the sequencer click
+
+- **A click once per loop of a sequence is gone.** Recorded on the board through the EVO16 (the line in, AUX0): the Init 303 on a 2 s pattern clicked at one step of every loop (6 to 21 times the
+  high-frequency energy around it, a single-sample step from +0.09 to +0.025). The cause: a step where the note ends and the next one starts in the same instant (a tied or full-gate step) restarted
+  the voice from zero while its sound was still going out: the oscillator's phase, the envelopes' level and the filter's memory were cleared. Now a voice that still sounds keeps all three
+  (the envelopes start their attack from the level they have, the oscillator runs on); after the fix the same recording has no click, in mono and in poly.
+- A voice that starts from silence is as before (a fresh start, a hit from zero); the percussive oscillators (Karp, Kick, snares, hats) still re-strike at every note, as they should.
+
+## 2026-12-26: the transient shaper
+
+- **Transient** (code TS, Add / Insert > Level, in the synth rack and in the Pads FX chains): the attack and the tail of a hit, apart. **Atk** and **Sus** go from -100 to +100 %:
+  Atk up makes the first milliseconds of every hit louder (a snare that snaps, a kick that clicks), down softens it; Sus up lifts what comes after (a longer, fuller body), down dries it
+  (a tighter hit). **Spd** (Fast, Mid, Slow) is how fast it follows: Fast for clicks and hats, Slow for pads and long bodies; **Out** trims the level after it.
+- It works on how the sound changes, not on how loud it is, so a quiet hit is shaped as a loud one is, and a steady note or a held chord passes untouched. It is stereo linked in a shared
+  place (one gain for both sides), and per voice in a branch.
+- **Atk and Sus take a modulator** (an LFO, an envelope, a sequencer lane: Tgt / Prm Atk or Sus, a full cable = 100 %), and the page's graph shows a hit and what the module makes of it.
+- For developers: engine `TransientShaper` (`T_TRANSIENT` / `T_TRANSIENT_V`, `TSH_*`, fx2_modules.h): a fast and a slow peak follower, their ratio from the compressor's log table, integer
+  throughout. `MOD_TRANSIENT`, `MP_TS_*`. ADR-089. Tests: `transient_shaper_*` (framework/tests/test_fx_effects.cpp), `a_transient_shaper_*` (tests/engine/test_graph_engine.cpp),
+  `pads_fx_a_transient_shaper_*` (test_pads.cpp), `transient_shaper_is_an_fx_*` (tests/ui/test_processors.c). Not flashed, not heard; the cost (3500 cycles a block in rack_fx_load_pct) is an estimate.
+
 ## 2026-12-25: the compressor's sidechain
 
 - **The Compressor takes a key.** In the synth rack it has a **second audio input, "key"**: cable a module's audio to it (the second cable into a compressor goes to

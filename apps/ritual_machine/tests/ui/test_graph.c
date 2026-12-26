@@ -263,6 +263,7 @@ TEST(fx_modules_have_pages_and_spectral_a_cog) {
     for (int t = MOD_TREM; t < MOD_TYPE_COUNT; t++) {            // every FX type: a code, a name, parameters, a modulation target
         if (!rack_is_fx((module_type_t)t)) continue;
         CHECK(rack_type_code((module_type_t)t)[0] != 0);
+        if (t == MOD_SCOPE || t == MOD_LOOPER) { CHECK(!rack_can_target((module_type_t)t)); continue; }       // (a picture, a loop: settings, nothing to modulate)
         CHECK(rack_mparam_count((module_type_t)t) >= 2);
         CHECK(rack_param_count((module_type_t)t) >= 1);
         CHECK(rack_is_audio((module_type_t)t) && rack_is_processor((module_type_t)t));

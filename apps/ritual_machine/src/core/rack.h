@@ -60,7 +60,7 @@ typedef enum {
     MOD_LIMIT,                                                                                // FX, cheap: drive, then peaks held under a ceiling (2026-12-08)
     MOD_NOTEFOL,                                                                              // a modulator: the key's pitch (key tracking, stretched scales; 2026-12-23)
     MOD_RANDOM,                                                                               // a modulator: stepped / smooth / per-note random and noise (2026-12-23)
-    MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE, MOD_QUANT,                                                  // modulators with a signal IN: other modulators are aimed at their In / A / B (2026-12-23)
+    MOD_SLEW, MOD_MATH, MOD_FUNC, MOD_RANGE, MOD_QUANT, MOD_TRANSIENT, MOD_SCOPE, MOD_LOOPER,                                                  // modulators with a signal IN: other modulators are aimed at their In / A / B (2026-12-23)
     MOD_TYPE_COUNT
 } module_type_t;
 
@@ -123,11 +123,16 @@ enum { MP_ES_RATE, MP_ES_DEPTH, MP_ES_SHIM, MP_ES_MIX };
 enum { MP_HD_MIX, MP_HD_DEC, MP_HD_SIZE, MP_HD_DAMP, MP_HD_DIFF, MP_HD_MOD };   // Dec: T60 in seconds; Diff, Mod behind the cog
 // EF (envelope follower): the level of the audio cabled into it (any audio module's, either scope), Atk / Rel in ms, Gain its sensitivity,
 // Dpth like an LFO's. It runs once (shared) when a source or a target of it is shared, else per voice (rack_slot_is_shared).
-enum { MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH };
+enum { MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH, MP_EF_MODE, MP_EF_THR };    // Mode: Env / Gate (a comparator, 2026-12-26)
 // GN (gain): Lvl 0 .. 1 (what a modulator moves: ducking, tremolo, a gate), Gain the trim after it in dB.
 enum { MP_GN_LVL, MP_GN_GAIN };
 // LM (limiter): Drv the gain in front in dB (what a modulator moves), Ceil the most that comes out in dB (0 = full scale), Rel in ms.
 enum { MP_LM_DRIVE, MP_LM_CEIL, MP_LM_REL };
+// TS (transient shaper, ADR-089): Atk and Sus in % (+: more, -: less; the cables of a modulator move them), Spd Fast / Mid / Slow (the followers' times), Out in dB
+enum { MP_TS_ATK, MP_TS_SUS, MP_TS_SPD, MP_TS_OUT };
+// LP (looper, 2026-12-26): Mode Clear / Rec / Play / Dub, Len half a bar .. 4 bars, Lvl the loop's share, Fb how much of the old loop a Dub pass keeps. Always shared (a stereo module).
+enum { MP_LP_MODE, MP_LP_LEN, MP_LP_LVL, MP_LP_FB };
+enum { MP_SC_CYC };                                                     // Scope: the cycles of the wave it draws (2026-12-26)
 // GL (glitch): Mode Repeat / Reverse / Stop, Act 0 / 1 (on from one half: a macro, a key, any modulator), Div a note length at the
 // tempo (1/2 .. 1/64, triplets), Mix; Dec behind the cog (each repeat quieter).
 enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };

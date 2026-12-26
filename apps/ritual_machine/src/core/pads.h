@@ -47,6 +47,9 @@ typedef enum { PAD_LOOP_OFF, PAD_LOOP_TRIM, PAD_LOOP_FILE, PAD_LOOP_COUNT } pad_
 // unit (decision 41): 1 or 2 beats, 1 .. 8 bars of 4/4.
 typedef enum { PAD_GRID_OFF, PAD_GRID_BEAT, PAD_GRID_2BEAT, PAD_GRID_BAR, PAD_GRID_2BAR, PAD_GRID_3BAR, PAD_GRID_4BAR, PAD_GRID_5BAR,
                PAD_GRID_6BAR, PAD_GRID_7BAR, PAD_GRID_8BAR, PAD_GRID_COUNT } pad_grid_t;
+// Note repeat: Off, then 1/4 .. 1/32 (the 'T' ones triplets); pad_repeat_div gives the starts a beat (0 off).
+typedef enum { PAD_REP_OFF, PAD_REP_4, PAD_REP_8, PAD_REP_8T, PAD_REP_16, PAD_REP_16T, PAD_REP_32, PAD_REP_COUNT } pad_repeat_t;
+int pad_repeat_div(int repeat);
 int pad_grid_beats(int grid);                              // 0 (off), 1, 2, 4, 8 .. 32
 // Snap (decision 40): where Start / End / LStr go when they move: Off, a beat or a 16th note at the clock's tempo (as the pad plays them:
 // its Tune / Fine count), the attacks of the onset scan, a zero crossing. Start counts from the file's start, LStr from Start, End from
@@ -82,6 +85,7 @@ typedef struct {
     uint8_t  grid;                // pad_grid_t
     uint8_t  bus;                 // 0 Dry (straight to the output), 1..3 = into the FX chain A / B / C
     uint8_t  poly;                // 1 = a note at another pitch does not cut the pad's sounding ones (played across keys, or by a pattern)
+    uint8_t  repeat;              // pad_repeat_t: held by hand, the pad starts again on the clock at this rate (note repeat; not on a Toggle or grid pad)
 } pad_t;
 
 // The pads, and the section's FX chains (a rack_t with fx set, core/rack.h: rows = FXA / FXB / FXC).
@@ -90,7 +94,7 @@ typedef struct { pad_t pad[PAD_COUNT]; rack_t fx; } pads_t;
 // The pad settings, in the order the pad editor shows them.
 typedef enum { PADP_FILE, PADP_MODE, PADP_START, PADP_END, PADP_LOOP, PADP_TAIL, PADP_TUNE, PADP_FINE, PADP_LEVEL, PADP_PAN,
                PADP_CUT, PADP_RES, PADP_CHOKE, PADP_MUTE, PADP_GRID, PADP_LSTART, PADP_XFADE, PADP_XPOS, PADP_FROM, PADP_NEXT, PADP_SYNC,
-               PADP_SNAP, PADP_BUS, PADP_POLY, PADP_COUNT } pad_param_t;
+               PADP_SNAP, PADP_BUS, PADP_POLY, PADP_REPEAT, PADP_COUNT } pad_param_t;
 
 void pad_default(pad_t *p);
 void pads_init(pads_t *ps);                                // every pad empty, default settings

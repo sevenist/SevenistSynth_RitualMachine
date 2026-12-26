@@ -396,8 +396,8 @@ TEST(seq_type_bounce_walls_have_a_width_and_a_bounce_and_are_saved) {
     for (int k = 0; k < q->steps; k++) CHECK(!seq_step_is_rest(&q->step[k]));      // a new box: every wall is heard
     ui_app.ui.cursor = 2;
     menu(SQM_EDIT);
-    CHECK_EQ(seq_fields(q), 8);
-    CHECK_EQ(seq_field_at(q, 1), SQF_BOUNCE); CHECK_EQ(seq_field_at(q, 2), SQF_WIDTH); CHECK_EQ(seq_field_at(q, 7), SQF_EVERY);
+    CHECK_EQ(seq_fields(q), 9);
+    CHECK_EQ(seq_field_at(q, 1), SQF_BOUNCE); CHECK_EQ(seq_field_at(q, 2), SQF_WIDTH); CHECK_EQ(seq_field_at(q, 7), SQF_EVERY); CHECK_EQ(seq_field_at(q, 8), SQF_NUDGE);
     CHECK(seq_adjust_width(q, 2, 1)); CHECK(seq_adjust_bounce(q, 2, 1)); CHECK(seq_adjust_bounce(q, 4, -1)); CHECK(!seq_adjust_bounce(q, 4, -1));
     ev_tap(CTL_BTN_2);
     ev_idle(900);
@@ -609,4 +609,63 @@ TEST(seq_classic_notes_played_fill_the_steps_and_the_stick_ties_or_rests) {
     CHECK(seq_step_is_rest(&q->step[2]));
     CHECK_EQ(ui_app.ui.cursor, 3);
     ev_press(CTL_BTN_3); ev_tap(CTL_PLAY); ev_release(CTL_BTN_3);
+}
+
+// The step conditions that look around (2026-12-26): their names, the end of the list, and the Fill flag in the sequencer's setup.
+TEST(seq_conditions_have_names_and_the_fill_flag_is_a_setting) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    CHECK_STR(seq_every_word(SEQ_C_FIRST), "1st");
+    CHECK_STR(seq_every_word(SEQ_C_NOT_PRE), "Not pre");
+    CHECK_STR(seq_every_word(SEQ_C_NOT_FILL), "Not fill");
+    CHECK(seq_every_word(1) == NULL);
+    q->step[0].every = 0;
+    for (int i = 0; i < 40; i++) seq_adjust_every(q, 0, 1);              // up to the last, and no further
+    CHECK_EQ(q->step[0].every, SEQ_EVERY_COUNT - 1);
+    CHECK_EQ(SEQ_EVERY_COUNT - 1, SEQ_C_NOT_FILL);
+    uint8_t ids[SQP_COUNT];
+    const int n = seq_setup_ids(q, ids);
+    CHECK_EQ(ids[n - 1], SQP_FILL);                                      // the last setting of every type
+    char v[16];
+    seq_param_format(q, SQP_FILL, v, sizeof v); CHECK_STR(v, "Off");
+    CHECK(seq_param_adjust(q, SQP_FILL, 1));
+    seq_param_format(q, SQP_FILL, v, sizeof v); CHECK_STR(v, "On");
+    CHECK_EQ(q->fill, 1);
+    CHECK(!seq_param_adjust(q, SQP_FILL, 1));
+    CHECK(seq_param_adjust(q, SQP_FILL, -1));
+    CHECK_EQ(q->fill, 0);
+}
+
+// The step's Nudge (2026-12-26): a field after Play on every type but the tree, in fives up to 50 %, saved with the step and handed to the engine.
+TEST(seq_a_step_has_a_nudge_that_is_saved_and_sent) {
+    ui_fresh();
+    seq_t *q = &ui_app.seq;
+    ui_app.ui.cursor = 3;
+    CHECK_EQ(seq_field_at(q, SQF_EVERY + 1), SQF_NUDGE);
+    CHECK_EQ(seq_fields(q), SQF_EVERY + 2);
+    char v[16];
+    CHECK_STR(seq_field_text(&ui_app.ui, q, SQF_NUDGE, v, sizeof v), "Nudge");
+    CHECK_STR(v, "On time");
+    CHECK(!seq_adjust_nudge(q, 3, -1));                                  // not earlier than the step
+    for (int i = 0; i < 4; i++) CHECK(seq_adjust_nudge(q, 3, 1));
+    seq_field_text(&ui_app.ui, q, SQF_NUDGE, v, sizeof v);
+    CHECK_STR(v, "+20%");
+    for (int i = 0; i < 20; i++) seq_adjust_nudge(q, 3, 1);
+    CHECK_EQ(q->step[3].nudge, SEQ_NUDGE_MAX);
+    q->step[3].note[0] = 60;
+    q->step[3].nudge = 15;
+    seq_pattern_t p;
+    seq_pattern_get(q, &p);
+    char text[4096];
+    CHECK(seq_pattern_to_text(&p, text, sizeof text) > 0);
+    seq_pattern_t back;
+    seq_pattern_clear(&back);
+    CHECK(seq_pattern_from_text(&back, text));
+    CHECK_EQ(back.step[3].nudge, 15);
+    CHECK_EQ(back.step[3].note[0], 60);
+    q->how.mode = SEQ_MODE_CLASSIC;
+    CHECK_EQ(seq_fields(q), 6);
+    CHECK_EQ(seq_field_at(q, 5), SQF_NUDGE);
+    q->how.mode = SEQ_MODE_TREE;
+    CHECK(seq_field_at(q, SQF_EVERY + 1) != SQF_NUDGE);                 // (the tree's nodes have no clock of their own)
 }

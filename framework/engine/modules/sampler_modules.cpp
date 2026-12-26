@@ -563,18 +563,23 @@ public:
         for (Voice &v : voice_) if (v.smp) destroy_module(*mem_.fast, v.smp);
         g_pads_playing.store(0, std::memory_order_relaxed);
     }
-    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; song_mutes_ = flips_ = 0; }
+    void reset() override { for (Voice &v : voice_) free_voice(v); for (uint8_t &w : want_) w = 0; song_mutes_ = flips_ = 0; rep_ = 0; }
     void set_param(int idx, int32_t v) override {
         if (v <= 0) return;                                                      // 0: no event (what a rebuild re-applies)
         const int pad = v & 0xFF;
         if (idx == PADS_STOP) {
             for (Voice &x : voice_) if (x.pad >= 0 && !x.stopping) stop(x, pads_[x.pad].tail);
             for (uint8_t &w : want_) w = 0;
+            rep_ = 0;
             return;
         }
         if (pad >= kPadCount) return;
-        if (idx == PADS_PUSH) push(pad);
-        else if (idx == PADS_RELEASE && pads_[pad].mode == PADM_GATE) {
+        if (idx == PADS_RELEASE) rep_ &= ~(1ull << pad);                        // (the key is up: no more repeats)
+        if (idx == PADS_PUSH) {
+            push(pad);
+            const PadBlob &b = pads_[pad];
+            if (b.repeat && b.slot >= 0 && !b.grid && !b.sync && b.mode != PADM_TOGGLE) { rep_ |= 1ull << pad; rep_init_ &= ~(1ull << pad); }
+        } else if (idx == PADS_RELEASE && pads_[pad].mode == PADM_GATE) {
             if (want_[pad]) want_[pad] = 0;                                      // released before its beat: it does not start
             else if (stop_pushed(pad)) follow(pad);
         }
@@ -606,12 +611,13 @@ public:
         std::memcpy(&b, data, sizeof b);
         if (b.pad >= kPadCount) return;
         pads_[b.pad] = b;
-        if (b.slot < 0) { for (Voice &x : voice_) if (x.pad == b.pad) cut(x); want_[b.pad] = 0; }    // the sample was taken away
+        if (b.slot < 0) { for (Voice &x : voice_) if (x.pad == b.pad) cut(x); want_[b.pad] = 0; rep_ &= ~(1ull << b.pad); }    // the sample was taken away
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const int n = ctx.frames;
         SEC_BEGIN();
         start_due(ctx.transport, n);
+        if (rep_) repeat_due(ctx.transport, n);
         SEC_MARK(16);
         int32_t acc[2 * kPadBuses][kBlock];                                      // L / R of each bus
         bool used[kPadBuses] = {};
@@ -768,6 +774,34 @@ private:
         if (tr->sample_at(at_[pad], n) <= n / 2) { want_[pad] = 0; start(pad, pads_[pad].from && pads_[pad].loop); }
     }
 
+    // Note repeat: the pads held by hand that have a rate start again on the clock's lines (the beat split `repeat` ways; the first start was
+    // the push, on its own). The first line is the first one after the push, but not within half a step of it. A stopped clock repeats at
+    // the tempo from the push. A start here is not a push: a toggle pad is not stopped by it (and has no repeat).
+    void repeat_due(const Transport *tr, int n) {
+        for (uint64_t rest = rep_; rest; rest &= rest - 1) {
+            const int pad = __builtin_ctzll(rest);
+            const int r = pads_[pad].repeat;
+            const uint64_t bit = 1ull << pad;
+            if (!r) { rep_ &= ~bit; continue; }
+            const bool run = tr && tr->running && tr->inc_q32;
+            const int64_t mbpm = tr && tr->mbpm > 0 ? tr->mbpm : 120000;
+            if (run) {
+                if (!(rep_init_ & bit) || !(rep_grid_ & bit)) {
+                    rep_init_ |= bit; rep_grid_ |= bit;
+                    uint64_t k = ((tr->beat_q32 >> 16) * static_cast<uint64_t>(r) >> 16) + 1;
+                    if ((k << 32) / static_cast<uint64_t>(r) - tr->beat_q32 < (1ull << 32) / (2u * static_cast<uint64_t>(r))) k++;
+                    rep_k_[pad] = k;
+                }
+                if (tr->sample_at((rep_k_[pad] << 32) / static_cast<uint64_t>(r), n) < n) { start(pad, false, true); rep_k_[pad]++; }
+            } else {
+                const int32_t period = static_cast<int32_t>(60000ll * kSampleRate / (mbpm * r));
+                if (!(rep_init_ & bit) || (rep_grid_ & bit)) { rep_init_ |= bit; rep_grid_ &= ~bit; rep_cnt_[pad] = period; }
+                rep_cnt_[pad] -= n;
+                if (rep_cnt_[pad] <= 0) { start(pad, false, true); rep_cnt_[pad] += period; }
+            }
+        }
+    }
+
     void start(int pad, bool at_loop = false, bool seq = false, int level = 15, int pitch = 0, bool note = false) {
         const PadBlob &b = pads_[pad];
         if (b.slot < 0) return;
@@ -821,6 +855,9 @@ private:
     uint64_t at_[kPadCount] = {};                                                // ... the beat (Q32) it starts on
     uint32_t order_ = 0;
     uint64_t song_mutes_ = 0, flips_ = 0;                                        // the song entry's mutes, the hand's turns of them
+    uint64_t rep_ = 0, rep_init_ = 0, rep_grid_ = 0;                             // note repeat: the pads held, whose first line is found, who follow the clock (else a timer)
+    uint64_t rep_k_[kPadCount] = {};                                             // ... the next line (the beat x repeat)
+    int32_t rep_cnt_[kPadCount] = {};                                            // ... the samples to the next start (a stopped clock)
     q15 silence_[kBlock] = {};
 };
 

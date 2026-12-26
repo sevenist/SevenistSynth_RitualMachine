@@ -47,6 +47,7 @@ constexpr int kSeqHeld = 16;            // notes held at once
 constexpr int kSeqChunk = 16;           // steps per SeqChunk
 constexpr int kSeqEvents = 32;          // note events of one block (what does not fit sounds in the next one)
 constexpr int kSeqIds = 8;              // the patterns whose passes are counted apart (SeqSetup::id)
+constexpr int kSeqNudgeMax = 50;        // the most a step can be late, % of a step
 constexpr int kSeqRatchets = 8;         // steps ratcheting at once (a tree's nodes; a ninth plays once)
 
 struct SeqStep {
@@ -56,7 +57,8 @@ struct SeqStep {
     uint8_t prob = 100;                 // the chance in % that the step plays
     uint8_t ratchet = 1;                // 1..kSeqRatchet
     uint8_t gate = 0;                   // with len 1: 1..3 = it is let go after that many quarters of the step (0: after the step)
-    uint8_t every = 0;                  // the condition (seq_paths.h: seq_every_plays; 0: every pass)
+    uint8_t every = 0;                  // the condition (seq_paths.h: seq_cond_plays; 0: every pass)
+    uint8_t nudge = 0;                  // the step is late by this % of a step (0..kSeqNudgeMax): a micro-timing (a lazy snare); not a slide's
     uint8_t slide = 0;                  // 1: it is held into the next step, whose notes are slid into (one voice: no new attack, the pitch
 };                                      // glides; several voices: the two overlap; the same pitch: one long note). No ratchet then.
 
@@ -113,6 +115,7 @@ struct PadHit {                          // 6 bytes
     uint16_t prob    : 4;               // 0..10: the chance in tens of %
     uint16_t ratchet : 2;               // 0..3: 1..4 hits
     uint16_t len     : 6;               // 0..63: let go after 1..64 steps
+    uint16_t nudge   : 4;               // 0..15: late by nudge x 3 % of a step (a micro-timing)
     int8_t   pitch;                     // semitones over the pad's own tune
 };
 struct PadHitChunk {                    // hits first .. first + count - 1 of a pattern of `total` hits (one command)
@@ -142,6 +145,7 @@ class StepSeq {
 public:
     virtual ~StepSeq() = default;
     void setup(const SeqSetup &s);                      // [AUDIO]
+    void use_fill(const std::atomic<bool> *f) { fill_ = f; }   // [INIT] where the Fill flag is read (the engine's)
     void rewind() { rewind_ = true; }                   // [AUDIO] the clock was started again: the next block starts a new run
     void record_pass(int skip, bool stop);              // [AUDIO] the pass to record (see above); skip < 0: none (a pass being recorded is forgotten)
     uint32_t halts() const { return halts_; }           // how many runs a recorded pass stopped
@@ -176,8 +180,10 @@ protected:
     virtual int chance(int step) const { (void)step; return 100; }   // a tree: the chance in % of the wire into the node (the root: that a beat starts there)
 
     uint32_t pass() const { return pass_[id_]; }        // how many passes of the playing pattern this run has played
+    bool fill() const { return fill_ && fill_->load(std::memory_order_relaxed); }   // the machine's Fill (the conditions "Fill" / "Not fill")
 
     SeqSetup set_;
+    const std::atomic<bool> *fill_ = nullptr;
     int cur_ = 0;                       // the step that plays
     uint64_t next_at_ = 0;              // its end
 
@@ -246,6 +252,7 @@ private:
     void emit(bool on, int note, int vel, bool slid = false);
     void hit(const SeqStep &s, uint64_t off_at, bool slid = false);
     bool slid_ = false;                                 // the step before slides into the next one
+    bool prev_ok_ = false;                              // the last step with notes played (the condition "Pre")
 
     SeqStep step_[kSeqSteps];
     SeqStep next_step_[kSeqSteps];      // the queued pattern

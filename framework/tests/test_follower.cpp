@@ -67,3 +67,32 @@ TEST(follower_on_silence_is_zero) {
     rig.run(DspRig::blocks_for(0.1), &y);
     for (double v : y) CHECK(v == 0.0);
 }
+
+// Gate mode (a comparator, 2026-12-26): the follower's level against a threshold, a hysteresis of 30 %: the output is a gate, 0 or full.
+TEST(follower_in_gate_mode_is_a_comparator_with_a_hysteresis) {
+    FollowBench b(T_CONST_G, 2, 20, 256);
+    b.rig.eng.set_param(2, FOL_MODE, 1);
+    b.rig.eng.set_param(2, FOL_THRESH, 8192);                                // level 0.25: the source is 0.5
+    std::vector<double> y = b.run(0.1);
+    CHECK(at(y, 0.09) >= 32766.0);                                           // above: on, at full scale (not the level)
+    for (double v : y) CHECK(v == 0.0 || v >= 32766.0);
+    b.rig.eng.set_param(1, CONST_VALUE, 5000);                               // 0.15: below the level but above 70 % of it (0.175)? no: 0.15 < 0.175, off
+    y = b.run(0.2);
+    CHECK(at(y, 0.19) == 0.0);
+    b.rig.eng.set_param(1, CONST_VALUE, 7500);                               // 0.229: between 0.175 and 0.25: it stays off (a rising signal has to pass the level)
+    y = b.run(0.1);
+    CHECK(at(y, 0.09) == 0.0);
+    b.rig.eng.set_param(1, CONST_VALUE, 16384);
+    y = b.run(0.1);
+    CHECK(at(y, 0.09) >= 32766.0);
+    b.rig.eng.set_param(1, CONST_VALUE, 7500);                               // ... and falling to 0.229: it stays on (the hysteresis)
+    y = b.run(0.2);
+    CHECK(at(y, 0.19) >= 32766.0);
+    b.rig.eng.set_param(1, CONST_VALUE, 3000);
+    y = b.run(0.2);
+    CHECK(at(y, 0.19) == 0.0);
+    b.rig.eng.set_param(2, FOL_MODE, 0);                                     // back to a follower: a level again
+    b.rig.eng.set_param(1, CONST_VALUE, 16384);
+    y = b.run(0.2);
+    CHECK(at(y, 0.19) > 15000.0 && at(y, 0.19) < 17000.0);
+}

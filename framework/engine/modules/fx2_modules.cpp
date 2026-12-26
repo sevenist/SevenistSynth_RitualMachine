@@ -1,4 +1,5 @@
 #include "engine/modules/fx2_modules.h"
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include "engine/dsp/block.h"
@@ -1060,7 +1061,192 @@ int conv_blobs(const int16_t *taps, int n, ConvBlob *out) {
     return k;
 }
 
+/* ------------------------------------------------------------------ Transient shaper */
+
+template <int CH>
+class TransientShaper : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {CH == 2 ? "Transient" : "TransientV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, TSH_N, false, {"L", "R"}, {"L", "R"},
+            {{"attack", 0, -100, 100}, {"sustain", 0, -100, 100}, {"speed", 1, 0, 2}, {"out", 0, -120, 120}}};
+        return i;
+    }
+    bool init(Memory &) override { update(); return true; }
+    void reset() override { ef_ = es_ = 0; gs_ = 0; }
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case TSH_ATTACK: atk_ = clampi(v, -100, 100); break;
+            case TSH_SUSTAIN: sus_ = clampi(v, -100, 100); break;
+            case TSH_SPEED: speed_ = clampi(v, 0, 2); break;
+            case TSH_OUT: out_db10_ = clampi(v, -120, 120); break;
+        }
+        update();
+    }
+    void process(const ProcessCtx &ctx, const Ports &p) override {                             // (not SC_HOT: too long for the IRAM's literals, like the Compressor's)
+        constexpr int32_t kMax = 2 << 16, kMin = -(4 << 16);                                  // the gain's limits, Q16 octaves
+        constexpr int64_t kQuiet = 1 << 20;                                                   // under -66 dBFS on both followers: nothing to shape
+        int32_t ak = atk_k_, sk = sus_k_;                                                      // a cable moves the amounts (full scale = 100 %), read once a block
+        bool off = atk_ == 0 && sus_ == 0;
+        if (const q15 *m = p.mod[TSH_ATTACK]) { ak = clampi(atk_ + ((m[ctx.frames - 1] * 100) >> 15), -100, 100) * 4096 / 200; off = false; }
+        if (const q15 *m = p.mod[TSH_SUSTAIN]) { sk = clampi(sus_ + ((m[ctx.frames - 1] * 100) >> 15), -100, 100) * 4096 / 50; off = false; }
+        for (int i = 0; i < ctx.frames; i++) {
+            const q15 l = p.in[0][i], r = CH == 2 ? p.in[1][i] : l;
+            const int32_t a = (l < 0 ? -static_cast<int32_t>(l) : l), b = (r < 0 ? -static_cast<int32_t>(r) : r);
+            const int64_t x = static_cast<int64_t>(a > b ? a : b) << 16;                       // Q31 peak
+            ef_ += ((x - ef_) * (x > ef_ ? kfa_ : kfr_)) >> 31;
+            es_ += ((x - es_) * (x > es_ ? ksa_ : ksr_)) >> 31;
+            int32_t g = 0;
+            if (!off && (ef_ > kQuiet || es_ > kQuiet)) {
+                int32_t d = lg_.at(static_cast<uint32_t>(ef_)) - lg_.at(static_cast<uint32_t>(es_));    // fast over slow, Q16 octaves
+                d = d > (6 << 16) ? (6 << 16) : (d < -(6 << 16) ? -(6 << 16) : d);
+                g = d > 0 ? static_cast<int32_t>((static_cast<int64_t>(d) * ak) >> 12) : static_cast<int32_t>((static_cast<int64_t>(-d) * sk) >> 12);
+                g = g > kMax ? kMax : (g < kMin ? kMin : g);
+            }
+            gs_ += (g - gs_) >> 5;                                                             // (0.7 ms: no zipper in the gain)
+            const uint32_t gain = exp2_scale(out_gain_, gs_);                                  // Q27: 1.0 = 1 << 27
+            p.out[0][i] = sat16(static_cast<int32_t>((static_cast<int64_t>(l) * gain) >> 27));
+            if constexpr (CH == 2) p.out[1][i] = sat16(static_cast<int32_t>((static_cast<int64_t>(r) * gain) >> 27));
+        }
+    }
+private:
+    void update() {
+        // (the followers: fast attack / release, slow attack / release, ms)
+        static const float t[3][4] = {{0.3f, 8.0f, 8.0f, 60.0f}, {0.5f, 16.0f, 15.0f, 120.0f}, {1.0f, 30.0f, 30.0f, 250.0f}};
+        auto k = [](float ms) { return static_cast<int64_t>(q31_from_f(-std::expm1f(-1.0f / (ms * 0.001f * static_cast<float>(kSampleRate))))); };
+        kfa_ = k(t[speed_][0]); kfr_ = k(t[speed_][1]); ksa_ = k(t[speed_][2]); ksr_ = k(t[speed_][3]);
+        atk_k_ = atk_ * 4096 / 200;                                                            // +-100 % = +-0.5 of the ratio for an attack, +-2 for a tail (Q12)
+        sus_k_ = sus_ * 4096 / 50;
+        out_gain_ = static_cast<uint32_t>(std::lround(std::pow(10.0, out_db10_ / 200.0) * 134217728.0));
+    }
+    Log2Table lg_;
+    int64_t ef_ = 0, es_ = 0, kfa_ = 0, kfr_ = 0, ksa_ = 0, ksr_ = 0;
+    int32_t atk_ = 0, sus_ = 0, speed_ = 1, out_db10_ = 0, atk_k_ = 0, sus_k_ = 0, gs_ = 0;
+    uint32_t out_gain_ = 1u << 27;
+};
+
+/* ------------------------------------------------------------------ Scope */
+
+template <int CH>
+class ScopeTap : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {CH == 2 ? "Scope" : "ScopeV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, SCP_N, false, {"L", "R"}, {"L", "R"}, {}};
+        return i;
+    }
+    void process(const ProcessCtx &ctx, const Ports &p) override {
+        for (int i = 0; i < ctx.frames; i++) {
+            p.out[0][i] = p.in[0][i];
+            if constexpr (CH == 2) p.out[1][i] = p.in[1][i];
+        }
+    }
+};
+
+/* ------------------------------------------------------------------ Looper */
+
+std::atomic<uint32_t> g_looper_state{0};
+
+class Looper : public Module {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Looper", Scope::Global, 2, 2, LPR_N, false, {"L", "R"}, {"L", "R"},
+            {{"mode", LPRM_CLEAR, 0, LPRM_DUB}, {"length", 1, 0, 3}, {"level", kUnity, 0, kUnity}, {"feedback", kUnity, 0, kUnity}}};
+        return i;
+    }
+    ~Looper() override { for (q15 *b : buf_) if (heap_ && b) heap_->free(b); g_looper_state.store(0, std::memory_order_relaxed); }
+    bool init(Memory &m) override {
+        size_ = kLooperMaxMs * kSampleRate / 1000;
+        heap_ = m.bulk;
+        for (q15 *&b : buf_) {
+            b = m.bulk->alloc_array<q15>(static_cast<uint32_t>(size_));
+            if (!b) return false;
+        }
+        return true;
+    }
+    void reset() override { st_ = mode_ == LPRM_REC || mode_ == LPRM_DUB ? ARMED : IDLE; has_ = false; len_ = 0; pos_ = 0; }     // (a graph built in Rec records at once: the mode was set before)
+    void set_param(int idx, int32_t v) override {
+        switch (idx) {
+            case LPR_MODE: {
+                const int m = clampi(v, 0, LPRM_DUB);
+                if (m == mode_) break;
+                mode_ = m;
+                if (m == LPRM_CLEAR) { st_ = IDLE; has_ = false; len_ = 0; }
+                else if (m == LPRM_REC || (m == LPRM_DUB && !has_)) { st_ = ARMED; has_ = false; }
+                else if (m == LPRM_PLAY) st_ = has_ ? PLAY : IDLE;
+                else st_ = DUB;
+                break;
+            }
+            case LPR_LENGTH: length_ = clampi(v, 0, 3); break;
+            case LPR_LEVEL: level_ = clampi(v, 0, kUnity); break;
+            case LPR_FEEDBACK: fb_ = clampi(v, 0, kUnity); break;
+        }
+    }
+    void process(const ProcessCtx &ctx, const Ports &p) override {                // (not SC_HOT: too long for the IRAM's literals)
+        const int n = ctx.frames;
+        const Transport *tr = ctx.transport;
+        const bool run = tr && tr->running && tr->inc_q32;
+        const int32_t mbpm = tr && tr->mbpm > 0 ? tr->mbpm : 120000;
+        int i0 = 0;                                                            // (the sample of this block where a recording begins)
+        if (st_ == ARMED) {
+            if (run) {                                                         // the next bar line (a line reached at the block's first sample counts)
+                const uint64_t bar = 4ull << 32, at = (tr->beat_q32 + bar - 1) / bar * bar;
+                i0 = tr->sample_at(at, n);
+            }
+            if (i0 < n) begin_rec(mbpm, run);
+        } else if ((st_ == PLAY || st_ == DUB) && run && locked_ && mbpm == rec_mbpm_) {   // on the bars: where the clock says (a jump of it is followed)
+            const uint64_t lb = static_cast<uint64_t>(beats_) << 32;
+            const int64_t at = static_cast<int64_t>((tr->beat_q32 % lb) / tr->inc_q32);
+            if (at < len_ && (at > static_cast<int64_t>(pos_) + kBlock || at + kBlock < static_cast<int64_t>(pos_))) pos_ = static_cast<uint32_t>(at);
+        }
+        for (int i = 0; i < n; i++) {
+            const q15 l = p.in[0][i], r = p.in[1][i];
+            if (st_ == ARMED || st_ == IDLE || i < i0) { p.out[0][i] = l; p.out[1][i] = r; continue; }
+            if (st_ == REC) {
+                buf_[0][pos_] = l; buf_[1][pos_] = r;
+                p.out[0][i] = l; p.out[1][i] = r;
+                if (++pos_ >= len_) { st_ = PLAY; has_ = true; pos_ = 0; }
+                continue;
+            }
+            const int32_t ll = buf_[0][pos_], lr = buf_[1][pos_];
+            p.out[0][i] = sat16(l + ((ll * level_) >> 15));
+            p.out[1][i] = sat16(r + ((lr * level_) >> 15));
+            if (st_ == DUB) {
+                buf_[0][pos_] = sat16(((ll * fb_) >> 15) + l);
+                buf_[1][pos_] = sat16(((lr * fb_) >> 15) + r);
+            }
+            if (++pos_ >= len_) pos_ = 0;
+        }
+        g_looper_state.store(static_cast<uint32_t>(LPRS_IDLE + st_) | ((len_ ? static_cast<uint32_t>(static_cast<uint64_t>(pos_) * 100 / len_) : 0u) << 8), std::memory_order_relaxed);
+    }
+private:
+    enum St : uint8_t { IDLE, ARMED, REC, PLAY, DUB };
+    // (after a Rec the module plays: the mode the page shows stays Rec; a new Rec needs the mode to move away and back)
+    void begin_rec(int32_t mbpm, bool run) {
+        static const int kBeats[4] = {2, 4, 8, 16};
+        beats_ = kBeats[length_];
+        const int64_t spb = 60000ll * kSampleRate / mbpm;                      // samples a beat
+        int64_t len = spb * beats_;
+        locked_ = run;
+        if (len > size_) { len = size_; locked_ = false; }                     // too long for the buffer: it runs on its own
+        len_ = static_cast<uint32_t>(len);
+        rec_mbpm_ = mbpm;
+        pos_ = 0;
+        st_ = REC;
+    }
+    q15 *buf_[2] = {};
+    Heap *heap_ = nullptr;
+    uint32_t size_ = 0, len_ = 0, pos_ = 0;
+    int beats_ = 4;
+    int32_t rec_mbpm_ = 120000;
+    int mode_ = LPRM_CLEAR, length_ = 1;
+    int32_t level_ = kUnity, fb_ = kUnity;
+    St st_ = IDLE;
+    bool has_ = false, locked_ = false;
+};
+
+uint32_t looper_state() { return g_looper_state.load(std::memory_order_relaxed); }
+
 void register_fx2_modules(Registry &r) {
+    r.add(T_LOOPER, type_of<Looper>());
     r.add(T_PHASER, type_of<Phaser<2>>());
     r.add(T_FLANGER, type_of<Flanger<2>>());
     r.add(T_TREMOLO, type_of<Tremolo<2>>());
@@ -1073,6 +1259,8 @@ void register_fx2_modules(Registry &r) {
     r.add(T_COMP_V, type_of<Compressor<1>>());
     r.add(T_EQ3_V, type_of<Eq3<1>>());
     r.add(T_SHIFTER_V, type_of<Shifter<1>>());
+    r.add(T_SCOPE, type_of<ScopeTap<2>>());
+    r.add(T_SCOPE_V, type_of<ScopeTap<1>>());
     r.add(T_CONV, type_of<Convolver>());
     r.add(T_COMB, type_of<TunedComb>());
     r.add(T_GAIN, type_of<Gain<2>>());
@@ -1080,6 +1268,8 @@ void register_fx2_modules(Registry &r) {
     r.add(T_GLITCH, type_of<Glitch>());
     r.add(T_LIMITER, type_of<Limiter<2>>());
     r.add(T_LIMITER_V, type_of<Limiter<1>>());
+    r.add(T_TRANSIENT, type_of<TransientShaper<2>>());
+    r.add(T_TRANSIENT_V, type_of<TransientShaper<1>>());
 }
 
 }  // namespace sc

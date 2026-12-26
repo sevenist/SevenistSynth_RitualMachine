@@ -89,6 +89,38 @@ constexpr int T_LIMITER = 87, T_LIMITER_V = 88;
 enum { LIM_DRIVE, LIM_CEIL, LIM_RELEASE, LIM_N };
 constexpr int kLimiterModDb = 24;
 
+// Transient shaper (the user pick of 2026-12-23: "a good dynamic tool"; stereo linked, global, and a mono per-voice version). Two peak followers of the
+// input, a fast one and a slow one: where the fast one rises above the slow one an attack is passing, where it falls under it the sound is dying away.
+// Their ratio (in octaves, from a log table) is what the shaper works on, so it does not depend on the level (a quiet hit is shaped as a loud one is):
+//   gain (octaves) = ATTACK x (the fast over the slow, when above) x 0.5 + SUSTAIN x (the slow over the fast, when above) x 2, each at 100 %,
+// held between -4 and +2 octaves (-24 .. +12 dB), smoothed over 0.7 ms, then the output trim. A steady tone has the same level on both followers: it passes untouched.
+// Attack and sustain take a cable (TSH_ATTACK, TSH_SUSTAIN): full scale = +-100 %, read once a block.
+//   attack % (-100 .. 100)   sustain % (-100 .. 100)   speed 0 Fast, 1 Mid, 2 Slow (fast follower attack / release 0.3 / 8, 0.5 / 16, 1 / 30 ms; the slow one 8 / 60, 15 / 120, 30 / 250 ms; the fast release is long enough to ride over a bass note's cycles)   out 1/10 dB (-120 .. 120)
+constexpr int T_TRANSIENT = 107, T_TRANSIENT_V = 108;
+enum { TSH_ATTACK, TSH_SUSTAIN, TSH_SPEED, TSH_OUT, TSH_N };
+
+// Scope (a live view of a cable, 2026-12-26): the signal passes through untouched. The module is the place of the engine's tap (Engine::set_tap: the node's
+// first output, 1024 samples) that the Ritual Machine's page draws; stereo (the left one is shown) global, and a mono per-voice one.
+constexpr int T_SCOPE = 109, T_SCOPE_V = 110;
+enum { SCP_N = 0 };
+
+// Looper (a live loop, 2026-12-26): a stereo global module that records what reaches it and plays it back over the input, locked to the machine clock.
+//   mode 0 Clear (the loop is gone, the input passes)   1 Rec (waits for the next bar line when the clock runs, records `length`, then plays the loop; the clock
+//   stopped: starts at once)   2 Play (the loop over the input; nothing recorded: the input alone)   3 Dub (Play, and the input is added to the loop: the old
+//   loop keeps `feedback` of itself at each pass; with no loop it is a Rec).   length 0..3: 2, 4, 8, 16 beats (half a bar .. 4 bars) at the tempo it was
+//   recorded at, at most kLooperMaxMs (3 s: a longer one is shortened, and then runs on its own, off the bars).   level: the loop's share of the output.
+// The loop is the module's: a rebuild of the graph that keeps the module keeps the loop (found on the board: a new `patch` with the same Looper still has the old one); a new Looper starts empty.
+constexpr int T_LOOPER = 111;
+enum { LPR_MODE, LPR_LENGTH, LPR_LEVEL, LPR_FEEDBACK, LPR_N };
+enum { LPRM_CLEAR, LPRM_REC, LPRM_PLAY, LPRM_DUB };
+#ifndef ENGINE_LOOPER_MS
+#define ENGINE_LOOPER_MS 3000           // the longest loop; two buffers of this length (576 KB at 48 kHz) in the bulk heap: the prototype's has 1.7 MB in all
+#endif
+constexpr int kLooperMaxMs = ENGINE_LOOPER_MS;
+// [any thread] what the Looper that rendered last is doing: LPRS_* in the low byte, where it is in its loop 0..100 % in the next one (the page shows it). 0: none.
+enum { LPRS_NONE, LPRS_IDLE, LPRS_ARMED, LPRS_REC, LPRS_PLAY, LPRS_DUB };
+uint32_t looper_state();
+
 void register_fx2_modules(Registry &reg);
 
 }  // namespace sc

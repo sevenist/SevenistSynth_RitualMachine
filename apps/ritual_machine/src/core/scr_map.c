@@ -1945,10 +1945,10 @@ static const cat_t k_cats[2][PIE_SLOTS] = {
         [0] = CAT("Source", MOD_OSC, MOD_SAMPLER),
         [1] = CAT("Filter", MOD_FILTER, MOD_COMB, MOD_EQ),
         [2] = CAT("Drive", MOD_SAT, MOD_RING, MOD_CAB),
-        [3] = CAT("Level", MOD_GAIN, MOD_MIXER, MOD_COMP, MOD_LIMIT),
+        [3] = CAT("Level", MOD_GAIN, MOD_MIXER, MOD_COMP, MOD_LIMIT, MOD_TRANSIENT, MOD_SCOPE),
         [4] = CAT("Mod FX", MOD_TREM, MOD_PHASER, MOD_FLANGER, MOD_CHORUS, MOD_ENSEMBLE),
         [5] = CAT("Glitch", MOD_SPECTRAL, MOD_GLITCH),
-        [6] = CAT("Space", MOD_DELAY, MOD_REVERB, MOD_HADAMARD),
+        [6] = CAT("Space", MOD_DELAY, MOD_REVERB, MOD_HADAMARD, MOD_LOOPER),
         [CAT_OTHER] = {"Other", 0, {0}},
     },
     {   // Add mod

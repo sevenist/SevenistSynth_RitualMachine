@@ -80,6 +80,7 @@ public:
     // id; seq_taken() changes when the audio thread has taken it (a count << 8 | that id). SEQ_UNQUEUE drops it.
     bool seq_setup(const SeqSetup &s);
     bool seq_steps(int first, int count, const SeqStep *steps, bool queue = false);
+    void set_fill(bool on) { fill_.store(on, std::memory_order_relaxed); }   // [any thread] the Fill flag the step conditions read (Fill / Not fill)
     uint32_t seq_taken() const { return seq_taken_.load(std::memory_order_relaxed); }      // [any thread]
     // [CONTROL] a pass of the pattern to record (StepSeq::record_pass: after `skip` passes, marked in the position the modules see; with
     // `stop` the run ends with it and seq_halts() counts it: the application then stops the sequencer). skip < 0: none.
@@ -233,6 +234,7 @@ private:
     std::atomic<uint64_t> tr_beat_{0};
     std::atomic<bool> tr_run_{false};
     NoteFx nfx_;                                        // audio thread: the note stage
+    std::atomic<bool> fill_{false};                     // the Fill flag: the sequencers' conditions "Fill" / "Not fill"
     Sequencer seq_;                                     // audio thread
     std::atomic<int> seq_step_{-1};
     std::atomic<uint32_t> seq_nodes_{0};

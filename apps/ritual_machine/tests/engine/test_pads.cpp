@@ -815,6 +815,27 @@ TEST(pads_fx_a_compressor_can_be_keyed_by_the_dry_bus) {
     CHECK(level[1] < 0.35 * level[0]);
 }
 
+// The transient shaper in a chain (ADR-089): it builds there, a steady tone goes through at its level, and a value moves without a new graph.
+TEST(pads_fx_a_transient_shaper_passes_a_steady_tone_and_moves_live) {
+    PadsApp a;
+    a.add("hi", sine(3000.0, 1.5));
+    tone_pad(a, 0, 1);
+    CHECK(rack_insert_row(&a.pads.fx, 0, 0, MOD_TRANSIENT));
+    CHECK(rack_can_insert(&a.pads.fx, 1, 0, MOD_TRANSIENT));
+    a.pads.fx.slot[0].v[MP_TS_ATK] = 100; a.pads.fx.slot[0].v[MP_TS_SUS] = 100;
+    a.build();
+    engine_synth_pad_push(0);
+    const double with = level_3k(a);
+    const int builds = engine_synth_build_count();
+    a.pads.fx.slot[0].v[MP_TS_OUT] = -12;                                    // 12 dB down: a parameter, not a new graph
+    engine_synth_pads_fx(&a.pads, &a.rack);
+    const double down = level_3k(a);
+    std::printf("    a steady 3 kHz pad through a transient shaper (+100 / +100): %.0f, Out -12 dB: %.0f, graph builds %d -> %d\n", with, down, builds, engine_synth_build_count());
+    CHECK(with > 4000.0);
+    CHECK_EQ(engine_synth_build_count(), builds);
+    CHECK(down < 0.35 * with && down > 0.15 * with);
+}
+
 TEST(pads_fx_the_four_routings) {
     PadsApp a;
     a.add("hi", sine(3000.0, 0.5));
@@ -1215,6 +1236,74 @@ TEST(pads_sequencer_ratchets_holds_gate_pads_for_their_length_and_takes_a_queued
     engine_synth_set_clock(120, 0);
     a.run(0.1);
     CHECK(rms(a.run(0.3).l) < 5.0);
+}
+
+// A nudged hit is late by its share of a step (x3 %), its ratchet follows it, and an un-nudged hit is not moved.
+TEST(pads_sequencer_a_nudged_hit_is_late_by_its_share_of_a_step) {
+    PadsApp a;
+    a.add("blip", sine(880.0, 0.008));
+    a.pad(0, "blip");
+    a.pad(1, "blip");
+    a.build();
+    pseq_pattern_t p;
+    pseq_clear(&p);
+    p.steps = 16;                                                              // 125 ms a step at 120 BPM
+    CHECK(pseq_put(&p, 0, 0, 16, 100, 1, 1));                                  // on time
+    CHECK(pseq_put(&p, 1, 2, 16, 100, 1, 1));                                  // step 3 (250 ms) + 10 x 3 % of 125 ms = 37.5 ms
+    p.hit[pseq_find(&p, 1, 2)].nudge = 10;
+    CHECK(pseq_put(&p, 0, 4, 16, 100, 2, 1));                                  // step 5 (500 ms), a ratchet of 2, nudged 5 x 3 % = 18.75 ms
+    p.hit[pseq_find(&p, 0, 4)].nudge = 5;
+    engine_synth_pseq_set(&p, 0, 1);
+    engine_synth_set_clock(120, 1);
+    const Stereo s = a.run(1.0);
+    const std::vector<double> on = onsets_of(s.l, 2000.0, 0.01);
+    const double tol = 1.5 * kBlock / kSampleRate + 0.003;
+    CHECK_EQ(on.size(), 4u);
+    if (on.size() == 4) {
+        CHECK_NEAR(on[0], 0.0, tol);
+        CHECK_NEAR(on[1], 0.25 + 0.0375, tol);
+        CHECK_NEAR(on[2], 0.5 + 0.01875, tol);
+        CHECK_NEAR(on[3], 0.5 + 0.01875 + 0.0625, tol);                       // the ratchet's second hit: half a step after the first
+    }
+}
+
+// Note repeat: a pad held by hand starts again on the clock's lines (the push itself is the first start), and stops with the key.
+TEST(pads_note_repeat_follows_the_clock_while_the_key_is_held) {
+    PadsApp a;
+    a.add("blip", sine(880.0, 0.008));
+    pad_t &p = a.pad(0, "blip");
+    p.repeat = PAD_REP_16;                                                     // 4 a beat: every 125 ms at 120 BPM
+    pad_t &q = a.pad(1, "blip");
+    q.repeat = PAD_REP_OFF;
+    a.build();
+    pseq_pattern_t none;
+    pseq_clear(&none);
+    engine_synth_pseq_set(&none, 0, 0);
+    engine_synth_set_clock(120, 1);
+    a.run(0.01);
+    engine_synth_pad_push(0);
+    const Stereo s = a.run(0.6);                                               // held for 0.6 s: the push, then the lines at 0.125 .. 
+    engine_synth_pad_release(0);
+    const Stereo after = a.run(0.5);
+    const std::vector<double> on = onsets_of(s.l, 2000.0, 0.02);
+    std::printf("    a held pad at 1/16: %zu starts in 0.6 s, %zu after the release\n", on.size(), onsets_of(after.l, 2000.0, 0.02).size());
+    CHECK(on.size() >= 4 && on.size() <= 6);
+    if (on.size() >= 3) {
+        const double tol = 2.0 * kBlock / kSampleRate;
+        CHECK_NEAR(on[2] - on[1], 0.125, tol);                                  // on the grid: a step apart
+    }
+    CHECK(onsets_of(after.l, 2000.0, 0.02).empty());                           // the key is up: no more
+    engine_synth_pad_push(1);                                                  // a pad without a rate: once
+    CHECK_EQ(onsets_of(a.run(0.6).l, 2000.0, 0.02).size(), 1u);
+    engine_synth_pad_release(1);
+    // a stopped clock repeats at the tempo from the push
+    engine_synth_set_clock(120, 0);
+    a.run(0.05);
+    engine_synth_pad_push(0);
+    const std::vector<double> off = onsets_of(a.run(0.55).l, 2000.0, 0.02);
+    engine_synth_pad_release(0);
+    CHECK(off.size() >= 4 && off.size() <= 6);
+    if (off.size() >= 3) CHECK_NEAR(off[2] - off[1], 0.125, 2.0 * kBlock / kSampleRate);
 }
 
 // ADR-067 / 072: a hit's pitch, the muted pads of a queued entry from its first step, the hand's turns of them, and the song's end.

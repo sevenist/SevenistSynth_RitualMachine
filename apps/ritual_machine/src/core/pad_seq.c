@@ -65,14 +65,15 @@ uint64_t pseq_used(const pseq_pattern_t *p) {
 }
 
 bool pseq_hit_adjust(pseq_hit_t *h, pseq_value_t what, int dir) {
-    static const int max[PSH_COUNT] = {PSEQ_LEVEL_MAX, PSEQ_PROB_MAX, 3, 63, PSEQ_PITCH_MAX};
-    const int old = what == PSH_LEVEL ? (int)h->level : what == PSH_PROB ? (int)h->prob : what == PSH_RATCHET ? (int)h->ratchet : what == PSH_LEN ? (int)h->len : h->pitch;
+    static const int max[PSH_COUNT] = {PSEQ_LEVEL_MAX, PSEQ_PROB_MAX, 3, 63, PSEQ_PITCH_MAX, PSEQ_NUDGE_MAX};
+    const int old = what == PSH_LEVEL ? (int)h->level : what == PSH_PROB ? (int)h->prob : what == PSH_RATCHET ? (int)h->ratchet : what == PSH_LEN ? (int)h->len : what == PSH_NUDGE ? (int)h->nudge : h->pitch;
     const int v = clampi(old + dir, what == PSH_PITCH ? -PSEQ_PITCH_MAX : 0, max[what]);
     switch (what) {
         case PSH_LEVEL:   h->level = (uint32_t)v; break;
         case PSH_PROB:    h->prob = (uint32_t)v; break;
         case PSH_RATCHET: h->ratchet = (uint32_t)v; break;
         case PSH_LEN:     h->len = (uint32_t)v; break;
+        case PSH_NUDGE:   h->nudge = (uint32_t)v; break;
         default:          h->pitch = (int8_t)v; break;
     }
     return v != old;
@@ -84,6 +85,7 @@ void pseq_hit_format(const pseq_hit_t *h, pseq_value_t what, char *out, int n) {
         case PSH_PROB:    snprintf(out, (size_t)n, "%d%%", (int)h->prob * 10); break;
         case PSH_RATCHET: snprintf(out, (size_t)n, "x%d", (int)h->ratchet + 1); break;
         case PSH_LEN:     snprintf(out, (size_t)n, "%d", (int)h->len + 1); break;
+        case PSH_NUDGE:   if (h->nudge) snprintf(out, (size_t)n, "+%d%%", (int)h->nudge * 3); else snprintf(out, (size_t)n, "On time"); break;
         default:          snprintf(out, (size_t)n, h->pitch > 0 ? "+%d" : "%d", h->pitch); break;
     }
 }
@@ -113,7 +115,7 @@ uint32_t pseq_hash(const pseq_pattern_t *p) {
     uint32_t h = 2166136261u;
     for (int i = 0; i < p->n; i++) {
         const pseq_hit_t *x = &p->hit[i];
-        const uint32_t v = (uint32_t)x->pad | (uint32_t)x->step << 6 | (uint32_t)x->level << 12 | (uint32_t)x->prob << 16 | (uint32_t)x->ratchet << 20 | (uint32_t)x->len << 22;
+        const uint32_t v = (uint32_t)x->pad | (uint32_t)x->step << 6 | (uint32_t)x->level << 12 | (uint32_t)x->prob << 16 | (uint32_t)x->ratchet << 20 | (uint32_t)x->len << 22 | (uint32_t)x->nudge << 28;
         h = (h ^ v) * 16777619u;
         h = (h ^ (uint8_t)x->pitch) * 16777619u;
     }
@@ -126,10 +128,10 @@ static int pattern_text(const pseq_pattern_t *p, char *buf, int cap, const char 
     int n = snprintf(buf, (size_t)cap, "# Ritual Machine pads pattern\npadpattern %d %d %d %d\n", p->steps, p->swing, p->rate, p->dir);
     for (int i = 0; i < p->n && n < cap; i++) {
         const pseq_hit_t *h = &p->hit[i];
-        const int v[5] = {(int)h->level + 1, (int)h->prob * 10, (int)h->ratchet + 1, (int)h->len + 1, h->pitch};
-        static const int def[5] = {PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0};
+        const int v[6] = {(int)h->level + 1, (int)h->prob * 10, (int)h->ratchet + 1, (int)h->len + 1, h->pitch, (int)h->nudge};
+        static const int def[6] = {PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0, 0};
         int used = 0;
-        for (int k = 0; k < 5; k++) if (v[k] != def[k]) used = k + 1;
+        for (int k = 0; k < 6; k++) if (v[k] != def[k]) used = k + 1;
         n += snprintf(buf + n, (size_t)(cap - n), "%s %d %d", word, (int)h->pad, (int)h->step);
         for (int k = 0; k < used && n < cap; k++) n += snprintf(buf + n, (size_t)(cap - n), " %d", v[k]);
         if (n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
@@ -150,7 +152,7 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
     pseq_clear(&r);
     EACH_LINE(line, txt) {
         int a = 0, b = 0, c = 0, d = 0;
-        int v[7] = {0, 0, PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0};
+        int v[8] = {0, 0, PSEQ_LEVEL_MAX + 1, 100, 1, 1, 0, 0};
         if (sscanf(line, "padpattern %d %d %d %d", &a, &b, &c, &d) == 4) {
             r.steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); r.swing = (uint8_t)clampi(b, 0, 50);
             r.rate = (uint8_t)clampi(c, 0, SQR_COUNT - 1); r.dir = (uint8_t)clampi(d, 0, SQD_COUNT - 1);
@@ -160,7 +162,7 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
         const char *s = !strncmp(line, "hit ", 4) ? line + 4 : !strncmp(line, "h ", 2) ? line + 2 : NULL;
         if (!s) continue;
         int k = 0;                                          // the line's numbers (and no further than the line)
-        while (k < 7) {
+        while (k < 8) {
             while (*s == ' ') s++;
             if (*s == '\n' || *s == '\r' || !*s) break;
             char *end = NULL;
@@ -170,7 +172,9 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
             s = end;
         }
         if (k < 2 || !pseq_put(&r, v[0], v[1], v[2], v[3], v[4], v[5])) continue;
-        r.hit[pseq_find(&r, v[0], v[1])].pitch = (int8_t)clampi(v[6], -PSEQ_PITCH_MAX, PSEQ_PITCH_MAX);
+        pseq_hit_t *const put = &r.hit[pseq_find(&r, v[0], v[1])];
+        put->pitch = (int8_t)clampi(v[6], -PSEQ_PITCH_MAX, PSEQ_PITCH_MAX);
+        put->nudge = (uint32_t)clampi(v[7], 0, PSEQ_NUDGE_MAX);
     }
     if (is) *p = r;
     return is;

@@ -32,7 +32,7 @@ static void song_col(int col) { while (ui_app.ui.pseq_col != col) ev_tap(CTL_JOY
 enum { C_PAT, C_REP, C_LOOP, C_ADD, C_DEL };
 static void took(void) { ui_stub_pseq_take(); ev_idle(1); }
 // A field: Lvl, Prob, Rtch, Len, Pit, Pat, Rec on the steps; Steps, Rate, Swing, Dir, Seq, Song behind the cog.
-enum { F_LVL, F_PROB, F_RTCH, F_LEN, F_PIT, F_PAT, F_REC, F_STEPS, F_RATE, F_SWING, F_DIR, F_SEQ, F_SONG };
+enum { F_LVL, F_PROB, F_RTCH, F_LEN, F_PIT, F_NUD, F_PAT, F_REC, F_STEPS, F_RATE, F_SWING, F_DIR, F_SEQ, F_SONG };
 static void field_turn(int field, int detents) {
     ui_app.ui.pseq_setup = field >= F_STEPS;
     ui_app.ui.pseq_row = (uint8_t)(ui_app.ui.pseq_setup ? field - F_STEPS : field);
@@ -361,6 +361,7 @@ TEST(pseq_a_hit_has_a_pitch_and_the_song_has_a_text) {
     for (int i = 0; i < PSEQ_HITS; i++) {
         CHECK(pseq_put(&back, 63 - i / 50, 10 + i % 50, 16, 100, 4, 64));   // (two figures each: the longest lines)
         back.hit[i].pitch = -PSEQ_PITCH_MAX;
+        if (i % 3 == 0) back.hit[i].nudge = PSEQ_NUDGE_MAX;                   // (a nudge on every hit as well would not fit a card file any more: 160 hits of 27 characters)
     }
     const int n = pseq_to_text(&back, txt, sizeof txt);
     printf("    %d hits with every value: %d characters of %d\n", PSEQ_HITS, n, STORAGE_FILE_MAX);
@@ -391,6 +392,35 @@ TEST(pseq_a_hit_has_a_pitch_and_the_song_has_a_text) {
     a.len = PSEQ_SONG; a.loop_b = PSEQ_SONG - 1;
     for (int i = 0; i < PSEQ_SONG; i++) a.song[i] = (pseq_entry_t){0xFFFFFFFFFFFFFFFFull, 15, 64};
     CHECK(pseq_bank_to_text(&a, txt, sizeof txt) > 0);
+}
+
+TEST(pseq_a_hit_has_a_nudge_that_is_saved_and_sent) {
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(2));
+    const pseq_hit_t *h = &pat()->hit[pseq_find(pat(), 0, 2)];
+    CHECK_EQ(h->nudge, 0);
+    field_turn(F_NUD, 4);
+    CHECK_EQ(h->nudge, 4);
+    ev_idle(1);
+    CHECK_EQ(ui_stub_pseq.hit[0].nudge, 4);
+    for (int i = 0; i < 3; i++) field_turn(F_NUD, 16);
+    CHECK_EQ(h->nudge, PSEQ_NUDGE_MAX);
+    char s[24];
+    pseq_hit_format(h, PSH_NUDGE, s, (int)sizeof s);
+    CHECK_STR(s, "+45%");
+    field_turn(F_NUD, -64);
+    pseq_hit_format(h, PSH_NUDGE, s, (int)sizeof s);
+    CHECK_STR(s, "On time");
+    field_turn(F_NUD, 2);
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(pseq_to_text(pat(), txt, sizeof txt) > 0 && strstr(txt, "hit 0 2 16 100 1 1 0 2\n") != NULL);   // (the pitch before it is written out)
+    pseq_pattern_t back;
+    CHECK(pseq_from_text(&back, txt));
+    CHECK_EQ(back.hit[pseq_find(&back, 0, 2)].nudge, 2);
+    CHECK_EQ(pseq_hash(&back), pseq_hash(pat()));
+    CHECK(pseq_from_text(&back, "padpattern 16 0 2 0\nhit 1 2 16 100 1 1 12\n"));                // a file of before: on time
+    CHECK_EQ(back.hit[pseq_find(&back, 1, 2)].nudge, 0);
 }
 
 TEST(pseq_live_record_writes_the_pads_played_to_the_nearest_step) {
@@ -500,7 +530,7 @@ extern seq_t ui_stub_sseq;
 extern int ui_stub_sseq_sets;
 
 static seq_t *smp(void) { return &ui_app.sseq; }
-static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
+static void smp_page(void) { pads_section(); steps_mode(); ui_app.ui.pseq_row = 8; ev_tap(CTL_JOY_SW); }      // STEPS' Samples field
 static void smp_menu(int item) {                                          // the step's pie: that option (SQM_*, on its first page)
     ev_tap(CTL_JOY_SW);
     uint8_t slot[PIE_SLOTS];
@@ -517,7 +547,7 @@ TEST(the_samples_field_opens_the_sample_sequencer_and_back_comes_back_to_steps) 
     CHECK(!ui_app.ui.pad_smp && ui_app.ui.pad_steps);
     ev_tap(BACK);
     CHECK(!ui_app.ui.pad_steps);
-    steps_mode(); ui_app.ui.pseq_row = 7; ev_tap(CTL_JOY_SW);              // in again; step mode off and on: STEPS first
+    steps_mode(); ui_app.ui.pseq_row = 8; ev_tap(CTL_JOY_SW);              // in again; step mode off and on: STEPS first
     ev_tap(BACK);
     ev_tap(BACK);
     steps_mode();

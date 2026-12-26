@@ -309,6 +309,8 @@ void audio_pads_stop(void) { ui_stub_pads_stops++; stub_playing = 0; }
 int ui_stub_preview = -1, ui_stub_previews = 0;   // the last audio_preview, how many
 void audio_preview(int i) { ui_stub_preview = i; ui_stub_previews++; }
 uint64_t audio_pads_playing(void) { return stub_playing; }
+uint32_t stub_looper = 0;
+uint32_t audio_looper_state(void) { return stub_looper; }
 int32_t audio_pad_position(int pad) { (void)pad; return -1; }
 // zero crossings of the demo files: every 1000 frames
 int64_t audio_sample_zero(int index, uint32_t frame, int dir) {

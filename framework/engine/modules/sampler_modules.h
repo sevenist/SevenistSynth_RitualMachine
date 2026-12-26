@@ -82,6 +82,7 @@ struct PadBlob {
     q15 gain_l = 0, gain_r = 0;                 // level x pan
     float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f, k = 1.0f;   // low-pass SVF coefficients (dsp/svf.h, SvfCoefF), filter = 1
     uint8_t poly = 0;                           // 1: a start at another pitch does not cut the pad's sounding voices (the same pitch does)
+    uint8_t repeat = 0;                         // note repeat: held by hand (PADS_PUSH .. PADS_RELEASE), the pad starts again `repeat` times a beat (0 off)
 };
 // A push from the pads' sequencer (engine/core/sequencer.h PadSeqEvent, by set_blob: its size tells it from a PadBlob): the pad starts
 // at once whatever its grid setting says, `pitch` semitones over its own tune, at (level + 1) / 16 of its level; a Toggle pad starts

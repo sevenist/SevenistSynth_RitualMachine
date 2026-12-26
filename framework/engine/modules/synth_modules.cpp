@@ -35,6 +35,7 @@ class OscBase : public Module {
 public:
     bool init(Memory &) override { a4_ = inc_a4(); return true; }
     void reset() override { ph_ = 0; pwg_.reset(); }
+    void retrigger() override {}                                           // (the phase runs on: a restart at 0 is a step)
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case OSC_WAVE: wave_ = v; break;
@@ -251,6 +252,7 @@ public:
     }
     bool init(Memory &) override { for (int i = 0; i < 3; i++) lut_[i].build(i == 0 ? 18000 : 20000); return true; }
     void reset() override { y_ = 0; stage_ = Idle; gate_ = false; }
+    void retrigger() override { gate_ = false; }                           // (the next gate edge starts the attack from the level it has now)
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case ENV_ATTACK: fa_ = ms_frames(v); break;
@@ -342,6 +344,7 @@ public:
     }
     bool init(Memory &) override { for (auto &l : lut_) l.build(0); lut_[4].build(20000); return true; }
     void reset() override { y_ = 0; stage_ = Idle; gate_ = false; }
+    void retrigger() override { gate_ = false; }                           // (the next gate edge starts from the level it has now)
     void set_param(int idx, int32_t v) override {
         if (idx < 12) {
             const int pt = idx / 3;
@@ -583,6 +586,7 @@ public:
         last_ok_ = false;
         in_ = in_to_;
     }
+    void retrigger() override {}                                           // (the filter's memory runs on: clearing it is a step in the sound)
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case FLT_MODE: mode_ = v; update_in(); break;
@@ -1058,23 +1062,40 @@ class Follower : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Follower", S, 1, 1, FOL_N, false, {"in"}, {"env"},
-            {{"attack", 5, 1, 5000}, {"release", 150, 1, 5000}, {"gain", 256, 16, 4096}}, Rate::Control};
+            {{"attack", 5, 1, 5000}, {"release", 150, 1, 5000}, {"gain", 256, 16, 4096}, {"mode", 0, 0, 1}, {"thresh", 8192, 0, 32767}}, Rate::Control};
         return i;
     }
-    void reset() override { env_ = 0; }
+    void reset() override { env_ = 0; on_ = false; }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case FOL_ATTACK: ca_ = coef(v); break;
             case FOL_RELEASE: cr_ = coef(v); break;
             case FOL_GAIN: gain_ = clamp_i32(v, 16, 4096); break;
+            case FOL_MODE: gate_mode_ = v != 0; break;
+            case FOL_THRESH: thr_ = clamp_i32(v, 0, 32767); break;
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const q15 *x = p.in[0];
         q15 *y = p.out[0];
         int32_t e = env_;                                              // Q30: |x| << 15
-        if (x == ctx.silence && e == 0) { for (int i = 0; i < ctx.frames; i++) y[i] = 0; return; }
+        if (x == ctx.silence && e == 0) { on_ = false; for (int i = 0; i < ctx.frames; i++) y[i] = 0; return; }
         const int32_t ca = ca_, cr = cr_, g = gain_;
+        if (gate_mode_) {                                              // a comparator: on above the level, off below 70 % of it (a hysteresis: no chatter)
+            const int32_t hi = thr_, lo = thr_ - thr_ * 3 / 10;
+            bool on = on_;
+            for (int i = 0; i < ctx.frames; i++) {
+                const int32_t a = (x[i] < 0 ? -static_cast<int32_t>(x[i]) : x[i]) << 15;
+                const int32_t d = a - e;
+                e += mulh(d, d > 0 ? ca : cr) * 2;
+                const int32_t v = ((e >> 15) * g) >> 8;
+                on = on ? v > lo : v > hi;
+                y[i] = on ? 32767 : 0;
+            }
+            on_ = on;
+            env_ = e;
+            return;
+        }
         for (int i = 0; i < ctx.frames; i++) {
             const int32_t a = (x[i] < 0 ? -static_cast<int32_t>(x[i]) : x[i]) << 15;
             const int32_t d = a - e;
@@ -1090,7 +1111,8 @@ private:
         const float n = static_cast<float>(clamp_i32(ms, 1, 5000)) * (static_cast<float>(kSampleRate) / 1000.0f);
         return q31_from_f(-std::expm1f(-1.0f / n));
     }
-    int32_t env_ = 0, ca_ = coef(5), cr_ = coef(150), gain_ = 256;
+    int32_t env_ = 0, ca_ = coef(5), cr_ = coef(150), gain_ = 256, thr_ = 8192;
+    bool gate_mode_ = false, on_ = false;
 };
 
 /* ------------------------------------------------------------------ KeyMap */

@@ -115,6 +115,7 @@ void engine_synth_pads_stop(void);
 void engine_synth_pad_note(int pad, int semitones, bool on);
 void engine_synth_preview(int index);    // audio_preview
 uint64_t engine_synth_pads_playing(void);           // bit i = pad i sounds
+uint32_t engine_synth_looper_state(void);           // the Looper (fx2_modules.h looper_state): its LPRS_* state, and its place in the loop in % << 8
 int32_t  engine_synth_pad_position(int pad);         // where a pad's sound is in its file (frames), -1 when it does not sound
 // The attacks of a library file (the transient chop): asks the loader to scan it (once) and returns how many onsets it copied (frame,
 // strength = log10 of the energy rise x 1000), -1 while the scan is not done (call again), 0 for none / a file that is not there.

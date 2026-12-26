@@ -275,6 +275,7 @@ void run(char *line) {
     char *arg = strchr(line, ' ');
     if (arg) { *arg++ = 0; while (*arg == ' ') arg++; }
     const int v = arg ? atoi(arg) : 0;
+    if (!strcmp(line, "looper")) { const unsigned s = audio_looper_state(); Serial.printf("[CMD] looper state %u (0 none 1 idle 2 armed 3 rec 4 play 5 dub), at %u %%\n", s & 0xFF, s >> 8); return; }
     if (!strcmp(line, "ping")) { Serial.println("[CMD] pong"); return; }
     if (!strcmp(line, "ev") && g_app) { dev_ev(arg); return; }
     if (!strcmp(line, "screen")) { dev_screen(); return; }
@@ -505,6 +506,18 @@ void run(char *line) {
         else if (!strcmp(name, "sampler")) rack_init_sampler(&g_app->rack, a, b);
         else if (!strcmp(name, "strings")) g_app->rack.cfg.type = SYNTH_STRINGS;          // the Strings type, current pages and effects (ADR-037)
         else if (!strcmp(name, "input")) g_app->rack.cfg.type = SYNTH_INPUT;              // the Input type: the board's input through row M (ADR-053)
+        else if (!strcmp(name, "looper")) {               // patch looper MODE LEN: one oscillator into a Looper (mode 0 Clear 1 Rec 2 Play 3 Dub, length 0..3), one voice
+            rack_t &rk = g_app->rack;
+            rack_clear(&rk);
+            const int o = rack_add(&rk, MOD_OSC), lp = rack_add(&rk, MOD_LOOPER);
+            if (o == RACK_NONE || lp == RACK_NONE) { Serial.println("[CMD] patch looper: no room"); return; }
+            rk.slot[o].v[MP_OC_LEVEL] = 0.4f;
+            rk.slot[lp].v[MP_LP_MODE] = (float)(a < 0 || a > 3 ? 0 : a);
+            rk.slot[lp].v[MP_LP_LEN] = (float)(b < 0 || b > 3 ? 1 : b);
+            rack_audio_connect(&rk, o, lp, 0);
+            rack_audio_connect(&rk, lp, RACK_OUT, 0);
+            rk.cfg.voices = 1;
+        }
         else if (!strcmp(name, "para")) {                 // patch para N V: N Strng oscillators (spread in detune / octave) into one filter with Para on, V voices
             const int n = a < 1 ? 4 : (a > 8 ? 8 : a);
             rack_clear(&g_app->rack);

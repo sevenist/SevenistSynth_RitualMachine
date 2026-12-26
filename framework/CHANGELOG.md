@@ -2,6 +2,30 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-26: conditions that look around, the follower's gate mode, the scope module
+
+- **`seq_cond_plays`** (seq_paths.h): the step conditions `SEQ_C_FIRST / NOT_FIRST / PRE / NOT_PRE / FILL / NOT_FILL` after the "k of n" ones (`SEQ_EVERY_COUNT` 18, `seq_every_word` for the names);
+  `StepSeq` keeps `prev_ok_` (the last step with notes played) and reads the Fill flag through `use_fill` (`Engine::set_fill`, an atomic: [any thread]). `SeqStep::nudge` (0 .. `kSeqNudgeMax` % of a
+  step): a nudged step is a `Ratchet` entry whose first hit waits (`Sequencer::play`), so its gate, length and ratchet follow.
+  `Looper` (`T_LOOPER`, fx2_modules.h): two q15 buffers of `kLooperMaxMs` in the bulk heap; the module's own states (armed, recording, playing, dubbing), the loop position from the transport on the bars.
+  `PadBlob::repeat` (starts a beat, 0 off): the Pads module starts a pad held by hand (`PADS_PUSH` .. `PADS_RELEASE`) again on the clock's lines (`Pads::repeat_due`), by a timer at the tempo when the clock is stopped.
+  `PadHit::nudge` (4 bits, x3 % of a step): `PadSequencer::play` does the same with its own pending list (the hold is registered at the late time).
+- **Follower** `FOL_MODE` (1: a comparator, output 0 / full scale) and `FOL_THRESH` (Q15, 30 % of hysteresis).
+- **`ScopeTap`** (`T_SCOPE`, `T_SCOPE_V`, fx2_modules): a pass-through node to put the engine's `set_tap` on.
+
+## 2026-12-26: a voice that restarts while it sounds keeps its state
+
+- **`Module::retrigger()`** (default: `reset()`) and **`VoiceState::soft`**: the engine calls `retrigger()` instead of `reset()` on a voice's modules when the voice was still active at its note on (mono
+  `mono_play` after a note off, the same key again in poly, a steal). `Osc` and the filters do nothing (phase and memory run on), `Env` / `Eg` only clear their gate (the next gate edge attacks from the
+  current level). Before, the restart zeroed all of it mid-sound: a step in the output (a click at every tied step of a sequence, found on the real board). Test: a_retrigger_while_the_voice_still_sounds_does_not_step_the_output.
+
+## 2026-12-26: the transient shaper
+
+- **`TransientShaper`** (`T_TRANSIENT` / `T_TRANSIENT_V`, `TSH_ATTACK / SUSTAIN / SPEED / OUT`, fx2_modules.h): attack and sustain of a signal apart. A fast and a slow peak follower of the
+  input (their times set by SPEED); the fast over the slow, in octaves from the compressor's log table, is what an attack looks like, the slow over the fast what a decay looks like; ATTACK
+  and SUSTAIN (% each, a cable moves them, full scale = 100 %) turn them into a gain between -24 and +12 dB, smoothed over 0.7 ms. Level independent; a steady tone has the same level
+  on both followers and passes. Stereo linked (global), or mono per voice. Tests in tests/test_fx_effects.cpp.
+
 ## 2026-12-25: the compressor's sidechain
 
 - **`Compressor`** (fx2_modules.h, both the stereo and the per-voice one): a key input after the signal's (stereo: in 2 and 3; per voice: in 1). With something plugged in

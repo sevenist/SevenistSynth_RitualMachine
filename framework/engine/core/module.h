@@ -99,6 +99,7 @@ struct VoiceState {
     uint32_t age = 0;           // blocks since note-on
     uint32_t release_age = 0;   // blocks since note-off (0 while gate)
     bool done = false;          // set by a sink (VoiceOut) when the voice has gone silent: engine frees it
+    bool soft = false;          // `started` over a voice that still sounded (a retrigger, a steal): modules keep their state (Module::retrigger)
     uint8_t copy = 0;           // which of its key's voices this is (Engine::set_voice_mode's copies; 0 = the first, the only one by default)
 };
 
@@ -210,6 +211,9 @@ public:
     virtual const ModuleInfo &info() const = 0;
     virtual bool init(Memory &) { return true; }            // [INIT] allocate buffers here (free them in the destructor); false = out of memory
     virtual void reset() {}                                  // [CONTROL] clear state (voice start / new instance)
+    // [CONTROL] a voice that still sounds starts a new note (a retrigger in a release tail, a steal): the default is a reset; the oscillator, the
+    // envelopes and the filters keep their phase, level and memory, so the output has no step (the sequencer click)
+    virtual void retrigger() { reset(); }
     virtual void set_param(int /*idx*/, int32_t /*value*/) {}   // [CONTROL]
     virtual void set_blob(const void * /*data*/, size_t /*bytes*/) {}   // [AUDIO via the command queue] structured settings (e.g. a whole FM patch)
     // [AUDIO] a hit of the pads' sequencer routed to this module (Engine::pseq_route): `lane` 0..7 struck at `level` 0..15, or let go

@@ -62,6 +62,8 @@ bool Engine::init(Memory mem, int nvoices) {
     nfx_.clear();
     nfx_.setup(NoteFxSetup{});
     seq_.clear();
+    seq_.use_fill(&fill_);
+    sseq_.use_fill(&fill_);
     seq_step_.store(-1, std::memory_order_relaxed);
     seq_nodes_.store(0, std::memory_order_relaxed);
     seq_where_.store(0, std::memory_order_relaxed);
@@ -280,7 +282,9 @@ void Engine::mono_play(int note, q15 velocity, bool slide) {
     }
     slide_on_ = false;                                              // (nothing to slide from)
     const int32_t from = s.active && glide_k_ > 0 ? s.pitch : note * 256;
+    const bool sounding = s.active;
     s = VoiceState{};
+    s.soft = sounding;
     s.note = note;
     s.pitch = from;
     s.target_pitch = note * 256;
@@ -309,7 +313,9 @@ void Engine::do_note_on(int note, int velocity127, bool slide) {
     const int copies = copies_ < n ? copies_ : n;
     for (int c = 0; c < copies; c++) {
         VoiceState &s = voices_[alloc_voice(note, c)];
+        const bool sounding = s.active;
         s = VoiceState{};
+        s.soft = sounding;
         s.note = note;
         s.pitch = s.target_pitch = note * 256;
         s.velocity = vel;
@@ -998,7 +1004,7 @@ SC_HOT void Engine::render(q15 *l, q15 *r) {
         if (!vs.active) continue;
         if (vs.started) {
             for (int n = 0; n < pl->n_nodes; n++)
-                if (pl->node_scope[n] == Scope::Voice && pl->inst(n, v)) pl->inst(n, v)->reset();
+                if (pl->node_scope[n] == Scope::Voice && pl->inst(n, v)) { if (vs.soft) pl->inst(n, v)->retrigger(); else pl->inst(n, v)->reset(); }
         }
         ctx.voice = &vs;
         const int32_t bend = bend_;                                      // (the voice's own pitch is kept without it)

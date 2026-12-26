@@ -34,6 +34,7 @@ static const seq_desc_t table[SQP_COUNT] = {
     [SQP_LIFE]      = {{"Life", 0, SEQ_LIFE_MAX, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.life)},
     [SQP_ON]        = {{"Seq", 0, 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(off)},     // (the sample sequencer's; up = on)
     [SQP_VIEW]      = {{"View", 0, SEQ_VIEWS - 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(how.view)},
+    [SQP_FILL]      = {{"Fill", 0, 1, 0, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED}, F(fill)},
 };
 
 static const seq_mode_t mode_new = {SEQ_MODE_LIST, SEQ_WAY_ZIGZAG, 8, 22, {SEQ_PAGE, 0, 0, 1}, {SEQ_PAGE, 4, 0, 1}, 16, SEQ_VIEW_ROLL, 0, {{0}}, {{0}}};
@@ -70,6 +71,7 @@ void seq_step_clear(seq_step_t *st) {
     st->gate = 0;
     st->every = 0;
     st->flags = 0;
+    st->nudge = 0;
 }
 
 bool seq_step_is_rest(const seq_step_t *st) {
@@ -276,10 +278,10 @@ static const char *const mode_word[SEQ_MODES] = {"poly", "euclid", "snake", "bou
 static int steps_to_text(const seq_step_t *step, int count, const char *word, char *buf, int cap, int n) {
     for (int k = 0; k < count && n < cap; k++) {
         const seq_step_t *st = &step[k];
-        const int v[8] = {st->note[0], st->len == 1 && st->gate ? -st->gate : st->len, st->vel, st->prob, st->ratchet + 4 * st->every, st->note[1], st->note[2], st->note[3]};
-        static const int def[8] = {0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
+        const int v[9] = {st->note[0], st->len == 1 && st->gate ? -st->gate : st->len, st->vel, st->prob, st->ratchet + 4 * st->every, st->note[1], st->note[2], st->note[3], st->nudge};
+        static const int def[9] = {0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0, 0};
         int used = 0;
-        for (int i = 0; i < 8; i++) if (v[i] != def[i]) used = i + 1;
+        for (int i = 0; i < 9; i++) if (v[i] != def[i]) used = i + 1;
         if (!used) continue;                                 // a plain rest: no line
         n += snprintf(buf + n, (size_t)(cap - n), "%s%d", word, k);
         for (int i = 0; i < used && n < cap; i++) n += snprintf(buf + n, (size_t)(cap - n), " %d", v[i]);
@@ -290,13 +292,13 @@ static int steps_to_text(const seq_step_t *step, int count, const char *word, ch
 
 // Reads what follows the word in such a line. False: no step of `count`.
 static bool step_from_text(const char *s, seq_step_t *step, int count) {
-    int v[9] = {0, 0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0};
+    int v[10] = {0, 0, 1, SEQ_VEL_DEFAULT, 100, 1, 0, 0, 0, 0};
     char own[96];                                       // this line only: a line leaves its defaults out, and %d reads on into the next one
     size_t len = strcspn(s, "\r\n");
     if (len >= sizeof own) len = sizeof own - 1;
     memcpy(own, s, len);
     own[len] = 0;
-    if (sscanf(own, "%d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) < 2) return false;
+    if (sscanf(own, "%d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) < 2) return false;
     if (v[0] < 0 || v[0] >= count) return false;
     seq_step_t *st = &step[v[0]];
     const int note[SEQ_CHORD] = {v[1], v[6], v[7], v[8]};
@@ -308,6 +310,7 @@ static bool step_from_text(const char *s, seq_step_t *step, int count) {
     const int r = clampi(v[5], 1, SEQ_RATCHET_MAX * SEQ_EVERY_COUNT) - 1;
     st->ratchet = (uint8_t)(r % SEQ_RATCHET_MAX + 1);
     st->every = (unsigned)(r / SEQ_RATCHET_MAX) & 63u;
+    st->nudge = (uint8_t)(clampi(v[9], 0, SEQ_NUDGE_MAX) / 5 * 5);
     return true;
 }
 
@@ -677,6 +680,11 @@ bool seq_adjust_len(seq_t *s, int step, int dir) {
     int to = clampi(old + dir, 1, SEQ_LEN_MAX + 3);
     st->len = (uint8_t)(to < 4 ? 1 : to - 3);
     st->gate = (unsigned)(to < 4 ? to : 0) & 3u;
+    return to != old;
+}
+bool seq_adjust_nudge(seq_t *s, int step, int dir) {
+    const int old = s->step[step].nudge, to = clampi(old + (dir > 0 ? 5 : -5), 0, SEQ_NUDGE_MAX);
+    s->step[step].nudge = (uint8_t)to;
     return to != old;
 }
 bool seq_adjust_every(seq_t *s, int step, int dir) {
@@ -1059,7 +1067,7 @@ const char *seq_param_label_of(const seq_t *s, seq_param_id_t id) {
 
 int seq_setup_ids(const seq_t *s, uint8_t ids[SQP_COUNT]) {
     static const uint8_t order[] = {SQP_ON, SQP_MODE, SQP_STEPS, SQP_RATE, SQP_DIR, SQP_VIEW, SQP_SWING, SQP_TRANSPOSE, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS,
-                                    SQP_ROT, SQP_BARS, SQP_LIFE};
+                                    SQP_ROT, SQP_BARS, SQP_LIFE, SQP_FILL};
     int n = 0;
     for (size_t i = s->samples ? 0 : 1; i < sizeof order; i++) if (seq_mode_has(s->how.mode, (seq_param_id_t)order[i])) ids[n++] = order[i];
     return n;
@@ -1075,6 +1083,7 @@ void seq_param_format(const seq_t *s, seq_param_id_t id, char *out, size_t n) {
     else if (id == SQP_ON)    snprintf(out, n, "%s", v ? "Off" : "On");
     else if (id == SQP_MODE)  snprintf(out, n, "%s", mode[v >= 0 && v < SEQ_MODES ? v : 0]);
     else if (id == SQP_VIEW)  snprintf(out, n, "%s", v == SEQ_VIEW_LANES ? "Lanes" : "Roll");
+    else if (id == SQP_FILL)  snprintf(out, n, "%s", v ? "On" : "Off");
     else if (id == SQP_WAY)   snprintf(out, n, "%s", way[v >= 0 && v < SEQ_WAYS ? v : 0]);
     else if (id == SQP_ANGLE) snprintf(out, n, v == SEQ_ANGLES / 2 ? "%d" : "%+d", (v - SEQ_ANGLES / 2) * 5);
     else if (id == SQP_BARS && !v) snprintf(out, n, "Free");

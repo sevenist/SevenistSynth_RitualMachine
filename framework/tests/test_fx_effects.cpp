@@ -143,6 +143,72 @@ TEST(compressor_key_high_pass_lets_the_lows_of_the_key_through_less) {
     CHECK(filtered > flat + 8.0);
 }
 
+// The transient shaper: a 1 kHz tone with a 1 ms attack and a 250 ms linear decay (an envelope on a ring modulator), or a steady tone.
+// Returns the left channel; the first 15 ms are the attack's window, 100 .. 200 ms the tail.
+static std::vector<double> shaped(int attack, int sustain, int speed, double amp, bool steady, double hz = 1000.0, bool attack_cable = false) {
+    DspRig rig;
+    GraphDesc g;
+    NodeDesc *o = rig.add(g, 1, T_OSC_G);
+    o->param[OSC_WAVE] = WAVE_SINE_; o->param[OSC_PITCH] = hz_to_pitch(hz); o->param[OSC_LEVEL] = static_cast<int32_t>(amp * 32767);
+    NodeDesc *t = rig.add(g, 5, T_TRANSIENT);
+    t->param[TSH_ATTACK] = attack; t->param[TSH_SUSTAIN] = sustain; t->param[TSH_SPEED] = speed;
+    rig.add(g, 6, T_MASTER_OUT);
+    if (steady) g.connect(1, 0, 5, Dst::In, 0);
+    else {
+        rig.add(g, 7, T_CONST_G)->param[CONST_VALUE] = 32767;                                       // the gate, held
+        NodeDesc *e = rig.add(g, 2, T_ENV_G);
+        e->param[ENV_ATTACK] = 1; e->param[ENV_DECAY] = 250; e->param[ENV_SUSTAIN] = 0; e->param[ENV_RELEASE] = 10; e->param[ENV_HOLD] = 0; e->param[ENV_START] = 0;
+        e->param[ENV_A_CURVE] = 0; e->param[ENV_D_CURVE] = 0; e->param[ENV_R_CURVE] = 0;
+        rig.add(g, 3, T_MULT_G);
+        g.connect(7, 0, 2, Dst::In, 0);
+        g.connect(1, 0, 3, Dst::In, 0); g.connect(2, 0, 3, Dst::In, 1);
+        g.connect(3, 0, 5, Dst::In, 0);
+    }
+    if (attack_cable) { rig.add(g, 8, T_CONST_G)->param[CONST_VALUE] = 32767; g.connect(8, 0, 5, Dst::Param, TSH_ATTACK, 32767); }   // a cable at full depth: +100 %
+    g.connect(5, 0, 6, Dst::In, 0); g.connect(5, 0, 6, Dst::In, 1);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    std::vector<double> l;
+    rig.run2(DspRig::blocks_for(0.5), &l, nullptr);
+    return l;
+}
+static double db_of(double a, double b) { return 20.0 * std::log10((a + 1e-9) / (b + 1e-9)); }
+
+TEST(transient_shaper_raises_or_cuts_the_attack_and_the_tail_apart) {
+    const auto flat = shaped(0, 0, 1, 0.4, false), up = shaped(100, 0, 1, 0.4, false), down = shaped(-100, 0, 1, 0.4, false);
+    const auto sus_up = shaped(0, 100, 1, 0.4, false), sus_down = shaped(0, -100, 1, 0.4, false);
+    auto attack = [](const std::vector<double> &x) { return rms_w(x, S(0.002), S(0.015)); };
+    auto tail = [](const std::vector<double> &x) { return rms_w(x, S(0.10), S(0.20)); };
+    std::printf("    attack window: flat %.0f, attack +100 %.0f (%+.1f dB), -100 %.0f (%+.1f dB)\n", attack(flat), attack(up), db_of(attack(up), attack(flat)), attack(down), db_of(attack(down), attack(flat)));
+    std::printf("    tail window:   flat %.0f, sustain +100 %.0f (%+.1f dB), -100 %.0f (%+.1f dB); attack +100 leaves the tail at %+.1f dB\n", tail(flat), tail(sus_up),
+                db_of(tail(sus_up), tail(flat)), tail(sus_down), db_of(tail(sus_down), tail(flat)), db_of(tail(up), tail(flat)));
+    CHECK(db_of(attack(up), attack(flat)) > 2.0);                                 // attack up: the first 15 ms louder
+    CHECK(db_of(attack(down), attack(flat)) < -2.0);                              // attack down: quieter
+    CHECK(std::fabs(db_of(tail(up), tail(flat))) < 1.5);                          // ... and the tail not touched by it
+    CHECK(db_of(tail(sus_up), tail(flat)) > 2.0);                                 // sustain up: the tail louder
+    CHECK(db_of(tail(sus_down), tail(flat)) < -2.0);
+    CHECK(std::fabs(db_of(attack(sus_up), attack(flat))) < 1.5);                  // ... and the attack not touched by it
+}
+
+TEST(transient_shaper_attack_follows_a_cable) {
+    const auto flat = shaped(0, 0, 1, 0.4, false), set = shaped(100, 0, 1, 0.4, false), cabled = shaped(0, 0, 1, 0.4, false, 1000.0, true);
+    auto attack = [](const std::vector<double> &x) { return rms_w(x, S(0.002), S(0.015)); };
+    std::printf("    attack window: flat %.0f, set to +100 %.0f, a full cable on a flat setting %.0f\n", attack(flat), attack(set), attack(cabled));
+    CHECK(attack(cabled) > 1.3 * attack(flat));
+    CHECK(std::fabs(db_of(attack(cabled), attack(set))) < 1.5);
+}
+
+TEST(transient_shaper_leaves_a_steady_tone_and_does_not_depend_on_the_level) {
+    const auto flat = shaped(0, 0, 1, 0.5, true, 60.0), both = shaped(100, 100, 1, 0.5, true, 60.0);
+    const double d = db_of(rms_w(both, S(0.3), S(0.5)), rms_w(flat, S(0.3), S(0.5)));
+    std::printf("    a steady 60 Hz tone with attack and sustain at +100: %+.2f dB\n", d);
+    CHECK(std::fabs(d) < 1.0);
+    const auto loud = shaped(100, 0, 1, 0.4, false), quiet = shaped(100, 0, 1, 0.04, false), loud0 = shaped(0, 0, 1, 0.4, false), quiet0 = shaped(0, 0, 1, 0.04, false);
+    const double gl = db_of(rms_w(loud, S(0.002), S(0.015)), rms_w(loud0, S(0.002), S(0.015)));
+    const double gq = db_of(rms_w(quiet, S(0.002), S(0.015)), rms_w(quiet0, S(0.002), S(0.015)));
+    std::printf("    attack +100 on a loud hit %+.1f dB, on one 20 dB quieter %+.1f dB (levels %.0f, %.0f)\n", gl, gq, rms_w(loud0, S(0.002), S(0.015)), rms_w(quiet0, S(0.002), S(0.015)));
+    CHECK(std::fabs(gl - gq) < 2.0);
+}
+
 TEST(eq3_shelves_and_peak_move_the_bands) {
     // level change of a sine at `hz` for an EQ setting, in dB
     auto gain_db = [](double hz, int low, int mid, int midf, int high) {
@@ -363,4 +429,31 @@ TEST(eq3_matches_its_cookbook_sections_in_double_precision) {
         CHECK(std::sqrt(e / n) < 0.9);                                           // about the rounding to 16 bits (the int64 loop: 1.0 .. 2.6)
         CHECK(worst < 2.5);
     }
+}
+
+// The scope module: the signal passes untouched, and the engine's tap on its node (the app's page draws it) sees the signal.
+TEST(scope_passes_the_signal_and_is_where_the_tap_reads) {
+    DspRig rig;
+    GraphDesc g;
+    NodeDesc *o = rig.add(g, 1, T_OSC_G);
+    o->param[OSC_WAVE] = WAVE_SINE_; o->param[OSC_PITCH] = hz_to_pitch(1000.0); o->param[OSC_LEVEL] = 16384;
+    rig.add(g, 5, T_SCOPE);
+    rig.add(g, 6, T_MASTER_OUT);
+    g.connect(1, 0, 5, Dst::In, 0);
+    g.connect(1, 0, 5, Dst::In, 1);
+    g.connect(5, 0, 6, Dst::In, 0); g.connect(5, 1, 6, Dst::In, 1);
+    CHECK(rig.eng.load(g) == Err::Ok);
+    rig.eng.set_tap(5);
+    std::vector<double> l, r;
+    rig.run2(DspRig::blocks_for(0.2), &l, &r);
+    double peak = 0, diff = 0;
+    for (size_t i = 0; i < l.size(); i++) { peak = std::fmax(peak, std::fabs(l[i])); diff = std::fmax(diff, std::fabs(l[i] - r[i])); }
+    CHECK(peak > 15500.0 && peak < 17000.0);
+    CHECK(diff < 1.0);
+    q15 pic[1024];
+    CHECK(rig.eng.tap_read(pic, 1024) > 1024u);
+    int hi = 0, lo = 0;
+    for (int i = 0; i < 1024; i++) { hi = std::max<int>(hi, pic[i]); lo = std::min<int>(lo, pic[i]); }
+    std::printf("    tapped: %d .. %d\n", lo, hi);
+    CHECK(hi > 15500 && lo < -15500);
 }

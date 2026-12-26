@@ -125,3 +125,96 @@ TEST(pitch_quant_is_a_modulator_with_an_input_a_page_of_its_own_and_goes_with_th
     if (b < 0) return;
     CHECK((int)r->slot[b].v[MP_QN_SCALE] == 11 && (int)r->slot[b].v[MP_QN_ROOT] == 9 && (int)r->slot[b].v[MP_QN_MODE] == 2 && (int)r->slot[b].v[MP_QN_SPAN] == 3);
 }
+
+TEST(transient_shaper_is_an_fx_with_atk_and_sus_as_targets_and_goes_with_the_sound) {
+    ui_fresh();
+    ui_set_type(SYNTH_MODULAR);
+    rack_t *r = &ui_app.rack;
+    CHECK_STR(rack_type_code(MOD_TRANSIENT), "TS");
+    CHECK(rack_is_fx(MOD_TRANSIENT) && rack_is_audio(MOD_TRANSIENT) && !rack_is_modulator(MOD_TRANSIENT));
+    CHECK_EQ(rack_param_count(MOD_TRANSIENT), 2);
+    CHECK_STR(rack_param_name(MOD_TRANSIENT, 0), "Atk"); CHECK_STR(rack_param_name(MOD_TRANSIENT, 1), "Sus");
+    CHECK_EQ(rack_audio_inputs(MOD_TRANSIENT), 1);
+    CHECK(rack_can_insert(r, r->count, ROW_M, MOD_TRANSIENT));
+    CHECK(rack_insert_row(r, r->count, ROW_M, MOD_TRANSIENT));
+    const int ts = r->count - 1;
+    CHECK_EQ((int)r->slot[ts].v[MP_TS_SPD], 1);                                            // Mid
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, ts, 0));
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK_EQ(pg.count, 4);
+    ev_idle(2);
+    r->slot[ts].v[MP_TS_ATK] = 60; r->slot[ts].v[MP_TS_SUS] = -35; r->slot[ts].v[MP_TS_SPD] = 2; r->slot[ts].v[MP_TS_OUT] = -3.5f;
+    CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, " TS "));
+    rack_clear(r);
+    CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    int b = -1;
+    for (int i = 0; i < r->count; i++) if (r->slot[i].type == MOD_TRANSIENT) b = i;
+    CHECK(b >= 0);
+    if (b < 0) return;
+    CHECK((int)r->slot[b].v[MP_TS_ATK] == 60 && (int)r->slot[b].v[MP_TS_SUS] == -35 && (int)r->slot[b].v[MP_TS_SPD] == 2 && r->slot[b].v[MP_TS_OUT] < -3.4f);
+}
+
+// The Scope (2026-12-26): an FX with no target, one setting (the cycles it draws), its page, saved with the sound.
+TEST(scope_is_an_fx_without_targets_with_a_page_and_goes_with_the_sound) {
+    ui_fresh();
+    ui_set_type(SYNTH_MODULAR);
+    rack_t *r = &ui_app.rack;
+    CHECK_STR(rack_type_code(MOD_SCOPE), "SC");
+    CHECK(rack_is_fx(MOD_SCOPE) && rack_is_audio(MOD_SCOPE) && !rack_is_modulator(MOD_SCOPE));
+    CHECK_EQ(rack_param_count(MOD_SCOPE), 0);
+    CHECK_EQ(rack_audio_inputs(MOD_SCOPE), 1);
+    CHECK(rack_insert_row(r, r->count, ROW_M, MOD_SCOPE));
+    const int sc = r->count - 1;
+    CHECK_EQ((int)r->slot[sc].v[MP_SC_CYC], 2);
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, sc, 0));
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK_EQ(pg.count, 1);
+    CHECK_EQ(pg.params[0], MP_SC_CYC);
+    ev_idle(3);                                                          // (drawn: silent, a flat line)
+    r->slot[sc].v[MP_SC_CYC] = 4;
+    CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, " SC "));
+    rack_clear(r);
+    CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    int b = -1;
+    for (int i = 0; i < r->count; i++) if (r->slot[i].type == MOD_SCOPE) b = i;
+    CHECK(b >= 0);
+    if (b >= 0) CHECK_EQ((int)r->slot[b].v[MP_SC_CYC], 4);
+}
+
+// The Looper (2026-12-26): a shared FX with no target and four settings (Mode, Len, Lvl, Fb), its page, saved with the sound.
+TEST(looper_is_a_shared_fx_with_a_page_and_goes_with_the_sound) {
+    ui_fresh();
+    ui_set_type(SYNTH_MODULAR);
+    rack_t *r = &ui_app.rack;
+    CHECK_STR(rack_type_code(MOD_LOOPER), "LP");
+    CHECK(rack_is_fx(MOD_LOOPER) && rack_is_audio(MOD_LOOPER) && !rack_is_modulator(MOD_LOOPER) && rack_type_shared_only(MOD_LOOPER));
+    CHECK_EQ(rack_param_count(MOD_LOOPER), 0);
+    CHECK_EQ(rack_audio_inputs(MOD_LOOPER), 1);
+    CHECK(rack_insert_row(r, r->count, ROW_M, MOD_LOOPER));
+    const int lp = r->count - 1;
+    CHECK_EQ((int)r->slot[lp].v[MP_LP_MODE], 0);                          // Clear
+    CHECK_EQ((int)r->slot[lp].v[MP_LP_LEN], 1);                           // a bar
+    synth_ui_rebuild_pages(&ui_app.ui, r);
+    CHECK(synth_ui_open_node(&ui_app.ui, r, lp, 0));
+    page_t pg;
+    ui_node_page_now(&pg);
+    CHECK_EQ(pg.count, 4);
+    CHECK_EQ(pg.params[0], MP_LP_MODE);
+    ev_idle(3);                                                          // (drawn)
+    r->slot[lp].v[MP_LP_MODE] = 3; r->slot[lp].v[MP_LP_LEN] = 2;
+    CHECK(patch_to_text(r, &ui_app.params, &ui_app.ui, false, NULL, false, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, " LP "));
+    rack_clear(r);
+    CHECK(patch_from_text(r, &ui_app.params, &ui_app.ui, NULL, NULL, txt));
+    int b = -1;
+    for (int i = 0; i < r->count; i++) if (r->slot[i].type == MOD_LOOPER) b = i;
+    CHECK(b >= 0);
+    if (b >= 0) CHECK_EQ((int)r->slot[b].v[MP_LP_MODE], 3);
+    if (b >= 0) CHECK_EQ((int)r->slot[b].v[MP_LP_LEN], 2);
+}

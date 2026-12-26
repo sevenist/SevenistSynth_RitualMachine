@@ -402,6 +402,39 @@ TEST(pads_poly_is_a_setting_kept_in_the_file) {
     CHECK(pads_ui_row(0, PADP_POLY) > 0);
 }
 
+TEST(pads_note_repeat_is_a_rate_kept_in_the_file_and_sent_as_starts_a_beat) {
+    pad_t p;
+    pad_default(&p);
+    char t[16];
+    pad_param_format(&p, PADP_REPEAT, 0, 0, t, sizeof t);
+    CHECK_STR(t, "Off");
+    CHECK_STR(pad_param_label(PADP_REPEAT), "Rpt");
+    CHECK(pad_param_adjust(&p, PADP_REPEAT, 1, 0));
+    pad_param_format(&p, PADP_REPEAT, 0, 0, t, sizeof t);
+    CHECK_STR(t, "1/4");
+    for (int i = 0; i < 3; i++) pad_param_adjust(&p, PADP_REPEAT, 1, 0);
+    pad_param_format(&p, PADP_REPEAT, 0, 0, t, sizeof t);
+    CHECK_STR(t, "1/16");
+    CHECK_EQ(pad_repeat_div(p.repeat), 4);
+    CHECK_EQ(pad_repeat_div(PAD_REP_8T), 3);
+    CHECK_EQ(pad_repeat_div(PAD_REP_OFF), 0);
+    CHECK(pad_param_adjust(&p, PADP_REPEAT, -1, 0) && pad_param_adjust(&p, PADP_REPEAT, -1, 0) && pad_param_adjust(&p, PADP_REPEAT, -1, 0) && pad_param_adjust(&p, PADP_REPEAT, -1, 0));
+    CHECK_EQ(p.repeat, PAD_REP_OFF);
+    CHECK(pad_param_adjust(&p, PADP_REPEAT, -1, 0));                         // it wraps round
+    CHECK_EQ(p.repeat, PAD_REP_32);
+    pads_t ps;
+    pads_init(&ps);
+    ps.pad[3].repeat = PAD_REP_16T;
+    static char txt[STORAGE_FILE_MAX];
+    CHECK(pads_to_text(&ps, txt, sizeof txt) > 0 && strstr(txt, " repeat 16t") != NULL);
+    pads_t back;
+    pads_init(&back);
+    CHECK(pads_from_text(&back, txt));
+    CHECK_EQ(back.pad[3].repeat, PAD_REP_16T);
+    CHECK_EQ(back.pad[2].repeat, PAD_REP_OFF);
+    CHECK(pads_ui_row(1, PADP_REPEAT) >= 0);
+}
+
 TEST(pads_clear_empties_the_pad_after_asking) {
     ui_fresh();
     shift_menu();

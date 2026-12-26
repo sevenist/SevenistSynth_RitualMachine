@@ -50,6 +50,7 @@ static int pad_steps_of(const pad_t *p, int k, int *at) {
         case PADP_MUTE:  *at = p->mute;  return 2;
         case PADP_SYNC:  *at = p->sync;  return 2;
         case PADP_POLY:  *at = p->poly;  return 2;
+        case PADP_REPEAT: *at = p->repeat; return PAD_REP_COUNT;
         case PADP_XPOS:  *at = p->xpost; return 2;
         case PADP_FROM:  *at = p->from;  return 2;
         default: return 0;

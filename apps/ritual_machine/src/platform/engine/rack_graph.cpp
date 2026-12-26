@@ -120,6 +120,7 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_GAIN:    out = DepthTarget{GAIN_LEVEL, 100.0}; return param == 0;
         case MOD_GLITCH:  out = DepthTarget{GLT_ACT, 100.0}; return param == 0;
         case MOD_LIMIT:   out = DepthTarget{LIM_DRIVE, static_cast<double>(kLimiterModDb)}; return param == 0;   // Drv: dB (a full cable 24 dB)
+        case MOD_TRANSIENT: out = DepthTarget{param == 0 ? static_cast<int>(TSH_ATTACK) : static_cast<int>(TSH_SUSTAIN), 100.0}; return param < 2;   // % (a full cable 100 %)
         case MOD_MIXER:   out = DepthTarget{param, 100.0}; return param >= 0 && param < MX_INPUTS;   // an input's level (Mix4 lvl1..4)
         // The processors' inputs (a value: its base plus the cables): a full cable is 2.0 (the node's convention), so a Dpth of 1 passes the source
         case MOD_SLEW:    out = DepthTarget{SLW_IN, 2.0}; return param == 0;
@@ -183,6 +184,9 @@ int fx_type(int mod, bool voice) {
         case MOD_GAIN:     return voice ? T_GAIN_V : T_GAIN;
         case MOD_GLITCH:   return voice ? -1 : T_GLITCH;
         case MOD_LIMIT:    return voice ? T_LIMITER_V : T_LIMITER;
+        case MOD_TRANSIENT: return voice ? T_TRANSIENT_V : T_TRANSIENT;
+        case MOD_SCOPE:    return voice ? T_SCOPE_V : T_SCOPE;
+        case MOD_LOOPER:   return voice ? -1 : T_LOOPER;
         default:           return -1;
     }
 }
@@ -244,6 +248,14 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
         case MOD_LIMIT:
             n->param[LIM_DRIVE] = static_cast<int32_t>(std::lround(v[MP_LM_DRIVE] * 10.0)); n->param[LIM_CEIL] = static_cast<int32_t>(std::lround(v[MP_LM_CEIL] * 10.0));
             n->param[LIM_RELEASE] = static_cast<int32_t>(std::lround(v[MP_LM_REL]));
+            break;
+        case MOD_TRANSIENT:
+            n->param[TSH_ATTACK] = static_cast<int32_t>(std::lround(v[MP_TS_ATK])); n->param[TSH_SUSTAIN] = static_cast<int32_t>(std::lround(v[MP_TS_SUS]));
+            n->param[TSH_SPEED] = static_cast<int32_t>(v[MP_TS_SPD]); n->param[TSH_OUT] = static_cast<int32_t>(std::lround(v[MP_TS_OUT] * 10.0));
+            break;
+        case MOD_LOOPER:
+            n->param[LPR_MODE] = static_cast<int32_t>(v[MP_LP_MODE]); n->param[LPR_LENGTH] = static_cast<int32_t>(v[MP_LP_LEN]);
+            n->param[LPR_LEVEL] = q(v[MP_LP_LVL]); n->param[LPR_FEEDBACK] = q(v[MP_LP_FB]);
             break;
         case MOD_GLITCH:
             n->param[GLT_MODE] = static_cast<int32_t>(v[MP_GL_MODE]); n->param[GLT_ACT] = q(v[MP_GL_ACT]);
@@ -983,6 +995,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         f->param[FOL_ATTACK] = ms_i(s.v[MP_EF_ATK]);
         f->param[FOL_RELEASE] = ms_i(s.v[MP_EF_REL]);
         f->param[FOL_GAIN] = static_cast<int32_t>(std::lround(s.v[MP_EF_GAIN] * 256.0));
+        f->param[FOL_MODE] = s.v[MP_EF_MODE] >= 0.5f ? 1 : 0;
+        f->param[FOL_THRESH] = static_cast<int32_t>(std::lround(std::min(std::max(s.v[MP_EF_THR], 0.0f), 1.0f) * 32767.0));
         for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, id, 0, -1, 0);
         ef_global[i] = global;
         outp[i] = mono(id, 0);

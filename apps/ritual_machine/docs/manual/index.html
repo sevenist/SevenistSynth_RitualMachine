@@ -365,7 +365,7 @@ module to make a sound paraphonic (all voices share the module that follows). Th
   <li><b>Oscillators:</b> 6 classic waves, 21 engines of our own (Karplus string, modal, FM, wavefolder, supersaw, vowel, additive, dust, string machine, Gendy, chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned, wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.</li>
   <li><b>Filters and shaping:</b> 9 filter types, 9 saturation modes (with bit crush and sample-rate reduction), a comb resonator.</li>
   <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, the key's pitch, random values, an envelope follower on any audio.</li>
-  <li><b>Effects:</b> delay, plate and Hadamard reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, spectral (freeze, gate, pitch, robot, whisper), cabinet, glitch, gain, a four-input mixer, a limiter.</li>
+  <li><b>Effects:</b> delay, plate and Hadamard reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, spectral (freeze, gate, pitch, robot, whisper), cabinet, glitch, gain, a four-input mixer, a limiter, a transient shaper.</li>
   <li><b>Sampler:</b> plays a file from the card, with loop points and slices. Its third page has <span class="scrn">Play: Song</span> (the backtrack, <a href="#c17">chapter 17</a>) and <span class="scrn">Edit</span> (<a href="#c19">chapter 19</a>).</li>
 </ul>
 
@@ -477,7 +477,7 @@ and its patterns on <kbd>F4</kbd>.</p>
 
 <h3>A step's values</h3>
 <p>A push on a step opens its pie. <span class="scrn">Edit</span> shows <span class="scrn">Note</span>, <span class="scrn">Len</span> (1/4 to 64), <span class="scrn">Vel</span>, <span class="scrn">Prob</span> (the chance it plays),
-<span class="scrn">Rtch</span> (ratchets: repeats inside the step) and <span class="scrn">Play</span> (every pass, or "1 of 2" ...). Add and remove notes to make a chord; <span class="scrn">Chord</span> fills the step
+<span class="scrn">Rtch</span> (ratchets: repeats inside the step) and <span class="scrn">Play</span> (every pass, "1 of 2" ..., the first pass, after a step that played, while Fill is on) and <span class="scrn">Nudge</span> (late by up to half a step). Add and remove notes to make a chord; <span class="scrn">Chord</span> fills the step
 from a <b>Root</b>, a <b>Type</b> (Maj, Min, Dim, Aug, Sus2, Sus4, 5, 6, Min6, 7, Maj7, Min7, m7b5, Dim7) and an <b>Inversion</b>: turn to write it, push or Back to close. Chords need a sound with more than one voice.</p>
 <p><span class="scrn">Copy</span>, <span class="scrn">Paste</span>, <span class="scrn">Clear</span> work on the step; <span class="scrn">Tools</span> works on the step, the page or all, one tool a push.</p>
 
@@ -536,7 +536,7 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
 <div class="shots">
 <figure><img class="scr" src="img/pads_editor_play.png" width="256" height="320" alt="PLAY page"><figcaption>PLAY: the trim, the tail as a fade, the loop bracket with its crossfade.</figcaption></figure>
 <figure><img class="scr" src="img/pads_browser.png" width="256" height="320" alt="The sample browser"><figcaption>Push on <span class="scrn">Smp</span>: the sample browser. A push on encoder A auditions the highlighted sample.</figcaption></figure>
-<figure><img class="scr" src="img/pads_editor_tone.png" width="256" height="320" alt="TONE page"><figcaption>TONE: Lvl, Pan, Tune, Fine, Cut, Res and the filter's response.</figcaption></figure>
+<figure><img class="scr" src="img/pads_editor_tone.png" width="256" height="320" alt="TONE page"><figcaption>TONE: Lvl, Pan, Tune, Fine, Cut, Res, Rpt and the filter's response. <b>Rpt</b> (note repeat): with a rate (1/4 .. 1/32, triplets too) the pad starts again on the clock's lines for as long as its key is held, the way a drummer rolls a hat; with the clock stopped it repeats at the tempo from the push. Not on a Toggle pad or one that starts on a grid.</figcaption></figure>
 </div>
 <h3>PLAY</h3>
 <dl class="params">
@@ -855,7 +855,7 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <tr><td>Multi Env</td><td>EG</td><td>modulator</td><td>Depth</td></tr>
 <tr><td>Motion Seq (4 lanes)</td><td>MS</td><td>modulator</td><td>Depth</td></tr>
 <tr><td>Velocity</td><td>VL</td><td>modulator</td><td>Depth</td></tr>
-<tr><td>Follower (envelope follower)</td><td>EF</td><td>modulator</td><td>Depth</td></tr>
+<tr><td>Follower (envelope follower; Mode Gate: a comparator, audio to gate)</td><td>EF</td><td>modulator</td><td>Depth</td></tr>
 <tr><td>Note Follow (the key's pitch)</td><td>NF</td><td>modulator</td><td>Depth</td></tr>
 <tr><td>Random (steps, lines, per key, noise)</td><td>RN</td><td>modulator</td><td>Depth</td></tr>
 <tr><td>Slew (a lag)</td><td>SL</td><td>modulator with an input</td><td>In</td></tr>
@@ -878,6 +878,9 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <tr><td>Cab / Body (convolver)</td><td>CB</td><td>effect</td><td>Mix</td></tr>
 <tr><td>Glitch (repeat, reverse, stop)</td><td>GL</td><td>effect</td><td>Act, Mix</td></tr>
 <tr><td>Limiter</td><td>LM</td><td>effect</td><td>Drive</td></tr>
+<tr><td>Transient (attack and sustain of a hit)</td><td>TS</td><td>effect</td><td>Atk, Sus</td></tr>
+<tr><td>Scope (a live picture of what passes through)</td><td>SC</td><td>effect</td><td>none</td></tr>
+<tr><td>Looper (records the sound on the clock and plays it back: Mode Clear / Rec / Play / Dub; Rec starts again when the mode moves away and back)</td><td>LP</td><td>effect</td><td>none</td></tr>
 </tbody></table></div>
 <p>Shared effects (always once on the sum): Delay, Reverb, Chorus, Spectral, Cab, Ensemble, Hadamard, Glitch. The others can run per voice or on the sum.</p>
 

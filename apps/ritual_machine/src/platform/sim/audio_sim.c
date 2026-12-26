@@ -129,6 +129,7 @@ void audio_pad_note(int pad, int semitones, bool on)              { engine_synth
 void audio_pads_stop(void)                                       { engine_synth_pads_stop(); }
 void audio_preview(int i)                                        { engine_synth_preview(i); }
 uint64_t audio_pads_playing(void)                                { return engine_synth_pads_playing(); }
+uint32_t audio_looper_state(void)                                { return engine_synth_looper_state(); }
 int32_t audio_pad_position(int pad)                              { return engine_synth_pad_position(pad); }
 int audio_sample_onsets(int i, uint32_t *f, uint16_t *s, int max) { return engine_synth_sample_onsets(i, f, s, max); }
 int64_t audio_sample_zero(int i, uint32_t frame, int dir)        { return engine_synth_sample_zero(i, frame, dir); }

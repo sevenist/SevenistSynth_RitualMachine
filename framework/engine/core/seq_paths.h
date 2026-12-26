@@ -117,17 +117,37 @@ static inline uint32_t seq_tree_go(const seq_node_t *node, int n, int k, const u
     return 1u << to[i];
 }
 
-// A step's condition: it plays in every pass of its pattern, or in pass k of each n. 0 = in every one.
-#define SEQ_EVERY_COUNT 12
+// A step's condition (Elektron's trig conditions): it plays in every pass of its pattern (0), in pass k of each n (1..11), or by what is around it:
+// the first pass of the run (and its opposite), the previous step having played (and not), the Fill flag being on (and off). The numbers are stored: append only.
+#define SEQ_EVERY_COUNT 18
+enum { SEQ_C_FIRST = 12, SEQ_C_NOT_FIRST, SEQ_C_PRE, SEQ_C_NOT_PRE, SEQ_C_FILL, SEQ_C_NOT_FILL };
 static inline void seq_every_of(int every, int *k, int *n) {
     static const unsigned char of[SEQ_EVERY_COUNT][2] = {{1, 1}, {1, 2}, {2, 2}, {1, 3}, {2, 3}, {3, 3}, {1, 4}, {2, 4}, {3, 4}, {4, 4}, {1, 8}, {8, 8}};
     const int i = every > 0 && every < SEQ_EVERY_COUNT ? every : 0;
     *k = of[i][0]; *n = of[i][1];
 }
-static inline int seq_every_plays(int every, unsigned pass) {      // pass: from 0
+static inline int seq_every_plays(int every, unsigned pass) {      // pass: from 0 (only the "k of n" ones; the others play)
     int k, n;
+    if (every >= SEQ_C_FIRST) return 1;
     seq_every_of(every, &k, &n);
     return (int)(pass % (unsigned)n) == k - 1;
+}
+// The whole condition: `pass` from 0, `prev` the previous step with notes played (it does not count a rest), `fill` the machine's Fill is on.
+static inline int seq_cond_plays(int every, unsigned pass, int prev, int fill) {
+    switch (every) {
+        case SEQ_C_FIRST:     return pass == 0;
+        case SEQ_C_NOT_FIRST: return pass != 0;
+        case SEQ_C_PRE:       return prev != 0;
+        case SEQ_C_NOT_PRE:   return prev == 0;
+        case SEQ_C_FILL:      return fill != 0;
+        case SEQ_C_NOT_FILL:  return fill == 0;
+        default:              return every <= 0 || seq_every_plays(every, pass);
+    }
+}
+// What a condition is called when it is not a "k of n": "1st", "Not 1st", "Pre", "Not pre", "Fill", "Not fill" (NULL otherwise).
+static inline const char *seq_every_word(int every) {
+    static const char *const word[] = {"1st", "Not 1st", "Pre", "Not pre", "Fill", "Not fill"};
+    return every >= SEQ_C_FIRST && every < SEQ_EVERY_COUNT ? word[every - SEQ_C_FIRST] : (const char *)0;
 }
 
 #ifdef __cplusplus

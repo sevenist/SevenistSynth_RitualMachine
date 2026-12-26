@@ -109,6 +109,7 @@ void     audio_pad_note(int pad, int semitones, bool on);
 void     audio_pads_stop(void);
 void     audio_pads_flip(uint64_t flips); // pads whose mute the hand turned round while the song plays (bit i = pad i)
 uint64_t audio_pads_playing(void);       // bit i = pad i sounds now
+uint32_t audio_looper_state(void);       // the Looper: 0 none, 1 idle, 2 armed (waits for the bar line), 3 rec, 4 play, 5 dub; its place in the loop in % << 8
 int32_t  audio_pad_position(int pad);    // where a pad's sound is in its file (frames), -1 when it does not sound
 // The attacks of a library file (frame, strength = log10 of the energy rise x 1000) for the transient chop: the first call starts a scan
 // of the file; -1 while it runs (call again), else how many were copied (0: none / not there).

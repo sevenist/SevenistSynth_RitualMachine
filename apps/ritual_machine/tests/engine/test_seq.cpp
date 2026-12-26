@@ -1,6 +1,8 @@
 // The step sequencer (engine/core/sequencer.h, ADR-042): step times on the machine clock (rates, swing, no drift), gates, chords,
 // velocity, transpose, probability, ratchets, directions, how a run starts and stops, and the whole path core/seq.h -> engine -> sound.
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -228,7 +230,7 @@ TEST(seq_a_ratchet_with_a_gate_under_a_step_lets_go_after_every_hit) {
 }
 
 TEST(seq_a_condition_plays_its_step_in_its_passes_only) {
-    for (int every = 0; every < SEQ_EVERY_COUNT; every++) {
+    for (int every = 0; every < SEQ_C_FIRST; every++) {            // ("k of n"; the others: the next tests)
         SeqBench t;
         t.part(0, 60, 0, 1, every);
         t.set.steps = 4;                                   // a pass: one beat
@@ -239,6 +241,87 @@ TEST(seq_a_condition_plays_its_step_in_its_passes_only) {
         for (unsigned p = 0; p < 16; p++) if (seq_every_plays(every, p)) want |= 1u << p;
         CHECK_EQ(played, want);
     }
+}
+
+// The conditions that look around (2026-12-26): the run's first pass, the step before having played, the machine's Fill flag.
+TEST(seq_a_step_can_play_in_the_first_pass_or_after_the_pass_one) {
+    for (int every : {static_cast<int>(SEQ_C_FIRST), static_cast<int>(SEQ_C_NOT_FIRST)}) {
+        SeqBench t;
+        t.part(0, 60, 0, 1, every);
+        t.set.steps = 4;
+        t.start();
+        t.run_beats(7.9);
+        unsigned played = 0;
+        for (const Ev &e : t.ons()) played |= 1u << static_cast<int>(e.beat + 0.25);
+        CHECK_EQ(played, every == SEQ_C_FIRST ? 1u : 0xFEu);
+    }
+}
+
+TEST(seq_a_step_can_play_after_a_step_that_played_or_one_that_did_not) {
+    // step 0 plays in the 1st pass of 2 only (condition 1 of 2); step 1 "Pre": plays when step 0 played; step 2 "Not pre": plays when step 1 did not
+    SeqBench t;
+    t.part(0, 60, 0, 1, 1);
+    t.part(1, 62, 0, 1, SEQ_C_PRE);
+    t.part(2, 64, 0, 1, SEQ_C_NOT_PRE);
+    t.set.steps = 3;
+    t.set.rate = SEQ_RATE_16;
+    t.start();
+    t.run_beats(5.9);
+    int a = 0, b = 0, c = 0;
+    for (const Ev &e : t.ons()) { a += e.note == 60; b += e.note == 62; c += e.note == 64; }
+    std::printf("    60 (1 of 2): %d, 62 (Pre): %d, 64 (Not pre): %d\n", a, b, c);
+    CHECK(a >= 3 && a <= 5);
+    CHECK_EQ(b, a);                                       // after every 60
+    CHECK_EQ(c, a);                                       // 64 plays in the passes where 62 did not
+}
+
+TEST(seq_the_fill_flag_plays_its_steps_and_mutes_the_others) {
+    SeqBench t;
+    std::atomic<bool> fill{false};
+    t.seq.use_fill(&fill);
+    t.part(0, 60, 0, 1, SEQ_C_FILL);
+    t.part(1, 62, 0, 1, SEQ_C_NOT_FILL);
+    t.set.steps = 2;
+    t.start();
+    t.run_beats(1.9);                                     // no fill: the second step plays
+    int n60 = 0, n62 = 0;
+    for (const Ev &e : t.ons()) { n60 += e.note == 60; n62 += e.note == 62; }
+    CHECK_EQ(n60, 0); CHECK(n62 >= 3);
+    fill.store(true);                                     // a fill: the first plays, the second does not
+    t.ev.clear();
+    t.run_beats(1.9);
+    n60 = n62 = 0;
+    for (const Ev &e : t.ons()) { n60 += e.note == 60; n62 += e.note == 62; }
+    CHECK(n60 >= 3); CHECK_EQ(n62, 0);
+}
+
+// Nudge (2026-12-26): a step that is late by a share of its length, its note's length kept; a ratchet and a gate under a step move with it.
+TEST(seq_a_nudged_step_is_late_by_its_share_and_keeps_its_length) {
+    auto first_on = [](int nudge, int ratchet, int len) {
+        SeqBench t;
+        SeqChunk c;
+        c.first = 0; c.count = 1;
+        c.step[0].note[0] = 60; c.step[0].len = static_cast<uint8_t>(len); c.step[0].ratchet = static_cast<uint8_t>(ratchet); c.step[0].nudge = static_cast<uint8_t>(nudge);
+        t.seq.chunk(c);
+        t.set.steps = 4;
+        t.start();
+        t.run_beats(1.9);
+        double on = -1, off = -1;
+        int ons = 0;
+        for (const Ev &e : t.ev) { if (e.on && on < 0) on = e.beat; if (e.on) ons++; if (!e.on && off < 0) off = e.beat; }
+        return std::array<double, 3>{on, off - on, static_cast<double>(ons)};
+    };
+    const double tol = 1.5 * SeqBench().block_beats();
+    const auto plain = first_on(0, 1, 1), late = first_on(50, 1, 1), some = first_on(25, 1, 1);
+    std::printf("    on at beat %.4f (plain), %.4f (25 %%), %.4f (50 %%); the note lasts %.4f, %.4f\n", plain[0], some[0], late[0], plain[1], late[1]);
+    CHECK_NEAR(late[0] - plain[0], 0.125, tol);                    // a 16th is 0.25 beat: half of it
+    CHECK_NEAR(some[0] - plain[0], 0.0625, tol);
+    CHECK_NEAR(late[1], plain[1], tol);                            // the same length
+    const auto rat = first_on(50, 3, 1), rat0 = first_on(0, 3, 1);
+    CHECK_NEAR(rat[0] - rat0[0], 0.125, tol);
+    CHECK_EQ(rat[2], rat0[2]);                                     // all its hits play (the pass ends before the late ones are lost)
+    const auto longer = first_on(50, 1, 2), longer0 = first_on(0, 1, 2);
+    CHECK_NEAR(longer[1], longer0[1], tol);
 }
 
 TEST(seq_each_patterns_passes_are_counted_apart) {

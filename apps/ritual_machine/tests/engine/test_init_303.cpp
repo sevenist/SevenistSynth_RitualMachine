@@ -100,3 +100,31 @@ TEST(a_sample_for_the_rack_is_a_sampler_a_filter_and_an_amp) {
     CHECK_EQ(static_cast<int>(r.slot[0].v[MP_SM_FILE]), 5);           // the catalog index + 1
     CHECK(rack_audio_cable(&r, 0, 1, 0) >= 0 && rack_audio_cable(&r, 1, 2, 0) >= 0 && rack_audio_cable(&r, 2, RACK_OUT, 0) >= 0);
 }
+
+// The sequencer click (the user, 2026-12-26; recorded on the board): a note off and the next note on at the same step. The mono voice restarts,
+// and it must not restart the oscillator and the envelope from zero while it still sounds: that is a step in the output.
+TEST(a_retrigger_while_the_voice_still_sounds_does_not_step_the_output) {
+    struct Case { int first, second; const char *what; };
+    const Case cases[] = {{36, 36, "the same note again"}, {36, 43, "a fifth up"}, {43, 36, "a fifth down"}};
+    for (const Case &c : cases) {
+        App303 a;
+        a.rack.cfg.legato = 0;                                         // (the retrigger path; with legato the next note is tied only while the key is held)
+        engine_synth_build(&a.rack, &a.params);
+        engine_synth_note_on(c.first);
+        std::vector<double> y = a.run(0.25);
+        const size_t at = y.size();
+        engine_synth_note_off(c.first);                                // the sequencer: off and on in the same instant
+        engine_synth_note_on(c.second);
+        const std::vector<double> z = a.run(0.05);
+        y.insert(y.end(), z.begin(), z.end());
+        const double sr = engine_synth_sample_rate();
+        double held = 0, after = 0;
+        for (size_t i = at - static_cast<size_t>(0.1 * sr); i < at; i++) held = std::max(held, std::fabs(y[i] - y[i - 1]));
+        for (size_t i = at; i < at + static_cast<size_t>(0.01 * sr); i++) after = std::max(after, std::fabs(y[i] - y[i - 1]));
+        double level = 0;
+        for (size_t i = at - static_cast<size_t>(0.1 * sr); i < at; i++) level = std::max(level, std::fabs(y[i]));
+        std::printf("    %s: largest step held %.0f, in the 10 ms after %.0f (the sound's peak %.0f)\n", c.what, held, after, level);
+        CHECK(level > 500);
+        CHECK(after < 1.5 * held + 40.0);
+    }
+}

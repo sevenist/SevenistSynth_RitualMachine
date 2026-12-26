@@ -68,7 +68,7 @@ enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_LOFI, SHPM_TUBE, SHPM_TAPE, SHPM_DI
 // detector: |in| followed in `attack` ms while it rises and `release` ms while it falls (one-pole, the time to 63 %), times `gain`, at
 // most 1. Integer only (Q30 state): about 6 cycles a sample.   attack, release ms (1 .. 5000)   gain Q8 (256 = x1; 16 .. 4096)
 constexpr int T_FOLLOW_V = 82, T_FOLLOW_G = 83;
-enum { FOL_ATTACK, FOL_RELEASE, FOL_GAIN, FOL_N };
+enum { FOL_ATTACK, FOL_RELEASE, FOL_GAIN, FOL_MODE, FOL_THRESH, FOL_N };   // FOL_MODE 1: a comparator (a gate); FOL_THRESH: its level, Q15
 
 // KeyMap (the note follower): in 0 a pitch CV (NoteIn's, or GateIn's for the newest key), out 0 = (key - centre) / span, -1 .. +1 (bipolar:
 // the keys under the centre go negative), a control signal read where the CV ends the block, so a glide is followed. centre: a note (0 .. 127,

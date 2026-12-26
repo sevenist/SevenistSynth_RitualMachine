@@ -26,8 +26,12 @@ TEST(follower_has_its_pages_takes_an_audio_cable_and_goes_with_the_sound) {
     page_t pg;
     ui_node_page_now(&pg);
     CHECK_STR(pg.title, want);
-    CHECK_EQ(pg.count, 4);
-    CHECK_EQ(pg.params[0], MP_EF_ATK); CHECK_EQ(pg.params[1], MP_EF_REL); CHECK_EQ(pg.params[2], MP_EF_GAIN); CHECK_EQ(pg.params[3], MP_EF_DEPTH);
+    CHECK_EQ(pg.count, 6);                                               // (Mode and Thr: the comparator, 2026-12-26)
+    CHECK_EQ(pg.params[0], MP_EF_ATK); CHECK_EQ(pg.params[1], MP_EF_REL); CHECK_EQ(pg.params[2], MP_EF_GAIN); CHECK_EQ(pg.params[3], MP_EF_MODE);
+    CHECK_EQ(pg.params[4], MP_EF_THR); CHECK_EQ(pg.params[5], MP_EF_DEPTH);
+    char mode[16];
+    rack_mparam_format(&r->slot[ef], MP_EF_MODE, mode, sizeof mode);
+    CHECK_STR(mode, "Env");
     char v[16];
     rack_mparam_format(&r->slot[ef], MP_EF_ATK, v, sizeof v);
     CHECK_STR(v, "5ms");

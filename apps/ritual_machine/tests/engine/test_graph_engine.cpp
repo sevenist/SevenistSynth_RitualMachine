@@ -427,3 +427,117 @@ TEST(a_compressors_second_audio_input_is_named_key) {
     CHECK(std::string(rack_audio_input_name(MOD_MIXER, 2, b, sizeof b)) == "in3");
     CHECK_EQ(rack_comp_keyhp(0), 0); CHECK_EQ(rack_comp_keyhp(5), 400);
 }
+
+// The transient shaper (ADR-089) in the rack: a sine through a Gain that an envelope opens fast and closes over 250 ms (a hit), then the shaper.
+// Attack up lifts the first 15 ms, Sustain up the tail; per voice and once (Para on); a modulator on Atk moves it without a rebuild.
+TEST(a_transient_shaper_lifts_the_attack_or_the_tail_per_voice_and_once) {
+    auto rms_of = [](const std::vector<double> &x, double a, double b) {
+        double s = 0;
+        const size_t i0 = static_cast<size_t>(a * engine_synth_sample_rate()), i1 = static_cast<size_t>(b * engine_synth_sample_rate());
+        for (size_t i = i0; i < i1 && i < x.size(); i++) s += x[i] * x[i];
+        return std::sqrt(s / static_cast<double>(i1 - i0));
+    };
+    for (int shared = 0; shared < 2; shared++) {
+        double att[3], tail[3];
+        for (int mode = 0; mode < 3; mode++) {                                    // 0 flat, 1 attack +100, 2 sustain +100
+            GApp a;
+            const int o = rack_add(&a.rack, MOD_OSC), gn = rack_add(&a.rack, MOD_GAIN), ts = rack_add(&a.rack, MOD_TRANSIENT);
+            a.rack.slot[o].v[MP_OC_WAVE] = 0; a.rack.slot[o].v[MP_OC_LEVEL] = 0.4f;
+            const int e = a.amp_env(gn, 50);
+            a.rack.slot[e].v[MP_EN_A] = 1; a.rack.slot[e].v[MP_EN_D] = 250; a.rack.slot[e].v[MP_EN_S] = 0;
+            CHECK(rack_audio_connect(&a.rack, o, gn, 0) && rack_audio_connect(&a.rack, gn, ts, 0));
+            a.out(ts);
+            if (shared) CHECK(rack_set_para(&a.rack, ts, true));
+            a.rack.slot[ts].v[MP_TS_ATK] = mode == 1 ? 100.0f : 0.0f;
+            a.rack.slot[ts].v[MP_TS_SUS] = mode == 2 ? 100.0f : 0.0f;
+            a.build();
+            engine_synth_note_on(57);
+            const std::vector<double> y = a.run(0.4);
+            att[mode] = rms_of(y, 0.002, 0.015); tail[mode] = rms_of(y, 0.10, 0.20);
+        }
+        std::printf("    transient %s: attack window %.0f -> %.0f (attack +100); tail %.0f -> %.0f (sustain +100)\n", shared ? "once  " : "voice ", att[0], att[1], tail[0], tail[2]);
+        CHECK(att[0] > 100.0 && tail[0] > 100.0);
+        CHECK(att[1] > 1.3 * att[0]);
+        CHECK(std::fabs(tail[1] - tail[0]) < 0.15 * tail[0]);
+        CHECK(tail[2] > 1.3 * tail[0]);
+    }
+}
+
+TEST(a_transient_shaper_has_atk_and_sus_as_modulation_targets) {
+    CHECK(rack_is_fx(MOD_TRANSIENT));
+    CHECK_EQ(rack_param_count(MOD_TRANSIENT), 2);
+    CHECK_EQ(rack_audio_inputs(MOD_TRANSIENT), 1);
+    GApp a;
+    const int o = rack_add(&a.rack, MOD_OSC), ts = rack_add(&a.rack, MOD_TRANSIENT), lf = rack_add(&a.rack, MOD_LFO);
+    CHECK(rack_audio_connect(&a.rack, o, ts, 0));
+    a.out(ts);
+    CHECK(rack_set_target(&a.rack, lf, ts, 1));                               // the LFO on Sus
+    const RackGraph &rg = graph_of(a.rack, a.params);
+    CHECK_EQ(count_type(rg, T_TRANSIENT_V), 1);
+    CHECK(cables_from(rg, node_of_slot(a.rack, lf), Dst::Param) >= 1);
+}
+
+// The Scope module (2026-12-26): the sound passes through it unchanged, per voice and once, and the page's tap (audio_osc_scope on its rack id) sees it.
+TEST(a_scope_passes_the_sound_and_is_tapped_by_its_rack_id) {
+    CHECK(rack_is_fx(MOD_SCOPE));
+    CHECK_EQ(rack_param_count(MOD_SCOPE), 0);                                 // (no target: nothing to modulate)
+    CHECK_EQ(rack_audio_inputs(MOD_SCOPE), 1);
+    for (int shared = 0; shared < 2; shared++) {
+        double level[2];
+        int16_t pic[1024];
+        for (int with = 0; with < 2; with++) {
+            GApp a;
+            const int o = rack_add(&a.rack, MOD_OSC);
+            a.rack.slot[o].v[MP_OC_WAVE] = 0; a.rack.slot[o].v[MP_OC_LEVEL] = 0.4f;
+            int sc = -1;
+            if (with) { sc = rack_add(&a.rack, MOD_SCOPE); CHECK(rack_audio_connect(&a.rack, o, sc, 0)); a.out(sc); if (shared) CHECK(rack_set_para(&a.rack, sc, true)); }
+            else a.out(o);
+            a.build();
+            engine_synth_note_on(57);
+            const std::vector<double> y = a.run(0.3);
+            double s = 0;
+            for (size_t i = y.size() / 2; i < y.size(); i++) s += y[i] * y[i];
+            level[with] = std::sqrt(s / (static_cast<double>(y.size()) / 2));
+            if (with) {
+                engine_synth_scope(a.rack.slot[sc].id, nullptr, 0);             // (taps it)
+                a.run(0.1);
+                CHECK(engine_synth_scope(a.rack.slot[sc].id, pic, 1024) > 1024u);
+                int hi = 0;
+                for (int i = 0; i < 1024; i++) hi = std::max<int>(hi, pic[i]);
+                std::printf("    scope %s: tapped peak %d\n", shared ? "once  " : "voice ", hi);
+                CHECK(hi > 3000);
+            }
+        }
+        CHECK(std::fabs(level[1] - level[0]) < 0.02 * level[0]);              // untouched
+    }
+}
+
+// The Looper (2026-12-26): one shared module (never per voice) that records what reaches it from where the clock says, then plays it over the sound.
+TEST(a_looper_records_the_sound_and_plays_it_after_the_note_has_gone) {
+    CHECK(rack_is_fx(MOD_LOOPER) && rack_type_shared_only(MOD_LOOPER));
+    CHECK_EQ(rack_audio_inputs(MOD_LOOPER), 1);
+    GApp a;
+    const int o = rack_add(&a.rack, MOD_OSC), lp = rack_add(&a.rack, MOD_LOOPER);
+    a.rack.slot[o].v[MP_OC_WAVE] = 0; a.rack.slot[o].v[MP_OC_LEVEL] = 0.4f;
+    CHECK(rack_audio_connect(&a.rack, o, lp, 0));
+    a.out(lp);
+    a.rack.slot[lp].v[MP_LP_LEN] = 0;                                         // two beats: a second at 120 BPM
+    a.rack.slot[lp].v[MP_LP_MODE] = 1;                                        // Rec (the clock stopped: it starts at once)
+    const RackGraph &rg = graph_of(a.rack, a.params);
+    CHECK_EQ(count_type(rg, T_LOOPER), 1);
+    a.build();
+    engine_synth_set_clock(120, 0);
+    engine_synth_note_on(57);
+    a.run(0.45);
+    engine_synth_note_off(57);
+    a.run(0.1);
+    const std::vector<double> y = a.run(1.5);                                 // 0.55 .. 2.05 s: the second of the loop is made at 1 s
+    auto level = [&](double from, double to) {
+        double s = 0; size_t n = 0;
+        for (size_t i = static_cast<size_t>(from * kSampleRate); i < static_cast<size_t>(to * kSampleRate) && i < y.size(); i++, n++) s += y[i] * y[i];
+        return n ? std::sqrt(s / static_cast<double>(n)) : 0.0;
+    };
+    std::printf("    the loop: 1.1 .. 1.35 s rms %.0f (the note), 1.7 .. 1.95 s rms %.0f (the gap)\n", level(0.6, 0.85), level(1.15, 1.4));
+    CHECK(level(1.15 - 0.55, 1.4 - 0.55) > 1000.0);                           // the note again, a loop later
+    CHECK(level(1.7 - 0.55, 1.95 - 0.55) < 50.0);                             // and the silence after it
+}

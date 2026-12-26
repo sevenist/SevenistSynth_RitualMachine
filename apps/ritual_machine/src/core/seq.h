@@ -29,6 +29,7 @@ extern "C" {
 #define SEQ_SAMPLES     7     // the sample sequencer: samples a step can fire (the notes SEQ_NOTE_MIN .. SEQ_NOTE_MIN + 6)
 #define SEQ_FIRST_PAD_MAX 56  // ... and the first of its pads (it plays that pad and the 6 after)
 
+#define SEQ_NUDGE_MAX 50        // the latest a step can be, % of a step
 #define SEQ_ACCENT 1            // Classic: louder by a fixed step (SEQ_VEL_ACCENT in place of SEQ_VEL_DEFAULT)
 #define SEQ_SLIDE  2            // Classic: held into the next step, which is slid into
 #define SEQ_VEL_ACCENT 127
@@ -42,11 +43,12 @@ typedef struct {
     uint8_t gate  : 2;          // with len 1: 1..3 = the gate is that many quarters of the step (0: the whole step)
     uint8_t every : 6;          // the passes it plays in (seq_paths.h: seq_every_of; 0: every one)
     uint8_t flags;              // Classic: SEQ_ACCENT, SEQ_SLIDE (ADR-069; the other types leave them 0)
+    uint8_t nudge;              // late by this % of a step, 0..SEQ_NUDGE_MAX in fives (a micro-timing; the tree and a slide ignore it)
 } seq_step_t;
 
 // Global settings editable by the UI. The numbers are saved (ui.cfg: a knob's target): append only.
 typedef enum { SQP_BPM, SQP_STEPS, SQP_TRANSPOSE, SQP_SWING, SQP_RATE, SQP_DIR,
-               SQP_MODE, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE, SQP_ON, SQP_VIEW, SQP_COUNT } seq_param_id_t;
+               SQP_MODE, SQP_WAY, SQP_CROSS, SQP_ANGLE, SQP_PULSE, SQP_HITS, SQP_ROT, SQP_BARS, SQP_LIFE, SQP_ON, SQP_VIEW, SQP_FILL, SQP_COUNT } seq_param_id_t;
 enum { SEQ_VIEW_ROLL, SEQ_VIEW_LANES, SEQ_VIEWS };                                   // Poly's two pictures (seq_mode_t.view)
 typedef enum { SQR_8, SQR_8T, SQR_16, SQR_16T, SQR_32, SQR_COUNT } seq_rate_t;       // a step = an 8th note .. a 32nd (T: triplets)
 typedef enum { SQD_FORWARD, SQD_REVERSE, SQD_PINGPONG, SQD_RANDOM, SQD_COUNT } seq_dir_t;
@@ -111,6 +113,7 @@ typedef struct {
     uint8_t  off;                   // the sample sequencer switched off (its setup's "Seq"): the Pads clock runs without it
     uint8_t  id;                    // which of the bank's patterns this is (the engine counts each one's passes)
     uint8_t  last_note;             // the note a rest takes when it is raised: the last one entered
+    uint8_t  fill;                  // the Fill flag (the steps' conditions Fill / Not fill): on while the player wants a fill; not stored in a pattern
 } seq_t;
 
 /* ---- Several patterns and a chain (user, 2026-10-11: kept with the machine, not in the presets). seq_t is the pattern that plays and
@@ -209,6 +212,7 @@ bool seq_tree_back_prob(seq_t *s, int at, int dir);  // ... its chance, in fives
 bool seq_adjust_note(seq_t *s, int step, int voice, int dir);   // none <-> SEQ_NOTE_MIN..MAX (raised from none: seq_free_pitch)
 bool seq_adjust_flag(seq_t *s, int step, int flag, int dir);    // Classic: SEQ_ACCENT / SEQ_SLIDE on (up) or off
 bool seq_adjust_len(seq_t *s, int step, int dir);               // 1/4, 1/2, 3/4 of a step, then 1..SEQ_LEN_MAX steps
+bool seq_adjust_nudge(seq_t *s, int step, int dir);             // late by 0 .. 50 % of a step, in fives
 bool seq_adjust_every(seq_t *s, int step, int dir);             // every pass, 1 of 2, 2 of 2, 1 of 3 ..
 bool seq_adjust_vel(seq_t *s, int step, int dir);               // 1..127, in fives
 bool seq_adjust_prob(seq_t *s, int step, int dir);              // 0..100 %, in fives

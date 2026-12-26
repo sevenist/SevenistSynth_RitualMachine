@@ -151,6 +151,8 @@ static const char *const ch_modes[]   = {"Off", "I", "II", "I+II"};
 static const char *const sp_modes[]   = {"Thru", "Freeze", "Gate", "Robot", "Whisp", "Pitch"};
 static const char *const cb_names[]   = {"1x12", "4x12", "Bright", "Dark", "Acoust", "Violin", "Drum", "Phone"};
 static const char *const gl_modes[]   = {"Rept", "Rev", "Stop"};
+static const char *const lp_modes[]   = {"Clear", "Rec", "Play", "Dub"};
+static const char *const lp_lens[]    = {"1/2 bar", "1 bar", "2 bars", "4 bars"};
 static const char *const gl_divs[]    = {"1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64"};   // (engine GLITCH_DIVS)
 
 static const mp_t tr_mp[] = {
@@ -189,6 +191,22 @@ static const mp_t cp_mp[] = {
     [MP_CP_GAIN]  = {"Gain", 0, 24, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
     [MP_CP_KHP]   = {"KeyHP", 0, CP_KEYHPS - 1, 0, "", PARAM_ENUM, cp_khps, 1, 0, PARAM_TEXT_FIXED},                 // behind the cog: the key's high-pass
     [MP_CP_KEY]   = {"Key", 0, CP_KEYS - 1, 0, "", PARAM_ENUM, cp_keys, 1, 0, PARAM_TEXT_FIXED},                      // Pads FX chains only: where the key comes from
+};
+static const mp_t sc_mp[] = {
+    [MP_SC_CYC] = {"Cyc", 1, 4, 2, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},     // (the picture only: the sound passes untouched)
+};
+static const mp_t lp_mp[] = {
+    [MP_LP_MODE] = {"Mode", 0, 3, 0, "", PARAM_ENUM, lp_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_LP_LEN]  = {"Len", 0, 3, 1, "", PARAM_ENUM, lp_lens, 1, 0, PARAM_TEXT_FIXED},
+    [MP_LP_LVL]  = {"Lvl", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_LP_FB]   = {"Fb", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+};
+static const char *const ts_speeds[]    = {"Fast", "Mid", "Slow"};
+static const mp_t ts_mp[] = {
+    [MP_TS_ATK] = {"Atk", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
+    [MP_TS_SUS] = {"Sus", -100, 100, 0, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
+    [MP_TS_SPD] = {"Spd", 0, 2, 1, "", PARAM_ENUM, ts_speeds, 1, 0, PARAM_TEXT_FIXED},
+    [MP_TS_OUT] = {"Out", -12, 12, 0, "dB", PARAM_LIN, NULL, 0.5f, 1, PARAM_TEXT_FIXED},
 };
 static const mp_t lm_mp[] = {
     [MP_LM_DRIVE] = {"Drv", 0, 24, 6, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
@@ -242,11 +260,14 @@ static const mp_t hd_mp[] = {
     [MP_HD_DIFF] = {"Diff", 0, 1, 0.8f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_HD_MOD]  = {"Mod", 0, 1, 0.3f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
 };
+static const char *const ef_modes[] = {"Env", "Gate"};      // Gate: a comparator, the level after Gain against Thr (a hysteresis of 30 %)
 static const mp_t ef_mp[] = {
     [MP_EF_ATK]   = {"Atk", 1, 500, 5, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
     [MP_EF_REL]   = {"Rel", 10, 5000, 150, "ms", PARAM_LOG, NULL, 1.2f, 0, PARAM_TEXT_FIXED},
     [MP_EF_GAIN]  = {"Gain", 0.25f, 8, 1, "x", PARAM_LOG, NULL, 1.12f, 2, PARAM_TEXT_FIXED},
     [MP_EF_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_EF_MODE]  = {"Mode", 0, 1, 0, "", PARAM_ENUM, ef_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_EF_THR]   = {"Thr", 0.02f, 1, 0.25f, "", PARAM_LIN, NULL, 0.02f, 2, PARAM_TEXT_FIXED},
 };
 static const mp_t gn_mp[] = {
     [MP_GN_LVL]  = {"Lvl", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
@@ -370,6 +391,11 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_FUNC]     = {"FU", "Func",        false, true, 1, {"In"},          {"Input"}, fu_mp, NMP(fu_mp)},
     [MOD_RANGE]    = {"RA", "Range",       false, true, 1, {"In"},          {"Input"}, ra_mp, NMP(ra_mp)},
     [MOD_QUANT]    = {"QN", "Pitch Quant", false, true, 1, {"In"},          {"Input"}, qn_mp, NMP(qn_mp)},
+    // Attack and sustain of a hit, apart (ADR-089): FX like the Compressor, cheap, per voice or shared; Atk and Sus are the targets of a modulator
+    [MOD_TRANSIENT] = {"TS", "Transient", true, false, 2, {"Atk", "Sus"}, {"Attack", "Sustain"}, ts_mp, NMP(ts_mp)},
+    // A live view of the signal that passes through it (the engine's scope tap, as the oscillator's page): FX, free, no targets (2026-12-26)
+    [MOD_SCOPE]    = {"SC", "Scope",       true, false, 0, {NULL},          {NULL},    sc_mp, NMP(sc_mp)},
+    [MOD_LOOPER]   = {"LP", "Looper",      true, false, 0, {NULL},          {NULL},    lp_mp, NMP(lp_mp)},    // a live loop on the machine clock: always shared (engine Looper, 576 KB of PSRAM)
 };
 
 static void depth_reset(rack_t *r, int slot);
@@ -408,7 +434,7 @@ int rack_fx_load_pct(const rack_t *fx) {
         [MOD_FLANGER] = 15900, [MOD_COMP] = 8700, [MOD_DELAY] = 8800, [MOD_REVERB] = 26000, [MOD_CHORUS] = 12900, [MOD_SPECTRAL] = 19300,
         [MOD_CAB] = 15600, [MOD_ENSEMBLE] = 17800,
         [MOD_HADAMARD] = 6000,                                   // (an estimate from its instruction count: not measured on the board yet)
-        [MOD_GAIN] = 700, [MOD_GLITCH] = 2500, [MOD_LIMIT] = 2500,   // (estimates, not measured on the board yet)
+        [MOD_GAIN] = 700, [MOD_GLITCH] = 2500, [MOD_LIMIT] = 2500, [MOD_TRANSIENT] = 3500, [MOD_SCOPE] = 500, [MOD_LOOPER] = 1500,   // (estimates, not measured on the board yet)
     };
     uint32_t sum = 45000 + 1400;
     for (int i = 0; i < fx->count; i++) sum += cost[fx->slot[i].type < MOD_TYPE_COUNT ? fx->slot[i].type : 0];
@@ -653,8 +679,8 @@ bool rack_slot_is_audio(const rack_t *r, int slot) {
 /* ---------------- scope and Para (ADR-054) ---------------- */
 
 static bool is_source(module_type_t t)        { return t == MOD_OSC || t == MOD_SAMPLER; }
-bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH || t == MOD_LIMIT; }
-bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GLITCH; }
+bool rack_is_fx(module_type_t t)              { return (t >= MOD_TREM && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GAIN || t == MOD_GLITCH || t == MOD_LIMIT || t == MOD_TRANSIENT || t == MOD_SCOPE || t == MOD_LOOPER; }
+bool rack_type_shared_only(module_type_t t)   { return (t >= MOD_DELAY && t <= MOD_ENSEMBLE) || t == MOD_HADAMARD || t == MOD_GLITCH || t == MOD_LOOPER; }
 bool rack_type_voice_only(module_type_t t)    { return is_source(t) || t == MOD_COMB; }
 bool rack_is_processor(module_type_t t)       { return t < MOD_TYPE_COUNT && info[t].audio && !is_source(t); }
 bool rack_takes_audio(module_type_t t)        { return rack_is_processor(t) || t == MOD_FOLLOW; }
@@ -1197,6 +1223,7 @@ const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
         case MOD_GLITCH:  return param == 0 ? &du_pct : NULL;         // Act: on while the value and the cable reach 50 %
         case MOD_MIXER:   return param < MX_INPUTS ? &du_pct : NULL;  // an input's level: % of 0 .. 1
         case MOD_LIMIT:   return param == 0 ? &du_db : NULL;           // Drv: dB
+        case MOD_TRANSIENT: return param < 2 ? &du_pct : NULL;        // Atk / Sus: % (full cable = 100 %)
         default:          return NULL;
     }
 }
@@ -1490,6 +1517,7 @@ bool rack_ms_target_ok(module_type_t t, int param) {
         case MOD_GLITCH: return param <= 1;
         case MOD_MIXER:  return param < MX_INPUTS;
         case MOD_LIMIT:  return param == 0;
+        case MOD_TRANSIENT: return param < 2;
         default:         return param == rack_mix_param(t);
     }
 }

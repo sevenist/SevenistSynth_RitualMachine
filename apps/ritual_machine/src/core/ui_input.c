@@ -21,6 +21,7 @@ static void seq_field_step(synth_ui_t *ui, seq_t *seq, int field, int dir) {
         case SQF_PROB:      seq_adjust_prob(seq, ui->cursor, dir); break;
         case SQF_RATCHET:   seq_adjust_ratchet(seq, ui->cursor, dir); break;
         case SQF_EVERY:     seq_adjust_every(seq, ui->cursor, dir); break;
+        case SQF_NUDGE:     seq_adjust_nudge(seq, ui->cursor, dir); break;
         case SQF_ROLL:      seq_tree_roll(seq, ui->cursor); break;
         case SQF_WIDTH:     seq_adjust_width(seq, ui->cursor, dir); break;
         case SQF_BOUNCE:    seq_adjust_bounce(seq, ui->cursor, dir); break;
@@ -77,7 +78,7 @@ const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item) {
 }
 
 const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char *val, int n) {
-    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce", "Accent", "Slide"};
+    static const char *const label[SQF_COUNT] = {"Note", "Len", "Vel", "Prob", "Rtch", "Play", "Roll", "Back", "Back %", "Width", "Bounce", "Accent", "Slide", "Nudge"};
     const seq_step_t *s = &q->step[ui->cursor];
     const seq_node_t *node = &q->how.node[ui->cursor < SEQ_NODES ? ui->cursor : 0];
     switch (field) {
@@ -92,9 +93,12 @@ const char *seq_field_text(const synth_ui_t *ui, const seq_t *q, int field, char
         case SQF_EVERY: {
             int k, of;
             seq_every_of(s->every, &k, &of);
-            if (s->every) snprintf(val, (size_t)n, "%d of %d", k, of); else snprintf(val, (size_t)n, "Always");
+            if (seq_every_word(s->every)) snprintf(val, (size_t)n, "%s", seq_every_word(s->every));
+            else if (s->every) snprintf(val, (size_t)n, "%d of %d", k, of);
+            else snprintf(val, (size_t)n, "Always");
             break;
         }
+        case SQF_NUDGE:   if (s->nudge) snprintf(val, (size_t)n, "+%d%%", s->nudge); else snprintf(val, (size_t)n, "On time"); break;
         case SQF_ROLL:    snprintf(val, (size_t)n, "%s", node->roll ? "Each" : "One"); break;
         case SQF_WIDTH:   snprintf(val, (size_t)n, "%d", q->how.wall[ui->cursor % SEQ_WALLS].wide + 1); break;
         case SQF_BOUNCE:  snprintf(val, (size_t)n, "%s", seq_bounce_name(q->how.wall[ui->cursor % SEQ_WALLS])); break;

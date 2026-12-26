@@ -182,6 +182,7 @@ TEST(the_followers_knobs_never_rebuild_the_graph) {
     engine_synth_render(buf, 256);
     const unsigned before = engine_synth_build_count();
     for (int i = 0; i < rack_mparam_count(MOD_FOLLOW); i++) {
+        if (i == MP_EF_MODE) { CHECK(!rack_mparam_is_continuous(MOD_FOLLOW, i)); continue; }       // (the choice: below)
         CHECK(rack_mparam_is_continuous(MOD_FOLLOW, i));
         for (int s = 0; s <= 20; s++) {
             rack_mparam_set_norm(&r.slot[2], i, static_cast<float>(s) / 20.0f);
@@ -190,7 +191,38 @@ TEST(the_followers_knobs_never_rebuild_the_graph) {
         }
         rack_mparam_reset(&r.slot[2], i);
     }
-    std::printf("    %u rebuilds over the four knobs (last: %s)\n", engine_synth_build_count() - before, engine_synth_build_reason());
+    r.slot[2].v[MP_EF_MODE] = 1;                                         // Env -> Gate: a value of the node, not a new graph
+    engine_synth_set_params(&r, &p);
+    engine_synth_render(buf, 256);
+    std::printf("    %u rebuilds over the knobs and the mode (last: %s)\n", engine_synth_build_count() - before, engine_synth_build_reason());
     CHECK_EQ(engine_synth_build_count(), before);
     engine_synth_shutdown();
+}
+
+// Mode Gate (2026-12-26): the follower as a comparator. The oscillator's level (a saw, about 0.5) against Thr: below it the gate stays shut and the filter closed, above it the
+// gate opens it at full depth.
+TEST(a_follower_in_gate_mode_opens_the_filter_only_above_its_threshold) {
+    rack_t r; synth_params_t p;
+    make_rack(r, p);
+    const double closed = rms(r, p);
+    CHECK(rack_audio_connect(&r, 0, 2, 0));
+    CHECK(rack_mod_connect(&r, 2, 1, 0));
+    r.slot[2].v[MP_EF_DEPTH] = 5.0f;
+    r.slot[2].v[MP_EF_MODE] = 1;                                        // Gate
+    r.slot[2].v[MP_EF_GAIN] = 1;
+    RackGraph rg;
+    r.slot[2].v[MP_EF_THR] = 1.0f;                                      // the level never gets there
+    CHECK(loads(r, p, rg));
+    const int ef = node_of_slot(r, 2);
+    CHECK_EQ(type_of_node(rg, ef), T_FOLLOW_V);
+    int mode = -1, thr = -1;
+    for (int i = 0; i < rg.g.n_nodes; i++) if (rg.g.node[i].id == ef) { mode = rg.g.node[i].param[FOL_MODE]; thr = rg.g.node[i].param[FOL_THRESH]; }
+    CHECK_EQ(mode, 1);
+    CHECK_EQ(thr, 32767);
+    const double shut = rms(r, p);
+    r.slot[2].v[MP_EF_THR] = 0.05f;                                     // a low level: the gate opens at once
+    const double open = rms(r, p);
+    std::printf("    filter at 30 Hz: rms %.0f; threshold 1.0 (never on): %.0f; threshold 0.05 (on): %.0f\n", closed, shut, open);
+    CHECK(shut < closed * 1.5);
+    CHECK(open > closed * 2.0);
 }

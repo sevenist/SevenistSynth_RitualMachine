@@ -127,7 +127,7 @@ static const el_def_t elements[] = {
 // TONE: level, pan, pitch, the filter (its response drawn below)
 static const el_def_t tone_elements[] = {
     ROW(0, 0, 1, PADP_LEVEL, NULL), ROW(1, 0, 1, PADP_PAN, NULL), ROW(2, 0, 1, PADP_TUNE, NULL), ROW(3, 0, 1, PADP_FINE, NULL),
-    ROW(0, 1, 1, PADP_CUT, NULL), ROW(1, 1, 1, PADP_RES, NULL),
+    ROW(0, 1, 1, PADP_CUT, NULL), ROW(1, 1, 1, PADP_RES, NULL), ROW(2, 1, 1, PADP_REPEAT, NULL),
 };
 #undef ROW
 #undef ROWH
@@ -695,8 +695,8 @@ static void fx_event(synth_ui_t *ui, ui_event_t e) {
  * encoder B: the pattern or the times; the push: in the loop or not, a copy after it, away with it. Mute + pad: the entry's mutes (the
  * app, app_pads.c). Play starts at the entry selected here. Back: the settings. */
 
-enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_SONGS, PSF_REC, PSF_SMP, PSF_COUNT };
-static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_PAT, PSF_REC, PSF_SMP};
+enum { PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_NUDGE, PSF_PAT, PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_SONGS, PSF_REC, PSF_SMP, PSF_COUNT };
+static const uint8_t steps_main[]  = {PSF_LEVEL, PSF_PROB, PSF_RATCHET, PSF_LEN, PSF_PITCH, PSF_NUDGE, PSF_PAT, PSF_REC, PSF_SMP};
 static const uint8_t steps_setup[] = {PSF_STEPS, PSF_RATE, PSF_SWING, PSF_DIR, PSF_ON, PSF_SONG, PSF_LIST, PSF_TOOLS, PSF_SONGS};
 enum { SONG_PAT, SONG_REP, SONG_LOOP, SONG_ADD, SONG_DEL, SONG_COLS };     // the song list's columns that take the cursor
 #define STEPS_MAIN  ((int)sizeof steps_main)
@@ -717,12 +717,12 @@ bool pads_ui_song_shown(const synth_ui_t *ui) {
 static int song_sel(const synth_ui_t *ui) { return ui->pbank->sel < ui->pbank->len ? ui->pbank->sel : ui->pbank->len - 1; }
 
 static const char *steps_field_text(const synth_ui_t *ui, int f, char *val, int n) {
-    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pit", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Song", "List", "Tools", "Songs", "Rec", "Samples"};
+    static const char *const label[PSF_COUNT] = {"Lvl", "Prob", "Rtch", "Len", "Pit", "Nudge", "Pat", "Steps", "Rate", "Swing", "Dir", "Seq", "Song", "List", "Tools", "Songs", "Rec", "Samples"};
     const pseq_bank_t *b = ui->pbank;
     const pseq_pattern_t *p = steps_pattern(ui);
     val[0] = 0;
     if (!p || f < 0 || f >= PSF_COUNT) return "?";
-    if (f <= PSF_PITCH) {
+    if (f <= PSF_NUDGE) {
         const int at = pseq_find(p, pads_ui_pad(ui), steps_cursor(ui, p));
         if (at < 0) snprintf(val, (size_t)n, "--"); else pseq_hit_format(&p->hit[at], (pseq_value_t)f, val, n);
         return label[f];
@@ -750,7 +750,7 @@ static void steps_field_adjust(synth_ui_t *ui, int f, int dir) {
     pseq_bank_t *b = ui->pbank;
     pseq_pattern_t *p = steps_pattern(ui);
     if (!p) return;
-    if (f <= PSF_PITCH) {
+    if (f <= PSF_NUDGE) {
         const int at = pseq_find(p, pads_ui_pad(ui), steps_cursor(ui, p));
         if (at < 0) return;
         pseq_edit_begin(b);

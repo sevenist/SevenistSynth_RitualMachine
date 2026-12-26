@@ -578,11 +578,13 @@ void draw_eq_graph(u8g2_t *g, gui_rect_t box, int low, int mid, int midf, int hi
 // name in a frame.
 // The envelope follower: two hits of a signal (dotted, its peaks) over 1 s and the level it follows, with its attack and release (ms) and
 // its gain (clipped at the top, as the module is).
-static void draw_follow_graph(u8g2_t *g, gui_rect_t box, float atk, float rel, float gain) {
+static void draw_follow_graph(u8g2_t *g, gui_rect_t box, float atk, float rel, float gain, bool gate, float thr) {
     const int bottom = box.y + box.h - 3, span = box.h - 6, w = box.w - 2;
     const float dt = 1000.0f / (float)w;                                         // ms per column
     float e = 0;
+    bool on = false;
     int px = box.x + 1, py = bottom;
+    if (gate) for (int i = 0; i < w; i += 3) u8g2_DrawPixel(g, box.x + 1 + i, bottom - (int)(thr * (float)span));     // the level it compares with
     for (int i = 0; i < w; i++) {
         const float t = (float)i * dt;
         const float in = t < 60.0f ? 0.0f : t < 360.0f ? 0.7f * expf(-(t - 60.0f) / 250.0f) : t < 600.0f ? 0.0f : t < 700.0f ? 0.4f : 0.0f;
@@ -590,11 +592,66 @@ static void draw_follow_graph(u8g2_t *g, gui_rect_t box, float atk, float rel, f
         e += (in - e) * (1.0f - expf(-dt / (c < 1.0f ? 1.0f : c)));
         float v = e * gain;
         if (v > 1.0f) v = 1.0f;
+        if (gate) { on = on ? v > thr * 0.7f : v > thr; v = on ? 1.0f : 0.0f; }
         if (in > 0 && (i & 1) == 0) u8g2_DrawPixel(g, box.x + 1 + i, bottom - (int)(in * (float)span));
         const int x = box.x + 1 + i, y = bottom - (int)(v * (float)span);
         if (i > 0) u8g2_DrawLine(g, px, py, x, y);
         px = x; py = y;
     }
+}
+
+// A hit (dots) and what the shaper makes of it (the line): the two followers of the engine's (fx2_modules.h, TransientShaper), stepped in floats.
+static void draw_transient_graph(u8g2_t *g, gui_rect_t box, float atk, float sus, int speed) {
+    static const float t[3][4] = {{0.3f, 8.0f, 8.0f, 60.0f}, {0.5f, 16.0f, 15.0f, 120.0f}, {1.0f, 30.0f, 30.0f, 250.0f}};
+    const float *k = t[speed < 0 ? 0 : speed > 2 ? 2 : speed];
+    const int bottom = box.y + box.h - 3, span = box.h - 6, w = box.w - 2;
+    const int sub = 4;
+    const float dt = 500.0f / (float)(w * sub);                                  // ms per step: the graph shows 500 ms
+    float ef = 0, es = 0, gs = 0;
+    int px = box.x + 1, py = bottom;
+    for (int i = 0; i < w; i++) {
+        float in = 0, out = 0;
+        for (int s = 0; s < sub; s++) {
+            const float tm = ((float)i * (float)sub + (float)s) * dt;
+            in = tm < 20.0f ? 0.0f : 0.8f * expf(-(tm - 20.0f) / 110.0f) * (tm < 21.0f ? tm - 20.0f : 1.0f);
+            ef += (in - ef) * (1.0f - expf(-dt / (in > ef ? k[0] : k[1])));
+            es += (in - es) * (1.0f - expf(-dt / (in > es ? k[2] : k[3])));
+            float d = (ef > 0.002f || es > 0.002f) ? log2f((ef + 1e-4f) / (es + 1e-4f)) : 0.0f;
+            d = d > 6.0f ? 6.0f : d < -6.0f ? -6.0f : d;
+            float go = d > 0.0f ? d * atk * 0.005f : -d * sus * 0.02f;
+            go = go > 2.0f ? 2.0f : go < -4.0f ? -4.0f : go;
+            gs += (go - gs) * 0.2f;
+            out = in * exp2f(gs);
+        }
+        if (in > 0 && (i & 1) == 0) u8g2_DrawPixel(g, box.x + 1 + i, bottom - (int)(in * (float)span));
+        float v = out > 1.0f ? 1.0f : out;
+        const int x = box.x + 1 + i, y = bottom - (int)(v * (float)span);
+        if (i > 0) u8g2_DrawLine(g, px, py, x, y);
+        px = x; py = y;
+    }
+}
+
+// The Scope module's picture: the signal that passes through it as it plays (the oscillator page's scope, on the tap of this node), a flat line while it is silent.
+static void draw_scope_module(u8g2_t *g, gui_rect_t box, int rack_id, int cycles) {
+    if (draw_osc_scope(g, box, rack_id, (float)cycles)) return;
+    u8g2_DrawHLine(g, box.x + 1, box.y + box.h / 2, box.w - 2);
+}
+
+// The Looper's picture: the loop's beats as ticks (the bar lines taller), and its mode in the middle (Rec in the Rec colour).
+static void draw_looper_module(u8g2_t *g, gui_rect_t box, int mode, int len) {
+    static const int beats[4] = {2, 4, 8, 16};
+    static const char *const name[4] = {"CLEAR", "REC", "PLAY", "DUB"};
+    static const char *const live[6] = {NULL, NULL, "WAIT", "REC", "PLAY", "DUB"};         // (audio_looper_state: what the module does now)
+    const uint32_t st = audio_looper_state();
+    const int n = beats[len & 3], base = box.y + box.h - 2;
+    u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
+    for (int i = 0; i <= n; i++) {
+        const int x = box.x + 1 + i * (box.w - 3) / n;
+        u8g2_DrawVLine(g, x, base - (i % 4 == 0 ? 7 : 3), i % 4 == 0 ? 7 : 3);
+    }
+    const char *word = (st & 0xFF) < 6 && live[st & 0xFF] ? live[st & 0xFF] : name[mode & 3];
+    gui_draw_text_centered(g, gui_rect(box.x, box.y + (box.h - 8) / 2 - 4, box.w, 9), word);
+    if ((st & 0xFF) >= 3) u8g2_DrawBox(g, box.x + 1 + (int)((st >> 8) % 101) * (box.w - 3) / 100 - 1, box.y + 2, 3, 3);     // the place in the loop
 }
 
 void draw_fx_module(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms) {
@@ -605,9 +662,12 @@ void draw_fx_module(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms) {
         case MOD_DELAY:  draw_delay_graph(g, box, (int)lroundf(v[MP_DL_MIX] * pct), (int)v[MP_DL_TIME], (int)lroundf(v[MP_DL_FB] * pct)); return;
         case MOD_REVERB: draw_reverb_graph(g, box, (int)lroundf(v[MP_RV_MIX] * pct), (int)lroundf(v[MP_RV_DEC] * pct), (int)lroundf(v[MP_RV_SIZE] * pct),
                                            (int)lroundf(v[MP_RV_DAMP] * pct)); return;
-        case MOD_FOLLOW: draw_follow_graph(g, box, v[MP_EF_ATK], v[MP_EF_REL], v[MP_EF_GAIN]); return;
+        case MOD_FOLLOW: draw_follow_graph(g, box, v[MP_EF_ATK], v[MP_EF_REL], v[MP_EF_GAIN], v[MP_EF_MODE] >= 0.5f, v[MP_EF_THR]); return;
         case MOD_HADAMARD: draw_reverb_graph(g, box, (int)lroundf(v[MP_HD_MIX] * pct), (int)lroundf(100.0f * log10f(v[MP_HD_DEC] / 0.1f) / log10f(300.0f)),
                                              (int)lroundf(v[MP_HD_SIZE] * pct), (int)lroundf(v[MP_HD_DAMP] * pct)); return;   // Dec 0.1 .. 30 s as 0 .. 100
+        case MOD_LOOPER: draw_looper_module(g, box, (int)v[MP_LP_MODE], (int)v[MP_LP_LEN]); return;
+        case MOD_SCOPE: draw_scope_module(g, box, ms->id, (int)v[MP_SC_CYC]); return;
+        case MOD_TRANSIENT: draw_transient_graph(g, box, v[MP_TS_ATK], v[MP_TS_SUS], (int)v[MP_TS_SPD]); return;
         case MOD_COMP:   draw_comp_graph(g, box, (int)v[MP_CP_THR], (int)v[MP_CP_RATIO], (int)v[MP_CP_GAIN]); return;
         case MOD_LIMIT:  draw_comp_graph(g, box, (int)lroundf(v[MP_LM_CEIL] - v[MP_LM_DRIVE]), 1000, (int)lroundf(v[MP_LM_DRIVE])); return;   // in + Drv, flat at Ceil
         case MOD_EQ:     draw_eq_graph(g, box, (int)v[MP_EQ_LOW], (int)v[MP_EQ_MID], (int)lroundf(69.0f + 12.0f * log2f(v[MP_EQ_MIDF] / 440.0f)),

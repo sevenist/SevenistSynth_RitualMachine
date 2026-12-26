@@ -311,6 +311,7 @@ void Sequencer::stop_all() {
     }
     for (Ratchet &r : rt_) r = Ratchet{};
     slid_ = false;
+    prev_ok_ = false;
 }
 
 // One hit of a step: its notes start, each held until off_at.
@@ -349,8 +350,11 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     bool any = false;
     for (int k = 0; k < kSeqChord; k++) any |= s.note[k] != 0;
     if (!any) return;
-    if (s.every && !seq_every_plays(s.every, pass())) return;
+    const bool prev = prev_ok_;
+    prev_ok_ = false;
+    if (s.every && !seq_cond_plays(s.every, pass(), prev, fill())) return;
     if (s.prob < 100 && set_.mode != SEQ_MODE_TREE && rnd() % 100u >= s.prob) return;    // (a tree: the wire into the node was drawn)
+    prev_ok_ = true;
     const int len = s.len < 1 ? 1 : (s.len > kSeqSteps ? kSeqSteps : s.len);
     const uint64_t gate = len == 1 && s.gate < 4 ? s.gate : 0;
     const uint64_t end = gate ? t + (next_at_ - t) * gate / 4 : slot_time(slot + static_cast<uint32_t>(len));
@@ -362,6 +366,15 @@ void Sequencer::play(uint64_t t, uint32_t slot) {
     const int r = from || s.ratchet < 1 ? 1 : (s.ratchet > kSeqRatchet ? kSeqRatchet : s.ratchet);
     Ratchet *rt = nullptr;
     for (Ratchet &x : rt_) if (!x.left) { rt = &x; break; }
+    if (s.nudge && rt && !from) {                                        // a late step: all its hits wait, as a ratchet's later ones do (the first at t + delay)
+        const uint64_t sl = next_at_ - t, dly = sl * static_cast<uint64_t>(s.nudge > kSeqNudgeMax ? kSeqNudgeMax : s.nudge) / 100;
+        rt->sub = sl / static_cast<uint64_t>(r);
+        rt->left = r;
+        rt->step = cur_;
+        rt->at = t + dly;
+        rt->end = end + dly;
+        return;
+    }
     if (r == 1 || !rt) { hit(s, end, from); return; }
     rt->sub = (next_at_ - t) / static_cast<uint64_t>(r);
     rt->left = r - 1;
@@ -471,19 +484,23 @@ void PadSequencer::play(uint64_t t, uint32_t slot) {
         const PadHit &h = hit_[i];
         if (static_cast<int>(h.step) != cur_) continue;
         if (h.prob < 10 && rnd() % 10u >= h.prob) continue;
-        emit(static_cast<int>(h.pad), static_cast<int>(h.level), false, h.pitch);
-        hold(static_cast<int>(h.pad), slot_time(slot + h.len + 1u));
-        if (!h.ratchet) continue;
-        for (Ratchet &r : rt_) {                            // its further hits inside the step (no free place: it plays once)
-            if (r.left) continue;
-            r.left = static_cast<uint8_t>(h.ratchet);
-            r.pad = static_cast<uint8_t>(h.pad);
-            r.level = static_cast<uint8_t>(h.level);
-            r.pitch = h.pitch;
-            r.sub = (next_at_ - t) / (h.ratchet + 1u);
-            r.at = t + r.sub;
-            break;
+        uint64_t dly = h.nudge ? (next_at_ - t) * static_cast<uint64_t>(h.nudge) * 3u / 100u : 0;     // a late hit: all of its hits wait for the pending list
+        Ratchet *free_r = nullptr;
+        for (Ratchet &r : rt_) if (!r.left) { free_r = &r; break; }
+        if (!free_r && dly) dly = 0;                        // (no free place: it plays on time, once)
+        if (!dly) {
+            emit(static_cast<int>(h.pad), static_cast<int>(h.level), false, h.pitch);
+            hold(static_cast<int>(h.pad), slot_time(slot + h.len + 1u));
+            if (!h.ratchet || !free_r) continue;
         }
+        Ratchet &r = *free_r;                               // its further hits inside the step
+        r.left = static_cast<uint8_t>(h.ratchet + (dly ? 1 : 0));
+        r.pad = static_cast<uint8_t>(h.pad);
+        r.level = static_cast<uint8_t>(h.level);
+        r.pitch = h.pitch;
+        r.sub = (next_at_ - t) / (h.ratchet + 1u);
+        r.at = t + (dly ? dly : r.sub);
+        if (dly) hold(static_cast<int>(h.pad), slot_time(slot + h.len + 1u) + dly);
     }
 }
 

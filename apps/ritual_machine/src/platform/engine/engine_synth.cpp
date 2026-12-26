@@ -254,6 +254,7 @@ PadBlob pad_blob(int idx, const pad_t &p) {
     b.loop = p.loop == PAD_LOOP_FILE ? 2 : p.loop == PAD_LOOP_TRIM ? 1 : 0;
     b.choke = p.choke;
     b.poly = p.poly;
+    b.repeat = static_cast<uint8_t>(pad_repeat_div(p.repeat));
     b.grid = static_cast<uint8_t>(pad_grid_beats(p.grid));
     if (f >= 0 && s.bank_on && !s.cat()[f].pending && p.sync && p.loop != PAD_LOOP_OFF && b.lstart > b.start) {
         b.sync = 1;                                                             // the anchor: the loop start, reached after the pre-roll
@@ -597,6 +598,7 @@ void seq_steps_of(const seq_step_t *from, SeqStep *to, int n, bool classic) {   
         to[i].ratchet = seq_clamp(u.ratchet, 1, kSeqRatchet);
         to[i].gate = u.gate;
         to[i].every = seq_clamp(u.every, 0, SEQ_EVERY_COUNT - 1);
+        to[i].nudge = seq_clamp(u.nudge, 0, kSeqNudgeMax);
         to[i].slide = 0;
         if (!classic) continue;                             // Classic (ADR-069): one note, half a step, the accent's velocity, the slide
         for (int k = 1; k < kSeqChord; k++) to[i].note[k] = 0;
@@ -644,6 +646,7 @@ void engine_synth_seq_set(const seq_t *q) {
         if (s.seq_sent && !std::memcmp(st, &s.seq_step[first], sizeof st)) continue;
         if (s.eng.seq_steps(first, kSeqChunk, st)) std::memcpy(&s.seq_step[first], st, sizeof st); else all = false;
     }
+    s.eng.set_fill(q->fill != 0);
     SeqSetup su = seq_setup_of(q->running, q->steps, q->rate, q->dir, q->swing, q->transpose);
     seq_mode_of(q->how, su);
     su.id = q->id;
@@ -720,7 +723,7 @@ bool send_pad_pattern(const pseq_pattern_t *p, uint64_t mutes, bool queue) {   /
         for (int i = 0; i < count; i++) {
             const pseq_hit_t &u = p->hit[first + i];
             h[i].pad = u.pad; h[i].step = u.step; h[i].level = u.level; h[i].prob = u.prob; h[i].ratchet = u.ratchet; h[i].len = u.len;
-            h[i].pitch = u.pitch;
+            h[i].pitch = u.pitch; h[i].nudge = u.nudge;
         }
         if (!s_synth.eng.pseq_hits(first, count, h, n, queue, mutes)) return false;
         first += count;
@@ -925,6 +928,7 @@ void engine_synth_preview(int index) {
     }
     s.eng.preview(slot);
 }
+uint32_t engine_synth_looper_state(void) { return ready() ? looper_state() : 0; }
 uint64_t engine_synth_pads_playing(void) { return ready() && s_synth.pads_mode ? pads_playing() : 0; }
 int32_t engine_synth_pad_position(int pad) { return ready() && s_synth.pads_mode ? pads_position(pad) : -1; }
 

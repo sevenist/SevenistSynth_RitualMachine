@@ -2426,6 +2426,57 @@ patch text and the Studio's palette treat them as the other modulators.
 A slow input is read once a block (the node is `Rate::Dynamic`: fast when any wired input is fast), so a Func Quant on an audio-rate source steps per sample
 but on an LFO per block. Measured on the board: not yet.
 
+### ADR-090: The sequencer click, step conditions and nudge, the follower as a comparator, the scope (2026-12-26; host-tested, the click fix measured on the board)
+
+**The click (found with the EVO16's line in on the real prototype).** The Init 303 on a 2 s pattern clicked once a loop, at the step where one note ends and the next starts in the same instant: a hard step
+from +0.09 to +0.025 within a sample, at the same pitch on both sides. The engine restarted the voice (`mono_play` after the note off, the same key again in poly, a steal) with `reset()` on every module of
+the voice, which clears the oscillator's phase, the envelope's level and the filter's memory in the middle of a sound. **Decision:** `VoiceState::soft` (the voice was active at its note on) and
+`Module::retrigger()` (default `reset()`): the oscillator and the filters do nothing, the envelopes (`Env`, `Eg`) only clear their gate so the next edge attacks from the level they have. A voice that starts
+from silence is a full reset as before. Recorded again after the fix: no click in mono, nor in poly. The percussive oscillators keep their re-strike (their `reset()` is the strike).
+
+**Step conditions** (`every`, 6 bits, appended): `1st` / `Not 1st` (the run's first pass), `Pre` / `Not pre` (the last step with notes played: a failed condition or chance counts as not played; a rest is not
+a step), `Fill` / `Not fill` (a flag of the machine: `seq_t.fill`, the setting "Fill" of the sequencer's setup list, sent with `Engine::set_fill`; the sample sequencer reads the same one). The "k of n" ones are as
+they were. **Nudge:** a step is late by 0 .. 50 % of a step in fives (`nudge`, saved as a tenth number of the step's line), kept by a ratchet and a gate; a nudged step takes the ratchet's pending slot
+(its hits all wait), a slide or the tie into a step is not nudged. Not earlier: an early hit needs the next step known before its slot, which the random and the tree modes do not allow.
+Not done: the pads' sequencer has neither (the hit has four spare bits for a nudge), the Tree ignores nudge, a key to hold Fill (it is a setting for now).
+
+**The follower as a comparator.** The Follower's Mode: Env (as it was) or **Gate**: the level after Gain against Thr, on above it, off under 70 % of it (a hysteresis), the output 0 or full scale. Atk / Rel are
+the detector's times (a Rel of 150 ms holds the gate). It is a modulator like the follower, so it drives any parameter; there is no gate cable to an envelope (the envelopes' gate is the voice's).
+
+**The Scope module** ("SC", Level): an FX that passes its signal and is where the engine's scope tap reads (the oscillator page's, `Engine::set_tap`); its page draws what plays there with the
+oscillator page's period finder (`Cyc` = the cycles shown), a flat line while it is silent. No target, no cost. The tap shows the last 21 ms: a view for audio, not for an LFO.
+
+**Note repeat and the pads' nudge.** A pad's setting **Rpt** (TONE page; Off, 1/4 .. 1/32 with triplets): held by hand, the Pads module starts the pad again on the clock's lines (the beat split `repeat`
+ways), the push being the first start; a stopped clock repeats by a timer at the tempo. It lives in the Pads module (which sees the transport), so the repeat is as exact as a grid start, not at the UI's pace. No Toggle, grid or Sync
+pads. The pads' sequencer gets the nudge (a hit's 4 spare bits, threes of a step).
+
+**The Looper** ("LP", Space): a stereo shared module of 2 x 3 s in PSRAM (576 KB: the prototype's 2 MB of PSRAM leave the engine's heap 1.7 MB, in which a graph is built beside the one that plays; 12 s did not load: "out of memory", found on the board). A longer loop is cut to 3 s and runs off the bars (`ENGINE_LOOPER_MS`). Mode **Clear / Rec / Play / Dub** is a setting of the page, the module keeps its own state (Rec waits for the bar line when the
+clock runs, records Len (half a bar .. 4 bars at the tempo), then plays by itself; Dub with no loop is a Rec; Dub adds the input and keeps Fb of the old loop). On the bars the position is the clock's (a jump of the
+transport is followed); stopped or too long for the buffer it runs on its own. **Limits:** a rebuild of the graph that keeps the module keeps its loop (the engine reuses the instance: seen on the board), a new module is empty, so a `Rec` setting is only re-armed when the mode moves away and back; no looping of a bus other than the sound the module sits in. The page reads the module's state (`looper_state()`) to show WAIT / REC / PLAY / DUB and the place in the loop.
+
+**Consequences.** `MOD_TYPE_COUNT` 38. Old patterns read as before (the conditions, the nudge and the repeat are appended). Not flashed since the transient shaper; the click fix was flashed and measured.
+
+### ADR-089: The transient shaper: two followers, their ratio (user pick of 2026-12-23: "a good dynamic tool"; host-tested, not flashed)
+
+**Context.** A tool for the attack and the body of a hit apart, on drums, pads, a bass. A compressor cannot do it (it works on level, so a quiet hit is left alone and a loud one is flattened);
+a gate neither. The known way is the differential envelope: a fast follower and a slow one, and what the fast one does beyond the slow one is the attack.
+
+**Decision.** One effect module of the Compressor's kind (engine `TransientShaper`, rack `MOD_TRANSIENT` "TS"; stereo linked once, mono per voice, in the Pads FX chains too):
+- **Detector:** the peak of the signal (the louder channel), into a fast and a slow follower in Q31, as the compressor's. Their ratio in octaves (the compressor's log table: two
+  table lookups a sample, no division, no float): over 0 it is an attack passing, under 0 the sound is dying away; zero for a steady one (both followers settle at the level).
+  The ratio does not depend on the level, so a quiet hit is shaped as a loud one (tested at 20 dB apart). Below -66 dBFS on both: gain 0 (no noise pumping).
+- **Gain:** `Atk x 0.5 x the ratio` when over 0, `Sus x 2 x the opposite ratio` when under, in octaves, held between -4 and +2 (-24 .. +12 dB), a one-pole over 0.7 ms (no zipper),
+  then Out. The two factors were chosen by ear-less measurement: a drum's tail is a long, shallow slope, so the ratio under 0 is a fraction of an octave where an attack's is several; at
+  100 % the effects on a 1 kHz hit are about +6.5 / -6 dB (attack) and +4.5 / -3 dB (sustain), tail untouched by Atk and attack untouched by Sus.
+- **Speed:** Fast / Mid / Slow is the pair of followers' times (0.3 / 8 and 8 / 60 ms, 0.5 / 16 and 15 / 120, 1 / 30 and 30 / 250). The fast follower's release is long enough to ride over a bass
+  note's cycles: with 4 ms a 60 Hz tone had its gain moved 1.1 dB by the ripple of its own rectified wave, with 8 ms and up 0.35.
+- **Modulation:** Atk and Sus take a cable (block-rate, full scale = 100 %). No Mix: the module is its own dry / wet by Atk and Sus at 0.
+
+**Not done.** A look-ahead (the attack's gain is applied from what the followers have seen: the very first 0.3 .. 1 ms of a hit is the least shaped), a Mix, a listen-to-the-detector switch, a
+frequency-dependent version (a multiband shaper); real cost on the board (3500 cycles a block is an estimate beside the Limiter's).
+
+**Consequences.** One more module type (MOD_TYPE_COUNT 36), the Level category has five. Old sounds are untouched. Not flashed, not heard.
+
 ### ADR-088: The compressor's sidechain: a key cable in the rack, a pad bus in the Pads FX chains (user pick of 2026-12-23: "keyed by a pad bus or the Input"; host-tested, not flashed)
 
 **Context.** The review's pick: a compressor that can be keyed by another signal ("necessary too"). The synth rack's audio is cables (ADR-054) with several inputs on a module

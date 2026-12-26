@@ -78,19 +78,20 @@ Modules, in the user's words where they gave them:
   Not done: a key-relative scale (the keyboard's key as a second input), a cost row run on the board (module_costs.py has "QN voice").
 - [x] **Compressor sidechain input**: built 2026-12-25 (ADR-088): a key cable (the compressor's second audio input) in the synth rack, Key = Dry / A / B / C and KeyHP on the cog in the Pads FX
   chains; host-tested, **not flashed, not heard**. Not done: a pad bus into the synth's compressor (the two graphs are separate), the cost row.
-- [ ] **Transient shaper** ("a good dynamic tool"). **Live looper** (record / overdub the master or a bus on the clock).
+- [x] **Transient shaper** ("a good dynamic tool"): built 2026-12-26 as the rack module TS (engine `TransientShaper`, ADR-089), host-tested, **not flashed, not heard**. Not done: a look-ahead, a Mix, the cost on the board.
+- [x] **Live looper** (module LP in Space, 2026-12-26, ADR-090, host-tested, not flashed, not heard): Mode Clear / Rec / Play / Dub, Len half a bar .. 4 bars, Lvl, Fb. Not done: it loops the sound it sits after (not a bus), a new Looper is empty and Rec only re-arms when the mode moves away and back, no key to start it. Checked on the board (a note into it: it records and replays; `looper` in the serial console gives its state).
 - [x] **Note follower modulator** (replaces the pitch tracker idea): built 2026-12-23 as the rack module NF (engine `KeyMap`): Ctr, Span, Dpth
   (negative = closing on high notes), host-tested, on the board (0.8 k cycles for 4 voices). **Not heard.** Not done: a curve for odd scales
   beyond what a pitch target's stretch gives; the cost table (rack_costs_table.h) has no KeyMap / Random rows yet (tools/board/module_costs.py: run it).
-- [ ] **Comparator / audio-to-gate**: the user asks whether the system is ready (answer 2026-12-23: the Follower's shape fits it, see
+- [x] **Comparator / audio-to-gate** and **Scope module**: built 2026-12-26 (ADR-090: the Follower's Mode Gate; the SC module on the engine's tap), host-tested, **not flashed, not heard**. Original note: the user asks whether the system is ready (answer 2026-12-23: the Follower's shape fits it, see
   below). **Scope module** (a live view of a cable or the master): "cool and very useful". Not chosen: pitch tracker as first
   described, wavetable oscillator (new oscillators only after a careful pick of the most versatile unique ones), stereo imager,
   clock tools and logic (not for now).
 
 Features:
-- [ ] **Trig conditions** beyond "1 of N" (Fill / not Fill, first pass, previous step played, A:B): validated. **Nudge** (micro-timing)
+- [x] **Trig conditions** (1st, Not 1st, Pre, Not pre, Fill, Not fill; Fill a setting of the sequencer setup) and **Nudge** (late only, 0..50 %) on the SYNTH sequencer: built 2026-12-26 (ADR-090), host-tested, **not flashed, not heard**. The pads' sequencer has it too (0..45 %, `PSH_NUDGE`). Not done: early nudge, a key for Fill. Original note: **Trig conditions** beyond "1 of N" (Fill / not Fill, first pass, previous step played, A:B): validated. **Nudge** (micro-timing)
   on the synth sequencer and on the pads' sequencer: validated. **Polymeter** (a length or rate per lane / pad): validated.
-- [ ] **Note repeat on pads**, **latch and sustain** (keys, CC 64), **chord mode on the keys** (one key plays a chord): "ok", the chord
+- [x] **Note repeat on pads** (TONE page, Rpt, per pad; built 2026-12-26, host-tested, not flashed, not heard; the sequencers' hits do not repeat). [ ] **latch and sustain** (keys, CC 64), **chord mode on the keys** (one key plays a chord): "ok", the chord
   mode is **high priority**. **Velocity layers on a pad**; round-robin: to talk through with the user (what they imagine).
 - [ ] **Long recordings**: feasibility checked 2026-12-23, see the section below.
 - [ ] To consider: pattern randomize / euclid-fill for the pad lanes. To watch: redo and a longer undo (only if the workflow asks).

@@ -61,14 +61,15 @@ void seq_menu_pie(const seq_t *q, bool more, uint8_t slot[PIE_SLOTS]);
 int  seq_menu_items(const seq_t *q, uint8_t item[SQM_COUNT]);          // as a list (ui->menu_list): the lines for the type, how many
 void seq_tools_pie(bool more, uint8_t slot[PIE_SLOTS]);
 const char *seq_menu_text(const synth_ui_t *ui, const seq_t *q, int item);
-typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_ACCENT, SQF_SLIDE, SQF_COUNT } seq_field_t;
-static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_CLASSIC ? 5 : q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 3 : SQF_EVERY + 1; }
+typedef enum { SQF_NOTE, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_ROLL, SQF_BACK, SQF_BACK_PROB, SQF_WIDTH, SQF_BOUNCE, SQF_ACCENT, SQF_SLIDE, SQF_NUDGE, SQF_COUNT } seq_field_t;
+static inline int seq_fields(const seq_t *q) { return q->how.mode == SEQ_MODE_CLASSIC ? 6 : q->how.mode == SEQ_MODE_TREE ? SQF_BACK_PROB + 1 : q->how.mode == SEQ_MODE_BOUNCE ? SQF_EVERY + 4 : SQF_EVERY + 2; }
 // The field on line `item` of the step's page (a wall's bounciness and width come after its note).
 static inline int seq_field_at(const seq_t *q, int item) {
-    static const uint8_t wall[SQF_EVERY + 3] = {SQF_NOTE, SQF_BOUNCE, SQF_WIDTH, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY};
-    static const uint8_t line[5] = {SQF_NOTE, SQF_ACCENT, SQF_SLIDE, SQF_PROB, SQF_EVERY};
-    if (q->how.mode == SEQ_MODE_CLASSIC) return line[item < 5 ? item : 0];
-    return q->how.mode == SEQ_MODE_BOUNCE ? wall[item < SQF_EVERY + 3 ? item : 0] : item;
+    static const uint8_t wall[SQF_EVERY + 4] = {SQF_NOTE, SQF_BOUNCE, SQF_WIDTH, SQF_LEN, SQF_VEL, SQF_PROB, SQF_RATCHET, SQF_EVERY, SQF_NUDGE};
+    static const uint8_t line[6] = {SQF_NOTE, SQF_ACCENT, SQF_SLIDE, SQF_PROB, SQF_EVERY, SQF_NUDGE};
+    if (q->how.mode == SEQ_MODE_CLASSIC) return line[item < 6 ? item : 0];
+    if (q->how.mode == SEQ_MODE_BOUNCE) return wall[item < SQF_EVERY + 4 ? item : 0];
+    return item == SQF_EVERY + 1 && q->how.mode != SEQ_MODE_TREE ? SQF_NUDGE : item;
 }
 // The SEQUENCER page for another sequencer than the synth's (the Pads section's samples, scr_pads.c): an event on it (false: not the page's, a
 // Back that closes nothing), and its drawing. ui->cursor, ->row, ->seq_open, ->seq_item, ->seq_voice are its view: the caller lends them.

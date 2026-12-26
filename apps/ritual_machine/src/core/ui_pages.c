@@ -63,7 +63,7 @@ static const mpage_def_t hd_pages[] = {{"%d HADAMARD", GRAPH_FX, 4, {MP_HD_MIX, 
 static const mpage_def_t vl_pages[] = {{"%d VEL", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_VL_DEPTH}}};   // (the box shows its name)
 // envelope follower: its response, then its target (what it listens to: the audio cables into it, made on the map)
 static const mpage_def_t ef_pages[] = {
-    {"%d FOLLOW",      GRAPH_FX, 4, {MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_DEPTH}},
+    {"%d FOLLOW",      GRAPH_FX, 6, {MP_EF_ATK, MP_EF_REL, MP_EF_GAIN, MP_EF_MODE, MP_EF_THR, MP_EF_DEPTH}},
     {"%d FOLLOW DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_EF_DEPTH}},
 };
 // note follower: where it is 0 and how far Dpth reaches, then its target; random: its kind, rate, slew, polarity and depth, then its target
@@ -97,6 +97,9 @@ static const mpage_def_t ra_pages[] = {
     {"%d RANGE DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_RA_DEPTH}},
 };
 static const mpage_def_t gn_pages[] = {{"%d GAIN", GRAPH_FX, 2, {MP_GN_LVL, MP_GN_GAIN}}};
+static const mpage_def_t lp_pages[] = {{"%d LOOPER", GRAPH_FX, 4, {MP_LP_MODE, MP_LP_LEN, MP_LP_LVL, MP_LP_FB}}};
+static const mpage_def_t sc_pages[] = {{"%d SCOPE", GRAPH_FX, 1, {MP_SC_CYC}}};
+static const mpage_def_t ts_pages[] = {{"%d TRANSIENT", GRAPH_FX, 4, {MP_TS_ATK, MP_TS_SUS, MP_TS_SPD, MP_TS_OUT}}};
 static const mpage_def_t lm_pages[] = {{"%d LIMIT", GRAPH_FX, 3, {MP_LM_DRIVE, MP_LM_CEIL, MP_LM_REL}}};
 static const mpage_def_t gl_pages[] = {{"%d GLITCH", GRAPH_FX, 4, {MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX}}};
 // mixer (ADR-054): its four inputs' levels, then their pans (per voice the pans do nothing: a voice is panned as a whole)
@@ -137,6 +140,9 @@ static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT
     [MOD_FUNC]     = {fu_pages, 2},
     [MOD_RANGE]    = {ra_pages, 3},
     [MOD_QUANT]    = {qn_pages, 2},
+    [MOD_TRANSIENT] = {ts_pages, 1},
+    [MOD_SCOPE]    = {sc_pages, 1},
+    [MOD_LOOPER]   = {lp_pages, 1},
 };
 
 // The hidden settings of a module: rarely used rows, on the node page's last page, SET, then Reset (ADR-046 phase 5). Every module has
@@ -356,10 +362,11 @@ bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
 static int scope_slot(const synth_ui_t *ui, const rack_t *rack) {
     const int slot = ui->map_at - 1;
     if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || ui->map_set || slot < 0 || slot >= rack->count) return -1;
-    if (rack->slot[slot].type != MOD_OSC) return -1;
+    const int type = rack->slot[slot].type;
+    if (type != MOD_OSC && type != MOD_SCOPE) return -1;
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, slot, defs), d = ui->map_mpage < n ? defs[ui->map_mpage] : -1;
-    return d >= 0 && d != UI_PAGE_SET && mod_pages[MOD_OSC].defs[d].graph == GRAPH_WAVE ? slot : -1;
+    return d >= 0 && d != UI_PAGE_SET && mod_pages[type].defs[d].graph == (type == MOD_OSC ? GRAPH_WAVE : GRAPH_FX) ? slot : -1;
 }
 
 bool synth_ui_scope_tick(synth_ui_t *ui, const rack_t *rack, bool shown, uint32_t now_ms) {

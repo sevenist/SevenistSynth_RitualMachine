@@ -246,7 +246,7 @@ TEST(pie_insert_takes_a_category_then_a_module_from_a_list) {
     ev_turn(CTL_ENC_B, -1);
     CHECK_EQ(ui_app.ui.rack_type, MOD_DELAY);
     ev_turn(CTL_ENC_B, -1);                                               // (round its ends)
-    CHECK_EQ(ui_app.ui.rack_type, MOD_HADAMARD);
+    CHECK_EQ(ui_app.ui.rack_type, MOD_LOOPER);
     ev_tap(BACK);
     CHECK(pie_up());                                                      // the categories again, then the node's pie
     ev_tap(BACK);

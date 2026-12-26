@@ -26,6 +26,7 @@ extern "C" {
 #define PSEQ_END       PSEQ_PATTERNS        // queued after the song's last pass: nothing, and the run stops when it is taken
 #define PSEQ_NONE      PSEQ_SONG            // pseq_bank_t.pos: no entry plays
 #define PSEQ_LEVEL_MAX 15                   // level 0..15: (level + 1) / 16 of the pad's level
+#define PSEQ_NUDGE_MAX 15                   // x 3 % of a step: up to 45 %
 #define PSEQ_PROB_MAX  10                   // chance 0..10: tens of %
 
 typedef struct {                            // 6 bytes
@@ -35,6 +36,7 @@ typedef struct {                            // 6 bytes
     uint16_t prob    : 4;                   // 0..PSEQ_PROB_MAX
     uint16_t ratchet : 2;                   // 0..3: 1..4 hits
     uint16_t len     : 6;                   // 0..63: 1..64 steps
+    uint16_t nudge   : 4;                   // 0..PSEQ_NUDGE_MAX: late by nudge x 3 % of a step (a micro-timing)
     int8_t   pitch;                         // -PSEQ_PITCH_MAX..PSEQ_PITCH_MAX semitones over the pad's tune
 } pseq_hit_t;
 
@@ -119,7 +121,7 @@ int  pseq_clear_pad(pseq_pattern_t *p, int pad);                 // every hit of
 uint64_t pseq_track(const pseq_pattern_t *p, int pad);           // bit s = the pad has a hit on step s
 uint64_t pseq_used(const pseq_pattern_t *p);                     // bit k = pad k has hits (inside the pattern's steps)
 // A hit's values, one step up / down (dir +1 / -1). True if it changed.
-typedef enum { PSH_LEVEL, PSH_PROB, PSH_RATCHET, PSH_LEN, PSH_PITCH, PSH_COUNT } pseq_value_t;
+typedef enum { PSH_LEVEL, PSH_PROB, PSH_RATCHET, PSH_LEN, PSH_PITCH, PSH_NUDGE, PSH_COUNT } pseq_value_t;
 bool pseq_hit_adjust(pseq_hit_t *h, pseq_value_t what, int dir);
 void pseq_hit_format(const pseq_hit_t *h, pseq_value_t what, char *out, int n);
 
@@ -128,7 +130,7 @@ void        pseq_param_format(const pseq_pattern_t *p, pseq_param_t k, char *out
 
 uint32_t pseq_hash(const pseq_pattern_t *p);
 // Text, for the card. A pattern:  padpattern <steps> <swing> <rate> <direction>, then one line per hit:
-//   hit <pad 0..63> <step 0..63> <level 1..16> <chance %> <ratchet> <length> <pitch>   (what is left out at the end is the default)
+//   hit <pad 0..63> <step 0..63> <level 1..16> <chance %> <ratchet> <length> <pitch> <nudge 0..15>   (what is left out at the end is the default)
 // A pattern too full for a file that way is written with "h" in place of "hit".
 // The bank:  padseq <on> <current pattern 1..16> <song on> <loop on> <from> <to>  and  chain <the song's entries>, each
 //   <pattern 1..16>[x<times>][:<muted pads, hex>]

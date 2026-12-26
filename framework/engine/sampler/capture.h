@@ -36,13 +36,15 @@ public:
     uint32_t waiting() const { return w_.load(std::memory_order_acquire) - r_.load(std::memory_order_acquire); }   // frames in the ring
     uint32_t frames() const { return time_.load(std::memory_order_relaxed); }      // recorded so far (the lost ones too)
     uint32_t dropped() const { return dropped_.load(std::memory_order_relaxed); }
+    uint32_t peak() const { return peak_.load(std::memory_order_relaxed); }        // the most frames that have waited in the ring since arm
+    uint32_t size() const { return buf_ ? mask_ + 1 : 0; }                         // the ring's frames
 
 private:
     q15 *buf_ = nullptr;
     uint32_t mask_ = 0;
     std::atomic<uint32_t> w_{0}, r_{0};                 // frames written / taken since arm (the ring index is the value & mask_)
     std::atomic<int> state_{Idle};
-    std::atomic<uint32_t> time_{0}, dropped_{0};
+    std::atomic<uint32_t> time_{0}, dropped_{0}, peak_{0};
     q15 threshold_ = 0;
     bool at_bar_ = false, wait_clock_ = false;
     uint32_t limit_ = 0;

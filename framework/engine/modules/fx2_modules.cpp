@@ -1197,9 +1197,15 @@ public:
             const int64_t at = static_cast<int64_t>((tr->beat_q32 % lb) / tr->inc_q32);
             if (at < len_ && (at > static_cast<int64_t>(pos_) + kBlock || at + kBlock < static_cast<int64_t>(pos_))) pos_ = static_cast<uint32_t>(at);
         }
-        for (int i = 0; i < n; i++) {
+        const bool pass = st_ == IDLE || st_ == ARMED;                           // nothing recorded or played: the sound as it is, a block copy
+        if (pass) {                                                            // (sample by sample from flash it took ~5 500 cycles a block, idle)
+            for (int c = 0; c < 2; c++) if (p.out[c] != p.in[c]) std::memcpy(p.out[c], p.in[c], static_cast<size_t>(n) * sizeof(q15));
+        }
+        const bool playing = st_ == PLAY && i0 == 0;                            // (decided once: a recording that ends in this block turns to PLAY inside the loop)
+        if (playing) play(p.in[0], p.in[1], p.out[0], p.out[1], n);            // the usual state of a loop: its own short loop
+        for (int i = 0; !pass && !playing && i < n; i++) {
             const q15 l = p.in[0][i], r = p.in[1][i];
-            if (st_ == ARMED || st_ == IDLE || i < i0) { p.out[0][i] = l; p.out[1][i] = r; continue; }
+            if (i < i0) { p.out[0][i] = l; p.out[1][i] = r; continue; }
             if (st_ == REC) {
                 buf_[0][pos_] = l; buf_[1][pos_] = r;
                 p.out[0][i] = l; p.out[1][i] = r;
@@ -1219,6 +1225,7 @@ public:
     }
 private:
     enum St : uint8_t { IDLE, ARMED, REC, PLAY, DUB };
+    void play(const q15 *il, const q15 *ir, q15 *ol, q15 *orr, int n);
     // (after a Rec the module plays: the mode the page shows stays Rec; a new Rec needs the mode to move away and back)
     void begin_rec(int32_t mbpm, bool run) {
         static const int kBeats[4] = {2, 4, 8, 16};
@@ -1242,6 +1249,22 @@ private:
     St st_ = IDLE;
     bool has_ = false, locked_ = false;
 };
+
+// PLAY's samples, the same arithmetic as the loop in process(): in internal RAM, where that one (in flash, a state test a sample)
+// waited on code for 44 % of its time.
+SC_HOT void Looper::play(const q15 *il, const q15 *ir, q15 *ol, q15 *orr, int n) {
+    const q15 *const bl = buf_[0], *const br = buf_[1];
+    const int32_t level = level_;
+    const uint32_t len = len_;
+    uint32_t pos = pos_;
+    for (int i = 0; i < n; i++) {
+        const int32_t l = il[i], r = ir[i];
+        ol[i] = sat16(l + ((bl[pos] * level) >> 15));
+        orr[i] = sat16(r + ((br[pos] * level) >> 15));
+        if (++pos >= len) pos = 0;
+    }
+    pos_ = pos;
+}
 
 uint32_t looper_state() { return g_looper_state.load(std::memory_order_relaxed); }
 

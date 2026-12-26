@@ -144,7 +144,8 @@ If something new needs the CPU on core 0, give it a priority by its deadline, no
 ### Performance rules (details and numbers in DESIGN.md ADR-035)
 
 - Budget 160000 cycles per 32-frame block. Check `blocks over budget` with 1, 3 and 6 held notes of the real patch (`rack_init_startup` = 4 oscillator engines into a filter, delay and reverb on).
-- Module `process()` methods are `SC_HOT` (IRAM); lookup tables are `SC_TABLE` (internal RAM); module state and the plan buffers come from the fast heap (73.7 KB of internal RAM since 2026-10-28; it falls back whole to PSRAM when the largest internal block at the audio start is under 80 KB: watch the `[AUDIO] fast heap` boot line after adding static data), long delay lines and large buffers from the
+- Module `process()` methods are `SC_HOT` (IRAM); lookup tables are `SC_TABLE` (internal RAM); module state and the plan buffers come from the fast heap (internal RAM: the largest block at the audio start less 16 KB, 15 KB on HWV2 on
+  2026-12-26; under 12 KB it falls back whole to PSRAM, which happened unnoticed: check the `[AUDIO] fast heap` boot line after adding static data or IRAM code), long delay lines and large buffers from the
   bulk heap (PSRAM). When the fast heap is full, allocations spill to PSRAM and the affected modules get 2-4x slower: watch `[HEAP] ... spilled`.
 - Do not change the graph's shape from a parameter (nodes, cables, a cable at exactly unity): it rebuilds the plan and stalls the audio.
 - Prefer int32 + `mulh` over 64-bit math; use float32 only where the benchmark shows a chain of multiply-adds on state (the filters); no float divide or bit tricks in per-sample code.

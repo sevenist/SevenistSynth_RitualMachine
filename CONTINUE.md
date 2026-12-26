@@ -63,6 +63,18 @@ for the app is at the top of apps/ritual_machine/CONTINUE.md.
 - [ ] **PSRAM free after the start** on HWV2: 86 788 bytes (largest block 83 956) since the headroom went 128 -> 192 KB (2026-12-01);
   it had fallen from 45 764 (2026-11-19) to 21 252, and the browser and recording each need a ~32 KB block. Watch it (`pad mem 0`).
 
+## Optimization session of 2026-12-26 (branch `optimize/firmware`)
+
+Measured on HWV2; the table and what is left are in [docs/OPTIMIZATION_PLAN.md](docs/OPTIMIZATION_PLAN.md). The normal `hwv2` build of this
+branch is on the board. Nothing was listened to (the changes are exact; the host tests' pinned checksums pass).
+
+- [ ] **After a heavy Pads session the synth can fail to load** (silent, `[AUDIO] a graph did not load ... synth: out of memory`): the loaded
+  samples fragment the heap and the Looper's two 265 KB buffers find no room. There before this session. Choice for the user: a shorter
+  loop when memory is short, or unloading pad samples on the way back.
+- [ ] The engine's PSRAM is nearly full in the Pads section (high water within 73 KB of 1.78 MB) and PSRAM outside it is 44 KB (10 KB after
+  the browser read a folder). Anything new in PSRAM has to be weighed against this.
+- [ ] HWV1 builds, not tried.
+
 ## Next performance steps (in the order I would take them)
 
 1. The cost table again (above), so the wallet and the optimization rounds have numbers.

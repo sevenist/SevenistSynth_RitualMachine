@@ -16,7 +16,7 @@ void CaptureTap::arm(q15 threshold, bool at_bar, uint32_t limit, bool wait_clock
     at_seq_ = false;
     tail_max_ = 0;
     w_.store(0); r_.store(0);
-    time_.store(0); dropped_.store(0);
+    time_.store(0); dropped_.store(0); peak_.store(0);
     state_.store(Armed, std::memory_order_release);
 }
 
@@ -32,7 +32,7 @@ void CaptureTap::arm_seq(q15 tail_threshold, uint32_t tail_quiet, uint32_t tail_
     tail_max_ = tail_max;
     quiet_ = 0;
     w_.store(0); r_.store(0);
-    time_.store(0); dropped_.store(0);
+    time_.store(0); dropped_.store(0); peak_.store(0);
     state_.store(Armed, std::memory_order_release);
 }
 
@@ -79,6 +79,8 @@ void CaptureTap::feed(const q15 *l, const q15 *r, int n, const Transport *t, con
     const uint32_t fit = k < room ? k : room;
     for (uint32_t i = 0; i < fit; i++) buf_[(w + i) & mask_] = static_cast<q15>((static_cast<int32_t>(l[from + i]) + r[from + i]) >> 1);
     w_.store(w + fit, std::memory_order_release);
+    const uint32_t held = mask_ + 1 - room + fit;
+    if (held > peak_.load(std::memory_order_relaxed)) peak_.store(held, std::memory_order_relaxed);
     if (fit < k) dropped_.fetch_add(k - fit, std::memory_order_relaxed);
     time_.store(done + k, std::memory_order_relaxed);
     bool end = cap && done + k >= cap;

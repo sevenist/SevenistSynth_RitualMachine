@@ -577,7 +577,8 @@ public:
     }
 private:
     // One step of the tank at the tank rate: input (q15) -> the two wet outputs (before the dry/wet mix).
-    inline void tank(q15 xin, bool gliding, int32_t exc, int32_t &wl, int32_t &wr) {
+    // (in internal RAM and out of line: left to the compiler it went to flash, called from process() every tank sample)
+    SC_HOT __attribute__((noinline)) void tank(q15 xin, bool gliding, int32_t exc, int32_t &wl, int32_t &wr) {
         if (gliding) for (int k = 0; k < kPos; k++) off_[k] += pstep_[k];
         SEC_BEGIN();
         const uint32_t len_l1 = pos(0), len_l2 = pos(1), len_r1 = pos(2), len_r2 = pos(3);

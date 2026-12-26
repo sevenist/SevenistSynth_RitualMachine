@@ -2,6 +2,26 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-26: recording works again, a lighter reverb
+
+- **Recording was refused every time** ("Busy, no card or no memory"): the memory it needs was no longer free. It now takes it from the engine's
+  memory for the length of a take.
+- **A slow card write no longer cuts a gap in a take.** The card stalls for up to a second or so now and then; the machine now holds 1.5 s of
+  sound while it waits (0.37 s before). In the Pads section, where memory is tight, it holds 0.74 s or 0.37 s, and a long stall can still lose a piece.
+- **The reverb costs about 40 % less CPU** and a playing Looper about 40 % less, with the same sound: with four voices of the startup patch the
+  load went from 98 % with dropouts to 82 % without.
+
+For developers (measured on HWV2, branch `optimize/firmware`; numbers in docs/OPTIMIZATION_PLAN.md):
+
+- The capture ring and job are borrowed from the engine's bulk heap (`engine_synth_borrow`), the ring 65 536 / 32 768 / 16 384 frames by what
+  is free, else from the system heap.
+- The fast heap is in internal RAM again (15 KB): the minimum is 12 KB, and the bulk heap is not rounded down to 32 KB steps any more.
+- `Reverb::tank` in IRAM (it was left in flash, called every tank sample); the Looper's playback a loop of its own in IRAM; one scratch buffer
+  for `cordic_polar_bins` (6 copies before).
+- The profiling build (`hwv2_perf`) links again: there, `app` is in PSRAM.
+- Serial: `rec start S [keep]` / `rec stat` / `rec stop` (a take that runs beside other commands), the ring's peak in `pad rec`'s reply.
+  `board_serial.py` keeps DTR raised on Linux (the native port sent nothing without it).
+
 ## 2026-12-26: step conditions, nudge, the follower as a comparator, the scope
 
 - **More conditions on a step** (the step's **Play** field, after "k of n"): **1st** / **Not 1st** (the first pass of the run), **Pre** / **Not pre** (the step before it played, or did not: a step

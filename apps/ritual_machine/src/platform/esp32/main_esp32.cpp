@@ -14,7 +14,14 @@
 #include "core/ui_theme.h"
 #include "platform/esp32/serial_cmd_esp32.h"
 
-static app_t app;
+// The application's state. In internal RAM; in the profiling build (DEV_PERF_STREAM, dev only) in PSRAM, or that build does not
+// link: its counters and stream leave no room. (Moving it for every build cost the engine's heap 27 KB of PSRAM: not worth it.)
+#ifdef DEV_PERF_STREAM
+static app_t *app;
+#else
+static app_t app_state;
+static app_t *const app = &app_state;
+#endif
 
 #ifdef HWV1_DEBUG_UI
 // dev only: once a second, the input events handled, the slowest app step (input handling + redraw) and the slowest audio_set_params
@@ -27,6 +34,10 @@ size_t getArduinoLoopTaskStackSize(void) { return 16384; }
 
 void setup() {
     board_power_init();                        // before anything slow: the board must keep itself powered
+#ifdef DEV_PERF_STREAM
+    app = static_cast<app_t *>(heap_caps_calloc(1, sizeof(app_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!app) abort();
+#endif
 #ifdef DEV_PERF_STREAM
     Serial.setTxBufferSize(8192);              // a perf packet (up to ~4 KB as text) is written whole or not at all (perf_stream_esp32.cpp)
 #endif
@@ -97,19 +108,19 @@ void setup() {
 #ifdef BOOT_TRACE
     const uint32_t bt1 = millis();
 #endif
-    app_init(&app, ui_display);                // (its first frame waits in the display task until the boot animation has ended)
+    app_init(app, ui_display);                // (its first frame waits in the display task until the boot animation has ended)
     display_esp32_boot_stage(100);             // the rest of the bar is the application's (display_boot_progress)
 #ifdef BOOT_TRACE
     Serial.printf("[BOOT] audio_init %u..%u ms, app_init ..%u ms\n", (unsigned)bt0, (unsigned)bt1, (unsigned)millis());
 #endif
 #ifdef DEV_SERIAL_CMD
-    serial_cmd_attach(&app);
+    serial_cmd_attach(app);
 #endif
 }
 
 void loop() {
     if (board_power_poll()) {                  // the power button went up: what waits to be saved, then the supply
-        app_save_now(&app);
+        app_save_now(app);
         board_power_off();
     }
 #ifdef DEV_SERIAL_CMD
@@ -125,20 +136,20 @@ void loop() {
     if (!bt_loop) { bt_loop = millis(); Serial.printf("[BOOT] loop starts at %u ms\n", (unsigned)bt_loop); }
     if (e.kind != IN_NONE && millis() - bt_loop < 5000) Serial.printf("[BOOT] +%u ms: event kind %d ctl %d value %d\n", (unsigned)(millis() - bt_loop), (int)e.kind, (int)e.ctl, e.value);
     const uint32_t bt_a = micros();
-    app_step(&app, e);
+    app_step(app, e);
     {   // what the start waits for: the card, the pads' files (lib_dirty), then `started`
         static int was_dirty = -1, was_started = -1, was_sd = -1;
         static uint32_t was_gen = 0xFFFFFFFFu;
         const uint32_t us = micros() - bt_a;
-        if (!app.started && us > 100000) Serial.printf("[BOOT] +%u ms: a step of %u ms\n", (unsigned)(millis() - bt_loop), (unsigned)(us / 1000));
-        if ((int)app.lib_dirty != was_dirty || (int)app.started != was_started || (int)audio_sd_state() != was_sd || app.sd_gen != was_gen) {
-            was_dirty = app.lib_dirty; was_started = app.started; was_sd = (int)audio_sd_state(); was_gen = app.sd_gen;
+        if (!app->started && us > 100000) Serial.printf("[BOOT] +%u ms: a step of %u ms\n", (unsigned)(millis() - bt_loop), (unsigned)(us / 1000));
+        if ((int)app->lib_dirty != was_dirty || (int)app->started != was_started || (int)audio_sd_state() != was_sd || app->sd_gen != was_gen) {
+            was_dirty = app->lib_dirty; was_started = app->started; was_sd = (int)audio_sd_state(); was_gen = app->sd_gen;
             Serial.printf("[BOOT] +%u ms: card state %d generation %u, pads' files %s, missing mask %llx, start %s (audio clock %u, boot_ms %u)\n", (unsigned)(millis() - bt_loop), was_sd,
-                          (unsigned)was_gen, app.lib_dirty ? "being read" : "in", (unsigned long long)app.lib_missing, app.started ? "over" : "going on", (unsigned)audio_millis(), (unsigned)app.boot_ms);
+                          (unsigned)was_gen, app->lib_dirty ? "being read" : "in", (unsigned long long)app->lib_missing, app->started ? "over" : "going on", (unsigned)audio_millis(), (unsigned)app->boot_ms);
         }
     }
 #else
-    app_step(&app, e);
+    app_step(app, e);
 #endif
 #ifdef HWV1_DEBUG_UI
     const uint32_t dt = micros() - t0;

@@ -190,6 +190,9 @@ int  engine_synth_capture_listening(void);
 void engine_synth_capture_stop(void);
 capture_state_t engine_synth_capture_poll(uint32_t *frames, uint32_t *dropped);
 void engine_synth_capture_done(void);
+// A block of the engine's big heap for a while (a recording's buffers): NULL when it would leave less than `spare` bytes free in one piece.
+void *engine_synth_borrow(size_t bytes, size_t spare);
+void engine_synth_give_back(void *block);
 bool engine_synth_capture_step(void);
 
 #ifdef ENGINE_PROFILE

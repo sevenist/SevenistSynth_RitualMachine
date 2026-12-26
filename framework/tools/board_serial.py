@@ -7,7 +7,7 @@
     line = wait_for(port, "[CMD] chord", 2.0)     # the first line holding the text since the call, None after the timeout
     port.close()
 
-The port is opened with DTR and RTS low: opening it with them asserted resets an ESP32 (its auto-reset circuit). One program per port:
+The port is opened with RTS low, so the board is not reset (its auto-reset circuit): DTR is low too on Windows, raised on Linux. One program per port:
 close any serial monitor first. Needs pyserial: run the scripts with the PlatformIO python (C:/.platformio/penv/Scripts/python.exe).
 The Ritual Machine's board scripts (apps/ritual_machine/tools/board) use it through serial_test.py.
 """
@@ -31,8 +31,7 @@ def open_serial(name, baud=115200, timeout=0.1):
     ser.timeout = timeout
     ser.rts = False                   # set before open(): opening with DTR/RTS asserted can reset the ESP32 (auto-reset circuit)
     ser.dtr = sys.platform != "win32"
-    ser.open()
-    ser.dtr = False                   # (Linux opens with both raised, and the chip resets on RTS without DTR: RTS goes down first)
+    ser.open()                        # (Linux keeps DTR raised: the chip's native USB port sends nothing with it low; RTS stays low: no reset)
     return ser
 
 

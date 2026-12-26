@@ -200,6 +200,25 @@ void send_blob(const RackGraph &r) {
     for (int k = 0; k < r.conv_count; k++) send_conv(r, k);
 }
 
+/* ---- the engine's big heap, lent ---- */
+
+}  // namespace
+
+extern "C" void *engine_synth_borrow(size_t bytes, size_t spare) {
+    if (!ready()) return nullptr;
+    std::lock_guard<std::mutex> lk(s_synth.mx);                               // (the heap is the builds' and the loader's: one at a time)
+    Heap &h = s_synth.host.bulk_heap();
+    return h.largest_free() >= bytes + spare ? h.alloc(bytes) : nullptr;
+}
+
+extern "C" void engine_synth_give_back(void *block) {
+    if (!block) return;
+    std::lock_guard<std::mutex> lk(s_synth.mx);
+    s_synth.host.bulk_heap().free(block);
+}
+
+namespace {
+
 /* ---- the Pads section ---- */
 
 constexpr size_t kPadResidentMax = 192 * 1024;         // a pad sample up to this size is kept whole in memory (no card reads while it plays) ...

@@ -8,6 +8,7 @@
 #include "platform/engine/engine_synth.h"
 #include "engine/modules/mi_osc.h"
 #include "engine/dsp/fft.h"
+#include "engine/sampler/capture.h"
 #include <esp_cpu.h>
 #include <esp_heap_caps.h>
 #include "core/ui_settings.h"
@@ -723,9 +724,9 @@ void run(char *line) {
             audio_capture_done();
             engine_synth_sampler_stats(&u1, &rd);
             if (!strstr(s, "keep")) storage_remove(STORAGE_DIR_SAMPLES "/zzrec.smp");
-            Serial.printf("[CMD] pad rec %d s: %s, %u frames, %u lost, finished after %u ms, stream underruns +%u\n", secs,
+            Serial.printf("[CMD] pad rec %d s: %s, %u frames, %u lost, finished after %u ms, stream underruns +%u, ring peak %u of %u\n", secs,
                           st == CAPTURE_ST_DONE ? "done" : st == CAPTURE_ST_FAILED ? "FAILED" : st == CAPTURE_ST_EMPTY ? "EMPTY" : "TIMEOUT",
-                          (unsigned)frames, (unsigned)lost, (unsigned)ms, (unsigned)(u1 - u0));
+                          (unsigned)frames, (unsigned)lost, (unsigned)ms, (unsigned)(u1 - u0), (unsigned)sc::capture_tap().peak(), (unsigned)sc::capture_tap().size());
             return;
         }
         if (!strcmp(sub, "verify")) {                     // verify 0|1: the card driver reads every write back and compares (slow), and its counts
@@ -864,6 +865,30 @@ void run(char *line) {
     if (!strcmp(line, "perf")) { perf_stream_cmd(arg); return; }   // perf [on | off | rate N | pmu off|stalls|cache|insn]: the live stream of tools/perf_view
 #endif
 #ifdef HWV2
+    if (!strcmp(line, "rec") && arg) {                    // rec start [S] [keep] | stat | stop: a recording that runs while other commands do
+        static bool keep = false;
+        static uint32_t t0 = 0;
+        const char *a = arg;
+        if (!strncmp(a, "start", 5)) {
+            const int secs = atoi(a + 5) > 0 ? atoi(a + 5) : 10;
+            keep = strstr(a, "keep") != nullptr;
+            t0 = millis();
+            const bool ok = audio_capture_start("zzrec", 0, 0, (uint32_t)secs * (uint32_t)audio_rate());
+            Serial.printf("[CMD] rec start %d s: %s\n", secs, ok ? "ok" : "refused (busy, no card or no memory)");
+            return;
+        }
+        if (!strcmp(a, "stop")) audio_capture_stop();
+        uint32_t frames = 0, lost = 0;
+        const int st = audio_capture_poll(&frames, &lost);
+        const sc::CaptureTap &tap = sc::capture_tap();
+        Serial.printf("[CMD] rec stat: state %d, %u frames, %u lost, ring peak %u of %u, %lu ms\n", st, (unsigned)frames, (unsigned)lost,
+                      (unsigned)tap.peak(), (unsigned)tap.size(), (unsigned long)(millis() - t0));
+        if (st == CAPTURE_ST_DONE || st == CAPTURE_ST_FAILED || st == CAPTURE_ST_EMPTY) {
+            audio_capture_done();
+            if (!keep) storage_remove(STORAGE_DIR_SAMPLES "/zzrec.smp");
+        }
+        return;
+    }
     if (!strcmp(line, "diag")) {                          // diag: why the screen or the sound did not start (reset reason, loading screen, panel transfers, codec, I2C)
         static const char *const reasons[] = {"unknown", "power-on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
                                               "other watchdog", "deep sleep", "brownout", "SDIO", "USB", "JTAG", "efuse", "power glitch", "CPU lockup"};

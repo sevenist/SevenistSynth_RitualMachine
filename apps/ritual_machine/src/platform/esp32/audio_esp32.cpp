@@ -30,17 +30,15 @@ constexpr size_t kFastMaxBytes = 256 * 1024;       // no point in taking more th
 // Below this the internal block is not worth it: the fast heap goes to PSRAM. 16 KB (was 64): on HWV2 the largest block at the start is
 // ~43 KB, and even a small internal fast heap (what does not fit spills into the bulk one) keeps the first modules' state out of the PSRAM
 // that the screen's redraws load (2026-11-19, the user's choice: the fast heap in internal RAM).
-constexpr size_t kFastMinBytes = 16 * 1024;
+// 12 KB since 2026-12-26: the largest block at the start had come to 31 732 bytes, 15 348 after the margin, and the fast heap had
+// gone to PSRAM again by 1 KB.
+constexpr size_t kFastMinBytes = 12 * 1024;
 constexpr size_t kFastSpiramBytes = 400 * 1024;    // the fast heap when it has to live in PSRAM
 // PSRAM left for the rest of the firmware (sample cache, SD buffers, display, the browser's folder list 34 KB and the recording ring 32 KB,
 // each one block). 128 KB until 2026-12-01: HWV2 then had 21 KB free after the start (largest block 18 KB) and could neither list a folder
 // nor record (the user's choice: a bigger headroom, the engine's bulk heap 1.87 -> 1.80 MB). 214 KB from 2026-12-20: the Pads patterns
 // (16 of 1 KB), the song, their Undo and clipboard took 21 KB more of it.
 constexpr size_t kBulkHeadroomBytes = 214 * 1024;
-// The PSRAM allocator hands out a block of 1 to 2 MB in steps of 32 KB: a request between two steps takes the upper one whole. Ask for
-// just under the lower one, or the headroom is not there (found on HWV2 2026-12-20: 192, 204 and 214 KB all left the same bytes free).
-constexpr size_t kBulkStepBytes = 32 * 1024;
-constexpr size_t kBulkStepSlack = 64;              // ... under it by the allocator's own few bytes
 constexpr size_t kBulkMaxBytes = 1600 * 1024;      // PSRAM: delay lines, the pre-delay, the spill of the fast heap
 
 // The built-in loudspeaker's level (GENERAL "Spk"): the board applies it to the speaker's channel (board_speaker_level).
@@ -206,8 +204,10 @@ extern "C" void audio_init(void) {
     size_t bulk_bytes = 0;
     if (fast) {
         bulk_bytes = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-        bulk_bytes = bulk_bytes > kBulkHeadroomBytes ? (bulk_bytes - kBulkHeadroomBytes) / kBulkStepBytes * kBulkStepBytes - kBulkStepSlack : 0;
-        // (as much as the one PSRAM heap below would have: a small internal fast heap spills here, the engine keeps its memory)
+        // Exactly as much as the one PSRAM heap below has, so the internal fast heap is on top of it. Rounded down to the allocator's
+        // 32 KB steps (until 2026-12-26) it was 10 KB less, and after the Pads section the synth's Looper then found no room (its
+        // two 265 KB buffers: measured with tools/board/switch_test.py, the synth silent).
+        bulk_bytes = bulk_bytes > kBulkHeadroomBytes ? bulk_bytes - kBulkHeadroomBytes : 0;
         if (bulk_bytes > kBulkMaxBytes + kFastSpiramBytes) bulk_bytes = kBulkMaxBytes + kFastSpiramBytes;
         bulk = heap_caps_malloc(bulk_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     } else {

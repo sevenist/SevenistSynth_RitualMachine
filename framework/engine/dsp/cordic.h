@@ -32,12 +32,17 @@ struct PieCordicArgs { const int16_t *re, *im; int32_t *xo, *ao; const uint32_t 
 extern "C" void pie_cordic(const PieCordicArgs *a);       // fft_s3.S
 #endif
 
+#if SC_FFT_PIE
+// cordic_polar_bins' results: one pair for the audio task (a static inside the template was one pair, 2 KB of internal RAM, per caller)
+alignas(16) inline int32_t g_cordic_xo[260], g_cordic_ao[260];
+#endif
+
 // cordic_polar of bins 0..n-1 (n <= 260): fn(k, phase, mag) for each, the same values. On the S3 the iterations run on PIE,
 // 4 bins at a time (re / im 16-byte aligned, as the Stft frame is).
 template <typename Fn>
 inline void cordic_polar_bins(const int16_t *re, const int16_t *im, int n, Fn &&fn) {
 #if SC_FFT_PIE
-    alignas(16) static int32_t xo[260], ao[260];             // the audio task only
+    int32_t *const xo = g_cordic_xo, *const ao = g_cordic_ao;
     const PieCordicArgs a{re, im, xo, ao, kCordicAtan, (n + 3) & ~3, kCordicUse};
     pie_cordic(&a);
     for (int k = 0; k < n; k++) {

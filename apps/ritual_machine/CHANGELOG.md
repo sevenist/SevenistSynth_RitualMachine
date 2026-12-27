@@ -2,11 +2,11 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
-## 2026-12-27: the site has its own repository
+## 2026-12-27: the site has its own address
 
 - The machine's site is at **https://sevenist.github.io/ritual-machine/**. The simulator (**/sim/**) and the installer (now in **/install/**) keep their addresses here.
 
-For developers: its files are in [ritual-machine](https://github.com/sevenist/ritual-machine); `.github/workflows/flasher.yml` builds the simulator and the installer only.
+For developers: its files are no longer in this repository; `.github/workflows/flasher.yml` builds the simulator and the installer only.
 
 ## 2026-12-27: the simulator in a web page
 

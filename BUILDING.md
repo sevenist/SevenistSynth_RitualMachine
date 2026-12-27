@@ -172,8 +172,8 @@ for one board only says so instead of building the other's. The key scanner (`HW
 
 ### The site
 
-https://sevenist.github.io/SevenistSynth_RitualMachine/ is three pages, put together by `.github/workflows/flasher.yml`: the first page
-(`apps/ritual_machine/tools/release/landing/`, plain HTML and its pictures), the installer in `install/` and the simulator in `sim/`.
+https://sevenist.github.io/SevenistSynth_RitualMachine/ is four pages, put together by `.github/workflows/flasher.yml`: the first page
+(`apps/ritual_machine/tools/release/landing/`, plain HTML and its pictures) and the store page beside it (`store.html`, its 3D view in `store/`), the installer in `install/` and the simulator in `sim/`.
 
 ### The simulator in a web page
 

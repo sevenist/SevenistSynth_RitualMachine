@@ -1,5 +1,5 @@
-# The GitHub Pages site: the web installer, and the simulator in a page (sim/, built here from the default branch: BUILDING.md, "The
-# simulator in a web page"). The two are one site: a deployment replaces all of it.
+# The GitHub Pages site: the first page (apps/ritual_machine/tools/release/landing), the web installer (install/) and the simulator in a
+# page (sim/, built here from the default branch: BUILDING.md, "The simulator in a web page"). One site: a deployment replaces all of it.
 #
 # The installer: apps/ritual_machine/tools/release/flasher/index.html, with the newest release's HWV2 image and
 # its manifest.json next to it (a page cannot fetch a release asset from github.com itself: no CORS). BUILDING.md, "The web installer".
@@ -31,24 +31,25 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: The page, the newest release's HWV2 image and its manifest
+      - name: The first page, the installer, the newest release's HWV2 image and its manifest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir site
+          cp -r apps/ritual_machine/tools/release/landing site
+          mkdir site/install
           tag=""
           for t in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
-            if gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'ritual-machine-*-hwv2.bin' -D site; then tag="$t"; break; fi
+            if gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'ritual-machine-*-hwv2.bin' -D site/install; then tag="$t"; break; fi
           done
           [ -n "$tag" ] || { echo "No release holds a ritual-machine-*-hwv2.bin"; exit 1; }
-          bin=$(cd site && ls ritual-machine-*-hwv2.bin | head -1)
+          bin=$(cd site/install && ls ritual-machine-*-hwv2.bin | head -1)
           ver=${bin#ritual-machine-}; ver=${ver%-hwv2.bin}
           # the same manifest as serve.ps1 writes (keep the two alike)
           jq -n --arg v "$ver" --arg f "$bin" '{name: "Ritual Machine", version: $v,
-            builds: [{chipFamily: "ESP32-S3", parts: [{path: $f, offset: 0}]}]}' > site/manifest.json
-          cp apps/ritual_machine/tools/release/flasher/index.html site/
-          echo "Release $tag: $bin ($(stat -c %s "site/$bin") bytes)" >> "$GITHUB_STEP_SUMMARY"
+            builds: [{chipFamily: "ESP32-S3", parts: [{path: $f, offset: 0}]}]}' > site/install/manifest.json
+          cp apps/ritual_machine/tools/release/flasher/index.html site/install/
+          echo "Release $tag: $bin ($(stat -c %s "site/install/$bin") bytes)" >> "$GITHUB_STEP_SUMMARY"
       - name: The simulator
         shell: pwsh
         run: |

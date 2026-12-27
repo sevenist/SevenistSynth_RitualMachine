@@ -23,7 +23,8 @@ Finished items are not kept here: CHANGELOG.md and `git log -p apps/ritual_machi
 - [ ] **Songs** (STEPS' cog > Songs): is the list in the right place; songs with sounding pads.
 - [ ] **Chromatic mode** (not heard): the scale's lowest key with a root other than C, mono without return to a held key.
 - [ ] **The synth as sample maker:** record some playing onto a pad; is Edit in the right place.
-- [ ] **The backtrack** (not heard): the loop's seam, a long song, its level against the synth, the choices in ADR-067.
+- [ ] **The backtrack** (not heard): the loop's seam, a long song, its level against the synth, recording the synth over it (ADR-093 step 1).
+  To build, ADR-093: step 2 the page on OUT (File, Lvl, Bars), step 3 Repitch / Fit, step 4 Overdub.
 - [ ] **Punch and FX values** (not heard): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
 - [ ] **MIDI** (nothing sent through the sockets): the 220 Ohm resistor on MIDI IN first (rev A), then a keyboard in, a drum machine
   or DAW on the clock both ways, the choices in ADR-070.
@@ -70,7 +71,7 @@ Modules, in the user's words where they gave them:
   `serial_test.py` hears nothing there (to fix); the CH343 upload port was ttyACM0 and the native one ttyACM1 this time (they swap).
 - [x] **Chord mode on the keys** (high priority): done with the above (Play = Chord).
 - [x] **Random / Sample & Hold modulator** (Step, Smooth, Note, Noise; Slew, Pol): built 2026-12-23 as the rack module RN (engine `Random`), host-tested,
-  probed on the board (cost 3.3 to 5.5 k cycles for 4 voices). **Not heard.** Not done: a tempo sync for Rate, a Hold / retrigger input.
+  probed on the board (cost 3.3 to 5.5 k cycles for 4 voices). **Not heard.** Not done: a Hold / retrigger input (the tempo sync: 2026-12-27).
 - [x] **Slew, Math, Func, Range in the rack**: built 2026-12-23 (ADR-077), host-tested, firmware builds, **not flashed, not heard**. The input is a value other
   modulators are aimed at (Prm In / A / B), no new cable kind. Not done: a cost row each
   (module_costs.py has the four sounds); a Hold / Sample input (Math A>B makes a gate, nothing samples yet).
@@ -90,7 +91,7 @@ Modules, in the user's words where they gave them:
 
 Features:
 - [x] **Trig conditions** (1st, Not 1st, Pre, Not pre, Fill, Not fill; Fill a setting of the sequencer setup) and **Nudge** (late only, 0..50 %) on the SYNTH sequencer: built 2026-12-26 (ADR-090), host-tested, **not flashed, not heard**. The pads' sequencer has it too (0..45 %, `PSH_NUDGE`). Not done: early nudge, a key for Fill. Original note: **Trig conditions** beyond "1 of N" (Fill / not Fill, first pass, previous step played, A:B): validated. **Nudge** (micro-timing)
-  on the synth sequencer and on the pads' sequencer: validated. **Polymeter** (a length or rate per lane / pad): validated.
+  on the synth sequencer and on the pads' sequencer: validated. **Polymeter** (a length or rate per lane / pad): validated; **built 2026-12-26 for the pads' sequencer** (a length per pad, ADR-091, Back + pad › Lane - / Lane +, host-tested, **not flashed, not heard**). Not done: a rate per lane, polymeter on the synth sequencer's notes (its steps are one lane), a field for it on the STEPS page.
 - [x] **Note repeat on pads** (TONE page, Rpt, per pad; built 2026-12-26, host-tested, not flashed, not heard; the sequencers' hits do not repeat). [ ] **latch and sustain** (keys, CC 64), **chord mode on the keys** (one key plays a chord): "ok", the chord
   mode is **high priority**. **Velocity layers on a pad**; round-robin: to talk through with the user (what they imagine).
 - [ ] **Long recordings**: feasibility checked 2026-12-23, see the section below.
@@ -114,7 +115,11 @@ Checked 2026-12-23 (code, not measured):
 
 ### Wanted, not started
 
-- [ ] Notes entered into the sequencers to fill their steps and note pools.
+- [ ] Notes entered into the sequencers to fill their steps and note pools: **enter a note with the keyboard** (the keys of the machine, or a typed note name), for the steps and for the pools (user, 2026-12-26).
+- [x] **More Chorus parameters** (user, 2026-12-26): **Rate** and **Depth** (built 2026-12-27, ADR-092; to hear on the board).
+- [x] **More Saturation parameters** (user, 2026-12-26): **Auto** gain and five **curves** (built 2026-12-27, ADR-092; to hear on the board).
+- [x] **Tempo sync** (user, 2026-12-27): LFO, Random, Tremolo, Phaser, Flanger, Delay (ADR-092). To do on the board: hear it, a MIDI clock's tempo with the delay. Cost measured 2026-12-27 (cycles a block of 174149, one node, against 62eab1a): Saturation +90 to +280 (Rect -200), Auto +320 (+410 with Drv modulated), new curves Tri / Wrap ~2000, Soft / Cross ~2400, Fuzz 3220 (Tube 4311); Chorus unchanged (9954; a cable +170 to +500); Phaser +130, Flanger +220, LFO, Random and Tremolo a little less; Sync on: -150 to +210. The cost table (`rack_costs_table.h`) lacks the new curves. `pput` under `nosave 1` loads the card's old preset, not the one sent. Not done: envelope and Multi Env times in note lengths.
+- [ ] **More orbits in Euclid** (user, 2026-12-26): more rhythm lanes, each **with its own set of notes or a shared pool of notes**.
 - [ ] A small synth as a pad voice (its own design round).
 - [ ] USB MIDI, after a RAM cleanup. MIDI learn.
 - [ ] The encoders' push functions separated per modifier in KEYS and MODIFIERS.

@@ -57,12 +57,12 @@ TEST(steps_knobs_are_continuous) {
     float *pw = &ui_app.rack.slot[0].v[MP_OC_PW];
     memset(&ui_app.ui.macro[1], 0, sizeof ui_app.ui.macro[1]);           // K2 plays macro 2: the oscillator's PW
     CHECK(synth_ui_macro_add(&ui_app.ui, 1, &(macro_t){MACRO_MODULE, ui_app.rack.slot[0].id, MP_OC_PW}));
-    ev_knob(CTL_COL_KNOB_1, 300);                                        // PW 0.05..0.95
+    ev_knob(CTL_COL_KNOB_1, 300);                                        // PW 0..1
     const float a = *pw;
     ev_knob(CTL_COL_KNOB_1, 312);
     const float b = *pw;
     CHECK(b > a && b - a < 0.049f);                                      // finer than a 0.05 step
-    CHECK(near(a, roundf((0.05f + 300.0f / INPUT_VALUE_MAX * 0.9f) * 100.0f) / 100.0f));   // rounded to the 2 decimals PW shows
+    CHECK(near(a, roundf(300.0f / INPUT_VALUE_MAX * 100.0f) / 100.0f));   // rounded to the 2 decimals PW shows
     rack_slot_t s = ui_app.rack.slot[0];
     rack_mparam_set_norm(&s, MP_OC_COARSE, 0.51f);                       // -24..24 st: whole semitones
     CHECK(s.v[MP_OC_COARSE] == roundf(s.v[MP_OC_COARSE]));

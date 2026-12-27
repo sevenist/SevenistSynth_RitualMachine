@@ -1,5 +1,5 @@
-// The backtrack (ADR-067): the song captured as one sample (app_capture.c "Capture song"), which the synth plays on its clock. The
-// song says what it plays (track.cfg, one of the song's files), the sound says where it sits (a Sampler with Play = Song, else OUT).
+// The backtrack (ADR-067, 093): the song captured as one sample (app_capture.c "Capture song"), which the synth plays on its clock. The
+// song says what it plays (track.cfg, one of the song's files); it goes to the output beside the sound, past the recorder.
 #include "app/app_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +46,7 @@ const persist_def_t app_track_keep = {.path = app_track_path, .to_text = track_t
 /* ---------------- to the engine ---------------- */
 
 // Every step, before the clock is set: the sample into the catalog, then the engine told when anything about the backtrack changed.
-// A recording of the synth's sound leaves it out: it is muted while one runs (its place goes on).
+// A recording of the synth's sound leaves it out while it is heard: it joins the output after the recorder's tap (MasterOut's monitor).
 void app_track_step(app_t *app) {
     backtrack_t *t = &app->track;
     int index = -1;
@@ -62,8 +62,7 @@ void app_track_step(app_t *app) {
             }
         }
     }
-    const bool recording = app->capture.stage == 1 && app->capture.seq_mode;
-    const bool on = !t->off && !recording;
+    const bool on = !t->off;
     const int32_t ticks = index >= 0 ? t->ticks : 0;
     const uint16_t bpm = index >= 0 ? t->bpm : 0;
     if (index != app->track_sent.index || ticks != app->track_sent.ticks || bpm != app->track_sent.bpm || on != app->track_sent.on) {

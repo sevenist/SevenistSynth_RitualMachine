@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ritual Machine's GUI: from a control to a pixel</title>
+<meta name="claude:search" content="An illustrated architecture guide to the Ritual Machine's user interface code: the chain from a board control through input routing, actions, screen state, the redraw policy, the drawing kit and u8g2 down to the display, with the sections state machine, declarative screens and the frame hand-off.">
+<style>
+:root {
+  --bg: #0d1117; --page: #161c26; --text: #e6eaf1; --dim: #98a2b3; --line: #2b3444; --dark: #1f2735; --code: #222b3a; --ink: #0b0e13;
+  --hal: #5b8def;   /* framework/hal and boards: the hardware side */
+  --app: #34c07a;   /* apps/ritual_machine/src/app: the app's loop and actions */
+  --core: #e0a030;  /* apps/ritual_machine/src/core: screens and state */
+  --kit: #8f78f0;   /* framework/ui: the drawing kit, the canvas */
+  --out: #e5645e;   /* what leaves for the panel */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 22px 90px; }
+a { color: #6aa9f5; }
+code { font: 13px var(--mono); background: var(--code); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+h2 { font-size: 26px; letter-spacing: -.01em; margin: 56px 0 4px; }
+h2 .n { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--dark); border: 1px solid var(--line); color: #fff; font-size: 16px; margin-right: 10px; vertical-align: 3px; }
+h3 { font-size: 17px; margin: 0 0 4px; }
+p.lead { color: var(--dim); max-width: 70ch; margin: 4px 0 20px; }
+p { max-width: 74ch; }
+.small { font-size: 13.5px; color: var(--dim); }
+
+/* ---- cover ---- */
+.cover { background: linear-gradient(135deg, #1a2333, #0b0f16 70%); border: 1px solid var(--line); color: #e8ecf2; border-radius: 16px; padding: 34px 38px; position: relative; overflow: hidden; }
+.cover h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: -.02em; line-height: 1.15; }
+.cover p { color: #b6bfce; margin: 6px 0; max-width: 62ch; }
+.cover .grid { position: absolute; inset: 0; opacity: .12; background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 16px 16px; mask-image: linear-gradient(120deg, transparent 40%, #000); -webkit-mask-image: linear-gradient(120deg, transparent 40%, #000); }
+.cover > *:not(.grid) { position: relative; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { font: 600 12.5px var(--mono); padding: 3px 10px; border-radius: 999px; border: 1.5px solid; }
+.chip.hal { color: #9dbcf7; border-color: var(--hal); } .chip.app { color: #6fd6a2; border-color: var(--app); }
+.chip.core { color: #f0c066; border-color: var(--core); } .chip.kit { color: #b3a2f2; border-color: var(--kit); } .chip.out { color: #f09a95; border-color: var(--out); }
+.draft { background: #2a2411; border: 1px solid #6b5a1e; border-radius: 10px; padding: 10px 16px; margin: 18px 0 0; font-size: 14px; }
+
+/* ---- the big chain ---- */
+.chain { position: relative; margin: 26px 0 0; }
+.chain::before { content: ""; position: absolute; left: 31px; top: 20px; bottom: 20px; width: 4px; background: linear-gradient(var(--hal), var(--app) 22%, var(--core) 52%, var(--kit) 80%, var(--out)); border-radius: 2px; }
+.st { position: relative; display: grid; grid-template-columns: 66px 1fr; gap: 0; margin-bottom: 8px; }
+.st .num { z-index: 1; width: 66px; display: grid; place-items: start center; padding-top: 14px; }
+.st .num b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink); font-size: 15px; background: var(--c); box-shadow: 0 0 0 5px var(--bg); }
+.card { background: var(--page); border: 1px solid var(--line); border-left: 6px solid var(--c); border-radius: 10px; padding: 12px 16px 12px; }
+.card h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.card h3 small { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
+.card p { margin: 4px 0; font-size: 14.5px; }
+.card ul { margin: 4px 0; padding-left: 1.2em; font-size: 14.5px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.files span { font: 12px var(--mono); background: var(--code); border-radius: 5px; padding: 1px 7px; color: #b9c2d1; }
+.hal { --c: var(--hal); } .app { --c: var(--app); } .core { --c: var(--core); } .kit { --c: var(--kit); } .out { --c: var(--out); }
+.pass { margin: 0 0 8px 66px; display: flex; align-items: center; gap: 10px; font: 600 12.5px var(--mono); color: var(--dim); }
+.pass::before { content: ""; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid var(--dim); }
+.pass i { font-style: normal; background: var(--page); border: 1px dashed #4a5568; border-radius: 6px; padding: 1px 8px; color: var(--text); }
+.fork { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.fork div { border: 1.5px solid var(--c); border-radius: 8px; padding: 6px 10px; font-size: 13.5px; background: #1b212d; }
+.fork b { display: block; font: 700 12.5px var(--mono); }
+.split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.split div { background: #1c2331; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; }
+.split b { display: block; font: 700 12.5px var(--mono); color: var(--c); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0 66px; font-size: 13.5px; color: var(--dim); }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--c); margin-right: 6px; vertical-align: -1px; }
+
+/* ---- rule cards ---- */
+.rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.rule { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; position: relative; overflow: hidden; }
+.rule .big { font-size: 40px; font-weight: 800; color: var(--c); opacity: .22; position: absolute; right: 14px; top: 2px; line-height: 1.1; }
+.rule h3 { max-width: 85%; }
+.rule p { font-size: 14.5px; margin: 6px 0 0; }
+
+/* ---- two ways ---- */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.way { background: var(--page); border: 1px solid var(--line); border-top: 6px solid var(--c); border-radius: 12px; padding: 14px 18px; }
+.way .tag { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+.way ul { padding-left: 1.2em; font-size: 14.5px; margin: 6px 0; }
+.way pre { background: var(--code); border-radius: 8px; padding: 10px 12px; font: 12.5px/1.45 var(--mono); overflow-x: auto; margin: 8px 0 0; }
+
+/* ---- focus picture ---- */
+.focusfig { display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: start; background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 14px; }
+.screen { width: 256px; background: #0b0e13; border: 3px solid #000; border-radius: 8px; padding: 8px; font: 12px var(--mono); color: #cfd6e2; }
+.screen .hd { display: flex; gap: 6px; padding: 3px 6px; border-bottom: 1px solid #2a3140; margin-bottom: 6px; color: #8fb2f5; }
+.screen .hd.f, .screen .r.f { outline: 2px solid #ffb020; outline-offset: -1px; border-radius: 3px; }
+.screen .r { display: flex; justify-content: space-between; padding: 3px 6px; margin: 2px 0; }
+.screen .r em { font-style: normal; color: #6fd6a2; }
+.screen .tag { color: #ffb020; font-size: 10px; margin-left: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--page); }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #1e2635; font-weight: 650; }
+td code { white-space: normal; }
+
+/* ---- ladder ---- */
+.ladder { display: grid; gap: 6px; counter-reset: rung; }
+.rung { display: grid; grid-template-columns: 44px minmax(190px, 1.1fr) 1.6fr; align-items: center; background: var(--page); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.rung::before { counter-increment: rung; content: counter(rung); display: grid; place-items: center; align-self: stretch; background: var(--c); color: var(--ink); font-weight: 800; }
+.rung > div { padding: 8px 14px; font-size: 14px; }
+.rung > div:last-child { border-left: 1px dashed var(--line); color: var(--dim); }
+.rung.more { background: #121821; border-style: dashed; }
+.after { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; font-size: 14px; }
+.after b { background: var(--dark); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 3px 10px; font: 600 12.5px var(--mono); }
+.after span.ar { color: var(--dim); }
+
+/* ---- sections ---- */
+.secs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.sec { background: var(--page); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sec header { background: var(--c); color: var(--ink); padding: 8px 14px; font-weight: 800; letter-spacing: .02em; }
+.sec header small { display: block; font: 500 11.5px system-ui; opacity: .9; letter-spacing: 0; }
+.sec ul { list-style: none; margin: 0; padding: 10px 14px 12px; font: 13px/1.9 var(--mono); }
+.sec li b { display: inline-block; min-width: 2.2em; color: var(--c); }
+.sec li::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--c); margin-right: 8px; opacity: .7; }
+.synth { --c: #34c07a; } .pads { --c: #3fb0d8; }
+.resolve { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin-top: 16px; }
+.resolve > div { background: var(--page); border: 1px solid var(--line); padding: 10px 14px; font-size: 14px; flex: 1 1 170px; position: relative; }
+.resolve > div + div { margin-left: 18px; }
+.resolve > div + div::before { content: "\25B6"; position: absolute; left: -17px; top: 50%; transform: translateY(-50%); color: var(--dim); font-size: 13px; }
+.resolve > div:first-child { border-radius: 10px 0 0 10px; } .resolve > div:last-child { border-radius: 0 10px 10px 0; }
+.resolve b { display: block; font: 700 12.5px var(--mono); color: var(--core); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.mini { background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.mini h3 { font-size: 15px; }
+.mini .keys { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.mini .keys i { font: 700 12px var(--mono); font-style: normal; background: #1f2735; border: 1px solid #3a4456; border-bottom-width: 2px; border-radius: 5px; padding: 1px 7px; }
+.mini .keys i.hot { background: #3a2f10; border-color: #a8832a; }
+
+/* ---- flags ---- */
+.flow2 { display: grid; grid-template-columns: 1fr 70px 1fr; gap: 0; align-items: stretch; }
+.flow2 .col { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.flow2 .col h3 { color: var(--c); }
+.flow2 .mid { display: grid; place-items: center; font-size: 26px; color: var(--dim); }
+.flow2 .col ul { padding-left: 1.1em; margin: 4px 0; font-size: 14px; }
+
+/* ---- redraw ---- */
+.gate { display: grid; grid-template-columns: 1.1fr 56px 1fr 56px .8fr; align-items: stretch; margin-top: 8px; }
+.gate .box { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.gate .box h3 { font-size: 15px; margin-bottom: 4px; }
+.gate .box ul { padding-left: 1.1em; margin: 4px 0; }
+.gate .ar { display: grid; place-items: center; color: var(--dim); font-size: 22px; }
+.gate .stop { border-color: var(--out); background: #2a1719; }
+.gate .go { border-color: var(--app); background: #112a1e; }
+.meter { margin-top: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.stat { background: #1a2231; border: 1px solid var(--line); color: #e8ecf2; border-radius: 12px; padding: 14px 18px; }
+.stat b { display: block; font-size: 30px; letter-spacing: -.02em; color: #ffb020; }
+.stat span { font-size: 13.5px; color: #b6bfce; }
+.stat code { background: #2a3447; color: #e8ecf2; }
+
+/* ---- pixels ---- */
+svg { max-width: 100%; height: auto; display: block; }
+.pix { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.cmp { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; }
+.cmp .pix { display: grid; grid-template-columns: minmax(280px, 460px) 1fr; gap: 6px 26px; align-items: center; padding: 14px 18px; }
+.cmp .pix h3 { grid-column: 1 / -1; }
+.cmp .pix p { margin: 0; }
+
+.where td:first-child { font-weight: 600; width: 36%; }
+footer { margin-top: 60px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+
+@media (max-width: 820px) {
+  .rules, .two, .secs, .grid3, .meter, .cmp, .fork, .split, .cmp .pix { grid-template-columns: 1fr; }
+  .focusfig { grid-template-columns: 1fr; }
+  .flow2, .gate { grid-template-columns: 1fr; }
+  .flow2 .mid, .gate .ar { transform: rotate(90deg); padding: 6px 0; }
+  .rung { grid-template-columns: 40px 1fr; } .rung > div:last-child { grid-column: 2; border-left: 0; padding-top: 0; }
+  .resolve > div + div { margin-left: 0; } .resolve > div + div::before { display: none; }
+}
+@media print { .ex-try, .ex { display: none; } html { color-scheme: light; } body { background: #fff; } main { max-width: none; } .card, .rule, .way, .sec, .mini, .stat { break-inside: avoid; } }
+
+/* ---- the interactive example ---- */
+.ex { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; align-items: start; outline: none; }
+.ex:focus-visible { box-shadow: 0 0 0 2px var(--hal); border-radius: 14px; }
+.ex-dev { background: #0a0d12; border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.ex-screen { width: 256px; height: 320px; margin: 0 auto; background: #05070a; border: 3px solid #000; border-radius: 8px; font: 12px/1.3 var(--mono); color: #cfd6e2; overflow: hidden; position: relative; box-shadow: 0 0 0 1px #2a3140; }
+.ex-hd { display: flex; align-items: center; gap: 2px; padding: 4px 4px; border-bottom: 1px solid #2a3140; font-size: 11px; }
+.ex-hd .sec { color: #0b0e13; background: var(--sc, #34c07a); border-radius: 3px; padding: 0 5px; font-weight: 700; margin-right: 4px; }
+.ex-hd .tab { color: #7d8799; padding: 0 4px; border-radius: 3px; }
+.ex-hd .tab.on { color: #fff; background: #2a3447; }
+.ex-hd .pg { margin-left: auto; color: #ffb020; }
+.ex-hd.f, .ex-row.f { outline: 2px solid #ffb020; outline-offset: -2px; border-radius: 3px; }
+.ex-body { padding: 8px 4px; }
+.ex-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; margin: 3px 0; }
+.ex-row .v { color: #6fd6a2; }
+.ex-row .bar { flex: 1; height: 5px; background: #1b2230; border-radius: 3px; margin: 0 4px; overflow: hidden; }
+.ex-row .bar i { display: block; height: 100%; background: #5b8def; }
+.ex-row.btn { border: 1px solid #3a4456; border-radius: 4px; }
+.ex-row.btn.f { background: #ffb020; color: #0b0e13; outline: none; }
+.ex-row.btn.f .v { color: #0b0e13; }
+.ex-note { color: #7d8799; font-size: 11px; padding: 14px 10px; }
+.ex-note b { color: #cfd6e2; display: block; font-size: 14px; margin-bottom: 6px; }
+.ex-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 8px; font-size: 10px; color: #566074; border-top: 1px solid #1b2230; display: flex; justify-content: space-between; }
+.ex-list .ex-row { padding: 3px 8px; margin: 1px 0; }
+.ex-list .ex-row.cur { background: #ffb020; color: #0b0e13; }
+.ex-ctl { margin-top: 14px; display: grid; gap: 10px; }
+.ex-grp { background: #121823; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.ex-grp h4 { margin: 0 0 6px; font: 700 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.ex-grp .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ex button { font: 600 12.5px var(--mono); color: var(--text); background: #1f2735; border: 1px solid #3a4456; border-bottom-width: 2px; border-radius: 7px; padding: 5px 10px; cursor: pointer; min-width: 38px; }
+.ex button:hover { background: #2a3447; }
+.ex button:active { transform: translateY(1px); }
+.ex button.on { background: #3a2f10; border-color: #a8832a; color: #ffd37a; }
+.ex button.go { border-color: var(--kit); color: #cfc4ff; }
+.ex .joy { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 34px); gap: 4px; }
+.ex .joy button { padding: 0; min-width: 0; }
+.ex-keys { font-size: 12.5px; color: var(--dim); margin-top: 10px; }
+.ex-keys kbd { font: 600 11px var(--mono); background: #1f2735; border: 1px solid #3a4456; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+.ex-count { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.ex-count div { background: #1a2231; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.ex-count b { display: block; font-size: 24px; color: #ffb020; letter-spacing: -.02em; line-height: 1.1; }
+.ex-count span { font-size: 12px; color: var(--dim); }
+.ex-tr { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ex-tr li { display: grid; grid-template-columns: 30px 150px 1fr; gap: 8px; align-items: baseline; background: var(--page); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 8px; padding: 5px 10px 5px 8px; opacity: .55; transition: opacity .6s; }
+.ex-tr li.seen { opacity: 1; }
+.ex-tr li b.n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: var(--ink); font-size: 12px; }
+.ex-tr li .t { font-weight: 650; font-size: 13.5px; }
+.ex-tr li .t small { display: block; font: 600 10px var(--mono); color: var(--c); letter-spacing: .06em; text-transform: uppercase; }
+.ex-tr li .p { font: 12.5px/1.4 var(--mono); color: #cfd6e2; word-break: break-word; }
+.ex-tr li.hit { animation: exhit 1s ease-out; }
+@keyframes exhit { 0% { background: #3a2f10; box-shadow: 0 0 0 2px #ffb020; } 100% { background: var(--page); box-shadow: 0 0 0 0 transparent; } }
+.ex-state { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ex-state pre { margin: 0; background: #0a0d12; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 12px/1.5 var(--mono); color: #cfd6e2; overflow-x: auto; }
+.ex-state h4 { margin: 0 0 4px; font: 700 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.ex-state .k { color: #8fb2f5; } .ex-state .t { color: #34c07a; } .ex-state .f { color: #e5645e; }
+.ex-try { background: #1a2231; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; font-size: 14.5px; }
+.ex-try ol { margin: 6px 0 0; padding-left: 1.3em; }
+.ex-try li { margin: 3px 0; }
+@media (max-width: 900px) { .ex { grid-template-columns: 1fr; } .ex-count { grid-template-columns: repeat(2, 1fr); } .ex-state { grid-template-columns: 1fr; } .ex-tr li { grid-template-columns: 30px 1fr; } .ex-tr li .p { grid-column: 2; } }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============================ COVER ============================ -->
+<div class="cover">
+  <div class="grid"></div>
+  <h1>From a control to a pixel</h1>
+  <p>How the Ritual Machine's graphical interface is put together: the path one button press takes through the code, who owns each
+     step, and where to cut when you change a screen.</p>
+  <div class="chips">
+    <span class="chip hal">framework/hal &middot; boards</span>
+    <span class="chip app">app/</span>
+    <span class="chip core">core/</span>
+    <span class="chip kit">framework/ui</span>
+    <span class="chip out">the panel</span>
+  </div>
+</div>
+<div class="draft"><b>Draft</b> for the top of <code>UI.md</code>, written 2026-12-21 against the code at commit <code>3e73a60</code>. It summarises
+  UI.md, DRAWING_KIT.md and the sources (<code>app.c</code>, <code>app_input.c</code>, <code>app_actions.c</code>, <code>sections.h</code>,
+  <code>ui_theme.c</code>, <code>hal_display.h</code>); the long guide stays the detailed reference. Names are the real ones.</div>
+
+<!-- ============================ 1. THE CHAIN ============================ -->
+<h2><span class="n">1</span>The whole chain</h2>
+<p class="lead">One pass of the main loop takes a control event all the way down to a frame on the panel. Read it top to bottom; the dashed
+  labels between the stations are what travels from one to the next.</p>
+
+<div class="chain">
+
+  <div class="st hal"><div class="num"><b>1</b></div><div class="card">
+    <h3>A board control moves <small>HAL &middot; one implementation per board</small></h3>
+    <p>Each board lists its own controls in a table. The HAL only says <em>"control #7 was pressed / turned / moved"</em>; it knows nothing
+       about what a control does. Keys and buttons give press and release, encoders give detents, knobs and joystick axes give a 0..1023 value.</p>
+    <div class="files"><span>hal/hal_input.h</span><span>boards/hwv2/input_esp32.cpp</span><span>boards/desktop/ (the simulator's panel)</span></div>
+  </div></div>
+  <div class="pass"><i>input_event_t { ctl, kind, value }</i></div>
+
+  <div class="st hal"><div class="num"><b>2</b></div><div class="card">
+    <h3>The main loop <small>one step per pass</small></h3>
+    <p><code>input_poll()</code> then <code>app_step(app, e)</code>, on core 0 of the ESP32 (audio runs on core 1) or in the simulator's window loop.
+       <code>app_step</code> does everything the app owns in one pass: input, MIDI, autosave, card, jobs, and finally the decision to redraw.</p>
+    <div class="files"><span>framework/app/main_esp32.cpp</span><span>framework/app/main_sim.cpp</span><span>app/app.c: app_step</span></div>
+  </div></div>
+  <div class="pass"><i>input_event_t</i></div>
+
+  <div class="st app"><div class="num"><b>3</b></div><div class="card">
+    <h3>Input routing <small>which control means what, here</small></h3>
+    <div class="split">
+      <div><b>joystick axes</b>kept as a stick, repeated while held, can turn into the XY pad</div>
+      <div><b>a matrix key</b>asked of the key layout, which gives the key's function</div>
+      <div><b>any other control</b>mapped to this app's <em>role</em>, then through the Shift / Mod layers and the binding table</div>
+    </div>
+    <div class="files"><span>app/app_input.c</span><span>core/keymap.c</span><span>core/controls.c</span><span>app/app_layers.c</span><span>core/bindings.c</span></div>
+  </div></div>
+  <div class="pass"><i>binding_t { ctl, act, arg }</i></div>
+
+  <div class="st app"><div class="num"><b>4</b></div><div class="card">
+    <h3>Actions <small>app_run_action</small></h3>
+    <p>A <code>switch</code> on the action. Before it, two interceptors: a <b>modal popup</b> takes the action and the screen behind gets nothing;
+       <b>Learn</b> waiting for a push turns the next one into an assignment. Most actions end in one call that turns them into a UI event.</p>
+    <div class="files"><span>app/app_actions.c</span></div>
+  </div></div>
+  <div class="pass"><i>ui_event_t</i> <span>UI_UP, UI_NAV_LEFT, UI_LATCH, ...</span></div>
+
+  <div class="st core"><div class="num"><b>5</b></div><div class="card">
+    <h3>Dispatch to the screen on top <small>app_ui_event</small></h3>
+    <div class="fork">
+      <div><b>browser open</b>browse_ui_event()<br>core/scr_browse.c</div>
+      <div><b>Pads section</b>pads_ui_handle()<br>core/scr_pads.c</div>
+      <div><b>synth section</b>synth_ui_handle()<br>core/ui_input.c</div>
+    </div>
+    <p class="small" style="margin-top:8px">Knobs and macros skip the events: the app calls <code>synth_ui_knob_row</code>, <code>synth_ui_r_knob</code>,
+       <code>synth_ui_macro*</code> and <code>synth_ui_joy_axis</code> directly.</p>
+  </div></div>
+  <div class="pass"><i>synth_ui_t</i> <span>the cursor state, edited in place</span></div>
+
+  <div class="st core"><div class="num"><b>6</b></div><div class="card">
+    <h3>Screen state and handlers <small>core/</small></h3>
+    <p>Every cursor, selection and request of the three screen families lives in one plain struct, <code>synth_ui_t</code>. A handler moves the focus,
+       edits a value in the data structs, and <b>returns <code>true</code> when a sound value changed</b>; the app then calls <code>audio_set_params</code>.
+       Larger jobs are left as flags for the app (section 6).</p>
+    <div class="files"><span>core/synth_ui.h</span><span>core/ui_screen.c (declarative)</span><span>core/ui_pages.c + ui_input.c (page / handler)</span></div>
+  </div></div>
+  <div class="pass"><i>dirty = true</i></div>
+
+  <div class="st app"><div class="num"><b>7</b></div><div class="card">
+    <h3>The redraw policy <small>app_step, end of the pass</small></h3>
+    <p>Draw only if something visible changed, never while more input is waiting, and at most one frame every <b>40 ms</b>. A frame is expensive on HWV2
+       (section 7).</p>
+    <div class="files"><span>app/app.c: want, redraw_owed, APP_FRAME_MIN_MS</span></div>
+  </div></div>
+  <div class="pass"><i>app_draw_frame(app)</i></div>
+
+  <div class="st core"><div class="num"><b>8</b></div><div class="card">
+    <h3>One frame, immediate mode <small>nothing kept between frames</small></h3>
+    <p>The buffer is cleared and the frame is built whole from the data and the cursor state: one screen chosen from a fixed list (section 4), then the knob legend,
+       the header's marks and the popups. Drawing only reads the data; it never writes it.</p>
+    <div class="files"><span>app/app.c: app_draw_frame</span><span>core/ui_draw.c</span><span>core/scr_*.c</span><span>core/ui_legend.c</span></div>
+  </div></div>
+  <div class="pass"><i>gui_* and ui_* calls</i></div>
+
+  <div class="st kit"><div class="num"><b>9</b></div><div class="card">
+    <h3>The drawing kit and the u8g2 calls <small>framework/ui, plain C</small></h3>
+    <p>A style sheet sized from the display, rectangle helpers (<code>gui_take_top</code>, <code>gui_inset</code>), text, fields, buttons, sprites,
+       animations, popups, and the colour roles of <code>ui_theme.c</code> (<code>ui_ink</code>, <code>ui_fill</code>, <code>ui_clear</code>).
+       Underneath they call u8g2: <code>u8g2_DrawStr</code>, <code>DrawHLine</code>, <code>DrawBox</code>.</p>
+    <div class="files"><span>ui/gui.c</span><span>ui/popup.c</span><span>ui/widgets.c</span><span>core/ui_theme.c</span></div>
+  </div></div>
+  <div class="pass"><i>pixels, as u8g2 sees them</i></div>
+
+  <div class="st kit"><div class="num"><b>10</b></div><div class="card">
+    <h3>The canvas <small>u8g2 draws in colour</small></h3>
+    <p>u8g2 is a one-bit library. The canvas gives it its own line routine, so the same calls write palette indices instead of setting bits
+       (section 8).</p>
+    <div class="files"><span>ui/canvas.c</span></div>
+  </div></div>
+  <div class="pass"><i>indexed frame + palette</i></div>
+
+  <div class="st out"><div class="num"><b>11</b></div><div class="card">
+    <h3>Hand-off to the board <small>ui_frame_send &rarr; hal_display.h</small></h3>
+    <p><code>display_swap_indexed</code> gives the frame to the board without a copy and returns a spare buffer for the next one. The board decides
+       how it reaches the panel: converted to RGB565 for the colour TFT, only the changed 8&times;8 tiles on HWV1's slow I2C OLED, or lit where bright on a one-colour screen.</p>
+    <div class="files"><span>core/ui_theme.c: ui_frame_send</span><span>hal/hal_display.h</span><span>boards/*/display_panel.cpp</span></div>
+  </div></div>
+
+  <div class="legend">
+    <span style="--c:var(--hal)">framework/hal, boards: the hardware</span><span style="--c:var(--app)">app/: the loop and actions</span>
+    <span style="--c:var(--core)">core/: screens and state</span><span style="--c:var(--kit)">framework/ui: the kit</span><span style="--c:var(--out)">the panel</span>
+  </div>
+</div>
+
+<!-- ============================ 2. RULES ============================ -->
+<h2><span class="n">2</span>Three rules the chain keeps</h2>
+<p class="lead">They are why a screen can be changed without touching the controls, and the controls without touching the sound.</p>
+<div class="rules">
+  <div class="rule" style="--c:var(--app)"><div class="big">A</div>
+    <h3>The UI never knows which control was used</h3>
+    <p>It receives <code>ui_event_t</code> values only. Which control sends which is decided by the key layout, the layers and the binding table (stations 3 and 4).
+       To change what a control does, do not touch a screen.</p></div>
+  <div class="rule" style="--c:var(--core)"><div class="big">B</div>
+    <h3>The UI never owns sound data</h3>
+    <p>It edits plain structs (<code>rack_t</code>, <code>seq_t</code>, the pads) and reports back: a return value for "a sound value changed", a flag when the engine or the card is needed.
+       Draw functions take these structs as <code>const</code>.</p></div>
+  <div class="rule" style="--c:var(--kit)"><div class="big">C</div>
+    <h3>Immediate mode, redrawn whole</h3>
+    <p>Every frame starts from <code>ui_clear</code> and is rebuilt from the data and the cursor. Nothing is kept between frames, so a screen cannot go stale;
+       the price is that a frame costs the same however little changed.</p></div>
+</div>
+
+<!-- ============================ 3. SCREENS ============================ -->
+<h2><span class="n">3</span>Two ways to write a screen</h2>
+<p class="lead">The first thing to find out about a screen is which way it is written.</p>
+<div class="two">
+  <div class="way" style="--c:var(--app)"><div class="tag">Declarative &middot; the newer way</div>
+    <h3>A table of elements</h3>
+    <ul><li>One generic piece of code draws it, moves the focus and edits the values.</li>
+        <li>Because one table drives all three, a screen cannot disagree with itself about what "row 3" is.</li>
+        <li>Every tab of the menu and the Pads section's editor pages.</li></ul>
+<pre>el_def_t  { label, kind, row, col, span,
+            value(), adjust(), activate(),
+            enabled(), draw(), arg }
+screen_def_t { elements[], layout(),
+               draw_extra(), back(), after_edit() }</pre>
+    <div class="files"><span>core/ui_screen.c, .h</span><span>core/scr_*.c</span></div></div>
+  <div class="way" style="--c:var(--core)"><div class="tag">Page / handler &middot; the older way</div>
+    <h3>A page table plus hand-written code</h3>
+    <ul><li>A table says which parameters a page shows; a screen that is not a plain list has its own <code>draw_*</code> and <code>handle_*</code>.</li>
+        <li>Parameters are generic (<code>*_adjust</code>, <code>*_label</code>, <code>*_format</code>), so one list renderer shows any of them and the knobs can drive any row.</li>
+        <li>The synth's main view, the Pads grid, the STEPS screen, the sample browser.</li></ul>
+<pre>synth_ui_handle()   core/ui_input.c
+synth_ui_draw()     core/ui_draw.c
+page tables         core/ui_pages.c</pre>
+    <div class="files"><span>core/ui_pages.c</span><span>core/ui_input.c</span><span>core/ui_draw.c</span></div></div>
+</div>
+
+<h3 style="margin-top:26px">How a declarative screen reads its controls</h3>
+<div class="focusfig">
+  <div>
+    <div class="screen">
+      <div class="hd f">SOUND <span class="tag">row 0: the header</span></div>
+      <div class="r"><span>Type</span><em>Saw</em><span class="tag">row 1</span></div>
+      <div class="r f"><span>Cutoff</span><em>64</em><span class="tag">row 2 &middot; focus</span></div>
+      <div class="r"><span>[ Load ]</span><span class="tag">row 3</span></div>
+    </div>
+    <p class="small" style="margin-top:8px">An illustration, not a real screen. The focus is <code>ui-&gt;row</code>: 0 is the header, element <i>i</i> has it when <code>row == i + 1</code>.</p>
+  </div>
+  <div>
+    <table>
+      <tr><th>Kind</th><th>Joystick</th><th>Push</th><th>Encoder B</th></tr>
+      <tr><td><code>EL_VALUE</code></td><td>moves to the neighbour; with none on that side, changes the value</td><td>latch / release (<code>use_latch</code> screens)</td><td>changes it</td></tr>
+      <tr><td><code>EL_DIRECT</code></td><td>left / right change it, up / down move</td><td>runs <code>activate()</code></td><td>changes it</td></tr>
+      <tr><td><code>EL_BUTTON</code></td><td>moves the focus</td><td>activates</td><td>its push activates</td></tr>
+    </table>
+    <p class="small"><b>Joystick:</b> spatial, to the nearest enabled element of the same grid row, then the closest column. <b>Encoder A:</b> linear, through the header and the enabled elements in table order.
+       A disabled element is skipped; when an edit disables the focused one, the focus falls back to the one before it. At most 24 elements a screen.</p>
+  </div>
+</div>
+
+<!-- ============================ 4. LADDER ============================ -->
+<h2><span class="n">4</span>Who draws the frame</h2>
+<p class="lead"><code>app_draw_frame</code> takes the first rung that applies. The same order decides where events go when the screen has the focus (the browser, then the Pads or synth handler).</p>
+<div class="ladder">
+  <div class="rung" style="--c:#8a93a3"><div>the keys-reset notice is up</div><div><code>draw_keys_notice</code>, full screen; popups wait in their queue</div></div>
+  <div class="rung" style="--c:#8a93a3"><div>the boot animation plays</div><div><code>gui_anim_draw_centered</code> + title text, alone on the screen</div></div>
+  <div class="rung" style="--c:var(--kit)"><div><code>ui.br_open</code>: the sample browser</div><div><code>browse_ui_draw</code>, over either section</div></div>
+  <div class="rung" style="--c:var(--kit)"><div><code>ui.smp_ed</code>: the sample editor</div><div><code>pads_ui_smp_edit_draw</code></div></div>
+  <div class="rung" style="--c:var(--core)"><div><code>ui.qp_open</code>: a quick page</div><div><code>qpage_ui_draw</code>: the page of knobs</div></div>
+  <div class="rung" style="--c:#3fb0d8"><div>the Pads section (and not a synth tab over it)</div><div><code>pads_ui_draw</code></div></div>
+  <div class="rung" style="--c:#34c07a"><div>otherwise</div><div><code>synth_ui_draw</code></div></div>
+</div>
+<div class="after"><span>then</span><b>knob legend</b><span class="ar">&rarr;</span><b>header marks</b><span class="ar">&rarr;</span><b>popup_draw</b><span class="ar">&rarr;</span><b>ui_frame_send</b>
+  <span class="small">(the legend and the marks are drawn only on the screens that show them)</span></div>
+
+<!-- ============================ 5. SECTIONS ============================ -->
+<h2><span class="n">5</span>Sections: the navigation state machine</h2>
+<p class="lead">HWV2's four function keys do not open fixed screens. They hold <em>targets</em>, and which targets depend on the section you are in.
+  The data is plain (<code>core/sections.h</code>); what a target does is in <code>app/app_sections.c</code>.</p>
+<div class="secs">
+  <div class="sec synth"><header>SYNTH<small>build a sound</small></header><ul><li><b>F1</b> MAP</li><li><b>F2</b> SOUND</li><li><b>F3</b> SEQ</li><li><b>F4</b> PATTERNS</li></ul></div>
+  <div class="sec synth"><header>SYNTH 2<small>perform it</small></header><ul><li><b>F1</b> MACROS</li><li><b>F2</b> JOY</li><li><b>F3</b> quick page 1</li><li><b>F4</b> &ndash;</li></ul></div>
+  <div class="sec pads"><header>PADS<small>samples and patterns</small></header><ul><li><b>F1</b> GRID</li><li><b>F2</b> PAD FX</li><li><b>F3</b> STEPS</li><li><b>F4</b> PAD PATTERNS</li></ul></div>
+  <div class="sec pads"><header>PADS 2<small>perform the kit</small></header><ul><li><b>F1</b> kit page 1</li><li><b>F2</b> &ndash;</li><li><b>F3</b> &ndash;</li><li><b>F4</b> PAD JOY (XY pad)</li></ul></div>
+</div>
+<p class="small">The factory map, plain layer (<code>sections_default</code> in <code>core/sections.c</code>). The same keys on the other layers are global:
+  <b>Shift + F1..F4</b> go to the four sections, <b>Mod + F1..F3</b> open the sound's quick pages (the kit's pages in the Pads sections), <b>Mod + F4</b> turns the key pages,
+  and encoder A's click picks the next layout (Shift: the previous). The on-device editor (<code>core/scr_fkeys.c</code>, saved in <code>sections.cfg</code>) changes any of it.</p>
+
+<div class="resolve">
+  <div><b>sections_resolve(map, section, key, layer)</b>Pressed F key, in this section, on this layer: plain, Shift or Mod. Five slots (F1..F4 and encoder A's click) &times; three layers.</div>
+  <div><b>the section's own entry</b>If it holds a target, that is what the key does here.</div>
+  <div><b>TGT_INHERIT &rarr; the global map</b>Otherwise the global entry. The result is never <code>INHERIT</code>.</div>
+  <div><b>app_sections.c</b>Opens the screen, or, if it is already on show, <b>turns its pages</b> (ADR-074).</div>
+</div>
+<div class="grid3">
+  <div class="mini"><h3>No history</h3><p>The same key in the same section always opens the same screen, whatever was visited before. That is what makes the keys learnable.</p></div>
+  <div class="mini"><h3>Layouts per section</h3><p>A section also picks which layouts its 16 keys can take (factory):</p><div class="keys"><i>PLAY</i><i>STEPS</i><i class="hot">CHROMA</i><i class="hot">PUNCH</i></div><p class="small">SYNTH: play, steps. SYNTH 2: play only. PADS: all four. PADS 2: play, punch (a choice the code marks as still to confirm with the user).</p></div>
+  <div class="mini"><h3>Shown in the header</h3><p>The header's tabs follow the section (<code>app_sections_note</code> runs before each frame), so what you see is what the F keys do now.</p></div>
+</div>
+
+<!-- ============================ 6. UI -> APP ============================ -->
+<h2><span class="n">6</span>How the UI asks the rest of the machine</h2>
+<p class="lead">A handler can edit data, but it cannot load a file, rebuild the engine or write the card. For that it leaves a request in <code>synth_ui_t</code>, and the app acts on it in its next step.</p>
+<div class="flow2">
+  <div class="col" style="--c:var(--core)">
+    <h3>The UI sets</h3>
+    <ul><li>the <b>return value</b> of a handle call: a sound value changed</li>
+        <li>a <b>request flag</b> in <code>synth_ui_t</code></li>
+        <li>a <b>message</b> (<code>seq_msg</code>, <code>rack_msg</code>) to show</li></ul>
+  </div>
+  <div class="mid">&rarr;</div>
+  <div class="col" style="--c:var(--app)">
+    <h3>The app does</h3>
+    <ul><li><code>audio_set_params(rack, params)</code> (the Pads section: <code>app_pad_changed</code>)</li>
+        <li>acts on the flag in <code>app_step</code></li>
+        <li>shows the message as a popup</li></ul>
+  </div>
+</div>
+<div style="margin-top:12px; overflow-x:auto">
+<table>
+  <tr><th>Flag</th><th>Set when</th><th>The app</th></tr>
+  <tr><td><code>rebuild</code></td><td>structural edits applied</td><td><code>audio_build</code></td></tr>
+  <tr><td><code>rack_dirty</code></td><td>the Pads FX chains were edited</td><td>sends and saves them</td></tr>
+  <tr><td><code>br_req</code>, <code>br_done</code></td><td>a screen asks for the browser; it was answered</td><td>opens / closes it, applies the choice (<code>app_library.c</code>)</td></tr>
+  <tr><td><code>preset_req</code></td><td>a button of the PRESETS tab</td><td>loads, saves, asks first (<code>app_preset.c</code>)</td></tr>
+  <tr><td><code>learn_req</code></td><td>a Learn button</td><td>goes to the map and waits for a push on a value (<code>app_layers.c</code>)</td></tr>
+  <tr><td><code>pad_chop_req</code></td><td>Chop to pads</td><td>asks, then writes the slices (<code>app_pads.c</code>)</td></tr>
+  <tr><td><code>pad_render_req</code>, <code>pad_ver_changed</code></td><td>Apply on the EDIT page; Ver / Undo / Redo</td><td>runs the job, sends the pad (<code>app_render.c</code>)</td></tr>
+  <tr><td><code>pseq_rec_req</code></td><td>the STEPS screen's Rec field</td><td>arms / disarms the live record (<code>app_pseq.c</code>)</td></tr>
+</table>
+</div>
+<p class="small">The other way, the app writes state for the screens to read: <code>seq_rec</code>, <code>pseq_run</code>, <code>pseq_pos</code>, <code>cap_state</code>, <code>clock_bpm</code>, <code>render_pct</code>, <code>preset_name</code>, <code>knob_away</code>, and the pointers to the pads and banks.</p>
+
+<!-- ============================ 7. REDRAW ============================ -->
+<h2><span class="n">7</span>When a frame is drawn</h2>
+<p class="lead">A redraw on HWV2 is about 25 ms of core 0, and its PSRAM traffic slows the audio core. So the app decides carefully.</p>
+<div class="gate">
+  <div class="box"><h3>Does anything need showing?</h3><ul>
+    <li><code>dirty</code>: an action touched the UI</li>
+    <li><code>redraw_owed</code>: a frame was put off</li>
+    <li>the sequencer stepped or an animation ticked, <em>and</em> the page shows a playhead</li>
+    <li>the map settles, or a text slides: every 40 ms</li>
+    <li>the input meter: 8 a second</li>
+    <li>an oscillator's live scope</li></ul>
+    <p class="small">Notes and the Shift modifier do not redraw.</p></div>
+  <div class="ar">&rarr;</div>
+  <div class="box stop"><h3>Can it be drawn now?</h3><ul>
+    <li><b>No</b> if more input is queued (<code>input_pending()</code>): every pending note and knob turn is handled first</li>
+    <li><b>No</b> if the last frame was under 40 ms ago</li></ul>
+    <p class="small">Then <code>redraw_owed</code> is set and the next step tries again. The first frame after a pause goes out at once.</p></div>
+  <div class="ar">&rarr;</div>
+  <div class="box go"><h3>Draw</h3><p><code>app_draw_frame</code>, at most <b>25 a second</b> while something keeps changing.</p></div>
+</div>
+<div class="meter">
+  <div class="stat"><b>25 ms</b><span>of core 0 for one redraw on HWV2 (a full page)</span></div>
+  <div class="stat"><b>+20k</b><span>cycles a block on the audio core when a fast knob asked for a redraw every step (measured 2026-11-19, before the cap)</span></div>
+  <div class="stat"><b>40 ms</b><span><code>APP_FRAME_MIN_MS</code>: the cap that fixed it</span></div>
+</div>
+
+<!-- ============================ 8. PIXELS ============================ -->
+<h2><span class="n">8</span>From u8g2 calls to the panel</h2>
+<p class="lead">The kit is written for a one-colour library on purpose: the same drawing code ran on the first prototype's OLED and now paints a colour TFT.</p>
+
+<div class="cmp">
+  <div class="pix">
+    <h3>The canvas trick</h3>
+    <svg viewBox="0 0 390 150" role="img" aria-label="u8g2 draw colours mapped to canvas colours">
+      <g fill="#e6eaf1" font-family="ui-monospace,Consolas,monospace" font-size="12">
+        <rect x="6" y="8" width="170" height="38" rx="7" fill="#222b3a" stroke="#3a4456"/><text x="16" y="32">u8g2 colour 1 (set)</text>
+        <rect x="6" y="56" width="170" height="38" rx="7" fill="#222b3a" stroke="#3a4456"/><text x="16" y="80">u8g2 colour 0 (clear)</text>
+        <rect x="6" y="104" width="170" height="38" rx="7" fill="#222b3a" stroke="#3a4456"/><text x="16" y="128">u8g2 colour 2 (XOR)</text>
+        <path d="M180 27h26" stroke="#8f78f0" stroke-width="2" marker-end="url(#a)"/><path d="M180 75h26" stroke="#8f78f0" stroke-width="2" marker-end="url(#a)"/><path d="M180 123h26" stroke="#8f78f0" stroke-width="2" marker-end="url(#a)"/>
+        <rect x="214" y="8" width="170" height="38" rx="7" fill="#241f3d" stroke="#8f78f0"/><text x="224" y="32">foreground colour</text>
+        <rect x="214" y="56" width="170" height="38" rx="7" fill="#241f3d" stroke="#8f78f0"/><text x="224" y="80">background colour</text>
+        <rect x="214" y="104" width="170" height="38" rx="7" fill="#241f3d" stroke="#8f78f0"/><text x="224" y="128">swap the two</text>
+      </g>
+      <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8f78f0"/></marker></defs>
+    </svg>
+    <p class="small">The canvas supplies u8g2's low-level line routine. <code>ui_ink</code> sets the pair; every <code>gui_*</code> and <code>u8g2_*</code> call then works unchanged.
+       Not <code>u8g2_ClearBuffer</code> / <code>SendBuffer</code>: use <code>ui_clear</code> and <code>ui_frame_send</code>.</p>
+  </div>
+
+  <div class="pix">
+    <h3>The frame swap</h3>
+    <svg viewBox="0 0 400 170" role="img" aria-label="two buffers traded between the app and the board">
+      <g fill="#e6eaf1" font-family="ui-monospace,Consolas,monospace" font-size="12">
+        <rect x="8" y="10" width="150" height="46" rx="7" fill="#222b3a" stroke="#3a4456"/><text x="18" y="30">app draws</text><text x="18" y="47" fill="#98a2b3">buffer A (idx)</text>
+        <rect x="242" y="10" width="150" height="46" rx="7" fill="#3a1b1d" stroke="#e5645e"/><text x="252" y="30">board sends</text><text x="252" y="47" fill="#98a2b3">buffer A</text>
+        <path d="M162 33h76" stroke="#e5645e" stroke-width="2" marker-end="url(#b)"/><text x="168" y="26" fill="#e5645e">hand over</text>
+        <rect x="8" y="112" width="150" height="46" rx="7" fill="#222b3a" stroke="#3a4456"/><text x="18" y="132">app draws next</text><text x="18" y="149" fill="#98a2b3">buffer B</text>
+        <rect x="242" y="112" width="150" height="46" rx="7" fill="#123024" stroke="#34c07a"/><text x="252" y="132">spare B</text><text x="252" y="149" fill="#98a2b3">content undefined</text>
+        <path d="M240 135h-76" stroke="#34c07a" stroke-width="2" marker-end="url(#c)"/><text x="176" y="128" fill="#34c07a">returned</text>
+        <text x="200" y="86" text-anchor="middle" fill="#98a2b3" font-size="11">every frame starts with ui_clear, so the</text><text x="200" y="100" text-anchor="middle" fill="#98a2b3" font-size="11">spare needs no content: no copy</text>
+      </g>
+      <defs><marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#e5645e"/></marker>
+        <marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#34c07a"/></marker></defs>
+    </svg>
+    <p class="small"><code>display_swap_indexed</code> hands the frame over as it is. On HWV2 this saved 20 KB of PSRAM copying and 3.3 ms of core 0 a frame (2026-11-19).</p>
+  </div>
+
+  <div class="pix">
+    <h3>One frame, three boards</h3>
+    <svg viewBox="0 0 470 176" role="img" aria-label="what each kind of board does with the frame">
+      <g fill="#e6eaf1" font-family="system-ui,sans-serif" font-size="12.5">
+        <rect x="8" y="8" width="454" height="48" rx="8" fill="#16233d" stroke="#5b8def"/><text x="20" y="28" font-weight="700">HWV2 &middot; 128&times;160 colour TFT</text><text x="20" y="46" fill="#98a2b3">indexed frame converted to RGB565 as it is sent</text>
+        <rect x="8" y="64" width="454" height="48" rx="8" fill="#16233d" stroke="#5b8def"/><text x="20" y="84" font-weight="700">HWV1 &middot; 128&times;128 OLED on I2C</text><text x="20" y="102" fill="#98a2b3">a full frame is ~120 ms: a task sends only the changed 8&times;8 tiles</text>
+        <rect x="8" y="120" width="454" height="48" rx="8" fill="#16233d" stroke="#5b8def"/><text x="20" y="140" font-weight="700">Simulator &middot; an SDL window</text><text x="20" y="158" fill="#98a2b3">the same frame, with the panel drawn from the board's control table</text>
+      </g>
+    </svg>
+    <p class="small">The app only ever receives the <code>u8g2_t *</code>. Changing the screen means changing <code>DISPLAY_WIDTH</code> / <code>DISPLAY_HEIGHT</code> and the board's display driver; the UI lays itself out from the size (<code>gui_style_init</code>).</p>
+  </div>
+</div>
+
+<!-- ============================ 9. WHERE TO CUT ============================ -->
+<h2><span class="n">9</span>Where to cut</h2>
+<p class="lead">What to change, and the one place to change it.</p>
+<table class="where">
+  <tr><th>You want to&hellip;</th><th>Change</th></tr>
+  <tr><td>change what a control or key does</td><td>the key layout, the layers or the binding table: <code>core/keymap.c</code>, <code>app/app_layers.c</code>, <code>core/bindings.c</code>. Not a screen.</td></tr>
+  <tr><td>support a new board's controls</td><td>its table in <code>framework/boards/&lt;board&gt;</code> and its role map (<code>core/boards/map_&lt;board&gt;.h</code>). Not a screen.</td></tr>
+  <tr><td>change what an F key opens</td><td>the sections' map: <code>sections_default</code> in <code>core/sections.c</code> (factory) or the on-device editor <code>core/scr_fkeys.c</code>.</td></tr>
+  <tr><td>add a screen</td><td>an element table, a <code>layout()</code> and optionally a <code>draw_extra()</code> in a <code>core/scr_*.c</code>; export a <code>screen_def_t</code> and declare it in <code>ui_screen.h</code>.</td></tr>
+  <tr><td>add a menu tab</td><td>a value in <code>tab_t</code>, its name in <code>tab_name</code>, its place in <code>tab_order</code> / <code>view_tabs</code> (<code>core/ui_pages.c</code>) and a case in <code>screen_for_tab</code>.</td></tr>
+  <tr><td>let the UI start a job</td><td>a request flag in <code>synth_ui_t</code>, set by the handler and acted on in <code>app_step</code> (section 6).</td></tr>
+  <tr><td>change when frames are drawn</td><td><code>app_step</code> in <code>app/app.c</code> (<code>want</code>, <code>APP_FRAME_MIN_MS</code>).</td></tr>
+  <tr><td>change the look of every screen</td><td>the style sheet <code>gui_style_init</code> (<code>ui/gui.c</code>) and the colour roles in <code>core/ui_theme.c</code>.</td></tr>
+  <tr><td>use the kit in another app</td><td><code>framework/ui</code> and its guide, <code>framework/docs/DRAWING_KIT.md</code>. The element-table layer is the Ritual Machine's own.</td></tr>
+</table>
+
+
+<!-- ============================ 10. TRY IT ============================ -->
+<h2><span class="n">10</span>Try it: one event through the chain</h2>
+<p class="lead">A small model of the chain, running in this page. Press a control and watch the stations light up with what they received.
+  The names are the real ones (<code>ACT_NAV</code>, <code>UI_VALUE_INC</code>, <code>sections_resolve</code>&hellip;); the screen and its values are invented,
+  and the rest is simplified. It is not the firmware's code.</p>
+
+<div class="ex-try"><b>Things to try</b>
+  <ol>
+    <li><b>Value or focus?</b> Joystick <b>&#9660;</b> to Cutoff, then <b>&#9664; &#9654;</b> (a single column has no neighbour, so the joystick changes the value), then encoder B (&minus; / +).</li>
+    <li><b>A request flag.</b> Go down to <i>Load</i> and push <b>&#9679;</b>: station 6 only sets <code>br_req</code>; the app opens the browser in its next step, and the frame's rung changes from 7 to 3 (station 8). Push a file to finish.</li>
+    <li><b>Sections.</b> Press F1..F4 (the factory map of this section), the same F key again (it turns pages), then <b>Shift</b> then an F key (it goes to a section: the key is the same, the layer differs).</li>
+    <li><b>The redraw policy.</b> Press <b>Burst</b>: 20 encoder turns arrive within a fraction of a second. Compare "Events" with "Frames drawn".</li>
+  </ol></div>
+
+<div class="ex" id="ex" tabindex="0" aria-label="Interactive model of the event chain">
+  <div class="ex-dev">
+    <div class="ex-screen" id="exScreen"></div>
+    <div class="ex-ctl">
+      <div class="ex-grp"><h4>F keys <span style="text-transform:none;letter-spacing:0;font-weight:500">(this section: <span id="exSecName"></span>)</span></h4>
+        <div class="row"><button data-f="0">F1</button><button data-f="1">F2</button><button data-f="2">F3</button><button data-f="3">F4</button>
+          <button id="exShift" title="On the machine Shift is held; here it applies to the next key">Shift</button></div></div>
+      <div class="ex-grp"><h4>Joystick</h4>
+        <div class="joy"><span></span><button data-j="2">&#9650;</button><span></span><button data-j="0">&#9664;</button><button data-push>&#9679;</button><button data-j="1">&#9654;</button><span></span><button data-j="3">&#9660;</button><span></span></div></div>
+      <div class="ex-grp"><h4>Encoders</h4>
+        <div class="row">A <button data-a="-1">&minus;</button><button data-a="1">+</button>&nbsp;&nbsp;B <button data-b="-1">&minus;</button><button data-b="1">+</button></div></div>
+      <div class="ex-grp"><h4>Stress</h4>
+        <div class="row"><button class="go" id="exBurst">Burst: 20 turns of B</button><button id="exReset">Reset</button></div></div>
+    </div>
+    <div class="ex-keys">Click the device, then use the keyboard: <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> joystick, <kbd>Enter</kbd> push,
+      <kbd>,</kbd><kbd>.</kbd> encoder A, <kbd>[</kbd><kbd>]</kbd> encoder B, <kbd>1</kbd>..<kbd>4</kbd> F keys, <kbd>S</kbd> Shift.</div>
+  </div>
+
+  <div>
+    <div class="ex-count">
+      <div><b id="cEv">0</b><span>Events handled</span></div>
+      <div><b id="cFr">0</b><span>Frames drawn</span></div>
+      <div><b id="cDef">0</b><span>Redraws put off</span></div>
+      <div><b id="cQ">0</b><span>Input pending</span></div>
+    </div>
+    <ol class="ex-tr" id="exTrace"></ol>
+    <div class="ex-state">
+      <div><h4>synth_ui_t (the part this model uses)</h4><pre id="exSt"></pre></div>
+      <div><h4>The app's flags and the policy</h4><pre id="exFl"></pre></div>
+    </div>
+  </div>
+</div>
+<p class="small">Each <code>step()</code> of the model runs every 10 ms and stands for one pass of <code>app_step</code>: it takes <em>one</em> queued event, runs the app's polls (a raised flag is acted on here),
+  then applies the redraw policy of section 7. The 40 ms cap is the real <code>APP_FRAME_MIN_MS</code>.</p>
+
+<footer>
+  Sources: <code>apps/ritual_machine/docs/UI.md</code>, <code>framework/docs/DRAWING_KIT.md</code>, <code>app/app.c</code>, <code>app/app_input.c</code>, <code>app/app_actions.c</code>,
+  <code>core/sections.h</code>, <code>core/ui_theme.c</code>, <code>framework/hal/hal_display.h</code>, <code>framework/hal/hal_input.h</code>.
+  The performance numbers are from the project notes (2026-11-19) and were not re-measured for this page; the screen in section 3 is an illustration.
+</footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var FRAME_MIN_MS = 40, STEP_MS = 10;
+  var SECS = [
+    { name: "SYNTH",   col: "#34c07a", tabs: [["MAP", "TGT_MAP"], ["SOUND", "TGT_SOUND"], ["SEQ", "TGT_SEQ"], ["PATTERNS", "TGT_PATTERNS"]] },
+    { name: "SYNTH 2", col: "#34c07a", tabs: [["MACROS", "TGT_MACROS"], ["JOY", "TGT_JOY"], ["QUICK 1", "TGT_SOUND_PAGE1"], null] },
+    { name: "PADS",    col: "#3fb0d8", tabs: [["GRID", "TGT_GRID"], ["PAD FX", "TGT_PAD_FX"], ["STEPS", "TGT_STEPS"], ["PAD PAT", "TGT_PAD_PATTERNS"]] },
+    { name: "PADS 2",  col: "#3fb0d8", tabs: [["KIT 1", "TGT_KIT_PAGE1"], null, null, ["PAD JOY", "TGT_PAD_JOY"]] }
+  ];
+  var GO = ["TGT_GO_SYNTH", "TGT_GO_SYNTH2", "TGT_GO_PADS", "TGT_GO_PADS2"];
+  var TYPES = ["Saw", "Square", "Triangle", "Noise"];
+  var FILES = ["kick_01.wav", "snare_02.wav", "pad_warm.wav", "bass_sub.wav"];
+  var ELS = [{ k: "V", n: "Type" }, { k: "V", n: "Cutoff" }, { k: "V", n: "Res" }, { k: "B", n: "Load" }];   // the SOUND tab's table
+  var ST = [   // the stations: [title, tag, colour]
+    ["Board control", "hal", "var(--hal)"], ["Main loop", "hal", "var(--hal)"], ["Input routing", "app", "var(--app)"],
+    ["Action", "app", "var(--app)"], ["Dispatch", "core", "var(--core)"], ["Screen state", "core", "var(--core)"],
+    ["Redraw policy", "app", "var(--app)"], ["app_draw_frame", "core", "var(--core)"], ["Kit and u8g2", "kit", "var(--kit)"],
+    ["Canvas", "kit", "var(--kit)"], ["Hand-off", "panel", "var(--out)"]
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $("ex"), screenEl = $("exScreen"), traceEl = $("exTrace");
+  var S, queue, C, shiftOn, lastFrame, frameNo, buf, trace, hits;
+
+  function reset() {
+    S = { sec: 0, tab: 1, page: 0, row: 1, type: 0, cut: 64, res: 20, file: "", brOpen: false, brCur: 0,
+          brReq: false, brDone: null, dirty: true, owed: false };
+    queue = []; C = { ev: 0, fr: 0, def: 0 }; shiftOn = false; lastFrame = -1e9; frameNo = 0; buf = "A";
+    trace = ST.map(function () { return ""; }); hits = [];
+    $("exShift").classList.remove("on");
+    paintTrace(true); paintState(); counters(); S.dirty = true;
+  }
+
+  // ---------- the model of the app's side ----------
+  function tabsOf(sec) { return SECS[sec].tabs; }
+  function tabName() { var t = tabsOf(S.sec)[S.tab]; return t ? t[0] : "-"; }
+  function nrows() { return S.sec === 0 && S.tab === 1 ? ELS.length : 0; }     // only the SOUND tab has elements
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fmtv(v) { return (v > 0 ? "+" : "") + v; }
+  function moveTab(d) {
+    var t = tabsOf(S.sec), i = S.tab;
+    do { i += d; } while (i >= 0 && i < 4 && !t[i]);
+    if (i < 0 || i > 3) return false;
+    S.tab = i; S.page = 0; return true;
+  }
+
+  // Runs one event the way app_input_event / app_run_action / app_ui_event do; fills what each station saw.
+  function process(e, now) {
+    var T = {}, h = [1, 2]; C.ev++;
+    T[1] = e.ctl + "  " + e.kind + (e.value !== undefined ? "  value " + fmtv(e.value) : "");
+    T[2] = "input_poll() -> app_step(app, e)   t = " + Math.round(now) + " ms";
+    var layer = shiftOn ? "Shift" : "plain";
+    if (e.f !== undefined) {                                                  // an F key
+      h.push(3, 4, 5, 6);
+      var sec = SECS[S.sec], tgt = shiftOn ? GO[e.f] : (sec.tabs[e.f] ? sec.tabs[e.f][1] : "TGT_NONE");
+      T[3] = "sections_resolve(map, " + sec.name + ", F" + (e.f + 1) + ", " + layer + ") -> " + tgt + (shiftOn ? "   (the global map)" : "   (this section's own entry)");
+      T[4] = "a target, not an action: app/app_sections.c carries it out";
+      if (S.brOpen) { T[5] = "the browser has the screen: ignored in this model"; T[6] = "no change"; }
+      else if (tgt === "TGT_NONE") { T[5] = "nothing to open"; T[6] = "no change"; }
+      else if (shiftOn) { T[5] = "app_sections.c: go to the section's home screen"; var o = sec.name; S.sec = e.f; S.tab = 0; S.page = 0; S.row = nrows() ? 1 : 0; T[6] = "section " + o + " -> " + SECS[S.sec].name + ", tab " + tabName(); S.dirty = true; }
+      else if (S.tab === e.f) { T[5] = "already on show: it turns the tab's pages (ADR-074)"; var p = S.page; S.page = (S.page + 1) % 3; T[6] = "page " + (p + 1) + " -> " + (S.page + 1) + " of 3"; S.dirty = true; }
+      else { T[5] = "app_sections.c opens the screen"; S.tab = e.f; S.page = 0; S.row = nrows() ? 1 : 0; T[6] = "tab -> " + tabName(); S.dirty = true; }
+    } else {
+      h.push(3, 4, 5, 6);
+      var j = e.act === "ACT_NAV";
+      T[3] = j ? "JOY axes -> joy_update() -> joy_button(); binding on the " + layer + " layer: { act: ACT_NAV, arg: " + e.arg + " }"
+               : "controls_event(): the role of " + e.ctl + ", layers: " + layer + " -> binding { act: " + e.act + (e.arg !== undefined ? ", arg: " + fmtv(e.arg) : "") + " }";
+      T[4] = "app_run_action(): no modal popup, not waiting for Learn -> case " + e.act + ": app_ui_event(" + e.ui + ")";
+      T[5] = S.brOpen ? "ui.br_open -> browse_ui_event()" : (S.sec >= 2 ? "Pads section -> pads_ui_handle()" : "synth section -> synth_ui_handle()");
+      T[6] = uiEvent(e.ui, T);
+    }
+    if (shiftOn) { shiftOn = false; $("exShift").classList.remove("on"); }
+    for (var i = 1; i <= 6; i++) if (T[i] !== undefined) trace[i - 1] = T[i];
+    hits = hits.concat(h);
+  }
+
+  // the screen's handler: what UI_* does to synth_ui_t; returns the text for station 6
+  function uiEvent(ui, T) {
+    if (S.brOpen) {                                                           // the browser
+      if (ui === "UI_NAV_UP" || ui === "UI_UP") { S.brCur = clamp(S.brCur - 1, 0, FILES.length - 1); S.dirty = true; return "br_cur -> " + S.brCur; }
+      if (ui === "UI_NAV_DOWN" || ui === "UI_DOWN") { S.brCur = clamp(S.brCur + 1, 0, FILES.length - 1); S.dirty = true; return "br_cur -> " + S.brCur; }
+      if (ui === "UI_LATCH") { S.brDone = FILES[S.brCur]; return "br_done = \"" + S.brDone + "\"   (the app closes the browser and applies it)"; }
+      return "the browser ignores " + ui;
+    }
+    var n = nrows(), el = S.row > 0 ? ELS[S.row - 1] : null;
+    if (n === 0 && S.row !== 0) S.row = 0;
+    if (ui === "UI_NAV_UP" || ui === "UI_UP") {
+      if (S.row > 0) { S.row--; S.dirty = true; return "focus row " + (S.row + 1) + " -> " + S.row + (S.row === 0 ? "  (the header)" : ""); }
+      return "already on the header";
+    }
+    if (ui === "UI_NAV_DOWN" || ui === "UI_DOWN") {
+      if (S.row < n) { S.row++; S.dirty = true; return "focus row " + (S.row - 1) + " -> " + S.row + "  (" + ELS[S.row - 1].n + ")"; }
+      return n ? "already on the last element" : "this tab has no elements in the model";
+    }
+    if (ui === "UI_NAV_LEFT" || ui === "UI_NAV_RIGHT" || ui === "UI_VALUE_DEC" || ui === "UI_VALUE_INC") {
+      var d = (ui === "UI_NAV_LEFT" || ui === "UI_VALUE_DEC") ? -1 : 1;
+      if (S.row === 0) { return moveTab(d) ? (S.dirty = true, "on the header it changes the tab -> " + tabName()) : "no tab that way"; }
+      if (el.k === "B") return "a button: nothing to change";
+      var key = el.n === "Type" ? "type" : el.n === "Cutoff" ? "cut" : "res", old = S[key];
+      S[key] = el.n === "Type" ? (old + d + TYPES.length) % TYPES.length : clamp(old + d, 0, 127);
+      if (S[key] === old) return el.n + " is at its end: no change";
+      S.dirty = true;
+      var how = ui.indexOf("NAV") >= 0 ? "EL_VALUE with no neighbour that side: the joystick edits it" : "encoder B edits the focused EL_VALUE, no latch needed";
+      return how + "\n" + el.n + " " + (key === "type" ? TYPES[old] : old) + " -> " + (key === "type" ? TYPES[S[key]] : S[key]) + "   returns true -> audio_set_params(rack, params)";
+    }
+    if (ui === "UI_LATCH") {
+      if (S.row === 0) return "on the header: nothing";
+      if (el.k === "B") { S.brReq = true; S.dirty = true; return "EL_BUTTON: activate() sets br_req = true   (the app does the rest, next step)"; }
+      return "EL_VALUE on a screen without use_latch: nothing";
+    }
+    return "-";
+  }
+
+  // The app's polls in app_step: act on the flags the UI left.
+  function appPolls() {
+    var h = [];
+    if (S.brReq) { S.brReq = false; S.brOpen = true; S.brCur = 0; S.dirty = true; trace[5] += "\napp_step: br_req seen -> br_open = true"; h.push(6); }
+    if (S.brDone) { S.file = S.brDone; S.brDone = null; S.brOpen = false; S.dirty = true; trace[5] += "\napp_step: br_done seen -> browser closed, file applied"; h.push(6); }
+    return h;
+  }
+
+  // ---------- the frame ----------
+  function rung() { return S.brOpen ? [3, "browse_ui_draw"] : (S.sec >= 2 ? [6, "pads_ui_draw"] : [7, "synth_ui_draw"]); }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function drawScreen() {
+    var sec = SECS[S.sec], html = "";
+    var tabs = sec.tabs.map(function (t, i) { return t ? '<span class="tab' + (i === S.tab ? " on" : "") + '">' + t[0] + "</span>" : ""; }).join("");
+    if (S.brOpen) {
+      html = '<div class="ex-hd f"><span class="sec" style="--sc:' + sec.col + '">BROWSE</span></div><div class="ex-body ex-list">' +
+        FILES.map(function (f, i) { return '<div class="ex-row' + (i === S.brCur ? " cur" : "") + '"><span>' + f + "</span></div>"; }).join("") +
+        '</div><div class="ex-note">&#9650;&#9660; choose, &#9679; load</div>';
+    } else {
+      html = '<div class="ex-hd' + (S.row === 0 ? " f" : "") + '"><span class="sec" style="--sc:' + sec.col + '">' + sec.name + "</span>" + tabs + '<span class="pg">p' + (S.page + 1) + "</span></div>";
+      if (nrows()) {
+        var vals = [TYPES[S.type], S.cut, S.res];
+        html += '<div class="ex-body">' + ELS.map(function (e, i) {
+          var f = S.row === i + 1 ? " f" : "";
+          if (e.k === "B") return '<div class="ex-row btn' + f + '"><span>[ Load ]</span><span class="v">' + esc(S.file || "none") + "</span></div>";
+          var bar = i ? '<span class="bar"><i style="width:' + (vals[i] / 127 * 100) + '%"></i></span>' : "";
+          return '<div class="ex-row' + f + '"><span>' + e.n + "</span>" + bar + '<span class="v">' + vals[i] + "</span></div>";
+        }).join("") + "</div>";
+      } else {
+        html += '<div class="ex-note"><b>' + esc(tabName()) + '</b>this screen is not modelled here. The header, the F keys and the pages still work; only SYNTH &rsaquo; SOUND has elements to edit.</div>';
+      }
+    }
+    html += '<div class="ex-foot"><span>' + rung()[1] + "</span><span>frame #" + frameNo + "</span></div>";
+    screenEl.innerHTML = html;
+  }
+
+  // ---------- the step: one pass of app_step ----------
+  function step() {
+    var now = performance.now(), h = [];
+    S.dirty = false;
+    if (queue.length) { process(queue.shift(), now); }
+    h = h.concat(appPolls());
+    var want = S.dirty || S.owed, pend = queue.length;
+    var t7 = null;
+    if (want) {
+      if (pend > 0 || now - lastFrame < FRAME_MIN_MS) {
+        if (!S.owed) C.def++;
+        S.owed = true;
+        t7 = "put off: " + (pend > 0 ? "input pending (" + pend + " queued: they are handled first)" : "last frame " + Math.round(now - lastFrame) + " ms ago (cap " + FRAME_MIN_MS + " ms)") + "  -> redraw_owed";
+        trace[6] = t7; h.push(7);
+      } else {
+        var gap = lastFrame < 0 ? null : Math.round(now - lastFrame);
+        S.owed = false; lastFrame = now; frameNo++; C.fr++; buf = buf === "A" ? "B" : "A";
+        drawScreen();
+        var r = rung();
+        trace[6] = "want (dirty or owed) and nothing pending -> draw" + (gap !== null ? "   (" + gap + " ms since the last frame)" : "");
+        trace[7] = "first rung that applies: " + r[0] + " of 7 -> " + r[1] + "(), then legend, marks, popup_draw";
+        trace[8] = "gui_style_init, gui_take_top, gui_draw_field, ... -> u8g2_DrawStr / DrawHLine";
+        trace[9] = "the same calls write palette indices into the indexed canvas";
+        trace[10] = "ui_frame_send -> display_swap_indexed(): buffer " + (buf === "A" ? "B" : "A") + " handed over, " + buf + " returned";
+        h.push(7, 8, 9, 10, 11);
+      }
+    }
+    hits = hits.concat(h);
+    paintTrace(false); paintState(); counters();
+  }
+
+  // ---------- painting the page ----------
+  function paintTrace(init) {
+    if (init) {
+      traceEl.innerHTML = ST.map(function (s, i) {
+        return '<li style="--c:' + s[2] + '"><b class="n">' + (i + 1) + '</b><span class="t"><small>' + s[1] + "</small>" + s[0] + '</span><span class="p"></span></li>';
+      }).join("");
+    }
+    var lis = traceEl.children;
+    for (var i = 0; i < lis.length; i++) { var p = lis[i].lastChild, v = trace[i] || (init ? "waiting for an event" : ""); if (v && p.textContent !== v) p.textContent = v; if (trace[i]) lis[i].classList.add("seen"); else lis[i].classList.remove("seen"); }
+    hits.forEach(function (n) { var li = lis[n - 1]; if (!li) return; li.classList.remove("hit"); void li.offsetWidth; li.classList.add("hit"); });
+    hits = [];
+    for (var k = 0; k < lis.length; k++) if (lis[k].lastChild.textContent === "" ) lis[k].lastChild.textContent = "waiting for an event";
+    for (var m = 0; m < lis.length; m++) lis[m].lastChild.style.whiteSpace = "pre-wrap";
+  }
+  function paintState() {
+    var sec = SECS[S.sec];
+    $("exSecName").textContent = sec.name;
+    var tf = function (b) { return '<span class="' + (b ? "t" : "f") + '">' + b + "</span>"; };
+    $("exSt").innerHTML =
+      '<span class="k">section</span>   ' + sec.name + "\n" +
+      '<span class="k">menu_tab</span>  ' + esc(tabName()) + "\n" +
+      '<span class="k">page</span>      ' + (S.page + 1) + "\n" +
+      '<span class="k">row</span>       ' + S.row + (S.row === 0 ? "  (header)" : nrows() ? "  (" + ELS[S.row - 1].n + ")" : "") + "\n" +
+      '<span class="k">latched</span>   ' + tf(false) + "\n" +
+      '<span class="k">br_open</span>   ' + tf(S.brOpen) + "\n" +
+      '<span class="k">values</span>    ' + TYPES[S.type] + " / " + S.cut + " / " + S.res;
+    $("exFl").innerHTML =
+      '<span class="k">br_req</span>        ' + tf(S.brReq) + "\n" +
+      '<span class="k">br_done</span>       ' + (S.brDone ? esc(S.brDone) : tf(false)) + "\n" +
+      '<span class="k">dirty</span>         ' + tf(S.dirty) + "\n" +
+      '<span class="k">redraw_owed</span>   ' + tf(S.owed) + "\n" +
+      '<span class="k">input_pending</span> ' + queue.length + "\n" +
+      '<span class="k">APP_FRAME_MIN_MS</span> ' + FRAME_MIN_MS;
+  }
+  function counters() { $("cEv").textContent = C.ev; $("cFr").textContent = C.fr; $("cDef").textContent = C.def; $("cQ").textContent = queue.length; }
+
+  // ---------- controls ----------
+  var NAVUI = ["UI_NAV_LEFT", "UI_NAV_RIGHT", "UI_NAV_UP", "UI_NAV_DOWN"];
+  function joy(d) { queue.push({ ctl: "JOY", kind: "IN_PRESS", act: "ACT_NAV", arg: d, ui: NAVUI[d] }); }
+  function push() { queue.push({ ctl: "JOY PUSH", kind: "IN_PRESS", act: "ACT_LATCH", ui: "UI_LATCH" }); }
+  function encA(d) { queue.push({ ctl: "ENC A", kind: "IN_DELTA", value: d, act: "ACT_ROW_MOVE", arg: d, ui: d > 0 ? "UI_DOWN" : "UI_UP" }); }
+  function encB(d) { queue.push({ ctl: "ENC B", kind: "IN_DELTA", value: d, act: "ACT_VALUE_ADJUST", arg: d, ui: d > 0 ? "UI_VALUE_INC" : "UI_VALUE_DEC" }); }
+  function fkey(k) { queue.push({ ctl: "F" + (k + 1), kind: "IN_PRESS", f: k }); }
+
+  root.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    root.focus({ preventScroll: true });
+    if (b.dataset.f !== undefined) fkey(+b.dataset.f);
+    else if (b.dataset.j !== undefined) joy(+b.dataset.j);
+    else if (b.hasAttribute("data-push")) push();
+    else if (b.dataset.a !== undefined) encA(+b.dataset.a);
+    else if (b.dataset.b !== undefined) encB(+b.dataset.b);
+    else if (b.id === "exShift") { shiftOn = !shiftOn; b.classList.toggle("on", shiftOn); }
+    else if (b.id === "exBurst") for (var i = 0; i < 20; i++) encB(1);
+    else if (b.id === "exReset") reset();
+  });
+  root.addEventListener("keydown", function (ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var k = ev.key, used = true;
+    if (k === "ArrowLeft") joy(0); else if (k === "ArrowRight") joy(1); else if (k === "ArrowUp") joy(2); else if (k === "ArrowDown") joy(3);
+    else if (k === "Enter") push();
+    else if (k === ",") encA(-1); else if (k === ".") encA(1);
+    else if (k === "[") encB(-1); else if (k === "]") encB(1);
+    else if (k >= "1" && k <= "4") fkey(+k - 1);
+    else if (k === "s" || k === "S") { shiftOn = !shiftOn; $("exShift").classList.toggle("on", shiftOn); }
+    else used = false;
+    if (used) ev.preventDefault();
+  });
+
+  reset();
+  drawScreen();
+  setInterval(step, STEP_MS);
+})();
+</script>
+</body>
+</html>

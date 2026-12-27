@@ -371,3 +371,48 @@ TEST(chorus_modes_swing_the_delay_like_the_juno) {
         CHECK(sum_dev < 0.5);
     }
 }
+
+// Rate and Depth (2026-12-27): the mode's own speed and depth times them, and their cables.
+TEST(chorus_rate_and_depth_scale_the_modes_own) {
+    struct Set { int32_t rate, depth, rate_mod, depth_mod; };
+    auto render = [](const Set *c, std::vector<double> *l) {
+        l->clear();
+        DspRig rig;
+        GraphDesc g;
+        NodeDesc *n = rig.add(g, 1, T_OSC_G);
+        n->param[OSC_WAVE] = WAVE_NOISE_; n->param[OSC_LEVEL] = 8000;
+        if (c) {
+            NodeDesc *h = rig.add(g, 2, T_CHORUS);
+            h->param[CHR_MODE] = CHRM_I; h->param[CHR_MIX] = kUnity; h->param[CHR_RATE] = c->rate; h->param[CHR_DEPTH] = c->depth;
+            g.connect(1, 0, 2, Dst::In, 0); g.connect(1, 0, 2, Dst::In, 1);
+            if (c->rate_mod) { rig.add(g, 4, T_CONST_G)->param[CONST_VALUE] = c->rate_mod; g.connect(4, 0, 2, Dst::Param, CHR_RATE); }
+            if (c->depth_mod) { rig.add(g, 5, T_CONST_G)->param[CONST_VALUE] = c->depth_mod; g.connect(5, 0, 2, Dst::Param, CHR_DEPTH); }
+        }
+        rig.add(g, 3, T_MASTER_OUT);
+        g.connect(c ? 2 : 1, 0, 3, Dst::In, 0);
+        CHECK(rig.eng.load(g) == Err::Ok);
+        rig.run(DspRig::blocks_for(6.0), l);
+    };
+    std::vector<double> x, y;
+    render(nullptr, &x);
+    struct M { const char *what; Set s; double swing_ms, period_s; };
+    const double sw = (5.15 - 1.54) / 2, T = 1.0 / 0.513;
+    for (const M &m : {M{"as the mode", {0, 4096, 0, 0}, sw, T}, M{"x2", {3072, 4096, 0, 0}, sw, T / 2}, M{"50 %", {0, 2048, 0, 0}, sw / 2, T},
+                       M{"165 %", {0, 6758, 0, 0}, sw * 1.65, T}, M{"0 %", {0, 0, 0, 0}, 0, 0},
+                       M{"a cable: +1 octave", {0, 4096, 8192, 0}, sw, T / 2}, M{"a cable: -50 %", {0, 4096, 0, -16384}, sw / 2, T}}) {
+        render(&m.s, &y);
+        std::vector<double> w(x.size()), lag;
+        for (size_t i = 0; i < x.size(); i++) w[i] = y[i] - x[i];
+        const size_t chunk = 1024;
+        for (size_t at = 4000; at + chunk < x.size() - 100; at += chunk)
+            lag.push_back(chunk_lag(x, w, at, chunk, static_cast<int>(0.0002 * kSampleRate), static_cast<int>(0.008 * kSampleRate)) * 1000.0 / kSampleRate);
+        double mn = 1e9, mx = -1e9;
+        for (double v : lag) { mn = std::fmin(mn, v); mx = std::fmax(mx, v); }
+        std::vector<double> cross;
+        for (size_t i = 1; i < lag.size(); i++) if (lag[i - 1] < 3.345 && lag[i] >= 3.345) cross.push_back((static_cast<double>(i) - 0.5) * chunk / kSampleRate);
+        const double period = cross.size() >= 2 ? (cross.back() - cross.front()) / static_cast<double>(cross.size() - 1) : 0;
+        std::printf("    %-20s swing +-%.2f ms (%.2f), period %.3f s (%.3f)\n", m.what, (mx - mn) / 2, m.swing_ms, period, m.period_s);
+        CHECK_NEAR((mx - mn) / 2, m.swing_ms, 0.25);
+        if (m.period_s > 0) CHECK_NEAR(period, m.period_s, m.period_s * 0.1);
+    }
+}

@@ -147,7 +147,7 @@ TEST(punch_a_knob_steps_through_a_value_with_choices) {
     ev_knob(CTL_COL_KNOB_0, 0);                                                        // below it: not caught yet
     CHECK_EQ((int)fx->slot[0].v[MP_SA_MODE], 1);
     ev_knob(CTL_COL_KNOB_0, INPUT_VALUE_MAX);                                          // across it: caught
-    CHECK_EQ((int)fx->slot[0].v[MP_SA_MODE], 8);
+    CHECK_EQ((int)fx->slot[0].v[MP_SA_MODE], 13);                                      // Wrap, the last one
     CHECK_STR(ui_app.popup.info.title, "A1 Mod");
     done();
 }

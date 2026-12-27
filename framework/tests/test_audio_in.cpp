@@ -90,6 +90,29 @@ TEST(audio_in_tap_records_dry_or_wet) {
     }
 }
 
+// The master output's monitor input: heard with the rest, not in the recording.
+TEST(master_monitor_is_heard_and_not_recorded) {
+    InputRig r(AIN_LEFT, kAudioInUnity, kUnity / 2);
+    double was = 0, l = 0, rr = 0;
+    CHECK(r.load());
+    r.last(&was, &rr);
+    r.g.connect(1, 0, 2, Dst::In, MO_IN_MONITOR, kUnity / 4);
+    CHECK(r.load());
+    static q15 ring[1024];
+    CaptureTap &tap = capture_tap();
+    tap.reset();
+    tap.set_buffer(ring, 1024);
+    tap.arm(0, false, 0);
+    r.last(&l, &rr);
+    tap.stop();
+    q15 got[256];
+    const uint32_t n = tap.take(got, 256);
+    CHECK(n >= static_cast<uint32_t>(kBlock));
+    CHECK_NEAR(got[n - 1], 4000, 2);
+    CHECK_NEAR(l, was * 1.5, 4.0);
+    tap.reset();
+}
+
 // Armed to wait for the clock (the backtrack's capture, armed before its run is started): nothing while it stands, then from the run's
 // first block.
 TEST(a_tap_armed_for_the_clock_waits_for_the_run) {

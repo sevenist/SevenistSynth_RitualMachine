@@ -910,6 +910,7 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
     if (ui->pseq_setup && ui->pseq_song) { draw_song(g, st, ui, area); return; }
     const int pad = pads_ui_pad(ui), cursor = steps_cursor(ui, p), first = cursor / SEQ_PAGE * SEQ_PAGE;
     const uint64_t track = pseq_track(p, pad);
+    const int lane = pseq_lane_len(p, pad);                  // (a track with a lane of its own: the steps past it do not play)
     const int ch = area.h >= 100 ? 14 : 8;                   // the cells' height: four rows of them, the fields under
     const gui_rect_t grid = gui_rect(area.x, area.y, area.w, ui->pseq_setup ? 0 : 4 * ch);   // (the settings: the fields only)
     char t[16], v[16];
@@ -918,7 +919,8 @@ static void draw_steps(u8g2_t *g, const gui_style_t *st, const synth_ui_t *ui, g
         const gui_rect_t r = gui_grid_cell(grid, 4, 4, i, 0), in = gui_inset(r, 1);
         if (step >= p->steps) { ui_ink(g, UC_DIM); for (int x = in.x; x < gui_right(in); x += 3) u8g2_DrawPixel(g, x, in.y + in.h / 2); ui_ink(g, UC_TEXT); continue; }   // past the end
         const bool hit = (track >> step) & 1;
-        ui_ink(g, hit ? UC_MOD : UC_DIM);
+        if (step >= lane && !hit) { ui_ink(g, UC_DIM); for (int x = in.x; x < gui_right(in); x += 3) u8g2_DrawPixel(g, x, in.y + in.h / 2); ui_ink(g, UC_TEXT); if (step == cursor) { ui_ink(g, UC_CURSOR); u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); ui_ink(g, UC_TEXT); } continue; }
+        ui_ink(g, hit ? (step >= lane ? UC_DIM : UC_MOD) : UC_DIM);
         if (hit) u8g2_DrawBox(g, in.x, in.y, in.w, in.h); else u8g2_DrawFrame(g, in.x, in.y, in.w, in.h);
         ui_ink(g, UC_CURSOR);
         if (step == cursor) { u8g2_DrawFrame(g, r.x, r.y, r.w, r.h); if (!hit) u8g2_DrawFrame(g, in.x + 1, in.y + 1, in.w - 2, in.h - 2); }

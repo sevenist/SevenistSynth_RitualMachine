@@ -300,7 +300,7 @@ TEST(a_node_page_shows_depths_as_the_module_pages_do_and_each_cable_its_own) {
     const float first = r->slot[3].v[MP_LF_DEPTH], cable = r->cable[mk].amt;
     ui_app.ui.map_at = 4;                                                          // the LFO's node page, its values
     ui_app.ui.map_page = 0;
-    ui_app.ui.row = 5 + MP_LF_DEPTH;                                               // Dpth (its first page: Shape Rate Dpth; the first row is 5)
+    ui_app.ui.row = 5 + 3;                                                         // Dpth (its first page: Shape Rate Sync Dpth; the first row is 5)
     ev(UI_LATCH);
     CHECK(ev(UI_NAV_RIGHT));
     ui_app.ui.latched = false;

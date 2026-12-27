@@ -1924,7 +1924,7 @@ what plays.
   double the card traffic and memory per sample.
 - **The Pads FX chains stay three rows**, with links drawn between their ends for the routing, which is changed on that screen. The four
   routings stay; no graph map as the synth's.
-- **The backtrack is a Sampler** (the user): "backtrack is just a sampler directly tied to OUT, but can be placed anywhere so the sampler
+- **The backtrack is a Sampler** (replaced by ADR-093: it is OUT's) (the user): "backtrack is just a sampler directly tied to OUT, but can be placed anywhere so the sampler
   need new feature to accomodate this playmode". The Sampler gets a play mode that follows the clock instead of the keys. **The song says
   what it plays, the sound says where it sits**; a sound with no backtrack Sampler gets one tied to OUT.
 - **Pads play their sample chromatically too**, as in the SP-404's workflow (the user): ADR-072.
@@ -1980,11 +1980,11 @@ tests. **Not listened to**, so the loop's seam is unjudged.
 
 **Chosen by me, to confirm:**
 - It is switched in the synth's Rec list (**Backtrack: On / Off**), per song.
-- A recording of the synth mutes it, so samples made over it do not carry it.
+- A recording of the synth mutes it, so samples made over it do not carry it. (Since ADR-093 it is heard, and still not in them.)
 - At another tempo than the captured one it is silent and says so (no stretch).
 - The take is cut at the chain's end: what rings past it is lost, and is not wrapped to the start.
 - A capture stopped early is thrown away. A new capture leaves the older `track<N>` in the library.
-- **Play: Song** is for Modular sounds. FM, Strings and Input sounds take no Sampler, so theirs goes straight to OUT, past their effects.
+- (Removed by ADR-093:) **Play: Song** is for Modular sounds. FM, Strings and Input sounds take no Sampler, so theirs goes straight to OUT, past their effects.
 - It goes to OUT at full level (after the sound's effects, under the master volume and its limiter).
 
 **Built** (2026-12-20): performing (build order step 8). The punch keys are a fourth layout of the Pads keys (after chroma): rows A,
@@ -2455,6 +2455,55 @@ clock runs, records Len (half a bar .. 4 bars at the tempo), then plays by itsel
 transport is followed); stopped or too long for the buffer it runs on its own. **Limits:** a rebuild of the graph that keeps the module keeps its loop (the engine reuses the instance: seen on the board), a new module is empty, so a `Rec` setting is only re-armed when the mode moves away and back; no looping of a bus other than the sound the module sits in. The page reads the module's state (`looper_state()`) to show WAIT / REC / PLAY / DUB and the place in the loop.
 
 **Consequences.** `MOD_TYPE_COUNT` 38. Old patterns read as before (the conditions, the nudge and the repeat are appended). Not flashed since the transient shaper; the click fix was flashed and measured.
+
+### ADR-093: The backtrack is OUT's sampler: a loop to play along with (user request of 2026-12-27; step 1 built and host-tested, not flashed, not heard)
+
+**Context.** The user: OUT gets "a sampler mode", with "a sample loaded (a loop preferably) to play along when the sequencer plays", which a recording does not overwrite, with an overdub option. The backtrack of ADR-067
+fell short of that: it was mute while any audio was recorded (it went into the output before the recorder's tap, so it had to be), its only source was Capture song, it was silent at any tempo but its own, it had no level
+and no page, and it took one of OUT's 8 cables, so a sound with 8 had none.
+
+**Decision.**
+- **An input of its own on the output** (`MasterOut`'s monitor input): it joins after the recorder's tap and before the volume and the limiter. It is heard while recording and is never in the take, and a recording "at a
+  sound" does not start on it.
+- **A page on OUT**: File (the sample browser; Capture song fills the same row), Play, Lvl, Bars, Tempo, Rec (Keep / Overdub), Undo overdub.
+- **Bars**: a sample carries no tempo. The number of bars that lands nearest the machine's tempo is proposed, and can be changed; the page shows the tempo it gives.
+- **Tempo**: **Repitch** follows the clock live, the pitch with it; the place is worked out from the clock at every block, which also ends the jumps on an outside clock. **Fit** makes a version at the tempo with the pitch
+  kept, with the offline stretch.
+- **Overdub is one pass a push** (user choice of 2026-12-27, over continuous layering, whose loop would have to be in memory): it waits for the loop's start, records one pass of the backtrack and the synth, and goes over to the
+  result at a later start of the loop. Every pass is a new version of the sample: nothing is overwritten, Undo goes back a layer. Lvl is written into the new version and goes back to 100 %, so a layer does not fade
+  with each pass.
+- **Play: Song is gone from the Sampler** (the user, 2026-12-27: "doesn't work, discard it"). This takes back ADR-067's "the sound says where it sits". A saved sound that used it has a Sampler without a file there, silent.
+- **The synth section only** (user, 2026-12-27). The song still says what it plays (`track.cfg`), so sounds can be changed over the same loop.
+
+**Build order.** 1. The monitor input, Play: Song removed (**built** 2026-12-27). 2. The page, a file from the browser, Lvl, Bars. 3. Tempo: Repitch, Fit. 4. Overdub, Undo.
+
+**Limits / risks.** The sample library is mono: an overdub folds the synth to mono. An overdub reads and writes the card at once: to measure on the board. The backtrack no longer goes through effects. Until step 3 it is
+still silent at another tempo.
+
+### ADR-092: Tempo sync, the chorus' Rate and Depth, the saturator's Auto (2026-12-27; host-tested, cost measured on the board, not heard)
+
+**Context.** The user asked for the chorus' missing Rate and Depth, an auto gain and more curves on the saturator, and a tempo mode for the delay and the other modules with a low-frequency rate.
+
+**Decision: Sync.** One value per module, Off or a note length, on the LFO, Random, Tremolo, Phaser, Flanger and Delay. While it is on the Rate / Time knob steps through the lengths and keeps its Hz / ms: a second
+knob would leave one of the two dead. The engine works the rate out from the transport each block (not the application, from the BPM), so tempo changes and a MIDI clock are followed. What runs once is locked to the clock's place
+(reached over 20 ms, forwards, so a sample-and-hold sees no false edge); a voice's LFO starts with its note. The delay's line is 1 s: a longer length is halved until it fits, and a tempo change under 0.2 % (an outside
+clock's jitter) does not move it, as every move bends the pitch of the echoes. **Not synced:** Chorus and Ensemble (a detune, not a rhythm), Ring (audio rate), the envelopes (their times in note lengths would be a feature of its own).
+
+**Decision: Chorus.** Rate is a factor of the mode's speed and Depth a percentage of its depth, rather than Hz and ms: the modes stay what they are, x1 and 100 % are the sound of before. The targets are appended after Mix (saved cables aim by number).
+
+**Decision: Saturator.** Auto is a static gain, a table by curve and drive measured with a sine at -12 dBFS: no follower, so nothing pumps, and no cost to speak of. Louder or quieter material is matched less exactly.
+Rect gets no gain from +24 dB on: its output is then thin spikes at full scale, which more gain would only clip. The new curves alias like the old ones (accepted by the user: no oversampling).
+
+### ADR-091: Polymeter on the pads' sequencer: a lane length per pad (2026-12-26; host-tested, not flashed, not heard)
+
+**Context.** The user validated "polymeter (a length or rate per lane / pad)". The pads' pattern is a list of hits with a step each and one length for all of them; its engine player picks the step of the slot (`cur_`) and plays the hits that sit on it.
+
+**Decision.** A length per pad (`pseq_pattern_t.lane[64]`, 0 = the pattern's), kept in the pattern (so a song's patterns each have theirs and the pattern's Undo, copy and card file carry it). The engine gets the 64 lengths with
+the pattern (`Cmd::PadSeqLanes`, queued with the queued pattern and taken with it) and `PadSequencer::play` picks, for a pad with a lane, `slot % L` (the run's slot count: it is the same pass after pass, and starts again
+when a queued pattern is taken, as the slot count does). The direction applies inside the lane. A rate per lane was not done: it needs a clock per lane and an unrelated step grid; a lane's length drifts as well and costs nothing.
+**UI:** the track's tools Lane - / Lane + (not a field: a lane is a property of a track, and the tools list is where the track's operations live); the grid dots the steps past the lane; the playhead of the selected pad runs on its lane
+(`pseq_lane_step` from the engine's slot count); a live take writes the lane's step. A lane is at most the pattern's length (the grid has no steps beyond it); a hit left past a lane is kept and silent.
+**Consequences.** +1 KB of bulk memory for the 16 patterns, +0.6 KB for the Undo ring. The pattern file gets one `lanes` line when a pad has a lane.
 
 ### ADR-089: The transient shaper: two followers, their ratio (user pick of 2026-12-23: "a good dynamic tool"; host-tested, not flashed)
 

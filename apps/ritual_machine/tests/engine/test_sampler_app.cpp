@@ -4,6 +4,7 @@
 #include <vector>
 #include "rig.h"
 #include "host/sim_storage.h"
+#include "engine/sampler/capture.h"
 #include "engine/sampler/smp_format.h"
 #include "platform/engine/engine_synth.h"
 #include "platform/engine/sample_catalog.h"
@@ -279,31 +280,53 @@ TEST(the_backtrack_follows_the_clock_and_goes_to_out_without_a_sampler_for_it) {
     CHECK_EQ(heard(a.run(0.3), 0.05, 0.3), 0);                              // no backtrack
 }
 
-TEST(the_backtrack_plays_where_a_sampler_for_it_sits) {
+// Recorded while it plays: the output has it, the take does not, whatever starts the take.
+TEST(the_backtrack_is_heard_while_recording_and_is_not_in_the_take) {
     SamplerApp a;
     a.add(0, "bt", two_tone_beat(), 60);
+    rack_t rack;
     synth_params_t params;
     synth_params_default(&params);
-    double level[2] = {};
-    for (int placed = 0; placed < 2; placed++) {
-        rack_t rack;
-        rack_clear(&rack);
-        if (placed) {
-            CHECK(rack_insert(&rack, 0, MOD_SAMPLER));
-            rack.slot[0].v[MP_SM_PLAY] = 1;                                 // Play: Song
-            rack.slot[0].v[MP_SM_LEVEL] = 0.5f;
-            rack_cables_from_rows(&rack);
-            CHECK(rack_slot_is_shared(&rack, 0));                           // once, not one per voice
-        }
-        engine_synth_set_clock(120, 0);
-        engine_synth_track(0, 96, 120, 1);
-        engine_synth_build(&rack, &params);
-        a.run(0.1);
-        engine_synth_set_clock(120, 1);
-        const std::vector<double> y = a.run(0.25);
-        CHECK_EQ(heard(y, 0.05, 0.2), 440);
-        level[placed] = rms(std::vector<double>(y.begin() + static_cast<long>(0.05 * kSampleRate), y.begin() + static_cast<long>(0.2 * kSampleRate)));
+    rack_clear(&rack);
+    engine_synth_track(0, 96, 120, 1);
+    engine_synth_build(&rack, &params);
+    a.run(0.1);
+    engine_synth_set_clock(120, 1);
+    static q15 ring[32768];
+    CaptureTap &tap = capture_tap();
+    for (int threshold = 0; threshold <= 100; threshold += 100) {
+        tap.reset();
+        tap.set_buffer(ring, 32768);
+        tap.arm(static_cast<q15>(threshold), false, 0);
+        CHECK(rms(a.run(0.25)) > 2000.0);                                   // heard
+        CHECK_EQ(static_cast<int>(tap.state()), static_cast<int>(threshold ? CaptureTap::Armed : CaptureTap::Recording));   // it starts no take "at a sound"
+        tap.stop();
+        std::vector<q15> got(16384);
+        const uint32_t n = tap.take(got.data(), 16384);
+        CHECK(threshold ? n == 0 : n > 8000);
+        int peak = 0;
+        for (uint32_t i = 0; i < n; i++) peak = std::max(peak, std::abs(static_cast<int>(got[i])));
+        CHECK_EQ(peak, 0);
     }
-    CHECK(level[1] > 0.4 * level[0]);                                       // at the module's level, and not a second time straight to OUT
-    CHECK(level[1] < 0.6 * level[0]);
+    tap.reset();
+}
+
+// It has an input of its own: a sound with every cable OUT takes still has its backtrack.
+TEST(the_backtrack_plays_beside_a_sound_that_fills_the_output) {
+    SamplerApp a;
+    a.add(0, "bt", two_tone_beat(), 60);
+    rack_t rack;
+    synth_params_t params;
+    synth_params_default(&params);
+    rack_clear(&rack);
+    for (int i = 0; i < kMaxFanIn; i++) {
+        const int o = rack_add(&rack, MOD_OSC);
+        CHECK(o != RACK_NONE);
+        CHECK(rack_audio_connect(&rack, o, RACK_OUT, 0));
+    }
+    engine_synth_track(0, 96, 120, 1);
+    engine_synth_build(&rack, &params);
+    a.run(0.1);
+    engine_synth_set_clock(120, 1);
+    CHECK_EQ(heard(a.run(0.25), 0.05, 0.2), 440);
 }

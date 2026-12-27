@@ -17,7 +17,7 @@
 //   PARAM_TEXT_FIXED  (the Ritual Machine's) `decimals` digits, the unit stuck to the number, Hz as kHz from 1000: "350ms", "4.0kHz"
 // A value set from a 0..1 position is rounded to the precision the text shows (FIXED: `decimals`; INT and ENUM: whole).
 // Fine steps (the Ritual Machine's ACT_VALUE_FINE): one step of a LIN value is a fifth of its step but never finer than its decimals
-// show, one step of a LOG value multiplies by the fifth root of its factor; INT and ENUM keep their steps.
+// show (or the descriptor's own `fine`), one step of a LOG value multiplies by the fifth root of its factor; INT and ENUM keep their steps.
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -47,6 +47,7 @@ typedef struct {
     float step PARAM_DEFAULT(0.0f);                     // pdesc_step: added (LIN, INT), multiplied (LOG); 0: the default (above)
     uint8_t decimals PARAM_DEFAULT(0);                  // PARAM_TEXT_FIXED: the digits after the point
     uint8_t text PARAM_DEFAULT(PARAM_TEXT_AUTO);        // param_text_t
+    float fine PARAM_DEFAULT(0.0f);                     // LIN: the fine step (0: from the step, below); a fine value lands on its multiples
 } param_desc_t;
 
 #define PARAM_FINE_DIV 5                // a fine step: a fifth of a step
@@ -86,8 +87,12 @@ static inline float pdesc_step(const param_desc_t *d, float v, int dir, bool fin
         return v;
     default: {
         float st = d->step > 0.0f ? d->step : (d->max - d->min) / 100.0f;
-        if (fine) st = pdesc_fine_lin(st, d->decimals);
+        if (fine) st = d->fine > 0.0f ? d->fine : pdesc_fine_lin(st, d->decimals);
         r = v + (float)dir * st;
+        if (d->fine > 0.0f) {                               // (0.1 added again and again drifts, and would show "-0.0" at zero)
+            const float m = roundf(r / d->fine);
+            r = m == 0.0f ? 0.0f : m * d->fine;
+        }
     }
     }
     return pdesc_clamp(d, r);
@@ -122,6 +127,7 @@ static inline float pdesc_from_norm(const param_desc_t *d, float n) {
     else if (d->text == PARAM_TEXT_FIXED) {
         const float q = powf(10.0f, (float)d->decimals);
         v = roundf(v * q) / q;
+        if (v == 0.0f) v = 0.0f;                            // (never "-0")
     }
     return pdesc_clamp(d, v);
 }

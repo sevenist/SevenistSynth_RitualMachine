@@ -672,8 +672,8 @@ From the repo root unless said otherwise.
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
 **The backtrack** (ADR-067; `app/app_track.c`). Pads Rec list > **Capture song** (`app_capture.c` `song_rec_*`); the synth's Rec list
-has **Backtrack: On / Off** when the song has one. A Sampler's **Play** (`MP_SM_PLAY`, the SLICE page): **Song** shows its File as
-`(song)`, its Edit as `--`, and makes it one player on the clock (`rack_slot_is_track`).
+has **Backtrack: On / Off** when the song has one. It goes to the output's monitor input (ADR-093): heard while the synth is recorded,
+not in the recording.
 
 ## 14. What is still open
 

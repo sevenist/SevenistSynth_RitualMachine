@@ -106,10 +106,11 @@ TEST(the_backtrack_is_each_songs_own_and_switched_off_in_the_synths_rec_list) {
     CHECK(list_pick("Backtrack: Off"));
     ev_idle(1);
     CHECK(ui_stub_track_on);
-    CHECK(list_pick("Playing >"));                                       // a recording of the synth leaves it out
+    CHECK(list_pick("Playing >"));                                       // a recording of the synth: it is still heard (the engine keeps it out of the take)
     CHECK(ui_list_pick("Record at a sound"));
     ev_idle(1);
-    CHECK(!ui_stub_track_on);
+    CHECK_EQ(ui_app.capture.stage, 1);
+    CHECK(ui_stub_track_on);
     shift_play();
     ev_idle(3);
     CHECK(ui_stub_track_on);

@@ -121,6 +121,7 @@ bool depth_target(const rack_slot_t &t, int param, bool supported, DepthTarget &
         case MOD_GLITCH:  out = DepthTarget{GLT_ACT, 100.0}; return param == 0;
         case MOD_LIMIT:   out = DepthTarget{LIM_DRIVE, static_cast<double>(kLimiterModDb)}; return param == 0;   // Drv: dB (a full cable 24 dB)
         case MOD_TRANSIENT: out = DepthTarget{param == 0 ? static_cast<int>(TSH_ATTACK) : static_cast<int>(TSH_SUSTAIN), 100.0}; return param < 2;   // % (a full cable 100 %)
+        case MOD_CHORUS:  out = param == 1 ? DepthTarget{CHR_RATE, 4.0} : DepthTarget{CHR_DEPTH, 100.0}; return param == 1 || param == 2;   // Rate: octaves, Dpth: % of the mode's
         case MOD_MIXER:   out = DepthTarget{param, 100.0}; return param >= 0 && param < MX_INPUTS;   // an input's level (Mix4 lvl1..4)
         // The processors' inputs (a value: its base plus the cables): a full cable is 2.0 (the node's convention), so a Dpth of 1 passes the source
         case MOD_SLEW:    out = DepthTarget{SLW_IN, 2.0}; return param == 0;
@@ -154,6 +155,7 @@ void sat_params(NodeDesc *n, const rack_slot_t &s) {
     n->param[SHP_DRIVE] = oct_q8(s.v[MP_SA_DRIVE]);
     n->param[SHP_OUT] = oct_q8(s.v[MP_SA_OUT]);
     n->param[SHP_MIX] = q(s.v[MP_SA_MIX]);
+    n->param[SHP_AUTO] = s.v[MP_SA_AUTO] >= 0.5f ? 1 : 0;
     n->param[SHP_BITS] = static_cast<int32_t>(std::lround(s.v[MP_SA_BITS]));
     n->param[SHP_RATE] = s.v[MP_SA_RATE] >= 48000 ? 17 * 12 * kSemi : fx_rate(s.v[MP_SA_RATE]);   // the knob's top: off at any sample rate
     n->param[SHP_DRIVE_MOD] = 4 * 256;                                       // cable depth = octaves / 4
@@ -197,16 +199,21 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
     switch (s.type) {
         case MOD_CHORUS:
             n->param[CHR_MODE] = static_cast<int32_t>(v[MP_CH_MODE]); n->param[CHR_MIX] = q(v[MP_CH_MIX]);
+            n->param[CHR_RATE] = static_cast<int32_t>(std::lround(3072.0 * std::log2(std::max(0.1f, v[MP_CH_RATE]))));
+            n->param[CHR_DEPTH] = static_cast<int32_t>(std::lround(v[MP_CH_DEPTH] * 40.96));
             break;
         case MOD_PHASER:
             n->param[PHS_RATE] = fx_rate(v[MP_PH_RATE]); n->param[PHS_DEPTH] = q(v[MP_PH_DEPTH]); n->param[PHS_FEEDBACK] = q(v[MP_PH_FB] / 100.0); n->param[PHS_MIX] = q(v[MP_PH_MIX]);
+            n->param[PHS_SYNC] = rack_sync_len(&s);
             break;
         case MOD_FLANGER:
             n->param[FLG_RATE] = fx_rate(v[MP_PH_RATE]); n->param[FLG_DEPTH] = q(v[MP_PH_DEPTH]); n->param[FLG_FEEDBACK] = q(v[MP_PH_FB] / 100.0); n->param[FLG_MIX] = q(v[MP_PH_MIX]);
+            n->param[FLG_SYNC] = rack_sync_len(&s);
             break;
         case MOD_TREM:
             n->param[TRM_RATE] = fx_rate(v[MP_TR_RATE]); n->param[TRM_DEPTH] = q(v[MP_TR_DEPTH]);
             n->param[TRM_SHAPE] = static_cast<int32_t>(v[MP_TR_SHAPE]); n->param[TRM_MODE] = static_cast<int32_t>(v[MP_TR_MODE]);
+            n->param[TRM_SYNC] = rack_sync_len(&s);
             break;
         case MOD_COMP:
             n->param[CMP_THRESH] = static_cast<int32_t>(std::lround(v[MP_CP_THR])); n->param[CMP_RATIO] = static_cast<int32_t>(std::lround(v[MP_CP_RATIO] * 10.0));
@@ -226,6 +233,7 @@ void fx_params(NodeDesc *n, const rack_slot_t &s) {
             n->param[DLY_FEEDBACK] = std::min<int32_t>(q(v[MP_DL_FB]), 31000);
             n->param[DLY_MIX] = q(v[MP_DL_MIX]);
             n->param[DLY_PINGPONG] = static_cast<int32_t>(v[MP_DL_PONG]);
+            n->param[DLY_SYNC] = rack_sync_len(&s);
             break;
         case MOD_REVERB:
             n->param[RVB_MIX] = q(v[MP_RV_MIX]);
@@ -494,7 +502,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         s->param[STR_OSC] = sp.osc;
         s->param[STR_DETUNE] = static_cast<int32_t>(std::lround(sp.detune * kSemi / 100.0));
         s->param[STR_MIX] = q(sp.mix);
-        s->param[STR_PW] = std::max<int32_t>(1638, std::min<int32_t>(31130, q(sp.pw)));
+        s->param[STR_PW] = q(rack_pulse_width(sp.pw));
         s->param[STR_ATTACK] = ms_i(params.amp_env.attack_ms);
         s->param[STR_DECAY] = ms_i(params.amp_env.decay_ms);
         s->param[STR_SUSTAIN] = q(params.amp_env.sustain);
@@ -662,17 +670,15 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         return n;
     };
 
-    // ---- the backtrack's player: the song's sample on the clock (a Sampler with Play = Song, or one of its own tied to OUT)
+    // ---- the backtrack (ADR-093): the song's sample on the clock, into the output's monitor input: heard, never in a recording
     const bool tracked = track && track->file >= 0 && track->file < n_files && slot_of_file && slot_of_file[track->file] >= 0 && track->ticks > 0;
-    auto add_track = [&](int id, double level) {
-        NodeDesc *t = b.add(id, T_TRACK);
-        if (!t) return false;
+    if (NodeDesc *t = tracked ? b.add(RN_TRACK, T_TRACK) : nullptr) {
         t->param[TRKM_SAMPLE] = slot_of_file[track->file];
         t->param[TRKM_TICKS] = track->ticks;
         t->param[TRKM_MBPM] = track->bpm * 1000;
-        t->param[TRKM_GAIN] = track->on ? q(level) : 0;
-        return true;
-    };
+        t->param[TRKM_GAIN] = track->on ? kUnity : 0;
+        b.cable(RN_TRACK, 0, RN_MASTER, Dst::In, MO_IN_MONITOR);
+    }
 
     // ---- the audio modules, each after what feeds it (a depth-first walk up the audio cables)
     int order[RACK_MAX], n_order = 0;
@@ -717,8 +723,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             if (mi) {
                 o->param[MI_MODEL] = wave - OC_FIRST_MI;
                 o->param[MI_PITCH] = tune;
-                o->param[MI_TIMBRE] = q(s.v[MP_OC_PW]);
-                o->param[MI_MORPH_P] = q(s.v[MP_OC_MORPH]);
+                o->param[MI_TIMBRE] = q(rack_osc_timbre(&s));
+                o->param[MI_MORPH_P] = q(rack_osc_morph(&s));
                 o->param[MI_HARM] = q(s.v[MP_OC_HARM]);
                 o->param[MI_PITCH_MOD] = 96 * kSemi;
                 o->param[MI_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
@@ -727,8 +733,8 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             } else if (eng) {
                 o->param[OSCX_ENGINE] = wave - OC_FIRST_ENGINE;
                 o->param[OSCX_PITCH] = tune;
-                o->param[OSCX_TIMBRE] = q(s.v[MP_OC_PW]);
-                o->param[OSCX_MORPH] = q(s.v[MP_OC_MORPH]);
+                o->param[OSCX_TIMBRE] = q(rack_osc_timbre(&s));
+                o->param[OSCX_MORPH] = q(rack_osc_morph(&s));
                 o->param[OSCX_PITCH_MOD] = 96 * kSemi;
                 o->param[OSCX_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
                 o->param[OSCX_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
@@ -737,7 +743,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             } else {
                 o->param[OSC_WAVE] = osc_wave(wave);
                 o->param[OSC_PITCH] = tune;
-                o->param[OSC_PW] = q(s.v[MP_OC_PW]);
+                o->param[OSC_PW] = q(rack_osc_timbre(&s));
                 o->param[OSC_PITCH_MOD] = 96 * kSemi;                // cable depth = semitones / 96
                 o->param[OSC_PSNAP] = s.v[MP_OC_PSNAP] > 0.5f ? 1 : 0;
                 o->param[OSC_QUAL] = static_cast<int32_t>(s.v[MP_OC_QUAL]);
@@ -754,11 +760,6 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             } else {
                 o->param[lvl_idx] = muted ? 0 : q(s.v[MP_OC_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0));
             }
-            outp[i] = mono(id, 0);
-        } else if (rack_slot_is_track(&s)) {
-            if (!tracked) continue;                                  // (no backtrack in the song: silent)
-            if (!add_track(id, s.v[MP_SM_LEVEL] * (folded[i] >= 0.0 ? folded[i] : 1.0))) break;
-            tgt[i] = Target{id, 0, false};
             outp[i] = mono(id, 0);
         } else if (s.type == MOD_SAMPLER) {
             // a sample player: a source like an oscillator. No file (or a file the bank could not take) = not built.
@@ -870,9 +871,6 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         In in[kMaxFanIn];
         const int n = inputs(-1, 0, true, in);
         for (int k = 0; k < n; k++) feed(in[k].s, in[k].g, RN_MASTER, 0, RN_MASTER, 1);
-        bool placed = false;                                         // the sound says where the backtrack sits ...
-        for (int i = 0; i < count; i++) placed |= rack_slot_is_track(&rack.slot[i]);
-        if (tracked && !placed && n < kMaxFanIn && add_track(RN_TRACK, 1.0)) feed(mono(RN_TRACK, 0), kUnity, RN_MASTER, 0, RN_MASTER, 1);   // ... or OUT does
     }
 
     // ---- a modulator's targets that can be realised: its first (tgt_id, tgt_param, its Dpth) and its cables (each its parameter and depth)
@@ -1038,6 +1036,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             if (!l) break;
             l->param[LFO_SHAPE] = lfo_shape(static_cast<int>(s.v[MP_LF_SHAPE]));
             l->param[LFO_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_LF_RATE])));
+            l->param[LFO_SYNC] = rack_sync_len(&s);
         } else if (s.type == MOD_NOTEFOL) {                          // the key's pitch: the voice's, or the newest key's where a target runs once
             NodeDesc *k = b.add(id, to_global ? T_KEYMAP_G : T_KEYMAP_V);
             if (!k) break;
@@ -1049,6 +1048,7 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
             if (!r) break;
             r->param[RND_MODE] = static_cast<int32_t>(s.v[MP_RN_MODE]);
             r->param[RND_RATE] = static_cast<int32_t>(std::lround(12.0 * kSemi * std::log2(s.v[MP_RN_RATE])));
+            r->param[RND_SYNC] = rack_sync_len(&s);
             r->param[RND_SLEW] = static_cast<int32_t>(std::lround(s.v[MP_RN_SLEW]));
             r->param[RND_UNIPOLAR] = s.v[MP_RN_POL] > 0.5f ? 1 : 0;
             if (static_cast<int>(s.v[MP_RN_MODE]) == RNDM_NOTE) {                           // a new value on each key: the voice's gate, or GateIn's retrigger

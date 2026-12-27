@@ -53,7 +53,7 @@ enum RackNode : int {
     RN_AUDIO_IN,                            // the Input type: the live input, its voice (ADR-053)
     RN_BUSIN0, RN_FADE_ENV = RN_BUSIN0 + RACK_VOICE_BUSES,   // the voice buses' BusIn; the release fade's envelope (per voice)
     RN_FADE_VCA0, RN_PGATE0 = RN_FADE_VCA0 + RACK_VOICE_BUSES,   // per voice bus: its release fade's VCA, its Para gate
-    RN_TRACK = RN_PGATE0 + RACK_VOICE_BUSES,   // the backtrack of a sound that has no Sampler for it (tied to OUT)
+    RN_TRACK = RN_PGATE0 + RACK_VOICE_BUSES,   // the backtrack's player (into the output's monitor input)
     RN_IDS_END,
     RN_MODULES = 32,         // module nodes: RN_MODULES + 2 * (rack id % 100) (+1 for the helper node of the same module, or the right channel of a pair)
     RN_EXTRA = 232           // RN_EXTRA + slot: a third node of a module (the envelope of a filter that is a pair), up to 255
@@ -70,7 +70,8 @@ enum PadsNode : int { RP_PADS = 1, RP_MASTER = 2, RP_PUNCH = 100, RP_MODULES = 3
 bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out, uint16_t punch_off = 0);
 
 // The backtrack (ADR-067): the song's captured sample, which follows the clock. file: its catalog index (-1 = none); ticks: its loop,
-// 1/96 beats; bpm: its tempo (at another it is silent); on: heard. It plays where a Sampler with Play = Song sits, else straight to OUT.
+// 1/96 beats; bpm: its tempo (at another it is silent); on: heard. It goes to the output's
+// monitor input (ADR-093): heard, never recorded.
 struct RackTrack { int file = -1; int ticks = 0; int bpm = 0; bool on = false; };
 
 // `reg` supplies the default parameters of each module type. Returns false if the graph does not fit the limits.

@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include "engine/core/tempo_sync.h"
 #include "engine/dsp/block.h"
 #include "engine/dsp/fft.h"
 #include "engine/dsp/delay.h"
@@ -36,7 +37,7 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {CH == 2 ? "Phaser" : "PhaserV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, PHS_N, false, {"L", "R"}, {"L", "R"},
             {{"rate", 12 * kSemi * (-1), -6 * 12 * kSemi, 8 * 12 * kSemi}, {"depth", 20000, 0, kUnity}, {"center", 79 * kSemi, 36 * kSemi, 110 * kSemi},
-             {"feedback", 16000, -31000, 31000}, {"stages", 3, 1, 4}, {"mix", 16384, 0, kUnity}}};
+             {"feedback", 16000, -31000, 31000}, {"stages", 3, 1, 4}, {"mix", 16384, 0, kUnity}, {"sync", 0, 0, kSyncLens}}};
         return i;
     }
     bool init(Memory &) override { a4_ = inc_a4(); one_hz_ = hz_to_inc(1.0f); return true; }
@@ -49,10 +50,11 @@ public:
             case PHS_FEEDBACK: fb_ = static_cast<q15>(v); break;
             case PHS_STAGES: stages_ = clampi(v, 1, 4) * 2; break;
             case PHS_MIX: mix_ = static_cast<q15>(v); break;
+            case PHS_SYNC: units_ = sync_units(v); break;
         }
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
-        const uint32_t inc = lfo_inc(rate_, one_hz_);
+        const uint32_t inc = units_ ? sync_.block(ctx.transport, units_, ph_, CH == 2) : lfo_inc(rate_, one_hz_);
         const int n = ctx.frames;
         const int32_t tl = tri_q15(ph_), tr = tri_q15(ph_ + 0x40000000u);
         const int32_t sweep = 4 * 12 * kSemi;
@@ -91,6 +93,8 @@ private:
     q15 depth_ = 20000, fb_ = 16000, mix_ = 16384;
     ModLine ml_;
     uint32_t a4_ = 0, one_hz_ = 0, ph_ = 0;
+    int32_t units_ = 0;                     // the synced sweep, 1/48 beat (0: the rate)
+    SyncRate sync_;
     mutable int32_t zl_[8] = {}, zr_[8] = {};
     mutable int32_t fl_ = 0, fr_ = 0;
 };
@@ -103,7 +107,7 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {CH == 2 ? "Flanger" : "FlangerV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, FLG_N, false, {"L", "R"}, {"L", "R"},
             {{"rate", -12 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"depth", 20000, 0, kUnity}, {"delay", 32, 8, 160},
-             {"feedback", 16000, -31000, 31000}, {"mix", 20000, 0, kUnity}}};
+             {"feedback", 16000, -31000, 31000}, {"mix", 20000, 0, kUnity}, {"sync", 0, 0, kSyncLens}}};
         return i;
     }
     bool init(Memory &m) override {
@@ -119,10 +123,11 @@ public:
             case FLG_DELAY: delay_ = v; break;
             case FLG_FEEDBACK: fb_ = static_cast<q15>(v); break;
             case FLG_MIX: mix_ = static_cast<q15>(v); break;
+            case FLG_SYNC: units_ = sync_units(v); break;
         }
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
-        const uint32_t inc = lfo_inc(rate_, one_hz_);
+        const uint32_t inc = units_ ? sync_.block(ctx.transport, units_, ph_, CH == 2) : lfo_inc(rate_, one_hz_);
         const int64_t centre = (static_cast<int64_t>(delay_) * kSampleRate / 16000) << 16;             // Q16 samples
         int32_t mv, ms;                                                                         // the mix, a line over the block
         ml_.begin(p.mod[FLG_MIX], mix_, ctx.frames, &mv, &ms);
@@ -158,6 +163,8 @@ private:
     q15 depth_ = 20000, fb_ = 16000, mix_ = 20000;
     ModLine ml_;
     uint32_t one_hz_ = 0, ph_ = 0;
+    int32_t units_ = 0;                     // the synced sweep, 1/48 beat (0: the rate)
+    SyncRate sync_;
 };
 
 /* ------------------------------------------------------------------ Tremolo / auto-pan */
@@ -167,7 +174,7 @@ class Tremolo : public Module {                     // per voice (CH 1) the Pan 
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {CH == 2 ? "Tremolo" : "TremoloV", CH == 2 ? Scope::Global : Scope::Voice, CH, CH, TRM_N, false, {"L", "R"}, {"L", "R"},
-            {{"rate", 2 * 12 * kSemi + 3 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"depth", 20000, 0, kUnity}, {"shape", 0, 0, 2}, {"mode", 0, 0, 1}}};
+            {{"rate", 2 * 12 * kSemi + 3 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"depth", 20000, 0, kUnity}, {"shape", 0, 0, 2}, {"mode", 0, 0, 1}, {"sync", 0, 0, kSyncLens}}};
         return i;
     }
     bool init(Memory &) override { one_hz_ = hz_to_inc(1.0f); return true; }
@@ -178,10 +185,11 @@ public:
             case TRM_DEPTH: depth_ = static_cast<q15>(v); break;
             case TRM_SHAPE: shape_ = v; break;
             case TRM_MODE: mode_ = v; break;
+            case TRM_SYNC: units_ = sync_units(v); break;
         }
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
-        const uint32_t inc = lfo_inc(rate_, one_hz_);
+        const uint32_t inc = units_ ? sync_.block(ctx.transport, units_, ph_, CH == 2) : lfo_inc(rate_, one_hz_);
         for (int i = 0; i < ctx.frames; i++) {
             ph_ += inc;
             int32_t l;                                                                          // -1..+1
@@ -201,6 +209,8 @@ private:
     int32_t rate_ = 2 * 12 * kSemi + 3 * kSemi, shape_ = 0, mode_ = 0;
     q15 depth_ = 20000;
     uint32_t one_hz_ = 0, ph_ = 0;
+    int32_t units_ = 0;                     // the synced sweep, 1/48 beat (0: the rate)
+    SyncRate sync_;
 };
 
 /* ------------------------------------------------------------------ Compressor */

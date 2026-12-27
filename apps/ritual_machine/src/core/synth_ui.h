@@ -270,6 +270,7 @@ typedef struct {
     uint8_t edit_tonal;        // Stretch / Pitch / Fit beats: 0 = Beat (WSOLA), 1 = Tonal (phase vocoder)
     int32_t edit_amt[PAD_EDIT_OPS];
     bool    pad_render_req;
+    bool    pad_rack_req;      // the EDIT page's "Edit in rack": the app puts the pad's sample on a Sampler (app_sample_to_rack)
     bool    pad_ver_changed;   // Ver / Undo / Redo picked another version of the pad's sample: the app sends the pad
     int     render_pct;
     const history_t *history;
@@ -278,7 +279,6 @@ typedef struct {
     // The Pads section's sequencer (core/pad_seq.h, scr_pads.c): its patterns and chain (the app's), step mode (the STEPS screen; the
     // pad keys are the selected pad's steps), the step and the field its screen has selected, the chain entry shown, and from the
     // app: it runs, the step that plays (-1: none), live record is armed
-    bool    pad_rack_req;      // the EDIT page's "Edit in rack": the app puts the pad's sample on a Sampler (app_sample_to_rack)
     pseq_bank_t *pbank;
     bool    pad_steps;
     // The sample sequencer (ADR-060 stage 3; the app's seq_t with samples = 1): its page inside STEPS (pad_smp), and that page's own view of the
@@ -495,8 +495,9 @@ void synth_ui_macros_prune(synth_ui_t *ui, const rack_t *rack);               //
 typedef enum { JOY_CLICK_NONE, JOY_CLICK_BOUND, JOY_CLICK_MOVED, JOY_CLICK_SWAPPED } joy_click_t;
 joy_click_t synth_ui_joy_click(synth_ui_t *ui, const rack_t *rack, int *axis);
 void synth_ui_joy_side(synth_ui_t *ui, bool kit);                              // joy[] = that side's bindings (the other side's go to joy_alt)
-mapping_t       *synth_ui_joy_set(synth_ui_t *ui, bool kit);                   // a side's two bindings, wherever they are now
-const mapping_t *synth_ui_joy_get(const synth_ui_t *ui, bool kit);
+// a side's two bindings, wherever they are now (here, not in ui_input.c: patch.c needs them in the studio too, which has no screens)
+static inline mapping_t       *synth_ui_joy_set(synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
+static inline const mapping_t *synth_ui_joy_get(const synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
 void synth_ui_joy_mode(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, bool on);
 bool synth_ui_joy_axis(synth_ui_t *ui, synth_params_t *params, seq_t *seq, rack_t *rack, int axis, int value);
 

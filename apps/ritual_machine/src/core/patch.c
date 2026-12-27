@@ -417,7 +417,7 @@ bool patch_from_text(rack_t *rack, synth_params_t *params, synth_ui_t *ui, char 
             if (type == MOD_MSEQ && file_pool >= 0 && file_pool < MS_POOL) pool_of[file_pool] = (int)pool;
             for (int k = 0; k < got; k++) s->v[k] = v[k];
             if (type == MOD_MSEQ) s->v[MP_MS_POOL] = pool;
-            if (type == MOD_SAMPLER) s->v[MP_SM_FILE] = 0;
+            if (type == MOD_SAMPLER) { s->v[MP_SM_FILE] = 0; s->v[MP_SM_SMODE + 1] = 0; }   // (the last one was Play: Song until 2026-12-27, ADR-093)
             if (type == MOD_SAT && got <= MP_SA_MIX + 1) sat_upgrade(s);
         } else if (word(line, "smp")) {
             char name[AUDIO_NAME_MAX];

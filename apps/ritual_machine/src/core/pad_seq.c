@@ -10,6 +10,24 @@ void pseq_clear(pseq_pattern_t *p) {
     p->steps = SEQ_PAGE; p->rate = SQR_16; p->dir = SQD_FORWARD; p->swing = 0;
 }
 
+int pseq_lane_len(const pseq_pattern_t *p, int pad) {
+    const int l = pad >= 0 && pad < 64 ? p->lane[pad] : 0;
+    return l < 1 || l >= p->steps ? p->steps : l;
+}
+
+void pseq_lane_set(pseq_pattern_t *p, int pad, int len) {
+    if (pad < 0 || pad > 63) return;
+    p->lane[pad] = (uint8_t)(len < 1 || len >= p->steps ? 0 : len > 64 ? 64 : len);
+}
+
+int pseq_lane_step(const pseq_pattern_t *p, int pad, uint32_t slot) {
+    const uint32_t n = (uint32_t)pseq_lane_len(p, pad);
+    if (n < 2) return 0;
+    if (p->dir == SQD_REVERSE) return (int)(n - 1 - slot % n);
+    if (p->dir == SQD_PINGPONG) { const uint32_t j = slot % (2 * n - 2); return (int)(j < n ? j : 2 * n - 2 - j); }
+    return (int)(slot % n);
+}
+
 int pseq_find(const pseq_pattern_t *p, int pad, int step) {
     for (int i = 0; i < p->n; i++) if (p->hit[i].pad == (uint32_t)pad && p->hit[i].step == (uint32_t)step) return i;
     return -1;
@@ -121,11 +139,19 @@ uint32_t pseq_hash(const pseq_pattern_t *p) {
     }
     h = (h ^ p->n) * 16777619u;
     h = (h ^ (uint32_t)(p->steps | p->rate << 8 | p->dir << 16 | p->swing << 24)) * 16777619u;
+    for (int k = 0; k < 64; k++) if (p->lane[k]) h = (h ^ (uint32_t)(k | p->lane[k] << 8)) * 16777619u;
     return h;
 }
 
 static int pattern_text(const pseq_pattern_t *p, char *buf, int cap, const char *word) {
     int n = snprintf(buf, (size_t)cap, "# Ritual Machine pads pattern\npadpattern %d %d %d %d\n", p->steps, p->swing, p->rate, p->dir);
+    bool lanes = false;
+    for (int k = 0; k < 64 && n < cap; k++) {
+        if (!p->lane[k]) continue;
+        n += snprintf(buf + n, (size_t)(cap - n), lanes ? " %d=%d" : "lanes %d=%d", k, p->lane[k]);
+        lanes = true;
+    }
+    if (lanes && n < cap) n += snprintf(buf + n, (size_t)(cap - n), "\n");
     for (int i = 0; i < p->n && n < cap; i++) {
         const pseq_hit_t *h = &p->hit[i];
         const int v[6] = {(int)h->level + 1, (int)h->prob * 10, (int)h->ratchet + 1, (int)h->len + 1, h->pitch, (int)h->nudge};
@@ -157,6 +183,17 @@ bool pseq_from_text(pseq_pattern_t *p, const char *txt) {
             r.steps = (uint8_t)clampi(a, 1, SEQ_MAX_STEPS); r.swing = (uint8_t)clampi(b, 0, 50);
             r.rate = (uint8_t)clampi(c, 0, SQR_COUNT - 1); r.dir = (uint8_t)clampi(d, 0, SQD_COUNT - 1);
             is = true;
+            continue;
+        }
+        if (!strncmp(line, "lanes ", 6)) {
+            const char *l = line + 6;
+            for (;;) {
+                while (*l == ' ') l++;
+                int pad = 0, len = 0, used = 0;
+                if (sscanf(l, "%d=%d%n", &pad, &len, &used) != 2) break;
+                l += used;
+                if (pad >= 0 && pad < 64) r.lane[pad] = (uint8_t)clampi(len, 0, 64);
+            }
             continue;
         }
         const char *s = !strncmp(line, "hit ", 4) ? line + 4 : !strncmp(line, "h ", 2) ? line + 2 : NULL;
@@ -208,6 +245,7 @@ pseq_paste_t pseq_paste(pseq_pattern_t *p, int pad, const pseq_clip_t *c) {
     for (int i = 0; i < p->n; i++) mine += of(pad, &p->hit[i]);
     if (p->n - mine + add > PSEQ_HITS) return PSW_FULL;
     pseq_wipe(p, pad);
+    p->lane[pad] = c->p.lane[from];
     for (int i = 0; i < c->p.n; i++) {
         if (!of(from, &c->p.hit[i])) continue;
         p->hit[p->n] = c->p.hit[i];
@@ -217,8 +255,10 @@ pseq_paste_t pseq_paste(pseq_pattern_t *p, int pad, const pseq_clip_t *c) {
 }
 
 void pseq_shift(pseq_pattern_t *p, int pad, int dir) {
-    for (int i = 0; i < p->n; i++)
-        if (of(pad, &p->hit[i]) && p->hit[i].step < p->steps) p->hit[i].step = (uint32_t)((p->hit[i].step + p->steps + dir) % p->steps);
+    for (int i = 0; i < p->n; i++) {
+        const int n = pseq_lane_len(p, p->hit[i].pad);       // (round the track's own length)
+        if (of(pad, &p->hit[i]) && (int)p->hit[i].step < n) p->hit[i].step = (uint32_t)((p->hit[i].step + n + dir) % n);
+    }
 }
 
 bool pseq_double(pseq_pattern_t *p) {
@@ -265,7 +305,7 @@ void pseq_edit_end(pseq_bank_t *b, uint32_t tag) {
     if (pseq_hash(p) == pseq_hash(&s->p)) return;
     u->take = 0;                                            // (a take goes on in a level of its own)
     if (tag && tag == u->tag && u->count) return;
-    s->settings = p->steps != s->p.steps || p->rate != s->p.rate || p->dir != s->p.dir || p->swing != s->p.swing;
+    s->settings = p->steps != s->p.steps || p->rate != s->p.rate || p->dir != s->p.dir || p->swing != s->p.swing || memcmp(p->lane, s->p.lane, sizeof p->lane) != 0;
     u->tag = tag;
     undo_commit(u);
 }

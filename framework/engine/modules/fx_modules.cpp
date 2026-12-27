@@ -1,5 +1,6 @@
 #include "engine/modules/fx_modules.h"
 #include <cmath>
+#include "engine/core/tempo_sync.h"
 #include "engine/dsp/block.h"
 #include "engine/dsp/cordic.h"
 #include "engine/dsp/delay.h"
@@ -36,17 +37,18 @@ public:
         static const ModuleInfo i = {"Delay", Scope::Global, 2, 2, DLY_N, false, {"L", "R"}, {"L", "R"},
             {{"time", 350 * 16, 2 * 16, ENGINE_DELAY_MAX_MS * 16}, {"feedback", 12000, 0, 31000},
              {"damp", 110 * kSemi, 30 * kSemi, 135 * kSemi}, {"mix", 16384, 0, kUnity}, {"pingpong", 0, 0, 1},
-             {"time_mod", 8 * 16, 0, 200 * 16}}};
+             {"time_mod", 8 * 16, 0, 200 * 16}, {"sync", 0, 0, kSyncLens}}};
         return i;
     }
     bool init(Memory &m) override {
         const int max_samples = ENGINE_DELAY_MAX_MS * kSampleRate / 1000;
         return l_.init(*m.bulk, max_samples) && (ENGINE_FX_MONO || r_.init(*m.bulk, max_samples));      // (mono: one line)
     }
-    void reset() override { l_.clear(); r_.clear(); lpl_ = lpr_ = 0; cur_ = target_; }
+    void reset() override { l_.clear(); r_.clear(); lpl_ = lpr_ = 0; cur_ = target_; fresh_ = true; }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
-            case DLY_TIME: target_ = to_samples(v); break;
+            case DLY_TIME: time_ = v; if (!units_) target_ = to_samples(v); break;
+            case DLY_SYNC: units_ = sync_units(v); mbpm_ = 0; if (!units_) target_ = to_samples(time_); break;
             case DLY_FEEDBACK: fb_ = static_cast<q15>(v); break;
             case DLY_DAMP: {
                 const float fc = 440.0f * std::exp2f(static_cast<float>(v - 69 * kSemi) / (12.0f * kSemi));
@@ -59,6 +61,8 @@ public:
         }
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
+        if (units_) follow_tempo(ctx.transport);
+        fresh_ = false;
         int32_t mv, ms;                                                      // the mix, a line over the block (a cable moves it)
         if (!ml_.begin(p.mod[DLY_MIX], mix_, ctx.frames, &mv, &ms) && mix_ == 0) {   // no wet signal reaches the output: skip the whole loop (bit-identical)
             if (!idle_) { l_.clear(); r_.clear(); lpl_ = lpr_ = 0; idle_ = true; }     // the lines are emptied once, so a later switch-on does not replay an old tail (the delay time is left alone)
@@ -111,9 +115,22 @@ public:
     }
 private:
     static constexpr int kBlockLog2 = (kBlock == 8 ? 3 : kBlock == 16 ? 4 : kBlock == 32 ? 5 : kBlock == 64 ? 6 : kBlock == 128 ? 7 : 8);
+    // The synced time, when the tempo has moved by more than 0.2 % (an outside clock's jitter must not bend the echoes); the glide goes there.
+    void follow_tempo(const Transport *tr) {
+        const int32_t now = tr && tr->mbpm > 0 ? tr->mbpm : 120000, apart = now > mbpm_ ? now - mbpm_ : mbpm_ - now;
+        if (apart > now / 500) {
+            mbpm_ = now;
+            int64_t len = static_cast<int64_t>(units_) * 60000 * kSampleRate * 1024 / (48 * static_cast<int64_t>(now)) * 64;       // samples Q16
+            while (len > to_samples(ENGINE_DELAY_MAX_MS * 16)) len >>= 1;
+            target_ = len;
+        }
+        if (fresh_) cur_ = target_;                                                   // (just made or cleared: there is nothing to glide)
+    }
     static int64_t to_samples(int32_t sixteenth_ms) { return static_cast<int64_t>(sixteenth_ms) * kSampleRate * 65536 / 16000; }
     q31 lp(q31 state, q15 y) const { return state + shl_sat(mulh((to31(y) >> 1) - (state >> 1), damp_), 2); }     // one pole: state += (y - state) * coef, in 32 bits
     DelayLine l_, r_;
+    int32_t time_ = 350 * 16, units_ = 0, mbpm_ = 0;                                  // the free time; the synced one in 1/48 beat (0: free), the tempo it was worked out at
+    bool fresh_ = true;
     int64_t cur_ = to_samples(350 * 16), target_ = to_samples(350 * 16), tmod_ = to_samples(8 * 16);
     q15 fb_ = 12000, mix_ = 16384;
     ModLine ml_;
@@ -356,7 +373,7 @@ class Chorus : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Chorus", Scope::Global, 2, 2, CHR_N, false, {"L", "R"}, {"L", "R"},
-            {{"mode", CHRM_I, 0, 3}, {"mix", 24000, 0, kUnity}}};
+            {{"mode", CHRM_I, 0, 3}, {"mix", 24000, 0, kUnity}, {"rate", 0, -kChorusRateMax, kChorusRateMax}, {"depth", 4096, 0, kChorusDepthMax}}};
         return i;
     }
     bool init(Memory &m) override {
@@ -373,11 +390,16 @@ public:
             static constexpr int64_t depth[4] = {0, static_cast<int64_t>(1.805e-3 * kSampleRate * 65536.0), static_cast<int64_t>(1.805e-3 * kSampleRate * 65536.0),
                                                  static_cast<int64_t>(0.25e-3 * kSampleRate * 65536.0)};
             const int mo = clamp_i32(v, 0, 3);
-            inc_ = hz_to_inc(rate[mo]);
-            depth_tgt_ = depth[mo];
+            base_inc_ = hz_to_inc(rate[mo]);
+            base_depth_ = depth[mo];
+            swing(0, 0);
             wet_on_ = mo != CHRM_OFF;
         } else if (idx == CHR_MIX) {
             mix_ = static_cast<q15>(v);
+        } else if (idx == CHR_RATE) {
+            rate_ = v; swing(0, 0);
+        } else if (idx == CHR_DEPTH) {
+            deep_ = v; swing(0, 0);
         }
         gain_tgt_ = wet_on_ ? static_cast<int64_t>(mix_) << 8 : 0;
     }
@@ -388,6 +410,8 @@ public:
             return;
         }
         idle_ = false;
+        const q15 *mr = p.mod[CHR_RATE], *md = p.mod[CHR_DEPTH];
+        if (mr || md) swing(mr ? mr[ctx.frames - 1] : 0, md ? md[ctx.frames - 1] : 0);
         int32_t mv, ms;                                                      // a cable on the mix: its line over the block, on top of the knob's
         const bool moved = ml_.begin(p.mod[CHR_MIX], mix_, ctx.frames, &mv, &ms) && wet_on_;   // smoothed gain (not while a mode fades out)
         for (int i = 0; i < ctx.frames; i++) {
@@ -409,10 +433,19 @@ public:
         }
     }
 private:
+    // the speed and the depth: the mode's, moved by the two values and their cables (the depth then glides to it)
+    void swing(q15 mr, q15 md) {
+        const int32_t r = clamp_i32(rate_ + ((static_cast<int32_t>(mr) * (4 * 3072)) >> 15), -kChorusRateMax, kChorusRateMax);
+        const int32_t d = clamp_i32(deep_ + ((static_cast<int32_t>(md) * 4096) >> 15), 0, kChorusDepthMax);
+        inc_ = r ? exp2_scale(base_inc_, r * 64 / 3) : base_inc_;
+        depth_tgt_ = base_depth_ * d >> 12;
+    }
     q31 lp(q31 state, q15 y) const { return state + shl_sat(mulh((to31(y) >> 1) - (state >> 1), lp_), 2); }
     DelayLine l_, r_;
     int64_t center_ = 0, depth_cur_ = 0, depth_tgt_ = 0, gain_cur_ = 0, gain_tgt_ = 0;
-    uint32_t ph_ = 0, inc_ = 0;
+    int64_t base_depth_ = 0;
+    uint32_t ph_ = 0, inc_ = 0, base_inc_ = 0;
+    int32_t rate_ = 0, deep_ = 4096;
     q31 lp_ = 0, lpl_ = 0, lpr_ = 0;
     q15 mix_ = 24000;
     ModLine ml_;

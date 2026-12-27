@@ -104,6 +104,7 @@ struct SeqEvent { uint8_t on, note, vel, slide; };   // slide: a note on that is
 // The pads' pattern: its hits, in any order.
 constexpr int kPadSeqHits = ENGINE_PADSEQ_HITS;   // hits of one pattern (dsp/config.h; 160 by default)
 constexpr int kPadSeqGroups = 8;        // a routed pattern (Engine::pseq_route): pad p is lane p % 8 of group p / 8, one module a group
+constexpr int kPadSeqPads = 64;         // the pads of a pattern (a lane each)
 constexpr int kPadSeqChunk = 40;        // hits per PadHitChunk
 constexpr int kPadSeqHeld = 16;         // pads waiting to be let go
 constexpr int kPadSeqRatchets = 8;      // pads ratcheting at once
@@ -268,6 +269,9 @@ class PadSequencer : public StepSeq {
 public:
     void clear();                                       // [INIT] an empty pattern, stopped
     void chunk(const PadHitChunk &c);                   // [AUDIO]
+    // [AUDIO] the lane lengths (kPadSeqPads bytes). A pad with a length L plays step slot % L of the run (backwards, ping-pong or at random with
+    // the pattern's direction), so lanes of other lengths drift against each other and against the pattern: polymeter. 0: the pattern's step.
+    void lanes(const uint8_t *len, bool queue);
     void say_mutes_again() { said_ = ~0ull; }           // [AUDIO] the pads player may be another one: it is told the mutes again
     // [AUDIO] one block: the pad events due in it, in order (`max` at least kPadSeqEvents: a step may push every pad).
     int advance(const Transport &tr, int frames, PadSeqEvent *out, int max);
@@ -284,9 +288,11 @@ private:
     void emit(int pad, int level, bool release, int pitch = 0);
     void say_mutes(uint64_t mask);      // the mask's 8 events, when it is not the one said last
     void hold(int pad, uint64_t off_at);
+    int lane_step(int len, uint32_t slot);               // the step a lane of `len` steps is on in slot `slot`
 
     PadHit hit_[kPadSeqHits];
     PadHit next_hit_[kPadSeqHits];      // the queued pattern
+    uint8_t lane_[kPadSeqPads] = {}, next_lane_[kPadSeqPads] = {};
     int n_hits_ = 0, n_next_ = 0;
     uint64_t mutes_ = 0, next_mutes_ = 0, said_ = 0;
     Held held_[kPadSeqHeld];

@@ -173,7 +173,7 @@ void key_leds_update(app_t *app, bool input_event, uint32_t now_ms) {
                 const int cursor = app->ui.pseq_step < pt->steps ? app->ui.pseq_step : pt->steps - 1;
                 const int step = cursor / SEQ_PAGE * SEQ_PAGE + (f.arg & 15);
                 const bool hit = step < pt->steps && pseq_find(pt, pads_ui_pad(&app->ui), step) >= 0;
-                if (step >= pt->steps) controls_led(ctl, (led_color_t){0, 0, 0});                      // past the pattern's end
+                if (step >= pt->steps || (hit ? false : step >= pseq_lane_len(pt, pads_ui_pad(&app->ui)))) controls_led(ctl, (led_color_t){0, 0, 0});   // past the pattern's end, or the track's lane
                 else if (step == app->ui.pseq_pos) controls_led(ctl, led_role_rgb(LR_PLAY, true));     // the playhead
                 else if (hit) controls_led(ctl, led_role_rgb(LR_PAD, true));
                 else controls_led(ctl, led_role_rgb(LR_PAD, false));

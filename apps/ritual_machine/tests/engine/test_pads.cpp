@@ -1267,6 +1267,47 @@ TEST(pads_sequencer_a_nudged_hit_is_late_by_its_share_of_a_step) {
     }
 }
 
+// Polymeter: a pad with a lane of its own length plays its steps round that length whatever the pattern's, so it drifts against the pattern.
+TEST(pads_sequencer_a_lane_of_its_own_length_plays_round_and_drifts) {
+    PadsApp a;
+    a.add("blip", sine(880.0, 0.008));
+    a.pad(0, "blip");
+    a.pad(1, "blip");
+    a.build();
+    pseq_pattern_t p;
+    pseq_clear(&p);
+    p.steps = 16;                                                              // 125 ms a step at 120 BPM, 2 s a pass
+    CHECK(pseq_put(&p, 0, 0, 16, 100, 1, 1));                                  // pad 0: step 1 of a lane of 3: every 3 steps (375 ms)
+    pseq_lane_set(&p, 0, 3);
+    CHECK(pseq_put(&p, 1, 0, 16, 100, 1, 1));                                  // pad 1: no lane: step 1 of the pattern, again after 2 s
+    engine_synth_pseq_set(&p, 0, 1);
+    engine_synth_set_clock(120, 1);
+    const Stereo s = a.run(2.6);
+    const std::vector<double> on = onsets_of(s.l, 2000.0, 0.01);
+    const double tol = 1.5 * kBlock / kSampleRate + 0.003;
+    // 0 (both pads), 0.375, 0.75, 1.125, 1.5, 1.875 (the lane goes on across the pass end), 2.0 (pad 1 again), 2.25 (2.625 is past the run)
+    CHECK_EQ(on.size(), 8u);
+    if (on.size() == 8) {
+        const double want[8] = {0.0, 0.375, 0.75, 1.125, 1.5, 1.875, 2.0, 2.25};
+        for (int i = 0; i < 8; i++) CHECK_NEAR(on[static_cast<size_t>(i)], want[i], tol);
+    }
+    // backwards: a lane of 3 plays step 1 (its last in reverse) in its third slot, then every 3 slots
+    pseq_pattern_t q;
+    pseq_clear(&q);
+    q.steps = 16; q.dir = SQD_REVERSE;
+    CHECK(pseq_put(&q, 0, 0, 16, 100, 1, 1));
+    pseq_lane_set(&q, 0, 3);
+    engine_synth_pseq_set(&q, 0, 0);
+    a.run(0.1);
+    engine_synth_set_clock(120, 0);
+    a.run(0.2);
+    engine_synth_pseq_set(&q, 0, 1);
+    engine_synth_set_clock(120, 1);
+    const std::vector<double> back = onsets_of(a.run(1.2).l, 2000.0, 0.01);       // 0.25, 0.625, 1.0
+    CHECK_EQ(back.size(), 3u);
+    if (back.size() == 3) { CHECK_NEAR(back[0], 0.25, tol + 0.1); CHECK_NEAR(back[1] - back[0], 0.375, tol); }
+}
+
 // Note repeat: a pad held by hand starts again on the clock's lines (the push itself is the first start), and stops with the key.
 TEST(pads_note_repeat_follows_the_clock_while_the_key_is_held) {
     PadsApp a;

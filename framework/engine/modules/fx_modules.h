@@ -25,7 +25,7 @@ enum FxType : int { T_DELAY = 48, T_SPECTRAL, T_VOCODER, /* 51 = global oscillat
 // Delay (stereo): ins L, R; outs L, R.   time in 1/16 ms.  mod: time (+-time_mod)
 // Hermite-interpolated reads, a one-pole low-pass in the feedback path, optional ping-pong. Time changes glide
 // (tape-like) instead of jumping, so there are no clicks.
-enum { DLY_TIME, DLY_FEEDBACK, DLY_DAMP, DLY_MIX, DLY_PINGPONG, DLY_TIME_MOD, DLY_N };
+enum { DLY_TIME, DLY_FEEDBACK, DLY_DAMP, DLY_MIX, DLY_PINGPONG, DLY_TIME_MOD, DLY_SYNC, DLY_N };    // sync: the time is a note length at the tempo (core/tempo_sync.h; 0: time); one longer than the line is halved until it fits
 
 // SpectralFx (mono): in 0, out 0.  STFT 512, 75 % overlap: 512 samples of latency (the dry path in the mix is delayed
 // to match). One phase-vocoder core serves freeze and pitch shift. `stereo` = 1 (the FX rack): ins L, R and outs L, R; the
@@ -44,7 +44,10 @@ enum { VOC_BAND_LOG2, VOC_GAIN, VOC_N };
 
 // Chorus (stereo): ins L, R; outs L, R. Juno-like fixed modes, one modulated line per channel with opposite LFO
 // phases: I (0.51 Hz), II (0.86 Hz) and I+II (9.75 Hz, shallow). Wet is added to the dry signal (`mix` scales it).
-enum { CHR_MODE, CHR_MIX, CHR_N };
+// rate: the mode's speed moved, 1/3072 octave (0: as it is; +-10205: x10 / x0.1); depth: of the mode's, Q12 (4096: as it is; 6758: 165 %, the most the 3.3 ms
+// centre leaves room for). Both take a cable, read once a block: full scale = 4 octaves, 100 %.
+enum { CHR_MODE, CHR_MIX, CHR_RATE, CHR_DEPTH, CHR_N };
+constexpr int32_t kChorusRateMax = 10205, kChorusDepthMax = 6758;
 enum { CHRM_OFF, CHRM_I, CHRM_II, CHRM_I_II };
 
 // Reverb (Dattorro plate, stereo): ins L, R (summed); outs L, R. Pre-delay (ms) lives in the bulk heap, the tank in

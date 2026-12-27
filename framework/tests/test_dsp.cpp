@@ -475,6 +475,7 @@ struct ShaperBench {
     double at(double x) {
         rig.eng.set_param(1, CONST_VALUE, static_cast<int32_t>(std::lround(x * 32768.0 > 32767 ? 32767 : x * 32768.0)));
         std::vector<double> y;
+        rig.run(DspRig::blocks_for(0.2));                              // (Drive and Out glide)
         rig.run(2, &y);
         return y.back() / 32768.0;
     }

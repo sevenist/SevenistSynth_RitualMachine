@@ -1,5 +1,5 @@
 // A listening test, not a measurement: every oscillator of the rack's Wav list, one after the other, through the production path (rack ->
-// mapper -> engine): C3 held for 1.5 s while the Timbre control (the OSC's PW row) sweeps over its whole range (0.05 .. 0.95), then a
+// mapper -> engine): C3 held for 1.5 s while the Timbre control (the OSC's PW row) sweeps over its whole range (0 .. 1), then a
 // short release. The percussive ones (kPercussive below) play twice. Nothing is checked except that the engine starts.
 //
 // Output: build/osc_sweep/all_oscillators.wav (16-bit mono) and all_oscillators.txt (the time at which each one starts, its Wav value and
@@ -24,7 +24,7 @@ namespace {
 
 const int kNote = 48;                                      // C3
 const double kHold = 1.5, kRelease = 0.4, kGap = 0.3;      // seconds: the note, what rings after it, the silence between oscillators
-const double kTimbreLo = 0.05, kTimbreHi = 0.95;
+const double kTimbreLo = 0.0, kTimbreHi = 1.0;
 const char *const kOutDir = "build/osc_sweep";
 // the ones played twice (drums and the plucked / struck ones that need a new hit to be heard again); edit freely
 const char *const kPercussive[] = {"Kick", "PBass", "PBassS", "BSnare", "PSnare", "PSnrS", "PHat", "PHat2", "Cymbal", "Karp", "Modal"};

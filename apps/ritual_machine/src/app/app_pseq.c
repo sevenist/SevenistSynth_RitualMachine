@@ -89,7 +89,14 @@ void app_pseq_step(app_t *app) {
         const bool sent = want < 0 ? audio_pseq_queue(NULL, 0, -1) : audio_pseq_queue(want == PSEQ_END ? NULL : &b->pat[want], mutes, want);
         if (sent) { app->pseq_queued = (int8_t)want; app->pseq_queued_hash = hash; }
     }
-    const int pos = run ? audio_pseq_pos() : -1;
+    int pos = run ? audio_pseq_pos() : -1;
+    if (pos >= 0) {                                         // the selected pad's track may have a lane of its own length (polymeter)
+        const pseq_pattern_t *cp = &b->pat[b->cur];
+        const int pad = pads_ui_pad(&app->ui);
+        int st = 0, fr = 0;
+        uint32_t cnt = 0;
+        if (pseq_lane_len(cp, pad) != cp->steps && audio_pseq_where(&st, &fr, &cnt)) pos = pseq_lane_step(cp, pad, cnt);
+    }
     if (pos != app->ui.pseq_pos || run != app->ui.pseq_run) { app->ui.pseq_pos = (int8_t)pos; app->ui.pseq_run = run; if (in_pads(app)) app->dirty = true; }
 }
 
@@ -261,7 +268,7 @@ static void rec_down(app_t *app, int pad, bool noted, int semis) {
         r->pad = (uint8_t)pad;
         r->noted = noted;
         r->pitch = (int8_t)semis;
-        r->step = (uint8_t)(next ? (step + 1) % p->steps : step);
+        r->step = (uint8_t)(pseq_lane_len(p, pad) != p->steps ? pseq_lane_step(p, pad, count + (next ? 1u : 0u)) : next ? (step + 1) % p->steps : step);
         r->count = count + (next ? 1u : 0u);
         r->state = PSEQ_REC_DOWN;
         return;
@@ -317,11 +324,21 @@ void app_pseq_erase_end(app_t *app, int pad) {
 
 /* ---------------- the tools ---------------- */
 
-enum { TOOL_COPY, TOOL_PASTE, TOOL_CLEAR, TOOL_LEFT, TOOL_RIGHT, TOOL_DOUBLE, TOOL_UNDO, TOOL_COUNT };
-static const char *const tool_name[TOOL_COUNT] = {"Copy", "Paste", "Clear", "Shift <", "Shift >", "Double", "Undo"};
+enum { TOOL_COPY, TOOL_PASTE, TOOL_CLEAR, TOOL_LEFT, TOOL_RIGHT, TOOL_LANE_LESS, TOOL_LANE_MORE, TOOL_DOUBLE, TOOL_UNDO, TOOL_COUNT };
+static const char *const tool_name[TOOL_COUNT] = {"Copy", "Paste", "Clear", "Shift <", "Shift >", "Lane -", "Lane +", "Double", "Undo"};
 
-// The list's line i: a track's has no Double.
-static int tool_of(const app_t *app, int i) { return app->tools_pad >= 0 && i >= TOOL_DOUBLE ? i + 1 : i; }
+// A track's list has no Double; the pattern's has no Lane (a lane is a pad's own length).
+static bool tool_in(int tool, int pad) {
+    if (tool == TOOL_DOUBLE) return pad < 0;
+    if (tool == TOOL_LANE_LESS || tool == TOOL_LANE_MORE) return pad >= 0;
+    return true;
+}
+
+// The list's line i.
+static int tool_of(const app_t *app, int i) {
+    for (int t = 0; t < TOOL_COUNT; t++) if (tool_in(t, app->tools_pad) && i-- == 0) return t;
+    return -1;
+}
 
 static bool tool_label(void *ctx, int i, char *out, int n) {
     const int t = tool_of((const app_t *)ctx, i);
@@ -364,6 +381,16 @@ static void on_tool(void *ctx, int choice) {
             pseq_edit_end(b, 0);
             snprintf(t, sizeof t, "Shifted %s", what);
             break;
+        case TOOL_LANE_LESS: case TOOL_LANE_MORE: {
+            pseq_edit_begin(b);
+            const int now = pseq_lane_len(p, pad);
+            pseq_lane_set(p, pad, now + (tool == TOOL_LANE_MORE ? 1 : now > 1 ? -1 : 0));
+            pseq_edit_end(b, 0);
+            const int len = pseq_lane_len(p, pad);
+            if (len == p->steps) snprintf(t, sizeof t, "%s lane: pattern (%d)", l, len);
+            else snprintf(t, sizeof t, "%s lane: %d step%s", l, len, len == 1 ? "" : "s");
+            break;
+        }
         case TOOL_DOUBLE: {
             pseq_edit_begin(b);
             const bool ok = pseq_double(p);
@@ -390,10 +417,13 @@ void app_pseq_tools_open(app_t *app, int pad) {
     char title[16], l[8];
     if (pad >= 0) { pad_label(pad, l, sizeof l); snprintf(title, sizeof title, "%s TRACK", l); }
     else snprintf(title, sizeof title, "PATTERN %d", app->pbank.cur + 1);
-    const int n = pad >= 0 ? TOOL_COUNT - 1 : TOOL_COUNT;
-    int at = app->tools_choice;                             // on the tool used last
-    if (pad >= 0 && at > TOOL_DOUBLE) at--;
-    popup_choose_labels(&app->popup, title, n, at < n ? at : 0, tool_label, on_tool, app);
+    int n = 0, at = 0;
+    for (int tool = 0; tool < TOOL_COUNT; tool++) {
+        if (!tool_in(tool, pad)) continue;
+        if (tool == app->tools_choice) at = n;              // on the tool used last
+        n++;
+    }
+    popup_choose_labels(&app->popup, title, n, at, tool_label, on_tool, app);
     app->dirty = true;
 }
 

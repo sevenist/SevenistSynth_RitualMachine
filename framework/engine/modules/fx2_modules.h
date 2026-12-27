@@ -13,14 +13,14 @@ enum Fx2Type : int { T_PHASER = 61, T_FLANGER, T_TREMOLO, T_COMP, T_EQ3, T_SHIFT
 // Phaser: 2..8 first-order all-pass stages (stages 1..4 = 2, 4, 6, 8) swept by a triangle LFO (R channel 90 degrees ahead).
 //   rate  pitch units relative to 1 Hz (12 * 256 per octave)     depth q15 (x 4 octaves of sweep)     center pitch units (MIDI * 256)
 //   feedback q15 signed     mix q15 (0.5 = deepest notches)
-enum { PHS_RATE, PHS_DEPTH, PHS_CENTER, PHS_FEEDBACK, PHS_STAGES, PHS_MIX, PHS_N };
+enum { PHS_RATE, PHS_DEPTH, PHS_CENTER, PHS_FEEDBACK, PHS_STAGES, PHS_MIX, PHS_SYNC, PHS_N };        // ..._SYNC: a sweep in a note length (core/tempo_sync.h; 0: the rate); the stereo ones follow the clock's place
 
 // Flanger: a modulated delay of the input with feedback.   delay 1/16 ms (center, 0.5 .. 10 ms)   depth q15 (fraction of the delay)
 //   rate like the phaser     feedback q15 signed     mix q15 (wet added to the dry signal)
-enum { FLG_RATE, FLG_DEPTH, FLG_DELAY, FLG_FEEDBACK, FLG_MIX, FLG_N };
+enum { FLG_RATE, FLG_DEPTH, FLG_DELAY, FLG_FEEDBACK, FLG_MIX, FLG_SYNC, FLG_N };
 
 // Tremolo / auto-pan.   rate like the phaser   depth q15   shape 0 sine, 1 triangle, 2 soft square   mode 0 tremolo (both channels), 1 auto-pan
-enum { TRM_RATE, TRM_DEPTH, TRM_SHAPE, TRM_MODE, TRM_N };
+enum { TRM_RATE, TRM_DEPTH, TRM_SHAPE, TRM_MODE, TRM_SYNC, TRM_N };
 
 // Compressor (stereo linked, feed-forward peak detector).   threshold dB (-60 .. 0)   ratio x10 (10 .. 200)   attack ms   release ms
 //   makeup dB (0 .. 24)   mix q15 (parallel compression)   keyhp Hz (0 = off; a one-pole high-pass on what the detector hears)

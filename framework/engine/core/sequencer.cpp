@@ -424,6 +424,8 @@ void PadSequencer::clear() {
     reset();
     for (PadHit &h : hit_) h = PadHit{};
     for (PadHit &h : next_hit_) h = PadHit{};
+    for (uint8_t &l : lane_) l = 0;
+    for (uint8_t &l : next_lane_) l = 0;
     n_hits_ = n_next_ = 0;
     mutes_ = next_mutes_ = said_ = 0;
     for (Held &h : held_) h = Held{};
@@ -437,7 +439,13 @@ void PadSequencer::chunk(const PadHitChunk &c) {
     (c.queue ? next_mutes_ : mutes_) = c.mutes;
 }
 
+void PadSequencer::lanes(const uint8_t *len, bool queue) {
+    uint8_t *to = queue ? next_lane_ : lane_;
+    for (int p = 0; p < kPadSeqPads; p++) to[p] = len[p] > kSeqSteps ? kSeqSteps : len[p];
+}
+
 void PadSequencer::take() {
+    for (int i = 0; i < kPadSeqPads; i++) lane_[i] = next_lane_[i];
     for (int i = 0; i < n_next_; i++) hit_[i] = next_hit_[i];
     n_hits_ = n_next_;
     mutes_ = next_mutes_;
@@ -479,10 +487,28 @@ void PadSequencer::hold(int pad, uint64_t off_at) {
     held_[slot].off_at = off_at;
 }
 
+int PadSequencer::lane_step(int len, uint32_t slot) {
+    if (len < 2) return 0;
+    const uint32_t l = static_cast<uint32_t>(len), k = slot % l;
+    switch (set_.dir) {
+        case SEQ_REVERSE: return static_cast<int>(l - 1 - k);
+        case SEQ_PINGPONG: { const uint32_t j = slot % (2 * l - 2); return static_cast<int>(j < l ? j : 2 * l - 2 - j); }
+        case SEQ_RANDOM: return static_cast<int>(rnd() % l);
+        default: return static_cast<int>(k);
+    }
+}
+
 void PadSequencer::play(uint64_t t, uint32_t slot) {
+    int lane_at[kPadSeqPads];                           // the step each lane of its own length is on (-1: not worked out yet)
+    for (int &a : lane_at) a = -1;
     for (int i = 0; i < n_hits_; i++) {
         const PadHit &h = hit_[i];
-        if (static_cast<int>(h.step) != cur_) continue;
+        int at = cur_;
+        if (lane_[h.pad]) {
+            if (lane_at[h.pad] < 0) lane_at[h.pad] = lane_step(lane_[h.pad], slot);
+            at = lane_at[h.pad];
+        }
+        if (static_cast<int>(h.step) != at) continue;
         if (h.prob < 10 && rnd() % 10u >= h.prob) continue;
         uint64_t dly = h.nudge ? (next_at_ - t) * static_cast<uint64_t>(h.nudge) * 3u / 100u : 0;     // a late hit: all of its hits wait for the pending list
         Ratchet *free_r = nullptr;

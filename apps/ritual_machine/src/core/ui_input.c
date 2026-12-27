@@ -1053,9 +1053,6 @@ joy_click_t synth_ui_joy_click(synth_ui_t *ui, const rack_t *rack, int *axis) {
     return JOY_CLICK_BOUND;
 }
 
-mapping_t *synth_ui_joy_set(synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
-const mapping_t *synth_ui_joy_get(const synth_ui_t *ui, bool kit) { return kit == ui->joy_kit ? ui->joy : ui->joy_alt; }
-
 void synth_ui_joy_side(synth_ui_t *ui, bool kit) {
     if (ui->joy_kit == kit) return;
     for (int a = 0; a < 2; a++) { const mapping_t m = ui->joy[a]; ui->joy[a] = ui->joy_alt[a]; ui->joy_alt[a] = m; }

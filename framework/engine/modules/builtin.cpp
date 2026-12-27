@@ -115,7 +115,7 @@ private:
 class MasterOut : public Module {
 public:
     const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"MasterOut", Scope::Global, 2, 0, 5, true, {"L", "R"}, {},
+        static const ModuleInfo i = {"MasterOut", Scope::Global, 3, 0, 5, true, {"L", "R", "monitor"}, {},
                                      {{"level", kUnity, 0, kUnity}, {"boost", 0, 0, 1}, {"mono", 0, 0, 1}, {"tap", 1, 0, 1},
                                       {"limit", 0, 0, kMasterLimitMaxDb}}};
         return i;
@@ -124,6 +124,7 @@ public:
     // A new gain is reached by a linear ramp over one block: the volume knob moves in 5 % steps, applied at once they were audible as zipper noise.
     // tap = 0: the recording tap is fed elsewhere (an AudioIn's dry input).
     // limit = dB of drive (0 = off): see limited().
+    // in 2 (monitor, mono): heard on both sides under the volume and the limiter, but not recorded: it joins after the tap (a backtrack).
     void set_param(int idx, int32_t v) override {
         if (idx == MO_LEVEL) level_ = static_cast<q15>(v);
         else if (idx == MO_BOOST) boost_ = v != 0;
@@ -151,6 +152,12 @@ public:
         // a recording takes what comes in, before the volume (feed is in flash: called only while the tap is armed or recording)
         const CaptureTap::State ts = tap_.state();
         if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(l, r, n, ctx.transport, ctx.seq);
+        alignas(16) q15 ml[kBlock], mr[kBlock];
+        if (p.in[MO_IN_MONITOR] != ctx.silence) {                             // (unplugged: nothing is copied)
+            const q15 *m = p.in[MO_IN_MONITOR];
+            for (int i = 0; i < n; i++) { ml[i] = sat16(static_cast<int32_t>(l[i]) + m[i]); mr[i] = sat16(static_cast<int32_t>(r[i]) + m[i]); }
+            l = ml; r = mr;
+        }
         if (drive_ > 0.0f) {
             limited(l, r, ctx.out_l, ctx.out_r, n);
             gain_ = target_;

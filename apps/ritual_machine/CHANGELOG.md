@@ -2,11 +2,30 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-27: the backtrack is heard while you record
+
+- **The backtrack plays on while the synth is recorded**, and is not in the recording. Before, it went silent from the moment a recording was armed. "Record at a sound" waits for the synth, not for the backtrack.
+- A sound with 8 cables into OUT has its backtrack too.
+- **The Sampler's Play: Song is gone** (its SLICE page has Slc, Mode, Edit): the backtrack goes to OUT. A saved sound that used it loads, with that Sampler silent.
+
+For developers: ADR-093, step 1. The backtrack's player goes to `MasterOut`'s monitor input; `MP_SM_PLAY` and `rack_slot_is_track` are gone.
+
 ## 2026-12-27: the site has its own repository
 
 - The machine's site is at **https://sevenist.github.io/ritual-machine/**. The simulator (**/sim/**) and the installer (now in **/install/**) keep their addresses here.
 
 For developers: its files are in [ritual-machine](https://github.com/sevenist/ritual-machine); `.github/workflows/flasher.yml` builds the simulator and the installer only.
+
+## 2026-12-27: Res and Drv glide, tenths of a dB, PW / Timbre and Morph from 0 to 1
+
+- **The filter's Res, the Saturation's Drv and Out glide** to a new value (about 20 ms, like Cut) instead of jumping to it.
+- **Drv and Out show tenths of a dB**, and a fine step (Shift + joystick left / right) is 0.1 dB. A normal step is still 1 dB.
+- **PW / Timbre runs 0.00 .. 1.00** (it was 0.05 .. 0.95), on the oscillators and on Strings' PW. Where an oscillator was silent or nearly at an end of Timbre or Morph, the end of the knob is
+  mapped onto what still sounds: Pulse, Clock, Terra, Grain, PNoise. The values between play as before, except the outer fifths of Clock's Timbre (the top one) and Grain's Morph.
+- **Wind** needs breath: its whole Timbre and Morph ranges are mapped onto the part where the reed speaks, at every key. A sound that uses it plays louder and brighter at the same values.
+- **Strng** at Timbre 0 could start with its two oscillators cancelling each other: they start together there now.
+
+For developers: `osc_ends` in rack.c (`rack_osc_timbre`, `rack_osc_morph`, `rack_pulse_width`), read by the graph and the previews. Cables add to the mapped value. Tests: test_osc_ends.cpp.
 
 ## 2026-12-27: the simulator in a web page
 
@@ -16,6 +35,29 @@ For developers: its files are in [ritual-machine](https://github.com/sevenist/ri
 
 For developers: `build_web.ps1` (Emscripten, to `build/web`), `web/index.html` (the page), `main_sim.c` (`web_frame`, in place of the loop), `sim_samples_step` (the loader thread's round, called between the renders),
 `engine_synth_set_wait` (what a section switch does while it waits for the audio thread; by default it sleeps, as before). Published by `.github/workflows/flasher.yml` with the installer.
+
+## 2026-12-27: tempo sync, the chorus' Rate and Depth, more saturation
+
+- **Sync** on the LFO, Random, Tremolo, Phaser, Flanger and Delay: **Off**, or a note length at the machine's tempo (8 bars .. 1/32T, dotted and triplet; the delay 1/2 .. 1/32T). While it is on, the **Rate** (the
+  delay's **Time**) knob steps through the note lengths; its Hz / ms are kept and come back with Off. The tempo is followed as it changes, an outside MIDI clock's too, and it counts with the sequencer stopped.
+  An effect, and an LFO or a Random shared by all the voices, follows the clock's place: on the beat, reached without a jump. A voice's own LFO starts with its note. A synced LFO does not listen to a cable into its Rate.
+  A delay longer than its 1 s line at a slow tempo is halved until it fits, so the echo stays on the grid.
+- **Chorus: Rate and Dpth.** Rate is a factor of the mode's own speed (x0.1 .. x10, the Hz beside it), Dpth 0 .. 165 % of its depth; both can be modulated, like Mix. As new they sound as before.
+- **Saturation: Auto** brings the level back as **Drv** goes up (steady: it follows the knob, not the sound, so it does not pump); **Out** stays a trim after it. Off as before.
+- **Five more curves:** **Soft** (a rounder knee than Tanh), **Fuzz** (gated and lopsided), **Tri** (a triangle fold), **Cross** (a dead zone round zero), **Wrap** (over the top, back from the bottom).
+- The Saturation's page is two now: **SAT** (Mod, Drv, Auto, Out, Mix) and **SAT LOFI** (Bits, Rate). Older sounds load and play as before.
+
+For developers: `rack_sync_index / _len / _beats`, handled in `rack_mparam_adjust / _norm / _set_norm / _reset / _format`, so every knob, quick page and macro steps the lengths; the new values are appended to each module's. ADR-092.
+
+## 2026-12-26: polymeter on the pads' sequencer
+
+- **A lane of its own length per pad** (Back + pad, the track's tools: **Lane -** / **Lane +**): the pad plays its steps 0 .. n - 1 round, whatever the pattern's length, so a pad on a lane of 3 or 5 steps
+  drifts against the pattern and against the other lanes (a hat on 5 over a kick on 16). The lane runs on the clock of the run (it starts again with a new pattern, the same pass after pass), follows the pattern's
+  direction (forward, backwards, ping-pong; random picks inside the lane), and "Lane +" up to the pattern's length is the pattern's own again. A lane is at most as long as the pattern.
+  On the STEPS grid the steps past the lane are dotted (a hit left there is dim and does not play), the playhead of the pad selected runs on its lane, and a take recorded live on that pad writes its lane's step.
+  Shift goes round the lane; a copied track brings its lane; Clear keeps it; Undo takes it back. Saved with the pattern as a line `lanes <pad>=<steps> ..` (a pattern of before reads as no lanes).
+
+For developers: `pseq_pattern_t.lane[64]` (1 KB more for the 16 patterns), `pseq_lane_len / _set / _step`; `Engine::pseq_lanes` (`Cmd::PadSeqLanes`, sent after the hits, with the queued pattern's when queued) and `PadSequencer::lanes`.
 
 ## 2026-12-26: recording works again, a lighter reverb
 

@@ -119,7 +119,7 @@ public:
             lp_g_ = static_cast<int32_t>(-std::expm1f(-w) * 32767.0f);              // one-pole coefficient, q15
         }
         int32_t pw = pw_;
-        if (p.mod[STR_PW]) { pw += moved(STR_PW); pw = pw < 1638 ? 1638 : (pw > 31130 ? 31130 : pw); }
+        if (p.mod[STR_PW]) { pw += moved(STR_PW); pw = pw < 1024 ? 1024 : (pw > 31744 ? 31744 : pw); }
         Ctx c{inc1, inc2, static_cast<uint32_t>(pw) << 17, mix_,                          // (q15 duty -> phase offset, 2^32 = one cycle)
                amp_, (amp_end - amp_) >> kLog2Block, lp_g_};
         c.t1 = table(inc1);

@@ -44,7 +44,7 @@ static bool same(led_color_t a, led_color_t b) { return a.r == b.r && a.g == b.g
 TEST(pseq_pattern_is_a_compact_list_of_hits) {
     pseq_pattern_t p;
     CHECK_EQ(sizeof(pseq_hit_t), 6);                                     // bit-fields and the pitch
-    CHECK(sizeof p <= 966);
+    CHECK(sizeof p <= 1030);                                             // (160 hits of 6 bytes, the settings, and 64 lane lengths)
     pseq_clear(&p);
     CHECK_EQ(p.n, 0); CHECK_EQ(p.steps, 16);
     CHECK(pseq_toggle(&p, 3, 0) && pseq_toggle(&p, 3, 4) && pseq_toggle(&p, 63, 63));
@@ -852,6 +852,70 @@ TEST(pseq_the_patterns_tools_and_eight_levels_of_undo) {
     tools_field(); CHECK(tool("Undo"));
     CHECK(pseq_find(pat(), 0, 12) < 0 && pat()->swing == 10);
     CHECK_EQ(ui_stub_pseq.n, pat()->n);                                  // the engine has it too
+}
+
+// Polymeter: a pad's lane length, kept in the pattern's text, carried by the track tools, taken back by Undo.
+TEST(pseq_a_pads_lane_of_its_own_length_is_kept_copied_shifted_and_undone) {
+    pseq_pattern_t p, q;
+    pseq_clear(&p);
+    CHECK_EQ(pseq_lane_len(&p, 0), 16);
+    pseq_lane_set(&p, 0, 16); CHECK_EQ(p.lane[0], 0);                    // the pattern's own length is no lane
+    pseq_lane_set(&p, 0, 40); CHECK_EQ(p.lane[0], 0);                    // (longer than the pattern: none either)
+    pseq_lane_set(&p, 0, 5);  CHECK_EQ(p.lane[0], 5); CHECK_EQ(pseq_lane_len(&p, 0), 5);
+    CHECK_EQ(pseq_lane_len(&p, 1), 16);
+    CHECK_EQ(pseq_lane_step(&p, 0, 7), 2);                               // slot 7 of a lane of 5
+    CHECK_EQ(pseq_lane_step(&p, 1, 21), 5);                              // a pad without one: the pattern's 16 steps
+    p.dir = SQD_REVERSE; CHECK_EQ(pseq_lane_step(&p, 0, 0), 4); CHECK_EQ(pseq_lane_step(&p, 0, 6), 3);
+    p.dir = SQD_PINGPONG; pseq_lane_set(&p, 0, 3);
+    const int want[6] = {0, 1, 2, 1, 0, 1};
+    for (int k = 0; k < 6; k++) CHECK_EQ(pseq_lane_step(&p, 0, (uint32_t)k), want[k]);
+    p.dir = SQD_FORWARD;
+    // the text
+    pseq_lane_set(&p, 9, 1);
+    CHECK(pseq_put(&p, 0, 2, 16, 100, 1, 1) && pseq_put(&p, 9, 0, 16, 100, 1, 1));
+    static char txt[4096];
+    CHECK(pseq_to_text(&p, txt, sizeof txt) > 0);
+    CHECK(strstr(txt, "lanes 0=3 9=1") != NULL);
+    CHECK(pseq_from_text(&q, txt));
+    CHECK(q.lane[0] == 3 && q.lane[9] == 1 && q.lane[1] == 0 && q.n == 2);
+    CHECK(pseq_hash(&q) == pseq_hash(&p));
+    pseq_clear(&q);
+    CHECK(pseq_hash(&q) != pseq_hash(&p));
+    // a track copied takes its lane; the pattern's settings stay under a wipe; a shift goes round the lane
+    static pseq_clip_t c;
+    pseq_copy(&p, 0, &c);
+    CHECK_EQ(pseq_paste(&p, 4, &c), PSW_OK);
+    CHECK_EQ(p.lane[4], 3);
+    CHECK(pseq_put(&p, 4, 0, 16, 100, 1, 1) && pseq_put(&p, 4, 8, 16, 100, 1, 1));
+    pseq_shift(&p, 4, -1);
+    CHECK(pseq_track(&p, 4) == (1ull << 1 | 1ull << 2 | 1ull << 8));    // steps 3 and 1 moved earlier round the lane of 3 (to 2 and 3); step 9 is past the lane: it stays
+    pseq_wipe(&p, -1);
+    CHECK_EQ(p.lane[0], 3);
+    // the tools on the screen
+    pads_section();
+    steps_mode();
+    ev_tap(PADK(0));
+    back_pad(PADK(0));
+    CHECK(tool("Lane -"));
+    CHECK_EQ(pat()->lane[0], 15);
+    back_pad(PADK(0));
+    CHECK(tool("Lane -"));
+    CHECK_EQ(pat()->lane[0], 14);
+    back_pad(PADK(0));
+    CHECK(tool("Lane +"));
+    CHECK_EQ(pat()->lane[0], 15);
+    back_pad(PADK(0));
+    CHECK(tool("Lane +"));
+    CHECK_EQ(pat()->lane[0], 0);                                         // back to the pattern's own length
+    CHECK_EQ(ui_stub_pseq.lane[0], 0);                                   // the engine has it
+    back_pad(PADK(0));
+    CHECK(tool("Lane -"));
+    CHECK_EQ(ui_stub_pseq.lane[0], 15);
+    tools_field(); CHECK(tool("Undo"));
+    CHECK_EQ(pat()->lane[0], 0);                                         // the lane edit is one level
+    tools_field();
+    CHECK(!ui_list_pick("Lane -"));                                      // the pattern's list has no Lane
+    ev_tap(BACK);
 }
 
 TEST(pseq_a_take_is_one_undo_and_back_and_a_pad_erase_while_it_records) {

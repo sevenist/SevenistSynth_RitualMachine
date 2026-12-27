@@ -23,9 +23,12 @@ static const mpage_def_t fl_pages[] = {
     {"%d FILT ENV", GRAPH_ENV,    4, {MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R}},
     {"%d FILT CRV", GRAPH_ENV,    3, {MP_FL_ACV, MP_FL_DCV, MP_FL_RCV}},
 };
-static const mpage_def_t sa_pages[] = {{"%d SAT", GRAPH_SAT, 6, {MP_SA_MODE, MP_SA_DRIVE, MP_SA_OUT, MP_SA_MIX, MP_SA_BITS, MP_SA_RATE}}};
+static const mpage_def_t sa_pages[] = {
+    {"%d SAT",      GRAPH_SAT, 5, {MP_SA_MODE, MP_SA_DRIVE, MP_SA_AUTO, MP_SA_OUT, MP_SA_MIX}},
+    {"%d SAT LOFI", GRAPH_SAT, 2, {MP_SA_BITS, MP_SA_RATE}},
+};
 static const mpage_def_t lf_pages[] = {
-    {"%d LFO",      GRAPH_WAVE, 3, {MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH}},
+    {"%d LFO",      GRAPH_WAVE, 4, {MP_LF_SHAPE, MP_LF_RATE, MP_LF_SYNC, MP_LF_DEPTH}},
     {"%d LFO DEST", GRAPH_WAVE, 3, {PRM_TGT, PRM_TPRM, MP_LF_DEPTH}},
 };
 static const mpage_def_t en_pages[] = {
@@ -44,18 +47,18 @@ static const mpage_def_t rs_pages[] = {{"%d RES", GRAPH_COMB, 5, {MP_RS_TUNE, MP
 static const mpage_def_t sm_pages[] = {
     {"%d SMP",       GRAPH_SAMPLE, 4, {MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE}},
     {"%d SMP LOOP",  GRAPH_SAMPLE, 4, {MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK}},
-    {"%d SMP SLICE", GRAPH_SAMPLE, 4, {MP_SM_SLICE, MP_SM_SMODE, PRM_EDIT, MP_SM_PLAY}},   // Edit: the EDIT page on the file
+    {"%d SMP SLICE", GRAPH_SAMPLE, 3, {MP_SM_SLICE, MP_SM_SMODE, PRM_EDIT}},   // Edit: the EDIT page on the file
 };
 // Sum and FX modules (ADR-040): one page each; Spectral's last three rows sit behind its cog (mod_hidden)
-static const mpage_def_t tr_pages[] = {{"%d TREM",     GRAPH_FX, 4, {MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE}}};
+static const mpage_def_t tr_pages[] = {{"%d TREM",     GRAPH_FX, 5, {MP_TR_RATE, MP_TR_SYNC, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE}}};
 static const mpage_def_t eq_pages[] = {{"%d EQ",       GRAPH_FX, 4, {MP_EQ_LOW, MP_EQ_MID, MP_EQ_MIDF, MP_EQ_HIGH}}};
 static const mpage_def_t rg_pages[] = {{"%d RING",     GRAPH_FX, 3, {MP_RG_MODE, MP_RG_FREQ, MP_RG_MIX}}};
-static const mpage_def_t ph_pages[] = {{"%d PHASER",   GRAPH_FX, 4, {MP_PH_RATE, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX}}};
-static const mpage_def_t fg_pages[] = {{"%d FLANGER",  GRAPH_FX, 4, {MP_PH_RATE, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX}}};
+static const mpage_def_t ph_pages[] = {{"%d PHASER",   GRAPH_FX, 5, {MP_PH_RATE, MP_PH_SYNC, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX}}};
+static const mpage_def_t fg_pages[] = {{"%d FLANGER",  GRAPH_FX, 5, {MP_PH_RATE, MP_PH_SYNC, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX}}};
 static const mpage_def_t cp_pages[] = {{"%d COMP",     GRAPH_FX, 4, {MP_CP_THR, MP_CP_RATIO, MP_CP_REL, MP_CP_GAIN}}};
-static const mpage_def_t dl_pages[] = {{"%d DELAY",    GRAPH_FX, 4, {MP_DL_TIME, MP_DL_FB, MP_DL_MIX, MP_DL_PONG}}};
+static const mpage_def_t dl_pages[] = {{"%d DELAY",    GRAPH_FX, 5, {MP_DL_TIME, MP_DL_SYNC, MP_DL_FB, MP_DL_MIX, MP_DL_PONG}}};
 static const mpage_def_t rv_pages[] = {{"%d REVERB",   GRAPH_FX, 4, {MP_RV_MIX, MP_RV_DEC, MP_RV_SIZE, MP_RV_DAMP}}};
-static const mpage_def_t ch_pages[] = {{"%d CHORUS",   GRAPH_FX, 2, {MP_CH_MODE, MP_CH_MIX}}};
+static const mpage_def_t ch_pages[] = {{"%d CHORUS",   GRAPH_FX, 4, {MP_CH_MODE, MP_CH_RATE, MP_CH_DEPTH, MP_CH_MIX}}};
 static const mpage_def_t sp_pages[] = {{"%d SPECTRAL", GRAPH_FX, 4, {MP_SP_MODE, MP_SP_SHIFT, MP_SP_AMT, MP_SP_MIX}}};
 static const mpage_def_t cb_pages[] = {{"%d CAB",      GRAPH_FX, 4, {MP_CB_IR, MP_CB_LEN, MP_CB_MIX, MP_CB_LEVEL}}};
 static const mpage_def_t es_pages[] = {{"%d ENSEMBLE", GRAPH_FX, 4, {MP_ES_RATE, MP_ES_DEPTH, MP_ES_SHIM, MP_ES_MIX}}};
@@ -72,7 +75,7 @@ static const mpage_def_t nf_pages[] = {
     {"%d NOTE FOL DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_NF_DEPTH}},
 };
 static const mpage_def_t rn_pages[] = {
-    {"%d RANDOM",      GRAPH_FX, 5, {MP_RN_MODE, MP_RN_RATE, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH}},
+    {"%d RANDOM",      GRAPH_FX, 6, {MP_RN_MODE, MP_RN_RATE, MP_RN_SYNC, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH}},
     {"%d RANDOM DEST", GRAPH_FX, 3, {PRM_TGT, PRM_TPRM, MP_RN_DEPTH}},
 };
 static const mpage_def_t sl_pages[] = {
@@ -115,7 +118,7 @@ static const mpage_def_t ms_pages[] = {
 static const struct { const mpage_def_t *defs; int n; } mod_pages[MOD_TYPE_COUNT] = {
     [MOD_OSC]    = {oc_pages, 3},
     [MOD_FILTER] = {fl_pages, 3},
-    [MOD_SAT]    = {sa_pages, 1},
+    [MOD_SAT]    = {sa_pages, 2},
     [MOD_LFO]    = {lf_pages, 2},
     [MOD_MSEQ]   = {ms_pages, 2},
     [MOD_ENV]    = {en_pages, 3},

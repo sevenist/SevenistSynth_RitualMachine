@@ -79,6 +79,8 @@ bool Engine::init(Memory mem, int nvoices) {
     hosted_ = false;
     bend_ = 0;
     slide_on_ = false;
+    for (VoiceState &v : voices_) v = VoiceState{};
+    stack_n_ = 0;                               // (a key held in Mono when the engine was shut down is not held any more)
     tr_ = Transport{};                          // the clock stopped at beat 0: an engine started again starts its run on the one
     click_on_ = false;
     click_env_ = 0;
@@ -461,6 +463,13 @@ bool Engine::pseq_hits(int first, int count, const PadHit *hits, int total, bool
     return cmd_.push(c);
 }
 
+bool Engine::pseq_lanes(const uint8_t *len, bool queue) {
+    Command c;
+    c.type = Cmd::PadSeqLanes; c.node = queue ? 1 : 0; c.size = kPadSeqPads;
+    for (int p = 0; p < kPadSeqPads; p++) c.blob[p] = len ? len[p] : 0;
+    return cmd_.push(c);
+}
+
 // The metronome click (a 1.5 kHz sine burst, 3 kHz on beat 1 of the bar, decaying in a few ms, at about -12 dBFS) is added after the
 // master output: the master volume does not change it. Then the position moves by the block.
 SC_HOT void Engine::transport_block(q15 *l, q15 *r) {   // (every block: in internal RAM)
@@ -541,6 +550,7 @@ void Engine::apply(const Command &c) {
     case Cmd::SeqRecord: seq_.record_pass(c.value, c.idx != 0); break;
     case Cmd::PadSeqSetup: { SeqSetup s; std::memcpy(&s, c.blob, sizeof s); pseq_.setup(s); pseq_node_ = c.node; break; }
     case Cmd::PadSeqHits: { PadHitChunk k; std::memcpy(&k, c.blob, sizeof k); pseq_.chunk(k); break; }
+    case Cmd::PadSeqLanes: if (c.size == kPadSeqPads) pseq_.lanes(c.blob, c.node != 0); break;
     case Cmd::PadSeqRoute: pseq_routed_ = c.size == kPadSeqGroups; if (pseq_routed_) std::memcpy(pseq_route_, c.blob, kPadSeqGroups); break;
     case Cmd::NoteOn: fx_note_on(c.note, c.value, false, false); break;
     case Cmd::NoteOff: fx_note_off(c.note, false); break;

@@ -2,6 +2,21 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-27: a monitor input on the master output
+
+- **`MasterOut`** has a third input, `MO_IN_MONITOR` (mono): heard on both sides, under the volume and the limiter, but added after the recording tap, so a capture does not have it. Unplugged it costs a comparison a block.
+  Test: master_monitor_is_heard_and_not_recorded.
+
+## 2026-12-27: knob glides on the Filter's resonance and the Shaper's gains
+
+- **`KnobGlide`** (synth_modules.cpp): the cutoff's 20 ms glide as a type, now also on `FLT_RES` (all algorithms; 1/Q and the coefficients on a line over the block) and on `SHP_DRIVE` / `SHP_OUT`. Switching `SHP_AUTO`
+  is a line over one block. A steady knob takes the paths of before. A test that sets one of them waits for it (about 0.2 s), or calls `reset()`.
+- **`param_desc_t.fine`**: a fine step of its own for a LIN value, landing on its multiples (0: a fifth of the step, as before).
+- The pulse keeps a width of 1/32 at both ends (`Osc`, `Strings`), under a cable too; before, the top end could vanish. `OSCX_STR` starts its pair closer together under Timbre 0.05.
+- The Shaper has one copy of its loops for both scopes (4.5 KB of internal RAM less on the ESP32).
+- SynthLab Studio's list of Shaper modes has the five curves of today.
+- Tests: test_knob_glides.cpp, param_a_fine_step_of_its_own_lands_on_its_multiples.
+
 ## 2026-12-27: the desktop board in a web page
 
 - **`boards/desktop/audio_out_web.*`**: the audio output of a program built with Emscripten, in place of `audio_out_sim.c`. One thread, no special headers from the server: blocks are rendered 32 ms ahead and sent to an
@@ -9,6 +24,20 @@ What changed in the library (`framework/`) and in the repo as a whole. Each app 
 - `sim_window.c` in a page: the canvas has the size its style gives it, at the screen's full resolution, and takes the keys only while it has the focus.
 - `Invoke-SimBuild -Cc / -Cxx`: another compiler than gcc / g++.
 - The GitHub Pages workflow also builds the simulator's page (`sim/`).
+
+## 2026-12-27: tempo sync, chorus rate and depth, five shaper curves
+
+- **`core/tempo_sync.h`**: `sync_units` (18 note lengths, 1/48 beat) and `SyncRate` (an LFO's phase step from the transport; a module that runs once is pulled onto the clock's place in about 20 ms, without a jump).
+  `LFO_SYNC`, `RND_SYNC`, `TRM_SYNC`, `PHS_SYNC`, `FLG_SYNC` (0: the rate) and `DLY_SYNC` (0: the time; halved until it fits the line, a tempo change under 0.2 % ignored).
+- **Chorus** `CHR_RATE` (1/3072 octave) and `CHR_DEPTH` (Q12) scale the mode's own; both take a cable.
+- **Shaper** modes `SHPM_SOFT, FUZZ, TRI, CROSS, WRAP`; `SHP_AUTO`: a gain by the curve and the drive (`kShaperAuto`, a sine at -12 dBFS) that keeps the level. Rect is not raised from +24 dB on (it would clip).
+- **`Engine::init` forgets the keys held**: an engine shut down in Mono with a key down and started again played that key whenever no other was held.
+- Tests: test_tempo_sync.cpp, test_shaper_curves.cpp, chorus_rate_and_depth_scale_the_modes_own.
+
+## 2026-12-26: polymeter lanes on the pads' sequencer
+
+- **`PadSequencer::lanes`** / **`Engine::pseq_lanes`** (`Cmd::PadSeqLanes`, `kPadSeqPads` bytes, a flag for the queued pattern's): a length per pad; a pad with a length L plays step `slot % L` of the run (L - 1 - that
+  backwards, ping-pong over 2L - 2, random inside L) instead of the pattern's step, so lanes of different lengths drift. 0 is the pattern's. Taken with the queued pattern (`take()`). Test: pads_sequencer_a_lane_of_its_own_length_plays_round_and_drifts.
 
 ## 2026-12-26: conditions that look around, the follower's gate mode, the scope module
 

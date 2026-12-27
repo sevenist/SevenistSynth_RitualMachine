@@ -44,7 +44,15 @@ typedef struct {
     pseq_hit_t hit[PSEQ_HITS];              // in no order; the unused ones are zero
     uint8_t    n;                           // hits in use
     uint8_t    steps, rate, dir, swing;     // 1..SEQ_MAX_STEPS, seq_rate_t, seq_dir_t, 0..50 %
+    uint8_t    lane[64];                    // polymeter: a pad's own length in steps (0: the pattern's; its steps 0 .. lane - 1 play round)
 } pseq_pattern_t;
+
+// A pad's track length: its lane's, or the pattern's (a lane longer than the pattern is the pattern's). pseq_lane_set stores 0 for the
+// pattern's length. pseq_lane_step: the step the track is on in slot `slot` of the run (what the engine plays: forward, backwards or
+// ping-pong by the pattern's direction; at random it is shown as forward).
+int  pseq_lane_len(const pseq_pattern_t *p, int pad);
+void pseq_lane_set(pseq_pattern_t *p, int pad, int len);
+int  pseq_lane_step(const pseq_pattern_t *p, int pad, uint32_t slot);
 
 // The settings of a pattern the UI edits generically (the PAD SEQ page).
 typedef enum { PSP_STEPS, PSP_SWING, PSP_RATE, PSP_DIR, PSP_COUNT } pseq_param_t;
@@ -131,6 +139,7 @@ void        pseq_param_format(const pseq_pattern_t *p, pseq_param_t k, char *out
 uint32_t pseq_hash(const pseq_pattern_t *p);
 // Text, for the card. A pattern:  padpattern <steps> <swing> <rate> <direction>, then one line per hit:
 //   hit <pad 0..63> <step 0..63> <level 1..16> <chance %> <ratchet> <length> <pitch> <nudge 0..15>   (what is left out at the end is the default)
+// and, when a pad has a lane of its own, one line  lanes <pad>=<steps> <pad>=<steps> ..
 // A pattern too full for a file that way is written with "h" in place of "hit".
 // The bank:  padseq <on> <current pattern 1..16> <song on> <loop on> <from> <to>  and  chain <the song's entries>, each
 //   <pattern 1..16>[x<times>][:<muted pads, hex>]

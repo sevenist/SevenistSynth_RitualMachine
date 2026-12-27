@@ -20,13 +20,12 @@ static const uint8_t wave_id[] = {0, 4, 2, 3, 1, 5, 19, 30, 29, 28, 32, 33, 26, 
 static const char wave_class[] = "AAAAAAABBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEE";
 static const char *const qual_names[]   = {"Blep", "Mip", "Naive"};
 static const char *const filter_names[] = {"Off", "LP", "BP", "HP", "LP24", "Notch", "LP6", "Ladr", "ChLP", "AP"};
-static const char *const sat_names[]    = {"Tanh", "Clip", "Fold", "Lofi", "Tube", "Tape", "Diode", "Cheb", "Rect"};   // Lofi: no curve, only Bits / Rate
+static const char *const sat_names[]    = {"Tanh", "Clip", "Fold", "Lofi", "Tube", "Tape", "Diode", "Cheb", "Rect", "Soft", "Fuzz", "Tri", "Cross", "Wrap"};   // Lofi: no curve, only Bits / Rate
 static const char *const loop_names[]   = {"File", "Off", "Fwd", "Ping"};
 static const char *const dir_names[]    = {"Fwd", "Rev"};
 static const char *const track_names[]  = {"Key", "Drum"};
 static const char *const trig_names[]   = {"Gate", "Shot"};
 static const char *const smode_names[]  = {"On", "Stop"};
-static const char *const splay_names[]  = {"Keys", "Song"};
 static const char *const out_names[]    = {"On", "Mute"};
 static const char *const lfo_names[]    = {"Sine", "Tri", "SawDn", "Pulse"};
 static const char *const rn_modes[]     = {"Step", "Smth", "Note", "Nois"};
@@ -50,9 +49,17 @@ static const char *const psnap_names[] = {"Off", "Semi"};
 static const char *const hl_names[]     = {"Hi", "Lo"};
 static const char *const mst_names[]    = {"Mono", "Stereo"};
 
+static const char *const off_on[]     = {"Off", "On"};
+// Sync: the note lengths, from the longest (engine/core/tempo_sync.h's order: number k is its k; the delay's list starts at 1/2). D: dotted, T: triplet.
+#define SYNCS 18
+#define DL_SYNCS 13
+static const char *const sync_names[SYNCS + 1]       = {"Off", "8 bars", "4 bars", "2 bars", "1 bar", "1/2D", "1/2", "1/4D", "1/2T", "1/4", "1/8D", "1/4T", "1/8", "1/16D", "1/8T", "1/16", "1/16T", "1/32", "1/32T"};
+static const char *const dl_sync_names[DL_SYNCS + 1] = {"Off", "1/2", "1/4D", "1/2T", "1/4", "1/8D", "1/4T", "1/8", "1/16D", "1/8T", "1/16", "1/16T", "1/32", "1/32T"};
+#define SYNC_MP {"Sync", 0, SYNCS, 0, "", PARAM_ENUM, sync_names, 1, 0, PARAM_TEXT_FIXED}
+
 static const mp_t osc_mp[] = {
     [MP_OC_WAVE]   = {"Wav", 0, OC_WAVE_COUNT - 1, 2, "", PARAM_ENUM, wave_names, 1, 0, PARAM_TEXT_FIXED},
-    [MP_OC_PW]     = {"PW", 0.05f, 0.95f, 0.5f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_OC_PW]     = {"PW", 0, 1, 0.5f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_OC_LEVEL]  = {"Lvl", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_OC_COARSE] = {"Crs", -24, 24, 0, "st", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
     [MP_OC_FINE]   = {"Fine", -50, 50, 0, "ct", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
@@ -67,6 +74,33 @@ _Static_assert(sizeof wave_names / sizeof wave_names[0] == OC_WAVE_COUNT, "wave_
 _Static_assert(sizeof wave_id / sizeof wave_id[0] == OC_WAVE_COUNT && sizeof wave_class == OC_WAVE_COUNT + 1, "wave_id, wave_class: one each per Wav value");
 
 int rack_wave_id(int wav) { return wave_id[wav < 0 ? 0 : (wav >= OC_WAVE_COUNT ? OC_WAVE_COUNT - 1 : wav)]; }
+// Timbre (PW) and Morph run 0 .. 1; a few generators are silent, or nearly, at an end of that. `lo` / `hi`: what 0 and 1 give there, the values
+// between the knees untouched (so a sound of before keeps its own). Measured over C2 / C4 / C6 (tests/engine/test_osc_ends.cpp).
+typedef struct { uint8_t gen, morph; float lo, lo_knee, hi_knee, hi; } osc_ends_t;
+static const osc_ends_t osc_ends[] = {
+    {1, 0, 1 / 32.0f, 0.05f, 0.95f, 31 / 32.0f},      // Pulse: no width, no wave
+    {47, 0, 0, 0, 0.8f, 0.9f},                         // Clock: drops out near the top
+    {21, 0, 0.03f, 0.05f, 1, 1},                       // Terra: the orbit's radius, a point at 0
+    {23, 0, 0.58f, 1, 1, 1},                           // Wind: the breath, the reed does not speak below this (its whole range moves)
+    {23, 1, 0.25f, 1, 1, 1},                           // Wind: the bore's brightness, too dull for the high notes
+    {66, 1, 0.1f, 0.2f, 0.8f, 0.9f},                   // Grain: the formants leave what is heard at both ends
+    {61, 0, 0.04f, 0.05f, 1, 1},                       // PNoise: its clock slows until the high notes fade
+};
+static float osc_end_map(int gen, int morph, float v) {
+    v = v < 0 ? 0 : v > 1 ? 1 : v;
+    for (size_t i = 0; i < sizeof osc_ends / sizeof osc_ends[0]; i++) {
+        const osc_ends_t *e = &osc_ends[i];
+        if (e->gen != gen || e->morph != morph) continue;
+        if (v < e->lo_knee) return e->lo + v * (e->lo_knee - e->lo) / e->lo_knee;
+        if (v > e->hi_knee) return e->hi_knee + (v - e->hi_knee) * (e->hi - e->hi_knee) / (1 - e->hi_knee);
+        return v;
+    }
+    return v;
+}
+float rack_pulse_width(float pw) { return osc_end_map(1, 0, pw); }
+float rack_osc_timbre(const rack_slot_t *s) { return osc_end_map(rack_wave_id((int)s->v[MP_OC_WAVE]), 0, s->v[MP_OC_PW]); }
+float rack_osc_morph(const rack_slot_t *s) { return osc_end_map(rack_wave_id((int)s->v[MP_OC_WAVE]), 1, s->v[MP_OC_MORPH]); }
+
 int rack_wave_pos(int id) { for (int i = 0; i < OC_WAVE_COUNT; i++) if (wave_id[i] == id) return i; return 0; }
 char rack_wave_class(int wav) { return wave_class[wav < 0 ? 0 : (wav >= OC_WAVE_COUNT ? OC_WAVE_COUNT - 1 : wav)]; }
 static const mp_t flt_mp[] = {
@@ -85,17 +119,19 @@ static const mp_t flt_mp[] = {
     [MP_FL_CLIP]   = {"Clip", 0, 2, 0, "", PARAM_ENUM, clip_names, 1, 0, PARAM_TEXT_FIXED},   // above full scale: cut off, a soft knee, or the input turned down as Res goes up
 };
 static const mp_t sat_mp[] = {
-    [MP_SA_MODE]  = {"Mod", 0, 8, 1, "", PARAM_ENUM, sat_names, 1, 0, PARAM_TEXT_FIXED},
-    [MP_SA_DRIVE] = {"Drv", -12, 36, 12, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},           // the gain in
+    [MP_SA_MODE]  = {"Mod", 0, 13, 1, "", PARAM_ENUM, sat_names, 1, 0, PARAM_TEXT_FIXED},
+    [MP_SA_DRIVE] = {"Drv", -12, 36, 12, "dB", PARAM_LIN, NULL, 1, 1, PARAM_TEXT_FIXED, 0.1f},     // the gain in
     [MP_SA_MIX]   = {"Mix", 0, 1, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
-    [MP_SA_OUT]   = {"Out", -24, 12, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},            // the gain on the wet signal
+    [MP_SA_OUT]   = {"Out", -24, 12, 0, "dB", PARAM_LIN, NULL, 1, 1, PARAM_TEXT_FIXED, 0.1f},      // the gain on the wet signal
     [MP_SA_BITS]  = {"Bits", 1, 16, 16, "", PARAM_INT, NULL, 1, 0, PARAM_TEXT_FIXED},             // 16: off
     [MP_SA_RATE]  = {"Rate", 100, 48000, 48000, "Hz", PARAM_LOG, NULL, 1.12f, 0, PARAM_TEXT_FIXED},  // the sample-and-hold's rate; 48 kHz: off
+    [MP_SA_AUTO]  = {"Auto", 0, 1, 0, "", PARAM_ENUM, off_on, 1, 0, PARAM_TEXT_FIXED},           // the wet level brought back to the input's, by the curve and Drv
 };
 static const mp_t lfo_mp[] = {
     [MP_LF_SHAPE] = {"Shp", 0, 3, 0, "", PARAM_ENUM, lfo_names, 1, 0, PARAM_TEXT_FIXED},
     [MP_LF_RATE]  = {"Rate", 0.05f, 30, 4, "Hz", PARAM_LOG, NULL, 1.2f, 2, PARAM_TEXT_FIXED},
     [MP_LF_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_LF_SYNC]  = SYNC_MP,
 };
 static const mp_t rs_mp[] = {
     [MP_RS_TUNE] = {"Crs", -24, 24, 0, "st", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
@@ -139,14 +175,12 @@ static const mp_t sm_mp[] = {
     [MP_SM_TRACK]  = {"Trk", 0, 1, 0, "", PARAM_ENUM, track_names, 1, 0, PARAM_TEXT_FIXED},
     [MP_SM_SLICE]  = {"Slc", 0, 16, 0, "", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},                  // 0 = all
     [MP_SM_SMODE]  = {"Mode", 0, 1, 0, "", PARAM_ENUM, smode_names, 1, 0, PARAM_TEXT_FIXED},
-    [MP_SM_PLAY]   = {"Play", 0, 1, 0, "", PARAM_ENUM, splay_names, 1, 0, PARAM_TEXT_FIXED},   // Song: the backtrack (ADR-067)
 };
 
 // FX modules (ADR-040 / 041): the ranges of the former FX rack, in the rack's units (0..1 for %, Hz, ms, dB).
 static const char *const tr_shapes[]  = {"Sine", "Tri", "Square"};
 static const char *const tr_modes[]   = {"Trem", "Pan"};
 static const char *const rg_modes[]   = {"Ring", "Up", "Down"};
-static const char *const off_on[]     = {"Off", "On"};
 static const char *const ch_modes[]   = {"Off", "I", "II", "I+II"};
 static const char *const sp_modes[]   = {"Thru", "Freeze", "Gate", "Robot", "Whisp", "Pitch"};
 static const char *const cb_names[]   = {"1x12", "4x12", "Bright", "Dark", "Acoust", "Violin", "Drum", "Phone"};
@@ -160,6 +194,7 @@ static const mp_t tr_mp[] = {
     [MP_TR_DEPTH] = {"Dpth", 0, 1, 0.6f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_TR_SHAPE] = {"Shp", 0, 2, 0, "", PARAM_ENUM, tr_shapes, 1, 0, PARAM_TEXT_FIXED},
     [MP_TR_MODE]  = {"Mode", 0, 1, 0, "", PARAM_ENUM, tr_modes, 1, 0, PARAM_TEXT_FIXED},
+    [MP_TR_SYNC]  = SYNC_MP,
 };
 static const mp_t eq_mp[] = {
     [MP_EQ_LOW]  = {"Low", -15, 15, 0, "dB", PARAM_LIN, NULL, 1, 0, PARAM_TEXT_FIXED},
@@ -177,12 +212,14 @@ static const mp_t ph_mp[] = {
     [MP_PH_DEPTH] = {"Dpth", 0, 1, 0.6f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_PH_FB]    = {"Fb", -95, 95, 40, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
     [MP_PH_MIX]   = {"Mix", 0, 1, 0.5f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_PH_SYNC]  = SYNC_MP,
 };
 static const mp_t fg_mp[] = {
     [MP_PH_RATE]  = {"Rate", 0.05f, 20, 0.3f, "Hz", PARAM_LOG, NULL, 1.2f, 2, PARAM_TEXT_FIXED},
     [MP_PH_DEPTH] = {"Dpth", 0, 1, 0.6f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_PH_FB]    = {"Fb", -95, 95, 40, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},
     [MP_PH_MIX]   = {"Mix", 0, 1, 0.6f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_PH_SYNC]  = SYNC_MP,
 };
 static const mp_t cp_mp[] = {
     [MP_CP_THR]   = {"Thr", -60, 0, -18, "dB", PARAM_LIN, NULL, 2, 0, PARAM_TEXT_FIXED},
@@ -218,6 +255,7 @@ static const mp_t dl_mp[] = {
     [MP_DL_FB]   = {"Fb", 0, 0.95f, 0.4f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_DL_MIX]  = {"Mix", 0, 1, 0.3f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
     [MP_DL_PONG] = {"Pong", 0, 1, 0, "", PARAM_ENUM, off_on, 1, 0, PARAM_TEXT_FIXED},
+    [MP_DL_SYNC] = {"Sync", 0, DL_SYNCS, 0, "", PARAM_ENUM, dl_sync_names, 1, 0, PARAM_TEXT_FIXED},     // (the line is 1 s: from 1/2, and a length too long for it at a slow tempo is halved)
 };
 static const mp_t rv_mp[] = {
     [MP_RV_MIX]  = {"Mix", 0, 1, 0.3f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
@@ -230,6 +268,8 @@ static const mp_t rv_mp[] = {
 static const mp_t ch_mp[] = {
     [MP_CH_MODE] = {"Mode", 0, 3, 1, "", PARAM_ENUM, ch_modes, 1, 0, PARAM_TEXT_FIXED},
     [MP_CH_MIX]  = {"Mix", 0, 1, 0.75f, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_CH_RATE] = {"Rate", 0.1f, 10, 1, "", PARAM_LOG, NULL, 1.12f, 2, PARAM_TEXT_FIXED},          // x the mode's speed (shown in Hz too: rack_mparam_format)
+    [MP_CH_DEPTH] = {"Dpth", 0, 165, 100, "%", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},            // of the mode's depth
 };
 static const mp_t sp_mp[] = {
     [MP_SP_MODE]  = {"Mode", 0, 5, 0, "", PARAM_ENUM, sp_modes, 1, 0, PARAM_TEXT_FIXED},
@@ -294,6 +334,7 @@ static const mp_t rn_mp[] = {
     [MP_RN_SLEW]  = {"Slew", 0, 1000, 0, "ms", PARAM_LIN, NULL, 5, 0, PARAM_TEXT_FIXED},           // 0: off
     [MP_RN_POL]   = {"Pol", 0, 1, 0, "", PARAM_ENUM, rn_pols, 1, 0, PARAM_TEXT_FIXED},
     [MP_RN_DEPTH] = {"Dpth", 0, 2, 1, "", PARAM_LIN, NULL, 0.05f, 2, PARAM_TEXT_FIXED},
+    [MP_RN_SYNC]  = SYNC_MP,
 };
 static const mp_t sl_mp[] = {
     [MP_SL_RISE]  = {"Rise", 0.1f, 10000, 50, "ms", PARAM_LOG, NULL, 1.2f, 1, PARAM_TEXT_FIXED},
@@ -348,10 +389,10 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_OSC]    = {"OC", "Oscillator", true,  false, 5, {"Pit", "Lvl", "PW", "Mrph", "Fine"},   {"Pitch", "Level", "Pulse width", "Morph", "Fine tune"}, osc_mp, (int)(sizeof osc_mp / sizeof osc_mp[0])},
     [MOD_FILTER] = {"FL", "Filter",     true,  false, 2, {"Cut", "Res"},         {"Cutoff", "Resonance"}, flt_mp, NMP(flt_mp)},
     [MOD_SAT]    = {"SA", "Saturation", true,  false, 2, {"Drv", "Mix"},         {"Drive", "Mix"}, sat_mp, NMP(sat_mp)},
-    [MOD_LFO]    = {"LF", "LFO",        false, true,  2, {"Rate", "Dpth"},       {"Rate", "Depth"}, lfo_mp, 3},
+    [MOD_LFO]    = {"LF", "LFO",        false, true,  2, {"Rate", "Dpth"},       {"Rate", "Depth"}, lfo_mp, NMP(lfo_mp)},
     [MOD_MSEQ]   = {"MS", "Motion Seq", false, true,  1, {"Dpth"},              {"Depth"}, NULL, 0},
     [MOD_ENV]    = {"EN", "Envelope",   false, true,  1, {"Dpth"},              {"Depth"}, env_mp, 10},
-    [MOD_SAMPLER]= {"SM", "Sampler",    true,  false, 1, {"Pit"},               {"Pitch"}, sm_mp, 11},
+    [MOD_SAMPLER]= {"SM", "Sampler",    true,  false, 1, {"Pit"},               {"Pitch"}, sm_mp, 10},
     [MOD_COMB]   = {"RS", "Resonator",  true,  false, 1, {"Mix"},               {"Mix"}, rs_mp, 5},
     [MOD_EG]     = {"EG", "Multi Env",  false, true,  1, {"Dpth"},              {"Depth"}, eg_mp, 17},
     // ADR-040 / 041. Codes differ from the old FX rack's where those mean another rack module (FL, RS, EN): FG, RG, ES.
@@ -363,7 +404,7 @@ static const type_info_t info[MOD_TYPE_COUNT] = {
     [MOD_COMP]     = {"CP", "Compressor",  true, false, 1, {"Thr"},         {"Threshold"}, cp_mp, NMP(cp_mp)},
     [MOD_DELAY]    = {"DL", "Delay",       true, false, 1, {"Mix"},         {"Mix"}, dl_mp, NMP(dl_mp)},
     [MOD_REVERB]   = {"RV", "Reverb",      true, false, 1, {"Mix"},         {"Mix"}, rv_mp, NMP(rv_mp)},
-    [MOD_CHORUS]   = {"CH", "Chorus",      true, false, 1, {"Mix"},         {"Mix"}, ch_mp, NMP(ch_mp)},
+    [MOD_CHORUS]   = {"CH", "Chorus",      true, false, 3, {"Mix", "Rate", "Dpth"}, {"Mix", "Rate", "Depth"}, ch_mp, NMP(ch_mp)},
     [MOD_SPECTRAL] = {"SP", "Spectral",    true, false, 1, {"Mix"},         {"Mix"}, sp_mp, NMP(sp_mp)},
     [MOD_CAB]      = {"CB", "Cab / Body",  true, false, 1, {"Mix"},         {"Mix"}, cb_mp, NMP(cb_mp)},
     [MOD_ENSEMBLE] = {"ES", "Ensemble",    true, false, 1, {"Mix"},         {"Mix"}, es_mp, NMP(es_mp)},
@@ -691,7 +732,6 @@ const char *rack_audio_input_name(module_type_t t, int port, char *buf, int n) {
     return buf;
 }
 
-bool rack_slot_is_track(const rack_slot_t *s) { return s->type == MOD_SAMPLER && s->v[MP_SM_PLAY] > 0.5f; }
 
 // Where each module runs (ADR-054). An audio module (not the follower) runs once when its type always does, when its Para is on, or
 // when audio comes into it from one that runs once or from the voice (FM, Strings, Input: their voices summed); a per-voice-only
@@ -701,7 +741,6 @@ static bool scope_of(const rack_t *r, int i, uint8_t *memo) {
     if (memo[i]) return memo[i] == 2;
     const rack_slot_t *s = &r->slot[i];
     const module_type_t t = (module_type_t)s->type;
-    if (rack_slot_is_track(s)) { memo[i] = 2; return true; }                 // the backtrack: one player, on the clock
     if (rack_type_voice_only(t)) { memo[i] = 1; return false; }
     if (rack_type_shared_only(t) || (s->para && rack_is_processor(t))) { memo[i] = 2; return true; }
     memo[i] = 3;
@@ -1224,6 +1263,7 @@ const depth_unit_t *rack_depth_unit(module_type_t t, int param) {
         case MOD_MIXER:   return param < MX_INPUTS ? &du_pct : NULL;  // an input's level: % of 0 .. 1
         case MOD_LIMIT:   return param == 0 ? &du_db : NULL;           // Drv: dB
         case MOD_TRANSIENT: return param < 2 ? &du_pct : NULL;        // Atk / Sus: % (full cable = 100 %)
+        case MOD_CHORUS:  return param == 1 ? &du_drive : param == 2 ? &du_pct : NULL;   // Rate: octaves (a full cable 4), Dpth: % of the mode's
         default:          return NULL;
     }
 }
@@ -1518,6 +1558,7 @@ bool rack_ms_target_ok(module_type_t t, int param) {
         case MOD_MIXER:  return param < MX_INPUTS;
         case MOD_LIMIT:  return param == 0;
         case MOD_TRANSIENT: return param < 2;
+        case MOD_CHORUS: return param < 3;
         default:         return param == rack_mix_param(t);
     }
 }
@@ -1577,7 +1618,56 @@ const char *rack_slot_mparam_label(const rack_slot_t *s, int i) {
     return rack_mparam_label((module_type_t)s->type, i);
 }
 
+/* Sync: a Rate (or the delay's Time) in note lengths. The value keeps its Hz / ms; while Sync is on, what moves or shows it works on the length. */
+
+int rack_sync_index(module_type_t t, int i) {
+    switch (t) {
+        case MOD_LFO:    return i == MP_LF_RATE ? MP_LF_SYNC : -1;
+        case MOD_RANDOM: return i == MP_RN_RATE ? MP_RN_SYNC : -1;
+        case MOD_TREM:   return i == MP_TR_RATE ? MP_TR_SYNC : -1;
+        case MOD_PHASER: case MOD_FLANGER: return i == MP_PH_RATE ? MP_PH_SYNC : -1;
+        case MOD_DELAY:  return i == MP_DL_TIME ? MP_DL_SYNC : -1;
+        default:         return -1;
+    }
+}
+
+// The Sync value that rules value i now (-1: none, or it is Off).
+static int synced(const rack_slot_t *s, int i) {
+    const int k = rack_sync_index((module_type_t)s->type, i);
+    return k >= 0 && s->v[k] >= 0.5f ? k : -1;
+}
+static int sync_max(const rack_slot_t *s) { return s->type == MOD_DELAY ? DL_SYNCS : SYNCS; }
+static bool sync_up_is_longer(const rack_slot_t *s) { return s->type == MOD_DELAY; }      // (a Time turned up is longer, a Rate turned up faster)
+static bool sync_put(rack_slot_t *s, int k, int v) {
+    const int most = sync_max(s);
+    v = v < 1 ? 1 : v > most ? most : v;                                // (never to Off: that is the Sync value's own)
+    if (v == (int)s->v[k]) return false;
+    s->v[k] = (float)v;
+    return true;
+}
+
+int rack_sync_len(const rack_slot_t *s) {
+    for (int i = 0; i < info[s->type].nmp; i++) {
+        const int k = synced(s, i);
+        if (k >= 0) return (int)s->v[k] + (s->type == MOD_DELAY ? SYNCS - DL_SYNCS : 0);
+    }
+    return 0;
+}
+
+float rack_sync_beats(const rack_slot_t *s) {
+    static const uint16_t u[SYNCS + 1] = {0, 1536, 768, 384, 192, 144, 96, 72, 64, 48, 36, 32, 24, 18, 16, 12, 8, 6, 4};      // (tempo_sync.h's, 1/48 beat)
+    const int n = rack_sync_len(s);
+    return n > SYNCS ? 0.0f : (float)u[n] / 48.0f;
+}
+
+float rack_chorus_hz(const rack_slot_t *s) {
+    static const float hz[4] = {0, 0.513f, 0.863f, 9.75f};             // (the engine's: fx_modules.cpp Chorus)
+    return hz[(int)s->v[MP_CH_MODE] & 3] * s->v[MP_CH_RATE];
+}
+
 bool rack_mparam_adjust(rack_slot_t *s, int i, int dir) {
+    const int sy = synced(s, i);
+    if (sy >= 0) return sync_put(s, sy, (int)s->v[sy] + (sync_up_is_longer(s) ? -dir : dir));
     const float nv = pdesc_step(&info[s->type].mp[i], s->v[i], dir, g_fine_step);    // (an enumeration keeps its steps)
     if (nv == s->v[i]) return false;
     s->v[i] = nv;
@@ -1589,6 +1679,11 @@ const param_desc_t *rack_mparam_desc(module_type_t t, int i) { return t < MOD_TY
 bool rack_mparam_is_continuous(module_type_t t, int i) { return i >= 0 && i < info[t].nmp && pdesc_is_continuous(&info[t].mp[i]); }
 
 float rack_mparam_norm(const rack_slot_t *s, int i) {
+    const int sy = synced(s, i);
+    if (sy >= 0) {
+        const float n = (s->v[sy] - 1.0f) / (float)(sync_max(s) - 1);
+        return sync_up_is_longer(s) ? 1.0f - n : n;
+    }
     const mp_t *d = &info[s->type].mp[i];
     return pdesc_is_continuous(d) ? pdesc_to_norm(d, s->v[i]) : 0.0f;
 }
@@ -1598,8 +1693,10 @@ static bool keeps_value(const rack_slot_t *s, int i) { return (s->type == MOD_SA
 
 bool rack_mparam_reset(rack_slot_t *s, int i) {
     if (s->type >= MOD_TYPE_COUNT || i < 0 || i >= info[s->type].nmp || keeps_value(s, i)) return false;
+    const int sy = synced(s, i);                               // (a synced Rate back to its value as new: free, too)
+    if (sy >= 0) s->v[sy] = 0;
     const float d = info[s->type].mp[i].def;
-    if (s->v[i] == d) return false;
+    if (s->v[i] == d) return sy >= 0;
     s->v[i] = d;
     return true;
 }
@@ -1614,6 +1711,11 @@ bool rack_slot_reset(rack_t *r, int slot) {
 bool rack_mparam_set_norm(rack_slot_t *s, int i, float n) {
     const mp_t *d = &info[s->type].mp[i];
     if (!pdesc_is_continuous(d)) return false;
+    const int sy = synced(s, i);
+    if (sy >= 0) {
+        n = n < 0 ? 0 : n > 1 ? 1 : n;
+        return sync_put(s, sy, 1 + (int)((sync_up_is_longer(s) ? 1.0f - n : n) * (float)(sync_max(s) - 1) + 0.5f));
+    }
     const float nv = pdesc_from_norm(d, n);                    // to the precision shown: semitones, cents, counts stay whole
     if (nv == s->v[i]) return false;
     s->v[i] = nv;
@@ -1624,5 +1726,13 @@ void rack_mparam_format(const rack_slot_t *s, int i, char *out, int n) {
     const mp_t *d = &info[s->type].mp[i];
     const float v = s->v[i];
     if (d->curve != PARAM_ENUM && s->type == MOD_SAMPLER && i == MP_SM_SLICE && v < 0.5f) { snprintf(out, n, "All"); return; }
+    const int sy = synced(s, i);
+    if (sy >= 0) { pdesc_format(&info[s->type].mp[sy], s->v[sy], out, (size_t)n); return; }
+    if (s->type == MOD_CHORUS && i == MP_CH_RATE) {             // "x1.0 0.51Hz"
+        const float hz = rack_chorus_hz(s);
+        if (hz > 0) snprintf(out, n, "x%.*f %.*fHz", v < 1 ? 2 : 1, v, hz < 10 ? 2 : 1, hz);
+        else snprintf(out, n, "x%.*f", v < 1 ? 2 : 1, v);
+        return;
+    }
     pdesc_format(d, v, out, (size_t)n);
 }

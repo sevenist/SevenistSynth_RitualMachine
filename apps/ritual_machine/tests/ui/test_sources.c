@@ -35,7 +35,7 @@ TEST(note_follower_and_random_are_modulators_with_codes_and_pages) {
         CHECK(synth_ui_open_node(&ui_app.ui, r, m, 0));
         page_t pg;
         ui_node_page_now(&pg);
-        CHECK_EQ(pg.count, k == 0 ? 3 : 5);                                        // NF: Ctr Span Dpth; RN: Mode Rate Slew Pol Dpth
+        CHECK_EQ(pg.count, k == 0 ? 3 : 6);                                        // NF: Ctr Span Dpth; RN: Mode Rate Sync Slew Pol Dpth
         CHECK_EQ(pg.params[pg.count - 1], rack_depth_index(t));
         CHECK(synth_ui_open_node(&ui_app.ui, r, m, 1));                            // the DEST page
         ui_node_page_now(&pg);

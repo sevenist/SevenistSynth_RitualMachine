@@ -366,7 +366,7 @@ module to make a sound paraphonic (all voices share the module that follows). Th
   <li><b>Filters and shaping:</b> 9 filter types, 9 saturation modes (with bit crush and sample-rate reduction), a comb resonator.</li>
   <li><b>Modulation:</b> LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity, the key's pitch, random values, an envelope follower on any audio.</li>
   <li><b>Effects:</b> delay, plate and Hadamard reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, spectral (freeze, gate, pitch, robot, whisper), cabinet, glitch, gain, a four-input mixer, a limiter, a transient shaper.</li>
-  <li><b>Sampler:</b> plays a file from the card, with loop points and slices. Its third page has <span class="scrn">Play: Song</span> (the backtrack, <a href="#c17">chapter 17</a>) and <span class="scrn">Edit</span> (<a href="#c19">chapter 19</a>).</li>
+  <li><b>Sampler:</b> plays a file from the card, with loop points and slices. Its third page has <span class="scrn">Edit</span> (<a href="#c19">chapter 19</a>).</li>
 </ul>
 
 <h2 class="chapter" id="c9"><span class="n">9</span>FM</h2>
@@ -601,9 +601,10 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
   <li><b>Steps</b> values for the selected step: <span class="scrn">Lvl</span>, <span class="scrn">Prob</span>, <span class="scrn">Rtch</span> (ratchets), <span class="scrn">Len</span>, <span class="scrn">Pit</span> (pitch, −48 to +48 semitones over the pad's tune), <span class="scrn">Pat</span> (which of the 16 patterns).</li>
 </ul>
 <h3>Tools and undo</h3>
-<div class="shots"><figure><img class="scr" src="img/pads_tools.png" width="256" height="320" alt="Pattern tools"><figcaption>Tools: Copy, Paste, Clear, Shift earlier or later, Double, Undo.</figcaption></figure></div>
+<div class="shots"><figure><img class="scr" src="img/pads_tools.png" width="256" height="320" alt="Pattern tools"><figcaption>Tools: Copy, Paste, Clear, Shift earlier or later, Lane, Double, Undo.</figcaption></figure></div>
 <ul>
   <li><b>Hold Back and press a pad:</b> that pad's track tools. Back alone still does what it did, now as you let go of it.</li>
+  <li><b>Lane − / Lane + (polymeter):</b> in a pad's track tools, the pad's own length in steps. A pad on a lane of 5 steps plays its first five steps round and round, whatever the pattern's length, so it drifts against the other pads (a hat on 5 over a kick on 16). Past the lane the grid shows dots; <span class="scrn">Lane +</span> up to the pattern's length is the pattern's own again. Each pattern keeps its own lanes.</li>
   <li><b>While recording, hold Back and a pad:</b> removes that pad's hits as the playhead passes them.</li>
   <li><b>The whole pattern:</b> PPAT › <span class="scrn">Tools</span>: the same, plus <span class="scrn">Double</span> (twice as long, the hits again).</li>
   <li><b>Undo</b> holds 8 changes (a recording take, a tool, a step's edit) until the machine is off. There is no Redo.</li>
@@ -640,8 +641,7 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
 <p>When the synth has to play over a long arrangement, the pads are heard as a <b>recording</b> of the song, a <b>backtrack</b>, which costs the processor far less.</p>
 <ol>
   <li>In PADS, <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Capture song</span>. The chain plays once from its first entry and is recorded. It takes as long as the song (5 minutes at most); stopped early, nothing is kept.</li>
-  <li>In SYNTH, <b>Play</b> starts the backtrack on bar 1 together with the sequencer, and it loops. <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Backtrack: On/Off</span> switches it. A recording of the synth leaves it out.</li>
-  <li>To put it <i>inside</i> the rack, add a Sampler with <span class="scrn">Play: Song</span> (its third page): it plays the backtrack where it sits, at its <span class="scrn">Lvl</span>, through what you cable after it. A sound without one sends it straight to OUT.</li>
+  <li>In SYNTH, <b>Play</b> starts the backtrack on bar 1 together with the sequencer, and it loops. <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Backtrack: On/Off</span> switches it. You hear it while you record the synth; the recording leaves it out.</li>
 </ol>
 <div class="warn">The backtrack is silent at any tempo other than the one it was captured at (the screen says so). Capture again after changing the tempo.</div>
 <div class="beta">Songs, the song list and the backtrack work in the tests and on the board with silent patterns; they have not been heard on the board yet, so the loop's seam is unjudged.</div>
@@ -866,7 +866,7 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <tr><td>Delay</td><td>DL</td><td>effect</td><td>Mix</td></tr>
 <tr><td>Reverb (plate)</td><td>RV</td><td>effect</td><td>Mix</td></tr>
 <tr><td>Hadamard (8-line reverb)</td><td>HD</td><td>effect</td><td>Mix</td></tr>
-<tr><td>Chorus</td><td>CH</td><td>effect</td><td>Mix</td></tr>
+<tr><td>Chorus</td><td>CH</td><td>effect</td><td>Mix, Rate, Depth</td></tr>
 <tr><td>Ensemble</td><td>ES</td><td>effect</td><td>Mix</td></tr>
 <tr><td>Phaser</td><td>PH</td><td>effect</td><td>Mix</td></tr>
 <tr><td>Flanger</td><td>FG</td><td>effect</td><td>Mix</td></tr>
@@ -883,6 +883,9 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <tr><td>Looper (records the sound on the clock and plays it back: Mode Clear / Rec / Play / Dub; Rec starts again when the mode moves away and back)</td><td>LP</td><td>effect</td><td>none</td></tr>
 </tbody></table></div>
 <p>Shared effects (always once on the sum): Delay, Reverb, Chorus, Spectral, Cab, Ensemble, Hadamard, Glitch. The others can run per voice or on the sum.</p>
+<p><b>Sync</b> (LFO, Random, Tremolo, Phaser, Flanger, Delay): Off, or a note length at the tempo, from 8 bars to 1/32T (the Delay from 1/2; D is dotted, T a triplet). While it is on, Rate (the Delay's Time) steps through the note lengths; its Hz or ms come back with Off. A delay too long for its one second at a slow tempo is halved until it fits.</p>
+<p><b>Chorus:</b> Rate is a factor of the mode's own speed (the Hz are shown beside it), Dpth a percentage of its depth.</p>
+<p><b>Saturation:</b> Auto keeps the level as Drv goes up; Out is a trim after it. Both move by 1 dB, or 0.1 dB in fine steps. Curves: Tanh, Clip, Fold, Lofi (no curve, only Bits and Rate), Tube, Tape, Diode, Cheb, Rect, Soft, Fuzz (gated, lopsided), Tri (a triangle fold), Cross (a dead zone round zero), Wrap.</p>
 
 <h2 class="chapter" id="a-c"><span class="n">C</span>Limits</h2>
 <table>
@@ -932,7 +935,7 @@ system/
 
 <h2 class="chapter" id="a-f"><span class="n">F</span>Glossary</h2>
 <dl class="params" style="grid-template-columns: 9em 1fr">
-  <dt>Backtrack</dt><dd>A recording of one pass of the song, played by a Sampler under the synth, in time with the clock.</dd>
+  <dt>Backtrack</dt><dd>A recording of one pass of the song, played under the synth, in time with the clock.</dd>
   <dt>Capture</dt><dd>Audio recorded on the machine into a new sample. Resampling is a capture of the Pads output.</dd>
   <dt>Catch</dt><dd>A knob writes no value until it has reached it. <b>Direct</b> writes at once. <b>Away</b> / <b>Caught</b>: the two shades of a knob's LED.</dd>
   <dt>Chain</dt><dd>Patterns played one after the other.</dd>

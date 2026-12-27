@@ -203,7 +203,7 @@ void draw_comb(u8g2_t *g, gui_rect_t box, float fb_pct, float mix);
 void draw_input_meter(u8g2_t *g, gui_rect_t box);   // the Input type's level (audio_input_peak)
 void draw_eg_graph(u8g2_t *g, gui_rect_t box, const rack_slot_t *s, int sel);
 void draw_sample_graph(u8g2_t *g, gui_rect_t box, const audio_sample_info_t *in, int sel_slice, float start_ms, bool show_loop);
-void draw_chorus_graph(u8g2_t *g, gui_rect_t box, int mode, int mix);
+void draw_chorus_graph(u8g2_t *g, gui_rect_t box, int mode, int mix, float rate, float deep);
 void draw_delay_graph(u8g2_t *g, gui_rect_t box, int mix, int ms, int fb);
 void draw_reverb_graph(u8g2_t *g, gui_rect_t box, int mix, int decay, int size, int damp);
 void draw_comp_graph(u8g2_t *g, gui_rect_t box, int thr, int ratio, int gain);

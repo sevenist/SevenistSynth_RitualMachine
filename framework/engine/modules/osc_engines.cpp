@@ -468,7 +468,10 @@ private:
             w_ = d & (kKsLen - 1);
         } else if (engine_ == OSCX_STR) {
             ph_[0] = noise_.next_u32();                                          // random start phases: the pair never starts in phase
-            ph_[1] = noise_.next_u32();
+            const uint32_t apart = noise_.next_u32();
+            // (hardly detuned the pair stays as it starts, half a cycle apart it would cancel for the whole note: under Timbre 0.05 closer, at 0 together)
+            constexpr int32_t kNear = 1638;
+            ph_[1] = timbre >= kNear ? apart : ph_[0] + static_cast<uint32_t>(static_cast<int32_t>(apart) / kNear * static_cast<int32_t>(timbre));
         } else if (engine_ == OSCX_MODAL) {
             for (int k = 0; k < kModes; k++) { mx_[k] = 0; my_[k] = t_->amp[k] << 15; }          // start in sine phase, at full amplitude
         } else if (engine_ == OSCX_TONEW) {

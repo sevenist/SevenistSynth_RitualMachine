@@ -90,6 +90,9 @@ public:
     // push at a level, or the pad let go). pseq_hits sends hits first .. first + count - 1 of a pattern of `total` hits.
     bool pseq_setup(const SeqSetup &s, int node);
     bool pseq_hits(int first, int count, const PadHit *hits, int total, bool queue = false, uint64_t mutes = 0);
+    // [CONTROL] a lane length per pad (kPadSeqPads bytes; polymeter): pad p plays its steps 0 .. len - 1 round, whatever the pattern's length
+    // (0: the pattern's). Of the queued pattern with `queue`; it is taken with it.
+    bool pseq_lanes(const uint8_t *len, bool queue = false);
     // [CONTROL] the pads' sequencer plays to several modules instead of one Pads module: pad p of a hit goes to node nodes[p / 8] as its
     // lane p % 8 (Module::hit; kPadSeqGroups groups, a node < 0 drops its group). TechnoGen's tracks: a track is a group, its lanes are
     // its pads. The node of pseq_setup is then not used; nodes == nullptr goes back to it.

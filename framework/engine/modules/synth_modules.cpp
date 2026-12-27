@@ -1,3 +1,4 @@
+#include "engine/core/tempo_sync.h"
 #include "engine/modules/synth_modules.h"
 #include <cmath>
 #include <cstring>
@@ -190,7 +191,7 @@ private:
         }
         ph_ = ph;
     }
-    static SC_INLINE uint32_t width(q15 pw) { return static_cast<uint32_t>(pw < 1024 ? q15(1024) : pw) << 17; }    // the falling edge's phase
+    static SC_INLINE uint32_t width(q15 pw) { return static_cast<uint32_t>(clamp_i32(pw, 1024, 31744)) << 17; }    // the falling edge's phase (never a pulse without a width)
     int32_t wave_ = WAVE_SAW_, pitch_ = 60 * kSemi, pmod_ = 12 * kSemi, qual_ = 0;
     bool snap_ = false;                                  // the Pitch modulation snaps to whole semitones
     const q15 *mf_ = nullptr;                            // the Fine cable of this block
@@ -411,7 +412,7 @@ public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Lfo", S, 0, 1, LFO_N, false, {}, {"out"},
             {{"shape", LFOS_SINE, 0, 5}, {"rate", 2 * 12 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"level", kUnity, 0, kUnity},
-             {"unipolar", 0, 0, 1}, {"rate_mod", 2 * 12 * kSemi, 0, 8 * 12 * kSemi}}, Rate::Dynamic};
+             {"unipolar", 0, 0, 1}, {"rate_mod", 2 * 12 * kSemi, 0, 8 * 12 * kSemi}, {"sync", 0, 0, kSyncLens}}, Rate::Dynamic};
         return i;
     }
     bool init(Memory &) override { one_hz_ = hz_to_inc(1.0f); return true; }
@@ -423,16 +424,17 @@ public:
             case LFO_LEVEL: level_ = static_cast<q15>(v); break;
             case LFO_UNIPOLAR: uni_ = v != 0; break;
             case LFO_RATE_MOD: rmod_ = v; break;
+            case LFO_SYNC: units_ = sync_units(v); break;
         }
     }
     // ADR-050: its output is fast (what it modulates is read per sample) above 100 Hz, or when a fast source moves its rate
     bool fast_out() const override { return fast_; }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
-        const q15 *mr = p.mod[LFO_RATE];
+        const q15 *mr = units_ ? nullptr : p.mod[LFO_RATE];                // (synced: a note length, not moved)
         const bool per_sample = mr && !slow_mod(p, LFO_RATE);
         const int32_t r = mr && !per_sample ? rate_ + scaled(mr[ctx.frames - 1], rmod_) : rate_;    // (slow: one rate a block)
-        uint32_t inc = rate_inc(r);
-        fast_ = per_sample || r > kFastRate;
+        uint32_t inc = units_ ? sync_.block(ctx.transport, units_, ph_, S == Scope::Global) : rate_inc(r);
+        fast_ = !units_ && (per_sample || r > kFastRate);
         for (int i = 0; i < ctx.frames; i++) {
             if (per_sample) inc = rate_inc(rate_ + scaled(mr[i], rmod_));
             int32_t s;
@@ -459,10 +461,29 @@ private:
     q15 level_ = kUnity, held_ = 0;
     bool uni_ = false;
     uint32_t ph_ = 0, one_hz_ = 0;
+    int32_t units_ = 0;                     // the synced cycle, 1/48 beat (0: the rate)
+    SyncRate sync_;
     Noise noise_{0xBEEF1u};
 };
 
 /* ------------------------------------------------------------------ Filter */
+
+// A knob's value (Cutoff, Res, the Shaper's Drive and Out): a one-pole glide of about 20 ms at any block size, stepped once a block (a knob
+// turns in detents; at 6 ms the steps were audible), with 8 fraction bits so a slow approach does not stall. prev is where the last block
+// ended, cur where this one ends: the module draws its line between them.
+constexpr int kKnobGlideDiv = kControlRate / 50 > 1 ? kControlRate / 50 : 1;               // blocks in 20 ms: the time constant
+struct KnobGlide {
+    int32_t prev = 0, cur = 0, q8 = 0;
+    void snap(int32_t to) { prev = cur = to; q8 = to * 256; }
+    SC_INLINE void step(int32_t to) {
+        prev = cur;
+        if (cur == to) return;
+        q8 += (to * 256 - q8) / kKnobGlideDiv;
+        cur = q8 >> 8;
+        if (cur - to < 2 && to - cur < 2) { cur = to; q8 = to * 256; }
+    }
+    bool moving() const { return prev != cur; }
+};
 
 // One SVF section over the block in place (x: the block as floats), one copy per mode and for coefficients gliding or not: the state
 // and coefficients stay in registers, no mode test per sample. The same operations in the same order as one section of the per-sample
@@ -478,7 +499,7 @@ SC_HOT void svf_section(SvfCoefF c, const SvfCoefF d, SvfStateF &state, float *x
         else if (M == FLTM_HP) x[i] = hp;
         else if (M == FLTM_AP) x[i] -= 2.0f * c.k * bp;                 // lp - k bp + hp: one multiply-add over the SVF
         else x[i] = lp + hp;
-        if (G) { c.a1 += d.a1; c.a2 += d.a2; c.a3 += d.a3; }
+        if (G) { c.a1 += d.a1; c.a2 += d.a2; c.a3 += d.a3; if (M != FLTM_LP) c.k += d.k; }     // (the low-pass does not read k)
     }
     state = st;
 }
@@ -583,6 +604,7 @@ public:
         for (auto &s : lad_) s = 0.0f;
         lp6_ = ch_lp_ = ch_bp_ = 0.0f;
         cut_s_ = cutoff_; cut_q_ = cutoff_ << 8;
+        res_g_.snap(res_); update_k();
         last_ok_ = false;
         in_ = in_to_;
     }
@@ -592,7 +614,7 @@ public:
             case FLT_MODE: mode_ = v; update_in(); break;
             case FLT_SECTIONS: n_ = clamp_i32(v, 1, 4); update_k(); break;
             case FLT_CUTOFF: cutoff_ = v; break;
-            case FLT_RES: res_ = v; update_k(); break;
+            case FLT_RES: res_ = v; break;                             // (process glides to it)
             case FLT_CUT_MOD: cmod_ = v; break;
             case FLT_ALGO: algo_ = clamp_i32(v, FLTA_SVF, FLTA_CHAM); update_in(); break;
             case FLT_FM_Q: fmq_ = clamp_i32(v, FLTQ_EXACT, FLTQ_EVERY4); break;
@@ -601,14 +623,19 @@ public:
     }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const q15 *mc = p.mod[FLT_CUTOFF];
-        // Knob moves: a one-pole glide of about 20 ms at any block size (a knob turns in detents; at 6 ms the steps were audible), with 8 fraction
-        // bits so a slow approach does not stall. The coefficients follow it across the block (prev -> cut_s_), not in one step per block.
+        // Knob moves: a glide of about 20 ms (KnobGlide says why). The coefficients follow it across the block (prev -> cut_s_), not in one step per block.
         const int32_t prev = cut_s_;
-        cut_q_ += ((cutoff_ << 8) - cut_q_) / kCutGlideDiv;
+        cut_q_ += ((cutoff_ << 8) - cut_q_) / kKnobGlideDiv;
         cut_s_ = cut_q_ >> 8;
         if (cut_s_ - cutoff_ < 2 && cutoff_ - cut_s_ < 2) { cut_s_ = cutoff_; cut_q_ = cutoff_ << 8; }
+        // The resonance the same way: 1/Q at the block's two ends (kp, kf_), and FLTC_ROOM's input level with it
+        float kp[4];
+        for (int s = 0; s < 4; s++) kp[s] = kf_[s];
+        res_g_.step(res_);
+        const bool res_moves = res_g_.moving();
+        if (res_moves) update_k();
         if (algo_ != FLTA_SVF) {
-            if (clip_ == FLTC_HARD && in_ == in_to_) process_lite<false>(ctx, p, prev); else process_lite<true>(ctx, p, prev);
+            if (clip_ == FLTC_HARD && in_ == in_to_ && !res_moves) process_lite<false>(ctx, p, prev); else process_lite<true>(ctx, p, prev);
             return;
         }
         SvfCoefF c[4], dc[4];
@@ -618,9 +645,9 @@ public:
         // interpolated linearly in between, which moves smoothly (no stepping). Anything that is not close to a straight line over the block
         // (audio-rate FM of the cutoff, sample & hold) is detected and keeps the exact per-sample computation.
         bool glide = false;
-        const bool moving = mc || prev != cut_s_;
+        const bool moving = mc || prev != cut_s_ || res_moves;
         if (!moving) {
-            coefs(c, pitch_to_inc(cut_s_, a4_));
+            coefs(c, pitch_to_inc(cut_s_, a4_), kf_);
         } else {
 #if !ENGINE_FILTER_EXACT
             const int32_t p0 = prev + (mc ? scaled(mc[0], cmod_) : 0), pe = cut_s_ + (mc ? scaled(mc[frames - 1], cmod_) : 0);
@@ -634,13 +661,14 @@ public:
             }
             if (glide) {
                 SvfCoefF c1[4];
-                coefs(c, pitch_to_inc(p0, a4_));
-                coefs(c1, pitch_to_inc(pe, a4_));
+                coefs(c, pitch_to_inc(p0, a4_), kp);
+                coefs(c1, pitch_to_inc(pe, a4_), kf_);
                 const float step = 1.0f / static_cast<float>(frames - 1);
                 for (int s = 0; s < n_; s++) {
                     dc[s].a1 = (c1[s].a1 - c[s].a1) * step;
                     dc[s].a2 = (c1[s].a2 - c[s].a2) * step;
                     dc[s].a3 = (c1[s].a3 - c[s].a3) * step;
+                    dc[s].k = (c1[s].k - c[s].k) * step;               // (0 when only the cutoff moves)
                 }
             }
 #endif
@@ -666,7 +694,7 @@ public:
         else if (mc) { last_ok_ = false; coefs_per_sample(mc, frames, a, c); }
         else {                                                          // (no modulation, a knob's move without the glide: one set)
             last_ok_ = false;
-            coefs(c, pitch_to_inc(cut_s_, a4_));
+            coefs(c, pitch_to_inc(cut_s_, a4_), kf_);
             for (int i = 0; i < frames; i++) for (int s = 0; s < n_; s++) { a[s][0][i] = c[s].a1; a[s][1][i] = c[s].a2; a[s][2][i] = c[s].a3; }
         }
         load(p.in[0], x, frames);
@@ -688,7 +716,7 @@ private:
         float g = 1.0f;
         const bool svf = algo_ == FLTA_SVF;
         if (clip_ == FLTC_ROOM && ((svf && (mode_ == FLTM_LP || mode_ == FLTM_HP)) || algo_ == FLTA_CHAM)) {
-            const float q = (svf ? 1.0f / kf_[n_ - 1] : 0.5f + 9.5f * static_cast<float>(res_) * (1.0f / 32768.0f)) - 0.7f;
+            const float q = (svf ? 1.0f / kf_[n_ - 1] : 0.5f + 9.5f * static_cast<float>(res_g_.cur) * (1.0f / 32768.0f)) - 0.7f;
             const bool one = !svf || n_ == 1;
             if (q > 0.0f) g = 1.0f / (1.0f + (one ? 2.1f : 1.0f) * q / (q + (one ? 1.6f : 1.8f)));
         }
@@ -709,15 +737,17 @@ private:
         const float g = 1.0f - std::exp(-6.2831853f * x);                       // one-pole: exact pole at the cutoff
         return algo == FLTA_LADDER && g > 0.95f ? 0.95f : g;
     }
-    // Buf: the input's level and the knee outside the loop, through a buffer (Hard: neither, one loop).
+    // Buf: the input's level and the knee outside the loop, through a buffer, and a resonance that moves, along a line over the block
+    // (Hard and a steady resonance: none of it, one loop).
     template <bool Buf>
     SC_HOT void process_lite(const ProcessCtx &ctx, const Ports &p, int32_t prev) {
         const q15 *mc = p.mod[FLT_CUTOFF];
         const int frames = ctx.frames;
         const int32_t p0 = prev + (mc ? scaled(mc[0], cmod_) : 0), pe = cut_s_ + (mc ? scaled(mc[frames - 1], cmod_) : 0);
-        const float r = static_cast<float>(res_) * (1.0f / 32768.0f);
-        float c = lite_coef(algo_, pitch_to_inc(p0, a4_), r);
-        const float dc = frames > 1 && p0 != pe ? (lite_coef(algo_, pitch_to_inc(pe, a4_), r) - c) / static_cast<float>(frames - 1) : 0.0f;
+        const float r0 = static_cast<float>(res_g_.prev) * (1.0f / 32768.0f), r = static_cast<float>(res_g_.cur) * (1.0f / 32768.0f);
+        const float per = frames > 1 ? 1.0f / static_cast<float>(frames - 1) : 0.0f;
+        float c = lite_coef(algo_, pitch_to_inc(p0, a4_), r0);
+        const float dc = frames > 1 && (p0 != pe || r0 != r) ? (lite_coef(algo_, pitch_to_inc(pe, a4_), r) - c) / static_cast<float>(frames - 1) : 0.0f;
         const q15 *in = p.in[0];
         q15 *out = p.out[0];
         float x[kBlock];
@@ -734,7 +764,9 @@ private:
             // So the resonance gives way there, to 90 % of the limit (the larger of the block's two coefficients).
             const float cm = c > c + dc * static_cast<float>(frames - 1) ? c : c + dc * static_cast<float>(frames - 1);
             const float ratio = (2.0f - cm) / cm, k_lim = 0.9f * ratio * ratio * ratio * ratio;
-            const float k = 3.9f * r < k_lim ? 3.9f * r : k_lim, comp = 1.0f + 0.5f * k;
+            const float k1 = 3.9f * r < k_lim ? 3.9f * r : k_lim;
+            float k = 3.9f * r0 < k_lim ? 3.9f * r0 : k_lim, comp = 1.0f + 0.5f * k;
+            const float dk = (k1 - k) * per, dcomp = 0.5f * dk;
             float s0 = lad_[0], s1 = lad_[1], s2 = lad_[2], s3 = lad_[3];
             for (int i = 0; i < frames; i++) {
                 float u = get(i) - k * s3;
@@ -743,10 +775,12 @@ private:
                 s0 += c * (u - s0); s1 += c * (s0 - s1); s2 += c * (s1 - s2); s3 += c * (s2 - s3);
                 put(i, s3 * comp);
                 c += dc;
+                if (Buf) { k += dk; comp += dcomp; }
             }
             lad_[0] = s0; lad_[1] = s1; lad_[2] = s2; lad_[3] = s3;
         } else {
-            const float q = 1.0f / (0.5f + 9.5f * r);                             // res 0..1 = Q 0.5..10, like the rack's Res
+            float q = 1.0f / (0.5f + 9.5f * r0);                                  // res 0..1 = Q 0.5..10, like the rack's Res
+            const float dq = r0 != r ? (1.0f / (0.5f + 9.5f * r) - q) * per : 0.0f;
             float lp = ch_lp_, bp = ch_bp_;
             for (int i = 0; i < frames; i++) {
                 lp += c * bp;
@@ -756,6 +790,7 @@ private:
                 bp = bp > 2.0f ? 2.0f : (bp < -2.0f ? -2.0f : bp);
                 put(i, lp);
                 c += dc;
+                if (Buf) q += dq;
             }
             ch_lp_ = lp; ch_bp_ = bp;
         }
@@ -765,11 +800,11 @@ private:
     // which the ESP32-S3's FPU does in about 25 cycles against 200 for the saturating fixed-point version.
     // (the body, inlined into the two below; left out of line it ran from flash, twice a block and every sample under fast modulation,
     // 2026-11-20)
-    SC_INLINE void coefs_body(SvfCoefF *c, uint32_t inc) const {
+    SC_INLINE void coefs_body(SvfCoefF *c, uint32_t inc, const float *k) const {
         const float g = static_cast<float>(static_cast<int32_t>(svf_g(inc))) * (1.0f / 268435456.0f);     // (signed convert: tan stays below 2^31)
-        svf_coef_batch(g, kf_, n_, c);
+        svf_coef_batch(g, k, n_, c);
     }
-    SC_HOT void coefs(SvfCoefF *c, uint32_t inc) const { coefs_body(c, inc); }
+    SC_HOT void coefs(SvfCoefF *c, uint32_t inc, const float *k) const { coefs_body(c, inc, k); }
     // `groups` times four sets, four per divide (svf_fm_sets4), into dst[s][0..2][0 ..]; c[s].k with them (what the sections read of c)
     template <int W>
     SC_INLINE void coefs4(const q15 *mc, int i0, int step, int groups, float (*dst)[3][W], SvfCoefF *c) const {
@@ -795,7 +830,7 @@ private:
     SC_HOT __attribute__((noinline)) void coefs_every(const q15 *mc, int frames, float (*a)[3][kBlock], SvfCoefF *c) {
         const int n = n_, groups = frames / STEP;
         if (!last_ok_) {
-            coefs_body(c, pitch_to_inc(cut_s_ + scaled(mc[0], cmod_), a4_));
+            coefs_body(c, pitch_to_inc(cut_s_ + scaled(mc[0], cmod_), a4_), kf_);
             for (int s = 0; s < n; s++) { last_[s][0] = c[s].a1; last_[s][1] = c[s].a2; last_[s][2] = c[s].a3; }
             last_ok_ = true;
         }
@@ -803,7 +838,7 @@ private:
         int k = groups / 4 * 4;
         if (k > 0) coefs4(mc, STEP - 1, STEP, groups / 4, pt, c);      // four sets per divide
         for (; k < groups; k++) {                                       // (fewer than four left: a block of 8 at every 4th)
-            coefs_body(c, pitch_to_inc(cut_s_ + scaled(mc[k * STEP + STEP - 1], cmod_), a4_));
+            coefs_body(c, pitch_to_inc(cut_s_ + scaled(mc[k * STEP + STEP - 1], cmod_), a4_), kf_);
             for (int s = 0; s < n; s++) { pt[s][0][k] = c[s].a1; pt[s][1][k] = c[s].a2; pt[s][2][k] = c[s].a3; }
         }
         for (int s = 0; s < n; s++)
@@ -824,13 +859,13 @@ private:
         static const float q[4][4] = {{0.70711f}, {0.54120f, 1.30656f}, {0.51764f, 0.70711f, 1.93185f}, {0.50979f, 0.60134f, 0.89998f, 2.56292f}};
         for (int s = 0; s < n_; s++) {
             float qs = q[n_ - 1][s];
-            if (s == n_ - 1) qs *= 1.0f + 15.0f * static_cast<float>(res_) / 32768.0f;
+            if (s == n_ - 1) qs *= 1.0f + 15.0f * static_cast<float>(res_g_.cur) / 32768.0f;
             kf_[s] = 1.0f / qs;                                     // 1/Q
         }
         update_in();
     }
-    static constexpr int kCutGlideDiv = kControlRate / 50 > 1 ? kControlRate / 50 : 1;     // blocks in 20 ms: the knob glide's time constant
     int32_t mode_ = FLTM_LP, n_ = 2, cutoff_ = 96 * kSemi, cut_s_ = 96 * kSemi, cut_q_ = 96 * kSemi << 8, cmod_ = 60 * kSemi, res_ = 0;
+    KnobGlide res_g_;                                               // res_ on its way: kf_ is made from it
     float kf_[4] = {};
     SvfStateF st_[4];
     int32_t algo_ = FLTA_SVF, fmq_ = FLTQ_EXACT, clip_ = FLTC_HARD;
@@ -856,15 +891,30 @@ public:
 
 /* ------------------------------------------------------------------ Shaper (naive, ADR-013) */
 
-template <Scope S>
-class Shaper : public Module {
+// Shaper's auto gain: what brings each curve's output back to its input's level, 1/256 octave, for a sine at -12 dBFS (its AC part), at drives of -2 .. +6
+// octaves in halves; at most +2 octaves. Checked against the curves by test_shaper_curves.cpp.
+constexpr int kShaperAutoPts = 17;
+const int16_t kShaperAuto[SHPM_N][kShaperAutoPts] = {
+    {512, 385, 257, 131, 6, -117, -234, -342, -435, -508, -557, -588, -605, -616, -623, -628, -631},   // TANH
+    {512, 384, 256, 128, 0, -128, -256, -384, -512, -568, -593, -608, -618, -624, -628, -631, -633},   // CLIP
+    {346, 218, 91, -35, -160, -280, -394, -492, -560, -563, -463, -523, -477, -518, -486, -532, -492},   // FOLD
+    {512, 384, 256, 128, 0, -128, -256, -384, -512, -568, -593, -608, -618, -624, -628, -631, -633},   // LOFI
+    {512, 417, 290, 163, 37, -87, -207, -320, -419, -490, -524, -544, -557, -564, -569, -573, -575},   // TUBE
+    {512, 385, 257, 131, 6, -117, -234, -342, -435, -508, -557, -588, -605, -616, -623, -628, -631},   // TAPE
+    {512, 512, 416, 289, 163, 40, -78, -188, -286, -366, -426, -470, -500, -519, -532, -539, -544},   // DIODE
+    {512, 402, 292, 202, 158, 223, 84, -324, -394, -540, -578, -599, -612, -620, -625, -629, -632},   // CHEB
+    {512, 435, 307, 179, 51, -77, -204, -210, -174, -126, -72, -15, 0, 0, 0, 0, 0},   // RECT (from +24 dB thin spikes at full scale: more gain would only clip them)
+    {512, 411, 293, 179, 71, -32, -127, -214, -290, -357, -413, -460, -499, -530, -554, -573, -589},   // SOFT
+    {512, 365, 88, -123, -296, -410, -476, -501, -516, -525, -531, -535, -538, -540, -541, -542, -543},   // FUZZ
+    {512, 384, 256, 128, 0, -128, -256, -384, -512, -491, -385, -444, -400, -439, -410, -460, -416},   // TRI
+    {512, 512, 512, 512, 238, 27, -152, -313, -463, -553, -585, -603, -614, -622, -627, -630, -633},   // CROSS
+    {512, 384, 256, 128, 0, -128, -256, -384, -512, -491, -385, -444, -400, -439, -410, -460, -416},   // WRAP
+};
+
+// Everything but the scope: one copy of the loops for the voices' shaper and the shared one (they are in internal RAM, 5 KB each).
+class ShaperBase : public Module {
 public:
-    const ModuleInfo &info() const override {
-        static const ModuleInfo i = {"Shaper", S, 1, 1, SHP_N, false, {"in"}, {"out"},
-            {{"mode", SHPM_TANH, 0, SHPM_N - 1}, {"drive", 256, -2 * 256, 6 * 256}, {"mix", kUnity, 0, kUnity}, {"bits", 16, 1, 16}, {"drive_mod", 2 * 256, 0, 6 * 256},
-             {"out", 0, -4 * 256, 2 * 256}, {"rate", kRateOff, 6 * 12 * 256, kRateOff}}, Rate::Follow};
-        return i;
-    }
+    static constexpr int32_t kRateOff = 17 * 12 * 256;                // 2^17 Hz: above every sample rate
     void set_param(int idx, int32_t v) override {
         switch (idx) {
             case SHP_MODE: mode_ = clamp_i32(v, 0, SHPM_N - 1); break;
@@ -872,7 +922,8 @@ public:
             case SHP_MIX: mix_ = static_cast<q15>(v); break;
             case SHP_BITS: bits_ = clamp_i32(v, 1, 16); break;
             case SHP_DRIVE_MOD: dmod_ = v; break;
-            case SHP_OUT: og_ = static_cast<int32_t>(exp2_scale(4096u, clamp_i32(v, -4 * 256, 2 * 256) * 256)); break;   // Q12
+            case SHP_OUT: out_ = clamp_i32(v, -4 * 256, 2 * 256); break;
+            case SHP_AUTO: auto_ = v != 0; break;
             case SHP_RATE: {                                          // the hold's phase step a sample, Q16 (65536: every sample, off)
                 const double hz = std::exp2(static_cast<double>(v) / (12.0 * 256.0));
                 inc_ = static_cast<int32_t>(std::fmin(65536.0, std::fmax(1.0, std::lround(65536.0 * hz / kSampleRate))));
@@ -881,37 +932,52 @@ public:
         }
     }
     bool init(Memory &) override { dc_.set_corner(15.0f); return true; }
-    void reset() override { dc_.reset(); lp_ = 0; hold_ = 0; ph_ = 65535; rd_ = ModRamp{}; }
+    void reset() override { dc_.reset(); lp_ = 0; hold_ = 0; ph_ = 65535; rd_ = ModRamp{}; ag_ = -1; dr_g_.snap(drive_); out_g_.snap(out_); }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
         const q15 *md = p.mod[SHP_DRIVE];
         const int n = ctx.frames;
         // ADR-050: a slow drive modulation moves the gain along a straight line over the block (two exp2 a block, not one a sample)
         const bool slow = md && n > 1 && slow_mod(p, SHP_DRIVE);
-        int32_t gain = gain_q8(drive_), gq = 0, dgq = 0;
+        dr_g_.step(drive_); out_g_.step(out_);                        // the knobs' glides
+        const int32_t d0 = dr_g_.prev, d1 = dr_g_.cur;
+        int32_t gain = gain_q8(d1), gq = 0, dgq = 0;
         if (slow) {
             int32_t v0, st;
             rd_.begin(md, n, &v0, &st);
-            const int32_t g0 = gain_q8(drive_ + mod_scaled_q8(v0, dmod_)), g1 = gain_q8(drive_ + scaled(md[n - 1], dmod_));
+            const int32_t g0 = gain_q8(d0 + mod_scaled_q8(v0, dmod_)), g1 = gain_q8(d1 + scaled(md[n - 1], dmod_));
             gq = g0 << 8;
             dgq = ((g1 - g0) << 8) / (n - 1);
         } else if (md) {
             rd_.note(md, n);
+        } else if (d0 != d1 && n > 1) {                              // the knob alone: the same line
+            const int32_t g0 = gain_q8(d0);
+            gq = g0 << 8;
+            dgq = ((gain - g0) << 8) / (n - 1);
         }
+        // Out, and with Auto the level brought back: a line from the last block's gain to this one's (Auto switched on or off: the same line)
+        const int32_t to = auto_ ? auto_gain(slow ? d1 + scaled(md[n - 1], dmod_) : d1) : static_cast<int32_t>(exp2_scale(4096u, out_g_.cur * 256));
+        oq_ = (ag_ < 0 ? to : ag_) << 8;
+        doq_ = ((to << 8) - oq_) / n;
+        ag_ = to;
         int32_t mv, ms;                                              // the mix, a line over the block (a cable moves it)
         ml_.begin(p.mod[SHP_MIX], mix_, n, &mv, &ms);
         // (a copy of the sample loop for each way the gain moves: none, a line, per sample; the steady one as before this step)
-        if (slow) run<1>(n, p.in[0], p.out[0], md, gain, gq, dgq, mv, ms);
+        if (slow || (!md && d0 != d1 && n > 1)) run<1>(n, p.in[0], p.out[0], md, gain, gq, dgq, mv, ms);
         else if (md) run<2>(n, p.in[0], p.out[0], md, gain, 0, 0, mv, ms);
         else run<0>(n, p.in[0], p.out[0], md, gain, 0, 0, mv, ms);
     }
 private:
     template <int G>
     SC_HOT void run(int n, const q15 *in, q15 *out, const q15 *md, int32_t gain, int32_t gq, int32_t dgq, int32_t mv, int32_t ms) {
-        const bool lofi = inc_ < 65536 || bits_ < 16, post = og_ != 4096;
+        const bool lofi = inc_ < 65536 || bits_ < 16, post = oq_ != 4096 << 8 || doq_ != 0;
+        int32_t oq = oq_;
+        const int32_t doq = doq_;
         const int sh = 16 - bits_;
+        int32_t dq = dr_g_.prev * 256;                              // (G 2: the knob's own line under the per-sample modulation, Q8)
+        const int32_t ddq = (dr_g_.cur - dr_g_.prev) * 256 / n;
         for (int i = 0; i < n; i++) {
             if (G == 1) { gain = gq >> 8; gq += dgq; }
-            else if (G == 2) gain = gain_q8(drive_ + scaled(md[i], dmod_));
+            else if (G == 2) { dq += ddq; gain = gain_q8((dq >> 8) + scaled(md[i], dmod_)); }
             const q15 x = in[i];
             const int32_t v = x * gain;                              // Q23 (q15 * Q8)
             q15 y;
@@ -929,6 +995,24 @@ private:
                     break;
                 }
                 case SHPM_RECT: { const int32_t c = sat16(v >> 8); y = dc_.process(sat16(c < 0 ? -2 * c : 2 * c)); break; }
+                case SHPM_SOFT: {                                                                       // 1 - 1 / (1 + |x|), a 32-bit division
+                    const int32_t c = v >> 8, a = c < 0 ? -c : c;
+                    const int32_t s = 32767 - static_cast<int32_t>((32767u * 32767u) / (32767u + static_cast<uint32_t>(a)));
+                    y = static_cast<q15>(c < 0 ? -s : s);
+                    break;
+                }
+                case SHPM_FUZZ: {
+                    const int32_t c = v >> 8;
+                    y = dc_.process(static_cast<q15>(c >= 0 ? clamp_i32(3 * (c - 1638), 0, 32767) : -clamp_i32(3 * (-c - 1638), 0, 18022)));
+                    break;
+                }
+                case SHPM_TRI: {                                                                        // a quarter of the cycle is full scale
+                    const uint32_t ph = (static_cast<uint32_t>(v) << 7) + 0x40000000u;
+                    y = sat16(ph < 0x80000000u ? static_cast<int32_t>(ph >> 15) - 32768 : 98304 - static_cast<int32_t>(ph >> 15));
+                    break;
+                }
+                case SHPM_CROSS: { const int32_t c = v >> 8; y = sat16(c > 3277 ? c - 3277 : c < -3277 ? c + 3277 : 0); break; }
+                case SHPM_WRAP: y = static_cast<q15>(static_cast<uint16_t>(static_cast<uint32_t>(v >> 8))); break;
                 default: y = sat16(v >> 8); break;                                                      // LOFI: the gain in, clipped
             }
             if (lofi) {                                                                                 // the sample rate, then the bits
@@ -937,7 +1021,7 @@ private:
                 y = hold_;
                 if (sh > 0) y = sat16(((static_cast<int32_t>(y) + (1 << (sh - 1))) >> sh) << sh);
             }
-            if (post) y = sat16((static_cast<int32_t>(y) * og_) >> 12);
+            if (post) { y = sat16((static_cast<int32_t>(y) * (oq >> 8)) >> 12); oq += doq; }
             const int32_t m = mv >> 8;
             mv += ms;
             out[i] = m == kUnity ? y : static_cast<q15>(x + (((static_cast<int32_t>(y) - x) * m) >> 15));
@@ -950,12 +1034,32 @@ private:
         return lerp15(kTanhTab[u >> 16], kTanhTab[(u >> 16) + 1], u & 0xFFFFu);
     }
     static int32_t gain_q8(int32_t drive) { return static_cast<int32_t>(exp2_scale(256u, clamp_i32(drive, -2 * 256, 6 * 256) * 256)); }
-    static constexpr int32_t kRateOff = 17 * 12 * 256;                // 2^17 Hz: above every sample rate
-    int32_t mode_ = SHPM_TANH, drive_ = 256, bits_ = 16, dmod_ = 2 * 256, lp_ = 0, og_ = 4096, inc_ = 65536, ph_ = 65535;
+    // Out and the table's correction at this drive, Q12 (held under 4 octaves: the product with a sample stays in 32 bits)
+    int32_t auto_gain(int32_t drive) const {
+        const int32_t at = clamp_i32(drive, -2 * 256, 6 * 256) + 2 * 256, k = at >> 7 > kShaperAutoPts - 2 ? kShaperAutoPts - 2 : at >> 7, f = at - (k << 7);
+        const int16_t *t = kShaperAuto[mode_];
+        const int32_t oct = t[k] + (((t[k + 1] - t[k]) * f) >> 7) + out_g_.cur;
+        return static_cast<int32_t>(exp2_scale(4096u, clamp_i32(oct, -12 * 256, 4 * 256 - 8) * 256));
+    }
+    int32_t mode_ = SHPM_TANH, drive_ = 256, bits_ = 16, dmod_ = 2 * 256, lp_ = 0, inc_ = 65536, ph_ = 65535;
+    int32_t out_ = 0, ag_ = -1, oq_ = 0, doq_ = 0;     // Out in 1/256 octave; the last block's gain on the wet signal (Q12, -1: none yet), this block's line (Q20)
+    KnobGlide dr_g_, out_g_;                // drive_ and out_ on their way
+    bool auto_ = false;
     q15 mix_ = kUnity, hold_ = 0;
     DcBlocker dc_;
     ModRamp rd_;                            // the drive modulation's line (ADR-050)
     ModLine ml_;                            // the mix's
+};
+
+template <Scope S>
+class Shaper : public ShaperBase {
+public:
+    const ModuleInfo &info() const override {
+        static const ModuleInfo i = {"Shaper", S, 1, 1, SHP_N, false, {"in"}, {"out"},
+            {{"mode", SHPM_TANH, 0, SHPM_N - 1}, {"drive", 256, -2 * 256, 6 * 256}, {"mix", kUnity, 0, kUnity}, {"bits", 16, 1, 16}, {"drive_mod", 2 * 256, 0, 6 * 256},
+             {"out", 0, -4 * 256, 2 * 256}, {"rate", kRateOff, 6 * 12 * 256, kRateOff}, {"auto", 0, 0, 1}}, Rate::Follow};
+        return i;
+    }
 };
 
 /* ------------------------------------------------------------------ small utilities */
@@ -1144,7 +1248,7 @@ class Random : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Random", S, 1, 1, RND_N, false, {"gate"}, {"out"},
-            {{"mode", RNDM_STEP, 0, 3}, {"rate", 2 * 12 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"slew", 0, 0, 2000}, {"unipolar", 0, 0, 1}}, Rate::Dynamic};
+            {{"mode", RNDM_STEP, 0, 3}, {"rate", 2 * 12 * kSemi, -6 * 12 * kSemi, 8 * 12 * kSemi}, {"slew", 0, 0, 2000}, {"unipolar", 0, 0, 1}, {"sync", 0, 0, kSyncLens}}, Rate::Dynamic};
         return i;
     }
     bool init(Memory &) override { one_hz_ = hz_to_inc(1.0f); return true; }
@@ -1160,11 +1264,12 @@ public:
             case RND_RATE: rate_ = v; break;
             case RND_SLEW: slew_ = v <= 0 ? 0 : coef(v); break;
             case RND_UNIPOLAR: uni_ = v != 0; break;
+            case RND_SYNC: units_ = sync_units(v); break;
         }
     }
     bool fast_out() const override { return mode_ == RNDM_NOISE; }
     SC_HOT void process(const ProcessCtx &ctx, const Ports &p) override {
-        const uint32_t inc = exp2_scale(one_hz_, clamp_i32(rate_, -12 * 12 * kSemi, 12 * 12 * kSemi) * 256 / 12);
+        const uint32_t inc = units_ ? sync_.block(ctx.transport, units_, ph_, S == Scope::Global) : exp2_scale(one_hz_, clamp_i32(rate_, -12 * 12 * kSemi, 12 * 12 * kSemi) * 256 / 12);
         const q15 *g = p.in[0];
         for (int i = 0; i < ctx.frames; i++) {
             int32_t t;                                                          // the value before the slew
@@ -1202,6 +1307,8 @@ private:
     bool uni_ = false, gate_ = false;
     q15 prev_ = 0, next_ = 0, cur_ = 0;
     uint32_t ph_ = 0, one_hz_ = 0;
+    int32_t units_ = 0;
+    SyncRate sync_;
     Noise noise_{next_seed()};
 };
 

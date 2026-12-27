@@ -629,7 +629,7 @@ void run(char *line) {
             rack_slot_t &s = g_app->rack.slot[i];
             if (s.type != MOD_OSC) continue;
             s.v[MP_OC_WAVE] = (float)rack_wave_pos(OC_FIRST_MI + model);
-            if (t >= 0) s.v[MP_OC_PW] = t < 0.05f ? 0.05f : (t > 0.95f ? 0.95f : t);        // Timb shares PW's range
+            if (t >= 0) s.v[MP_OC_PW] = t > 1 ? 1 : t;
             if (m >= 0) s.v[MP_OC_MORPH] = m > 1 ? 1 : m;
             if (h >= 0) s.v[MP_OC_HARM] = h > 1 ? 1 : h;
             n++;

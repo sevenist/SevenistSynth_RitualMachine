@@ -75,14 +75,16 @@ enum { MP_OC_WAVE, MP_OC_PW, MP_OC_LEVEL, MP_OC_COARSE, MP_OC_FINE, MP_OC_MUTE, 
 enum { MP_FL_TYPE, MP_FL_CUT, MP_FL_RES, MP_FL_ENVAMT, MP_FL_A, MP_FL_D, MP_FL_S, MP_FL_R, MP_FL_ACV, MP_FL_DCV, MP_FL_RCV, MP_FL_FMQ, MP_FL_CLIP };
                                // MP_FL_FMQ (its cog): Hi / Mid / Lo, the coefficients under audio-rate cutoff FM every 1 / 2 / 4 samples (engine FLT_FM_Q)
                                // MP_FL_CLIP (its cog): Hard / Soft / Room, what it does above full scale (engine FLT_CLIP)
-enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX, MP_SA_OUT, MP_SA_BITS, MP_SA_RATE };   // Drv / Out in dB; Bits 16 and Rate 48 kHz: off
-enum { MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH };
+enum { MP_SA_MODE, MP_SA_DRIVE, MP_SA_MIX, MP_SA_OUT, MP_SA_BITS, MP_SA_RATE, MP_SA_AUTO };   // Drv / Out in dB; Bits 16 and Rate 48 kHz: off; Auto: the level kept as Drv goes up
+// Sync (ADR-092; LF RN TR PH FG DL): Off, or the Rate / Time is a note length at the tempo (8 bars .. 1/32T; the delay 1/2 .. 1/32T). The Rate / Time value then steps
+// through the lengths instead of its Hz / ms, which it keeps for Off (rack_sync_index, and rack_mparam_adjust / _norm / _set_norm / _format).
+enum { MP_LF_SHAPE, MP_LF_RATE, MP_LF_DEPTH, MP_LF_SYNC };
 enum { MP_VL_DEPTH };
 // NF (note follower): the key's pitch as a modulation: 0 at Ctr (C1 .. C7), the Dpth (in the target's unit) reached Span octaves above it,
 // the same below it with the other sign. Dpth < 0: closing on high notes. Per voice, or the newest key where its target runs once.
 enum { MP_NF_CTR, MP_NF_SPAN, MP_NF_DEPTH };
 // RN (random): Mode Step / Smooth / Note / Noise, Rate (Step and Smooth), Slew (ms, rounds the steps or darkens the noise), Pol Bi / Uni.
-enum { MP_RN_MODE, MP_RN_RATE, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH };
+enum { MP_RN_MODE, MP_RN_RATE, MP_RN_SLEW, MP_RN_POL, MP_RN_DEPTH, MP_RN_SYNC };
 // SL / MA / FU / RA: modulators that take a modulation IN. Their inputs are values you aim other modulators at (the target's Prm: SL / FU / RA "In",
 // MA "A" and "B"); the cables into one add up, and with none the input is the base value (MA's A and B; the others have none: 0). Their own
 // Tgt / Prm / Dpth send the result on. SL: Rise / Fall in ms (Mode Exp: the time to 99 %, Lin: the time a whole 1.0 takes); MA: Op, A, B;
@@ -103,10 +105,10 @@ enum { MP_EG_SUS = 12, MP_EG_REL, MP_EG_RCV, MP_EG_ONE, MP_EG_DEPTH };
 enum { MP_RS_TUNE, MP_RS_FB, MP_RS_DAMP, MP_RS_INT, MP_RS_MIX };    // RS (tuned resonator): Crs st, Fb %, Dmp Hz, Int st, Mix
 enum { MP_MS_POOL };    // MS: index into rack_t.ms (not editable)
 // FX modules: the parameters of the effect (the former FX rack's), in the rack's units
-enum { MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE };
+enum { MP_TR_RATE, MP_TR_DEPTH, MP_TR_SHAPE, MP_TR_MODE, MP_TR_SYNC };
 enum { MP_EQ_LOW, MP_EQ_MID, MP_EQ_MIDF, MP_EQ_HIGH };
 enum { MP_RG_MODE, MP_RG_FREQ, MP_RG_MIX };
-enum { MP_PH_RATE, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX };                     // also the flanger (MP_PH_* = MP_FG_*)
+enum { MP_PH_RATE, MP_PH_DEPTH, MP_PH_FB, MP_PH_MIX, MP_PH_SYNC };                     // also the flanger (MP_PH_* = MP_FG_*)
 enum { MP_CP_THR, MP_CP_RATIO, MP_CP_REL, MP_CP_GAIN, MP_CP_KHP, MP_CP_KEY };
 // CP's sidechain (ADR-088): the key is what the detector hears. In the synth rack the compressor's second audio input (an audio cable on port 1, "key") is the
 // key; with none it listens to its own signal. In the Pads FX chains (no cables) Key says: Own, or the pads' Dry / A / B / C bus. KHP: a high-pass on the key
@@ -114,9 +116,9 @@ enum { MP_CP_THR, MP_CP_RATIO, MP_CP_REL, MP_CP_GAIN, MP_CP_KHP, MP_CP_KEY };
 #define CP_KEYHPS 6
 #define CP_KEYS 5
 int rack_comp_keyhp(int choice);            // the Hz of a KHP choice; 0 = Off
-enum { MP_DL_TIME, MP_DL_FB, MP_DL_MIX, MP_DL_PONG };
+enum { MP_DL_TIME, MP_DL_FB, MP_DL_MIX, MP_DL_PONG, MP_DL_SYNC };
 enum { MP_RV_MIX, MP_RV_DEC, MP_RV_SIZE, MP_RV_DAMP, MP_RV_QUAL, MP_RV_OUT };   // its cog: Qual Hi / Lo (the tank at 24 / 12 kHz), Out Mono / Stereo
-enum { MP_CH_MODE, MP_CH_MIX };
+enum { MP_CH_MODE, MP_CH_MIX, MP_CH_RATE, MP_CH_DEPTH };    // Rate x0.1 .. x10 and Depth 0 .. 165 % of the mode's own
 enum { MP_SP_MODE, MP_SP_SHIFT, MP_SP_AMT, MP_SP_MIX, MP_SP_HOLD, MP_SP_LO, MP_SP_HI };
 enum { MP_CB_IR, MP_CB_LEN, MP_CB_MIX, MP_CB_LEVEL };
 enum { MP_ES_RATE, MP_ES_DEPTH, MP_ES_SHIM, MP_ES_MIX };
@@ -140,7 +142,7 @@ enum { MP_GL_MODE, MP_GL_ACT, MP_GL_DIV, MP_GL_MIX, MP_GL_DEC };
 #define MX_INPUTS 4
 enum { MP_MX_L1, MP_MX_L2, MP_MX_L3, MP_MX_L4, MP_MX_P1, MP_MX_P2, MP_MX_P3, MP_MX_P4 };
 // SM (sampler): File = catalog index + 1 (0 = none), Slc 0 = whole sample / n = slice n, Out values are indexes of the enums in rack.c
-enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE, MP_SM_PLAY };    // MS: index into rack_t.ms (not editable)
+enum { MP_SM_FILE, MP_SM_LEVEL, MP_SM_COARSE, MP_SM_FINE, MP_SM_LOOP, MP_SM_REV, MP_SM_START, MP_SM_TRACK, MP_SM_SLICE, MP_SM_SMODE };    // MS: index into rack_t.ms (not editable)
 
 /* ---- Motion sequencer data (MS modules). Too big for slot.v[], so it lives in a small pool in rack_t; the MS slot's v[MP_MS_POOL]
  *      holds its pool index. Meaning of the fields: see engine/modules/motion_seq.h. ---- */
@@ -258,7 +260,6 @@ int  rack_audio_inputs(module_type_t t);         // its audio inputs (a cable's 
 bool rack_can_para(const rack_t *r, int slot);   // a synth processor that may carry the Para switch (not a heavy FX: always once)
 const char *rack_penv_name(int penv);               // a para_env_t's name ("Legato", "Retrig"): the Env trig setting of a Para module
 bool rack_set_para(rack_t *r, int slot, bool on);   // false when refused (a per-voice-only module would take its audio, or no voice bus left)
-bool rack_slot_is_track(const rack_slot_t *s);             // a Sampler whose Play is Song: the backtrack's player, once, on the clock
 bool rack_slot_is_shared(const rack_t *r, int slot);   // runs once (see the top of this file); a modulator: where its target runs
 bool rack_can_insert(const rack_t *r, int pos, int row, module_type_t t);   // what rack_insert_row checks
 
@@ -283,6 +284,10 @@ bool        rack_mparam_is_continuous(module_type_t t, int i);
 const param_desc_t *rack_mparam_desc(module_type_t t, int i);     // value i's descriptor (its range, default, choices); NULL: none
 float       rack_mparam_norm(const rack_slot_t *s, int i);
 bool        rack_mparam_set_norm(rack_slot_t *s, int i, float n);
+int         rack_sync_index(module_type_t t, int i);             // the Sync value that rules value i (a Rate, a Time); -1: none
+int         rack_sync_len(const rack_slot_t *s);                 // the note length its Sync says, as the engine counts them (tempo_sync.h: 1 = 8 bars .. 18 = 1/32T); 0: off
+float       rack_sync_beats(const rack_slot_t *s);               // ... in beats (0: off)
+float       rack_chorus_hz(const rack_slot_t *s);                // the chorus' speed: its mode's times Rate (0: mode Off)
 // Defaults (ADR-046 phase 5): value i, or every value of a module, back to what a new module starts with (the sampler's File, the
 // motion sequencer's pool stay). True if one changed.
 bool        rack_mparam_reset(rack_slot_t *s, int i);
@@ -293,6 +298,10 @@ void        rack_mparam_format(const rack_slot_t *s, int i, char *out, int n);  
 int         rack_wave_id(int wav);     // Wav (position) -> the generator's number
 int         rack_wave_pos(int id);     // the generator's number -> Wav
 char        rack_wave_class(int wav);  // A one shape, B blends / stacks, C shaped / table-based, D formant / physical / drums, E noise / chaos / stochastic
+// What the generator gets for PW / Timbre and Morph (0 .. 1 on the knob): the same, but where it is silent at an end (rack.c osc_ends). For a pulse's width alone: rack_pulse_width.
+float       rack_osc_timbre(const rack_slot_t *s);
+float       rack_osc_morph(const rack_slot_t *s);
+float       rack_pulse_width(float pw);
 
 // Lookup / connections
 int  rack_find(const rack_t *r, int id);                   // slot index or RACK_NONE (a module's id; the fixed ends too: RACK_NONE)

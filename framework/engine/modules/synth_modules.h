@@ -32,7 +32,7 @@ enum { EG_T1, EG_L1, EG_C1, EG_T2, EG_L2, EG_C2, EG_T3, EG_L3, EG_C3, EG_T4, EG_
 
 // Lfo: out 0 (bipolar, or 0..1 when unipolar).   rate in pitch units (1/256 semitone) relative to 1 Hz,
 //      so 12*256 = one octave above 1 Hz.   mod: rate (+-rate_mod)
-enum { LFO_SHAPE, LFO_RATE, LFO_LEVEL, LFO_UNIPOLAR, LFO_RATE_MOD, LFO_N };
+enum { LFO_SHAPE, LFO_RATE, LFO_LEVEL, LFO_UNIPOLAR, LFO_RATE_MOD, LFO_SYNC, LFO_N };      // sync: a cycle in a note length (core/tempo_sync.h; 0: rate). The shared one follows the clock's place, a voice's starts with its note
 enum { LFOS_SINE, LFOS_TRI, LFOS_SAW_DOWN, LFOS_SAW_UP, LFOS_SQUARE, LFOS_SH };
 
 // Filter: in 0, out 0.   sections 1..4 = 12..48 dB/oct.   res: q15 0..1 (Q boost on the last section)   mod: cutoff
@@ -58,8 +58,13 @@ enum { FLTQ_EXACT, FLTQ_EVERY2, FLTQ_EVERY4 };
 // Shaper (naive, no anti-aliasing: ADR-013): in 0, out 0.   drive (the gain in) and out (the gain on the wet signal) in 1/256 octave,
 // drive -2..+6 octaves, out -4..+2.   mod: drive.   After the mode's curve a lo-fi stage: rate (the sample-and-hold's rate, 12 * 256 * log2(Hz),
 // fractional; at or above the sample rate: off), then bits (1..16; 16: off). LOFI: no curve (the gain in, clipped), only that stage.
-enum { SHP_MODE, SHP_DRIVE, SHP_MIX, SHP_BITS, SHP_DRIVE_MOD, SHP_OUT, SHP_RATE, SHP_N };   // drive_mod: octaves of gain at full-scale modulation
-enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_LOFI, SHPM_TUBE, SHPM_TAPE, SHPM_DIODE, SHPM_CHEB, SHPM_RECT, SHPM_N };
+enum { SHP_MODE, SHP_DRIVE, SHP_MIX, SHP_BITS, SHP_DRIVE_MOD, SHP_OUT, SHP_RATE, SHP_AUTO, SHP_N };   // drive_mod: octaves of gain at full-scale modulation
+enum { SHPM_TANH, SHPM_CLIP, SHPM_FOLD, SHPM_LOFI, SHPM_TUBE, SHPM_TAPE, SHPM_DIODE, SHPM_CHEB, SHPM_RECT,
+       SHPM_SOFT, SHPM_FUZZ, SHPM_TRI, SHPM_CROSS, SHPM_WRAP, SHPM_N };
+// SOFT: x / (1 + |x|), a knee gentler than tanh's.  FUZZ: x3, hard, the negative half at 0.55, nothing under 0.05 (tails cut).  TRI: a triangle folder (FOLD's
+// brighter sibling).  CROSS: a dead zone of 0.1 round zero (crossover distortion).  WRAP: over full scale it wraps round (overflow).
+// auto 1: the wet signal is brought back to the input's level by a table of each curve's gain against the drive, for a sine at -12 dBFS (kShaperAuto): no
+// follower, so no pumping. It follows the drive and its slow modulation (a line over the block), not an audio-rate one.
 // TUBE: biased tanh (even harmonics).  TAPE: tanh followed by a gentle high cut.  DIODE: soft on the positive half, harder and smaller on the
 // negative half.  CHEB: Chebyshev T3 + T5 (odd harmonics at an exact ratio).  RECT: full-wave rectifier (octave up).  DECIM: sample-rate
 // reduction by `drive` (1x .. 16x hold) plus the bit depth.  The asymmetric ones go through a DC blocker.
@@ -81,7 +86,7 @@ enum { KEY_CENTRE, KEY_SPAN, KEY_N };
 //   NOTE    a new value on every key (per voice: each voice its own)   NOISE   white noise, a new value every sample (rate unused)
 // slew: a one-pole low-pass of the result (ms, 0 = off): rounds the steps, or darkens the noise. Each instance has its own seed.
 constexpr int T_RANDOM_V = 93, T_RANDOM_G = 94;
-enum { RND_MODE, RND_RATE, RND_SLEW, RND_UNIPOLAR, RND_N };
+enum { RND_MODE, RND_RATE, RND_SLEW, RND_UNIPOLAR, RND_SYNC, RND_N };    // sync: a new value every note length (core/tempo_sync.h; 0: rate)
 enum { RNDM_STEP, RNDM_SMOOTH, RNDM_NOTE, RNDM_NOISE };
 
 // Slew / Math / Func / Range: modulation in, modulation out, a lag and three bits of arithmetic (the modular catalog's modules of the same names,

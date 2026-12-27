@@ -203,7 +203,7 @@ def workflow():
     b += box(355, 40, 190, 100, 'THE LIBRARY', ['samples on the card', 'import/ folder, capture', 'every edit a version'], VIOLET)
     b += box(690, 40, 190, 100, 'PADS', ['64 pads in 4 banks', 'chop, edit, patterns', '3 FX chains'], PADS)
     b += box(690, 200, 190, 100, 'THE SONG', ['16 patterns, 64 entries', 'repeats, muted pads', 'saved by name'], PADS)
-    b += box(355, 200, 190, 100, 'BACKTRACK', ['one pass of the song', 'a Sampler: Play: Song', 'loops under the synth'], PERF)
+    b += box(355, 200, 190, 100, 'BACKTRACK', ['one pass of the song', 'straight to OUT', 'loops under the synth'], PERF)
     b += box(20, 200, 190, 100, 'PERFORM', ['macros, joystick', 'quick pages on K1..K4', 'punch the effects'], PERF).replace('stroke-width="2.5"', 'stroke-width="2.5" stroke-dasharray="6 5"', 1)
     b += text(115, 318, 'on top of whichever section plays', 11, DIM)
     for (x1, y1, x2, y2, s) in ((210, 90, 355, 90, 'record, resample'), (545, 90, 690, 90, 'play on a pad'),

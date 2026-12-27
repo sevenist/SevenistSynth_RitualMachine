@@ -67,3 +67,15 @@ TEST(param_positions_follow_the_scale_and_round_to_what_shows) {
     CHECK_EQ(pdesc_choices(&kShape), 3);
     CHECK_EQ(pdesc_choices(&kMix), 0);
 }
+
+TEST(param_a_fine_step_of_its_own_lands_on_its_multiples) {
+    const param_desc_t drv = {"Drv", -12, 36, 12, "dB", PARAM_LIN, nullptr, 1, 1, PARAM_TEXT_FIXED, 0.1f};
+    CHECK_NEAR(pdesc_step(&drv, 12, 1, true), 12.1f, 1e-5);
+    CHECK_NEAR(pdesc_step(&drv, 12.3f, 1, false), 13.3f, 1e-5);            // a normal step keeps the tenths
+    float v = -12;
+    for (int k = 0; k < 120; k++) v = pdesc_step(&drv, v, 1, true);
+    CHECK_EQ(v, 0.0f);
+    CHECK(text_is(drv, v, "0.0dB"));                                      // (not "-0.0")
+    CHECK(text_is(drv, pdesc_step(&drv, 0, -1, true), "-0.1dB"));
+    CHECK(text_is(drv, pdesc_from_norm(&drv, 0.2499f), "0.0dB"));
+}

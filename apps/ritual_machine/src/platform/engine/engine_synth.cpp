@@ -753,7 +753,9 @@ bool send_pad_pattern(const pseq_pattern_t *p, uint64_t mutes, bool queue) {   /
         if (!s_synth.eng.pseq_hits(first, count, h, n, queue, mutes)) return false;
         first += count;
     } while (first < n);
-    return true;
+    uint8_t lane[kPadSeqPads];                                                  // the lanes' own lengths (0: the pattern's)
+    for (int k = 0; k < kPadSeqPads; k++) lane[k] = pseq_lane_len(p, k) == p->steps ? 0 : static_cast<uint8_t>(pseq_lane_len(p, k));
+    return s_synth.eng.pseq_lanes(lane, queue);
 }
 }  // namespace
 

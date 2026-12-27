@@ -349,6 +349,12 @@ void draw_sat(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms) {
                 y = ((4 * c * c * c - 3 * c) + (16 * powf(c, 5) - 20 * c * c * c + 5 * c)) * 0.5f;
             } break;
             case 8:  y = 2.0f * fabsf(d > 1 ? 1 : (d < -1 ? -1 : d)) - 0.5f; break;   // Rect (DC removed on the real signal)
+            case 9:  y = d / (1.0f + fabsf(d)); break;                    // Soft
+            case 10: y = d >= 0 ? 3.0f * (d - 0.05f) : 3.0f * (d + 0.05f);   // Fuzz
+                     y = d >= 0 ? (y < 0 ? 0 : y > 1 ? 1 : y) : (y > 0 ? 0 : y < -0.55f ? -0.55f : y); break;
+            case 11: { const float p = d + 1 - 4.0f * floorf((d + 1) / 4.0f); y = p < 2 ? p - 1 : 3 - p; } break;   // Tri
+            case 12: y = d > 0.1f ? d - 0.1f : d < -0.1f ? d + 0.1f : 0; break;    // Cross
+            case 13: y = d + 1 - 2.0f * floorf((d + 1) / 2.0f) - 1; break;         // Wrap
             default: y = d; break;
         }
         if (y > 1) y = 1;
@@ -483,20 +489,22 @@ void draw_sample_graph(u8g2_t *g, gui_rect_t box, const audio_sample_info_t *in,
 }
 
 // Chorus: the LFO (its rate follows the mode).
-void draw_chorus_graph(u8g2_t *g, gui_rect_t box, int mode, int mix) {
+void draw_chorus_graph(u8g2_t *g, gui_rect_t box, int mode, int mix, float rate, float deep) {
     u8g2_DrawFrame(g, box.x, box.y, box.w, box.h);
     const int cy = box.y + box.h / 2, half = box.h / 2 - 4;
     if (mode == 0) {
         for (int x = box.x + 2; x < box.x + box.w - 2; x += 3) u8g2_DrawPixel(g, x, cy);
         return;
     }
-    static const float cycles[4] = {0, 1.0f, 1.7f, 7.0f};
-    static const float depth[4] = {0, 1.0f, 1.0f, 0.25f};
+    static const float turns[4] = {0, 1.0f, 1.7f, 7.0f};
+    static const float depth[4] = {0, 0.6f, 0.6f, 0.15f};                               // (165 %: the whole height)
+    float cycles = turns[mode & 3] * rate;                                              // more than a line every three pixels is only a block: drawn as that
+    if (cycles > (float)box.w / 6.0f) cycles = (float)box.w / 6.0f;
     int px = 0, py = 0;
     for (int i = 0; i < box.w - 4; i++) {
-        float ph = cycles[mode & 3] * (float)i / (float)(box.w - 4);
+        float ph = cycles * (float)i / (float)(box.w - 4);
         float tri = 4.0f * fabsf(ph - floorf(ph + 0.5f)) - 1.0f;
-        int x = box.x + 2 + i, y = cy - (int)(tri * depth[mode & 3] * (float)half * (float)mix / 100.0f);
+        int x = box.x + 2 + i, y = cy - (int)(tri * depth[mode & 3] * deep * (float)half * (float)mix / 100.0f);
         if (i > 0) u8g2_DrawLine(g, px, py, x, y);
         px = x; py = y;
     }
@@ -658,8 +666,9 @@ void draw_fx_module(u8g2_t *g, gui_rect_t box, const rack_slot_t *ms) {
     const float *v = ms->v;
     const int pct = 100;
     switch (ms->type) {
-        case MOD_CHORUS: draw_chorus_graph(g, box, (int)v[MP_CH_MODE], (int)lroundf(v[MP_CH_MIX] * pct)); return;
-        case MOD_DELAY:  draw_delay_graph(g, box, (int)lroundf(v[MP_DL_MIX] * pct), (int)v[MP_DL_TIME], (int)lroundf(v[MP_DL_FB] * pct)); return;
+        case MOD_CHORUS: draw_chorus_graph(g, box, (int)v[MP_CH_MODE], (int)lroundf(v[MP_CH_MIX] * pct), v[MP_CH_RATE], v[MP_CH_DEPTH] / 100.0f); return;
+        case MOD_DELAY:  draw_delay_graph(g, box, (int)lroundf(v[MP_DL_MIX] * pct), v[MP_DL_SYNC] >= 0.5f ? (int)(rack_sync_beats(ms) * 500.0f) : (int)v[MP_DL_TIME],   // (synced: as at 120 BPM)
+                                          (int)lroundf(v[MP_DL_FB] * pct)); return;
         case MOD_REVERB: draw_reverb_graph(g, box, (int)lroundf(v[MP_RV_MIX] * pct), (int)lroundf(v[MP_RV_DEC] * pct), (int)lroundf(v[MP_RV_SIZE] * pct),
                                            (int)lroundf(v[MP_RV_DAMP] * pct)); return;
         case MOD_FOLLOW: draw_follow_graph(g, box, v[MP_EF_ATK], v[MP_EF_REL], v[MP_EF_GAIN], v[MP_EF_MODE] >= 0.5f, v[MP_EF_THR]); return;

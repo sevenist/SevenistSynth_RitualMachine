@@ -42,6 +42,7 @@ struct Drive {
     int32_t knob_value = 0;
     int gate_len = 0;               // > 0: input 0 is a gate, on for gate_len samples then off as long (its edges fall inside blocks)
     int in0 = 0;                    // input 0: 0 the saw and noise, 1 held (a note's pitch), 2 a slow glide marked slow (Ports::in_slow)
+    unsigned unplugged = 0;         // bit k: input k has no cable (it reads the silence)
 };
 
 uint32_t module_sum(uint32_t h, int type, const std::vector<std::pair<int, int32_t>> &params, const Drive &d) {
@@ -89,7 +90,7 @@ uint32_t module_sum(uint32_t h, int type, const std::vector<std::pair<int, int32
             }
         }
         Ports p{};
-        for (int k = 0; k < kMaxIn; k++) p.in[k] = in[k];
+        for (int k = 0; k < kMaxIn; k++) p.in[k] = d.unplugged >> k & 1 ? zero : in[k];
         for (int j = 0; j < kMaxParams; j++) p.mod[j] = j == d.mod_param && d.kind != kNone ? md : nullptr;
         p.mod_slow = d.slow ? 0xFFFF : 0;
         p.in_slow = d.in0 == 2 ? 1u : 0u;
@@ -243,6 +244,7 @@ TEST(master_out_output_is_bit_for_bit_the_pinned_one) {
             for (int mono = 0; mono < 2; mono++)
                 for (int32_t knob : {-1, 20000, 32767}) {
                     Drive d;
+                    d.unplugged = 1u << MO_IN_MONITOR;          // (added 2026-12-27: without it the output is the one of before)
                     if (knob >= 0) { d.knob_param = 0; d.knob_value = knob; }
                     h = module_sum(h, T_MASTER_OUT, {{0, level}, {1, boost}, {2, mono}}, d);
                 }

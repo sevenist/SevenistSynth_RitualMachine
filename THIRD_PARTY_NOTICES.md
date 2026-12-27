@@ -64,6 +64,7 @@ THE SOFTWARE.
 | SDL2 (Sam Lantinga and the SDL contributors) | windows, input and audio of the simulator; `SDL2.dll` ships with a simulator release | zlib licence |
 | Emscripten runtime, with musl, libc++ and compiler-rt | the simulator in a web page | MIT / University of Illinois NCSA (Emscripten), MIT (musl), Apache 2.0 with LLVM exceptions (libc++, compiler-rt) |
 | MinGW-w64 runtime (`libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`) | ships with a simulator release (the compiler's runtime) | GPL 3 with the GCC Runtime Library Exception (libstdc++, libgcc); MIT / BSD (winpthreads) |
+| three.js (three.js authors) | the 3D view of the site's store page, bundled in `apps/ritual_machine/tools/release/landing/store/viewer.js` | MIT, see `three-LICENSE.txt` beside it |
 | TinyUSB (Ha Thach) | USB mass storage in the card reader firmware; ships with the Arduino-ESP32 libraries | MIT |
 | ESP-DSP (Espressif) | the boot benchmark only (`DEV_BENCH`), FFT candidates; ships with the Arduino-ESP32 libraries | Apache 2.0 |
 | Arduino-ESP32 / ESP-IDF (Espressif) | firmware platform | Apache 2.0 / LGPL 2.1 parts (see the framework's own notices) |

@@ -1,5 +1,6 @@
-# The GitHub Pages site: the first page (apps/ritual_machine/tools/release/landing), the web installer (install/) and the simulator in a
+# This repository's GitHub Pages: the web installer (install/) and the simulator in a
 # page (sim/, built here from the default branch: BUILDING.md, "The simulator in a web page"). One site: a deployment replaces all of it.
+# The root only leads to the machine's site, which has its own repository: https://github.com/sevenist/ritual-machine
 #
 # The installer: apps/ritual_machine/tools/release/flasher/index.html, with the newest release's HWV2 image and
 # its manifest.json next to it (a page cannot fetch a release asset from github.com itself: no CORS). BUILDING.md, "The web installer".
@@ -31,13 +32,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: The first page, the installer, the newest release's HWV2 image and its manifest
+      - name: The installer, the newest release's HWV2 image and its manifest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cp -r apps/ritual_machine/tools/release/landing site
-          mkdir site/install
+          mkdir -p site/install
+          cp apps/ritual_machine/tools/release/flasher/root.html site/index.html
           tag=""
           for t in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
             if gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'ritual-machine-*-hwv2.bin' -D site/install; then tag="$t"; break; fi

@@ -2,18 +2,11 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
-## 2026-12-27: a fuller first page, and a store page
+## 2026-12-27: the site has its own repository
 
-- **https://sevenist.github.io/SevenistSynth_RitualMachine/** says more of the modular synth, the sequencers and the way from a sound to a song, with more screens.
-- **/store.html** shows the kit and the full build in 3D, in the colours chosen. Nothing can be ordered yet.
+- The machine's site is at **https://sevenist.github.io/ritual-machine/**. The simulator (**/sim/**) and the installer (now in **/install/**) keep their addresses here.
 
-For developers: both are in `tools/release/landing/`; the 3D view is a bundle, `store/viewer.js`.
-
-## 2026-12-27: a first page for the site
-
-- **https://sevenist.github.io/SevenistSynth_RitualMachine/** now presents the machine, with links to the simulator and the installer. The installer moved to **/install/**.
-
-For developers: the page is `tools/release/landing/`; `.github/workflows/flasher.yml` puts the site together.
+For developers: its files are in [ritual-machine](https://github.com/sevenist/ritual-machine); `.github/workflows/flasher.yml` builds the simulator and the installer only.
 
 ## 2026-12-27: the simulator in a web page
 

@@ -173,7 +173,7 @@ for one board only says so instead of building the other's. The key scanner (`HW
 ### The pages online
 
 `.github/workflows/flasher.yml` puts two pages on this repository's GitHub Pages: the installer in `install/` and the simulator in `sim/`. The
-machine's site has its own repository, [ritual-machine](https://github.com/sevenist/ritual-machine), and links to both; the root here
+[machine's site](https://sevenist.github.io/ritual-machine/) is kept apart from this repository, and links to both; the root here
 (`apps/ritual_machine/tools/release/flasher/root.html`) leads to it.
 
 ### The simulator in a web page

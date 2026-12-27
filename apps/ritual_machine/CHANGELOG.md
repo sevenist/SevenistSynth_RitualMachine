@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-27: the simulator in a web page
+
+- **https://sevenist.github.io/SevenistSynth_RitualMachine/sim/**: the machine in a browser, HWV2's board, with the five demo samples on its card. Nothing to install; sound starts with the "Switch on" button, for browsers
+  allow none before a click. The card is kept in the browser (sounds, patterns, samples; "Erase the card" starts afresh), .wav / .mp3 files dropped on the page join the sample library, one finger works on a touch screen.
+  The sound comes about 80 ms after the key. Not in it: the microphone, several fingers at once, F12 (the card out).
+
+For developers: `build_web.ps1` (Emscripten, to `build/web`), `web/index.html` (the page), `main_sim.c` (`web_frame`, in place of the loop), `sim_samples_step` (the loader thread's round, called between the renders),
+`engine_synth_set_wait` (what a section switch does while it waits for the audio thread; by default it sleeps, as before). Published by `.github/workflows/flasher.yml` with the installer.
+
 ## 2026-12-25: the compressor's sidechain
 
 - **The Compressor takes a key.** In the synth rack it has a **second audio input, "key"**: cable a module's audio to it (the second cable into a compressor goes to

@@ -1,4 +1,7 @@
-# The web installer on GitHub Pages: apps/ritual_machine/tools/release/flasher/index.html, with the newest release's HWV2 image and
+# The GitHub Pages site: the web installer, and the simulator in a page (sim/, built here from the default branch: BUILDING.md, "The
+# simulator in a web page"). The two are one site: a deployment replaces all of it.
+#
+# The installer: apps/ritual_machine/tools/release/flasher/index.html, with the newest release's HWV2 image and
 # its manifest.json next to it (a page cannot fetch a release asset from github.com itself: no CORS). BUILDING.md, "The web installer".
 #
 # A release (published, edited or deleted) starts it again on the default branch: the github-pages environment only lets that branch
@@ -28,8 +31,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: apps/ritual_machine/tools/release/flasher
       - name: The page, the newest release's HWV2 image and its manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,6 +49,19 @@ jobs:
             builds: [{chipFamily: "ESP32-S3", parts: [{path: $f, offset: 0}]}]}' > site/manifest.json
           cp apps/ritual_machine/tools/release/flasher/index.html site/
           echo "Release $tag: $bin ($(stat -c %s "site/$bin") bytes)" >> "$GITHUB_STEP_SUMMARY"
+      - name: The simulator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-dev libxcb1-dev
+          ./tools/setup.ps1 -NoPio
+          git clone -q --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk.git lib/emsdk
+          ./lib/emsdk/emsdk install 7.0.5
+          ./lib/emsdk/emsdk activate 7.0.5
+          ./apps/ritual_machine/build_web.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item -Recurse apps/ritual_machine/build/web site/sim
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1,0 +1,197 @@
+<!doctype html>
+<!-- (autocomplete="off" on the buttons: Firefox would keep them enabled over a reload, before the program is there.)
+     The simulator's web page: the --shell-file of build_web.ps1, which puts the program's script at the end. Sound needs a click first
+     (every browser's rule), so the machine is switched on by the button.
+     The card, /sdcard, is kept in this browser (IndexedDB, through Emscripten's IDBFS): each file is saved as it is written.
+     ?buffer=64 starts with 64 ms of sound rendered ahead (32 by itself). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ritual Machine: simulator</title>
+<style>
+  :root { color-scheme: dark; --ink: #e4e6ee; --mut: #9a9eac; --line: #33363f; --go: #35d07f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141518; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  a { color: #8fa6ff; }
+  header, main, footer { width: min(96vw, 1200px); margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; padding: 10px 0; }
+  h1 { font-size: 18px; margin: 0; }
+  header nav { margin-left: auto; display: flex; gap: 16px; }
+  /* the board's own proportions (hwv2_layout.h), as large as the window holds */
+  #machine { position: relative; margin: 0 auto; width: min(96vw, calc((100vh - 110px) * 1.0839), 1200px); min-width: 300px; aspect-ratio: 1.0839; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; border-radius: 6px; }
+  canvas:focus-visible { box-shadow: 0 0 0 2px var(--line); }
+  #start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 16px;
+    background: #1b1c21; border: 1px solid var(--line); border-radius: 12px; }
+  #start[hidden] { display: none; }
+  #start p { margin: 0; color: var(--mut); max-width: 44ch; }
+  button { font: inherit; color: var(--ink); background: #24262d; border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  button:hover { background: #2e3139; }
+  button:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
+  #go { font-size: 19px; font-weight: 600; padding: 13px 30px; background: var(--go); border-color: var(--go); color: #07140c; opacity: 1; }
+  #go:disabled { background: #24262d; border-color: var(--line); color: var(--mut); }
+  #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; min-height: 52px; }
+  #say { color: var(--mut); }
+  #sound { margin-left: auto; font-size: 13px; color: var(--mut); }
+  .drop #machine { outline: 3px dashed var(--go); outline-offset: 4px; }
+  section { border-top: 1px solid var(--line); padding: 18px 0; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 40px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; align-content: start; }
+  dd { margin: 0; color: var(--mut); }
+  kbd { font: 13px/1 ui-monospace, Consolas, monospace; background: #24262d; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
+  footer { border-top: 1px solid var(--line); padding: 14px 0 30px; color: var(--mut); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ritual Machine simulator</h1>
+  <nav><a href="../">Install the firmware</a><a href="https://github.com/sevenist/SevenistSynth_RitualMachine">Source</a></nav>
+</header>
+<main>
+  <div id="machine">
+    <canvas id="canvas" tabindex="0" aria-label="The machine's front panel"></canvas>
+    <div id="start">
+      <button id="go" autocomplete="off" disabled>Loading…</button>
+      <p id="note">The machine's own program and sound engine, in this page. It makes sound: check your volume.</p>
+    </div>
+  </div>
+  <div id="bar">
+    <button id="add" autocomplete="off" disabled>Add samples…</button>
+    <button id="reset" autocomplete="off" disabled>Erase the card…</button>
+    <input id="files" type="file" accept=".wav,.mp3,.smp" multiple hidden>
+    <span id="say" role="status"></span>
+    <span id="sound"></span>
+  </div>
+  <section>
+    <h2>Playing it</h2>
+    <div class="cols">
+      <dl>
+        <dt><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> …</dt><dd>the 16 keys, four rows: <kbd>1</kbd>–<kbd>4</kbd> is the top one</dd>
+        <dt><kbd>F1</kbd>–<kbd>F4</kbd></dt><dd>the screens named at the top of the display</dd>
+        <dt><kbd>Backspace</kbd> + <kbd>F1</kbd>–<kbd>F4</kbd></dt><dd>Shift: the sections (synth, synth 2, pads, pads 2)</dd>
+        <dt><kbd>Space</kbd></dt><dd>Play</dd>
+        <dt><kbd>Enter</kbd></dt><dd>Mod</dd>
+        <dt><kbd>Left Shift</kbd></dt><dd>Back</dd>
+      </dl>
+      <dl>
+        <dt><kbd>[</kbd> <kbd>]</kbd>, push <kbd>\</kbd></dt><dd>upper encoder</dd>
+        <dt><kbd>;</kbd> <kbd>'</kbd>, push <kbd>/</kbd></dt><dd>lower encoder</dd>
+        <dt>Arrows, push <kbd>Right Ctrl</kbd></dt><dd>joystick</dd>
+        <dt>Mouse</dt><dd>click a key, turn a knob with the wheel or by dragging up and down, drag the joystick</dd>
+      </dl>
+    </div>
+    <p>Key names are for a QWERTY keyboard; the panel shows yours. Click the machine if the keys do nothing.</p>
+  </section>
+  <section>
+    <h2>Your sounds</h2>
+    <p>Sounds, patterns and samples are kept in this browser, on this computer only: nothing is sent anywhere. Clearing the browser's data for this
+      site erases them. Drop .wav or .mp3 files on the page to add them to the sample library.</p>
+  </section>
+</main>
+<footer>Contains code by other people: <a href="licenses/THIRD_PARTY_NOTICES.txt">notices</a>, and the licences of
+  <a href="licenses/MutableInstruments.txt">Mutable Instruments' code</a>, <a href="licenses/U8g2.txt">U8g2</a>, <a href="licenses/SDL2.txt">SDL2</a>,
+  <a href="licenses/Emscripten.txt">Emscripten</a> and <a href="licenses/musl.txt">musl</a>.</footer>
+<script>
+  const $ = (id) => document.getElementById(id), canvas = $('canvas'), CARD = '/sdcard', LIBRARY = CARD + '/system/samples';
+  const say = (t) => { $('say').textContent = t; };
+  const buffer = Number(new URLSearchParams(location.search).get('buffer'));
+  let on = false;
+
+  var Module = {
+    canvas,
+    audioBuffer: buffer > 0 ? Math.round(buffer * 48) : 0,
+    preRun: [() => {
+      const { FS, IDBFS } = Module;
+      Module.addRunDependency('card');
+      const ready = (kept) => {
+        if (!FS.analyzePath(LIBRARY).exists) {                  // a new card: the demo samples
+          FS.mkdirTree(LIBRARY);
+          for (const f of FS.readdir('/demo')) if (f[0] !== '.') FS.writeFile(`${LIBRARY}/${f}`, FS.readFile('/demo/' + f));
+        }
+        if (!kept) say('This browser keeps nothing for this page: your sounds go when it closes.');
+        Module.removeRunDependency('card');
+      };
+      const mount = () => {
+        FS.mkdir(CARD);
+        FS.mount(IDBFS, { autoPersist: true }, CARD);
+        FS.syncfs(true, (e) => {
+          if (e) { console.error(e); FS.unmount(CARD); }
+          ready(!e);
+        });
+      };
+      if (!sessionStorage.getItem('rm-erase')) return mount();
+      sessionStorage.removeItem('rm-erase');                    // "Erase the card": before anything has opened it
+      const del = indexedDB.deleteDatabase(CARD);
+      del.onsuccess = del.onerror = mount;
+      del.onblocked = () => { $('note').textContent = 'Close the other tabs with this page to erase the card.'; };
+    }],
+    onRuntimeInitialized() { $('go').disabled = false; $('go').textContent = 'Switch on'; },
+    onAbort(what) {
+      console.error(what);
+      $('start').hidden = false; $('go').disabled = true; $('go').textContent = 'The simulator stopped';
+      $('note').textContent = 'Reload the page to start it again.';
+    },
+  };
+
+  $('go').onclick = () => {
+    if (on) return;
+    on = true;
+    $('start').hidden = true;
+    $('add').disabled = $('reset').disabled = false;
+    canvas.focus({ preventScroll: true });
+    Module.callMain([]);
+    const wake = () => { const c = Module.audioContext; if (c && c.state !== 'running') c.resume(); };
+    for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake, true);      // (a browser may stop the sound: a call, a sleep)
+    setInterval(() => {
+      const c = Module.audioContext;
+      $('sound').textContent = !c || c.state !== 'running' ? 'No sound: click the machine'
+        : `Sound ${Math.round(Module._audio_out_web_target() / 48 + (c.outputLatency || c.baseLatency || 0) * 1000)} ms behind the keys, ${Module._audio_out_web_gaps()} gaps`;
+    }, 500);
+  };
+  canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }), true);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Keys that stay the browser's even while the machine has the keyboard: Tab leaves it, reload, full screen, tools, any Ctrl / Alt / Cmd
+  // combination. (A key let go always reaches the machine: no note hangs.)
+  const browserKeys = new Set(['Tab', 'Escape', 'F5', 'F6', 'F11', 'F12']);
+  addEventListener('keydown', (e) => {
+    const modifier = ['Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key);
+    if (browserKeys.has(e.code) || (!modifier && (e.ctrlKey || e.altKey || e.metaKey))) e.stopImmediatePropagation();
+    else if (e.target === canvas) e.preventDefault();           // (Space would scroll the page, / would open Firefox's search)
+  }, true);
+
+  async function add(files) {
+    const done = [], refused = [];
+    for (const f of files) {
+      const m = /^(.*)\.(wav|mp3|smp)$/i.exec(f.name);
+      // a plain name the machine can show, of the length it takes
+      const name = m && m[1].normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[\\/:*?"<>|~!^+]/g, '_').trim().slice(0, 28);
+      if (!name || f.size > 40e6) { refused.push(f.name); continue; }
+      try { Module.FS.writeFile(`${LIBRARY}/${name}.${m[2].toLowerCase()}`, new Uint8Array(await f.arrayBuffer())); done.push(name); }
+      catch (e) { console.error(e); refused.push(f.name); }
+    }
+    say((done.length ? `Added to the sample library: ${done.join(', ')}. ` : '') + (refused.length ? `Not added (.wav, .mp3 or .smp, 40 MB at most): ${refused.join(', ')}` : ''));
+    canvas.focus({ preventScroll: true });
+  }
+  $('add').onclick = () => $('files').click();
+  $('files').onchange = (e) => { add([...e.target.files]); e.target.value = ''; };
+  addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.toggle('drop', on); });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+  addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.body.classList.remove('drop');
+    if (on) add([...e.dataTransfer.files]); else say('Switch the machine on first.');
+  });
+
+  $('reset').onclick = () => {
+    if (!confirm('Erase the card? Every sound, pattern and sample you saved in this page is lost.')) return;
+    sessionStorage.setItem('rm-erase', '1');
+    location.reload();
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

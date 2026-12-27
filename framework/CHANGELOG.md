@@ -2,6 +2,14 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-27: the desktop board in a web page
+
+- **`boards/desktop/audio_out_web.*`**: the audio output of a program built with Emscripten, in place of `audio_out_sim.c`. One thread, no special headers from the server: blocks are rendered 32 ms ahead and sent to an
+  AudioWorklet; each time it runs dry the lead grows by 8 ms, up to 128. With no sound allowed the engine runs by the clock.
+- `sim_window.c` in a page: the canvas has the size its style gives it, at the screen's full resolution, and takes the keys only while it has the focus.
+- `Invoke-SimBuild -Cc / -Cxx`: another compiler than gcc / g++.
+- The GitHub Pages workflow also builds the simulator's page (`sim/`).
+
 ## 2026-12-25: the compressor's sidechain
 
 - **`Compressor`** (fx2_modules.h, both the stereo and the per-voice one): a key input after the signal's (stereo: in 2 and 3; per voice: in 1). With something plugged in

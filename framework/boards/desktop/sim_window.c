@@ -33,10 +33,17 @@ bool sim_window_room(int *w, int *h) {
 
 bool sim_window_open(const char *title, int w, int h, int sw, int sh) {
     if (window) return true;
+#ifdef __EMSCRIPTEN__
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");           // (the page's other keys stay the browser's)
+#endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "window: %s\n", SDL_GetError()); return false; }
     scr_w = sw;
     scr_h = sh;
-    window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w > 160 ? w : 160, h > 120 ? h : 120, SDL_WINDOW_RESIZABLE);
+    Uint32 flags = SDL_WINDOW_RESIZABLE;
+#ifdef __EMSCRIPTEN__
+    flags |= SDL_WINDOW_ALLOW_HIGHDPI;                                      // (a page: the canvas has the size its style gives it)
+#endif
+    window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w > 160 ? w : 160, h > 120 ? h : 120, flags);
     if (!window) { fprintf(stderr, "window: %s\n", SDL_GetError()); return false; }
     SDL_SetWindowMinimumSize(window, 320, 280);
     rend = SDL_CreateRenderer(window, -1, 0);                               // (no vsync: the app keeps its own pace, as on the board)

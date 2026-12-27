@@ -1,4 +1,4 @@
-#ifdef PLATFORM_SIM
+#if defined(PLATFORM_SIM) && !defined(__EMSCRIPTEN__)     // (in a web page: audio_out_web.c)
 // Desktop, the audio output (hal/hal_audio_out.h): the app's render function is called on SDL's audio thread; everything else in an
 // app runs on the main thread. Also the desktop's large memory (hal/hal_mem.h): the heap. And the audio input (hal/hal_audio_in.h): the
 // system's default microphone, an SDL capture device opened while the input is on, its own thread filling a ring the render empties.

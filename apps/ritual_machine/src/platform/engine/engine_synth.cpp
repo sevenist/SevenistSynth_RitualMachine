@@ -333,14 +333,20 @@ bool load_graph(Synth &s, const GraphDesc &g, int nv, const char *what) {
     return false;
 }
 
+void (*s_wait)(void) = nullptr;                          // engine_synth_set_wait
+void wait_audio() {
+    if (s_wait) s_wait();
+    else std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
 void free_old_graph(Synth &s) {
     s.last->g.n_nodes = 0;                                  // (`last` is the old graph's copy: replaced by the new one after the load)
     s.last->g.n_edges = 0;
     if (!load_graph(s, s.last->g, 1, "empty")) return;
     // (200 ms at most, 2026-11-16: with 20 a late audio task left both graphs in memory, and on the board the new one may then not fit;
     // a section switch is a pause in the music anyway. gc() also gives up while the audio thread is in the middle of a swap: tried again.)
-    for (int i = 0; i < 200 && s.eng.switching(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    for (int i = 0; i < 5 && !s.eng.switching() && !s.eng.gc(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    for (int i = 0; i < 200 && s.eng.switching(); i++) wait_audio();
+    for (int i = 0; i < 5 && !s.eng.switching() && !s.eng.gc(); i++) wait_audio();
 }
 
 void build(const rack_t *rack, const synth_params_t *params, bool patch);
@@ -1157,6 +1163,7 @@ void engine_synth_cpu_estimate(const rack_t *rack, const synth_params_t *params,
 }
 int engine_synth_voice_limit(void) { return ready() ? s_synth.host.engine.voice_limit() : 0; }
 unsigned engine_synth_limit_sheds(void) { return ready() ? s_synth.host.engine.limit_sheds() : 0; }
+void engine_synth_set_wait(void (*fn)(void)) { s_wait = fn; }
 void engine_synth_set_input(void (*reader)(int16_t *, int)) { sc::set_audio_in(reader); }
 int engine_synth_input_peak(void) { return sc::audio_in_peak(); }
 

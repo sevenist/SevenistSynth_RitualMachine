@@ -20,6 +20,9 @@ extern "C" {
 // Roughly 400 KB fast + 400 KB bulk are needed for the full rack with all effects at 48 kHz, 8 voices.
 int  engine_synth_init(void *fast, size_t fast_bytes, void *bulk, size_t bulk_bytes);   // returns 0 on success
 void engine_synth_shutdown(void);
+// What a control call does while it waits for the audio thread to take a new graph, up to 200 times (NULL, the default: sleeps 1 ms). A
+// platform whose sound is rendered on the thread that waits (the simulator in a web page) renders a block here.
+void engine_synth_set_wait(void (*fn)(void));
 // The live input the Input type plays (engine/modules/builtin.h set_audio_in): the platform's reader, hal/hal_audio_in.h audio_in_read
 // (NULL: silence, the tests' and the Studio's default). Called on the audio thread, inside engine_synth_render.
 void engine_synth_set_input(void (*reader)(int16_t *stereo, int frames));

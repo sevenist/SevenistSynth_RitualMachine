@@ -81,12 +81,13 @@ function Invoke-SimBuild {
         [string[]]$Flags = @(), [string[]]$CFlags = @(),
         [string[]]$CppFlags = @("-std=c++17", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Wno-unused-parameter"),
         [string]$ObjDir = "build/obj", [Parameter(Mandatory)][string]$Out,
-        [string[]]$Libs = $SdlLibs
+        [string[]]$Libs = $SdlLibs,
+        [string]$Cc = "gcc", [string]$Cxx = "g++"          # another compiler (a web page: emcc, em++)
     )
     New-Item -ItemType Directory -Force $ObjDir | Out-Null
     # Objects built with other flags are stale even when no file changed (a flag that sizes a struct links two layouts of it): the flags
     # of the last build are kept in the folder, and a change rebuilds everything.
-    $flagText = (@($Flags) + @("|") + @($CFlags) + @("|") + @($CppFlags)) -join " "
+    $flagText = ($(if ($Cc -ne "gcc") { @($Cc, "|") } else { @() }) + @($Flags) + @("|") + @($CFlags) + @("|") + @($CppFlags)) -join " "
     $flagFile = Join-Path $ObjDir "build_flags.txt"
     if ((Test-Path -LiteralPath $flagFile) -and ((Get-Content -LiteralPath $flagFile -Raw) -ne $flagText)) {
         Write-Host "The build flags changed: every file is compiled again" -ForegroundColor Yellow
@@ -96,7 +97,7 @@ function Invoke-SimBuild {
     $common = $Flags + @("-MMD")
     $jobs = @()
     $expected = @{}     # objects that belong to a source file that still exists
-    foreach ($set in @(@{files = $CSources; tool = "gcc"; flags = $common + $CFlags}, @{files = $CppSources; tool = "g++"; flags = $common + $CppFlags})) {
+    foreach ($set in @(@{files = $CSources; tool = $Cc; flags = $common + $CFlags}, @{files = $CppSources; tool = $Cxx; flags = $common + $CppFlags})) {
         foreach ($f in $set.files) {
             if ($f -isnot [IO.FileInfo]) { $f = Get-Item $f }     # (a FileInfo from a recursive listing turns into its bare name as a string)
             $src = Get-RelPath $f.FullName
@@ -160,7 +161,7 @@ function Invoke-SimBuild {
 
     $objs = Get-ChildItem $ObjDir -Filter *.o | ForEach-Object { "$ObjDir/$($_.Name)" }
     $linkLog = Join-Path $env:TEMP "oled_link.log"
-    $p = Start-Process g++ -ArgumentList (Format-ToolArgs (@($objs) + $Libs + @("-o", $Out))) -NoNewWindow -PassThru -Wait -RedirectStandardError $linkLog -RedirectStandardOutput "$linkLog.out"
+    $p = Start-Process $Cxx -ArgumentList (Format-ToolArgs (@($objs) + $Libs + @("-o", $Out))) -NoNewWindow -PassThru -Wait -RedirectStandardError $linkLog -RedirectStandardOutput "$linkLog.out"
     Get-Content $linkLog, "$linkLog.out" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
     if ($p.ExitCode -eq 0) { Write-Host ("Built {0} in {1:N1}s" -f $Out, $sw.Elapsed.TotalSeconds) -ForegroundColor Green; return $true }
     Write-Host "Link FAILED (exit $($p.ExitCode))" -ForegroundColor Red

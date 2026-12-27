@@ -226,7 +226,9 @@ input_event_t input_poll(void) {
         }
     }
     if (q_head == q_tail) {
+#ifndef __EMSCRIPTEN__                                 // (a web page: the browser calls the loop once a frame)
         SDL_Delay(1);                                  // idle: do not spin a core
+#endif
         return (input_event_t){INPUT_NO_CONTROL, IN_NONE, 0, false};
     }
     const input_event_t e = queue[q_head];

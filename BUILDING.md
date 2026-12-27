@@ -170,16 +170,31 @@ for one board only says so instead of building the other's. The key scanner (`HW
 .\upload.ps1 -App HWV2_scanner -Loop          # a batch of new boards' scanners
 ```
 
+### The pages online
+
+`.github/workflows/flasher.yml` puts two pages on this repository's GitHub Pages: the installer in `install/` and the simulator in `sim/`. The
+machine's site has its own repository, [ritual-machine](https://github.com/sevenist/ritual-machine), and links to both; the root here
+(`apps/ritual_machine/tools/release/flasher/root.html`) leads to it.
+
+### The simulator in a web page
+
+https://sevenist.github.io/SevenistSynth_RitualMachine/sim/ is built from the default branch by the same workflow as the installer (below): when a
+release is published, or by hand (Actions > Web installer > Run workflow) after a change that should go online.
+
+`apps/ritual_machine/build_web.ps1` builds it here, into `apps/ritual_machine/build/web`; `-Serve` then serves it on http://localhost:8080. It needs
+Emscripten (about 1.8 GB; the commands are at the top of the script; the workflow installs the same version). The page shows how far the sound is
+behind the keys and how many gaps there were; `?buffer=64` starts with 64 ms rendered ahead. Sound needs `https://` or `localhost`.
+
 ### The web installer
 
 Users install a release from a web page in Chrome or Edge, with nothing to install on their computer:
-https://sevenist.github.io/SevenistSynth_RitualMachine/. The page is `apps/ritual_machine/tools/release/flasher/index.html`, built on
+https://sevenist.github.io/SevenistSynth_RitualMachine/install/. The page is `apps/ritual_machine/tools/release/flasher/index.html`, built on
 esptool-js (a window shows its log while it writes). It writes the release's single image (`make_release.ps1`) at address 0 over the board's native USB (USB-Serial/JTAG),
 and resets the board into its ROM download mode by itself, as long as the synth is running. Switched off on the cable, the board is
 the card reader and has no serial port.
 
 The workflow `.github/workflows/flasher.yml` builds the site again whenever a release is published, edited or deleted. It takes the
-newest release that holds a `ritual-machine-<version>-hwv2.bin` and puts the page, that image and a `manifest.json` on GitHub Pages.
+newest release that holds a `ritual-machine-<version>-hwv2.bin` and puts the page, that image and a `manifest.json` on GitHub Pages, in `install/`.
 A page cannot fetch a release asset from github.com itself (no CORS). A release only needs its `.bin` attached, with that name.
 
 Try a new image or a change to the page on this machine first, with the board plugged in:

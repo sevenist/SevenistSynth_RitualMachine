@@ -11,8 +11,10 @@
 #include "platform/engine/engine_synth.h"
 
 #include "boards/desktop/sim_card.h"
+#include "boards/desktop/audio_out_web.h"
 int sim_samples_init(void);        // sample_sim.cpp
 void sim_samples_shutdown(void);
+void sim_samples_step(void);
 int sim_samples_prepare(int index);
 
 #define FAST_BYTES (6u << 20)
@@ -32,6 +34,10 @@ void audio_init(void) {
     }
     engine_synth_set_input(audio_in_read);                   // the Input type's source: the PC's microphone, opened while that type plays
     sim_samples_init();                                      // the samples/ folder: library, import of .wav / .mp3, loader thread
+#ifdef __EMSCRIPTEN__                                        // one thread: the loader's work goes between the renders, a wait renders
+    audio_out_web_on_pump(sim_samples_step);
+    engine_synth_set_wait(audio_out_web_block);
+#endif
     dev = audio_out_start(render, engine_synth_sample_rate());
 }
 

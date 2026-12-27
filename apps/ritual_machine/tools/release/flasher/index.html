@@ -28,10 +28,15 @@ header{background:var(--strip);color:var(--on)}
 header .in{display:grid;gap:12px}
 .kicker{margin:0;font:600 13px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.8}
 header p{margin:0;max-width:60ch;font-size:17px;opacity:.92}
+header .try{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;max-width:none;margin:10px 0 6px}
+.btn3{font:600 18px/1 "Space Grotesk",Inter,sans-serif;color:var(--strip);background:var(--on);border-radius:10px;padding:16px 28px;text-decoration:none;
+  box-shadow:0 2px 0 #0a2aa0}
+.btn3:hover{background:#dfe6ff}
+.btn3:focus-visible{outline:3px solid var(--on);outline-offset:3px}
 .ver{display:inline-flex;gap:10px;align-items:baseline;width:max-content;max-width:100%;border:1px solid #ffffff66;border-radius:999px;
   padding:5px 14px;font-size:15px}
 .ver b{font:600 16px/1.2 "Space Grotesk",sans-serif}
-.ver a{color:var(--on)}
+.ver a,.kicker a{color:var(--on)}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:start}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}
 ol{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:18px}
@@ -84,9 +89,10 @@ dialog::backdrop{background:#05081599;backdrop-filter:blur(2px)}
 </head>
 <body>
 <header class="band"><div class="in">
-  <p class="kicker">Sevenist · Ritual Machine</p>
+  <p class="kicker"><a href="../">Sevenist · Ritual Machine</a></p>
   <h1>Install the firmware</h1>
   <p>Put the latest version on your Ritual Machine from this page, over a USB cable. There is nothing to install on the computer.</p>
+  <p class="try"><a class="btn3" href="../sim/">Try the simulator</a><span>No machine at hand? Play it here, in any browser.</span></p>
   <p class="ver" id="ver"><span>Version</span><b id="vername">…</b></p>
 </div></header>
 

@@ -27,7 +27,7 @@ The other scripts are tools you run now and then, each documented at its top:
 | `apps/ritual_machine/tools/gen/` | the UI sprites (run by every build), the module sprites, the boot animation's import, the DX7 tables | new or changed art, new patches |
 | `apps/ritual_machine/tools/board/` | tests on the prototype over its serial port (`serial_test.py` and the scripts built on it) | measuring on the board |
 | `apps/ritual_machine/tools/host/` | the app's test builders (`test.ps1` runs them), `ui_dump.c` (screens as text) | one test set, a layout check |
-| `apps/ritual_machine/tools/release/` | `make_release.ps1`: one flashable image and the simulator, as given to others; `flasher/`: the web installer, `landing/`: the site's first page (the end of this page) | a release |
+| `apps/ritual_machine/tools/release/` | `make_release.ps1`: one flashable image and the simulator, as given to others; `flasher/`: the web installer (the end of this page) | a release |
 | `apps/<app>/tools/` | SynthLab's and TechnoGen's test builders (`test.ps1` runs them), `esp32_report.ps1` (a synth's code on the chip) | one app's tests |
 | `apps/HWV2_scanner/flash.ps1` | the key scanner's flashing through the WCH-LinkE (`.\upload.ps1 -App HWV2_scanner` calls it) | a new GRV-mini board |
 
@@ -170,10 +170,11 @@ for one board only says so instead of building the other's. The key scanner (`HW
 .\upload.ps1 -App HWV2_scanner -Loop          # a batch of new boards' scanners
 ```
 
-### The site
+### The pages online
 
-https://sevenist.github.io/SevenistSynth_RitualMachine/ is four pages, put together by `.github/workflows/flasher.yml`: the first page
-(`apps/ritual_machine/tools/release/landing/`, plain HTML and its pictures) and the store page beside it (`store.html`, its 3D view in `store/`), the installer in `install/` and the simulator in `sim/`.
+`.github/workflows/flasher.yml` puts two pages on this repository's GitHub Pages: the installer in `install/` and the simulator in `sim/`. The
+machine's site has its own repository, [ritual-machine](https://github.com/sevenist/ritual-machine), and links to both; the root here
+(`apps/ritual_machine/tools/release/flasher/root.html`) leads to it.
 
 ### The simulator in a web page
 

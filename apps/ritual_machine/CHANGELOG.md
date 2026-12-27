@@ -2,6 +2,12 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-27: a first page for the site
+
+- **https://sevenist.github.io/SevenistSynth_RitualMachine/** now presents the machine, with links to the simulator and the installer. The installer moved to **/install/**.
+
+For developers: the page is `tools/release/landing/`; `.github/workflows/flasher.yml` puts the site together.
+
 ## 2026-12-27: the simulator in a web page
 
 - **https://sevenist.github.io/SevenistSynth_RitualMachine/sim/**: the machine in a browser, HWV2's board, with the five demo samples on its card. Nothing to install; sound starts with the "Switch on" button, for browsers

@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ritual Machine</title>
+<!-- The site's first page (BUILDING.md, "The site"). The installer is in install/, the simulator in sim/: .github/workflows/flasher.yml puts them together. -->
+<meta name="description" content="A synthesizer and a sampler in one box you can hold. Play it in your browser, or install the firmware on yours.">
+<meta property="og:title" content="Ritual Machine"><meta property="og:description" content="A synthesizer and a sampler in one box you can hold. Play it in your browser, or install the firmware on yours."><meta property="og:image" content="https://sevenist.github.io/SevenistSynth_RitualMachine/img/render.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f4efec;--mut:#b3aaa6;--smoke:#1d1a1b;--coral:#ff6f61;--case:#a5713a}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:#000;color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}h1,h2,h3{font-family:Syne,Figtree,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}p{margin:0}
+.in{width:min(1240px,100% - 40px);margin:0 auto}
+nav{position:absolute;inset:0 0 auto;z-index:2}nav .in{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:center;padding:18px 0}nav b{font:700 18px Syne;margin-right:auto}nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+.hero{position:relative;min-height:min(860px,100svh);display:grid;align-items:end;overflow:clip}
+.hero img{position:absolute;right:max(-9%,-120px);top:0;height:100%;width:86%;object-fit:contain;object-position:100% 42%}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#000b 12%,#0000 42%)}
+.hero .in{position:relative;z-index:1;padding:120px 0 64px}
+h1{font-size:clamp(44px,7vw,92px);max-width:8ch}.hero p{max-width:36ch;font-size:19px;margin:20px 0 28px}
+.go{display:flex;flex-wrap:wrap;gap:12px}.b{display:inline-block;padding:16px 28px;border-radius:14px;font-weight:600;font-size:18px;line-height:1;text-decoration:none;border:1px solid #ffffff55;background:#0008}
+.soon{color:var(--mut)}nav .soon i{font:500 13px Figtree,sans-serif;border:1px solid #ffffff4d;border-radius:99px;padding:3px 9px;margin-left:4px}.b.soon{border-style:dashed;background:none}.b.soon:hover{filter:none}.b.on{background:var(--coral);border-color:var(--coral);color:#250503}.b:hover{filter:brightness(1.15)}a:focus-visible{outline:3px solid #fff;outline-offset:4px}
+section{padding:clamp(56px,8vw,110px) 0}h2{font-size:clamp(32px,4.4vw,52px);margin-bottom:18px}.lead{max-width:58ch;color:var(--mut)}
+.rows{margin-top:44px}.row{display:grid;grid-template-columns:200px 1fr 1.5fr;gap:12px 40px;align-items:center;border-top:1px solid #ffffff38;padding:26px 0}.row:last-child{border-bottom:1px solid #ffffff38}.row b{font:700 clamp(50px,6.4vw,84px)/.95 Syne}.row h3{font-size:28px}.row p{color:var(--mut)}
+.get{display:grid;grid-template-columns:1fr 1fr;gap:clamp(40px,6vw,90px)}.get>div{display:flex;flex-direction:column;align-items:start}.get h2{font-size:clamp(28px,3.4vw,40px)}.get p{color:var(--mut);max-width:44ch;margin-bottom:26px}.get .b{margin-top:auto}
+.smoke{background:var(--smoke)}
+.seq{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:40px}figure{margin:0}figure img{width:100%;image-rendering:pixelated;display:block;border-radius:10px;border:8px solid #000}figcaption{margin-top:10px;color:var(--mut)}figcaption b{color:var(--ink);display:block}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(28px,5vw,72px);align-items:center}.two img{width:100%;display:block}
+ul{margin:20px 0 28px;padding-left:20px;display:grid;gap:8px}
+.case{background:var(--case);color:#170c02}.case .in{display:flex;flex-wrap:wrap;gap:24px 60px;align-items:end;justify-content:space-between}.case p{max-width:52ch}.case .b{background:#170c02;color:#fff;border-color:#170c02}
+footer{padding:28px 0 44px;color:var(--mut);font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 28px}
+@media(max-width:860px){.seq{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.hero{min-height:0}.hero img{position:relative;right:0;width:100%;height:auto;aspect-ratio:1.25;order:-1;padding-top:64px}.hero::after{display:none}.hero .in{padding:0 0 40px}.get{grid-template-columns:1fr}.row{grid-template-columns:110px 1fr;align-items:start}.row p{grid-column:2}.row b{grid-row:span 2}}
+@media(max-width:900px){nav .soon{display:none}}
+@media(max-width:480px){.row{grid-template-columns:84px 1fr;gap:6px 16px}.row h3{font-size:23px}.seq{gap:14px}nav .in{gap:6px 14px}nav b{font-size:16px}nav a:nth-of-type(1),nav .soon{display:none}}
+</style></head><body>
+<nav><div class="in"><b>Ritual Machine</b><a href="#play">What's inside</a><a href="#sim">Simulator</a><span class="soon">Store <i>coming soon</i></span><span class="soon">Hardware <i>coming soon</i></span><a href="#install">Install</a></div></nav>
+<header class="hero"><img src="img/render.jpg" alt="The Ritual Machine: a translucent case with sixteen lit keys, ten knobs, a joystick and a small screen"><div class="in"><h1>Ritual Machine</h1><p>A synthesizer and a sampler in one box you can hold, with sixteen keys that show you what they do.</p><div class="go"><a class="b on" href="sim/">Try the simulator</a><a class="b" href="install/">Install the firmware</a></div></div></header>
+<section id="play"><div class="in"><h2>What's inside</h2><p class="lead">Every sound is drawn on one map: pick a box, turn a knob, add a cable.</p>
+<div class="rows"><div class="row"><b style="color:#8b8fff">24</b><h3>Rack modules</h3><p>Wired freely as a graph, any audio into any module, up to 8 voices. 21 oscillator engines written for it, and 47 models from Mutable Instruments' Braids and Plaits.</p></div><div class="row"><b style="color:#45c274">6</b><h3>FM operators</h3><p>32 algorithms, 128 patches, and every operator editable on the machine.</p></div><div class="row"><b style="color:#ff6f61">32</b><h3>String voices</h3><p>Detuned oscillator pairs into a three-tap ensemble chorus. One key can play four.</p></div><div class="row"><b style="color:#e8953a">64</b><h3>Sample pads</h3><p>Four banks, 8 voices, played from the card. Chop, stretch, pitch and reverse on the machine, or record what plays onto a pad.</p></div></div></div></section>
+<section class="smoke"><div class="in"><h2>Sequencers that don't all go left to right</h2><p class="lead">64 steps with chords, probability and ratchets, or something stranger.</p><div class="seq"><figure><img src="img/seq_euclid.png" alt="Euclid screen"><figcaption><b>Euclid</b>Hits spread round a circle</figcaption></figure><figure><img src="img/seq_snake.png" alt="Snake screen"><figcaption><b>Snake</b>A path through sixteen notes</figcaption></figure><figure><img src="img/seq_tree.png" alt="Tree screen"><figcaption><b>Tree</b>Branches with their own odds</figcaption></figure><figure><img src="img/seq_bounce.png" alt="Bounce screen"><figcaption><b>Bounce</b>A ball that plays the walls</figcaption></figure></div></div></section>
+<section id="sim"><div class="in two"><img src="img/front.webp" alt="The simulator: the machine's front panel, four keys held"><div><h2>Play it in your browser</h2><p class="lead">The simulator runs the machine's own program and sound engine.</p><ul><li>Computer keys, mouse or one finger</li><li>Drop in your own .wav and .mp3 files</li><li>Your sounds stay in your browser</li></ul><a class="b on" href="sim/">Open the simulator</a></div></div></section>
+<!-- The store and the hardware repository have no address yet: when they do, each .soon here, in the menu and in the footer becomes a link. -->
+<section class="smoke"><div class="in get"><div><h2>Get one</h2><p>A store for the Ritual Machine.</p><span class="b soon">Store coming soon</span></div><div><h2>Build one</h2><p>A repository for the hardware, with the source files and the guides.</p><span class="b soon">Hardware sources coming soon</span></div></div></section>
+<section class="case" id="install"><div class="in"><div><h2>Have a machine?</h2><p>Update it from Chrome or Edge over a USB cable, in about a minute. Your card is not touched.<span id="ver"></span></p></div><a class="b" href="install/">Install the firmware</a></div></section>
+<footer><div class="in"><span>Ritual Machine by Sevenist, a prototype in beta</span><a href="https://github.com/sevenist/SevenistSynth_RitualMachine">Source code</a><span>Hardware sources (coming soon)</span><span>Store (coming soon)</span><a href="https://github.com/sevenist/SevenistSynth_RitualMachine/releases">Releases</a></div></footer>
+<script type="module">
+// the version the installer has, from its own manifest, so the two never disagree
+try {
+  const r = await fetch("install/manifest.json", { cache: "no-store" });
+  if (r.ok) document.getElementById("ver").textContent = " The current version is " + (await r.json()).version.replace(/-/g, " ") + ".";
+} catch { }
+</script>
+</body></html>

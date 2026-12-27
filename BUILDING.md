@@ -170,6 +170,15 @@ for one board only says so instead of building the other's. The key scanner (`HW
 .\upload.ps1 -App HWV2_scanner -Loop          # a batch of new boards' scanners
 ```
 
+### The simulator in a web page
+
+https://sevenist.github.io/SevenistSynth_RitualMachine/sim/ is built from the default branch by the same workflow as the installer (below): when a
+release is published, or by hand (Actions > Web installer > Run workflow) after a change that should go online.
+
+`apps/ritual_machine/build_web.ps1` builds it here, into `apps/ritual_machine/build/web`; `-Serve` then serves it on http://localhost:8080. It needs
+Emscripten (about 1.8 GB; the commands are at the top of the script; the workflow installs the same version). The page shows how far the sound is
+behind the keys and how many gaps there were; `?buffer=64` starts with 64 ms rendered ahead. Sound needs `https://` or `localhost`.
+
 ### The web installer
 
 Users install a release from a web page in Chrome or Edge, with nothing to install on their computer:

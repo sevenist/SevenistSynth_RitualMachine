@@ -33,7 +33,11 @@ using namespace smpconv;
 
 namespace {
 
+#ifdef __EMSCRIPTEN__
+SimStorage g_storage;                                               // a web page: answers at once (its loader only runs between two renders)
+#else
 SimStorage g_storage(StorageModel{1000, 3000000, 80, 12000});     // a modest card: 1 ms per request, 3 MB/s, a 12 ms stall every 80 requests
+#endif
 std::mutex g_io_mx;                                                 // storage contents vs the loader thread
 std::thread g_io;
 std::atomic<bool> g_stop{false};
@@ -180,6 +184,14 @@ void sim_samples_pump(void) {
     engine_synth_io_pump();
 }
 
+// One round of the loader thread's work (in a web page, which has no such thread, the audio output calls it: audio_out_web_on_pump).
+void sim_samples_step(void) {
+    sim_samples_pump();
+    for (int k = 0; k < 8 && engine_synth_capture_step(); k++) {}  // a recording: what waits in its ring
+    for (int k = 0; k < 8 && engine_synth_render_step(); k++) {}   // a processing job, a few chunks between the loader's reads
+    for (int k = 0; k < 8 && engine_synth_import_step(); k++) {}   // the import folder
+}
+
 int sim_samples_init(void) {
     g_stop = false;
     if (!engine_synth_attach_storage(&g_storage)) return 0;
@@ -191,15 +203,14 @@ int sim_samples_init(void) {
     engine_synth_set_card_root(root);                                      // the processing jobs write next to the library
     find_dir();
     sim_card_on_folders([] { if (g_dir.empty()) find_dir(); });                                    // the card's folders were made: look for the library again
+#ifndef __EMSCRIPTEN__
     g_io = std::thread([] {
         while (!g_stop) {
-            sim_samples_pump();
-            for (int k = 0; k < 8 && engine_synth_capture_step(); k++) {}  // a recording: what waits in its ring
-            for (int k = 0; k < 8 && engine_synth_render_step(); k++) {}   // a processing job, a few chunks between the loader's reads
-            for (int k = 0; k < 8 && engine_synth_import_step(); k++) {}   // the import folder
+            sim_samples_step();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });
+#endif
     std::printf("samples: the library is %s\n", g_dir.empty() ? "(no samples folder)" : g_dir.c_str());
     return 1;
 }

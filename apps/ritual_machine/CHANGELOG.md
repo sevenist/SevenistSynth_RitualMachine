@@ -10,11 +10,11 @@ What changed for the player and, under "For developers", in the app's code. The 
 
 For developers: ADR-093, step 1. The backtrack's player goes to `MasterOut`'s monitor input; `MP_SM_PLAY` and `rack_slot_is_track` are gone.
 
-## 2026-12-27: the site has its own repository
+## 2026-12-27: the site has its own address
 
 - The machine's site is at **https://sevenist.github.io/ritual-machine/**. The simulator (**/sim/**) and the installer (now in **/install/**) keep their addresses here.
 
-For developers: its files are in [ritual-machine](https://github.com/sevenist/ritual-machine); `.github/workflows/flasher.yml` builds the simulator and the installer only.
+For developers: its files are no longer in this repository; `.github/workflows/flasher.yml` builds the simulator and the installer only.
 
 ## 2026-12-27: Res and Drv glide, tenths of a dB, PW / Timbre and Morph from 0 to 1
 

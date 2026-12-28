@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <esp_freertos_hooks.h>
 #include "hal/hal_storage.h"
 #include "boards/esp32/card_task.h"
 #include "boards/esp32/board_esp32.h"
@@ -242,7 +243,14 @@ bool job_free() {
     return true;
 }
 
+// The work that may wait (h.idle: a processing job, the import) runs a chunk only once this core's idle task has run since the last one.
+// A chunk is ~50 ms of CPU at kPriority; with only the 2 ticks of sleep between two, the UI's frames and their transfer filled every gap
+// and the idle task got nothing for 5 s: the task watchdog restarted the board (a Paulstretch on a page that redraws, 2026-12-28).
+volatile bool g_core_idled = true;
+bool idle_hook() { g_core_idled = true; return true; }   // (true: nothing more to do here, the core may halt until the next interrupt)
+
 void io_task(void *) {
+    if (esp_register_freertos_idle_hook_for_cpu(idle_hook, 0) != ESP_OK) Serial.println("[SD] no idle hook: processing jobs will not run");
     uint32_t t_poll = 0;
     bool first = true;
     int burst = 0;
@@ -257,7 +265,7 @@ void io_task(void *) {
         // Work that may wait gets one chunk, and only while the streams have nothing waiting. The streams come first: a chunk holds the card
         // for ~50 ms (4 KB read, 4 KB written), and measured with two chunks before every pump, 4 streamed pads lost 13..48 blocks per job.
         if (g_state == CARD_OK && h.always) h.always();           // a recording: its chunk first, every time (what waits in its ring is lost when it fills)
-        if (g_state == CARD_OK && !reading && h.idle) h.idle();
+        if (g_state == CARD_OK && !reading && h.idle && g_core_idled) { h.idle(); g_core_idled = false; }
         if (g_state == CARD_OK) {
             if (g_st->pinned_next()) { Calm calm; g_st->service(); }   // a sample's header or heads: read outside the engine's lock, below the UI
             const bool more = h.pump ? h.pump() : false;   // reads still in flight: go on at once, a stream may be about to run dry

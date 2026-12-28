@@ -196,6 +196,38 @@ TEST(offline_render_job_writes_a_new_smp_on_the_card) {
     fs::remove_all(root);
 }
 
+// On the board the system's PSRAM is all but used up: the job and its working memory come from the engine's heap, and go back to it.
+TEST(offline_render_job_borrows_the_engines_heap) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "sc_render_borrow_test";
+    fs::remove_all(root);
+    fs::create_directories(root / STORAGE_DIR_SAMPLES);
+    const std::vector<int16_t> x = tone(30000, 0.1);
+    sc::SmpHeader h;
+    h.sample_rate = 48000; h.frames = static_cast<uint32_t>(x.size());
+    const std::vector<uint8_t> file = sc::smp_build(h, x.data());
+    std::ofstream(root / STORAGE_DIR_SAMPLES / "src.smp", std::ios::binary).write(reinterpret_cast<const char *>(file.data()), static_cast<std::streamsize>(file.size()));
+    std::vector<uint8_t> fast(6u << 20), bulk(6u << 20);
+    CHECK_EQ(engine_synth_init(fast.data(), fast.size(), bulk.data(), bulk.size()), 0);
+    engine_synth_set_card_root(root.string().c_str());
+    const size_t work = sc::Processor::work_bytes(sc::ProcOp::Paul, true);
+    void *probe = engine_synth_borrow(16, 0);                               // the heap's first free place before the job ...
+    engine_synth_give_back(probe);
+    CHECK(probe != nullptr);
+    CHECK(engine_synth_render_start("src", "src~1", 19, 2000000, 0));
+    void *during = engine_synth_borrow(work, 0);                            // ... is taken while it runs ...
+    CHECK(during != nullptr && during != probe);
+    engine_synth_give_back(during);
+    while (engine_synth_render_step()) {}
+    CHECK_EQ(engine_synth_render_poll(nullptr), RENDER_DONE);
+    engine_synth_render_done();
+    void *after = engine_synth_borrow(16, 0);                               // ... and free again after it
+    CHECK(after == probe);
+    engine_synth_give_back(after);
+    engine_synth_shutdown();
+    fs::remove_all(root);
+}
+
 TEST(offline_pad_to_appends_silence) {
     const std::vector<int16_t> x(30000, 1234);
     const std::vector<int16_t> y = run(x, sc::ProcOp::PadTo, 48000);

@@ -59,6 +59,8 @@ struct FileWriter : FrameWriter {
     bool write(const q15 *src, uint32_t n) override { return f && std::fwrite(src, 2, n, f) == n; }
 };
 
+struct Block { void *p = nullptr; bool borrowed = false; };                // memory lent: by the engine's heap, or by the system's
+
 struct Job {
     char src[224], dst[224], tmp[232];                                    // paths on the card (root + folder + a 23-character name)
     ProcOp op = ProcOp::Gain;
@@ -67,7 +69,7 @@ struct Job {
     Processor proc;
     FileReader in;
     FileWriter out;
-    void *work = nullptr;                                                 // the operation's working memory (Processor::work_bytes)
+    Block work;                                                           // the operation's working memory (Processor::work_bytes)
     uint8_t *rcache = nullptr;                                            // the reader's block (internal RAM on the board: 4 KB while a job runs)
     void *fast = nullptr;                                                 // a spectral operation's frame (internal RAM on the board: 20.5 KB while it runs)
     uint8_t *hdr() { return reinterpret_cast<uint8_t *>(proc.scratch()); }   // the header block: read before the job, written after it
@@ -79,16 +81,14 @@ std::atomic<int> g_state{RENDER_IDLE};                                    // ren
 std::atomic<int> g_percent{0};
 std::atomic<bool> g_posted{false};                                        // a job waits for the card thread to open its files
 
-// The job (~5 KB) and its operation's working memory (0..43 KB): in PSRAM on the board (internal RAM is the scarce one), only
-// while a job exists.
-void *mem_new(size_t bytes) {
+void *sys_new(size_t bytes) {
 #ifdef ARDUINO_ARCH_ESP32
     return heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     return ::operator new(bytes, std::nothrow);
 #endif
 }
-void mem_free(void *m) {
+void sys_free(void *m) {
     if (!m) return;
 #ifdef ARDUINO_ARCH_ESP32
     heap_caps_free(m);
@@ -96,8 +96,22 @@ void mem_free(void *m) {
     ::operator delete(m);
 #endif
 }
+// The job (~5 KB) and its operation's working memory (0..43 KB), only while a job exists: from the engine's big heap while that keeps
+// kSpare free for a graph that loads meanwhile, else from the system's PSRAM (little is left there), else from the engine's last bytes.
+// (All of it came from the system's until 2026-12-28: Paulstretch and the Tonal operations were refused on the board.)
+constexpr size_t kSpare = 64 * 1024;
+Block mem_new(size_t bytes) {
+    if (void *m = engine_synth_borrow(bytes, kSpare)) return {m, true};
+    if (void *m = sys_new(bytes)) return {m, false};
+    void *m = engine_synth_borrow(bytes, 0);
+    return {m, m != nullptr};
+}
+void mem_free(Block &b) {
+    if (b.borrowed) engine_synth_give_back(b.p); else sys_free(b.p);
+    b = Block{};
+}
 // The reader's block and a spectral operation's frame come from internal RAM on the board: memory that is quick at random access (a
-// pass over a block in PSRAM costs milliseconds there), and the PSRAM the job borrows is all but used up by the largest operations.
+// pass over a block in PSRAM costs milliseconds there), and the largest operations then need less PSRAM.
 // A job runs without them when the internal RAM has no room (slower, the same result).
 void *quick_new(size_t bytes) {
 #ifdef ARDUINO_ARCH_ESP32
@@ -106,17 +120,18 @@ void *quick_new(size_t bytes) {
     return ::operator new(bytes, std::nothrow);
 #endif
 }
+Block g_job_mem;                                                           // where g_job lives
 Job *job_new() {
-    void *m = mem_new(sizeof(Job));
-    return m ? new (m) Job : nullptr;
+    g_job_mem = mem_new(sizeof(Job));
+    return g_job_mem.p ? new (g_job_mem.p) Job : nullptr;
 }
 void job_free(Job *j) {
     if (!j) return;
     mem_free(j->work);
-    mem_free(j->rcache);
-    mem_free(j->fast);
+    sys_free(j->rcache);
+    sys_free(j->fast);
     j->~Job();
-    mem_free(j);
+    mem_free(g_job_mem);
 }
 
 void path_of(const char *name, char *out, size_t n) { std::snprintf(out, n, "%s/%s/%s.smp", g_root, STORAGE_DIR_SAMPLES, name); }
@@ -146,12 +161,12 @@ bool engine_synth_render_part(const char *src_name, const char *dst_name, int op
     if (!g_job) return false;
     Job &j = *g_job;
     mem_free(j.work);
-    mem_free(j.fast);
+    sys_free(j.fast);
     const size_t quick = Processor::fast_bytes(static_cast<ProcOp>(op));
     j.fast = quick ? quick_new(quick) : nullptr;
     const size_t need = Processor::work_bytes(static_cast<ProcOp>(op), j.fast != nullptr);
-    j.work = need ? mem_new(need) : nullptr;
-    if (need && !j.work) { mem_free(j.fast); j.fast = nullptr; return false; }   // not enough memory for this operation
+    if (need) j.work = mem_new(need);
+    if (need && !j.work.p) { job_free(g_job); g_job = nullptr; return false; }   // not enough memory for this operation
     if (!j.rcache && need) j.rcache = static_cast<uint8_t *>(quick_new(kSmpBlockBytes));   // (only the operations that read in small pieces; without it they still run)
     j.in.cache = need ? j.rcache : nullptr;
     j.in.cache_at = -1;
@@ -200,7 +215,7 @@ bool engine_synth_render_step(void) {
         j.out.f = std::fopen(j.tmp, "wb");
         std::memset(j.hdr(), 0, kSmpBlockBytes);                           // the header is written last: a zero block holds its place
         if (!j.out.f || std::fwrite(j.hdr(), 1, kSmpBlockBytes, j.out.f) != kSmpBlockBytes) { finish(j, false); return false; }
-        if (!j.proc.begin(h, j.op, j.amount, j.amount2, j.work, j.fast)) { finish(j, false); return false; }
+        if (!j.proc.begin(h, j.op, j.amount, j.amount2, j.work.p, j.fast)) { finish(j, false); return false; }
         return true;
     }
     if (!j.proc.step(j.in, j.out, 1)) { finish(j, false); return false; }   // one chunk a call: the caller decides how many between the streams' reads

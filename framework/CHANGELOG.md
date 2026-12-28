@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-28: the card task's waiting work leaves the core idle time
+
+- **`card_task`**: `h.idle` (a processing job, the import) runs a chunk only once core 0's idle task has run since the last one. Before, a long job under a page that
+  keeps redrawing left the idle task nothing for 5 s and the task watchdog restarted the board (from its core dump: a Paulstretch, on HWV2).
+
 ## 2026-12-28: `T_TRACK` loops a part of its file
 
 - **`TRKM_START`, `TRKM_END`** (and `TRKM_FROM_START`, `TRKM_FROM_END` for `from`): the frames that loop, live. Moved while it plays, it fades out over a block and in again at the clock's place. `Sampler::set_span` is what it uses.

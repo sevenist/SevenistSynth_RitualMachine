@@ -46,7 +46,10 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
             case EDIT_PAUL:                                                 // x1.5 .. x64, as far as the card and the patience go
                 arg = amount * 100000;
                 if ((uint64_t)in.frames * (uint32_t)amount / 10u > PAUL_FRAMES_MAX) {
-                    popup_info(&app->popup, "EDIT", "Too long: 2 min 46 at most", 0, audio_millis(), POPUP_INFO_MS);
+                    char msg[64];                                           // (the result's limit, said as the sample's at this factor)
+                    const uint32_t ds = (uint32_t)((uint64_t)PAUL_FRAMES_MAX * 100u / (uint32_t)amount / (in.rate ? in.rate : 48000u));   // tenths of a second
+                    snprintf(msg, sizeof msg, "Sample max %u.%u s at x%d.%d", (unsigned)(ds / 10), (unsigned)(ds % 10), (int)(amount / 10), (int)(amount % 10));
+                    popup_info(&app->popup, "EDIT", msg, 0, audio_millis(), POPUP_INFO_MS);
                     return;
                 }
                 break;

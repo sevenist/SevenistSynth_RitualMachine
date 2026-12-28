@@ -2,6 +2,15 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-28: Paulstretch runs again
+
+- **Paulstretch, and the Tonal Stretch / Pitch / Fit, were refused** ("Busy, no card or no memory"): the memory they need was no longer free. They now take it from the engine's
+  memory for the length of the job, as recording does. Nothing is unloaded.
+- **A long job no longer restarts the machine** while the screen is busy (a Paulstretch on the backtrack): it now leaves the screen its time.
+- **Paulstretch on a sample that is too long** says how long it may be at the chosen factor (the result is 2 min 46 s at most, at 48 kHz).
+
+For developers: `render_job.cpp` borrows with `engine_synth_borrow` (keeping 64 KB free for a graph), else from the system's PSRAM, else the engine's last bytes.
+
 ## 2026-12-28: the backtrack's Start and End, and its sample's EDIT page
 
 - **Start** and **End**, on the OUT's page: the part of the file that loops. While you set them the picture is the whole sample. **Snap** puts them on a zero crossing (Zero), an attack (Attack), or where you turn them (Off). The file itself is not changed.

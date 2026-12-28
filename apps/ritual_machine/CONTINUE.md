@@ -25,7 +25,7 @@ Finished items are not kept here: CHANGELOG.md and `git log -p apps/ritual_machi
 - [ ] **The synth as sample maker:** record some playing onto a pad; is Edit in the right place.
 - [ ] **The backtrack** (not heard): the loop's seam, a long song, its level against the synth, recording the synth over it (ADR-093 step 1); a loop from the library on OUT's page, its length, a tempo change while it plays (step 2); an overdub (step 4):
   its seam, the take-over at the loop's start, several layers, whether the card keeps up on the board ("Card too slow");
-  a Fit (step 3), Beat on drums and Tonal on chords: its sound, its seam, how long a long loop takes on the board. ADR-093 is built.
+  a Fit (step 3), Beat on drums and Tonal on chords: its sound, its seam, how long a long loop takes on the board; Start and End turned while it plays (a gap while the card reads?), on a loop that starts in the middle of a long file; its EDIT page. ADR-093 is built.
 - [ ] **Punch and FX values** (not heard): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
 - [ ] **MIDI** (nothing sent through the sockets): the 220 Ohm resistor on MIDI IN first (rev A), then a keyboard in, a drum machine
   or DAW on the clock both ways, the choices in ADR-070.

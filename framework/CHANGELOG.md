@@ -2,6 +2,11 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-28: `T_TRACK` loops a part of its file
+
+- **`TRKM_START`, `TRKM_END`** (and `TRKM_FROM_START`, `TRKM_FROM_END` for `from`): the frames that loop, live. Moved while it plays, it fades out over a block and in again at the clock's place. `Sampler::set_span` is what it uses.
+  Test: the_backtrack_loops_a_part_of_its_file.
+
 ## 2026-12-27: a loop can be stretched as a loop
 
 - **`Processor`**: `Stretch` and `StretchTonal` with `amount2 = 1` take the file as a loop: they read round its ends, and the first and last 10 ms go over to the source's own, so the result has no hole and no step where it repeats. Without it they are as before, to the sample.

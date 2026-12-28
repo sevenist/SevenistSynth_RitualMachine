@@ -1,5 +1,6 @@
 // The backtrack (ADR-067): "Capture song" in the Pads Rec list, the song's track.cfg, what the engine is told, the synth's switch.
 #include "ui_test.h"
+#include <stdlib.h>
 #include "app/app_internal.h"
 #include "core/card_layout.h"
 #include "core/ui_screen.h"
@@ -9,6 +10,7 @@ extern int ui_stub_cap_loop, ui_stub_cap_listening, ui_stub_track_from, ui_stub_
 extern char ui_stub_cap_name[];
 extern int ui_stub_renders, ui_stub_render_op, ui_stub_render_amount, ui_stub_render_amount2;
 extern char ui_stub_render_src[];
+extern uint32_t ui_stub_render_from, ui_stub_render_to, ui_stub_track_start, ui_stub_track_end;
 extern uint32_t ui_stub_cap_limit;
 void ui_stub_capture_sound(uint32_t frames);
 
@@ -196,7 +198,7 @@ TEST(the_outs_page_removes_the_backtrack_and_back_is_the_map_on_the_out) {
     ev(UI_LATCH);
     ev_idle(3);
     CHECK_STR(ui_app.track.file, "demo0");
-    ui_app.ui.row = scr_out_first_row + 7;
+    ui_app.ui.row = scr_out_first_row + 11;
     ev(UI_LATCH);
     CHECK(!ui_app.track.file[0] && ui_stub_track_index == -1);
     CHECK_EQ(ui_app.ui.row, scr_out_first_row);
@@ -248,9 +250,13 @@ TEST(a_backtracks_length_is_guessed_from_the_tempo_and_steps_through_the_bars) {
 
 /* ---------------- the overdub ---------------- */
 
-#define FIT_ROW  (scr_out_first_row + 4)
-#define DUB_ROW  (scr_out_first_row + 5)
-#define UNDO_ROW (scr_out_first_row + 6)
+#define START_ROW (scr_out_first_row + 4)
+#define END_ROW  (scr_out_first_row + 5)
+#define SNAP_ROW (scr_out_first_row + 6)
+#define FIT_ROW  (scr_out_first_row + 7)
+#define DUB_ROW  (scr_out_first_row + 8)
+#define UNDO_ROW (scr_out_first_row + 9)
+#define EDIT_ROW (scr_out_first_row + 10)
 static void push_row(int row) { ui_app.ui.row = row; ev(UI_LATCH); }
 static void a_loop(void) {                                               // demo0 on the page: one bar at 120 BPM, at 80 %
     out_page();
@@ -467,4 +473,156 @@ TEST(fit_is_refused_or_thrown_away_when_it_does_not_apply) {
     ev_idle(3);
     CHECK_STR(ui_app.track.file, "demo0");
     CHECK(ui_app.render.stage == 0 && ui_app.ui.track_dub == TRACK_DUB_NONE && ui_app.ui.track_fit == 0);
+}
+
+/* ---------------- Start and End, and the EDIT page ---------------- */
+
+static void turn(int row, int steps) {                                   // a row's value, latched
+    push_row(row);
+    CHECK(ui_app.ui.latched);
+    for (int i = 0; i < abs(steps); i++) ev(steps > 0 ? UI_VALUE_INC : UI_VALUE_DEC);
+    ev(UI_LATCH);
+}
+
+TEST(the_loops_start_and_end_are_set_on_the_outs_page) {
+    a_loop();                                                            // 96000 frames, a bar at 120
+    ui_app.ui.track_snap = PAD_SNAP_OFF;
+    turn(START_ROW, 25);                                                 // 25 steps of 1/200
+    CHECK(ui_app.track.start == 12000 && ui_app.track.end == 0 && ui_stub_track_start == 12000 && ui_stub_track_end == 0);
+    CHECK(ui_app.track.ticks == 384 && ui_app.track.bpm == 137);         // still nearest a bar: the same length, a little slower
+    turn(START_ROW, -25);
+    turn(END_ROW, -100);
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 48000 && ui_stub_track_end == 48000);
+    CHECK(ui_app.track.ticks == 192 && ui_app.track.bpm == 120);         // half of it: half a bar, at its speed
+    ev_idle(900);
+    CHECK(on_card("system/config/track.cfg") && strstr(buf, "start 0\n") && strstr(buf, "end 48000\n"));
+    ui_fresh();                                                          // a restart
+    ev_idle(3);
+    CHECK(ui_app.track.end == 48000 && ui_stub_track_end == 48000 && ui_app.track.ticks == 192);
+
+    a_loop();
+    push_row(SNAP_ROW);                                                  // Zero at first, a push: the next, Off, then Attack
+    push_row(SNAP_ROW);
+    CHECK_EQ(ui_app.ui.track_snap, PAD_SNAP_ATTACK);
+    turn(START_ROW, 1);
+    CHECK_EQ(ui_app.track.start, 12000u);                                // the file's first attack
+    turn(END_ROW, -1);
+    CHECK_EQ(ui_app.track.end, 72000u);                                  // its last
+    pick("demo1");                                                       // another file: whole
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 0);
+    push_row(DUB_ROW);                                                   // locked while a pass is recorded
+    ui_app.ui.row = START_ROW;
+    ev(UI_VALUE_INC);
+    CHECK_EQ(ui_app.track.start, 0u);
+    push_row(DUB_ROW);
+    ev_idle(3);
+}
+
+TEST(a_length_chosen_by_hand_stays_when_the_points_move) {
+    backtrack_t t;
+    backtrack_clear(&t);
+    backtrack_take(&t, "x", 96000 * 3, 48000, 120);                      // 3 bars at 120: 4 are proposed
+    CHECK(t.ticks == 4 * 384 || t.ticks == 2 * 384);
+    t.ticks = 3 * 384;
+    backtrack_set_part(&t, 1000, 0, 96000 * 3, 48000, 120, 120);
+    CHECK(t.ticks == 3 * 384 && t.bpm == 120);
+    t.ticks = 384 * 3 / 4;                                               // far too slow, on purpose
+    backtrack_set_part(&t, 2000, 0, 96000 * 3, 48000, 30, 120);
+    CHECK_EQ(t.ticks, 384 * 3 / 4);
+    t.start = 5; t.end = 6;                                              // points past a file, or crossed: the whole of it
+    CHECK_EQ(backtrack_part(&t, 1000, NULL), 1000u - 994u);
+    t.start = 5000; t.end = 9000;
+    uint32_t s;
+    CHECK(backtrack_part(&t, 1000, &s) == 1000 && s == 0);
+}
+
+TEST(fit_and_overdubs_take_the_part_that_loops_and_undo_gives_it_back) {
+    a_loop();
+    ui_app.track.start = 24000; ui_app.track.end = 72000; ui_app.track.ticks = 192;   // 1 s: 2 beats at 120
+    ui_app.seq.bpm = 100;
+    push_row(FIT_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_stub_render_src, "demo0");
+    CHECK(ui_stub_render_from == 24000 && ui_stub_render_to == 72000 && ui_stub_render_amount == 1200000);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 0 && ui_app.track.ticks == 192 && track_frames() == 57600);
+    ui_app.track.start = 28800; ui_app.track.ticks = 96;                 // its second half, then another tempo: that half in the first sample
+    ui_app.seq.bpm = 150;
+    push_row(FIT_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_stub_render_src, "demo0");
+    CHECK(ui_stub_render_from == 48000 && ui_stub_render_to == 72000 && ui_stub_render_amount == 800000);
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.track.start == 48000 && ui_app.track.end == 72000 && ui_app.track.bpm == 120);
+
+    ui_app.seq.bpm = 120;
+    ev_idle(3);
+    dub(24000);                                                          // one pass of the part
+    CHECK_STR(ui_app.track.file, "demo0~3");
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 0 && ui_app.track.ticks == 96);
+    ev_idle(900);
+    ui_fresh();                                                          // (the history has the points)
+    ev_idle(3);
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.track.start == 48000 && ui_app.track.end == 72000);
+}
+
+TEST(the_edit_page_opens_on_the_backtracks_sample) {
+    a_loop();
+    ui_app.track.start = 24000; ui_app.track.end = 72000; ui_app.track.ticks = 192;
+    ev_idle(2);
+    push_row(EDIT_ROW);
+    synth_ui_t *ui = &ui_app.ui;
+    CHECK_EQ(ui->smp_ed, SMP_ED_TRACK);
+    CHECK_STR(ui->smp_pad.file, "demo0");
+    CHECK(ui->smp_pad.start == 24000 && ui->smp_pad.end == 72000);
+    ui->edit_op = EDIT_CROP;
+    ui->smp_ed_row = 4;                                                  // Apply
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK(ui_stub_render_amount == 24000 && ui_stub_render_amount2 == 72000);
+    CHECK_STR(ui_app.track.file, "demo0~1");                             // the same loop, the rest cut off
+    CHECK_STR(ui->smp_pad.file, "demo0~1");
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 0 && ui_app.track.ticks == 192 && track_frames() == 48000);
+    ui->edit_op = EDIT_STRETCH; ui->edit_amt[EDIT_STRETCH] = 200;        // twice as long: twice the Length, not half the speed
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~2");
+    CHECK(ui_app.track.ticks == 384 && ui_app.track.bpm == 120 && ui_stub_render_amount2 == 1);
+    ui->smp_ed_row = 6;                                                  // Undo
+    ev(UI_LATCH);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK_EQ(ui_app.track.ticks, 192);
+    ui->smp_ed_row = 5;                                                  // Ver: demo0, ~1, ~2 and round
+    ev(UI_VALUE_INC);
+    CHECK_STR(ui_app.track.file, "demo0~2");
+    ev(UI_VALUE_DEC);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    ev(UI_BACK);
+    CHECK(!ui->smp_ed && ui->map_at == NAV_OUT + 1 && ui->row == EDIT_ROW);
+    CHECK_EQ(ui->track_fit, 3);                                          // the OUT's Undo takes an edit off too
+    push_row(UNDO_ROW);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.track.start == 24000 && ui_app.track.end == 72000 && ui_app.track.ticks == 192 && ui->track_fit == 0);
+}
+
+TEST(an_edit_of_the_backtrack_is_not_taken_when_it_changed_meanwhile) {
+    a_loop();
+    ui_app.track.start = 24000;
+    push_row(EDIT_ROW);
+    ui_app.ui.edit_op = EDIT_REVERSE;                                    // the same part, the other way round
+    ui_app.ui.smp_ed_row = 4;
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.start == 0 && ui_app.track.end == 72000);
+    app_ui_event(&ui_app, UI_LATCH);
+    ui_app.track.start = 1000;
+    ev_idle(4);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK_EQ(ui_app.render.stage, 0);
 }

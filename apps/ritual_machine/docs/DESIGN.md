@@ -2503,6 +2503,15 @@ audio core time (the note on redraws in app.c), and that is not measured.
 - **Undo** takes a Fit off as it does an overdub, one by one; the level stays. The history calls it "Tempo 120" or "TempoT 120". It changes over at once.
 - x0.25 to x4. On the board the same stretches took about 1.3 (Beat) and 2 (Tonal) times the result's length on a short sample; a Fit cannot be given up while it runs.
 
+**Added 2026-12-28 (user request): Start and End, and the EDIT page.**
+- **Start and End** are the song's, in frames of the file, which is not changed. `T_TRACK` loops that part; moved while it plays, it fades out over a block and starts again at the clock's place. Set on OUT's page, where the picture is then the sample over the
+  whole width. Snap there is Off, Attack or Zero (at a start: Zero, so a turned point makes no click), without the pads' beat grids: a loop's beat is what Start, End and Length are being set to say.
+- **Length while they move:** it stays, so a small correction is heard as one and a length chosen by hand is kept. Only when the loop's own tempo leaves the half octave around the machine's is the nearest length taken, as for a new file.
+- **Edit sample** opens the EDIT page that a Sampler has (ADR-067) with the backtrack in the Sampler's place (`SMP_ED_TRACK`). The new version is the backtrack at once; the points move with the audio (a crop, a stretch, a reverse). An edit that changes the length
+  follows the rule above: a stretch to 200 % doubles the Length. A stretch of a whole file there is a loop's, with ends that meet.
+- **Undo** on OUT's page takes off any version now, an edit too ("the edit"). The history's trim points hold Start and End from before each step.
+- **Fit and Overdub** take the part that loops: their new sample is that part alone. Points moved on a fitted sample are looked up in the unstretched one for the next Fit.
+
 **Limits / risks.** The sample library is mono: an overdub folds the synth to mono. An overdub reads and writes the card at once: to measure on the board. 32 versions a sample, 5 minutes a pass. The backtrack no longer goes through effects. Repitch
 moves the pitch with the tempo: a melodic loop is out of tune with the synth until it is fitted. A Fit is for one tempo.
 

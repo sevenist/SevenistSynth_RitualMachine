@@ -256,7 +256,7 @@ TEST(the_backtrack_follows_the_clock_and_goes_to_out_without_a_sampler_for_it) {
     synth_params_t params;
     synth_params_default(&params);
     rack_clear(&rack);
-    engine_synth_track(0, 96, 100);
+    engine_synth_track(0, 96, 100, 0, 0);
     engine_synth_build(&rack, &params);
     CHECK_EQ(heard(a.run(0.2), 0.0, 0.2), 0);                               // the clock stands
     engine_synth_set_clock(120, 1);
@@ -265,14 +265,14 @@ TEST(the_backtrack_follows_the_clock_and_goes_to_out_without_a_sampler_for_it) {
     CHECK_EQ(heard(y, 0.3, 0.45), 880);
     CHECK_EQ(heard(y, 0.55, 0.7), 440);                                     // and it loops on the clock
     CHECK_EQ(heard(y, 0.8, 0.95), 880);
-    engine_synth_track(0, 96, 0);                                      // muted, its place going on
+    engine_synth_track(0, 96, 0, 0, 0);                                      // muted, its place going on
     engine_synth_set_params(&rack, &params);
     CHECK_EQ(heard(a.run(0.25), 0.05, 0.25), 0);
-    engine_synth_track(0, 96, 100);
+    engine_synth_track(0, 96, 100, 0, 0);
     engine_synth_set_params(&rack, &params);
     CHECK_EQ(heard(a.run(0.25), 0.05, 0.2), 880);                           // 1.25 s in: the second half of the third beat
     engine_synth_set_clock(120, 0);
-    engine_synth_track(-1, 0, 100);
+    engine_synth_track(-1, 0, 100, 0, 0);
     engine_synth_set_params(&rack, &params);
     engine_synth_set_clock(120, 1);
     CHECK_EQ(heard(a.run(0.3), 0.05, 0.3), 0);                              // no backtrack
@@ -286,7 +286,7 @@ TEST(the_backtrack_is_heard_while_recording_and_is_not_in_the_take) {
     synth_params_t params;
     synth_params_default(&params);
     rack_clear(&rack);
-    engine_synth_track(0, 96, 100);
+    engine_synth_track(0, 96, 100, 0, 0);
     engine_synth_build(&rack, &params);
     a.run(0.1);
     engine_synth_set_clock(120, 1);
@@ -322,7 +322,7 @@ TEST(the_backtrack_plays_beside_a_sound_that_fills_the_output) {
         CHECK(o != RACK_NONE);
         CHECK(rack_audio_connect(&rack, o, RACK_OUT, 0));
     }
-    engine_synth_track(0, 96, 100);
+    engine_synth_track(0, 96, 100, 0, 0);
     engine_synth_build(&rack, &params);
     a.run(0.1);
     engine_synth_set_clock(120, 1);
@@ -337,7 +337,7 @@ TEST(the_backtrack_follows_the_tempo_and_has_a_level) {
     synth_params_t params;
     synth_params_default(&params);
     rack_clear(&rack);
-    engine_synth_track(0, 96, 100);
+    engine_synth_track(0, 96, 100, 0, 0);
     engine_synth_build(&rack, &params);
     a.run(0.1);
     engine_synth_set_clock(150, 1);                                          // a beat is 0.4 s: 1.25 times as fast
@@ -350,7 +350,7 @@ TEST(the_backtrack_follows_the_tempo_and_has_a_level) {
         CHECK(tone(y, s2, m2, 1100.0) > 10 * tone(y, s2, m2, 550.0));
     }
     const auto loud = [&](int level) {
-        engine_synth_track(0, 96, level);
+        engine_synth_track(0, 96, level, 0, 0);
         engine_synth_set_params(&rack, &params);
         a.run(0.05);
         return rms(a.run(0.8));
@@ -359,10 +359,52 @@ TEST(the_backtrack_follows_the_tempo_and_has_a_level) {
     CHECK(full > 2000.0 && std::fabs(half / full - 0.5) < 0.02);
     engine_synth_set_clock(300, 1);                                          // twice its beat's length asked in half: 2.5 times, still heard
     CHECK(loud(100) > 2000.0);
-    engine_synth_track(0, 96 * 32, 100);                                     // 32 beats of one: slower than it goes: silent
+    engine_synth_track(0, 96 * 32, 100, 0, 0);                                     // 32 beats of one: slower than it goes: silent
     engine_synth_set_params(&rack, &params);
     a.run(0.1);
     CHECK(rms(a.run(0.3)) < 5.0);
+}
+
+// Start and End: a part of the file is the loop. It lasts the length, is moved while it plays without a click, and joins at the clock's place.
+TEST(the_backtrack_loops_a_part_of_its_file) {
+    SamplerApp a;
+    const size_t q = static_cast<size_t>(kSampleRate) / 4;                    // four half beats at 120 BPM: 440, 880, 660, 550 Hz
+    std::vector<int16_t> x;
+    for (const double hz : {440.0, 880.0, 660.0, 550.0}) { const std::vector<int16_t> t = sine_pcm(hz, q); x.insert(x.end(), t.begin(), t.end()); }
+    a.add(0, "bt", x, 60);
+    rack_t rack;
+    synth_params_t params;
+    synth_params_default(&params);
+    rack_clear(&rack);
+    const uint32_t n = static_cast<uint32_t>(q);
+    engine_synth_track(0, 96, 100, n, 3 * n);                                 // 880, 660: a beat
+    engine_synth_build(&rack, &params);
+    a.run(0.1);
+    engine_synth_set_clock(120, 1);
+    std::vector<double> y = a.run(4.0);
+    const auto is = [&](double from, double hz) {
+        const size_t s = static_cast<size_t>((from + 0.03) * kSampleRate), e = static_cast<size_t>((from + 0.22) * kSampleRate);
+        for (const double o : {440.0, 550.0, 660.0, 880.0}) if (o != hz && tone(y, s, e, hz) < 5 * tone(y, s, e, o)) return false;
+        return rms(std::vector<double>(y.begin() + static_cast<long>(s), y.begin() + static_cast<long>(e))) > 1000.0;
+    };
+    for (int beat = 0; beat < 8; beat++) CHECK(is(0.5 * beat, 880.0) && is(0.5 * beat + 0.25, 660.0));
+    const auto steepest = [&](size_t from, size_t to) { double d = 0; for (size_t i = from + 1; i < to; i++) d = std::max(d, std::fabs(y[i] - y[i - 1])); return d; };
+    const double steady = steepest(2000, 10000);                              // (880 Hz: the steepest of them)
+    a.run(0.1);                                                               // 4.1 s: moved in the middle of a tone
+    engine_synth_track(0, 96, 100, 2 * n, 0);                                 // to the file's end: 660, 550
+    engine_synth_set_params(&rack, &params);
+    y = a.run(0.9);                                                           // 4.1 .. 5 s
+    CHECK(is(0.15, 550.0) && is(0.4, 660.0) && is(0.65, 550.0));
+    std::printf("    a part moved: largest step %.0f (880 Hz itself %.0f)\n", steepest(0, 5000), steady);
+    CHECK(steepest(0, 5000) < 1.1 * steady);
+    engine_synth_track(0, 192, 100, 0, 0);                                    // the whole file again, two beats: at 5 s in its second one
+    engine_synth_set_params(&rack, &params);
+    y = a.run(1.5);
+    CHECK(is(0.0, 440.0) && is(0.25, 880.0) && is(0.5, 660.0) && is(0.75, 550.0) && is(1.0, 440.0));
+    engine_synth_track(0, 96, 100, 900000, 10);                               // points that do not fit the file: silence or sound, no crash
+    engine_synth_set_params(&rack, &params);
+    a.run(0.2);
+    engine_synth_set_clock(120, 0);
 }
 
 // An overdub: one pass of the loop, from its start to its end to the sample, the backtrack at its level and what is played in it; then the
@@ -374,7 +416,7 @@ TEST(an_overdub_records_one_pass_and_the_new_layer_takes_over_at_the_loops_start
     synth_params_t params;
     synth_params_default(&params);
     rack_clear(&rack);
-    engine_synth_track(0, 96, 50);
+    engine_synth_track(0, 96, 50, 0, 0);
     engine_synth_build(&rack, &params);
     a.run(0.1);
     engine_synth_set_clock(120, 1);
@@ -405,8 +447,8 @@ TEST(an_overdub_records_one_pass_and_the_new_layer_takes_over_at_the_loops_start
     a.run(0.1);
     engine_synth_set_clock(120, 1);
     a.run(0.2);
-    engine_synth_track_from(0, 50, 1);
-    engine_synth_track(1, 96, 100);
+    engine_synth_track_from(0, 50, 1, 0, 0);
+    engine_synth_track(1, 96, 100, 0, 0);
     engine_synth_set_params(&rack, &params);
     const std::vector<double> y = a.run(1.0);                                // 0.2 .. 1.2 s of the run: the start is at 0.5
     const auto is = [&](double from, double to, double hz, double other) {
@@ -416,7 +458,7 @@ TEST(an_overdub_records_one_pass_and_the_new_layer_takes_over_at_the_loops_start
     CHECK(is(0.10, 0.28, 880.0, 660.0));                                     // the old one to the loop's end
     CHECK(is(0.32, 0.50, 660.0, 440.0));                                     // then the new one
     for (size_t s = 0; s + 480 < y.size(); s += 480) CHECK(rms(std::vector<double>(y.begin() + static_cast<long>(s), y.begin() + static_cast<long>(s) + 480)) > 1000.0);   // no gap
-    engine_synth_track_from(-1, 0, 0);                                       // the old one let go: nothing starts again
+    engine_synth_track_from(-1, 0, 0, 0, 0);                                       // the old one let go: nothing starts again
     engine_synth_set_params(&rack, &params);
     const std::vector<double> z = a.run(0.2);
     double step = 0;
@@ -425,13 +467,13 @@ TEST(an_overdub_records_one_pass_and_the_new_layer_takes_over_at_the_loops_start
     for (size_t i = 24000; i < 38000; i++) steady = std::max(steady, std::fabs(y[i] - y[i - 1]));
     CHECK(step < 1.3 * steady);
 
-    engine_synth_track_from(1, 100, 0);                                      // Undo: the layer before, at once, no click
-    engine_synth_track(0, 96, 50);
+    engine_synth_track_from(1, 100, 0, 0, 0);                                      // Undo: the layer before, at once, no click
+    engine_synth_track(0, 96, 50, 0, 0);
     engine_synth_set_params(&rack, &params);
     const std::vector<double> u = a.run(0.05);
     CHECK(rms(std::vector<double>(u.begin() + 480, u.end())) > 1000.0);
     engine_synth_set_clock(120, 0);
-    engine_synth_track_from(-1, 0, 0);
+    engine_synth_track_from(-1, 0, 0, 0, 0);
 }
 
 // What is played over the loop is in the take, and fades at its two ends.

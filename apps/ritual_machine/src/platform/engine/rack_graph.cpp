@@ -680,6 +680,10 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
         t->param[TRKM_FROM] = track->from >= 0 && track->from < n_files ? slot_of_file[track->from] : -1;
         t->param[TRKM_FROM_GAIN] = pct(track->from_level);
         t->param[TRKM_AT_START] = track->at_start;
+        t->param[TRKM_START] = static_cast<int32_t>(track->start);
+        t->param[TRKM_END] = static_cast<int32_t>(track->end);
+        t->param[TRKM_FROM_START] = static_cast<int32_t>(track->from_start);
+        t->param[TRKM_FROM_END] = static_cast<int32_t>(track->from_end);
         b.cable(RN_TRACK, 0, RN_MASTER, Dst::In, MO_IN_MONITOR);
     }
 

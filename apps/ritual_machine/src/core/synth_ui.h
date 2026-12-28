@@ -169,8 +169,9 @@ typedef struct {
     bool    del_ok;        // ... this set
     uint8_t reset_id;      // a cog's Reset was pushed: that module's id (0: none); the app asks, then puts its values back to their defaults
     // The pad editor's EDIT page on a Sampler's file (ADR-067): the module's Edit button asks for it, the app opens it.
-    uint8_t     smp_edit_req;                   // the Edit pushed: that module's id + 1 (0: none)
-    uint8_t     smp_ed;                         // open on that module (its id + 1; 0: closed) ...
+#define SMP_ED_TRACK 255                        // (no module has that id)
+    uint8_t     smp_edit_req;                   // the Edit pushed: that module's id + 1, or SMP_ED_TRACK (0: none)
+    uint8_t     smp_ed;                         // open on that module (its id + 1; SMP_ED_TRACK: on the backtrack; 0: closed) ...
     uint8_t     smp_ed_row;                     // ... its focus ...
     bool        smp_ed_latched;
     pad_t       smp_pad;                        // ... and the file as a pad of its own (what the page shows and changes)
@@ -245,7 +246,8 @@ typedef struct {
     backtrack_t *track;   // the song's backtrack, which the OUT's page shows and changes (the app's; NULL: the OUT has no page)
     uint8_t track_req;      // the OUT's page asks the app: TRACK_REQ_*
     uint8_t track_dub, track_dub_pct, track_layers;      // (the app's) an overdub: TRACK_DUB_*, how far it is; how many Undo can take off
-    uint8_t track_fit, track_tonal;      // the backtrack was made by Fit: 1 Beat, 2 Tonal (the app's); the Fit row's choice: Beat or Tonal
+    uint8_t track_snap;      // where the OUT's page puts Start and End: PAD_SNAP_OFF, _ATTACK or _ZERO
+    uint8_t track_fit, track_tonal;      // the backtrack was made by Fit: 1 Beat, 2 Tonal, or on the EDIT page: 3 (the app's); the Fit row's choice: Beat or Tonal
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
     // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,
     // 4..6 a kit page; qp_sec: the section it was opened in (sec_t); qp_sel its tile; qp_pad: the pad a QP_PAD flag is about. Each knob's
@@ -542,6 +544,7 @@ void pads_ui_op_amount(int op, int32_t amount, char *out, int n);
 // A trim point of pad `pad` (PADP_START / END / LSTART) moved one step (dir +1 / -1) or set from a knob (dir 0, x 0..1), through the pad's
 // Snap. True when it changed. (The column knobs use it.)
 bool pads_ui_trim(synth_ui_t *ui, int pad, int param, int dir, float x);
+bool pads_ui_trim_of(const synth_ui_t *ui, pad_t *p, int param, int dir, float x);      // ... of a pad_t that need not be one of the kit's
 // The editor row (1..) of a pad setting on a page (0 PLAY, 1 TONE, 2 CHOP), -1 when it is not there (for the tests).
 int pads_ui_row(int page, int param);
 static inline int pads_ui_pad(const synth_ui_t *ui) { return ui->pad_bank * PADS_PER_BANK + ui->pad_cur; }   // the selected pad, 0..PAD_COUNT-1

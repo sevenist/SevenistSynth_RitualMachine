@@ -672,8 +672,8 @@ From the repo root unless said otherwise.
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
 
 **The OUT's page** (ADR-093; `core/scr_out.c`). The map's OUT > Edit, or a cable to OUT followed from a node's PORTS: the picture (two reels that turn while it plays, the sample's shape, its own tempo and the speed now), **File**
-(a push: the browser; the file is taken only when chosen), **Play**, **Lvl**, **Length**,
-**Fit** (left / right: Beat or Tonal; a push: a version at the machine's tempo with the pitch kept, "making 40%" with a bar; `app/app_fit.c`), **Overdub** (a push: one pass from the loop's next start; "at the start", "rec 40%" with a bar, "saving"; a push meanwhile gives it up; `app/app_overdub.c`), **Undo** ("2 layers", or "the Fit": a push takes the last step off), **Remove**.
+(a push: the browser; the file is taken only when chosen), **Play**, **Lvl**, **Length**, **Start**, **End** (the part that loops) and **Snap** (Off, Attack, Zero); on these three the picture is the sample over the whole width,
+**Fit** (left / right: Beat or Tonal; a push: a version at the machine's tempo with the pitch kept, "making 40%" with a bar; `app/app_fit.c`), **Overdub** (a push: one pass from the loop's next start; "at the start", "rec 40%" with a bar, "saving"; a push meanwhile gives it up; `app/app_overdub.c`), **Undo** ("2 layers", "the Fit" or "the edit": a push takes the last step off), **Edit sample** (the pads' EDIT page on its sample, titled OUT EDIT; Back returns), **Remove**.
 During an overdub only Lvl and Overdub can be reached, during a Fit only Lvl and Fit. Only File until there is one. Not in the Pads' effects. The map draws a reel at the OUT's right side at every zoom: red (a backtrack),
 grey (off), a rim (none); the strip's second line is "tape: <file>".
 

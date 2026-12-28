@@ -129,6 +129,7 @@ bool app_version_name(app_t *app, const char *file, char *name);    // PAD_NAME_
 void app_history_sync(app_t *app);                                  // the history of the sample on the EDIT page
 // The EDIT page on a Sampler's file (ADR-067), in the synth section: opened by its Edit button, closed by Back or leaving the section.
 void app_smp_edit_open(app_t *app, int mod_id);
+void app_smp_edit_show(app_t *app, int smp_ed, const char *file);   // the page opened (ui.smp_ed) on that file
 void app_smp_edit_event(app_t *app, ui_event_t ev);
 bool app_sampler_take(app_t *app, int mod_id, const char *name);    // that sample onto the Sampler module; false: it could not be
 
@@ -154,6 +155,10 @@ int  app_fit_of(const hist_ver_t *v);                               // how a ver
 extern char app_track_path[];                                       // the loaded song's track.cfg
 extern const persist_def_t app_track_keep;                          // KEEP_TRACK
 void app_track_play_until(app_t *app, bool at_start);               // what the backtrack is now plays on until its next sample takes over (call before the change)
+bool app_track_load(app_t *app, const char *name, audio_sample_info_t *in);   // a sample of the library, loaded, and what it is
+// The backtrack is version `name` of its sample from now on, its part `start`..`end` (backtrack_set_part); false: it cannot be had.
+bool app_track_version(app_t *app, const char *name, uint32_t start, uint32_t end);
+void app_track_edit_open(app_t *app);                               // the EDIT page on its sample
 void app_track_step(app_t *app);                                    // every step, before the clock is set
 
 /* ---------------- app_capture.c ---------------- */

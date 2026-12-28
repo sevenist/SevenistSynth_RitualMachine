@@ -81,8 +81,8 @@ void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run);
 int  engine_synth_pseq_pos(void);
 int  engine_synth_pseq_where(int *step, int *frac, uint32_t *count);
 int  engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);
-void engine_synth_track(int file, int ticks, int level);
-void engine_synth_track_from(int file, int level, int at_start);   // ... what plays until it takes over (RackTrack from; -1: nothing); before engine_synth_track   // the backtrack (rack_graph.h RackTrack); takes effect at the next set_params / build
+void engine_synth_track(int file, int ticks, int level, uint32_t start, uint32_t end);
+void engine_synth_track_from(int file, int level, int at_start, uint32_t start, uint32_t end);   // ... what plays until it takes over (RackTrack from; -1: nothing); before engine_synth_track   // the backtrack (rack_graph.h RackTrack); takes effect at the next set_params / build
 void engine_synth_pads_flip(uint64_t flips);   // pads whose mute the hand turned round while the song plays
 int  engine_synth_pseq_taken(void);   // 1 while a step plays: it, how far into it (0..255), the steps before it
 // The machine clock (ADR-041 decision 24): its tempo, and whether it runs (a start is bar 1 beat 1). The metronome click on / off, and
@@ -162,6 +162,8 @@ void engine_synth_sampler_stats(uint32_t *underruns, uint32_t *block_reads);
 typedef enum { RENDER_IDLE, RENDER_RUNNING, RENDER_DONE, RENDER_FAILED } render_state_t;
 void engine_synth_set_card_root(const char *root);
 bool engine_synth_render_start(const char *src, const char *dst, int op, int amount, int amount2);
+// The same on frames [from, to) of the source alone, as if they were the file (to 0: to its end): its loop points and slices are left out.
+bool engine_synth_render_part(const char *src, const char *dst, int op, int amount, int amount2, uint32_t from, uint32_t to);
 render_state_t engine_synth_render_poll(int *percent);
 void engine_synth_render_done(void);
 bool engine_synth_render_step(void);

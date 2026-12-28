@@ -29,13 +29,13 @@ void audio_set_params(const rack_t *rack, const synth_params_t *params);
 // The VOICES tab: what the sound would cost with every voice sounding (builds its graph: not for every frame), and what it takes now.
 void audio_cpu_estimate(const rack_t *rack, const synth_params_t *params, audio_cpu_t *out);   // ok, rough, voices, fit, all_pct
 void audio_cpu_live(audio_cpu_t *out);                                                         // now_pct, cap
-// The backtrack (ADR-067): the song's sample (catalog index, -1 = none), what the whole of it lasts in 1/96 beats, its level in % (0:
+// The backtrack (ADR-067): the song's sample (catalog index, -1 = none), what it lasts in 1/96 beats, its level in % (0:
 // muted). The synth plays it on its clock, beside the sound and past the recorder, at the speed that makes it fit (ADR-093). It takes
-// effect at the next audio_set_params / audio_build.
-void audio_track(int index, int ticks, int level);
+// effect at the next audio_set_params / audio_build. start, end: the part of the file that is the loop, in frames (end 0: the file's).
+void audio_track(int index, int ticks, int level, uint32_t start, uint32_t end);
 // ... and what plays on, at its level, until that sample takes over (-1: nothing): with at_start at the loop's next start (an overdub's new
 // layer), else as soon as it is loaded. Set before audio_track.
-void audio_track_from(int index, int level, int at_start);
+void audio_track_from(int index, int level, int at_start, uint32_t start, uint32_t end);
 // Only rack->cfg's master volume changed (the volume knob): the master output's values alone, the rack's graph not built again
 // (measured on HWV2, 2026-11-19: a volume step through audio_set_params cost the audio core +5.3k cycles a block, this one +0.7k).
 void audio_set_master(const rack_t *rack);
@@ -127,6 +127,8 @@ int64_t audio_sample_zero(int index, uint32_t frame, int dir);
 // 1 running, 2 done, 3 failed, and 0..100; after done the app takes the new file into the catalog (audio_sample_use) and calls audio_render_done.
 enum { RENDER_STATE_IDLE, RENDER_STATE_RUNNING, RENDER_STATE_DONE, RENDER_STATE_FAILED };
 bool audio_render_start(const char *src, const char *dst, int op, int amount, int amount2);
+// ... on frames [from, to) of the source alone, as if they were the file (to 0: to its end).
+bool audio_render_part(const char *src, const char *dst, int op, int amount, int amount2, uint32_t from, uint32_t to);
 int  audio_render_poll(int *percent);
 void audio_render_done(void);
 // The card's import folder (engine_synth.h import_*): .wav / .mp3 files put in import/ become samples of the library, in the background.

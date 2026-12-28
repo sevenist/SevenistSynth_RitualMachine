@@ -56,7 +56,7 @@ void app_ui_event(app_t *app, ui_event_t ev) {
     if (synth_ui_handle(&app->ui, &app->params, &app->seq, &app->rack, ev)) audio_set_params(&app->rack, &app->params);
     if (app->ui.br_req) { const int w = app->ui.br_req; app->ui.br_req = 0; app_browse_open(app, w); }        // a File row (SAMPLES tab, Sampler)
     if (app->ui.track_req) { const int r = app->ui.track_req; app->ui.track_req = 0; if (r == TRACK_REQ_DUB) app_overdub_key(app); else if (r == TRACK_REQ_FIT) app_fit_key(app); else app_overdub_undo(app); }   // the OUT's page
-    if (app->ui.smp_edit_req) { const int id = app->ui.smp_edit_req - 1; app->ui.smp_edit_req = 0; app_smp_edit_open(app, id); }   // ... its Edit
+    if (app->ui.smp_edit_req) { const int id = app->ui.smp_edit_req - 1; app->ui.smp_edit_req = 0; if (id == SMP_ED_TRACK - 1) app_track_edit_open(app); else app_smp_edit_open(app, id); }   // ... its Edit
     if (app->ui.storage_req) { app->ui.storage_req = false; app_storage_ask(app); }                            // the MACHINE tab's Storage
     if (app->ui.import_req) { app->ui.import_req = false; app_import_key(app); }                               // ... its Import
     if (app->ui.reset_id) { const uint8_t id = app->ui.reset_id; app->ui.reset_id = 0; app_module_reset_ask(app, id); }   // a cog's Reset

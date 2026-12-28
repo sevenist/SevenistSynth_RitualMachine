@@ -172,6 +172,21 @@ TEST(offline_render_job_writes_a_new_smp_on_the_card) {
     CHECK(out3.size() >= sc::kSmpBlockBytes && sc::smp_parse_header(out3.data(), static_cast<uint32_t>(out3.size()), oh));
     CHECK_EQ(oh.frames, 60000u);
     CHECK(oh.loop_start == 2000 && oh.loop_end == 40000 && oh.has_peaks());
+    CHECK(engine_synth_render_part("src", "src~4", 17, 1300000, 1, 5000, 23000));   // the backtrack's Fit on a part: as that part alone would come out
+    while (engine_synth_render_step()) {}
+    CHECK_EQ(engine_synth_render_poll(nullptr), RENDER_DONE);
+    engine_synth_render_done();
+    std::ifstream in4(root / STORAGE_DIR_SAMPLES / "src~4.smp", std::ios::binary);
+    std::vector<uint8_t> out4((std::istreambuf_iterator<char>(in4)), std::istreambuf_iterator<char>());
+    in4.close();
+    CHECK(out4.size() >= sc::kSmpBlockBytes && sc::smp_parse_header(out4.data(), static_cast<uint32_t>(out4.size()), oh));
+    CHECK(oh.frames == 23400u && !oh.has_loop() && oh.slice_count == 0);
+    {
+        const std::vector<int16_t> want = run(std::vector<int16_t>(x.begin() + 5000, x.begin() + 23000), sc::ProcOp::StretchTonal, 1300000, nullptr, {}, 48000, 1);
+        bool same = want.size() == oh.frames;
+        for (uint32_t i = 0; same && i < oh.frames; i++) same = static_cast<int16_t>(sc::get16(&out4[sc::kSmpBlockBytes + 2 * i])) == want[i];
+        CHECK(same);
+    }
     CHECK(!engine_synth_render_start("src", "x", 20, 0, 0));                    // not an operation
     CHECK(engine_synth_render_start("missing", "m~1", 0, 0, 0));                // a source that is not there: FAILED, no file left
     while (engine_synth_render_step()) {}

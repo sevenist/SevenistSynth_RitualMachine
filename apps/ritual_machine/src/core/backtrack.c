@@ -14,7 +14,7 @@ float backtrack_tempo(int32_t ticks, uint32_t frames, uint32_t rate) {
 
 static uint16_t whole(float bpm) { return (uint16_t)(bpm < 1.0f ? 1.0f : bpm > 65535.0f ? 65535.0f : bpm + 0.5f); }
 
-void backtrack_take(backtrack_t *t, const char *file, uint32_t frames, uint32_t rate, int bpm) {
+static int32_t nearest_length(uint32_t frames, uint32_t rate, int bpm) {
     int32_t best = BACKTRACK_BAR;
     float best_d = 1e9f;
     for (int32_t ticks = BACKTRACK_BEAT; ticks <= 128 * BACKTRACK_BAR; ticks *= 2) {
@@ -22,10 +22,36 @@ void backtrack_take(backtrack_t *t, const char *file, uint32_t frames, uint32_t 
         const float d = own > 0 && bpm > 0 ? fabsf(log2f(own / (float)bpm)) : 1e9f;
         if (d < best_d) { best_d = d; best = ticks; }
     }
+    return best;
+}
+
+void backtrack_take(backtrack_t *t, const char *file, uint32_t frames, uint32_t rate, int bpm) {
     snprintf(t->file, sizeof t->file, "%s", file);
-    t->ticks = best;
-    t->bpm = whole(backtrack_tempo(best, frames, rate));
+    t->start = t->end = 0;
+    t->ticks = nearest_length(frames, rate, bpm);
+    t->bpm = whole(backtrack_tempo(t->ticks, frames, rate));
     t->off = 0;
+}
+
+uint32_t backtrack_part(const backtrack_t *t, uint32_t frames, uint32_t *start) {
+    const uint32_t e = t->end && t->end < frames ? t->end : frames, s = t->start + 2 > e ? 0 : t->start;
+    if (start) *start = s;
+    return e - s;
+}
+
+float backtrack_own(const backtrack_t *t, uint32_t frames, uint32_t rate) { return backtrack_tempo(t->ticks, backtrack_part(t, frames, NULL), rate); }
+
+bool backtrack_same(const backtrack_t *a, const backtrack_t *b) {
+    return !strcmp(a->file, b->file) && a->start == b->start && a->end == b->end && a->ticks == b->ticks;
+}
+
+static bool near_tempo(float own, int bpm) { return own > 0 && bpm > 0 && fabsf(log2f(own / (float)bpm)) <= 0.501f; }
+
+void backtrack_set_part(backtrack_t *t, uint32_t start, uint32_t end, uint32_t frames, uint32_t rate, float was, int bpm) {
+    t->start = start;
+    t->end = end;
+    if (near_tempo(was, bpm) && !near_tempo(backtrack_own(t, frames, rate), bpm)) t->ticks = nearest_length(backtrack_part(t, frames, NULL), rate, bpm);
+    t->bpm = whole(backtrack_own(t, frames, rate));
 }
 
 void backtrack_step_length(backtrack_t *t, int dir) {

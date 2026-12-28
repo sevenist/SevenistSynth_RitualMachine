@@ -38,8 +38,10 @@ public:
     // frames at the end of a forward loop (equal-power; Pre: the fade-in material is the frames before the loop start, Post: the loop's
     // first frames, the wrap then lands after them). Capped at half the loop, and for Pre at the frames that exist before the loop start.
     void set_loop_extra(int32_t lstart, int32_t xfade, bool post) { lstart_ = lstart; xfade_ = xfade; xpost_ = post; }
-    // The Track module: the speed, in source frames per output sample (Q32), live, in place of the pitch; the loop is the whole file. 0: off.
+    // The Track module: the speed, in source frames per output sample (Q32), live, in place of the pitch; 0: off. The loop is then
+    // set_span's frames (read at the next start), not the file's own.
     void set_rate(int64_t q32) { fixed_rate_ = q32; }
+    void set_span(uint32_t start, uint32_t end) { span_start_ = start; span_end_ = end; }
     bool playing() const { return active_ || want_start_; }
     uint32_t position() const { return static_cast<uint32_t>(pos_ >> 32); }
     bool init(Memory &m) override {
@@ -264,6 +266,7 @@ private:
         loop_.mode = static_cast<uint8_t>(mode);
         const bool own = h.has_loop() && !fixed_rate_;                                               // (the file's own loop points)
         if (mode != SMP_LOOP_OFF) { loop_.start = own ? h.loop_start : 0; loop_.end = own ? h.loop_end : h.frames; }
+        if (fixed_rate_ && mode != SMP_LOOP_OFF && span_end_ > span_start_ + 1 && span_end_ <= h.frames) { loop_.start = span_start_; loop_.end = span_end_; }
         loop_.mode = loop_.active() ? static_cast<uint8_t>(mode) : static_cast<uint8_t>(SMP_LOOP_OFF);
 
         uint32_t start = 0;
@@ -359,6 +362,7 @@ private:
     LoopInfo loop_;
     int64_t pos_ = 0, cache_lo_ = 0, cache_hi_ = 0;
     int64_t fixed_rate_ = 0;                    // set_rate
+    uint32_t span_start_ = 0, span_end_ = 0;    // set_span
     int64_t miss_blk_ = -1;                     // the ring block found missing in this process() call (-1: none)
     const q15 *cache_ptr_ = nullptr;
     int dir_ = 1, retry_ = 0;
@@ -375,13 +379,14 @@ private:
 
 /* ------------------------------------------------------------------ Track */
 
-// The backtrack (sampler_modules.h): a Sampler looping its whole file, started where the clock is.
+// The backtrack (sampler_modules.h): a Sampler looping its file, or a part of it, started where the clock is.
 class Track : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Track", Scope::Global, 0, 1, TRKM_N, false, {}, {"out"},
             {{"sample", -1, -1, 31}, {"ticks", 0, 0, 0x7FFFFFFF}, {"gain", kUnity, 0, kUnity},
-             {"from", -1, -1, 31}, {"from_gain", kUnity, 0, kUnity}, {"at_start", 0, 0, 1}}};
+             {"from", -1, -1, 31}, {"from_gain", kUnity, 0, kUnity}, {"at_start", 0, 0, 1},
+             {"start", 0, 0, 0x7FFFFFFF}, {"end", 0, 0, 0x7FFFFFFF}, {"from_start", 0, 0, 0x7FFFFFFF}, {"from_end", 0, 0, 0x7FFFFFFF}}};
         return i;
     }
     bool init(Memory &m) override {
@@ -391,7 +396,7 @@ public:
         if (!s) return false;
         smp_ = static_cast<Sampler *>(s);
         smp_->set_param(SMPR_TRACK, 0);                                      // fixed pitch
-        smp_->set_param(SMPR_LOOP, 1);                                       // forward, the whole file
+        smp_->set_param(SMPR_LOOP, 1);                                       // forward, round the part played
         smp_->halt();
         return true;
     }
@@ -405,6 +410,10 @@ public:
             case TRKM_FROM: if (v != from_ && v >= 0) over_ = false; from_ = v; break;
             case TRKM_FROM_GAIN: from_gain_ = static_cast<q15>(v); break;
             case TRKM_AT_START: at_start_ = v != 0; break;
+            case TRKM_START: part_.start = static_cast<uint32_t>(v); break;
+            case TRKM_END: part_.end = static_cast<uint32_t>(v); break;
+            case TRKM_FROM_START: from_part_.start = static_cast<uint32_t>(v); break;
+            case TRKM_FROM_END: from_part_.end = static_cast<uint32_t>(v); break;
         }
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
@@ -429,7 +438,17 @@ public:
         if (now != playing_ && smp_ && smp_->playing()) smp_->halt();
         playing_ = now;
         const SampleSlot *sl = bank_ && now >= 0 ? bank_->slot(now) : nullptr;
-        const uint32_t frames = sl && sl->state == SLOT_READY ? sl->h.frames : 0;
+        bool fade_in = false;
+        const uint32_t whole_file = sl && sl->state == SLOT_READY ? sl->h.frames : 0;
+        Part want = now == slot_ ? part_ : from_part_;                        // the frames that loop
+        if (!want.end || want.end > whole_file) want.end = whole_file;
+        if (want.start + 2 > want.end) want.start = 0;
+        if (want.end < 2) want.end = whole_file;
+        if (smp_ && smp_->playing() && (want.start != at_.start || want.end != at_.end)) {   // moved while it plays: this block fades out, the next starts anew
+            if (was_) { want = at_; gain = 0; }
+            else { smp_->halt(); fade_in = true; }
+        }
+        const uint32_t frames = want.end - want.start;                        // (0: no sample)
         const uint64_t len = ticks_ > 0 ? (static_cast<uint64_t>(ticks_) << 32) / kTrackTicks : 0, len16 = len >> 16;   // beats, Q32 and Q16
         int64_t rate = 0;
         if (smp_ && t && t->running && len16 && frames > 1) {                 // the file's frames per output sample, Q32: it lasts `ticks`
@@ -444,16 +463,18 @@ public:
             block_clear(p.out[0], n);
             return;
         }
-        if (!smp_->playing() && !was_ && !(from_ >= 0 && over_)) was_ = gain;  // (a start is heard from its first sample)
+        if (!smp_->playing() && !was_ && !fade_in && !(from_ >= 0 && over_)) was_ = gain;  // (a start is heard from its first sample)
         const uint32_t at = static_cast<uint32_t>((t->beat_q32 % len >> 16) * frames / len16);        // where the clock is in the file
-        int32_t apart = smp_->playing() ? static_cast<int32_t>(smp_->position()) - static_cast<int32_t>(at) : static_cast<int32_t>(frames);
+        int32_t apart = smp_->playing() ? static_cast<int32_t>(smp_->position() - want.start) - static_cast<int32_t>(at) : static_cast<int32_t>(frames);
         if (smp_->playing()) {                                                // (either side of the loop's seam is close)
             const int32_t whole = static_cast<int32_t>(frames);
             if (apart > whole / 2) apart -= whole; else if (apart < -(whole / 2)) apart += whole;
         }
         if (!smp_->playing() || std::abs(apart) > kTrackSlack) {
             smp_->set_param(SMPR_SAMPLE, now);
-            smp_->set_param(SMPR_FSTART, static_cast<int32_t>(at < frames ? at : frames - 1));
+            smp_->set_param(SMPR_FSTART, static_cast<int32_t>(want.start + (at < frames ? at : frames - 1)));
+            smp_->set_span(want.start, want.end);
+            at_ = want;
             smp_->reset();
         } else if (std::abs(apart) > 2) {                                     // pulled back to the clock, too little to be heard as pitch
             const int32_t a = apart > 64 ? 64 : apart < -64 ? -64 : apart;
@@ -470,9 +491,11 @@ public:
     }
 
 private:
+    struct Part { uint32_t start = 0, end = 0; };
     Memory mem_;
     SampleBank *bank_ = nullptr;
     Sampler *smp_ = nullptr;
+    Part part_, from_part_, at_;                  // of `sample`, of `from` (end 0: the file's); what plays, its end known
     int32_t slot_ = -1, ticks_ = 0, from_ = -1, playing_ = -1;   // playing_: the slot of the last block
     q15 gain_ = kUnity, from_gain_ = kUnity, was_ = 0;           // was_: the gain at the end of the last block (0: silent)
     bool at_start_ = false, over_ = false;        // over_: `sample` has taken over from `from`

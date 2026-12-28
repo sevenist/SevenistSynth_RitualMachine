@@ -18,6 +18,8 @@
 //   list row      a family band, the focused one on a highlight       a band, the focused one filled
 //   panel         a strip's background                                a rule on its top
 // Every widget leaves the ink at UC_TEXT and the style's font.
+#include "core/audio.h"
+#include "core/pads.h"
 #include <stdbool.h>
 #include "ui/gui.h"
 #include "core/ui_theme.h"
@@ -55,6 +57,8 @@ void uw_tile_wide(u8g2_t *g, gui_rect_t r, const char *name, const char *kind, u
 int  uw_tile_wide_rows(int h);                                                   // the value rows a wide tile of that height holds
 void uw_title(u8g2_t *g, gui_rect_t r, const char *left, const char *right, ui_colour_t family);
 void uw_tabs(u8g2_t *g, gui_rect_t r, const char *const *names, int n, int sel, bool focused);
+// A sample's overview in `box`: dotted outside the pad's trim, its points as lines. in: the pad's sample, of 4 frames or more.
+void pads_ui_overview(u8g2_t *g, gui_rect_t box, const pad_t *p, const audio_sample_info_t *in);
 // A value's row on the node page: its label and text, under them its bar as on the wide tiles (frac < 0: none, a list value), in `family`.
 // modulated: "~" after the label, amber. r_knob 1..3: R1..R3 drive it: "R1" after the label and the bar in that knob's colour, its LED's
 // (0: none). knob >= 0: that knob has not caught it yet: the bar is dim, as its LED, and a tick marks where the knob stands.

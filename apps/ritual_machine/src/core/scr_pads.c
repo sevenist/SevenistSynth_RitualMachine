@@ -46,9 +46,10 @@ static bool file_has_loop(const audio_sample_info_t *in);
 // A trim point moved one step (dir +1 / -1) or set by a knob (x 0..1, dir 0), through the pad's Snap (decision 40). Beat and 1/16: the
 // next grid point; Attack: the next attack of the onset scan (none while it scans: a plain step); Zero: a plain step, then the zero
 // crossing nearest to it in that direction (only where the sample is in memory: elsewhere the plain step). True when it changed.
-bool pads_ui_trim(synth_ui_t *ui, int pad, int param, int dir, float x) {
+bool pads_ui_trim(synth_ui_t *ui, int pad, int param, int dir, float x) { return pads_ui_trim_of(ui, &ui->pads->pad[pad], param, dir, x); }
+
+bool pads_ui_trim_of(const synth_ui_t *ui, pad_t *p, int param, int dir, float x) {
     const pad_param_t k = (pad_param_t)param;
-    pad_t *p = &ui->pads->pad[pad];
     audio_sample_info_t in;
     const int fi = file_index(p->file);
     if (fi < 0 || !audio_sample_info(fi, &in) || in.pending || in.frames < 4) return false;
@@ -185,6 +186,11 @@ static void draw_extra(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
         gui_draw_text_centered(g, box, !p->file[0] ? "empty pad" : in.pending && file_index(p->file) >= 0 ? "not converted yet" : "not on this card");
         return;
     }
+    pads_ui_overview(g, box, p, &in);
+}
+
+void pads_ui_overview(u8g2_t *g, gui_rect_t box, const pad_t *p, const audio_sample_info_t *info) {
+    const audio_sample_info_t in = *info;
     const int mid = box.y + box.h / 2, amp = box.h / 2 - 1;
     const uint32_t end = pad_end(p, in.frames);
     const int xs = x_of(box, p->start, in.frames), xe = x_of(box, end, in.frames);
@@ -1376,7 +1382,7 @@ void pads_ui_smp_edit_handle(synth_ui_t *ui, rack_t *rack, ui_event_t e) {
     const bool latched = ui->latched;
     ui->row = ui->smp_ed_row; ui->latched = ui->smp_ed_latched;
     const ui_ctx_t ctx = {ui, rack, 0};
-    screen_event(&edit_screen, &ctx, e);
+    if (screen_event(&edit_screen, &ctx, e)) ui->pad_ver_changed = true;   // (Ver turned: the only value here that changes the sample)
     ui->smp_ed_row = (uint8_t)(ui->row < 1 ? 1 : ui->row);        // (no header row to go to: there is one page)
     ui->smp_ed_latched = ui->latched;
     ui->row = row; ui->latched = latched;
@@ -1398,7 +1404,7 @@ void pads_ui_smp_edit_draw(const synth_ui_t *ui, const rack_t *rack, u8g2_t *g) 
     ui_ink(g, UC_TEXT);
     const int marks = ui_header_marks(g, header.x + header.w, header.y, header.h, ui);
     char t[32];
-    snprintf(t, sizeof t, "SMP %d EDIT", ui->smp_ed - 1);
+    if (ui->smp_ed == SMP_ED_TRACK) snprintf(t, sizeof t, "OUT EDIT"); else snprintf(t, sizeof t, "SMP %d EDIT", ui->smp_ed - 1);
     ui_header_title(g, gui_rect(header.x, header.y, header.w - marks, header.h), t, false);
     synth_ui_t *w = (synth_ui_t *)ui;                    // (drawing reads the focus the way the event handler lends it)
     const int row = w->row;

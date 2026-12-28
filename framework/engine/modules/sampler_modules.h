@@ -26,12 +26,14 @@ enum { SMPR_SAMPLE, SMPR_INSTRUMENT, SMPR_TUNE, SMPR_ROOT, SMPR_LOOP, SMPR_REVER
 //   gain     q15, live, a block's fade to a new value (0 = muted: it stays in place)
 //   from     another slot to play until `sample` takes over (-1 = none), at `from_gain`: at the loop's next start once `sample` is loaded
 //            (at_start 1: an overdub's new layer), or as soon as it is loaded, over a block's fade (0). Then `from` may go: nothing starts again.
-// The whole file is the loop, whatever loop points it has: it plays at the speed that makes it last `ticks` at the clock's tempo, its
+//   start, end             the part of `sample` that is the loop, in frames (end 0 = the file's end); live: over a block's fade out and in
+//   from_start, from_end   ... and of `from`
+// That part is the loop, whatever loop points the file has: it plays at the speed that makes it last `ticks` at the clock's tempo, its
 // pitch with it, up to kTrackSpeed times faster or slower (silent beyond). At its own tempo it plays at its own rate, frame for frame.
 // Its place is set from the clock at the start and again whenever the two are kTrackSlack frames apart (a clock that was set); a smaller
 // distance is closed by at most 0.2 % of speed.
 constexpr int T_TRACK = 89;
-enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_GAIN, TRKM_FROM, TRKM_FROM_GAIN, TRKM_AT_START, TRKM_N };
+enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_GAIN, TRKM_FROM, TRKM_FROM_GAIN, TRKM_AT_START, TRKM_START, TRKM_END, TRKM_FROM_START, TRKM_FROM_END, TRKM_N };
 constexpr int kTrackTicks = 96;                 // a beat
 constexpr int kTrackSlack = 2400;               // frames (50 ms)
 constexpr int kTrackSpeed = 8;

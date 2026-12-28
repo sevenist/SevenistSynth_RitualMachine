@@ -71,6 +71,7 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
             } break;
             default: break;
         }
+        if (pad < 0 && app->ui.smp_ed == SMP_ED_TRACK && !p->start && !p->end && (proc == PROC_STRETCH || proc == PROC_STRETCH_TONAL)) arg2 = 1;   // (a loop from end to end: its ends meet)
         if (((proc == PROC_STRETCH || proc == PROC_RESAMPLE || proc == PROC_STRETCH_TONAL) && arg == 1000000) || ((proc == PROC_PITCH || proc == PROC_PITCH_TONAL) && arg == 0)) {
             popup_info(&app->popup, "EDIT", "Nothing to change", 0, audio_millis(), POPUP_INFO_MS);
             return;
@@ -83,6 +84,7 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
     snprintf(r->what, sizeof r->what, "%s%s%s", name, amt[0] ? " " : "", amt);
     snprintf(r->parent, sizeof r->parent, "%s", p->file);
     r->pad = pad; r->op = proc; r->chop = chop; r->frames_in = in.frames;
+    r->trim[0] = p->start; r->trim[1] = p->end;
     r->mod = app->ui.smp_ed ? (uint8_t)(app->ui.smp_ed - 1) : 0;
     audio_dir_close();                                                      // (the browser's folder list: the job wants its memory)
     if (!audio_render_start(p->file, r->name, proc, arg, arg2)) {
@@ -112,9 +114,13 @@ void app_smp_edit_open(app_t *app, int mod_id) {
         app->dirty = true;
         return;
     }
+    app_smp_edit_show(app, mod_id + 1, in.name);
+}
+
+void app_smp_edit_show(app_t *app, int smp_ed, const char *file) {
     pad_default(&app->ui.smp_pad);
-    snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", in.name);
-    app->ui.smp_ed = (uint8_t)(mod_id + 1);
+    snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", file);
+    app->ui.smp_ed = (uint8_t)smp_ed;
     app->ui.smp_ed_row = 1;
     app->ui.smp_ed_latched = app->ui.latched = false;
     app_history_sync(app);
@@ -123,9 +129,10 @@ void app_smp_edit_open(app_t *app, int mod_id) {
 
 void app_smp_edit_event(app_t *app, ui_event_t ev) {
     const int id = app->ui.smp_ed - 1;
-    const int slot = rack_find(&app->rack, id);
+    const bool track = app->ui.smp_ed == SMP_ED_TRACK;
+    const int slot = track ? RACK_NONE : rack_find(&app->rack, id);
     app->dirty = true;
-    if (slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) { app->ui.smp_ed = 0; return; }   // (another sound was loaded)
+    if (track ? !app->track.file[0] : slot == RACK_NONE || app->rack.slot[slot].type != MOD_SAMPLER) { app->ui.smp_ed = 0; return; }   // (another sound was loaded)
     pads_ui_smp_edit_handle(&app->ui, &app->rack, ev);
     if (app->ui.pad_render_req) {
         app->ui.pad_render_req = false;
@@ -133,16 +140,18 @@ void app_smp_edit_event(app_t *app, ui_event_t ev) {
     }
     if (app->ui.pad_ver_changed) {                          // Ver / Undo / Redo: that version onto the Sampler
         app->ui.pad_ver_changed = false;
-        app_sampler_take(app, id, app->ui.smp_pad.file);
+        if (!track) app_sampler_take(app, id, app->ui.smp_pad.file);
+        else if (!app_track_version(app, app->ui.smp_pad.file, app->ui.smp_pad.start, app->ui.smp_pad.end)) app->ui.smp_ed = 0;   // (not on the card: the page would show another)
     }
 }
 
 // The new file is in the library: the pad takes it and the history records it.
 static void render_adopt(app_t *app) {
     pad_render_t *r = &app->render;
-    const bool sampler = r->pad < 0;                                     // for a Sampler module: it has no trim of a pad's
+    const bool sampler = r->pad < 0, track = sampler && r->mod == SMP_ED_TRACK - 1;   // for a Sampler module: it has no trim of a pad's; the backtrack has
     pad_t own;
     if (sampler) { pad_default(&own); snprintf(own.file, PAD_NAME_MAX, "%s", r->parent); }
+    if (track) { own.start = r->trim[0]; own.end = r->trim[1]; }
     pad_t *p = sampler ? &own : &app->pads.pad[r->pad];
     const uint32_t before[3] = {p->start, p->end, p->lstart};             // the trim points on the parent: Undo puts them back
     snprintf(p->file, PAD_NAME_MAX, "%s", r->name);
@@ -161,13 +170,29 @@ static void render_adopt(app_t *app) {
         p->lstart = (uint32_t)((p->lstart * f + was / 2) / was);
         if (p->end) p->end = (uint32_t)((p->end * f + was / 2) / was);
     }
+    if (track && r->op == PROC_REVERSE) {                                    // (its loop is the same part, the other way round)
+        p->start = before[1] && before[1] < r->frames_in ? r->frames_in - before[1] : 0;
+        p->end = before[0] ? r->frames_in - before[0] : 0;
+    }
     const uint32_t after[3] = {p->start, p->end, p->lstart};
     history_open(&app->history, r->parent);                                  // (the page may be on another pad's by now)
     history_add(&app->history, r->name, r->parent, r->what);
     history_set_trim(&app->history, r->name, before, after);
     history_save(&app->history);
     app_render_end(app);
-    if (!sampler) app_pad_changed(app, r->pad);
+    if (track) {
+        const backtrack_t *t = &app->track;
+        if (strcmp(t->file, r->parent) || t->start != before[0] || t->end != before[1]) {      // (it changed meanwhile: the version stays in the library)
+            popup_info(&app->popup, "EDIT", "The backtrack changed: not used", 0, audio_millis(), POPUP_INFO_MS);
+            app->dirty = true;
+            return;
+        }
+        if (app_track_version(app, r->name, own.start, own.end) && app->ui.smp_ed == SMP_ED_TRACK) {
+            snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", r->name);
+            app->ui.smp_pad.start = own.start;
+            app->ui.smp_pad.end = own.end;
+        }
+    } else if (!sampler) app_pad_changed(app, r->pad);
     else if (app_sampler_take(app, r->mod, r->name) && app->ui.smp_ed == r->mod + 1) snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", r->name);
     char t[48];
     snprintf(t, sizeof t, "%s: %s", r->what, r->name);

@@ -101,8 +101,8 @@ int  audio_pseq_pos(void)                                       { return engine_
 bool audio_pseq_where(int *step, int *frac, uint32_t *count)    { return engine_synth_pseq_where(step, frac, count) != 0; }
 bool audio_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id)          { return engine_synth_pseq_queue(p, mutes, id) != 0; }
 int  audio_pseq_taken(void)                                     { return engine_synth_pseq_taken(); }
-void audio_track_from(int i, int level, int at_start) { engine_synth_track_from(i, level, at_start); }
-void audio_track(int i, int ticks, int level) { engine_synth_track(i, ticks, level); }
+void audio_track_from(int i, int level, int at_start, uint32_t start, uint32_t end) { engine_synth_track_from(i, level, at_start, start, end); }
+void audio_track(int i, int ticks, int level, uint32_t start, uint32_t end) { engine_synth_track(i, ticks, level, start, end); }
 void audio_pads_flip(uint64_t flips)                                       { engine_synth_pads_flip(flips); }
 void audio_set_clock(int bpm, int running)                      { engine_synth_set_clock(bpm, running); }
 void audio_set_metronome(bool on)                                { engine_synth_set_metronome(on); }
@@ -142,6 +142,7 @@ int32_t audio_pad_position(int pad)                              { return engine
 int audio_sample_onsets(int i, uint32_t *f, uint16_t *s, int max) { return engine_synth_sample_onsets(i, f, s, max); }
 int64_t audio_sample_zero(int i, uint32_t frame, int dir)        { return engine_synth_sample_zero(i, frame, dir); }
 bool audio_render_start(const char *s, const char *d, int op, int a, int a2) { return engine_synth_render_start(s, d, op, a, a2); }
+bool audio_render_part(const char *s, const char *d, int op, int a, int a2, uint32_t from, uint32_t to) { return engine_synth_render_part(s, d, op, a, a2, from, to); }
 int audio_render_poll(int *percent)                              { return (int)engine_synth_render_poll(percent); }
 void audio_render_done(void)                                     { engine_synth_render_done(); }
 bool audio_import_look(void)                                     { return engine_synth_import_look(); }

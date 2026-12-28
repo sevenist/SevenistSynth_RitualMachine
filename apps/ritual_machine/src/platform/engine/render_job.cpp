@@ -26,10 +26,11 @@ namespace {
 struct FileReader : FrameReader {
     FILE *f = nullptr;
     uint8_t *cache = nullptr;
+    uint32_t base = 0;                                                    // the file's frame that is the source's first
     long cache_at = -1;                                                   // the file offset of the block held, -1: none
     bool read(uint32_t frame, uint32_t n, q15 *dst) override {
         if (!f) return false;
-        long pos = static_cast<long>(kSmpBlockBytes + 2u * frame);
+        long pos = static_cast<long>(kSmpBlockBytes + 2u * (base + frame));
         size_t left = 2u * static_cast<size_t>(n);
         uint8_t *out = reinterpret_cast<uint8_t *>(dst);
         while (left) {
@@ -62,6 +63,7 @@ struct Job {
     char src[224], dst[224], tmp[232];                                    // paths on the card (root + folder + a 23-character name)
     ProcOp op = ProcOp::Gain;
     int32_t amount = 0, amount2 = 0;
+    uint32_t from = 0, to = 0;                                            // the part of the source that is read (to 0: to its end)
     Processor proc;
     FileReader in;
     FileWriter out;
@@ -136,7 +138,9 @@ extern "C" {
 void engine_synth_set_card_root(const char *root) { std::snprintf(g_root, sizeof g_root, "%s", root ? root : ""); }
 const char *engine_synth_card_root(void) { return g_root; }
 
-bool engine_synth_render_start(const char *src_name, const char *dst_name, int op, int amount, int amount2) {
+bool engine_synth_render_start(const char *src, const char *dst, int op, int amount, int amount2) { return engine_synth_render_part(src, dst, op, amount, amount2, 0, 0); }
+
+bool engine_synth_render_part(const char *src_name, const char *dst_name, int op, int amount, int amount2, uint32_t from, uint32_t to) {
     if (g_state.load() == RENDER_RUNNING || !src_name || !dst_name || op < 0 || op >= static_cast<int>(ProcOp::Count)) return false;
     if (!g_job) g_job = job_new();
     if (!g_job) return false;
@@ -157,6 +161,9 @@ bool engine_synth_render_start(const char *src_name, const char *dst_name, int o
     j.op = static_cast<ProcOp>(op);
     j.amount = amount;
     j.amount2 = amount2;
+    j.from = from;
+    j.to = to;
+    j.in.base = 0;
     j.in.f = j.out.f = nullptr;
     g_percent.store(0);
     g_state.store(RENDER_RUNNING);
@@ -183,6 +190,13 @@ bool engine_synth_render_step(void) {
         j.in.f = std::fopen(j.src, "rb");
         SmpHeader h;
         if (!j.in.f || std::fread(j.hdr(), 1, kSmpBlockBytes, j.in.f) != kSmpBlockBytes || !smp_parse_header(j.hdr(), kSmpBlockBytes, h)) { finish(j, false); return false; }
+        const uint32_t end = j.to && j.to < h.frames ? j.to : h.frames;
+        if (j.from || end < h.frames) {
+            if (j.from + 1 >= end) { finish(j, false); return false; }
+            j.in.base = j.from;
+            h.frames = end - j.from;
+            h.loop_mode = SMP_LOOP_OFF; h.loop_start = h.loop_end = 0; h.slice_count = 0;
+        }
         j.out.f = std::fopen(j.tmp, "wb");
         std::memset(j.hdr(), 0, kSmpBlockBytes);                           // the header is written last: a zero block holds its place
         if (!j.out.f || std::fwrite(j.hdr(), 1, kSmpBlockBytes, j.out.f) != kSmpBlockBytes) { finish(j, false); return false; }

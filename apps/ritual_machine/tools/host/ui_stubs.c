@@ -117,11 +117,15 @@ int audio_dir_read(int first, audio_dir_entry_t *out, int max) {
 int ui_stub_renders, ui_stub_render_op, ui_stub_render_amount, ui_stub_render_amount2, ui_stub_removed;
 char ui_stub_render_src[AUDIO_NAME_MAX], ui_stub_removed_last[96];
 static int stub_render_state;
-bool audio_render_start(const char *src, const char *dst, int op, int amount, int amount2) {
+uint32_t ui_stub_render_from, ui_stub_render_to;
+bool audio_render_start(const char *src, const char *dst, int op, int amount, int amount2) { return audio_render_part(src, dst, op, amount, amount2, 0, 0); }
+bool audio_render_part(const char *src, const char *dst, int op, int amount, int amount2, uint32_t from, uint32_t to) {
     if (stub_render_state == 1 || stub_n_extra >= STUB_EXTRA) return false;
     audio_sample_info_t in;
     uint32_t frames = 96000;
     for (int i = 0; i < 3 + stub_listed; i++) if (audio_sample_info(i, &in) && !strcmp(in.name, src)) frames = in.frames;
+    if (from || to) frames = (to ? to : frames) - from;
+    ui_stub_render_from = from; ui_stub_render_to = to;
     snprintf(stub_extra[stub_n_extra], sizeof stub_extra[0], "%s", dst);
     stub_extra_frames[stub_n_extra] = op == 7 && (uint32_t)amount > frames ? (uint32_t)amount : frames;
     if (op == 8 || op == 9 || op == 17 || op == 19) stub_extra_frames[stub_n_extra] = (uint32_t)(((uint64_t)frames * (uint32_t)amount + 500000u) / 1000000u);   // Stretch / Resample
@@ -245,8 +249,9 @@ void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run) { ui_stub
 void audio_pads_flip(uint64_t flips) { ui_stub_pads_flip = flips; }
 int ui_stub_track_index = -1, ui_stub_track_ticks, ui_stub_track_level;
 int ui_stub_track_from = -1, ui_stub_track_from_level, ui_stub_track_from_start;
-void audio_track_from(int index, int level, int at_start) { ui_stub_track_from = index; ui_stub_track_from_level = level; ui_stub_track_from_start = at_start; }
-void audio_track(int index, int ticks, int level) { ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_level = level; }
+uint32_t ui_stub_track_start, ui_stub_track_end;
+void audio_track_from(int index, int level, int at_start, uint32_t start, uint32_t end) { (void)start; (void)end; ui_stub_track_from = index; ui_stub_track_from_level = level; ui_stub_track_from_start = at_start; }
+void audio_track(int index, int ticks, int level, uint32_t start, uint32_t end) { ui_stub_track_start = start; ui_stub_track_end = end; ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_level = level; }
 int  audio_pseq_pos(void) { return ui_stub_pseq_run && ui_stub_clock_run ? ui_stub_pseq_pos : -1; }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count) {
     if (audio_pseq_pos() < 0) return false;

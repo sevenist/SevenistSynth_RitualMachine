@@ -2,6 +2,17 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-28: the backtrack's Start and End, and its sample's EDIT page
+
+- **Start** and **End**, on the OUT's page: the part of the file that loops. While you set them the picture is the whole sample. **Snap** puts them on a zero crossing (Zero), an attack (Attack), or where you turn them (Off). The file itself is not changed.
+- **Length** stays as it is while you move them, until the loop would play more than half an octave off its speed: then the nearest length is taken (half of a 2-bar loop becomes 1 bar).
+- **Edit sample**, on the same page: the pads' EDIT page on the backtrack's sample (Crop to Start and End, fades, pitch, reverse, its versions ..). The song plays the new version at once.
+- **Undo** on the OUT's page takes an edit off too. Every step gives back the Start and End it had.
+- Fit and Overdub work on the part that loops.
+- Fixed: **Ver** on a Sampler's EDIT page showed another version without the Sampler taking it.
+
+For developers: ADR-093. `backtrack_t.start` / `end`, `backtrack_set_part`; `SMP_ED_TRACK`, `app_track_version`; `audio_track` and `audio_track_from` have the part, `audio_render_part`; `pads_ui_trim_of`, `pads_ui_overview`. track.cfg has `start` and `end` lines (none: the whole file).
+
 ## 2026-12-27: Fit: the backtrack at your tempo, its pitch kept
 
 - **Fit**, on the OUT's page: a push makes a version of the loop that lasts its Length at the machine's tempo, without changing its pitch. Left / right chooses **Beat** (drums) or **Tonal** (chords, pads).

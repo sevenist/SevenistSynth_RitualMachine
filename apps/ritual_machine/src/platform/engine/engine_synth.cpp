@@ -788,18 +788,22 @@ int engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id) {
 }
 
 // What the backtrack is (rack_graph.h RackTrack): kept for the builds that follow; the graph takes it at the next set_params.
-void engine_synth_track(int file, int ticks, int level) {
+void engine_synth_track(int file, int ticks, int level, uint32_t start, uint32_t end) {
     Synth &s = s_synth;
     s.track.file = file;
     s.track.ticks = ticks;
     s.track.level = level;
+    s.track.start = start;
+    s.track.end = end;
 }
 
-void engine_synth_track_from(int file, int level, int at_start) {
+void engine_synth_track_from(int file, int level, int at_start, uint32_t start, uint32_t end) {
     Synth &s = s_synth;
     s.track.from = file;
     s.track.from_level = level;
     s.track.at_start = at_start != 0;
+    s.track.from_start = start;
+    s.track.from_end = end;
 }
 
 void engine_synth_pads_flip(uint64_t flips) {

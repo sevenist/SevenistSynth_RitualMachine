@@ -58,9 +58,10 @@ typedef struct {
 // A processing of a pad's sample in progress (the EDIT page, a Grid chop that pads): rendered by the card thread, then found in the
 // library, then the pad takes it and the history records it.
 typedef struct {
-    uint8_t  mod;               // pad -1: the Sampler module the new version goes to (its id); -2: the backtrack's (app_fit.c)
+    uint8_t  mod;               // pad -1: the Sampler module the new version goes to (its id), SMP_ED_TRACK - 1 the backtrack; -2: the backtrack's Fit (app_fit.c)
     uint8_t  stage;                     // 0 none, 1 rendering, 2 waiting for the library to list the new file
     int      pad, op;                   // op: engine/offline/process.h ProcOp (pads.h PROC_*)
+    uint32_t trim[2];                   // its Start and End then
     uint32_t frames_in;                 // the source's length (Stretch / Resample: the pad's trim points scale with the result's)
     char     name[PAD_NAME_MAX], parent[PAD_NAME_MAX], what[16];
     uint32_t since;
@@ -236,8 +237,8 @@ typedef struct {
     uint8_t        clean_pending;           // Clean up looks in so many steps (app_clean.c)
     char           song[PAD_NAME_MAX];     // the loaded song's folder below system/songs, "" = the first (app_songs.c)
     backtrack_t    track;        // the loaded song's backtrack (core/backtrack.h, app_track.c)
-    struct { int16_t index; int32_t ticks; uint8_t level; } track_sent;   // ... as the engine was last told it
-    struct { int16_t index; uint8_t level; bool at_start; uint32_t until; } track_from;   // the layer that plays until its sample takes over (-1: none)
+    struct { int16_t index; int32_t ticks; uint8_t level; uint32_t start, end; } track_sent;   // ... as the engine was last told it
+    struct { int16_t index; uint8_t level; bool at_start; uint32_t until, start, end; } track_from;   // the layer that plays until its sample takes over (-1: none)
     bool           track_missing;     // its sample could not be had
     char           track_seen[PAD_NAME_MAX];     // the file ui.track_layers was counted for, on the card track_seen_gen
     uint32_t       track_seen_gen;

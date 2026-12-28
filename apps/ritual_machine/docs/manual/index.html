@@ -648,10 +648,13 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
   <dt>File</dt><dd>Push for the sample browser. Encoder A's push plays the highlighted sample, a push on it takes it.</dd>
   <dt>Play</dt><dd>On or Off.</dd>
   <dt>Lvl</dt><dd>Its level beside the synth.</dd>
-  <dt>Length</dt><dd>How many bars (or beats) the file is. The machine proposes the length nearest its tempo; at half the speed it should have, double it.</dd>
+  <dt>Length</dt><dd>How many bars (or beats) the loop is. The machine proposes the length nearest its tempo; at half the speed it should have, double it.</dd>
+  <dt>Start, End</dt><dd>The part of the file that loops. The picture shows the whole sample while you set them; the file is not changed. When the loop gets much shorter or longer, the Length follows.</dd>
+  <dt>Snap</dt><dd>Where Start and End go: <b>Zero</b> (a zero crossing, so the loop does not click), <b>Attack</b> (the sample's attacks) or <b>Off</b>.</dd>
   <dt>Fit</dt><dd>Push to stretch the loop to the machine's tempo with its pitch kept. Left / right chooses how: <b>Beat</b> for drums, <b>Tonal</b> for chords and pads. It works while the loop plays; the longer the loop, the longer it takes.</dd>
   <dt>Overdub</dt><dd>Push to add a layer: from the loop's next start, one pass is recorded with what you play over it. A push meanwhile gives it up. With the sequencer stopped, it starts it.</dd>
-  <dt>Undo</dt><dd>Takes the last step off: a layer (it shows how many there are) or a Fit.</dd>
+  <dt>Undo</dt><dd>Takes the last step off: a layer (it shows how many there are), a Fit or an edit.</dd>
+  <dt>Edit sample</dt><dd>The pads' EDIT page on this sample: Crop keeps Start to End only, and there are fades, pitch, reverse and more. The song plays the new version at once. <b>Back</b> returns.</dd>
   <dt>Remove</dt><dd>The song has no backtrack any more. The sample stays in the library.</dd>
 </dl>
 <p>A new layer is saved first, so the loop plays once more without it, or longer for a short loop, and then goes over to it at its start. The backtrack's Lvl is recorded with it and goes back to 100 %. The synth is recorded in mono. Every layer is a new version of the sample: the original stays as it was.</p>

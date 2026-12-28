@@ -33,16 +33,24 @@ static void end(app_t *app) {
     app->dirty = true;
 }
 
-// The level the backtrack under version `v` had, -1 when it is neither an overdub nor a Fit (which leaves the level as it is: `level`).
+// What made version `v`: 0 an overdub, 1 / 2 a Fit, STEP_EDIT anything else (the EDIT page).
+#define STEP_EDIT 3
+static int last_step(const hist_ver_t *v) {
+    if (!v) return 0;
+    const int fit = app_fit_of(v);
+    return fit ? fit : strncmp(v->what, DUB_WHAT " ", sizeof DUB_WHAT) ? STEP_EDIT : 0;
+}
+
+// The level the backtrack under version `v` had, -1 when it is no version. A Fit or an edit leaves the level as it is: `level`.
 static int under_level(const hist_ver_t *v, int level) {
-    if (app_fit_of(v)) return level;
     const size_t n = sizeof DUB_WHAT - 1;
-    if (!v || strncmp(v->what, DUB_WHAT " ", n + 1)) return -1;
+    if (!v) return -1;
+    if (strncmp(v->what, DUB_WHAT " ", n + 1)) return level;
     const int l = atoi(v->what + n + 1);
     return l < 0 ? 0 : l > 100 ? 100 : l;
 }
 
-// What Undo can take off the backtrack, how many overdubs and whether the last step was a Fit: counted when its file changes (or the card does).
+// What Undo can take off the backtrack, how many overdubs and what the last step was, a Fit or an edit: counted when its file changes (or the card does).
 static void count_layers(app_t *app) {
     const char *file = app->track.file;
     if (audio_sd_state() != SD_OK || (!strcmp(app->track_seen, file) && app->track_seen_gen == audio_sd_generation())) return;
@@ -50,9 +58,9 @@ static void count_layers(app_t *app) {
     if (strchr(file, '~')) {                                                // (no version: nothing to read)
         history_open(&app->history, file);
         const hist_ver_t *v = history_find(&app->history, file);
-        fit = app_fit_of(v);
+        fit = last_step(v);
         for (int k = 0; k < HISTORY_MAX && v && under_level(v, 0) >= 0; k++) {
-            if (!app_fit_of(v)) n++;
+            if (!last_step(v)) n++;
             v = history_find(&app->history, v->parent);
         }
     }
@@ -80,7 +88,7 @@ void app_overdub_key(app_t *app) {
     const int index = app->track_sent.index, bpm = app->seq.bpm > 0 ? app->seq.bpm : 120;
     if (index < 0 || !audio_sample_info(index, &in) || strcmp(in.name, t->file)) { say(app, "The backtrack is not loaded"); return; }
     if (t->off || !t->level) { say(app, "The backtrack is off"); return; }    // (its pass would be without it)
-    const float own = backtrack_tempo(t->ticks, in.frames, in.rate), speed = own > 0 ? (float)bpm / own : 0;
+    const float own = backtrack_own(t, in.frames, in.rate), speed = own > 0 ? (float)bpm / own : 0;
     if (speed > BACKTRACK_SPEED_MAX || speed < 1.0f / BACKTRACK_SPEED_MAX) { say(app, "It is silent at this tempo"); return; }
     const uint32_t rate = (uint32_t)audio_rate();
     const uint64_t frames = (uint64_t)t->ticks * 60u * rate / (96u * (uint32_t)bpm);
@@ -103,8 +111,11 @@ static void adopt(app_t *app) {
     char what[sizeof ((hist_ver_t *)0)->what], text[40];
     snprintf(what, sizeof what, DUB_WHAT " %u%%", (unsigned)t->level);
     history_open(&app->history, s_of.file);
-    const bool kept = history_add(&app->history, c->name, s_of.file, what) && history_save(&app->history);
+    const bool added = history_add(&app->history, c->name, s_of.file, what);
+    history_set_trim(&app->history, c->name, (uint32_t[3]){s_of.start, s_of.end, 0}, (uint32_t[3]){0, 0, 0});   // (the pass is the whole new file)
+    const bool kept = added && history_save(&app->history);
     app_track_play_until(app, true);
+    t->start = t->end = 0;
     snprintf(t->file, sizeof t->file, "%s", c->name);
     t->level = 100;                                                         // (its level is in the take)
     t->bpm = c->bpm;
@@ -131,7 +142,7 @@ void app_overdub_poll(app_t *app, uint32_t now) {
         if (st == CAPTURE_ST_ARMED || st == CAPTURE_ST_RECORDING) {
             if (c->seq_phase && !app->seq.running) give_up(app, "Stopped: nothing added");
             else if (off_by > (app->rack.cfg.clock_ext ? 1 : 0)) give_up(app, "Another tempo: nothing added");   // (an outside clock's is rounded)
-            else if (strcmp(t->file, s_of.file) || t->ticks != s_of.ticks || t->off || !t->level) give_up(app, "It changed: nothing added");
+            else if (!backtrack_same(t, &s_of) || t->off || !t->level) give_up(app, "It changed: nothing added");
         }
         if (st == CAPTURE_ST_ARMED) state(app, TRACK_DUB_WAIT, 0);
         else if (st == CAPTURE_ST_RECORDING) state(app, TRACK_DUB_REC, c->limit ? (int)((uint64_t)(frames < c->limit ? frames : c->limit) * 100 / c->limit) : 0);
@@ -176,20 +187,25 @@ void app_overdub_undo(app_t *app) {
     history_open(&app->history, t->file);
     const hist_ver_t *v = history_find(&app->history, t->file);
     const int level = under_level(v, t->level);
-    const bool fit = app_fit_of(v) != 0;
+    const int step = last_step(v);
     if (level < 0) { say(app, "Nothing to undo"); return; }
     char to[HISTORY_NAME], text[40];
     snprintf(to, sizeof to, "%s", v->parent);
-    const int index = app_sample_use(app, to, true);
+    const uint32_t start = v->ptrim[0], end = v->ptrim[1];                  // (the part of it that looped)
     audio_sample_info_t in;
-    if (index < 0 || !audio_sample_prepare(index) || !audio_sample_info(index, &in)) { say(app, "The layer before is not on the card"); return; }
-    app_track_play_until(app, false);
-    snprintf(t->file, sizeof t->file, "%s", to);
-    t->level = (uint8_t)level;
-    t->bpm = (uint16_t)(backtrack_tempo(t->ticks, in.frames, in.rate) + 0.5f);
-    app->track_missing = false;
+    if (!app_track_load(app, to, &in)) { say(app, "The layer before is not on the card"); return; }
+    if (step == STEP_EDIT) { if (!app_track_version(app, to, start, end)) return; }   // (an edit can change how long it is)
+    else {
+        app_track_play_until(app, false);
+        snprintf(t->file, sizeof t->file, "%s", to);
+        t->start = start;
+        t->end = end;
+        t->level = (uint8_t)level;
+        t->bpm = (uint16_t)(backtrack_own(t, in.frames, in.rate) + 0.5f);
+        app->track_missing = false;
+    }
     count_layers(app);
-    if (fit) snprintf(text, sizeof text, "The Fit is off");
+    if (step) snprintf(text, sizeof text, step == STEP_EDIT ? "The edit is off" : "The Fit is off");
     else if (app->ui.track_layers) snprintf(text, sizeof text, "Back to layer %d", app->ui.track_layers);
     else snprintf(text, sizeof text, "Back to the loop");
     say(app, text);

@@ -271,6 +271,34 @@ TEST(offline_stretch_keeps_the_attack_and_scales_loop_and_slices) {
     CHECK(std::fabs(level(p)) < 0.3 && under(p) > 30.0);
 }
 
+// The backtrack's Fit: the whole file is a loop, and the result is one. Played round, neither a hole nor a step where its ends meet.
+TEST(offline_stretch_of_a_loop_has_ends_that_meet) {
+    const std::vector<int16_t> x = tone(96000, 0.5, 220.0);                   // 440 whole cycles: a loop without a seam
+    for (const sc::ProcOp op : {sc::ProcOp::Stretch, sc::ProcOp::StretchTonal})
+        for (const int32_t ppm : {500000, 870000, 1000000, 1130000, 2100000}) {
+            auto round = [&](int32_t loop) {                                  // the largest step between two frames, and the weakest 5 ms, around the seam
+                std::vector<int16_t> y = run(x, op, ppm, nullptr, {}, 48000, loop);
+                CHECK_EQ(y.size(), static_cast<size_t>(96000.0 * ppm / 1e6 + 0.5));
+                const size_t n = y.size();
+                int step = 0, weak = 32767;
+                for (size_t i = 0; i < 9600; i++) step = std::max(step, std::abs(y[(n - 4800 + i) % n] - y[(n - 4801 + i) % n]));
+                for (size_t a = 0; a < 9600; a += 60) {
+                    int p = 0;
+                    for (size_t i = 0; i < 240; i++) p = std::max(p, std::abs(static_cast<int>(y[(n - 4800 + a + i) % n])));
+                    weak = std::min(weak, p);
+                }
+                return std::pair<int, int>(step, weak);
+            };
+            const auto plain = round(0), loop = round(1);
+            std::printf("    %s x%.2f: step %d (one-shot %d, the tone's 472), weakest 5 ms %d (one-shot %d, the tone's 16383)\n",
+                        op == sc::ProcOp::Stretch ? "beat " : "tonal", ppm / 1e6, loop.first, plain.first, loop.second, plain.second);
+            CHECK(loop.first < 1000);
+            CHECK(loop.second > 8000);
+        }
+    const std::vector<int16_t> tiny = run(tone(300, 0.5), sc::ProcOp::StretchTonal, 1500000, nullptr, {}, 48000, 1);   // shorter than a window: round and round
+    CHECK_EQ(tiny.size(), 450u);
+}
+
 TEST(offline_resample_changes_speed_and_pitch_together) {
     const std::vector<int16_t> x = tone(48000, 0.5, 1000.0);
     const std::vector<int16_t> lo = run(x, sc::ProcOp::Resample, 2000000);    // twice as long: an octave down

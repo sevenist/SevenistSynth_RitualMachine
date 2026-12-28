@@ -643,7 +643,20 @@ A sound can be <i>linked</i> to a pattern (<span class="scrn">Seq</span> on SOUN
   <li>In PADS, <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Capture song</span>. The chain plays once from its first entry and is recorded. It takes as long as the song (5 minutes at most); stopped early, nothing is kept.</li>
   <li>In SYNTH, <b>Play</b> starts the backtrack on bar 1 together with the sequencer, and it loops. <kbd>Shift</kbd> + <b>Play</b> › <span class="scrn">Backtrack: On/Off</span> switches it. You hear it while you record the synth; the recording leaves it out.</li>
 </ol>
-<div class="warn">The backtrack is silent at any tempo other than the one it was captured at (the screen says so). Capture again after changing the tempo.</div>
+<p>A loop from the library can be the backtrack too. On the MAP, push the <b>OUT</b> › <span class="scrn">Edit</span>:</p>
+<dl>
+  <dt>File</dt><dd>Push for the sample browser. Encoder A's push plays the highlighted sample, a push on it takes it.</dd>
+  <dt>Play</dt><dd>On or Off.</dd>
+  <dt>Lvl</dt><dd>Its level beside the synth.</dd>
+  <dt>Length</dt><dd>How many bars (or beats) the file is. The machine proposes the length nearest its tempo; at half the speed it should have, double it.</dd>
+  <dt>Fit</dt><dd>Push to stretch the loop to the machine's tempo with its pitch kept. Left / right chooses how: <b>Beat</b> for drums, <b>Tonal</b> for chords and pads. It works while the loop plays; the longer the loop, the longer it takes.</dd>
+  <dt>Overdub</dt><dd>Push to add a layer: from the loop's next start, one pass is recorded with what you play over it. A push meanwhile gives it up. With the sequencer stopped, it starts it.</dd>
+  <dt>Undo</dt><dd>Takes the last step off: a layer (it shows how many there are) or a Fit.</dd>
+  <dt>Remove</dt><dd>The song has no backtrack any more. The sample stays in the library.</dd>
+</dl>
+<p>A new layer is saved first, so the loop plays once more without it, or longer for a short loop, and then goes over to it at its start. The backtrack's Lvl is recorded with it and goes back to 100 %. The synth is recorded in mono. Every layer is a new version of the sample: the original stays as it was.</p>
+<p>The tape reel beside the OUT shows it: red with a backtrack, grey when it is off, an empty rim without one.</p>
+<div class="warn">The backtrack follows the tempo by playing faster or slower, so its pitch moves too; <b>Fit</b> makes a version for the tempo you are at. At its own tempo (shown on the page) it sounds as recorded. More than 8 times faster or slower it is silent.</div>
 <div class="beta">Songs, the song list and the backtrack work in the tests and on the board with silent patterns; they have not been heard on the board yet, so the loop's seam is unjudged.</div>
 </section>
 
@@ -804,7 +817,7 @@ have no STEPS or no PUNCH). Back leaves the rows; then the keys open screens aga
 <tr><td>Controllers</td><td>Pitch bend: 2 semitones each way. Mod wheel: macro 1.</td><td></td></tr>
 <tr><td>Clock</td><td>With <span class="scrn">Clock: Ext</span>, tempo and place come from MIDI IN; its Start, Stop and Continue work Play.</td><td>The clock, with Start before and Stop after, while the machine runs, whatever the setting.</td></tr>
 </table>
-<p>On the external clock the machine takes up its place only within a beat of it. The tempo shown is the received one, rounded to a whole BPM. A backtrack within 0.5 % of it still plays.</p>
+<p>On the external clock the machine takes up its place only within a beat of it. The tempo shown is the received one, rounded to a whole BPM. The backtrack follows it.</p>
 <div class="beta">Checked on the desktop and on the board with bytes and a clock made on the board itself (95 and 140 BPM were followed). <b>Nothing has been sent through the sockets yet.</b></div>
 
 <h2 class="chapter" id="c25"><span class="n">25</span>The computer</h2>
@@ -927,6 +940,9 @@ system/
 <tr><td>Song over 5 minutes</td><td>The chain is too long for a backtrack.</td></tr>
 <tr><td>Nothing recorded</td><td>No sound came (for "at a sound": none before you stopped).</td></tr>
 <tr><td>Stopped: no backtrack</td><td>A song capture was stopped early; nothing is kept.</td></tr>
+<tr><td>Stopped / Another tempo / It changed: nothing added</td><td>An overdub was not one whole pass of the same loop; the backtrack is as before.</td></tr>
+<tr><td>Too far: x0.25 to x4 only</td><td>Fit cannot stretch that much. Check the Length.</td></tr>
+<tr><td>Card too slow: nothing added</td><td>Part of an overdub was lost while writing. Try again, or another card.</td></tr>
 <tr><td>Version history is full</td><td>A sample holds 32 versions. Run Clean up (PPAT › Songs).</td></tr>
 <tr><td>Copied to User N</td><td>You changed a key on a Default layout; it was copied first.</td></tr>
 <tr><td>User 1-4 are all used</td><td>Erase a User layout first.</td></tr>

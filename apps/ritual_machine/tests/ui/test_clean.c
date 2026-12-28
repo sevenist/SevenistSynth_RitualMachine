@@ -95,6 +95,22 @@ TEST(clean_up_needs_the_whole_card_and_says_when_there_is_nothing) {
     ui_stub_ramcard(false);
 }
 
+// An overdubbed backtrack is a version: the one of a song that is not loaded stays too.
+TEST(clean_up_keeps_every_songs_backtrack) {
+    start();
+    version("a~1"); version("a~2"); version("a~3"); version("a~4");
+    put("system/config/pads.cfg", "# pads\n");
+    put("system/config/track.cfg", "track a~1\nbpm 120\nticks 384\noff 0\n");
+    put("system/songs/Old/pads.cfg", "# pads\n");
+    put("system/songs/Old/track.cfg", "track a~2\nbpm 120\nticks 384\noff 0\n");
+    put("system/songs/Two/pads.cfg", "# pads\n");
+    put("system/songs/Two/track.cfg", "track a~3\nbpm 120\nticks 384\noff 0\n");
+    clean_up();
+    CHECK(asked("Delete 1 old version?"));                                   // a~4
+    answer(false);
+    ui_stub_ramcard(false);
+}
+
 // A version taken out of the middle: the newer one hangs on the older, with the pad's trim there.
 TEST(clean_up_history_remove_hangs_the_children_on_the_parent) {
     static history_t h;

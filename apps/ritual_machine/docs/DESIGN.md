@@ -2067,7 +2067,7 @@ the screens were seen on HWV2. **Not heard.**
 **Decision.**
 - **The wired IN and OUT.** USB MIDI is a possible later goal, after a RAM cleanup (the user).
 - **Clock internal or external**, chosen in SETUP; on external the machine follows Start and Stop. Clock is sent out either way. A
-  backtrack at another tempo than the clock's stays silent.
+  backtrack at another tempo than the clock's stays silent (until ADR-093: it follows the tempo).
 - **In:** notes with velocity, pitch bend and mod wheel play the section on show and are recorded like the keys. **Out:** the keys and the
   sequencer. MIDI learn onto the knobs comes later.
 
@@ -2088,7 +2088,7 @@ keys'. Checked on the desktop and on HWV2 with bytes and a clock injected on the
 - Clock out only while the machine runs, with Start before and Stop after.
 - On the outside clock the machine takes up its place only within a beat of it (after Start it is); a Start missed leaves the tempo
   right and the bar wherever it was.
-- The tempo shown and saved is the received one rounded to a whole BPM. A backtrack within 0.5 % of it still plays.
+- The tempo shown and saved is the received one rounded to a whole BPM. The backtrack follows it (ADR-093).
 
 ### ADR-071: Action menus are pie menus (user choices of 2026-12-20; built)
 
@@ -2456,7 +2456,7 @@ transport is followed); stopped or too long for the buffer it runs on its own. *
 
 **Consequences.** `MOD_TYPE_COUNT` 38. Old patterns read as before (the conditions, the nudge and the repeat are appended). Not flashed since the transient shaper; the click fix was flashed and measured.
 
-### ADR-093: The backtrack is OUT's sampler: a loop to play along with (user request of 2026-12-27; step 1 built and host-tested, not flashed, not heard)
+### ADR-093: The backtrack is OUT's sampler: a loop to play along with (user request of 2026-12-27; built and host-tested, not flashed, not heard)
 
 **Context.** The user: OUT gets "a sampler mode", with "a sample loaded (a loop preferably) to play along when the sequencer plays", which a recording does not overwrite, with an overdub option. The backtrack of ADR-067
 fell short of that: it was mute while any audio was recorded (it went into the output before the recorder's tap, so it had to be), its only source was Capture song, it was silent at any tempo but its own, it had no level
@@ -2475,10 +2475,36 @@ and no page, and it took one of OUT's 8 cables, so a sound with 8 had none.
 - **Play: Song is gone from the Sampler** (the user, 2026-12-27: "doesn't work, discard it"). This takes back ADR-067's "the sound says where it sits". A saved sound that used it has a Sampler without a file there, silent.
 - **The synth section only** (user, 2026-12-27). The song still says what it plays (`track.cfg`), so sounds can be changed over the same loop.
 
-**Build order.** 1. The monitor input, Play: Song removed (**built** 2026-12-27). 2. The page, a file from the browser, Lvl, Bars. 3. Tempo: Repitch, Fit. 4. Overdub, Undo.
+**Build order.** 1. The monitor input, Play: Song removed (**built** 2026-12-27). 2. The page, a file from the browser, Lvl, Bars (**built** 2026-12-27). 3. Tempo: Repitch
+(**built** with step 2: a loop from the library is hardly ever at the machine's tempo, so without it most files would have been silent), Fit (**built** 2026-12-27, last). 4. Overdub, Undo (**built** 2026-12-27).
 
-**Limits / risks.** The sample library is mono: an overdub folds the synth to mono. An overdub reads and writes the card at once: to measure on the board. The backtrack no longer goes through effects. Until step 3 it is
-still silent at another tempo.
+**As built, step 2.** `core/scr_out.c` is a screen of its own (the OUT is no module and has no values of the sound, so it is not a node page): the picture (two reels, the sample's shape, its own tempo and the speed now), File, Play,
+Lvl (2 % a step), Length (the design's "Bars": 1 to 3 beats, 1 to 128 bars), Remove. It opens from Edit, now the first item of the OUT's menu, and by following a cable to OUT. `core/backtrack.h` has the data and the length's guess:
+of 1 and 2 beats and 1, 2, 4 .. 128 bars, the one whose tempo is nearest. Repitch has no switch: it is what the backtrack does, and the Tempo row comes with Fit. `T_TRACK` plays the whole file whatever its loop points, up to 8 times
+faster or slower, keeps the file's own rate within 0.006 % of its tempo, and closes a small distance to the clock with at most 0.2 % of speed.
+The map draws a reel at the OUT's right side (`uw_reel`): red with a backtrack, grey when it is off, a rim without one. It turns on the page only: a map drawn 8 times a second while the sound plays costs the
+audio core time (the note on redraws in app.c), and that is not measured.
+
+**As built, step 4 (the overdub).** `app/app_overdub.c`, two rows on OUT's page: **Overdub** (a push starts one, a push meanwhile gives it up) and **Undo** (says how many layers it can take off).
+- **The take:** the recorder's tap (`CaptureTap::arm_loop`) records from the loop's next start to the one after, with the monitor input mixed in for this kind of take only. The synth's part is faded over 5 ms at both ends, the backtrack's is not:
+  its own seam stays as it was. With the sequencer stopped, the push starts it once the file is open.
+- **Taking over:** the new version has to be written and loaded first, so the layer before plays on until a later start of the loop (`TRKM_FROM`, `TRKM_AT_START`): the pass right after the recording is without the new layer. Undo does not wait
+  for a start: it changes over in one block as soon as the older file is loaded.
+- **Undo** reads the version history: what was done is "Overdub 80%", the level the layer before had, which comes back with it. It works after a restart. No Redo on the page; the undone version stays in the library until Clean up.
+- **All or nothing:** a pass is thrown away, its file with it, when the sequencer stops, the tempo changes, the backtrack is changed, frames are lost to a slow card, or the length is off by over 2 %. It would not fit the loop.
+- While it runs the page's rows but Lvl and Overdub are locked. Lvl stays free: it is part of what is played. Shift + Play gives an overdub up too.
+- **Clean up** read only the pads of the songs that are not loaded, so it would have deleted an overdub that another song has as its backtrack. It reads all of a song's files now.
+
+**As built, step 3 (Fit).** `app/app_fit.c`, a row of its own in place of a Tempo switch: Repitch goes on underneath and takes up whatever the Fit does not match (a tempo turned afterwards).
+- **The row** has the EDIT page's two stretches, left / right: **Beat** (WSOLA: drums) and **Tonal** (the phase vocoder: chords, pads). A push makes a version of the sample that lasts its Length at the machine's tempo, on the card, while it plays on.
+- **Always from the sample before the last Fit**, so going from tempo to tempo does not stretch a stretched sample. Back at that sample's own tempo it is taken as it is. An overdub made on a fitted loop is recorded audio: the next Fit starts from it.
+- **The ends meet.** The stretch took what lies outside a file for silence, and ends a file wherever its last window lies: played round, a tone had a step of up to 15570 at the seam, or a hole. With `amount2 = 1` it reads round the file,
+  and the first and last 10 ms go over to the source's own: the largest step is the tone's own (about 500), the level at the seam falls by less than 2 dB for a few ms at worst.
+- **Undo** takes a Fit off as it does an overdub, one by one; the level stays. The history calls it "Tempo 120" or "TempoT 120". It changes over at once.
+- x0.25 to x4. On the board the same stretches took about 1.3 (Beat) and 2 (Tonal) times the result's length on a short sample; a Fit cannot be given up while it runs.
+
+**Limits / risks.** The sample library is mono: an overdub folds the synth to mono. An overdub reads and writes the card at once: to measure on the board. 32 versions a sample, 5 minutes a pass. The backtrack no longer goes through effects. Repitch
+moves the pitch with the tempo: a melodic loop is out of tune with the synth until it is fitted. A Fit is for one tempo.
 
 ### ADR-092: Tempo sync, the chorus' Rate and Depth, the saturator's Auto (2026-12-27; host-tested, cost measured on the board, not heard)
 

@@ -434,7 +434,7 @@ then at the zoom last used, the cursor where it was left).
   | the STR box | as the voice, with Stack (left / right: the next of the ready-made ones) after Edit, and Add mod |
   | a Strings voice | Edit, Mute, Copy, Paste (once one was copied), Remove (not the first); a free one has no menu: a push adds it |
   | the Strings lowpass, envelope | Edit, Lowpass On / Off, Add mod; Edit |
-  | OUT | Insert (at the end of the signal) |
+  | OUT | Edit (the backtrack's page), Insert (at the end of the signal) |
 
 - **Insert is placed on the graph** (`MAP_ACT_PLACE`: `place_start`, `place_move`, `place_end`; the user, 2026-12-04). The new module is in
   the rack at once, by the node the menu was on, and the joystick moves it: down and up the signal, after and before each node, left /
@@ -670,6 +670,12 @@ From the repo root unless said otherwise.
   The map's "THIS SCREEN" entries (`app_sections_assign_start`) give the screen on show to the next F key or encoder A click.
 - **Back in the menu** (`handle_event`, `ui_input.c`) goes up one level: a latch, the screen's `back()` (RACK: the node menu, a cable pick, a node
   page; it returns false when it has nothing to close), the focus to the header, then home (the map; nothing more there).
+
+**The OUT's page** (ADR-093; `core/scr_out.c`). The map's OUT > Edit, or a cable to OUT followed from a node's PORTS: the picture (two reels that turn while it plays, the sample's shape, its own tempo and the speed now), **File**
+(a push: the browser; the file is taken only when chosen), **Play**, **Lvl**, **Length**,
+**Fit** (left / right: Beat or Tonal; a push: a version at the machine's tempo with the pitch kept, "making 40%" with a bar; `app/app_fit.c`), **Overdub** (a push: one pass from the loop's next start; "at the start", "rec 40%" with a bar, "saving"; a push meanwhile gives it up; `app/app_overdub.c`), **Undo** ("2 layers", or "the Fit": a push takes the last step off), **Remove**.
+During an overdub only Lvl and Overdub can be reached, during a Fit only Lvl and Fit. Only File until there is one. Not in the Pads' effects. The map draws a reel at the OUT's right side at every zoom: red (a backtrack),
+grey (off), a rim (none); the strip's second line is "tape: <file>".
 
 **The backtrack** (ADR-067; `app/app_track.c`). Pads Rec list > **Capture song** (`app_capture.c` `song_rec_*`); the synth's Rec list
 has **Backtrack: On / Off** when the song has one. It goes to the output's monitor input (ADR-093): heard while the synth is recorded,

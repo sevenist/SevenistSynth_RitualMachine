@@ -191,7 +191,7 @@ static void song_rec_poll(app_t *app, uint32_t now) {
         if (app_sample_use(app, c->name, true) >= 0) {
             audio_capture_done();
             backtrack_t *t = &app->track;
-            memset(t, 0, sizeof *t);
+            backtrack_clear(t);
             snprintf(t->file, sizeof t->file, "%s", c->name);
             t->ticks = c->ticks; t->bpm = c->bpm;
             app->track_missing = false;
@@ -445,6 +445,7 @@ void app_capture_synth_key(app_t *app) {
     pad_capture_t *c = &app->capture;
     if (in_pads(app)) return;
     if (app->rec.armed) { app_seq_rec_set(app, false); return; }            // the notes' Rec off
+    if (c->seq_mode == REC_OVERDUB && c->stage) { app_overdub_key(app); return; }    // an overdub: given up
     if (c->seq_mode && c->stage == 1) {                                     // the pattern's recording: stopped, what it has is kept
         audio_capture_stop();
         audio_seq_record(-1, false);
@@ -526,7 +527,7 @@ static void ask_destination(app_t *app) {
 
 void app_capture_synth_poll(app_t *app, uint32_t now) {
     pad_capture_t *c = &app->capture;
-    if (!c->seq_mode || c->seq_mode == REC_SONG) return;
+    if (!c->seq_mode || c->seq_mode == REC_SONG || c->seq_mode == REC_OVERDUB) return;
     if (c->stage == 1) {
         if (c->seq_phase == REC_PH_OPENING && audio_capture_listening()) {   // the file is open, the tap waits: the pass now
             if (!audio_seq_record(rec_loop(c->seq_mode) ? 1 : 0, rec_stops(c->seq_mode))) return;

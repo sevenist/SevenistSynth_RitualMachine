@@ -295,7 +295,7 @@ void synth_ui_init(synth_ui_t *ui, const rack_t *rack) {
     ui->rack_dirty = false; ui->rebuild = false; ui->engine_req = 0; ui->seq_link = 0; ui->seq_link_req = false; ui->in_rack = false; ui->menu_tab = 0; ui->fm_op = 0; ui->fm_pt = 0; ui->fm_lat = 0; ui->fm_from_list = false;
     ui->view_sel = ui->cog_sel = false; ui->view_last = VIEW_SEQ; ui->storage_req = false; ui->import_req = false; ui->import_new = ui->import_at = ui->import_n = 0; ui->reset_id = 0; ui->map_row = 0;
     for (int v = 0; v < VIEW_COUNT; v++) ui->view_at[v] = 0;
-    ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->key_erase = false; ui->kb_octave = 0; ui->eg_pt = 0;
+    ui->track = NULL; ui->track_req = ui->track_dub = ui->track_dub_pct = ui->track_layers = ui->track_fit = ui->track_tonal = 0; ui->run_anim = GUI_ANIM_INVALID; ui->ms_lane = 0; ui->ms_step = 0; ui->smp_cur = 0; ui->smp_tgt = 0; ui->key_cur = KEY_COLS; ui->key_erase = false; ui->kb_octave = 0; ui->eg_pt = 0;
     ui->mods_layer = 0; ui->mods_ctl = CTL_COL_KNOB_0; ui->learn_req = false; ui->learn_wait = false; ui->batt_pct = -1; ui->layer_held = -1;
     ui->learn_macro = -1; ui->macro_cur = 0; ui->macro_dest = 0; ui->macro_link = 0; ui->curve_cur = 0; ui->curve_pt = 0; ui->led_role = 0;
     ui->preset_req = PRESET_REQ_NONE;
@@ -355,6 +355,7 @@ bool synth_ui_shows_input_meter(const synth_ui_t *ui, const rack_t *rack) {
 bool synth_ui_shows_playhead(const synth_ui_t *ui, const rack_t *rack) {
     if (synth_ui_shows_seq(ui)) return true;
     const int slot = ui->map_at - 1;
+    if (slot == NAV_OUT && synth_ui_at_home(ui, rack) && synth_ui_out_page(ui, rack)) return ui->track->file[0] && !ui->track->off;   // (its reels turn)
     if (!ui->in_rack || tab_kind(rack, ui->menu_tab) != TAB_RACK || ui->map_page != 0 || slot < 0 || slot >= rack->count) return false;
     int defs[UI_NODE_PAGES];
     const int n = ui_node_page_list(rack, slot, defs), d = !ui->map_set && ui->map_mpage < n ? defs[ui->map_mpage] : -1;

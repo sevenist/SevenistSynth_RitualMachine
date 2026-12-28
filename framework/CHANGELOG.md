@@ -2,6 +2,22 @@
 
 What changed in the library (`framework/`) and in the repo as a whole. Each app keeps its own update log.
 
+## 2026-12-27: a loop can be stretched as a loop
+
+- **`Processor`**: `Stretch` and `StretchTonal` with `amount2 = 1` take the file as a loop: they read round its ends, and the first and last 10 ms go over to the source's own, so the result has no hole and no step where it repeats. Without it they are as before, to the sample.
+  Test: offline_stretch_of_a_loop_has_ends_that_meet.
+
+## 2026-12-27: recording a pass of a loop
+
+- **`CaptureTap::arm_loop(len)`**: records from the next multiple of `len` beats to the one after, with the master's monitor input mixed in (no other take has it). The signal is faded over 5 ms at both ends, the monitor is not. The clock stopping ends it.
+- **`T_TRACK`** changes files without a gap: `TRKM_FROM`, `TRKM_FROM_GAIN` are the file that plays until `TRKM_SAMPLE` is loaded and, with `TRKM_AT_START`, its next start has come. It now follows the clock's place to within 2 frames (was 8), so layers do not drift apart.
+  Tests: an_overdub_records_one_pass_and_the_new_layer_takes_over_at_the_loops_start, an_overdub_has_the_synth_in_it_faded_at_the_ends.
+
+## 2026-12-27: `T_TRACK` follows the tempo
+
+- **`T_TRACK`** plays its whole file in `ticks` at any tempo (up to 8 times faster or slower), its pitch with it, instead of only at its own; `TRKM_MBPM` is gone. A change of its gain is a line over one block. The file's loop points no longer matter.
+- **`Sampler::set_rate`**: a live speed in place of the pitch, for that module.
+
 ## 2026-12-27: a monitor input on the master output
 
 - **`MasterOut`** has a third input, `MO_IN_MONITOR` (mono): heard on both sides, under the volume and the limiter, but added after the recording tap, so a capture does not have it. Unplugged it costs a comparison a block.

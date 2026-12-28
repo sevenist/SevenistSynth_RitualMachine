@@ -43,6 +43,7 @@ struct Cap {
     uint32_t arm_limit = 0;
     bool arm_seq = false;                                                 // ... or for the step sequencer's marked pass, with its tail
     uint32_t arm_tail = 0;
+    int arm_loop = 0;                                                     // ... or for a pass of the backtrack's loop, in 1/96 beats
     RunningPeaks peaks;                                                   // the overview while the length is unknown
     q15 chunk[kChunkFrames];
 };
@@ -117,7 +118,7 @@ namespace {
 constexpr q15 kTailThreshold = 33;                                        // a tail ends under -60 dB ...
 constexpr double kTailQuietS = 0.25, kTailMaxS = 30.0;                    // ... for a quarter of a second, 30 s after the pass at most
 
-bool start(const char *name, int threshold, int at_bar, uint32_t limit_frames, bool at_seq, bool tail) {
+bool start(const char *name, int threshold, int at_bar, uint32_t limit_frames, bool at_seq, bool tail, int loop = 0) {
     if (g_state.load() != CAPTURE_IDLE || !name || !name[0] || engine_synth_render_poll(nullptr) == RENDER_RUNNING) return false;
     if (!acquire()) return false;
     Cap &c = *g_cap;
@@ -131,6 +132,7 @@ bool start(const char *name, int threshold, int at_bar, uint32_t limit_frames, b
     c.arm_bar = at_bar;
     c.arm_limit = limit_frames;
     c.arm_seq = at_seq;
+    c.arm_loop = loop;
     c.arm_tail = tail ? static_cast<uint32_t>(kTailMaxS * engine_synth_sample_rate()) : 0;
     g_stop.store(false);
     g_state.store(CAPTURE_ARMED);
@@ -144,6 +146,8 @@ bool engine_synth_capture_start(const char *name, int threshold, int at_bar, uin
 }
 
 bool engine_synth_capture_start_seq(const char *name, int tail) { return start(name, 0, 0, 0, true, tail != 0); }
+
+bool engine_synth_capture_start_loop(const char *name, int ticks) { return ticks > 0 && start(name, 0, 0, 0, false, false, ticks); }
 
 int engine_synth_capture_listening(void) {
     return g_cap && g_state.load() == CAPTURE_ARMED && !g_posted.load() && capture_tap().state() != CaptureTap::Idle;
@@ -177,7 +181,8 @@ bool engine_synth_capture_step(void) {
         c.f = std::fopen(c.tmp, "wb");
         std::memset(c.chunk, 0, kSmpBlockBytes);                           // the header is written last: a zero block holds its place
         if (!c.f || std::fwrite(c.chunk, 1, kSmpBlockBytes, c.f) != kSmpBlockBytes) { finish(c, false); return false; }
-        if (c.arm_seq) tap.arm_seq(kTailThreshold, static_cast<uint32_t>(kTailQuietS * engine_synth_sample_rate()), c.arm_tail);
+        if (c.arm_loop > 0) tap.arm_loop((static_cast<uint64_t>(c.arm_loop) << 32) / 96);
+        else if (c.arm_seq) tap.arm_seq(kTailThreshold, static_cast<uint32_t>(kTailQuietS * engine_synth_sample_rate()), c.arm_tail);
         else tap.arm(c.arm_threshold, c.arm_bar != 0, c.arm_limit, c.arm_bar == CAPTURE_AT_CLOCK);
         if (g_stop.load()) tap.stop();
         return true;

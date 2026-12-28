@@ -297,6 +297,27 @@ void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, boo
 static void dot(u8g2_t *g, int x, int y) {
     if (x >= (int)g->clip_x0 && y >= (int)g->clip_y0 && x < (int)g->clip_x1 && y < (int)g->clip_y1) u8g2_DrawPixel(g, (u8g2_uint_t)x, (u8g2_uint_t)y);
 }
+void uw_reel(u8g2_t *g, int cx, int cy, int r, uw_reel_t look, ui_colour_t family, int turn) {
+    static const float at_x[4] = {0.0f, 0.5f, 0.866f, 1.0f}, at_y[4] = {-1.0f, -0.866f, -0.5f, 0.0f};    // the first hole's direction at each turn
+    const float dx = at_x[turn & 3], dy = at_y[turn & 3], rr = (float)r + 0.3f, out = 0.56f * (float)r, hole = 0.25f * (float)r + 0.15f, hub = 0.1f * (float)r + 0.1f;
+    const float hx[3] = {dx * out, (-0.5f * dx - 0.866f * dy) * out, (-0.5f * dx + 0.866f * dy) * out};
+    const float hy[3] = {dy * out, (0.866f * dx - 0.5f * dy) * out, (-0.866f * dx - 0.5f * dy) * out};
+    for (int pass = 0; pass < 2; pass++) {                              // what is empty (a cable under it: cleared), then the reel
+        if (ui_colour(g)) ui_ink(g, !pass ? UC_BG : look == UW_REEL_ON ? family : UC_DIM); else u8g2_SetDrawColor(g, (uint8_t)pass);
+        for (int y = -r; y <= r; y++)
+            for (int x = -r; x <= r; x++) {
+                const float fx = (float)x, fy = (float)y, d = fx * fx + fy * fy;
+                if (d > rr * rr) continue;
+                bool open = d <= hub * hub;
+                for (int k = 0; k < 3; k++) open |= (fx - hx[k]) * (fx - hx[k]) + (fy - hy[k]) * (fy - hy[k]) <= hole * hole;
+                if (look == UW_REEL_EMPTY) open = d <= (rr - 1.0f) * (rr - 1.0f) && d > hub * hub;
+                if (open != (pass != 0)) dot(g, cx + x, cy + y);
+            }
+    }
+    u8g2_SetDrawColor(g, 1);
+    ui_ink(g, UC_TEXT);
+}
+
 void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused) {
     if (r.w <= 0 || r.h <= 0) return;
     for (int pass = 0; pass < (focused ? 2 : 1); pass++) {             // the dots, then the cursor around them (in full)

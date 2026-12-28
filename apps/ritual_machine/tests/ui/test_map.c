@@ -1322,13 +1322,15 @@ extern int ui_stub_builds;                                                      
 
 static bool wired(int a, int b) { return rack_audio_cable(&ui_app.rack, a, b, 0) >= 0; }
 
-// The OUT (no Edit: no module): Insert, its type by left / right; the new module goes in before the OUT, at the end of the signal, and a
+// The OUT (Edit: the backtrack's page): Insert, its type by left / right; the new module goes in before the OUT, at the end of the signal, and a
 // push leaves it there.
 TEST(the_outs_insert_adds_a_module_at_the_end_of_the_signal) {
     map_on_sample_rack();
     const int count = ui_app.rack.count;
     push_on(NAV_OUT);
     CHECK(ui_app.ui.rack_menu);
+    CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_EDIT));
+    ev(UI_NAV_DOWN);
     CHECK_EQ(ui_app.ui.row, MENU_ROW(MI_INSERT));
     CHECK(!rack_is_modulator((module_type_t)ui_app.ui.rack_type));                // a type that fits the signal
     for (int k = 0; k < MOD_TYPE_COUNT && ui_app.ui.rack_type != MOD_SAT; k++) ev(UI_NAV_RIGHT);
@@ -1431,8 +1433,8 @@ TEST(insert_is_on_out_and_the_voice_not_on_a_modulator) {
     map_on_sample_rack();
     int rows[32];
     push_on(NAV_OUT);
-    CHECK_EQ(walk_menu(rows), 1);
-    CHECK_EQ(rows[0], MENU_ROW(MI_INSERT));
+    CHECK_EQ(walk_menu(rows), 2);
+    CHECK(rows[0] == MENU_ROW(MI_EDIT) && rows[1] == MENU_ROW(MI_INSERT));
     ui_app.ui.rack_type = MOD_SAT;
     ev(UI_LATCH);
     int sa = find_slot(MOD_SAT, 0);

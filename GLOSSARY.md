@@ -32,7 +32,9 @@ named after it or a word gets sharpened. Decisions live in each part's `DESIGN.m
 - **Song**: a full piece, saved by name: its pads, patterns and chain. Arranged in the Pads section (**song mode**); the synth section
   makes its material.
 - **Arrangement**: the order of a song's parts.
-- **Backtrack**: a capture of one pass of the song, played under the synth in time with the clock, and not recorded with it (ADR-093).
+- **Backtrack**: a sample of the song (a capture of one pass of it, or a loop from the library), played beside the synth in time with the clock, and not recorded with it. Its page is the OUT's (ADR-093).
+- **Overdub** (of the backtrack): one pass of it recorded with the synth on top, as a new version of its sample; each one is a layer, and Undo takes the last off.
+- **Fit** (of the backtrack): a version of its sample stretched to the machine's tempo, the pitch kept (the pads' EDIT page has Fit beats for a pad's loop).
 - **Chromatic mode**: one pad's sample played across the keys, a pitch a key.
 - **FX chain**: one of the Pads section's three chains of effects, FXA, FXB and FXC.
 - **Punch**: switching an FX chain in or out while the music plays.

@@ -5,6 +5,17 @@
 #include <stdio.h>
 #include <string.h>
 
+bool app_version_name(app_t *app, const char *file, char *name) {
+    history_open(&app->history, file);
+    if (!history_room(&app->history)) return false;                         // (nothing is deleted by itself, ADR-068)
+    char root[HISTORY_NAME], stem[HISTORY_STEM];
+    history_root(&app->history, file, root);
+    history_new_name(&app->history, root, name);
+    history_stem(root, stem);
+    for (int k = 2; app_sample_use(app, name, true) >= 0 && k < 100; k++) snprintf(name, PAD_NAME_MAX, "%s~%d", stem, k);   // a file of that name is already on the card (an older history): further on
+    return true;
+}
+
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
     pad_render_t *r = &app->render;
@@ -65,18 +76,9 @@ void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop) {
             return;
         }
     }
-    history_open(&app->history, p->file);
-    if (!history_room(&app->history)) {                                      // (nothing is deleted by itself, ADR-068)
+    if (!app_version_name(app, p->file, r->name)) {
         popup_info(&app->popup, "EDIT", "Version history is full", 0, audio_millis(), POPUP_INFO_MS);
         return;
-    }
-    char root[HISTORY_NAME];
-    history_root(&app->history, p->file, root);
-    history_new_name(&app->history, root, r->name);
-    for (int k = 2; app_sample_use(app, r->name, true) >= 0 && k < 100; k++) {       // a file of that name is already on the card (an older history): further on
-        char stem[HISTORY_NAME - 5];
-        snprintf(stem, sizeof stem, "%s", root);
-        snprintf(r->name, sizeof r->name, "%s~%d", stem, k);
     }
     snprintf(r->what, sizeof r->what, "%s%s%s", name, amt[0] ? " " : "", amt);
     snprintf(r->parent, sizeof r->parent, "%s", p->file);
@@ -164,9 +166,7 @@ static void render_adopt(app_t *app) {
     history_add(&app->history, r->name, r->parent, r->what);
     history_set_trim(&app->history, r->name, before, after);
     history_save(&app->history);
-    audio_render_done();
-    r->stage = 0;
-    app->ui.render_pct = -1;
+    app_render_end(app);
     if (!sampler) app_pad_changed(app, r->pad);
     else if (app_sampler_take(app, r->mod, r->name) && app->ui.smp_ed == r->mod + 1) snprintf(app->ui.smp_pad.file, PAD_NAME_MAX, "%s", r->name);
     char t[48];
@@ -188,28 +188,33 @@ static void render_adopt(app_t *app) {
     app->dirty = true;
 }
 
+void app_render_end(app_t *app) {
+    audio_render_done();
+    app->render.stage = 0;
+    app->ui.render_pct = -1;
+    if (app->ui.track_dub == TRACK_DUB_FIT) { app->ui.track_dub = TRACK_DUB_NONE; app->ui.track_dub_pct = 0; }
+    app->dirty = true;
+}
+
 void app_render_poll(app_t *app, uint32_t now) {
     pad_render_t *r = &app->render;
     if (r->stage == 1) {
         int pct = 0;
         const int st = audio_render_poll(&pct);
         if (pct != app->ui.render_pct) { app->ui.render_pct = pct; app->dirty = true; }
+        if (r->pad == RENDER_TRACK) app->ui.track_dub_pct = (uint8_t)pct;
         if (st == RENDER_STATE_DONE) { r->stage = 2; r->since = now; }
         else if (st == RENDER_STATE_FAILED) {
-            audio_render_done();
-            r->stage = 0;
-            app->ui.render_pct = -1;
-            popup_error(&app->popup, "EDIT", "The new sample could not be written to the card.", NULL, NULL);
+            app_render_end(app);
+            popup_error(&app->popup, r->pad == RENDER_TRACK ? "FIT" : "EDIT", "The new sample could not be written to the card.", NULL, NULL);
             app->dirty = true;
         }
     }
     if (r->stage == 2) {
-        if (app_sample_use(app, r->name, true) >= 0) render_adopt(app);                // the new file, into the catalog
+        if (app_sample_use(app, r->name, true) >= 0) { if (r->pad == RENDER_TRACK) app_fit_adopt(app); else render_adopt(app); }   // the new file, into the catalog
         else if (now - r->since > 15000) {                                   // it cannot be read back (or the catalog stays full)
-            audio_render_done();
-            r->stage = 0;
-            app->ui.render_pct = -1;
-            popup_error(&app->popup, "EDIT", "The new sample did not show up in the library.", NULL, NULL);
+            app_render_end(app);
+            popup_error(&app->popup, r->pad == RENDER_TRACK ? "FIT" : "EDIT", "The new sample did not show up in the library.", NULL, NULL);
             app->dirty = true;
         }
     }

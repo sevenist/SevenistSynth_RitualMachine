@@ -38,6 +38,8 @@ public:
     // frames at the end of a forward loop (equal-power; Pre: the fade-in material is the frames before the loop start, Post: the loop's
     // first frames, the wrap then lands after them). Capped at half the loop, and for Pre at the frames that exist before the loop start.
     void set_loop_extra(int32_t lstart, int32_t xfade, bool post) { lstart_ = lstart; xfade_ = xfade; xpost_ = post; }
+    // The Track module: the speed, in source frames per output sample (Q32), live, in place of the pitch; the loop is the whole file. 0: off.
+    void set_rate(int64_t q32) { fixed_rate_ = q32; }
     bool playing() const { return active_ || want_start_; }
     uint32_t position() const { return static_cast<uint32_t>(pos_ >> 32); }
     bool init(Memory &m) override {
@@ -232,6 +234,7 @@ private:
     }
 
     int64_t rate_for(q15 cv, q15 mod) const {
+        if (fixed_rate_) return fixed_rate_;
         int32_t pitch;
         if (track_) pitch = kPitchCvCenter + scaled(cv, kPitchCvSpan) + tune_total_ + (mod ? scaled(mod, 96 * kSemi) : 0);
         else pitch = root_pitch_ + tune_total_ + (mod ? scaled(mod, 96 * kSemi) : 0);
@@ -259,7 +262,8 @@ private:
         const int mode = loop_param_ >= 0 ? loop_param_ : h.loop_mode;
         loop_ = LoopInfo{};
         loop_.mode = static_cast<uint8_t>(mode);
-        if (mode != SMP_LOOP_OFF) { loop_.start = h.has_loop() ? h.loop_start : 0; loop_.end = h.has_loop() ? h.loop_end : h.frames; }
+        const bool own = h.has_loop() && !fixed_rate_;                                               // (the file's own loop points)
+        if (mode != SMP_LOOP_OFF) { loop_.start = own ? h.loop_start : 0; loop_.end = own ? h.loop_end : h.frames; }
         loop_.mode = loop_.active() ? static_cast<uint8_t>(mode) : static_cast<uint8_t>(SMP_LOOP_OFF);
 
         uint32_t start = 0;
@@ -354,6 +358,7 @@ private:
     uint32_t gen_ = 0, frames_ = 0, stop_frame_ = 0, base_q28_ = 1u << 28;
     LoopInfo loop_;
     int64_t pos_ = 0, cache_lo_ = 0, cache_hi_ = 0;
+    int64_t fixed_rate_ = 0;                    // set_rate
     int64_t miss_blk_ = -1;                     // the ring block found missing in this process() call (-1: none)
     const q15 *cache_ptr_ = nullptr;
     int dir_ = 1, retry_ = 0;
@@ -375,7 +380,8 @@ class Track : public Module {
 public:
     const ModuleInfo &info() const override {
         static const ModuleInfo i = {"Track", Scope::Global, 0, 1, TRKM_N, false, {}, {"out"},
-            {{"sample", -1, -1, 31}, {"ticks", 0, 0, 0x7FFFFFFF}, {"mbpm", 0, 0, 1000000}, {"gain", kUnity, 0, kUnity}}};
+            {{"sample", -1, -1, 31}, {"ticks", 0, 0, 0x7FFFFFFF}, {"gain", kUnity, 0, kUnity},
+             {"from", -1, -1, 31}, {"from_gain", kUnity, 0, kUnity}, {"at_start", 0, 0, 1}}};
         return i;
     }
     bool init(Memory &m) override {
@@ -393,49 +399,84 @@ public:
     void reset() override { if (smp_) smp_->halt(); }
     void set_param(int idx, int32_t v) override {
         switch (idx) {
-            case TRKM_SAMPLE: if (v != slot_ && smp_) smp_->halt(); slot_ = v; break;
+            case TRKM_SAMPLE: if (v != slot_) over_ = false; slot_ = v; break;
             case TRKM_TICKS: ticks_ = v; break;
-            case TRKM_MBPM: mbpm_ = v; break;
             case TRKM_GAIN: gain_ = static_cast<q15>(v); break;
+            case TRKM_FROM: if (v != from_ && v >= 0) over_ = false; from_ = v; break;
+            case TRKM_FROM_GAIN: from_gain_ = static_cast<q15>(v); break;
+            case TRKM_AT_START: at_start_ = v != 0; break;
         }
     }
     void process(const ProcessCtx &ctx, const Ports &p) override {
         const int n = ctx.frames;
         const Transport *t = ctx.transport;
-        const SampleSlot *sl = bank_ && slot_ >= 0 ? bank_->slot(slot_) : nullptr;
-        if (!smp_ || !t || !t->running || !t->inc_q32 || ticks_ <= 0 || std::abs(mbpm_ - t->mbpm) > mbpm_ / 200 || !sl || sl->state != SLOT_READY) {
+        int32_t now = slot_;                                                  // the slot of this block, and its gain
+        q15 gain = gain_;
+        const uint64_t phase = t && t->running && ticks_ > 0 ? t->beat_q32 % ((static_cast<uint64_t>(ticks_) << 32) / kTrackTicks) : 0;
+        if (from_ >= 0 && from_ != slot_ && !over_) {
+            const SampleSlot *next = bank_ && slot_ >= 0 ? bank_->slot(slot_) : nullptr;
+            if (next && next->state == SLOT_READY) {
+                if (!t || !t->running) over_ = true;                          // (nothing plays: the next run has it)
+                else if (at_start_) { over_ = phase < phase_; if (over_) was_ = gain_; }
+                else if (was_ == 0) over_ = true;
+            }
+            if (!over_) {
+                now = from_;
+                gain = next && next->state == SLOT_READY && !at_start_ ? 0 : from_gain_;
+            }
+        }
+        phase_ = phase;
+        if (now != playing_ && smp_ && smp_->playing()) smp_->halt();
+        playing_ = now;
+        const SampleSlot *sl = bank_ && now >= 0 ? bank_->slot(now) : nullptr;
+        const uint32_t frames = sl && sl->state == SLOT_READY ? sl->h.frames : 0;
+        const uint64_t len = ticks_ > 0 ? (static_cast<uint64_t>(ticks_) << 32) / kTrackTicks : 0, len16 = len >> 16;   // beats, Q32 and Q16
+        int64_t rate = 0;
+        if (smp_ && t && t->running && len16 && frames > 1) {                 // the file's frames per output sample, Q32: it lasts `ticks`
+            const int64_t own = static_cast<int64_t>((static_cast<uint64_t>(sl->h.sample_rate) << 32) / kSampleRate);
+            rate = static_cast<int64_t>(((static_cast<uint64_t>(frames) * t->inc_q32) << 16) / len16);
+            if (std::abs(rate - own) < own >> 14) rate = own;                 // (its own tempo: its frames as they are)
+            if (rate > own * kTrackSpeed || rate < own / kTrackSpeed) rate = 0;
+        }
+        if (!rate) {
             if (smp_ && smp_->playing()) smp_->halt();
+            was_ = 0;
             block_clear(p.out[0], n);
             return;
         }
-        const uint64_t len = (static_cast<uint64_t>(ticks_) << 32) / kTrackTicks;
-        const uint64_t out = t->beat_q32 % len / t->inc_q32;                  // samples into the loop
-        const uint32_t at = static_cast<uint32_t>(out * sl->h.sample_rate / kSampleRate), frames = sl->h.frames;
-        if (at >= frames) {                                                   // a file shorter than the loop: silent to its end
-            if (smp_->playing()) smp_->halt();
-            block_clear(p.out[0], n);
-            return;
+        if (!smp_->playing() && !was_ && !(from_ >= 0 && over_)) was_ = gain;  // (a start is heard from its first sample)
+        const uint32_t at = static_cast<uint32_t>((t->beat_q32 % len >> 16) * frames / len16);        // where the clock is in the file
+        int32_t apart = smp_->playing() ? static_cast<int32_t>(smp_->position()) - static_cast<int32_t>(at) : static_cast<int32_t>(frames);
+        if (smp_->playing()) {                                                // (either side of the loop's seam is close)
+            const int32_t whole = static_cast<int32_t>(frames);
+            if (apart > whole / 2) apart -= whole; else if (apart < -(whole / 2)) apart += whole;
         }
-        uint32_t apart = smp_->playing() ? (smp_->position() > at ? smp_->position() - at : at - smp_->position()) : frames;
-        if (smp_->playing() && apart > frames / 2) apart = frames - apart;    // (either side of the loop's seam is close)
-        if (!smp_->playing() || apart > kTrackSlack) {
-            smp_->set_param(SMPR_SAMPLE, slot_);
-            smp_->set_param(SMPR_START, static_cast<int32_t>(static_cast<uint64_t>(at) * 16000 / sl->h.sample_rate));
+        if (!smp_->playing() || std::abs(apart) > kTrackSlack) {
+            smp_->set_param(SMPR_SAMPLE, now);
+            smp_->set_param(SMPR_FSTART, static_cast<int32_t>(at < frames ? at : frames - 1));
             smp_->reset();
+        } else if (std::abs(apart) > 2) {                                     // pulled back to the clock, too little to be heard as pitch
+            const int32_t a = apart > 64 ? 64 : apart < -64 ? -64 : apart;
+            rate -= (rate >> 15) * a;
         }
+        smp_->set_rate(rate);
         Ports q{};
         q.in[0] = silence_;
         q.out[0] = p.out[0];
         smp_->process(ctx, q);
-        if (gain_ != kUnity) for (int i = 0; i < n; i++) p.out[0][i] = mul15(p.out[0][i], gain_);
+        if (gain != kUnity || was_ != kUnity)
+            for (int i = 0; i < n; i++) p.out[0][i] = mul15(p.out[0][i], static_cast<q15>(was_ + (gain - was_) * (i + 1) / n));
+        was_ = gain;
     }
 
 private:
     Memory mem_;
     SampleBank *bank_ = nullptr;
     Sampler *smp_ = nullptr;
-    int32_t slot_ = -1, ticks_ = 0, mbpm_ = 0;
-    q15 gain_ = kUnity;
+    int32_t slot_ = -1, ticks_ = 0, from_ = -1, playing_ = -1;   // playing_: the slot of the last block
+    q15 gain_ = kUnity, from_gain_ = kUnity, was_ = 0;           // was_: the gain at the end of the last block (0: silent)
+    bool at_start_ = false, over_ = false;        // over_: `sample` has taken over from `from`
+    uint64_t phase_ = 0;                          // the place in the loop at the last block (beats, Q32)
     q15 silence_[kBlock] = {};
 };
 

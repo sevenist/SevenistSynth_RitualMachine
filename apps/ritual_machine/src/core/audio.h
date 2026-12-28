@@ -29,10 +29,13 @@ void audio_set_params(const rack_t *rack, const synth_params_t *params);
 // The VOICES tab: what the sound would cost with every voice sounding (builds its graph: not for every frame), and what it takes now.
 void audio_cpu_estimate(const rack_t *rack, const synth_params_t *params, audio_cpu_t *out);   // ok, rough, voices, fit, all_pct
 void audio_cpu_live(audio_cpu_t *out);                                                         // now_pct, cap
-// The backtrack (ADR-067): the song's captured sample (catalog index, -1 = none), its loop in 1/96 beats and its tempo; on: heard.
-// The synth plays it on its clock, where a Sampler with Play = Song sits, else straight to OUT. It takes effect at the next
-// audio_set_params / audio_build.
-void audio_track(int index, int ticks, int bpm, int on);
+// The backtrack (ADR-067): the song's sample (catalog index, -1 = none), what the whole of it lasts in 1/96 beats, its level in % (0:
+// muted). The synth plays it on its clock, beside the sound and past the recorder, at the speed that makes it fit (ADR-093). It takes
+// effect at the next audio_set_params / audio_build.
+void audio_track(int index, int ticks, int level);
+// ... and what plays on, at its level, until that sample takes over (-1: nothing): with at_start at the loop's next start (an overdub's new
+// layer), else as soon as it is loaded. Set before audio_track.
+void audio_track_from(int index, int level, int at_start);
 // Only rack->cfg's master volume changed (the volume knob): the master output's values alone, the rack's graph not built again
 // (measured on HWV2, 2026-11-19: a volume step through audio_set_params cost the audio core +5.3k cycles a block, this one +0.7k).
 void audio_set_master(const rack_t *rack);
@@ -157,6 +160,9 @@ bool audio_capture_start(const char *name, int threshold, int at_bar, uint32_t l
 // ... or of the synth's step sequencer: one pass of the pattern from its first step (audio_seq_record), then with `tail` until the
 // sound has died away. listening: it waits for that pass (ask for the pass only then).
 bool audio_capture_start_seq(const char *name, int tail);
+// ... or one pass of the backtrack's loop of `ticks` (1/96 beats), from its next start, with the backtrack in it (an overdub). The clock
+// stopping ends it: it is then shorter than the loop.
+bool audio_capture_start_loop(const char *name, int ticks);
 bool audio_capture_listening(void);
 void audio_capture_stop(void);
 int  audio_capture_poll(uint32_t *frames, uint32_t *dropped);

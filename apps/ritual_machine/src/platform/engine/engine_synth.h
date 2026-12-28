@@ -81,7 +81,8 @@ void engine_synth_pseq_set(const pseq_pattern_t *p, uint64_t mutes, int run);
 int  engine_synth_pseq_pos(void);
 int  engine_synth_pseq_where(int *step, int *frac, uint32_t *count);
 int  engine_synth_pseq_queue(const pseq_pattern_t *p, uint64_t mutes, int id);
-void engine_synth_track(int file, int ticks, int bpm, int on);   // the backtrack (rack_graph.h RackTrack); takes effect at the next set_params / build
+void engine_synth_track(int file, int ticks, int level);
+void engine_synth_track_from(int file, int level, int at_start);   // ... what plays until it takes over (RackTrack from; -1: nothing); before engine_synth_track   // the backtrack (rack_graph.h RackTrack); takes effect at the next set_params / build
 void engine_synth_pads_flip(uint64_t flips);   // pads whose mute the hand turned round while the song plays
 int  engine_synth_pseq_taken(void);   // 1 while a step plays: it, how far into it (0..255), the steps before it
 // The machine clock (ADR-041 decision 24): its tempo, and whether it runs (a start is bar 1 beat 1). The metronome click on / off, and
@@ -189,6 +190,8 @@ bool engine_synth_capture_start(const char *name, int threshold, int at_bar, uin
 // (tail) goes on until the sound has died away (under -60 dB for 0.25 s; 30 s at most). listening: the file is open and the tap
 // waits, so the pass may be asked for now (asked before, its start could pass unrecorded).
 bool engine_synth_capture_start_seq(const char *name, int tail);
+// One pass of the backtrack's loop (`ticks`, 1/96 beats) with the backtrack in it: from the loop's next start to the one after (an overdub).
+bool engine_synth_capture_start_loop(const char *name, int ticks);
 int  engine_synth_capture_listening(void);
 void engine_synth_capture_stop(void);
 capture_state_t engine_synth_capture_poll(uint32_t *frames, uint32_t *dropped);

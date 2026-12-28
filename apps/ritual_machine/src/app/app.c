@@ -55,6 +55,10 @@ void app_init(app_t *app, u8g2_t *display) {
     app_pseq_init(app);
     rack_init_startup(&app->rack);
     synth_ui_init(&app->ui, &app->rack);
+    backtrack_clear(&app->track);
+    app->track_from.index = -1;
+    app->track_seen[0] = 0;
+    app->ui.track = &app->track;
     app_sseq_init(app);
     pads_init(&app->pads);
     persist_load(&app->keep, KEEP_PADS);    // pads.cfg (the board's card shows up later: app_check_sd)
@@ -359,6 +363,7 @@ bool app_step(app_t *app, input_event_t e) {
     // The sequencer plays in the engine, on the machine clock (ADR-042): it gets the pattern as it is now, then the clock, in this
     // order, so that a Play starts both on the same beat. What comes back is the step that plays, for the screen.
     app_capture_synth_poll(app, now);   // (before the sequencer's step: a pass to record may start it)
+    app_overdub_poll(app, now);         // (... an overdub too)
     app_pseq_step(app);
     app_sseq_step(app);
     app_track_step(app);

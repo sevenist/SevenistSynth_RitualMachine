@@ -151,7 +151,8 @@ public:
         const int n = ctx.frames;
         // a recording takes what comes in, before the volume (feed is in flash: called only while the tap is armed or recording)
         const CaptureTap::State ts = tap_.state();
-        if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(l, r, n, ctx.transport, ctx.seq);
+        if ((ts == CaptureTap::Armed || ts == CaptureTap::Recording) && (tap_on_ || tap_.mixes()))
+            tap_.feed(l, r, n, ctx.transport, ctx.seq, p.in[MO_IN_MONITOR] != ctx.silence ? p.in[MO_IN_MONITOR] : nullptr);
         alignas(16) q15 ml[kBlock], mr[kBlock];
         if (p.in[MO_IN_MONITOR] != ctx.silence) {                             // (unplugged: nothing is copied)
             const q15 *m = p.in[MO_IN_MONITOR];
@@ -295,7 +296,7 @@ public:
                 break;
         }
         const CaptureTap::State ts = tap_.state();
-        if (tap_on_ && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(ol, orr, n, ctx.transport, ctx.seq);
+        if (tap_on_ && !tap_.mixes() && (ts == CaptureTap::Armed || ts == CaptureTap::Recording)) tap_.feed(ol, orr, n, ctx.transport, ctx.seq);
     }
 private:
     SC_INLINE static q15 gain(int32_t x, int32_t g) { return sat16((x * g + (1 << 11)) >> 12); }

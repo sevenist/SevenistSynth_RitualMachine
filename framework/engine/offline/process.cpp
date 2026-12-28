@@ -106,11 +106,50 @@ size_t Processor::fast_bytes(ProcOp op) { size_t n = 0; layout(op, nullptr, null
 
 bool Processor::fetch(FrameReader &r, int64_t start, uint32_t n, q15 *dst) {
     const int64_t end = start + n, len = in_.frames;
+    if (loop_) {
+        int64_t at = start % len;
+        if (at < 0) at += len;
+        while (n) {
+            const uint32_t k = len - at < n ? static_cast<uint32_t>(len - at) : n;
+            if (!r.read(static_cast<uint32_t>(at), k, dst)) return false;
+            dst += k; n -= k; at = 0;
+        }
+        return true;
+    }
     const int64_t a = start < 0 ? 0 : start, b = end > len ? len : end;
     if (b <= a) { std::memset(dst, 0, n * sizeof(q15)); return true; }
     if (a > start) std::memset(dst, 0, static_cast<size_t>(a - start) * sizeof(q15));
     if (!r.read(static_cast<uint32_t>(a), static_cast<uint32_t>(b - a), dst + (a - start))) return false;
     if (end > b) std::memset(dst + (b - start), 0, static_cast<size_t>(end - b) * sizeof(q15));
+    return true;
+}
+
+// The stretch puts a window up to half a hop from its ideal place, or turns its phases: the loop's last frame would not lead into its first.
+// The source's do, so both ends go over to them. A chunk of a stretch is at most half of buf_; the other half takes the source.
+bool Processor::loop_ends(FrameReader &r, uint32_t n) {
+    static_assert(kWsHop <= static_cast<int>(kChunk / 2) && kN / 4 <= static_cast<int>(kChunk / 2), "loop_ends: no room in buf_");
+    q15 *src = buf_ + kChunk / 2;
+    const uint32_t len = out_.frames, least = len < in_.frames ? len : in_.frames;
+    const uint32_t want = in_.sample_rate / 100, k = want < least / 4 ? want : least / 4;
+    if (!k) return true;
+    const float g = 1.0f / static_cast<float>(k);
+    if (pos_ < k) {                                                           // the start: from the source's into the stretch
+        const uint32_t m = k - pos_ < n ? k - pos_ : n;
+        if (!r.read(pos_, m, src)) return false;
+        for (uint32_t i = 0; i < m; i++) {
+            const float w = static_cast<float>(pos_ + i) * g;
+            buf_[i] = sat(static_cast<float>(src[i]) * (1.0f - w) + static_cast<float>(buf_[i]) * w);
+        }
+    }
+    if (pos_ + n > len - k) {                                                 // the end: into the source's
+        const uint32_t a = pos_ > len - k ? pos_ : len - k, m = pos_ + n - a;
+        if (!r.read(in_.frames - (len - a), m, src)) return false;
+        for (uint32_t i = 0; i < m; i++) {
+            const float w = static_cast<float>(a + i + 1 - (len - k)) * g;
+            q15 &y = buf_[a - pos_ + i];
+            y = sat(static_cast<float>(y) * (1.0f - w) + static_cast<float>(src[i]) * w);
+        }
+    }
     return true;
 }
 
@@ -230,7 +269,8 @@ bool Processor::load_frame(FrameReader &r, int64_t centre) {
 bool Processor::pv_frame(FrameReader &r) {
     const int H = kN / 4;
     const int64_t k = static_cast<int64_t>(ws_k_) - 1;
-    const int64_t centre = k * H * static_cast<int64_t>(in_.frames) / static_cast<int64_t>(ws_len_);
+    int64_t centre = k * H * static_cast<int64_t>(in_.frames) / static_cast<int64_t>(ws_len_);
+    if (loop_ && k < 0) centre = k * H;                                       // (as far before the start as in the output: the start has the source's phases)
     if (!load_frame(r, centre)) return false;
     const int64_t hop = centre - ws_prev_;                                    // the source's hop since the last frame
     PROF_T0();
@@ -381,6 +421,7 @@ bool Processor::begin(const SmpHeader &in, ProcOp op, int32_t amount, int32_t am
     for (uint32_t &c : g_proc_prof) c = 0;
     g_proc_frames = 0;
     amount_ = amount;
+    loop_ = amount2 == 1 && (op == ProcOp::Stretch || op == ProcOp::StretchTonal);
     pos_ = 0;
     peak_ = 0;
     gain_ = 1.0f;
@@ -512,6 +553,7 @@ bool Processor::step(FrameReader &r, FrameWriter &w, int chunks) {
         const uint32_t n = out_.frames - pos_ < unit ? out_.frames - pos_ : unit;
         if (timed()) {
             if (!(uses_rs(op_) ? rs_fill(r, buf_, n) : st_pull(r, buf_, n))) return false;
+            if (loop_ && !loop_ends(r, n)) return false;
         } else if (op_ == ProcOp::Reverse) {                                         // output [pos_, pos_ + n) = the source's [frames - pos_ - n, frames - pos_) backwards
             if (!r.read(in_.frames - pos_ - n, n, buf_)) return false;
             for (uint32_t i = 0; i < n / 2; i++) { const q15 t = buf_[i]; buf_[i] = buf_[n - 1 - i]; buf_[n - 1 - i] = t; }

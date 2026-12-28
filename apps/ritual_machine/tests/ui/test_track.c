@@ -2,8 +2,13 @@
 #include "ui_test.h"
 #include "app/app_internal.h"
 #include "core/card_layout.h"
+#include "core/ui_screen.h"
 
-extern int ui_stub_cap_state, ui_stub_cap_bar, ui_stub_track_index, ui_stub_track_ticks, ui_stub_track_bpm, ui_stub_track_on;
+extern int ui_stub_cap_state, ui_stub_cap_bar, ui_stub_track_index, ui_stub_track_ticks, ui_stub_track_level;
+extern int ui_stub_cap_loop, ui_stub_cap_listening, ui_stub_track_from, ui_stub_track_from_level, ui_stub_track_from_start;
+extern char ui_stub_cap_name[];
+extern int ui_stub_renders, ui_stub_render_op, ui_stub_render_amount, ui_stub_render_amount2;
+extern char ui_stub_render_src[];
 extern uint32_t ui_stub_cap_limit;
 void ui_stub_capture_sound(uint32_t frames);
 
@@ -59,7 +64,7 @@ TEST(capture_song_records_one_pass_of_the_chain_and_it_becomes_the_songs_backtra
     app_set_section(&ui_app, false);                                    // the synth plays it on its clock
     ev_idle(3);
     CHECK(ui_stub_track_index >= 0);
-    CHECK(ui_stub_track_ticks == 768 && ui_stub_track_bpm == 120 && ui_stub_track_on);
+    CHECK(ui_stub_track_ticks == 768 && ui_stub_track_level == 100);
     ui_fresh();                                                          // a restart: the song still has it
     ev_idle(3);
     CHECK_STR(ui_app.track.file, "track1");
@@ -99,19 +104,367 @@ TEST(the_backtrack_is_each_songs_own_and_switched_off_in_the_synths_rec_list) {
 
     app_set_section(&ui_app, false);
     ev_idle(3);
-    CHECK(ui_stub_track_on);
+    CHECK(ui_stub_track_level == 100);
     CHECK(list_pick("Backtrack: On"));
     ev_idle(1);
-    CHECK(ui_app.track.off && !ui_stub_track_on);
+    CHECK(ui_app.track.off && ui_stub_track_level == 0);
     CHECK(list_pick("Backtrack: Off"));
     ev_idle(1);
-    CHECK(ui_stub_track_on);
+    CHECK(ui_stub_track_level == 100);
     CHECK(list_pick("Playing >"));                                       // a recording of the synth: it is still heard (the engine keeps it out of the take)
     CHECK(ui_list_pick("Record at a sound"));
     ev_idle(1);
     CHECK_EQ(ui_app.capture.stage, 1);
-    CHECK(ui_stub_track_on);
+    CHECK(ui_stub_track_level == 100);
     shift_play();
     ev_idle(3);
-    CHECK(ui_stub_track_on);
+    CHECK(ui_stub_track_level == 100);
+}
+
+/* ---------------- the OUT's page ---------------- */
+
+static void out_page(void) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
+    ui_fresh();
+    ui_app.seq.bpm = 120;
+    CHECK(synth_ui_go(&ui_app.ui, &ui_app.rack, SYNTH_GO_RACK));
+    ui_app.ui.row = NAV_OUT + 1;
+    app_draw_frame(&ui_app);
+    app_ui_event(&ui_app, UI_LATCH);                                     // the OUT's menu: Edit is what a push does
+    CHECK(ui_app.ui.rack_menu);
+    app_ui_event(&ui_app, UI_LATCH);
+    app_draw_frame(&ui_app);
+    CHECK_EQ(ui_app.ui.map_at, NAV_OUT + 1);
+    CHECK(screen_shown(&ui_app.ui, &ui_app.rack, TAB_RACK) == &scr_out_screen);
+    CHECK_EQ(ui_app.ui.row, scr_out_first_row);
+}
+static void ev(ui_event_t e) { app_ui_event(&ui_app, e); ev_idle(2); app_draw_frame(&ui_app); }
+static void pick(const char *name) {                                     // File, then the sample of that name
+    ui_app.ui.row = scr_out_first_row;
+    ev(UI_LATCH);
+    CHECK_EQ(ui_app.ui.br_open, BROWSE_TRACK);
+    char at[PAD_NAME_MAX];
+    for (int i = 0; i < 10 && !(browse_ui_file(&ui_app.ui, at, sizeof at) && !strcmp(at, name)); i++) ev(UI_NAV_DOWN);
+    CHECK_STR(at, name);
+}
+
+TEST(the_outs_page_loads_a_loop_that_plays_along) {
+    out_page();
+    ev(UI_NAV_DOWN);
+    CHECK_EQ(ui_app.ui.row, scr_out_first_row);                          // no file: nothing else to set
+    pick("demo1");
+    CHECK_STR(ui_app.track.file, "");                                    // only highlighted
+    ev(UI_BACK);
+    CHECK(!ui_app.ui.br_open && !ui_app.track.file[0]);                  // Back: none, as it was
+    CHECK_EQ(ui_app.ui.map_at, NAV_OUT + 1);
+    pick("demo1");
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK(!ui_app.ui.br_open);
+    CHECK_STR(ui_app.track.file, "demo1");                               // 2 s: at 120 BPM one bar
+    CHECK(ui_app.track.ticks == 384 && ui_app.track.bpm == 120 && ui_app.track.level == 100 && !ui_app.track.off);
+    CHECK(ui_stub_track_index == 1 && ui_stub_track_ticks == 384 && ui_stub_track_level == 100);
+
+    const int file = scr_out_first_row;
+    ui_app.ui.row = file + 1;                                            // Play
+    ev(UI_LATCH);
+    CHECK(ui_app.track.off && ui_stub_track_level == 0);
+    ev(UI_LATCH);
+    CHECK(!ui_app.track.off && ui_stub_track_level == 100);
+    ui_app.ui.row = file + 2;                                            // Lvl: a push takes it, then the joystick
+    ev(UI_LATCH);
+    for (int i = 0; i < 10; i++) ev(UI_NAV_LEFT);
+    ev(UI_LATCH);
+    CHECK(ui_app.track.level == 80 && ui_stub_track_level == 80);
+    ui_app.ui.row = file + 3;                                            // Length: twice the bars, twice as fast
+    ev(UI_LATCH);
+    ev(UI_NAV_RIGHT);
+    ev(UI_LATCH);
+    CHECK(ui_app.track.ticks == 768 && ui_app.track.bpm == 240 && ui_stub_track_ticks == 768);
+
+    ev_idle(900);                                                        // kept in the song, found again at a restart
+    CHECK(on_card("system/config/track.cfg") && strstr(buf, "level 80\n"));
+    ui_fresh();
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo1");
+    CHECK(ui_app.track.ticks == 768 && ui_app.track.level == 80 && ui_stub_track_level == 80);
+}
+
+TEST(the_outs_page_removes_the_backtrack_and_back_is_the_map_on_the_out) {
+    out_page();
+    pick("demo0");
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    ui_app.ui.row = scr_out_first_row + 7;
+    ev(UI_LATCH);
+    CHECK(!ui_app.track.file[0] && ui_stub_track_index == -1);
+    CHECK_EQ(ui_app.ui.row, scr_out_first_row);
+    ev(UI_BACK);
+    CHECK(ui_app.ui.map_at == 0 && ui_app.ui.row == NAV_OUT + 1);
+}
+
+// Its reels turn: the page asks for frames while the sequencer runs, and only with something to turn for.
+TEST(the_outs_page_moves_while_the_backtrack_plays) {
+    out_page();
+    CHECK(!synth_ui_shows_playhead(&ui_app.ui, &ui_app.rack));
+    pick("demo0");
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK(synth_ui_shows_playhead(&ui_app.ui, &ui_app.rack));
+    ui_app.track.off = 1;
+    CHECK(!synth_ui_shows_playhead(&ui_app.ui, &ui_app.rack));
+}
+
+TEST(a_song_from_before_the_level_plays_its_backtrack_in_full) {
+    ui_stub_ramcard(false); ui_stub_ramcard(true);
+    storage_write("system/config/track.cfg", "track demo2\nbpm 90\nticks 1536\noff 0\n", 40);
+    ui_fresh();
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo2");
+    CHECK(ui_app.track.level == 100 && ui_app.track.ticks == 1536);
+}
+
+TEST(a_backtracks_length_is_guessed_from_the_tempo_and_steps_through_the_bars) {
+    backtrack_t t;
+    backtrack_clear(&t);
+    backtrack_take(&t, "x", 48000 * 8, 48000, 118);                      // 8 s: 4 bars at 120
+    CHECK(t.ticks == 4 * 384 && t.bpm == 120);
+    backtrack_take(&t, "x", 44100 * 2, 44100, 70);                       // 2 s: 2 beats at 60, 1 bar at 120
+    CHECK(t.ticks == 192 && t.bpm == 60);
+    char s[16];
+    static const char *const up[] = {"3 beats", "1 bar", "2 bars", "3 bars", "4 bars", "6 bars"};
+    for (int i = 0; i < 6; i++) { backtrack_step_length(&t, 1); backtrack_length_text(t.ticks, s, sizeof s); CHECK_STR(s, up[i]); }
+    t.ticks = 384 * 21 / 4;                                              // a captured song of 5.25 bars
+    backtrack_length_text(t.ticks, s, sizeof s);
+    CHECK_STR(s, "5.25 bars");
+    backtrack_step_length(&t, -1);
+    CHECK_EQ(t.ticks, 4 * 384);
+    for (int i = 0; i < 40; i++) backtrack_step_length(&t, 1);
+    CHECK_EQ(t.ticks, 128 * 384);
+    for (int i = 0; i < 40; i++) backtrack_step_length(&t, -1);
+    CHECK_EQ(t.ticks, 96);
+}
+
+/* ---------------- the overdub ---------------- */
+
+#define FIT_ROW  (scr_out_first_row + 4)
+#define DUB_ROW  (scr_out_first_row + 5)
+#define UNDO_ROW (scr_out_first_row + 6)
+static void push_row(int row) { ui_app.ui.row = row; ev(UI_LATCH); }
+static void a_loop(void) {                                               // demo0 on the page: one bar at 120 BPM, at 80 %
+    out_page();
+    pick("demo0");
+    ev(UI_LATCH);
+    ui_app.track.level = 80;
+    ev_idle(3);
+}
+static void dub(uint32_t frames) {                                       // one overdub, the engine recording `frames`
+    push_row(DUB_ROW);
+    ev_idle(2);
+    ui_stub_capture_sound(frames);
+    ev_idle(1);
+    audio_capture_stop();                                                // (the loop's end, in the engine)
+    ev_idle(3);
+}
+
+TEST(an_overdub_is_a_new_version_at_full_level_and_undo_goes_back_a_layer) {
+    a_loop();
+    CHECK(ui_app.ui.track_layers == 0 && !ui_app.seq.running);
+    push_row(DUB_ROW);
+    CHECK_EQ(ui_stub_cap_loop, 384);
+    ev_idle(2);
+    CHECK(ui_app.seq.running);                                           // it starts the run, once the file is open
+    CHECK_EQ(ui_app.ui.track_dub, TRACK_DUB_WAIT);
+    ui_stub_capture_sound(48000);
+    ev_idle(1);
+    CHECK(ui_app.ui.track_dub == TRACK_DUB_REC && ui_app.ui.track_dub_pct == 50);
+    CHECK_STR(ui_app.track.file, "demo0");
+    ui_stub_capture_sound(48000);
+    audio_capture_stop();
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.level == 100 && ui_app.track.ticks == 384 && ui_app.track.bpm == 120);
+    CHECK(ui_app.ui.track_dub == TRACK_DUB_NONE && ui_app.ui.track_layers == 1 && ui_app.capture.stage == 0);
+    CHECK(ui_stub_track_from == 0 && ui_stub_track_from_level == 80 && ui_stub_track_from_start);     // the loop before plays on to its end
+    CHECK(ui_app.seq.running);
+
+    dub(96000);                                                          // a second layer on the first
+    CHECK_STR(ui_app.track.file, "demo0~2");
+    CHECK_EQ(ui_app.ui.track_layers, 2);
+    push_row(UNDO_ROW);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.level == 100 && ui_app.ui.track_layers == 1);
+    CHECK(!ui_stub_track_from_start && ui_stub_track_from >= 3);         // at once
+    push_row(UNDO_ROW);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.track.level == 80 && ui_app.ui.track_layers == 0 && ui_stub_track_level == 80);       // at the level it had
+    push_row(UNDO_ROW);
+    CHECK_STR(ui_app.track.file, "demo0");                               // no more
+
+    dub(96000);                                                          // from here a layer of its own: no name is used twice
+    CHECK_STR(ui_app.track.file, "demo0~3");
+    CHECK_EQ(ui_app.ui.track_layers, 1);
+    seq_set_running(&ui_app.seq, false);
+    ev_idle(2);
+    CHECK_EQ(ui_stub_track_from, -1);
+}
+
+TEST(an_overdub_that_is_not_one_whole_pass_adds_nothing) {
+    a_loop();
+    push_row(DUB_ROW);                                                   // given up by a second push
+    ev_idle(2);
+    ui_stub_capture_sound(30000);
+    push_row(DUB_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.capture.stage == 0 && ui_app.ui.track_dub == TRACK_DUB_NONE && !ui_app.ui.seq_audio);
+    push_row(DUB_ROW);                                                   // the sequencer stopped
+    ev_idle(2);
+    ui_stub_capture_sound(30000);
+    seq_set_running(&ui_app.seq, false);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK_EQ(ui_app.capture.stage, 0);
+    push_row(DUB_ROW);                                                   // another tempo
+    ev_idle(2);
+    ui_app.seq.bpm = 140;
+    ui_stub_capture_sound(30000);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK_EQ(ui_app.capture.stage, 0);
+    ui_app.seq.bpm = 120;
+    dub(50000);                                                          // half a pass, whatever ended it
+    CHECK_STR(ui_app.track.file, "demo0");
+    push_row(DUB_ROW);                                                   // the section left
+    ev_idle(2);
+    ui_stub_capture_sound(30000);
+    app_set_section(&ui_app, true);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.capture.stage == 0 && !ui_app.pads_run);
+    app_set_section(&ui_app, false);
+    ui_app.track.off = 1;                                                // off: the pass would be without it
+    ev_idle(2);
+    app_overdub_key(&ui_app);
+    CHECK_EQ(ui_app.capture.stage, 0);
+}
+
+TEST(the_overdubs_undo_is_there_after_a_restart_and_the_rec_key_gives_one_up) {
+    a_loop();
+    dub(96000);
+    ev_idle(900);
+    ui_fresh();
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK_EQ(ui_app.ui.track_layers, 1);
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK_EQ(ui_app.track.level, 80);
+    ev_idle(2);
+    app_overdub_key(&ui_app);
+    CHECK_EQ(ui_app.capture.stage, 1);
+    ev_idle(2);
+    ui_stub_capture_sound(100);
+    shift_play();
+    ev_idle(3);
+    CHECK_EQ(ui_app.capture.stage, 0);
+    CHECK(!popup_modal(&ui_app.popup));
+    CHECK_STR(ui_app.track.file, "demo0");
+}
+
+/* ---------------- Fit ---------------- */
+
+static uint32_t track_frames(void) {
+    audio_sample_info_t in;
+    const int i = audio_sample_find(ui_app.track.file);
+    return i >= 0 && audio_sample_info(i, &in) ? in.frames : 0;
+}
+
+TEST(fit_makes_a_version_at_the_machines_tempo_from_the_unstretched_sample) {
+    a_loop();                                                            // 2 s, a bar at 120
+    const int before = ui_stub_renders;
+    push_row(FIT_ROW);
+    CHECK(ui_stub_renders == before && ui_app.render.stage == 0);        // at 120 already
+    ui_app.seq.bpm = 100;
+    push_row(FIT_ROW);
+    CHECK(ui_stub_renders == before + 1 && ui_stub_render_op == PROC_STRETCH && ui_stub_render_amount == 1200000 && ui_stub_render_amount2 == 1);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.bpm == 100 && ui_app.track.ticks == 384 && ui_app.track.level == 80 && track_frames() == 115200);
+    CHECK(ui_app.ui.track_dub == TRACK_DUB_NONE && ui_app.ui.track_fit == 1 && ui_app.ui.track_layers == 0 && ui_app.ui.render_pct == -1);
+    push_row(FIT_ROW);
+    CHECK_EQ(ui_stub_renders, before + 1);                               // nothing to do
+
+    ev(UI_VALUE_INC);                                                    // Tonal, at the same tempo: from the sample before the Fit
+    CHECK_EQ(ui_app.ui.track_tonal, 1);
+    ev(UI_LATCH);
+    ev_idle(3);
+    CHECK(ui_stub_render_op == PROC_STRETCH_TONAL && ui_stub_render_amount == 1200000);
+    CHECK_STR(ui_stub_render_src, "demo0");
+    CHECK_STR(ui_app.track.file, "demo0~2");
+    CHECK_EQ(ui_app.ui.track_fit, 2);
+    ui_app.seq.bpm = 150;                                                // another tempo: from there too
+    push_row(FIT_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_stub_render_src, "demo0");
+    CHECK_EQ(ui_stub_render_amount, 800000);
+    CHECK_STR(ui_app.track.file, "demo0~3");
+    ui_app.seq.bpm = 120;                                                // its own: the sample itself
+    const int made = ui_stub_renders;
+    push_row(FIT_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_stub_renders == made && ui_app.ui.track_fit == 0 && ui_app.track.bpm == 120);
+}
+
+TEST(fit_and_overdubs_are_undone_one_by_one) {
+    a_loop();
+    dub(96000);                                                          // ~1, over 80 %
+    ui_app.track.level = 60;
+    ui_app.seq.bpm = 100;
+    push_row(FIT_ROW);
+    ev_idle(3);
+    CHECK_STR(ui_stub_render_src, "demo0~1");
+    CHECK_STR(ui_app.track.file, "demo0~2");
+    CHECK(ui_app.track.level == 60 && ui_app.ui.track_layers == 1 && ui_app.ui.track_fit == 1);
+    CHECK(ui_stub_track_from >= 3 && !ui_stub_track_from_start);         // the old one until it is loaded, then at once
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0~1");
+    CHECK(ui_app.track.level == 60 && ui_app.track.bpm == 120 && ui_app.ui.track_layers == 1 && ui_app.ui.track_fit == 0);
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.track.level == 80 && ui_app.ui.track_layers == 0);
+    push_row(FIT_ROW);                                                   // the same after a restart
+    ev_idle(900);
+    ui_fresh();
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0~3");
+    CHECK(ui_app.ui.track_layers == 0 && ui_app.ui.track_fit == 1);
+    app_overdub_undo(&ui_app);
+    CHECK_STR(ui_app.track.file, "demo0");
+}
+
+TEST(fit_is_refused_or_thrown_away_when_it_does_not_apply) {
+    a_loop();
+    const int before = ui_stub_renders;
+    ui_app.seq.bpm = 20;                                                 // x6
+    push_row(FIT_ROW);
+    CHECK(ui_stub_renders == before && !ui_app.ui.track_dub);
+    ui_app.seq.bpm = 100;
+    push_row(DUB_ROW);                                                   // during an overdub
+    app_fit_key(&ui_app);
+    CHECK_EQ(ui_stub_renders, before);
+    push_row(DUB_ROW);
+    ev_idle(3);
+    CHECK_EQ(ui_app.capture.stage, 0);
+    app_fit_key(&ui_app);
+    CHECK_EQ(ui_app.ui.track_dub, TRACK_DUB_FIT);
+    app_overdub_key(&ui_app);                                            // no overdub and no Undo during it
+    app_overdub_undo(&ui_app);
+    CHECK(ui_app.capture.stage == 0 && !strcmp(ui_app.track.file, "demo0"));
+    ui_app.track.ticks = 768;                                            // another Length meanwhile
+    ev_idle(3);
+    CHECK_STR(ui_app.track.file, "demo0");
+    CHECK(ui_app.render.stage == 0 && ui_app.ui.track_dub == TRACK_DUB_NONE && ui_app.ui.track_fit == 0);
 }

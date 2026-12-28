@@ -204,7 +204,11 @@ void screen_draw(const screen_def_t *s, u8g2_t *g, const gui_style_t *st0, const
     ui_layout_boxes(g, st, area, s->el, s->n, rect, c->ui->hdr_sec ? GUI_BAR_H - 1 : 0);   // the elements placed by data (their `box`)
     // a list (EF_SCROLL rows): moved up together until the focused row is in view; rows moved above the list's top are not drawn
     int list_top = 1 << 20;
-    for (int i = 0; i < s->n; i++) if ((s->el[i].flags & EF_SCROLL) && el_enabled(s, c, i) && rect[i].y < list_top) list_top = rect[i].y;
+    for (int i = 0; i < s->n; i++) {                                           // (a disabled row that is drawn counts: it may be the first)
+        if (!(s->el[i].flags & EF_SCROLL) || (!s->layout && !s->el[i].box.place)) continue;
+        if ((s->el[i].flags & EF_HIDE_WHEN_DISABLED) && !el_enabled(s, c, i)) continue;
+        if (rect[i].y < list_top) list_top = rect[i].y;
+    }
     const int f = c->ui->row - 1;
     if (f >= 0 && f < s->n && (s->el[f].flags & EF_SCROLL) && rect[f].y + rect[f].h > area.y + area.h) {
         const int dy = rect[f].y + rect[f].h - (area.y + area.h);
@@ -325,6 +329,7 @@ const screen_def_t *screen_for_tab(tab_t t) {
 const screen_def_t *screen_shown(const synth_ui_t *ui, const rack_t *rack, tab_t t) {
     if (t != TAB_RACK || !ui->map_at) return screen_for_tab(t);
     const int node = ui->map_at - 1;                                // a node's page while that node is a module of the rack, the AMP, the voice
+    if (node == NAV_OUT && synth_ui_out_page(ui, rack)) return &scr_out_screen;     // ... the OUT's: the backtrack
     if (!synth_ui_node_has_page(rack, node)) return &scr_map_screen;
     const bool str = node >= RACK_MAX && synth_type_is_strings(rack->cfg.type);
     if (str && node >= NAV_OP0 && node < NAV_OP0 + STR_VOX) return &scr_voices_screen;   // ... Strings' voices

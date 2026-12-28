@@ -69,10 +69,11 @@ static_assert(RN_IDS_END <= RN_MODULES && RN_MODULES + 2 * RACK_MAX <= RN_EXTRA 
 enum PadsNode : int { RP_PADS = 1, RP_MASTER = 2, RP_PUNCH = 100, RP_MODULES = 300 };
 bool pads_graph_build(const rack_t &fx, const synth_config_t &cfg, const Registry &reg, RackGraph &out, uint16_t punch_off = 0);
 
-// The backtrack (ADR-067): the song's captured sample, which follows the clock. file: its catalog index (-1 = none); ticks: its loop,
-// 1/96 beats; bpm: its tempo (at another it is silent); on: heard. It goes to the output's
-// monitor input (ADR-093): heard, never recorded.
-struct RackTrack { int file = -1; int ticks = 0; int bpm = 0; bool on = false; };
+// The backtrack (ADR-067): the song's sample, which follows the clock. file: its catalog index (-1 = none); ticks: what the whole file
+// lasts, 1/96 beats, at any tempo (its speed follows, ADR-093); level: 0..100 %, 0 = muted. It goes to the output's monitor input: heard,
+// never recorded.
+// from: another file that plays on, at its level, until this one takes over (-1 = none): at the loop's next start, or as soon as it is loaded.
+struct RackTrack { int file = -1; int ticks = 0; int level = 0; int from = -1; int from_level = 0; bool at_start = false; };
 
 // `reg` supplies the default parameters of each module type. Returns false if the graph does not fit the limits.
 // `slot_of_file[i]` is the sample-bank slot of catalog file i (-1 = not loaded), `n_files` its length (may be null / 0).

@@ -109,7 +109,7 @@ static void empty(app_t *app) {
     memset(synth_ui_joy_set(&app->ui, true), 0, 2 * sizeof(mapping_t));        // (a song has its own kit's joystick)
     app_pseq_reset(app);
     app_sseq_init(app);
-    memset(&app->track, 0, sizeof app->track);
+    backtrack_clear(&app->track);
     app->track_missing = false;
     app_punch_clear(app);
     for (int i = 0; i < SONG_ITEM_N; i++) persist_mark(&app->keep, SONG_ITEMS[i]);

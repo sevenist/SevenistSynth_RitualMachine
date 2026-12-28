@@ -6,6 +6,7 @@
 #include "u8g2.h"
 #include "core/history.h"
 #include "core/pad_seq.h"
+#include "core/backtrack.h"
 #include "core/pads.h"
 #include "core/rack.h"
 #include "core/seq.h"
@@ -241,6 +242,10 @@ typedef struct {
     audio_cpu_t cpu;       // the VOICES tab's processor numbers, filled by the app while it is on show
     uint32_t cpu_ms;       // ... when last (app.c)
     uint8_t preset_req;
+    backtrack_t *track;   // the song's backtrack, which the OUT's page shows and changes (the app's; NULL: the OUT has no page)
+    uint8_t track_req;      // the OUT's page asks the app: TRACK_REQ_*
+    uint8_t track_dub, track_dub_pct, track_layers;      // (the app's) an overdub: TRACK_DUB_*, how far it is; how many Undo can take off
+    uint8_t track_fit, track_tonal;      // the backtrack was made by Fit: 1 Beat, 2 Tonal (the app's); the Fit row's choice: Beat or Tonal
     int run_anim;   // gui animation id shown while the sequencer runs (owned by app/app.c)
     // The quick pages (ADR-065, scr_qpage.c): the sound's (saved with it) and the kit's (pads.cfg). qp_open: 0 closed, 1..3 a sound page,
     // 4..6 a kit page; qp_sec: the section it was opened in (sec_t); qp_sel its tile; qp_pad: the pad a QP_PAD flag is about. Each knob's
@@ -550,7 +555,11 @@ static inline int pads_ui_pad(const synth_ui_t *ui) { return ui->pad_bank * PADS
 // BROWSE_PRESET: the same list on the presets folder (audio_dir_open with a ':' in front of the path), for the PRESETS tab's Load:
 // the app puts the highlighted preset in place once it rests (the keys play it), a push keeps it, Back brings the sound back.
 // BROWSE_SAMPLER: a push on a Sampler module's File row (the map's node page, scr_node.c).
-enum { BROWSE_PAD = 1, BROWSE_RACK, BROWSE_PRESET, BROWSE_SAMPLER };
+// BROWSE_TRACK: the backtrack's file (the OUT's page, scr_out.c): encoder A's push plays the highlighted sample, a push on it takes it.
+enum { BROWSE_PAD = 1, BROWSE_RACK, BROWSE_PRESET, BROWSE_SAMPLER, BROWSE_TRACK };
+enum { TRACK_REQ_NONE, TRACK_REQ_DUB, TRACK_REQ_UNDO, TRACK_REQ_FIT };     // Overdub (again: gives it up), Undo, Fit
+enum { TRACK_DUB_NONE, TRACK_DUB_WAIT, TRACK_DUB_REC, TRACK_DUB_SAVE, TRACK_DUB_FIT };    // waiting for the loop's start, recording the pass, writing it; or Fit is making its sample
+bool synth_ui_out_page(const synth_ui_t *ui, const rack_t *rack);          // the map's OUT has a page: the backtrack's
 enum { BR_FRESH, BR_SHOWN, BR_NONE, BR_READING };       // BR_READING: the folder is being read (the app, before it opens)
 #define BROWSE_REST_MS 150
 bool browse_ui_open(synth_ui_t *ui, int what, const char *current, uint32_t now);

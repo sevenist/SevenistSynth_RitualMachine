@@ -85,7 +85,27 @@ int main(int argc, char **argv) {
     app.ui.map_zoom = 0;  shot("map_zoom0");
     app.ui.map_zoom = 1;  shot("map_zoom1");
     app.ui.map_zoom = -1; shot("map_zoom-1");
-    app.ui.map_zoom = 0;
+    map_home(NAV_OUT + 1);                                     // the OUT: the backtrack's reel, empty, then with a loop; its page
+    app.ui.map_zoom = 0;  shot("map_out_empty");
+    app_ui_event(&app, UI_LATCH); shot("map_out_menu");
+    app_ui_event(&app, UI_LATCH); idle(); shot("out_page_empty");
+    app_track_take(&app, "demo0");
+    app.track.level = 80;
+    idle();                             shot("out_page");
+    app.ui.row += 2; ui_ev(UI_LATCH);   shot("out_page_lvl");
+    ui_ev(UI_LATCH);
+    app.ui.row += 2; shot("out_page_fit");
+    app.ui.track_dub = TRACK_DUB_FIT; app.ui.track_dub_pct = 40; shot("out_page_fitting");
+    app.ui.row += 1;
+    app.ui.track_dub = TRACK_DUB_REC; app.ui.track_dub_pct = 40; app.ui.track_layers = 2; shot("out_page_dub");
+    app.ui.track_dub = 0; app.ui.row += 1; shot("out_page_undo");
+    app.ui.track_layers = 0;
+    map_home(NAV_OUT + 1);
+    app.ui.map_zoom = 0;  shot("map_out_zoom0");
+    app.ui.map_zoom = 1;  shot("map_out_zoom1");
+    app.ui.map_zoom = -1; shot("map_out_zoom-1");
+    app.track.off = 1;
+    app.ui.map_zoom = 0;  shot("map_out_off");
     map_home(MENU_ROW(43));                                     // the cog
     shot("map_cog");
     map_home(4);                                               // the LFO: its menu

@@ -23,14 +23,18 @@ enum { SMPR_SAMPLE, SMPR_INSTRUMENT, SMPR_TUNE, SMPR_ROOT, SMPR_LOOP, SMPR_REVER
 // Track (global, the Ritual Machine's backtrack, its ADR-067): no input, out 0. One sample that follows the clock instead of keys: a
 // run's beat 0 is the sample's start and it loops there again every `ticks`; built while the clock runs, it joins at the clock's place.
 //   sample   bank slot id (-1 = none)        ticks  the loop's length in 1/96 beats (0 = silent)
-//   mbpm     the sample's tempo in thousandths of a BPM: at another tempo (over half a percent off) it is silent
-//   gain     q15, live (0 = muted: it stays in place)
-// Its place is set from the clock at the start and again whenever the two are kTrackSlack frames apart (a file of another length, a
-// clock that was set); a change of the start is heard at the block's first sample.
+//   gain     q15, live, a block's fade to a new value (0 = muted: it stays in place)
+//   from     another slot to play until `sample` takes over (-1 = none), at `from_gain`: at the loop's next start once `sample` is loaded
+//            (at_start 1: an overdub's new layer), or as soon as it is loaded, over a block's fade (0). Then `from` may go: nothing starts again.
+// The whole file is the loop, whatever loop points it has: it plays at the speed that makes it last `ticks` at the clock's tempo, its
+// pitch with it, up to kTrackSpeed times faster or slower (silent beyond). At its own tempo it plays at its own rate, frame for frame.
+// Its place is set from the clock at the start and again whenever the two are kTrackSlack frames apart (a clock that was set); a smaller
+// distance is closed by at most 0.2 % of speed.
 constexpr int T_TRACK = 89;
-enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_MBPM, TRKM_GAIN, TRKM_N };
+enum { TRKM_SAMPLE, TRKM_TICKS, TRKM_GAIN, TRKM_FROM, TRKM_FROM_GAIN, TRKM_AT_START, TRKM_N };
 constexpr int kTrackTicks = 96;                 // a beat
 constexpr int kTrackSlack = 2400;               // frames (50 ms)
+constexpr int kTrackSpeed = 8;
 
 // Punch (global, the Ritual Machine's punch keys, its ADR-067): a switch after an effect. in 0 / 1 the effect's input (dry L / R), in 2 / 3
 // its output (wet L / R); out 0 / 1 = the wet while `on`, the dry while not, with a fade of kPunchRamp samples between them. The effect

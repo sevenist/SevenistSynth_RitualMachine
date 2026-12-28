@@ -162,6 +162,12 @@ bool audio_capture_start_seq(const char *name, int tail) {
     ui_stub_cap_seq = 1; ui_stub_cap_tail = tail;
     return true;
 }
+int ui_stub_cap_loop;                       // a pass of the backtrack's loop: its ticks (the test ends it with audio_capture_stop)
+bool audio_capture_start_loop(const char *name, int ticks) {
+    if (!audio_capture_start(name, 0, 0, 0)) return false;
+    ui_stub_cap_loop = ticks;
+    return true;
+}
 bool audio_capture_listening(void) { return ui_stub_cap_state == CAPTURE_ST_ARMED && ui_stub_cap_listening; }
 bool audio_seq_record(int skip, bool stop) { ui_stub_seq_rec_skip = skip; ui_stub_seq_rec_stop = stop; return true; }
 uint32_t audio_seq_halts(void) { return ui_stub_seq_halts; }
@@ -237,8 +243,10 @@ uint32_t ui_stub_pseq_count;
 uint64_t ui_stub_pseq_mutes, ui_stub_pseq_next_mutes, ui_stub_pads_flip;
 void audio_pseq_set(const pseq_pattern_t *p, uint64_t mutes, bool run) { ui_stub_pseq = *p; ui_stub_pseq_mutes = mutes; ui_stub_pseq_run = run; }
 void audio_pads_flip(uint64_t flips) { ui_stub_pads_flip = flips; }
-int ui_stub_track_index = -1, ui_stub_track_ticks, ui_stub_track_bpm, ui_stub_track_on;
-void audio_track(int index, int ticks, int bpm, int on) { ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_bpm = bpm; ui_stub_track_on = on; }
+int ui_stub_track_index = -1, ui_stub_track_ticks, ui_stub_track_level;
+int ui_stub_track_from = -1, ui_stub_track_from_level, ui_stub_track_from_start;
+void audio_track_from(int index, int level, int at_start) { ui_stub_track_from = index; ui_stub_track_from_level = level; ui_stub_track_from_start = at_start; }
+void audio_track(int index, int ticks, int level) { ui_stub_track_index = index; ui_stub_track_ticks = ticks; ui_stub_track_level = level; }
 int  audio_pseq_pos(void) { return ui_stub_pseq_run && ui_stub_clock_run ? ui_stub_pseq_pos : -1; }
 bool audio_pseq_where(int *step, int *frac, uint32_t *count) {
     if (audio_pseq_pos() < 0) return false;

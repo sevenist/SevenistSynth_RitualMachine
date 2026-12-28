@@ -101,6 +101,11 @@ static bool g_force_set;                 // laid out; false: the next frame lays
 static int g_level = 1;                  // the zoom + 1 the force graph is laid out for
 static metrics_t g_fm = {NODE_W, NODE_H, 22, true};   // ... and its sizes
 
+// The backtrack's reel at the OUT's right side (ADR-093; not in the Pads' effects), its radius at a level (the zoom + 1); reel_w: how far
+// it stands out of the box.
+static int reel_r(int level) { return level <= 0 ? 6 : level == 1 ? 7 : 10; }
+static int reel_w(const rack_t *r, int level) { return r->fx ? 0 : 2 * reel_r(level) + 1; }
+
 static bool on_graph(const nav_node_t *n) { return n->kind != NODE_NONE && n->kind != NODE_PLUS; }
 static bool has_page(const nav_node_t *n) { return n->kind == NODE_VOICE || n->kind == NODE_OP; }      // (the synth's own: a push opens it)
 
@@ -253,6 +258,7 @@ static void force_params(const rack_t *r) {
     g_force.wide[NAV_VOICE] = o ? (float)(o->half - g_fm.tile_w / 2) : 0;
     g_force.up[NAV_VOICE] = o ? (float)(o->up - g_fm.tile_h / 2) : 0;
     const int lv = g_level;
+    g_force.wide[NAV_OUT] = (float)reel_w(r, lv);
     const float w = (float)g_fm.tile_w + nav_tune.gap[lv];
     g_force.rest = nav_tune.rest[lv];
     g_force.push = nav_tune.push * w * w;
@@ -970,6 +976,11 @@ static void tile_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_r
     char lbl[RACK_SHOWN][8];
     const char *kind = "";
     const int k = g_zoom >= 0 ? node_values(c, c->arg, bar, lbl, &kind) : 0;
+    if (n->kind == NODE_OUT && synth_ui_out_page(c->ui, c->rack)) {   // the backtrack's reel, behind the box
+        const backtrack_t *t = c->ui->track;
+        const int rad = reel_r(g_zoom + 1);
+        uw_reel(g, r.x + r.w + rad, r.y + r.h / 2, rad, !t->file[0] ? UW_REEL_EMPTY : t->off ? UW_REEL_OFF : UW_REEL_ON, UC_OUT, 0);
+    }
     if (g_zoom <= 0) {                                         // a box: its colour and its label; zoom 0, its values as bars
         map_label(c, c->arg, name, sizeof name);
         uw_node(g, r, name, node_family(c, c->arg), selected, false, bar, k);
@@ -1306,6 +1317,14 @@ static bool str_lines(const ui_ctx_t *c, int node, char *l1, int n1, char *l2, i
 }
 
 #define PLACE_HINT "stick: move  push: here"
+// The OUT's second line: the backtrack.
+static bool track_line(const ui_ctx_t *c, int node, char *out, int n) {
+    if (node != NAV_OUT || !synth_ui_out_page(c->ui, c->rack)) return false;
+    const backtrack_t *t = c->ui->track;
+    snprintf(out, (size_t)n, t->file[0] ? "tape: %.24s%s" : "tape: empty", pad_file_base(t->file), t->off ? " (off)" : "");
+    return true;
+}
+
 static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)focused; (void)latched;
     const synth_ui_t *ui = c->ui;
@@ -1364,7 +1383,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             cables_of(c, node, au, &na, md, &nm);
             if (str) uw_text(g, r.x + 3, r.y + 2 + asc, l1, UC_TEXT);
             else cable_line(g, r.x + 3, r.y + 2 + asc, r.w - 6, au, na, "no audio", UC_TEXT);
-            if ((str || fm_line(rk, node, l2, sizeof l2)) && !nm) uw_text(g, r.x + 3, r.y + 3 + rh + asc, l2, UC_DIM);
+            if ((str || fm_line(rk, node, l2, sizeof l2) || track_line(c, node, l2, sizeof l2)) && !nm) uw_text(g, r.x + 3, r.y + 3 + rh + asc, l2, UC_DIM);
             else if (placing(ui)) uw_text(g, r.x + 3, r.y + 3 + rh + asc, PLACE_HINT, UC_GATE);
             else cable_line(g, r.x + 3, r.y + 3 + rh + asc, r.w - 6, md, nm, "no modulation", UC_MOD);   // (1 px lower: the chips apart)
             u8g2_SetMaxClipWindow(g);
@@ -1377,7 +1396,7 @@ static void strip_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_
             uw_text(g, r.x + 3, r.y + 2 + rh + asc, PLACE_HINT, UC_DIM);
         } else {
             if (nd->kind == NODE_MODULE && nd->col < 2) snprintf(l2, sizeof l2, "in %s  out %s", in, out);
-            else if (!str && !fm_line(rk, node, l2, sizeof l2) && nd->kind == NODE_VOICE) snprintf(l2, sizeof l2, "its cables: the effects");
+            else if (!str && !fm_line(rk, node, l2, sizeof l2) && !track_line(c, node, l2, sizeof l2) && nd->kind == NODE_VOICE) snprintf(l2, sizeof l2, "its cables: the effects");
             uw_text(g, r.x + 3, r.y + 2 + rh + asc, l2, UC_TEXT);
         }
         u8g2_SetMaxClipWindow(g);
@@ -1423,10 +1442,12 @@ static void menu_close(const ui_ctx_t *c) {
 static bool menu_on(const ui_ctx_t *c) { return c->ui->rack_menu && c->ui->map_act == MAP_ACT_MENU; }
 
 // Edit: the node's page (scr_node.c), on its values.
-static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && synth_ui_node_has_page(c->rack, menu_node(c)) && !c->rack->fx; }
+// (The OUT's: the backtrack, scr_out.c.)
+static bool node_page(const ui_ctx_t *c, int node) { return node == NAV_OUT ? synth_ui_out_page(c->ui, c->rack) : synth_ui_node_has_page(c->rack, node); }
+static bool edit_enabled(const ui_ctx_t *c) { return menu_on(c) && node_page(c, menu_node(c)) && !c->rack->fx; }
 static void edit_activate(const ui_ctx_t *c) {
     const int node = menu_node(c);
-    const bool page = synth_ui_node_has_page(c->rack, node);
+    const bool page = node_page(c, node);
     menu_close(c);
     if (page) open_page(c->ui, c->rack, node);
 }
@@ -2256,10 +2277,11 @@ static void layout(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect
         const int in = i >= NAV_OP0 && g_node_w[i] ? (g_m.tile_w - g_node_w[i]) / 2 : 0;   // (an operator's narrower box)
         const int x = gr->node[i].x + in, y = gr->node[i].y;
         x0 = x < x0 ? x : x0; y0 = y < y0 ? y : y0;
-        x1 = x + g_m.tile_w - 2 * in > x1 ? x + g_m.tile_w - 2 * in : x1; y1 = y + g_m.tile_h > y1 ? y + g_m.tile_h : y1;
+        const int w = g_m.tile_w - 2 * in + (i == NAV_OUT ? reel_w(c->rack, g_level) : 0);
+        x1 = x + w > x1 ? x + w : x1; y1 = y + g_m.tile_h > y1 ? y + g_m.tile_h : y1;
     }
     if (x1 > x0) {
-        follow(&g_cam_tx, x0, x1, g_map_w, on, on ? gr->node[f].x : 0, g_m.tile_w);
+        follow(&g_cam_tx, x0, x1, g_map_w, on, on ? gr->node[f].x : 0, g_m.tile_w + (f == NAV_OUT ? reel_w(c->rack, g_level) : 0));
         follow(&g_cam_ty, y0, y1, room, on, on ? gr->node[f].y : 0, g_m.tile_h);
     }
     cam_ease(c->ui->now_ms);

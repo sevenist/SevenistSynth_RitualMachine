@@ -675,8 +675,11 @@ bool rack_graph_build(const rack_t &rack, const synth_params_t &params, const Re
     if (NodeDesc *t = tracked ? b.add(RN_TRACK, T_TRACK) : nullptr) {
         t->param[TRKM_SAMPLE] = slot_of_file[track->file];
         t->param[TRKM_TICKS] = track->ticks;
-        t->param[TRKM_MBPM] = track->bpm * 1000;
-        t->param[TRKM_GAIN] = track->on ? kUnity : 0;
+        const auto pct = [](int v) { return kUnity * (v < 0 ? 0 : v > 100 ? 100 : v) / 100; };
+        t->param[TRKM_GAIN] = pct(track->level);
+        t->param[TRKM_FROM] = track->from >= 0 && track->from < n_files ? slot_of_file[track->from] : -1;
+        t->param[TRKM_FROM_GAIN] = pct(track->from_level);
+        t->param[TRKM_AT_START] = track->at_start;
         b.cable(RN_TRACK, 0, RN_MASTER, Dst::In, MO_IN_MONITOR);
     }
 

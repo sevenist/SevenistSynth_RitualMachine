@@ -106,6 +106,11 @@ static void head_name(u8g2_t *g, const ui_ctx_t *c, gui_rect_t r, int cog, const
     ui_ink(g, UC_TEXT);
 }
 
+void scr_node_title(u8g2_t *g, const ui_ctx_t *c, gui_rect_t r, const char *name, const char *what, ui_colour_t family) {
+    r.w -= ui_marks_w(g, c->ui);
+    if (head_h(c)) head_name(g, c, r, 0, name, what, family); else uw_title(g, r, name, what, family);
+}
+
 static void title_draw(u8g2_t *g, const gui_style_t *st, const ui_ctx_t *c, gui_rect_t r, bool focused, bool latched) {
     (void)st; (void)focused; (void)latched;
     r.w -= ui_marks_w(g, c->ui);                                                   // (the corner: the battery, the modifier held)
@@ -425,6 +430,7 @@ static int vox_line(const synth_ui_t *ui) {
 }
 
 int scr_node_first_row(synth_ui_t *ui, const rack_t *rack, int node) {
+    if (node == NAV_OUT) return scr_out_first_row;
     page_t pg;
     page_on_show(ui, rack, node, &pg);
     return (pg.graph == GRAPH_STR_VOICES ? vox_el(node - NAV_OP0) : E_V0) + 1;
@@ -641,7 +647,13 @@ static void port_activate(const ui_ctx_t *c) {
         synth_ui_open_node(c->ui, c->rack, q->other, -1);
         return;
     }
-    if (q->other < 0 || q->other >= c->rack->count) return;                        // (the OUT has no page)
+    if (q->other == NAV_OUT && synth_ui_out_page(c->ui, c->rack)) {                // the OUT: the backtrack's page (no ports there)
+        c->ui->map_at = NAV_OUT + 1;
+        c->ui->row = scr_out_first_row;
+        c->ui->latched = false;
+        return;
+    }
+    if (q->other < 0 || q->other >= c->rack->count) return;
     c->ui->map_at = (uint8_t)(q->other + 1);                                       // follow the cable: the other end's ports
     c->ui->row = E_P0 + 1;
     c->ui->latched = false;

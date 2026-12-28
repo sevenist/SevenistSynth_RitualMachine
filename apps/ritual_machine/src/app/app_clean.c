@@ -69,6 +69,9 @@ static void mark_name(const char *name) {
 
 // What is loaded: the pads, and the sound's samplers (a sound too large to be saved names its files nowhere else).
 static void mark_memory(const app_t *app) {
+    audio_sample_info_t from;                                                // (the layer that plays until the backtrack's takes over)
+    if (app->track_from.index >= 0 && audio_sample_info(app->track_from.index, &from)) mark_name(from.name);
+    if (app->track.file[0]) mark_name(app->track.file);
     for (int k = 0; k < PAD_COUNT; k++) if (app->pads.pad[k].file[0]) mark_name(app->pads.pad[k].file);
     for (int i = 0; i < app->rack.count; i++) {
         const rack_slot_t *s = &app->rack.slot[i];
@@ -117,22 +120,25 @@ static bool find_versions(void) {
     return true;
 }
 
-static bool mark_config(void) {
-    const int total = audio_dir_open("!^" STORAGE_DIR_CONFIG);
+static bool mark_folder(const char *folder) {                                // its .cfg files
+    char dir[AUDIO_NAME_MAX + sizeof STORAGE_DIR_SONGS + 4];
+    snprintf(dir, sizeof dir, "!^%s", folder);
+    const int total = audio_dir_open(dir);
     if (total < 0) return false;
     for (int i = 0; i < total; i++) {
         audio_dir_entry_t e;
-        char path[AUDIO_NAME_MAX + sizeof STORAGE_DIR_CONFIG + 1];
+        char path[2 * AUDIO_NAME_MAX + sizeof STORAGE_DIR_SONGS + 2];
         if (audio_dir_read(i, &e, 1) != 1) return false;
         const size_t len = strlen(e.name);
         if (e.dir || len < 4 || strcmp(e.name + len - 4, ".cfg")) continue;
-        snprintf(path, sizeof path, STORAGE_DIR_CONFIG "/%s", e.name);
+        snprintf(path, sizeof path, "%s/%s", folder, e.name);
         if (!mark_file(path)) return false;
     }
     return true;
 }
 
-// Every song after the first has its pads.cfg (app_songs.c writes it when the song is made or left).
+// Every song after the first has its pads.cfg (app_songs.c writes it when the song is made or left), and track.cfg when it has a
+// backtrack (an overdubbed one is a version): all its .cfg files are read. One folder is listed at a time, so the songs' is opened again.
 static bool mark_songs(void) {
     const int any = has_folder("^system", "songs");
     if (any <= 0) return any == 0;
@@ -145,6 +151,8 @@ static bool mark_songs(void) {
         if (!e.dir) continue;
         snprintf(path, sizeof path, STORAGE_DIR_SONGS "/%s/pads.cfg", e.name);
         if (!mark_file(path)) return false;
+        snprintf(path, sizeof path, STORAGE_DIR_SONGS "/%s", e.name);
+        if (!mark_folder(path) || audio_dir_open("!+") != total) return false;
     }
     return true;
 }
@@ -214,7 +222,7 @@ static void look(app_t *app) {
     bool ok = find_versions();
     if (ok && s_c->n) {
         mark_memory(app);
-        ok = mark_config() && mark_songs() && mark_presets();
+        ok = mark_folder(STORAGE_DIR_CONFIG) && mark_songs() && mark_presets();
     }
     audio_dir_close();
     ok &= audio_sd_generation() == s_c->generation;

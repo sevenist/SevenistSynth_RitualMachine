@@ -42,6 +42,10 @@ typedef struct { const char *label; float frac; ui_colour_t col; float knob; } u
 // The strip for n bars (1..3): no empty slot (the user, 2026-12-06: a module with 1 or 2 values has a narrower box, no dark slots).
 static inline int uw_node_bars_w(int n) { return 3 * (n < 1 ? 1 : n > 3 ? 3 : n) + 1; }
 void uw_node(u8g2_t *g, gui_rect_t r, const char *label, ui_colour_t family, bool focused, bool small, const uw_bar_t *bar, int n);
+// A tape reel (the map's OUT and its page, ADR-093), r px about cx, cy: a disc with a hole in its middle and three round it. ON: in
+// `family`; OFF: grey; EMPTY: its rim alone. turn: 0..3, twelfths of a turn (the fourth is the first again). Cut at the clip window.
+typedef enum { UW_REEL_EMPTY, UW_REEL_OFF, UW_REEL_ON } uw_reel_t;
+void uw_reel(u8g2_t *g, int cx, int cy, int r, uw_reel_t look, ui_colour_t family, int turn);
 // A compact tile of up to three centred lines: a name, then what it is set to (the lines that fit its height; NULL: none).
 void uw_tile_lines(u8g2_t *g, gui_rect_t r, const char *name, const char *a, const char *b, ui_colour_t family);
 void uw_node_free(u8g2_t *g, gui_rect_t r, const char *label, bool focused);     // an empty place: a dotted box, what a push does ("+"); the cursor 2 px around it

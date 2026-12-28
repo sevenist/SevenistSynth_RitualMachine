@@ -11,6 +11,8 @@
 //   app_render.c    a pad's sample processed into a new version (the EDIT page)
 //   app_import.c    the card's import folder: .wav / .mp3 files into the library
 //   app_capture.c   the Rec key: what plays, recorded onto a pad
+//   app_fit.c       the backtrack stretched to the machine's tempo, a new version of its sample
+//   app_overdub.c   an overdub of the backtrack: one pass of its loop recorded with the synth, a new version of the sample; its Undo
 //   app_track.c     the backtrack: the song's captured sample, which the synth plays on its clock
 //   app_pseq.c      the Pads section's sequencer: its patterns to the engine, their files, step mode, live record
 //   app_seq.c       the step sequencer: its patterns and chain handed to the engine, their files, recording from the keys
@@ -109,6 +111,7 @@ int  app_lib_index(const char *name);                               // a sample'
 void app_lib_drop(app_t *app, int index);                           // a catalog entry leaves
 int  app_sample_use(app_t *app, const char *name, bool wait);       // a sample by name: its index, read from the card if need be
 void app_pads_resolve(app_t *app);                                  // every step: the pads' files not in the catalog yet, one at a time
+bool app_track_take(app_t *app, const char *name);                   // the song's backtrack is this sample (false: it cannot be had)
 void app_browse_open(app_t *app, int what);                         // the sample browser, for a pad (BROWSE_PAD) or the SAMPLES tab
 bool app_browse_load(app_t *app, bool wait);                        // the highlighted sample into the catalog (and onto its pad)
 void app_browse_close(app_t *app, bool chosen);
@@ -120,6 +123,9 @@ void app_browse_poll(app_t *app, uint32_t now);                     // every ste
 // `op`: an EDIT_* operation and its amount as the page shows it; `chop`: a padding to `amount` frames instead (then the chop follows).
 void app_render_start(app_t *app, int pad, int op, int32_t amount, bool chop);
 void app_render_poll(app_t *app, uint32_t now);
+void app_render_end(app_t *app);                                    // the job's result is taken (or it failed): the next one may start
+#define RENDER_TRACK (-2)                                           // pad_render_t.pad: the job is the backtrack's (app_fit.c)
+bool app_version_name(app_t *app, const char *file, char *name);    // PAD_NAME_MAX: for a new version of `file`; false: its history is full
 void app_history_sync(app_t *app);                                  // the history of the sample on the EDIT page
 // The EDIT page on a Sampler's file (ADR-067), in the synth section: opened by its Edit button, closed by Back or leaving the section.
 void app_smp_edit_open(app_t *app, int mod_id);
@@ -132,10 +138,22 @@ void app_import_card(app_t *app);                                   // the card 
 void app_import_key(app_t *app);                                    // SETUP > MACHINE > Import: look and convert, or stop
 void app_import_poll(app_t *app);                                   // every step
 
+/* ---------------- app_overdub.c ---------------- */
+#define REC_OVERDUB 102                                             // pad_capture_t.seq_mode of an overdub
+void app_overdub_key(app_t *app);                                   // starts one, or gives up the one that runs
+void app_overdub_undo(app_t *app);                                  // the last overdub off
+void app_overdub_poll(app_t *app, uint32_t now);                    // every step, any section
+
+/* ---------------- app_fit.c ---------------- */
+void app_fit_key(app_t *app);                                       // the backtrack made to last its Length at the machine's tempo, its pitch kept
+void app_fit_adopt(app_t *app);                                     // the new sample is there: it is the backtrack
+int  app_fit_of(const hist_ver_t *v);                               // how a version was made: 0 not by Fit (or NULL), 1 Beat, 2 Tonal
+
 /* ---------------- app_track.c ---------------- */
 
 extern char app_track_path[];                                       // the loaded song's track.cfg
 extern const persist_def_t app_track_keep;                          // KEEP_TRACK
+void app_track_play_until(app_t *app, bool at_start);               // what the backtrack is now plays on until its next sample takes over (call before the change)
 void app_track_step(app_t *app);                                    // every step, before the clock is set
 
 /* ---------------- app_capture.c ---------------- */

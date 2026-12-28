@@ -39,6 +39,8 @@ struct FrameWriter {
 //               sinc, its cutoff lowered when the result is shorter
 //   Pitch       cents (-2400..+2400), the length kept: Stretch by the pitch ratio, then Resample back, in one pass
 // Loop and slices scale with the length.
+// Stretch and StretchTonal with amount2 = 1: the whole file is a loop (the backtrack's Fit). What lies outside the file is its other end
+// instead of silence, and the first and the last 10 ms go over from / to the source's own, so the result's ends meet as the source's do.
 //
 //   Crop        frames [amount, amount2) only (amount2 0 = to the end); loop and slices move with it, what falls outside goes
 //
@@ -94,7 +96,8 @@ private:
     // The working memory's parts (p: set its pointers). with_fast: the frame and its table are in `fast`, not in `base`.
     static size_t layout(ProcOp op, Processor *p, uint8_t *base, bool with_fast, uint8_t *fast, size_t *fast_size);
     bool timed() const { return uses_ws(op_) || uses_rs(op_) || uses_fft(op_); }
-    bool fetch(FrameReader &r, int64_t start, uint32_t n, q15 *dst);      // source frames, zeros outside the file
+    bool fetch(FrameReader &r, int64_t start, uint32_t n, q15 *dst);      // source frames, zeros outside the file (loop_: round it)
+    bool loop_ends(FrameReader &r, uint32_t n);                           // the output's next n frames in buf_: its ends go over to the source's
     bool slide(FrameReader &r, q15 *dst, int64_t start, uint32_t n);      // dst = the source's [start, start + n), reading only what it does not hold yet
     int  ws_search() const;                                               // the offset in seg_ that continues the previous window best
     bool ws_hop(FrameReader &r);                                          // the next hs_ stretched frames into ready_
@@ -108,6 +111,7 @@ private:
     SmpHeader in_, out_;
     ProcOp op_ = ProcOp::Gain;
     int32_t amount_ = 0;
+    bool loop_ = false;                                                   // a stretch of a whole loop: its ends meet
     Phase phase_ = Phase::Done;
     uint32_t pos_ = 0;                                                    // frames done in the current phase
     uint32_t first_ = 0, last_ = 0;                                       // the trim: the kept region [first_, last_)

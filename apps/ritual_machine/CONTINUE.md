@@ -23,8 +23,9 @@ Finished items are not kept here: CHANGELOG.md and `git log -p apps/ritual_machi
 - [ ] **Songs** (STEPS' cog > Songs): is the list in the right place; songs with sounding pads.
 - [ ] **Chromatic mode** (not heard): the scale's lowest key with a root other than C, mono without return to a held key.
 - [ ] **The synth as sample maker:** record some playing onto a pad; is Edit in the right place.
-- [ ] **The backtrack** (not heard): the loop's seam, a long song, its level against the synth, recording the synth over it (ADR-093 step 1).
-  To build, ADR-093: step 2 the page on OUT (File, Lvl, Bars), step 3 Repitch / Fit, step 4 Overdub.
+- [ ] **The backtrack** (not heard): the loop's seam, a long song, its level against the synth, recording the synth over it (ADR-093 step 1); a loop from the library on OUT's page, its length, a tempo change while it plays (step 2); an overdub (step 4):
+  its seam, the take-over at the loop's start, several layers, whether the card keeps up on the board ("Card too slow");
+  a Fit (step 3), Beat on drums and Tonal on chords: its sound, its seam, how long a long loop takes on the board. ADR-093 is built.
 - [ ] **Punch and FX values** (not heard): the punch keys while a pattern plays, the hold time, whether switching out should cut the tail.
 - [ ] **MIDI** (nothing sent through the sockets): the 220 Ohm resistor on MIDI IN first (rev A), then a keyboard in, a drum machine
   or DAW on the clock both ways, the choices in ADR-070.

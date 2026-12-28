@@ -2,6 +2,34 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## 2026-12-27: Fit: the backtrack at your tempo, its pitch kept
+
+- **Fit**, on the OUT's page: a push makes a version of the loop that lasts its Length at the machine's tempo, without changing its pitch. Left / right chooses **Beat** (drums) or **Tonal** (chords, pads).
+- Another Fit starts from the loop as it was before the last one, so changing the tempo several times does not wear the sound out. At the loop's own tempo you get the loop itself back.
+- **Undo** takes a Fit off too.
+- The loop's ends still meet after a Fit.
+
+For developers: ADR-093, step 3. `app/app_fit.c` on app_render.c's job (`RENDER_TRACK`); `app_version_name` is shared by the EDIT page, the overdub and Fit; `ui.track_fit` / `track_tonal`.
+
+## 2026-12-27: overdub on the backtrack
+
+- **Overdub**, on the OUT's page: a push records one pass of the loop with what you play over it, from the loop's next start. The result becomes the backtrack at a later start of the loop. A push meanwhile gives it up. With the sequencer stopped, it starts it.
+- **Undo** takes the last layer off, back to the level it had, also after a restart. Nothing is overwritten: every layer is a new version of the sample.
+- The backtrack's Lvl is recorded into the layer, then goes back to 100 %. The synth is recorded in mono.
+- A pass that is not whole (stopped, another tempo, a card too slow) is thrown away, and the machine says why.
+- **Clean up** no longer deletes a sample version that only another song's backtrack uses.
+
+For developers: ADR-093, step 4. `app/app_overdub.c`; `audio_capture_start_loop`, `audio_track_from`; `ui.track_req` / `track_dub` / `track_layers`. `screen_draw`: a disabled row that is still drawn counts as the list's top.
+
+## 2026-12-27: a page for the backtrack on the OUT
+
+- **Any sample can be the backtrack.** On the map, push the OUT > **Edit**: File (the browser), Play, **Lvl**, **Length** (how many bars the file is; one is proposed from the tempo) and Remove. The song keeps them.
+- **The backtrack follows the tempo**, its pitch with it. Before, it was silent at any tempo but its own.
+- **A tape reel at the OUT's side** on the map: red with a backtrack, grey when it is off, an empty rim without one. The strip names the file.
+- The OUT's menu starts on Edit; Insert is the item after it.
+
+For developers: ADR-093, step 2 and Repitch. `core/backtrack.h`, `core/scr_out.c`, `uw_reel`, `BROWSE_TRACK`; `audio_track(index, ticks, level)`; track.cfg has a `level` line (none: 100). "Clean up" keeps the backtrack's versions.
+
 ## 2026-12-27: the backtrack is heard while you record
 
 - **The backtrack plays on while the synth is recorded**, and is not in the recording. Before, it went silent from the moment a recording was armed. "Record at a sound" waits for the synth, not for the backtrack.

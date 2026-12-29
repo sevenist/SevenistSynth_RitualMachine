@@ -2,15 +2,17 @@
 
 A polyphonic synthesizer and sampler on one ESP32-S3, the first instrument built on the repo's library
 ([framework/README.md](../../framework/README.md)): a modular rack, a six-op FM synth and a 32-voice Strings synth in one section,
-64 sample pads in the other, a 128 x 128 OLED, RGB keys. It runs on the first prototype (HWV1), on the second (HWV2, GRV-mini, its
-128 x 160 colour screen) and in a desktop window that draws either board.
+64 sample pads in the other, RGB keys. It runs on the first prototype (HWV1, a 128 x 128 OLED), on the second (HWV2, GRV-mini, its
+128 x 160 colour screen), in a desktop window that draws either board, and in a web page.
 
-**Status: beta 2.1** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
-[releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases): unzip the simulator and play it from the PC keyboard.
+**Status: beta 3.0** (pre-release), for the second prototype (HWV2). Play it in a browser with the
+[web simulator](https://sevenist.github.io/SevenistSynth_RitualMachine/sim/), put it on the machine with the
+[web installer](https://sevenist.github.io/SevenistSynth_RitualMachine/install/), or take the files from the
+[releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases).
 
 ## The instrument
 
-Two sections, one switch away from each other: a synth and a sampler.
+A synth and a sampler, one switch away from each other. Each has a second section for playing live: macros, the joystick, quick pages.
 
 | | |
 | --- | --- |
@@ -22,14 +24,21 @@ Two sections, one switch away from each other: a synth and a sampler.
 - **Oscillators**: 6 classic waves, 21 engines written for it (Karplus string, modal, FM, wavefolder, supersaw, vowel,
   additive, dust, string machine, Gendy, Roessler chaos, cellular automaton, pulsar, tonewheel, FOF, wave terrain, scanned,
   wind, foley, bytebeat, subharmonics) and 47 models from Mutable Instruments' Braids and Plaits.
-- **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 9 saturation modes (with bit crush and sample-rate reduction after any of them), a comb resonator.
+- **Filters and shaping**: 9 filter types (12 / 24 dB, ladder, notch, all-pass ...), 14 saturation modes (with bit crush and sample-rate reduction after any of them), a comb resonator,
+  a transient shaper.
 - **Modulation, at audio rate**: LFOs, envelopes with curves, a multi-stage envelope, a 4-lane motion sequencer, velocity,
-  an envelope follower on any audio; every effect's mix is a target too.
-- **Effects**: delay, plate and FDN reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator,
+  an envelope follower on any audio (or a gate from it), random, note follow, and modules that work on a modulation: slew, math,
+  functions, range, a pitch quantizer. Every effect's mix is a target too. LFOs and the timed effects can follow the tempo.
+- **Effects**: delay, plate and FDN reverbs, chorus, ensemble, phaser, flanger, tremolo, EQ, compressor, ring modulator, looper,
   FFT spectral effects (freeze, gate, pitch, robot, whisper), cabinet convolver, glitch (repeat, reverse, stop), gain, a four-input mixer, a limiter;
   an output limiter (SETUP > MACHINE > Limit) brings the line out up to the level of other synths.
-- **Sequencers**: 64 steps with chords, velocity, probability and ratchets for the synth; a step sequencer over all
-  64 pads; 8 patterns and a chain for the synth, 16 patterns and a song of 64 entries for the pads; step and live recording.
+- **Sequencers**: six types for the synth (Poly, Classic, Euclid, Snake, Bounce, Tree), up to 64 steps with chords, velocity,
+  probability, conditions, nudge and ratchets; a step sequencer over all 64 pads, each on a length of its own if you like; 8 patterns
+  and a chain for the synth, 16 patterns and a song of 64 entries for the pads; step and live recording.
+- **Play modes**: arpeggiator, chords from one key, harmonizer, echoes, notes snapped to the scale.
+- **Songs and the backtrack**: songs saved by name; a loop or a whole captured song plays under the synth, follows the tempo, and takes
+  overdubs.
+- **MIDI** (HWV2): notes and clock, in and out.
 - **Your own samples**: put `.wav` / `.mp3` files in the card's `import` folder; the machine converts them while you play.
 - **Sample tools on the machine**: chop to pads, then trim, normalize, reverse, time-stretch, pitch, Paulstretch and
   lo-fi, with a version history to undo. **Capture** records whatever plays onto a pad: resample, mangle, repeat.

@@ -2,6 +2,17 @@
 
 What changed for the player and, under "For developers", in the app's code. The library's changes: [framework/CHANGELOG.md](../../framework/CHANGELOG.md).
 
+## beta 3.0 (2026-12-29)
+
+The fifth beta, for the second prototype (HWV2). Everything between here and beta 2.1 below is in it. The main lines:
+
+- **A new navigation**: the sections SYNTH, SYNTH 2, PADS and PADS 2, quick pages on K1..K4, pie menus.
+- **Songs and the backtrack**: songs saved by name; a captured song or any sample loops under the synth, with Fit and Overdub.
+- **Play modes, six sequencer types, MIDI in and out.**
+- **New modules**: Transient, Looper, Scope, Random, Note Follow, Slew, Math, Func, Range, Pitch Quant; tempo sync on the LFO, Random
+  and the timed effects.
+- **The simulator in a web page.**
+
 ## 2026-12-28: Paulstretch runs again
 
 - **Paulstretch, and the Tonal Stretch / Pitch / Fit, were refused** ("Busy, no card or no memory"): the memory they need was no longer free. They now take it from the engine's

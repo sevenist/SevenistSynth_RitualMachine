@@ -10,10 +10,12 @@ which other synths can be built on.
 
 ![SevenCore](docs/images/hero.png)
 
-**Status: beta 2.1** (pre-release). The firmware for the second prototype (HWV2) and a Windows simulator are on the
-[releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases). Install the firmware on the machine from the
-[web installer](https://sevenist.github.io/SevenistSynth_RitualMachine/install/) (Chrome or Edge). No hardware needed to try it:
-unzip the simulator and play it from the PC keyboard.
+**Status: beta 3.0** (pre-release), for the second prototype (HWV2).
+
+- **Try it in a browser**, no hardware needed: the [web simulator](https://sevenist.github.io/SevenistSynth_RitualMachine/sim/).
+- **Install it on the machine**: the [web installer](https://sevenist.github.io/SevenistSynth_RitualMachine/install/) (Chrome or Edge).
+- **Files and notes of every version**: the [releases page](https://github.com/sevenist/SevenistSynth_RitualMachine/releases).
+- **About the instrument**: [its site](https://sevenist.github.io/ritual-machine/).
 
 ---
 
@@ -21,11 +23,13 @@ unzip the simulator and play it from the PC keyboard.
 
 | App | What | Status |
 | --- | --- | --- |
-| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, sample tools on the machine | beta 2.1 |
+| [**The Ritual Machine**](apps/ritual_machine/README.md) | the instrument: a modular rack, six-op FM and Strings synth beside 64 streamed sample pads, sequencers, songs, sample tools on the machine | beta 3.0 |
 | [**TechnoGen**](apps/technogen/README.md) | a techno loop generator for the second prototype: seven tracks and a dice, in colour | first version, simulator; paused |
 | [**SynthLab**](apps/synthlab/README.md) | a workbench for home-made synths: small all-in-one synths, one file each, a list of values and two encoders | new, simulator |
-| [**SynthLab Studio**](apps/studio/README.md) | SynthLab's synths on the desktop with the mouse: every value as a knob, macros dragged onto knobs, the board's screen arranged by hand | new, desktop only |
+| [**SynthLab Studio**](apps/studio/README.md) | SynthLab's synths on the desktop with the mouse: every value as a knob, macros dragged onto knobs, the board's screen arranged by hand; the Ritual Machine and SynthLab as VST3 / CLAP plugins (Windows, Linux), built from the source | new, desktop only |
 | [**template**](apps/template/README.md) | the starter app: a four-voice synth with a screen and the board's keys | |
+| [**usb_keyboard**](apps/usb_keyboard/README.md) | the second prototype as a USB keyboard, to try a UI in a web page | tool |
+| `HWV2_scanner`, `HWV2_selftest` | the firmware of the second prototype's key scanner (CH32V006), and a test firmware for the board | tools |
 
 The library under them is [framework/](framework/README.md): the DSP engine, the boards behind one interface, the drawing kit.
 
@@ -36,10 +40,10 @@ The library under them is [framework/](framework/README.md): the DSP engine, the
 The engine, the UI and the hardware layer were written for this machine.
 The audio path never allocates, never locks, never logs: no compromise on determinism.
 
-- **One code base, two targets.** The same engine and UI run on the ESP32-S3 and in a desktop window. What you hear
+- **One code base, three targets.** The same engine and UI run on the ESP32-S3, in a desktop window and in a web page. What you hear
   is what you get.
 - **A library and its apps.** `framework/` is the library: the DSP engine, the board drivers behind one interface, and
-  a small drawing kit. `apps/` holds the Ritual Machine, TechnoGen, SynthLab, SynthLab Studio and a starter template.
+  a small drawing kit. `apps/` holds the instruments, a starter template and the board's tools.
 - **Boards are data.** Each board lists its controls in a table; the simulator draws its front panel from that table,
   so an app can be tried as any board before the hardware exists.
 - **RGB key feedback.** One LED per key: note colours, held notes, pads, play and mode states. The colours are editable.
@@ -116,7 +120,9 @@ Where to read next:
 - [x] RGB key LEDs + OLED UI
 - [x] Sampler engine - TF-card playback
 - [x] Resampling workflow - record, mangle, and re-pitch any sound the synth makes
-- [x] Step sequencers for the synth and the pads
+- [x] Step sequencers for the synth and the pads, songs, a backtrack
+- [x] MIDI in and out, with the clock
+- [x] The simulator in a web page
 - [x] The engine as a library, with a template for new synths
 - [x] Free routing: the synth's rack is a graph, edited on a node map
 - [x] Hardware v2 (GRV-mini rev A): colour screen, audio codec with inputs, the firmware ported
